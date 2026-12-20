@@ -610,6 +610,20 @@ them; the usual arithmetic conversions come with the first operator.
 references 3,309, nesting 3,597, arity 6,118, overloads 8,140 (T13:
 1,717, 5,541, 3,305, 3,593, 6,105, 8,129; at most +0.2%).
 
+Diagnostics in clang's words (T17): an initialization with no conversion
+says what it initializes ("cannot initialize a variable of type 'int *'
+with an lvalue of type 'const int *'", "... return object ...", "no
+matching function for call to 'f'"), with the first difference of two
+function types; a narrowing integral conversion of a known constant
+warns (-Wconstant-conversion); a negative array bound names its array.
+Types are spelled as clang does (`int (*)(int)`, `std::nullptr_t`).  The
+text is built in a fixed buffer, only when a diagnostic is reported:
+nothing is allocated, and what a call's arguments carry for one is the
+callee's syntax element.  `vtest sema2-model`: 1,720, 5,551, 3,323,
+3,611, 6,144, 8,170; a profile of 200,000 calls puts sema2's functions at
+-0.2 instructions a call against T17's first commit, the rest of the
+difference in the lexer and parser of the two builds.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

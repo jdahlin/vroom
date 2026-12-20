@@ -443,7 +443,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object is default-initialized." */
     if (!initializer)
         return *defined;
-    InitializationRules initialization(context);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .written = id});
     auto value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();

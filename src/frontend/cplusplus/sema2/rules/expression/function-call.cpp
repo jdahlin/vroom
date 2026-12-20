@@ -92,11 +92,15 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(callee, "expr.const", "an immediate invocation");
 
-    /* [expr.call]/7: "each parameter shall be initialized with its
-       corresponding argument"; /12: the rest through the ellipsis, after
-       "the lvalue-to-rvalue, array-to-pointer, and function-to-pointer
-       standard conversions", then the integral promotion */
-    InitializationRules initialization(context);
+    /* [expr.call]/7: "When a function is called, each parameter
+       ([dcl.fct]) is initialized ([dcl.init], [class.copy.ctor]) with its
+       corresponding argument"; /12: the rest through the ellipsis: "The
+       lvalue-to-rvalue ([conv.lval]), array-to-pointer ([conv.array]), and
+       function-to-pointer ([conv.func]) standard conversions are performed
+       on the argument expression", then the integral promotion */
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Argument, .written = callee});
     OwnedArray<Expression> converted;
     uint32_t at = 0;
     for (Parameter parameter : best->parameters()) {

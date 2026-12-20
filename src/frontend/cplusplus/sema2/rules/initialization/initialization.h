@@ -9,10 +9,27 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.init]/15: what copy-initialization initializes: a variable, a
+   function's return object or a parameter from a call's argument, which
+   names it in the diagnostic when no conversion exists: the
+   declarator-id or the callee's identifier as written (its location and
+   name are found only for a diagnostic: nothing is looked up on the way
+   to success) */
+struct InitializedEntity {
+    enum class Kind : uint8_t { Variable, Return, Argument };
+    Kind kind;
+    SyntaxElement written;
+};
+
 class InitializationRules
 {
   public:
     explicit InitializationRules(Context &context) : context(context)
+    {
+    }
+    /* initializing `entity`: what a diagnostic of no conversion names */
+    InitializationRules(Context &context, InitializedEntity entity)
+        : context(context), entity(entity)
     {
     }
     /* [dcl.init]/15: "The initialization that occurs in the = form of a
@@ -43,9 +60,28 @@ class InitializationRules
     Analysed<Expression> prvalue(Expression e);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
-    Analysed<Expression> pointer_conversion(PointerType pointer,
+    Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
                                             Expression initializer);
+    /* [dcl.init]/17.9: no standard conversion sequence converts the
+       initializer to the destination type, diagnosed as clang does */
+    [[gnu::cold, gnu::noinline]] Failed no_conversion(Type destination,
+                                                      Expression initializer);
+    [[gnu::cold, gnu::noinline]] void
+    function_mismatch(DiagnosticText &message, Type destination, Type source);
+    /* [impl.clang] -Wconstant-conversion: a constant initializer whose
+       value the integral conversion `converted` changes */
+    [[gnu::cold, gnu::noinline]] void warn_changed_value(Type destination,
+                                                         Expression initializer,
+                                                         Expression converted);
+    /* [expr.const]: the value of a constant expression, reporting what
+       is not analysed yet (or, silent, giving no value for it) */
+    enum class Report : uint8_t { Refusals, Nothing };
+    Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
+    Analysed<Optional<uint64_t>>
+    refuse(Report report, Location at, const char *subclause, const char *what);
     Context &context;
+    InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
+                             .written = {}};
 };
 
 } // namespace cplusplus::sema2

@@ -27,12 +27,17 @@ class ConversionRules
     /* [conv]/1: the prvalue `value` of an arithmetic type converted to
        the arithmetic type `destination` (cv-unqualified) by the one
        standard conversion of the third group that applies; a pointer
-       prvalue to bool too ([conv.bool]) */
-    Analysed<Expression> arithmetic(Expression value, Type destination);
+       prvalue to bool too ([conv.bool]); none when no standard conversion
+       converts it (the caller says what was being initialized) */
+    Analysed<Optional<Expression>> arithmetic(Expression value,
+                                              Type destination);
     /* [expr.call]/12: an argument passed through an ellipsis after the
        lvalue-to-rvalue, array-to-pointer and function-to-pointer
-       conversions: "An argument that has type ... int ... is promoted ...
-       float ... is converted to double" (the integral promotion here) */
+       conversions: "If the argument has integral or enumeration type that
+       is subject to the integral promotions ([conv.prom]), or a
+       floating-point type that is subject to the floating-point promotion
+       ([conv.fpprom]), the value of the argument is converted to the
+       promoted type before the call" (the integral promotion here) */
     Analysed<Expression> promote(Expression prvalue);
 
   private:

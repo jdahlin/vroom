@@ -358,11 +358,9 @@ Type Context::function_type(Type returns, FunctionParameters list)
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
 {
-    OwnedArray<Type> types;
-    type.parameter_types(&types);
     FunctionParameters list = parameters_start();
     list.variadic = type.is_variadic();
-    for (Type parameter : types)
+    for (Type parameter : type.parameter_types())
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
     return list;

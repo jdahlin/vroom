@@ -285,7 +285,9 @@ void DeclarationRules::templated_simple_declaration(
     /* [temp.pre]/3: a variable template; its initializer analysed as far
        as it depends on no parameter */
     if (parts.initializer) {
-        InitializationRules initialization(context);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable,
+                      .written = meaning->id});
         if (!initialization.initialize(*type, parts.initializer))
             return;
     }

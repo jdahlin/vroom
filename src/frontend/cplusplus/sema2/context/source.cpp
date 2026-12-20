@@ -81,14 +81,69 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
     return tokens.files.value_of(tokens[literal.token()]).value;
 }
 
+/* [basic.fundamental]/1, /2: the standard integer types' widths are
+   the target's, at least those of Table 11; char and its signed and
+   unsigned types and char8_t have 8 bits ([basic.fundamental]/7, /9),
+   char16_t and char32_t those of uint_least16_t and uint_least32_t, and
+   wchar_t's is the target's (/8); bool has one value bit (/10:
+   [impl.clang] its width).  (A switch on the target's data: no table
+   to load, nothing allocated; called for each conversion decided.) */
 unsigned SourceReader::width(FundamentalType type) const
 {
-    return fundamental_type_width(tokens.files.behavior, type);
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    switch (type) {
+    case FundamentalType::Bool:
+        return 1;
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+        return 8;
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::Char16T:
+        return 16;
+    case FundamentalType::Char32T:
+        return 32;
+    case FundamentalType::WcharT:
+        return target.wchar_t_width;
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
+        return target.int_width;
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
+        return target.long_width;
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+        return target.long_long_width;
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+        return 128;
+    default:
+        return 0;
+    }
 }
 
+/* [basic.fundamental]/1: the signed integer types; /7: whether char is
+   signed is the implementation's; /8: wchar_t's underlying type */
 bool SourceReader::is_signed(FundamentalType type) const
 {
-    return fundamental_type_is_signed(tokens.files.behavior, type);
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    switch (type) {
+    case FundamentalType::Char:
+        return target.plain_char_is_signed;
+    case FundamentalType::WcharT:
+        return target.wchar_t_is_signed;
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::Int128:
+        return true;
+    default:
+        return false;
+    }
 }
 
 uint64_t SourceReader::integral_value(uint64_t value, FundamentalType to) const

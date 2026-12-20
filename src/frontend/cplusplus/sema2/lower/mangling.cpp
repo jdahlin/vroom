@@ -428,8 +428,7 @@ void Mangler::function_type(FunctionType function)
 {
     writer.write(itanium::Terminal::FFunctionType);
     type(function.return_type());
-    OwnedArray<Type> parameters;
-    function.parameter_types(&parameters);
+    FunctionType::ParameterTypes parameters = function.parameter_types();
     if (parameters.empty() && !function.is_variadic())
         writer.write(itanium::Builtin::Void);
     for (Type parameter : parameters)

@@ -1,0 +1,6 @@
+sema2-function-pointer-mismatch.cpp:6:8: error: cannot initialize a variable of type 'long (*)(int)' with an lvalue of type 'int (int)': different return type ('long' vs 'int') [dcl.init]
+sema2-function-pointer-mismatch.cpp:7:7: error: cannot initialize a variable of type 'int (*)(long)' with an lvalue of type 'int (int)': type mismatch at 1st parameter ('long' vs 'int') [dcl.init]
+sema2-function-pointer-mismatch.cpp:8:7: error: cannot initialize a variable of type 'int (*)(int, int)' with an lvalue of type 'int (int)': different number of parameters (2 vs 1) [dcl.init]
+sema2-function-pointer-mismatch.cpp:9:7: error: cannot initialize a variable of type 'int (*)(int)' with an rvalue of type 'int (*)(int, int)': different number of parameters (1 vs 2) [dcl.init]
+sema2-function-pointer-mismatch.cpp:10:8: error: cannot initialize a variable of type 'long (*)(long)' with an lvalue of type 'int (int)': type mismatch at 1st parameter ('long' vs 'int') [dcl.init]
+sema2-function-pointer-mismatch.cpp:11:7: error: cannot initialize a variable of type 'int (*)(int, long)' with an lvalue of type 'int (int, int)': type mismatch at 2nd parameter ('long' vs 'int') [dcl.init]

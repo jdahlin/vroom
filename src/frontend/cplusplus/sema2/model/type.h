@@ -339,8 +339,10 @@ class FunctionType
     Type return_type() const;
     /* [dcl.fct]/3: ends in an ellipsis */
     bool is_variadic() const;
-    /* the parameter-type-list's types, in order */
-    void parameter_types(OwnedArray<Type> *out) const;
+    /* the parameter-type-list's types, in order, for a range-for (read
+       from the interned list in place: no copy) */
+    class ParameterTypes;
+    ParameterTypes parameter_types() const;
     Type type() const
     {
         return function;
@@ -354,6 +356,53 @@ class FunctionType
     {
     }
     Type function;
+};
+
+/* a function type's parameter types, each found from the one before it */
+class FunctionType::ParameterTypes
+{
+  public:
+    class Iterator
+    {
+      public:
+        Type operator*() const;
+        Iterator &operator++();
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.link == b.link;
+        }
+
+      private:
+        friend class FunctionType::ParameterTypes;
+        Iterator(const Storage *storage, uint32_t link)
+            : storage(storage), link(link)
+        {
+        }
+        const Storage *storage;
+        /* the link to the next parameter type; 0 after the last */
+        uint32_t link;
+    };
+    Iterator begin() const
+    {
+        return {storage, first};
+    }
+    Iterator end() const
+    {
+        return {storage, 0};
+    }
+    bool empty() const
+    {
+        return first == 0;
+    }
+
+  private:
+    friend class FunctionType;
+    ParameterTypes(const Storage *storage, uint32_t first)
+        : storage(storage), first(first)
+    {
+    }
+    const Storage *storage;
+    uint32_t first;
 };
 
 /* [dcl.array]: an array type, "array of N T" or of unknown bound */

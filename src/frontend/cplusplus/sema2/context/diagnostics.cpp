@@ -3,6 +3,8 @@
  */
 #include "diagnostics.h"
 
+#include "../model/class.h"
+
 #include <stdio.h>
 
 namespace cplusplus::sema2
@@ -44,6 +46,124 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
             message, rule);
     error_count++;
     return {Failure::Diagnosed};
+}
+
+void Diagnostics::warning(Location at, const char *group, const char *message)
+{
+    SourcePosition p = position(at);
+    dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
+            p.column, message, group);
+}
+
+/* the type's cv-qualifiers as clang prints them before a name or after a
+   declarator's * ("const", "const volatile") */
+static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
+{
+    if (cv.const_)
+        out.append("const");
+    if (cv.const_ && cv.volatile_)
+        out.append(" ");
+    if (cv.volatile_)
+        out.append("volatile");
+}
+
+/* a fundamental type's spelling (std::nullptr_t's is the caller's) */
+static const char *fundamental_name(FundamentalType type)
+{
+    static constexpr std::array names = {
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the X-macro of the table
+#define FUNDAMENTAL_TYPE(name, spelling) spelling,
+#include "../../parser/basic/fundamental-types.inc"
+#undef FUNDAMENTAL_TYPE
+    };
+    return names[static_cast<size_t>(type)];
+}
+
+/* clang's type printer: a declarator is built inside out, so `decl` is
+   what is around the type's name so far ("*", "(*)[3]"): a pointer or
+   reference adds its mark (parenthesized around an array or function),
+   an array its bound and a function its parameters after it, and the
+   type at the bottom is written before it */
+static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
+                  const DiagnosticText &decl)
+{
+    CvQualifiers cv = type.qualifiers();
+    Optional<Type> inner;
+    const char *mark = "*";
+    if (auto pointer = type.as_pointer())
+        inner = pointer->pointee();
+    if (auto reference = type.as_reference()) {
+        inner = reference->referred();
+        mark = "&&";
+        if (reference->is_lvalue())
+            mark = "&";
+    }
+    if (inner) {
+        bool wrap = inner->as_array() || inner->as_function_type();
+        DiagnosticText next;
+        if (wrap)
+            next.append("(");
+        next.append(mark);
+        append_qualifiers(next, cv);
+        if (cv.any() && !decl.empty())
+            next.append(" ");
+        next.append(decl);
+        if (wrap)
+            next.append(")");
+        spell(d, out, *inner, next);
+        return;
+    }
+    if (auto array = type.as_array()) {
+        DiagnosticText next;
+        next.append(decl);
+        next.append("[");
+        if (array->has_bound())
+            next.append_integer(array->bound(), false);
+        next.append("]");
+        spell(d, out, array->element(), next);
+        return;
+    }
+    if (auto function = type.as_function_type()) {
+        DiagnosticText next;
+        next.append(decl);
+        next.append("(");
+        bool first = true;
+        for (Type parameter : function->parameter_types()) {
+            if (!first)
+                next.append(", ");
+            first = false;
+            spell(d, next, parameter, DiagnosticText());
+        }
+        if (function->is_variadic() && !first)
+            next.append(", ...");
+        else if (function->is_variadic())
+            next.append("...");
+        next.append(")");
+        spell(d, out, function->return_type(), next);
+        return;
+    }
+    if (cv.any()) {
+        append_qualifiers(out, cv);
+        out.append(" ");
+    }
+    if (auto class_ = type.as_class()) {
+        size_t length = 0;
+        const char *name = d.spelling(class_->name(), &length);
+        out.append(name, length);
+    } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
+        out.append("std::nullptr_t");
+    } else {
+        out.append(fundamental_name(type.fundamental_type()));
+    }
+    /* (clang writes an array's bound right after the type: int[3]) */
+    if (!decl.empty() && decl.first() != '[')
+        out.append(" ");
+    out.append(decl);
+}
+
+void Diagnostics::append_type(DiagnosticText &out, Type type) const
+{
+    spell(*this, out, type, DiagnosticText());
 }
 
 } // namespace cplusplus::sema2

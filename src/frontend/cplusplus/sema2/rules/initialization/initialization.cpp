@@ -59,16 +59,17 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        its own type: a pointer, or nothing ([dcl.init]/17.9) */
     if (source.as_array() || source.as_function_type()) {
         if (auto pointer = destination.as_pointer())
-            return pointer_conversion(*pointer, initializer);
+            return pointer_conversion(destination, *pointer, initializer);
         return converted_value(destination, initializer);
     }
     /* [over.ics.scs]: the identity conversion; [conv.lval]/1: "A glvalue
-       of a non-function, non-array type T can be converted to a prvalue"
+       ([basic.lval]) of a non-function, non-array type T can be converted
+       to a prvalue"
        (the initializer's own cv-qualifiers go with it: the prvalue's type
        is "the cv-unqualified version of T") */
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
-            return pointer_conversion(*pointer, initializer);
+            return pointer_conversion(destination, *pointer, initializer);
         return converted_value(destination, initializer);
     }
     if (initializer.is_prvalue())
@@ -95,7 +96,182 @@ InitializationRules::converted_value(Type destination, Expression initializer)
     auto value = pointer_value(initializer);
     if (!value)
         return value.failure();
-    return ConversionRules(context).arithmetic(*value, destination);
+    auto converted = ConversionRules(context).arithmetic(*value, destination);
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return no_conversion(destination, initializer);
+    warn_changed_value(destination, initializer, **converted);
+    return **converted;
+}
+
+/* [impl.clang] clang's messages: "cannot initialize a variable of type
+   'D' with an lvalue of type 'S'" at the declarator-id, "cannot
+   initialize return object of type ..." at the operand, and of a call's
+   argument, whose function is then no viable function
+   ([over.match.viable]/4), "no matching function for call to 'f'" at
+   the callee.  S is the initializer's type as written, before the
+   lvalue-to-rvalue conversion */
+Failed InitializationRules::no_conversion(Type destination,
+                                          Expression initializer)
+{
+    DiagnosticText message;
+    if (entity.kind == InitializedEntity::Kind::Argument) {
+        message.append("no matching function for call to '");
+        size_t length = 0;
+        const char *name =
+            context.spelling(context.name(entity.written), &length);
+        message.append(name, length);
+        message.append("'");
+        return context.ill_formed(entity.written, "over.match.viable",
+                                  message.text());
+    }
+    Location at = initializer.where();
+    if (entity.kind == InitializedEntity::Kind::Return) {
+        message.append("cannot initialize return object of type '");
+    } else {
+        at = context.location(entity.written);
+        message.append("cannot initialize a variable of type '");
+    }
+    context.append_type(message, destination);
+    message.append("' with an ");
+    if (initializer.category() == ValueCategory::Lvalue)
+        message.append("lvalue");
+    else
+        message.append("rvalue");
+    message.append(" of type '");
+    context.append_type(message, initializer.type());
+    message.append("'");
+    function_mismatch(message, destination, initializer.type());
+    return context.ill_formed(at, "dcl.init", message.text());
+}
+
+/* the function type a type is or points to */
+static Optional<FunctionType> function_of(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    return type.as_function_type();
+}
+
+/* "1st", "2nd", "3rd", "4th", ..., "11th", "12th", "13th", "21st" */
+static void append_ordinal(DiagnosticText &out, uint32_t n)
+{
+    out.append_integer(n, false);
+    uint32_t last = n % 10;
+    bool teen = n % 100 >= 11 && n % 100 <= 13;
+    if (last == 1 && !teen)
+        out.append("st");
+    else if (last == 2 && !teen)
+        out.append("nd");
+    else if (last == 3 && !teen)
+        out.append("rd");
+    else
+        out.append("th");
+}
+
+/* [impl.clang] of two function types, where they first differ: the
+   number of parameters, a parameter's type, then the return type */
+void InitializationRules::function_mismatch(DiagnosticText &message,
+                                            Type destination, Type source)
+{
+    auto to = function_of(destination);
+    auto from = function_of(source);
+    if (!to || !from)
+        return;
+    uint32_t to_count = 0;
+    for (Type parameter : to->parameter_types()) {
+        (void)parameter;
+        to_count++;
+    }
+    uint32_t from_count = 0;
+    for (Type parameter : from->parameter_types()) {
+        (void)parameter;
+        from_count++;
+    }
+    if (to_count != from_count) {
+        message.append(": different number of parameters (");
+        message.append_integer(to_count, false);
+        message.append(" vs ");
+        message.append_integer(from_count, false);
+        message.append(")");
+        return;
+    }
+    auto other = from->parameter_types().begin();
+    uint32_t at = 0;
+    for (Type parameter : to->parameter_types()) {
+        at++;
+        Type against = *other;
+        ++other;
+        if (parameter == against)
+            continue;
+        message.append(": type mismatch at ");
+        append_ordinal(message, at);
+        message.append(" parameter ('");
+        context.append_type(message, parameter);
+        message.append("' vs '");
+        context.append_type(message, against);
+        message.append("')");
+        return;
+    }
+    if (!(to->return_type() == from->return_type())) {
+        message.append(": different return type ('");
+        context.append_type(message, to->return_type());
+        message.append("' vs '");
+        context.append_type(message, from->return_type());
+        message.append("')");
+    }
+}
+
+/* [impl.clang] -Wconstant-conversion: clang warns when an integral
+   conversion ([conv.integral]) to a narrower type changes a constant's
+   value (not a conversion to bool, [conv.bool]; a change of sign at the
+   same width is -Wsign-conversion's, which is off by default) */
+void InitializationRules::warn_changed_value(Type destination,
+                                             Expression initializer,
+                                             Expression converted)
+{
+    if (converted.kind() != ExpressionKind::Conversion ||
+        converted.conversion() != ConversionKind::Integral)
+        return;
+    auto known = evaluate(converted.operand(), Report::Nothing);
+    if (!known || !*known)
+        return;
+    FundamentalType from = converted.operand().type().fundamental_type();
+    FundamentalType to = converted.type().fundamental_type();
+    if (context.width(to) >= context.width(from))
+        return;
+    uint64_t before = **known;
+    uint64_t after = context.integral_value(before, to);
+    bool from_signed = context.is_signed(from);
+    bool to_signed = context.is_signed(to);
+    /* (the 64 bits hold each value sign- or zero-extended, and the
+       narrower type's are within the wider's: the same bits are the same
+       value) */
+    if (before == after)
+        return;
+    DiagnosticText message;
+    message.append("implicit conversion from '");
+    context.append_type(message, initializer.type());
+    message.append("' to '");
+    context.append_type(message, destination);
+    message.append("' changes value from ");
+    message.append_integer(before, from_signed);
+    message.append(" to ");
+    message.append_integer(after, to_signed);
+    context.warning(initializer.where(), "constant-conversion", message.text());
+}
+
+/* the refusal of what constant evaluation does not analyse yet, unless
+   the evaluation is silent: then no value */
+Analysed<Optional<uint64_t>> InitializationRules::refuse(Report report,
+                                                         Location at,
+                                                         const char *subclause,
+                                                         const char *what)
+{
+    if (report == Report::Nothing)
+        return Optional<uint64_t>();
+    return context.not_yet(at, subclause, what);
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
@@ -175,10 +351,11 @@ static Optional<bool> qualification_convertible(Type from, Type to)
 /* [dcl.init]/17.9: a pointer initialized by a standard conversion
    sequence ([conv]: of pointers, [conv.ptr] and [conv.qual]) */
 Analysed<Expression>
-InitializationRules::pointer_conversion(PointerType pointer,
+InitializationRules::pointer_conversion(Type declared, PointerType pointer,
                                         Expression initializer)
 {
     Type destination = pointer.type().unqualified();
+    Expression written = initializer;
     Type source = initializer.type();
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
@@ -203,8 +380,7 @@ InitializationRules::pointer_conversion(PointerType pointer,
         /* [conv]/1: no standard conversion makes a pointer of an integer
            other than a null pointer constant, of a floating-point type, of
            bool or of std::nullptr_t's other prvalues */
-        return context.ill_formed(initializer.where(), "conv",
-                                  "no conversion to the pointer type");
+        return no_conversion(declared, written);
     }
     Type from_pointee = from->pointee();
     Type to_pointee = pointer.pointee();
@@ -234,8 +410,7 @@ InitializationRules::pointer_conversion(PointerType pointer,
     if (from_pointee.as_class() || to_pointee.as_class())
         return context.not_yet(initializer.where(), "conv.ptr",
                                "a conversion of pointers to classes");
-    return context.ill_formed(initializer.where(), "conv",
-                              "no conversion to the pointer type");
+    return no_conversion(declared, written);
 }
 
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
@@ -307,7 +482,7 @@ InitializationRules::bind_reference(ReferenceType reference,
    variable */
 Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 {
-    auto value = constant_value(prvalue);
+    auto value = evaluate(prvalue, Report::Refusals);
     if (!value)
         return value.failure();
     return value->has_value();
@@ -316,6 +491,12 @@ Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 Analysed<Optional<uint64_t>>
 InitializationRules::constant_value(Expression prvalue)
 {
+    return evaluate(prvalue, Report::Refusals);
+}
+
+Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
+                                                           Report report)
+{
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
         return Optional<uint64_t>(prvalue.value());
@@ -323,12 +504,12 @@ InitializationRules::constant_value(Expression prvalue)
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
         if (prvalue.operand().kind() == ExpressionKind::Call)
-            return constant_value(prvalue.operand());
+            return evaluate(prvalue.operand(), report);
         /* /5.8: through a pointer, the object it points to (addresses are
            not modelled yet) */
         if (prvalue.operand().kind() == ExpressionKind::Indirection)
-            return context.not_yet(prvalue.where(), "expr.const",
-                                   "a read through a pointer");
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a read through a pointer");
         auto variable = prvalue.operand().named().as_variable();
         if (!variable || !variable->is_potentially_constant())
             return Optional<uint64_t>();
@@ -339,7 +520,7 @@ InitializationRules::constant_value(Expression prvalue)
         auto initializer = variable->initializer();
         if (!initializer)
             return Optional<uint64_t>();
-        return constant_value(*initializer);
+        return evaluate(*initializer, report);
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
        constant expression; of a constexpr function, its evaluation
@@ -347,8 +528,8 @@ InitializationRules::constant_value(Expression prvalue)
     case ExpressionKind::Call:
         if (prvalue.called().constexpr_kind() == ConstexprKind::None)
             return Optional<uint64_t>();
-        return context.not_yet(prvalue.where(), "expr.const",
-                               "the constant evaluation of a call");
+        return refuse(report, prvalue.where(), "expr.const",
+                      "the constant evaluation of a call");
     case ExpressionKind::Name:
         return Optional<uint64_t>();
     /* a null pointer's value is the constant's; a qualification or void
@@ -357,14 +538,14 @@ InitializationRules::constant_value(Expression prvalue)
         switch (prvalue.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
-            return context.not_yet(prvalue.where(), "expr.const",
-                                   "an address constant");
+            return refuse(report, prvalue.where(), "expr.const",
+                          "an address constant");
         /* [conv.prom], [conv.integral]/3, [conv.bool]/1: the value of the
            destination type */
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
         case ConversionKind::Boolean: {
-            auto operand = constant_value(prvalue.operand());
+            auto operand = evaluate(prvalue.operand(), report);
             if (!operand || !*operand)
                 return operand;
             return Optional<uint64_t>(context.integral_value(
@@ -375,12 +556,12 @@ InitializationRules::constant_value(Expression prvalue)
         case ConversionKind::Qualification:
             break;
         }
-        return constant_value(prvalue.operand());
+        return evaluate(prvalue.operand(), report);
     /* /11: an address of an object of static storage duration or of a
        function is a constant (addresses are not modelled yet) */
     case ExpressionKind::AddressOf:
-        return context.not_yet(prvalue.where(), "expr.const",
-                               "an address constant");
+        return refuse(report, prvalue.where(), "expr.const",
+                      "an address constant");
     /* (a glvalue, never a prvalue) */
     case ExpressionKind::Indirection:
         return Optional<uint64_t>();

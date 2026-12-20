@@ -91,8 +91,8 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
         break;
     }
     /* [conv.prom]/1: "A prvalue of an integer type other than bool,
-       char16_t, char32_t, or wchar_t whose integer conversion rank is less
-       than the rank of int can be converted to a prvalue of type int if
+       char16_t, char32_t, or wchar_t whose integer conversion rank
+       ([conv.rank]) is less than the rank of int can be converted to a prvalue of type int if
        int can represent all the values of the source type; otherwise, the
        source prvalue can be converted to a prvalue of type unsigned int"
        (a bit-field's, /5, and an enumeration's, /3-/4: neither is in the
@@ -106,8 +106,8 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
     return FundamentalType::UnsignedInt;
 }
 
-Analysed<Expression> ConversionRules::arithmetic(Expression value,
-                                                 Type destination)
+Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
+                                                           Type destination)
 {
     Type source = value.type().unqualified();
     destination = destination.unqualified();
@@ -121,7 +121,8 @@ Analysed<Expression> ConversionRules::arithmetic(Expression value,
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.as_pointer()) &&
         !(source == destination))
-        return context.convert(value, destination, ConversionKind::Boolean);
+        return Optional<Expression>(
+            context.convert(value, destination, ConversionKind::Boolean));
     /* [conv.fpprom], [conv.fpconv]: of two floating-point types;
        [conv.fpint]: between one and an integer type */
     if (source.fundamental_type() == FundamentalType::Float &&
@@ -135,8 +136,7 @@ Analysed<Expression> ConversionRules::arithmetic(Expression value,
         return context.not_yet(value.where(), "conv.fpint",
                                "a floating-integral conversion");
     if (!source.is_integral() || !destination.is_integral())
-        return context.ill_formed(value.where(), "conv",
-                                  "no standard conversion to this type");
+        return Optional<Expression>();
     FundamentalType from = source.fundamental_type();
     /* [basic.fundamental]/1: a bit-precise integer's width is its own,
        which the model does not keep ([ext:bit_int]) */
@@ -147,16 +147,17 @@ Analysed<Expression> ConversionRules::arithmetic(Expression value,
         return context.not_yet(value.where(), "ext:bit_int",
                                "a conversion of a bit-precise integer");
     if (from == to)
-        return value;
+        return Optional<Expression>(value);
     /* [conv.prom]: the conversion to the type the source promotes to is
        a promotion ([over.ics.scs]/3 ranks it apart); [conv.integral]/1:
        "A prvalue of an integer type can be converted to a prvalue of
        another integer type"; /2: "The conversions allowed as integral
        promotions are excluded from the set of integral conversions" */
     if (promoted(from) == to)
-        return context.convert(value, destination,
-                               ConversionKind::IntegralPromotion);
-    return context.convert(value, destination, ConversionKind::Integral);
+        return Optional<Expression>(context.convert(
+            value, destination, ConversionKind::IntegralPromotion));
+    return Optional<Expression>(
+        context.convert(value, destination, ConversionKind::Integral));
 }
 
 Analysed<Expression> ConversionRules::promote(Expression prvalue)

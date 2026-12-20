@@ -49,7 +49,7 @@ class SourceReader
        wchar_t's and long's widths) */
     unsigned width(FundamentalType type) const;
     bool is_signed(FundamentalType type) const;
-    /* [conv.integral]/3: "the result is the unique value of the
+    /* [conv.integral]/3: "Otherwise, the result is the unique value of the
        destination type that is congruent to the source integer modulo 2^N,
        where N is the width of the destination type"; [conv.bool]/1: zero
        is false, any other value true.  A value of the model is kept in 64

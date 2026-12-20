@@ -605,17 +605,24 @@ bool FunctionType::is_variadic() const
            CompoundKind::VariadicFunction;
 }
 
-void FunctionType::parameter_types(OwnedArray<Type> *out) const
+FunctionType::ParameterTypes FunctionType::parameter_types() const
 {
     const Storage &storage = *function.home;
-    uint32_t next =
-        storage.compound_types[*function.stored_.compound_record()].bound;
-    while (next != 0) {
-        const CompoundTypeRecord &link =
-            storage.compound_types[TypeInterner::linked(next)];
-        out->append(Type::bound(storage, link.element));
-        next = link.bound;
-    }
+    return {&storage,
+            storage.compound_types[*function.stored_.compound_record()].bound};
+}
+
+Type FunctionType::ParameterTypes::Iterator::operator*() const
+{
+    return Type::bound(
+        *storage, storage->compound_types[TypeInterner::linked(link)].element);
+}
+
+FunctionType::ParameterTypes::Iterator &
+FunctionType::ParameterTypes::Iterator::operator++()
+{
+    link = storage->compound_types[TypeInterner::linked(link)].bound;
+    return *this;
 }
 
 Optional<ArrayType> Type::compound_as_array() const

@@ -179,9 +179,11 @@ Analysed<Type> DeclarationRules::array_suffixes(SyntaxRef written,
             at += 2;
         }
     }
+    /* (the name clang's diagnostic of a negative bound gives) */
+    SyntaxElement declared = syntax::declarator_id(SyntaxElement(written));
     Type type = element;
     for (uint32_t i = brackets.size(); i-- > 0;) {
-        auto array = array_suffix(brackets[i], bounds[i], type);
+        auto array = array_suffix(brackets[i], bounds[i], type, declared);
         if (!array)
             return array.failure();
         type = *array;
@@ -270,7 +272,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 
 /* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
 Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
-                                              SyntaxElement bound, Type element)
+                                              SyntaxElement bound, Type element,
+                                              SyntaxElement declared)
 {
     /* [dcl.array]/1: "T is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
@@ -288,8 +291,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "an array of arrays of unknown bound");
     if (!bound)
         return context.array_of(element, Optional<uint32_t>());
-    /* /1: N is "a converted constant expression of type std::size_t" whose
-       value is greater than zero ([expr.const]/10) */
+    /* [dcl.array]/1: N is "a converted constant expression of type
+       std::size_t ([expr.const])" whose value is greater than zero */
     ExpressionRules expressions(context);
     auto value = expressions.expression(bound);
     if (!value)
@@ -311,11 +314,22 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return context.not_yet(bound, "ext:clang_vla",
                                "a variable length array");
     uint64_t n = **constant;
-    /* (the model keeps a signed value sign-extended) */
+    /* (the model keeps a signed value sign-extended); [impl.clang]
+       "'a' declared as an array with a negative size", or of an abstract
+       declarator "array size is negative" */
     if (context.is_signed(prvalue.type().fundamental_type()) &&
-        static_cast<int64_t>(n) < 0)
-        return context.ill_formed(bound, "dcl.array",
-                                  "an array bound that is negative");
+        static_cast<int64_t>(n) < 0) {
+        if (!declared)
+            return context.ill_formed(bound, "dcl.array",
+                                      "array size is negative");
+        DiagnosticText message;
+        message.append("'");
+        size_t length = 0;
+        const char *name = context.spelling(context.name(declared), &length);
+        message.append(name, length);
+        message.append("' declared as an array with a negative size");
+        return context.ill_formed(bound, "dcl.array", message.text());
+    }
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",
                                "an array of no elements");

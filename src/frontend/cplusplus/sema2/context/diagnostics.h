@@ -7,7 +7,9 @@
 
 #include <stdint.h>
 
+#include "../model/type.h"
 #include "analysed.h"
+#include "diagnostic-text.h"
 #include "source.h"
 
 namespace cplusplus::sema2
@@ -28,6 +30,12 @@ class Diagnostics : public SourceReader
     /* the program violates [rule]: `message` */
     Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
     Failed ill_formed(Location at, const char *rule, const char *message);
+    /* a warning of clang's group -W`group` at `at`: `message` (no
+       failure: analysis goes on) */
+    void warning(Location at, const char *group, const char *message);
+    /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
+       `const int *const`, `int[3]`, `int (*)(int)` */
+    void append_type(DiagnosticText &out, Type type) const;
     /* how many errors were reported */
     uint32_t errors() const
     {

@@ -118,8 +118,10 @@ class DeclarationRules
     /* [dcl.name]: the type an abstract-declarator makes of `specified` */
     Analysed<Type> abstract_declarator(SyntaxElement written, Type specified,
                                        bool composed = false);
+    /* `declared`: the declarator-id the array suffix is of ({} in an
+       abstract declarator) */
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
-                                Type element);
+                                Type element, SyntaxElement declared);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);

@@ -320,9 +320,12 @@ void function_identity(OneClass &x)
     VCHECK(x.storage.compound_types.size() == before + 1);
     auto view = f.as_function_type();
     VCHECK(view && view->return_type() == int_ && !view->is_variadic());
-    OwnedArray<Type> read;
-    view->parameter_types(&read);
-    VCHECK(read.size() == 2 && read[0] == pointer && read[1] == int_);
+    auto read = view->parameter_types().begin();
+    VCHECK(*read == pointer);
+    ++read;
+    VCHECK(*read == int_);
+    ++read;
+    VCHECK(read == view->parameter_types().end());
     VCHECK(!int_.as_function_type() && !pointer.as_function_type());
     VCHECK(!f.as_pointer() && !f.as_array() && !f.as_reference());
     VCHECK(Type::pointer_to(x.storage, f).as_pointer()->pointee() == f);

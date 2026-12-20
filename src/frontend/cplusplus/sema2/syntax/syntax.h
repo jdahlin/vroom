@@ -157,6 +157,33 @@ inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
     return d[0];
 }
 
+/* [dcl.meaning]/1: "A declarator contains exactly one declarator-id":
+ * the identifier inside a declarator, through its suffixes, pointer
+ * operators and parentheses ({} for another declarator-id, a
+ * qualified-id or an operator's name) */
+inline SyntaxElement declarator_id(SyntaxElement d)
+{
+    while (d && !d.is_identifier()) {
+        if (d.is_token())
+            return {};
+        if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            d = inner;
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            PointerDeclarator pointer(d);
+            d = pointer.ptr_declarator();
+            if (!d)
+                d = pointer.identifier();
+        } else {
+            return {};
+        }
+    }
+    return d;
+}
+
 /*
  * [dcl.pre]/1:
  *
