@@ -214,15 +214,15 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = qualified_lookup(*region, name);
+    auto found = region->lookup(name);
     if (!found)
         return not_found_in(context, identifier, *region, "member");
     Location at = context.location(written);
     if (auto enumerator = found->as_enumerator())
         return context.enumerator_expression(at, *enumerator);
     if (auto variable = found->as_variable();
-        variable && region->scope &&
-        region->scope->kind() == ScopeKind::Namespace)
+        variable && (region->kind() == QualifiedRegion::Kind::Global ||
+                     region->kind() == QualifiedRegion::Kind::Namespace))
         return context.name_expression(at, *variable);
     return context.not_yet(written, "expr.prim.id.qual",
                            "a qualified-id naming other than a variable of "

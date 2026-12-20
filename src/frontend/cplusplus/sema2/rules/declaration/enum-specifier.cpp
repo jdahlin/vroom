@@ -653,7 +653,7 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
         auto region = nested_name_specifier(context, parts.nested);
         if (!region)
             return region.failure();
-        found = qualified_lookup(*region, name);
+        found = region->lookup(name);
         if (!found && using_enum)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "unknown type name {}", name);

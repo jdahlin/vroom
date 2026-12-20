@@ -463,6 +463,23 @@ static DeclarationIndex through_using(const Storage &storage,
     return at;
 }
 
+Optional<Declaration> Scope::introduction(Name name) const
+{
+    return handle<Declaration>(*home, home->names.first(slot, name));
+}
+
+Declaration LookupEntry::target() const
+{
+    return {*home, through_using(*home, at)};
+}
+
+Optional<Declaration> LookupResult::first() const
+{
+    if (!found)
+        return none_value;
+    return LookupEntry(*found).target();
+}
+
 Optional<Declaration> Scope::find(Name name) const
 {
     auto found = home->names.first(slot, name);
@@ -498,6 +515,11 @@ Optional<Scope> LookupResult::scope() const
 Declaration LookupResult::Iterator::operator*() const
 {
     return {*home, through_using(*home, *at)};
+}
+
+LookupEntry LookupResult::Iterator::entry() const
+{
+    return LookupEntry(Declaration(*home, *at));
 }
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()

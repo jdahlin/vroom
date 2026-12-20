@@ -48,6 +48,10 @@ class Scope : public Handle<ScopeIndex>
        name, if one is (a list searched in order: a table when it
        matters) */
     Optional<Declaration> find(Name name) const;
+    /* the same, as the declaration that introduces the name here: the
+       entity's own, or a using-declaration's ([namespace.udecl]/1,
+       [enum.udecl]/2), which find() resolves to its target */
+    Optional<Declaration> introduction(Name name) const;
 
     /* [basic.scope.namespace]/1: its members, in the order of their first
        declarations: for (Declaration d : scope) */

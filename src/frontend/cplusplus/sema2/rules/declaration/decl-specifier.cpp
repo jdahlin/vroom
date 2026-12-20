@@ -272,7 +272,7 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = qualified_lookup(*region, name);
+    auto found = region->lookup(name);
     if (!found)
         return not_found_in(context, identifier, *region, "type");
     if (found->as_template() || found->scope().is_template_parameters())

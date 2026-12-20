@@ -294,7 +294,7 @@ class Context : public Diagnostics
        declaration redeclares or overloads */
     LookupResult declarations_here(Name name) const
     {
-        return LookupResult(current.find(name));
+        return LookupResult(current.introduction(name));
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const

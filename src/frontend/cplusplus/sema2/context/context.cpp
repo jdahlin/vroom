@@ -774,7 +774,7 @@ void Context::data_member_accessed(Class c, MemberAccess access)
 LookupResult Context::unqualified_lookup(Name name) const
 {
     for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (auto found = region->find(name))
+        if (auto found = region->introduction(name))
             return LookupResult(found);
     return LookupResult(none_value);
 }

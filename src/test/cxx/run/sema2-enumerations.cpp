@@ -86,11 +86,14 @@ int checked()
            differs(static_cast<Flag>(2) == Flag::on, 1) +
            differs(static_cast<int>(Fruit::apple), 4) + Fruit;
 }
+typedef Holder HolderAlias;
 int ordered()
 {
     return differs(c2, 8) + differs(c3, 9) +
            differs(above, 0x80000000ll) +
-           differs(-above < 0, 0);
+           differs(-above < 0, 0) + differs(::space::b, 12) +
+           differs(HolderAlias::second, 8) +
+           differs(static_cast<int>(::Alias::large), 300);
 }
 int traits()
 {

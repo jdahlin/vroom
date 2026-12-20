@@ -13,6 +13,40 @@
 namespace cplusplus::sema2
 {
 
+/* one declaration a lookup found, as it was found: the declaration that
+   introduced the name in the scope searched (a using-declaration, or the
+   entity's own) and the entity it stands for */
+class LookupEntry
+{
+    template <typename T> friend class cplusplus::Optional;
+    LookupEntry() = default;
+
+  public:
+    explicit LookupEntry(Declaration introduction)
+        : home(introduction.home), at(introduction.index())
+    {
+    }
+    Declaration introduction() const
+    {
+        return {*home, at};
+    }
+    Declaration target() const;
+    /* [namespace.udecl]/1, [enum.udecl]/2: a using-declaration's */
+    bool is_using() const
+    {
+        return introduction().kind() == DeclarationKind::Using;
+    }
+    /* the scope it was found in (the introduction's, not the target's) */
+    Scope scope() const
+    {
+        return introduction().scope();
+    }
+
+  private:
+    const Storage *home{};
+    DeclarationIndex at;
+};
+
 class LookupResult
 {
   public:
@@ -21,7 +55,9 @@ class LookupResult
     class Iterator
     {
       public:
+        /* the entity found (an introduction's target) */
         Declaration operator*() const;
+        LookupEntry entry() const;
         Iterator &operator++();
         friend bool operator==(const Iterator &a, const Iterator &b)
         {
@@ -46,17 +82,21 @@ class LookupResult
     {
         return !found;
     }
-    /* the first declaration found (in declaration order), if any */
-    [[nodiscard]] Optional<Declaration> first() const
+    /* the first entity found (in declaration order), if any */
+    [[nodiscard]] Optional<Declaration> first() const;
+    /* the first as it was found */
+    [[nodiscard]] Optional<LookupEntry> first_entry() const
     {
-        return found;
+        if (!found)
+            return none_value;
+        return LookupEntry(*found);
     }
     /* the scope where the lookup stopped, if it found anything */
     [[nodiscard]] Optional<Scope> scope() const;
 
   private:
-    /* (made by the lookup alone, from the first declaration of the name
-       in the scope where it stopped, or none) */
+    /* (made by the lookup alone, from the first declaration that
+       introduces the name in the scope where it stopped, or none) */
     friend class Context;
     explicit LookupResult(Optional<Declaration> found) : found(found)
     {
