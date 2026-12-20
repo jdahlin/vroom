@@ -25,6 +25,8 @@ class Function : public Declaration
     Optional<Statement> body() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
+    /* [class.mfct]: the class it is a member of, for a member function */
+    Optional<Class> member_of() const;
 };
 
 } // namespace cplusplus::sema2

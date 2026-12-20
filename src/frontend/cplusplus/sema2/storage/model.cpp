@@ -124,6 +124,14 @@ Optional<Statement> Function::body() const
     return Statement(*home, *body);
 }
 
+Optional<Class> Function::member_of() const
+{
+    auto owner = scope().owner();
+    if (!owner)
+        return none_value;
+    return owner->as_class();
+}
+
 bool Function::is_main() const
 {
     return function_record(*home, slot).main;

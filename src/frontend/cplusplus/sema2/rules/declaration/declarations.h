@@ -33,6 +33,13 @@ class SimpleTypeKeywords
     uint32_t key = 0;
 };
 
+/* [class.mem]/6: a member function's body, analysed once its class is
+   complete */
+struct MemberFunctionBody {
+    Function function;
+    SyntaxElement body;
+};
+
 class DeclarationRules
 {
   public:
@@ -103,7 +110,11 @@ class DeclarationRules
     Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,
                                 ClassKey key, bool definition);
     /* [class.mem] */
-    void member_specification(SyntaxRef written);
+    void member_specification(SyntaxRef written,
+                              OwnedArray<MemberFunctionBody> *bodies);
+    void member_function_definition(syntax::FunctionDefinition written,
+                                    OwnedArray<MemberFunctionBody> *bodies);
+    Analysed<Function> member_function(SyntaxElement id, Type returns);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */

@@ -57,14 +57,22 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     auto defined = class_named(head[0], head.identifier(), *key, true);
     if (!defined)
         return none_value;
-    {
-        EnteredScope body(context, defined->members());
-        if (written.member_specification())
-            member_specification(SyntaxRef(written.member_specification()));
-    }
+    EnteredScope body(context, defined->members());
+    OwnedArray<MemberFunctionBody> bodies;
+    if (written.member_specification())
+        member_specification(SyntaxRef(written.member_specification()),
+                             &bodies);
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(*defined);
+    /* [class.mem]/6: a function body is a complete-class context: analysed
+       once the class is complete */
+    for (const MemberFunctionBody &deferred : bodies) {
+        auto analysed = function_body(syntax::FunctionBody(deferred.body),
+                                      deferred.function.return_type());
+        if (analysed)
+            context.define_function(deferred.function, *analysed);
+    }
     return defined;
 }
 
@@ -158,14 +166,15 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
  * (the parse gives a member function's function-definition in place of
  * its member-declaration; access is not checked yet)
  */
-void DeclarationRules::member_specification(SyntaxRef written)
+void DeclarationRules::member_specification(
+    SyntaxRef written, OwnedArray<MemberFunctionBody> *bodies)
 {
     for (SyntaxElement e : written.elements()) {
         if (e.is_token())
             continue;
         /* (a nested member-specification: the grammar's recursion) */
         if (e.is(SyntaxKind::MemberSpecification)) {
-            member_specification(SyntaxRef(e));
+            member_specification(SyntaxRef(e), bodies);
             continue;
         }
         MemberDeclaration(e).visit(Overloaded{
@@ -175,7 +184,7 @@ void DeclarationRules::member_specification(SyntaxRef written)
             },
             [&](MemberSimpleDeclaration d) { member_declaration(d); },
             [&](FunctionDefinition d) {
-                context.not_yet(d, "class.mfct", "a member function");
+                member_function_definition(d, bodies);
             },
         });
     }
@@ -238,10 +247,55 @@ void DeclarationRules::member_declaration(
         if (!meaning)
             continue;
         if (meaning->function)
-            context.not_yet(meaning->id, "class.mfct", "a member function");
+            member_function(meaning->id, *type);
         else
             data_member(meaning->id, *type);
     }
+}
+
+/* [class.mfct]/1: "A member function may be defined in its class
+   definition, in which case it is an inline member function" */
+void DeclarationRules::member_function_definition(
+    syntax::FunctionDefinition written, OwnedArray<MemberFunctionBody> *bodies)
+{
+    if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
+        written.requires_clause()) {
+        context.not_yet(written, "class.mfct",
+                        "this member function definition");
+        return;
+    }
+    if (!written.decl_specifier_seq()) {
+        context.not_yet(written, "class.ctor",
+                        "a function definition without decl-specifiers");
+        return;
+    }
+    auto return_type = decl_specifier_seq(written.decl_specifier_seq());
+    auto meaning = declarator(written.declarator());
+    if (!return_type || !meaning)
+        return;
+    if (!meaning->function) {
+        context.not_yet(written.declarator(), "dcl.fct.def.general",
+                        "a function definition whose declarator declares "
+                        "no function");
+        return;
+    }
+    auto declared = member_function(meaning->id, *return_type);
+    if (declared)
+        bodies->append(
+            {.function = *declared, .body = written.function_body()});
+}
+
+/* [class.mfct]: a member function the member-specification declares */
+Analysed<Function> DeclarationRules::member_function(SyntaxElement id,
+                                                     Type returns)
+{
+    Name name = context.name(id);
+    /* [class.mem]/5: "A member shall not be declared twice in the
+       member-specification" (no parameters yet: a second declaration of
+       the name is never an overload) */
+    if (context.scope().find(name))
+        return context.ill_formed(id, "class.mem", "a member declared twice");
+    return context.declare_function(context.location(id), name, returns, false);
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a
