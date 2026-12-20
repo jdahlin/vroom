@@ -581,6 +581,12 @@ before the identity and as_pointer out of line, arity and overloads
 measured 6,217 and 8,273 (+2%): as_pointer is in line now and the
 identity is tested first.
 
+### Address and indirection (T13)
+
+`vtest sema2-model` at N = 8000: declarations 1,717, functions 5,541,
+references 3,305, nesting 3,593, arity 6,105, overloads 8,129 (T12:
+1,717, 5,536, 3,300, 3,588, 6,087, 8,107; at most +0.3%).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -754,6 +760,16 @@ identity is tested first.
     ([conv.ptr]/3), conversions to bool and other non-pointer types,
     calls that need a conversion (overload ranking), literals other
     than int (`0L`), decltype(nullptr), lowering a conversion.
+  - **T13** (done): unary `&` (an lvalue's address, [expr.unary.op]/3)
+    and `*` (an lvalue of the pointee, /1; void and non-pointers
+    ill-formed), as AddressOf and Indirection expressions; the name of
+    one function as an lvalue of its function type; array-to-pointer
+    and function-to-pointer conversions ([conv.array], [conv.func])
+    before the pointer conversions of T12 and as `*`'s operand.
+    Refused: the address of an overload set ([over.over]), address
+    constants ([expr.const]), qualification conversions with arrays at
+    one level of both, operators on class operands, array arguments in
+    calls, lowering any of it.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

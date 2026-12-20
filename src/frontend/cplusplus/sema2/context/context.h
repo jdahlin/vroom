@@ -43,6 +43,14 @@ class Context : public Diagnostics
     Expression name_expression(Location at, Variable variable);
     /* [conv.lval]/1: the prvalue of a glvalue's value */
     Expression lvalue_to_rvalue(Expression glvalue);
+    /* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
+    Expression function_name(Location at, Function function);
+    /* [dcl.fct]/1: a function's type */
+    Type type_of(Function function);
+    /* [expr.unary.op]/3: &operand, a prvalue of type `pointer` */
+    Expression address_of(Location at, Expression operand, Type pointer);
+    /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
+    Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
     Expression convert(Expression prvalue, Type to, ConversionKind conversion);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the

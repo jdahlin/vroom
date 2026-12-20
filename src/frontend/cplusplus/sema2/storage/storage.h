@@ -163,6 +163,8 @@ struct Storage {
             Converted lvalue_to_rvalue;
             Called call;
             ConvertedValue conversion;
+            /* AddressOf, Indirection: the operand */
+            Converted unary;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const

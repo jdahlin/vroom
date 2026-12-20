@@ -203,6 +203,8 @@ Optional<int64_t> Lowering::constant(Expression e)
     case ExpressionKind::Name:
     case ExpressionKind::Call:
     case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
         return none_value;
     }
     return none_value;
@@ -386,8 +388,13 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return b.integer(vir::Type::I32, *known);
     if (e.kind() == ExpressionKind::Call)
         return call(e, b);
-    if (e.kind() == ExpressionKind::Conversion) {
-        refuse(e.where(), "conv", "lowering a pointer conversion");
+    if (e.kind() == ExpressionKind::Conversion ||
+        e.kind() == ExpressionKind::AddressOf) {
+        refuse(e.where(), "conv", "lowering a pointer value");
+        return b.integer(vir::Type::I32, 0);
+    }
+    if (e.operand().kind() == ExpressionKind::Indirection) {
+        refuse(e.where(), "expr.unary.op", "reading through a pointer");
         return b.integer(vir::Type::I32, 0);
     }
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read": a

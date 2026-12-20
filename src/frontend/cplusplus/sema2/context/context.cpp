@@ -72,6 +72,49 @@ Expression Context::convert(Expression prvalue, Type to,
                                                  .conversion = conversion}}}));
 }
 
+Type Context::type_of(Function function)
+{
+    OwnedArray<Type> types;
+    ParameterList parameters = function.parameters();
+    for (Parameter parameter : parameters)
+        types.append(parameter.type.unqualified());
+    return Type::function_of(storage, function.return_type(), types,
+                             parameters.variadic());
+}
+
+Expression Context::function_name(Location at, Function function)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = type_of(function).stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Name,
+                      .where = at,
+                      .payload = {.name = {.declaration = function.index()}}}));
+}
+
+Expression Context::address_of(Location at, Expression operand, Type pointer)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = pointer.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::AddressOf,
+                      .where = at,
+                      .payload = {.unary = {.glvalue = operand.index()}}}));
+}
+
+Expression Context::indirection(Location at, Expression operand, Type object)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = object.stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Indirection,
+                      .where = at,
+                      .payload = {.unary = {.glvalue = operand.index()}}}));
+}
+
 /* a run of a list: the elements' indexes, appended together */
 template <typename Element, typename H>
 static Run<Element> list(List<Element> &elements, const OwnedArray<H> &handles)

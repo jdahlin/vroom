@@ -5,7 +5,6 @@ int a[0];                      /* [ext:gnu_zero_length_array] */
 int n = 3;
 int b[n];                      /* [ext:clang_vla] */
 void c() { int m = 2; int v[m]; }
-int d = x;                     /* [conv.array] */
 int g(int);
 int e = g(x);
 int (&f)[2] = x;               /* [dcl.init.ref] */

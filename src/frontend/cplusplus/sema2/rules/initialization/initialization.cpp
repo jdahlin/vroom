@@ -54,9 +54,14 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     /* [conv.array]/1: an array as a value is converted to a pointer to its
        first element */
     Type source = initializer.type();
-    if (source.as_array())
-        return context.not_yet(initializer.where(), "conv.array",
-                               "an array-to-pointer conversion");
+    /* [conv.array], [conv.func]: an array or a function is no value of
+       its own type: a pointer, or nothing ([dcl.init]/17.9) */
+    if (source.as_array() || source.as_function_type()) {
+        if (auto pointer = destination.as_pointer())
+            return pointer_conversion(*pointer, initializer);
+        return context.not_yet(initializer.where(), "conv",
+                               "a standard conversion");
+    }
     /* [over.ics.scs]: the identity conversion; [conv.lval]/1: "A glvalue
        of a non-function, non-array type T can be converted to a prvalue"
        (the initializer's own cv-qualifiers go with it: the prvalue's type
@@ -87,6 +92,21 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
     return context.lvalue_to_rvalue(e);
 }
 
+/* [conv.array]/1: "An lvalue or rvalue of type 'array of N T' or 'array
+   of unknown bound of T' can be converted to a prvalue of type 'pointer
+   to T'"; [conv.func]/1: "An lvalue of function type T can be converted
+   to a prvalue of type 'pointer to T'"; another operand's prvalue */
+Analysed<Expression> InitializationRules::pointer_value(Expression e)
+{
+    if (auto array = e.type().as_array())
+        return context.convert(e, context.pointer_to(array->element()),
+                               ConversionKind::ArrayToPointer);
+    if (e.type().as_function_type())
+        return context.convert(e, context.pointer_to(e.type()),
+                               ConversionKind::FunctionToPointer);
+    return prvalue(e);
+}
+
 /* [conv.ptr]/1: "A null pointer constant is an integer literal with value
    zero or a prvalue of type std::nullptr_t" (the model's integer literals
    are its Literals of integer type) */
@@ -105,8 +125,10 @@ static bool is_null_pointer_constant(Expression e)
    cv-combined type of T1 and T2 is T2": of two pointer types, each level
    below the top adds cv-qualifiers only, and where one adds any, every
    level between it and the top is const; the types below the pointers
-   are the same */
-static bool qualification_convertible(Type from, Type to)
+   are the same (none: an array at one level of both, [conv.qual]/1's
+   array levels, which come later; an array at one only is no similar
+   type) */
+static Optional<bool> qualification_convertible(Type from, Type to)
 {
     bool const_above = true;
     for (;;) {
@@ -116,6 +138,10 @@ static bool qualification_convertible(Type from, Type to)
             break;
         from = from_pointer->pointee();
         to = to_pointer->pointee();
+        if (from.as_array() && to.as_array())
+            return none_value;
+        if (from.as_array() || to.as_array())
+            return false;
         CvQualifiers cv1 = from.qualifiers();
         CvQualifiers cv2 = to.qualifiers();
         if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_))
@@ -141,11 +167,19 @@ InitializationRules::pointer_conversion(PointerType pointer,
     if (is_null_pointer_constant(initializer))
         return context.convert(initializer, destination,
                                ConversionKind::NullPointer);
+    /* [conv.array]/1, [conv.func]/1: an array or a function as a value is
+       a pointer to it, which the conversions below may convert further */
+    if (source.as_array() || source.as_function_type()) {
+        auto converted = pointer_value(initializer);
+        if (!converted)
+            return converted.failure();
+        initializer = *converted;
+        source = initializer.type();
+    }
     auto from = source.as_pointer();
     if (!from) {
-        /* (a class's conversion function, [class.conv.fct]; a function's
-           [conv.func], T13) */
-        if (source.as_class() || source.as_function_type())
+        /* (a class's conversion function, [class.conv.fct]) */
+        if (source.as_class())
             return context.not_yet(initializer.where(), "conv",
                                    "this conversion to a pointer");
         /* [conv]/1: no standard conversion makes a pointer of an integer
@@ -156,16 +190,16 @@ InitializationRules::pointer_conversion(PointerType pointer,
     }
     Type from_pointee = from->pointee();
     Type to_pointee = pointer.pointee();
-    /* (an array below a pointer: [conv.qual]/1's array levels) */
-    if (from_pointee.as_array() || to_pointee.as_array())
-        return context.not_yet(initializer.where(), "conv.qual",
-                               "a qualification conversion through an array");
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
     if (source.unqualified() == destination)
         return *value;
-    if (qualification_convertible(source, destination))
+    Optional<bool> qualified = qualification_convertible(source, destination);
+    if (!qualified)
+        return context.not_yet(initializer.where(), "conv.qual",
+                               "a qualification conversion through an array");
+    if (*qualified)
         return context.convert(*value, destination,
                                ConversionKind::Qualification);
     /* [conv.ptr]/2: "A prvalue of type 'pointer to cv T', where T is an
@@ -264,6 +298,11 @@ InitializationRules::constant_value(Expression prvalue)
            call's own rule, /5.2 */
         if (prvalue.operand().kind() == ExpressionKind::Call)
             return constant_value(prvalue.operand());
+        /* /5.8: through a pointer, the object it points to (addresses are
+           not modelled yet) */
+        if (prvalue.operand().kind() == ExpressionKind::Indirection)
+            return context.not_yet(prvalue.where(), "expr.const",
+                                   "a read through a pointer");
         auto variable = prvalue.operand().named().as_variable();
         if (!variable || !variable->is_constexpr())
             return Optional<uint64_t>();
@@ -284,9 +323,22 @@ InitializationRules::constant_value(Expression prvalue)
                                "the constant evaluation of a call");
     case ExpressionKind::Name:
         return Optional<uint64_t>();
-    /* (the model's pointer values are null: the operand's) */
+    /* a null pointer's value is the constant's; a qualification or void
+       conversion keeps its operand's */
     case ExpressionKind::Conversion:
+        if (prvalue.conversion() == ConversionKind::ArrayToPointer ||
+            prvalue.conversion() == ConversionKind::FunctionToPointer)
+            return context.not_yet(prvalue.where(), "expr.const",
+                                   "an address constant");
         return constant_value(prvalue.operand());
+    /* /11: an address of an object of static storage duration or of a
+       function is a constant (addresses are not modelled yet) */
+    case ExpressionKind::AddressOf:
+        return context.not_yet(prvalue.where(), "expr.const",
+                               "an address constant");
+    /* (a glvalue, never a prvalue) */
+    case ExpressionKind::Indirection:
+        return Optional<uint64_t>();
     }
     return Optional<uint64_t>();
 }

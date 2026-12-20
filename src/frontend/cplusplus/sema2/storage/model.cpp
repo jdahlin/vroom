@@ -34,6 +34,9 @@ Expression Expression::operand() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::Conversion)
         return {*home, record.payload.conversion.prvalue};
+    if (record.kind == ExpressionKind::AddressOf ||
+        record.kind == ExpressionKind::Indirection)
+        return {*home, record.payload.unary.glvalue};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }

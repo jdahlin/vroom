@@ -21,19 +21,25 @@ enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 enum class ExpressionKind : uint8_t {
     Literal,        /* [expr.prim.literal] */
     Name,           /* [expr.prim.id.unqual]: an id-expression naming a
-                       variable, an lvalue */
+                       variable or a function, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
     Call,           /* [expr.call]: a call of a named function */
     Conversion,     /* [conv]: a prvalue converted to another type, a
                        prvalue */
+    AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
+    Indirection,    /* [expr.unary.op]/1: * of a pointer, an lvalue */
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
 enum class ConversionKind : uint8_t {
-    NullPointer,   /* [conv.ptr]/1: a null pointer constant to a pointer */
-    PointerToVoid, /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
+    NullPointer,       /* [conv.ptr]/1: a null pointer constant to a pointer */
+    PointerToVoid,     /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
                       void", with [conv.qual] after it */
-    Qualification, /* [conv.qual]: cv-qualifiers added below the top */
+    Qualification,     /* [conv.qual]: cv-qualifiers added below the top */
+    ArrayToPointer,    /* [conv.array]: an array glvalue to a pointer to its
+                       first element */
+    FunctionToPointer, /* [conv.func]: a function lvalue to a pointer to
+                          it */
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -59,7 +65,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
-       prvalue a Conversion converts */
+       operand a Conversion converts; [expr.unary.op]: the operand of & or
+       * */
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
