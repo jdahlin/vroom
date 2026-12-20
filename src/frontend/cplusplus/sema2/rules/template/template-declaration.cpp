@@ -29,18 +29,22 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     OwnedArray<TemplateParameter> parameters;
     if (!template_head(written.template_head(), &parameters))
         return;
-    SyntaxElement templated = written.declaration();
-    if (templated.is(SyntaxKind::SimpleDeclaration))
-        templated_simple_declaration(syntax::SimpleDeclaration(templated),
-                                     parameters);
-    else if (templated.is(SyntaxKind::FunctionDefinition))
-        templated_function_definition(syntax::FunctionDefinition(templated),
-                                      parameters);
-    else if (templated.is(SyntaxKind::AliasDeclaration))
-        context.not_yet(templated, "temp.alias", "an alias template");
-    else
-        context.not_yet(templated, syntax_kind_subclause(templated.kind()),
-                        syntax_kind_name(templated.kind()));
+    using namespace syntax;
+    written.declaration().visit(Overloaded{
+        [&](syntax::Declaration d) {
+            context.not_yet(d, syntax_kind_subclause(d.kind()),
+                            syntax_kind_name(d.kind()));
+        },
+        [&](SimpleDeclaration d) {
+            templated_simple_declaration(d, parameters);
+        },
+        [&](FunctionDefinition d) {
+            templated_function_definition(d, parameters);
+        },
+        [&](AliasDeclaration d) {
+            context.not_yet(d, "temp.alias", "an alias template");
+        },
+    });
 }
 
 /*
