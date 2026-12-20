@@ -99,7 +99,7 @@ uint64_t Context::integer_literal_value(SyntaxElement literal)
 Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 {
     return Expression(
-        storage, storage.expressions.append({.type = type,
+        storage, storage.expressions.append({.type = type.stored(),
                                              .category = ValueCategory::Prvalue,
                                              .kind = ExpressionKind::Literal,
                                              .where = at,
@@ -109,7 +109,7 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
-        storage, storage.expressions.append({.type = variable.type(),
+        storage, storage.expressions.append({.type = variable.type().stored(),
                                              .category = ValueCategory::Lvalue,
                                              .kind = ExpressionKind::Name,
                                              .where = at,
@@ -119,7 +119,7 @@ Expression Context::name_expression(Location at, Variable variable)
 Expression Context::lvalue_to_rvalue(Expression glvalue)
 {
     return Expression(storage, storage.expressions.append(
-                                   {.type = glvalue.type(),
+                                   {.type = glvalue.type().stored(),
                                     .category = ValueCategory::Prvalue,
                                     .kind = ExpressionKind::LvalueToRvalue,
                                     .where = glvalue.where(),
@@ -144,13 +144,13 @@ Expression Context::call(Location at, Function function,
        an xvalue if the result type is an rvalue reference to object type,
        and a prvalue otherwise" (no reference types yet) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
-    return Expression(
-        storage, storage.expressions.append({.type = function.return_type(),
-                                             .category = ValueCategory::Prvalue,
-                                             .kind = ExpressionKind::Call,
-                                             .where = at,
-                                             .named = function.index(),
-                                             .arguments = run}));
+    return Expression(storage, storage.expressions.append(
+                                   {.type = function.return_type().stored(),
+                                    .category = ValueCategory::Prvalue,
+                                    .kind = ExpressionKind::Call,
+                                    .where = at,
+                                    .named = function.index(),
+                                    .arguments = run}));
 }
 
 /* an operand's index, or none */
@@ -277,7 +277,9 @@ FunctionParameters Context::parameters_start() const
 
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 {
-    storage.parameters.append(parameter);
+    storage.parameters.append({.type = parameter.type.stored(),
+                               .where = parameter.where,
+                               .name = parameter.name});
     list.count++;
 }
 
@@ -292,7 +294,7 @@ Function Context::declare_function(Location at, Name name, Type returns,
                                    ConstexprKind constexpr_kind, bool internal)
 {
     FunctionRecordIndex record =
-        storage.functions.append({.return_type = returns,
+        storage.functions.append({.return_type = returns.stored(),
                                   .parameters = parameters,
                                   .definition_parameters = parameters,
                                   .parameter_scope = none_value,
@@ -321,7 +323,7 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {
     VariableRecordIndex record =
-        storage.variables.append({.type = type,
+        storage.variables.append({.type = type.stored(),
                                   .initializer = none_value,
                                   .constexpr_ = specifics.constexpr_,
                                   .duration = specifics.duration});
@@ -402,8 +404,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
 
 DataMember Context::declare_data_member(Location at, Name name, Type type)
 {
-    VariableRecordIndex record =
-        storage.variables.append({.type = type, .initializer = none_value});
+    VariableRecordIndex record = storage.variables.append(
+        {.type = type.stored(), .initializer = none_value});
     return DataMember(
         storage,
         declare(DeclarationKind::DataMember, name, at,
@@ -412,8 +414,8 @@ DataMember Context::declare_data_member(Location at, Name name, Type type)
 
 void Context::declare_type_alias(Location at, Name name, Type type)
 {
-    VariableRecordIndex record =
-        storage.variables.append({.type = type, .initializer = none_value});
+    VariableRecordIndex record = storage.variables.append(
+        {.type = type.stored(), .initializer = none_value});
     declare(DeclarationKind::TypeAlias, name, at,
             {.detail = record, .defined = true, .internal = false});
 }

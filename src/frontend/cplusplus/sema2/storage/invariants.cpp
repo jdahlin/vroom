@@ -40,7 +40,11 @@ static_assert(plain<Storage::ExpressionRecord> &&
               plain<Storage::StatementRecord> &&
               plain<Storage::DeclarationRecord> &&
               plain<Storage::ScopeRecord> && plain<Storage::FunctionRecord> &&
-              plain<Storage::VariableRecord>);
+              plain<Storage::VariableRecord> && plain<StoredType> &&
+              plain<ParameterRecord>);
+/* a record holds no storage pointer for its type: a type is its
+   fundamental kind and a class's declaration index */
+static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
 
 /* an index or none in four bytes: none is the number 0 */
 static_assert(sizeof(DeclarationIndex) == 4 &&

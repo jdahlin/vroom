@@ -73,9 +73,17 @@ class DeclarationDetail
     uint32_t position = 0;
 };
 
+/* [dcl.fct]/3: a parameter as the parameters' table holds it (the model's
+   Parameter with its type bound) */
+struct ParameterRecord {
+    StoredType type;
+    Location where;
+    Optional<Name> name;
+};
+
 struct Storage {
     struct ExpressionRecord {
-        Type type;
+        StoredType type;
         ValueCategory category{};
         ExpressionKind kind{};
         Location where;
@@ -134,7 +142,7 @@ struct Storage {
         uint32_t count = 0;
     };
     struct FunctionRecord {
-        Type return_type;
+        StoredType return_type;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};
@@ -142,7 +150,7 @@ struct Storage {
         bool main = false;
     };
     struct VariableRecord {
-        Type type;
+        StoredType type;
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
         StorageDuration duration{};
@@ -154,7 +162,7 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     Table<FunctionRecordIndex, FunctionRecord> functions;
-    Table<ParameterIndex, Parameter> parameters;
+    Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
     Table<ScopeIndex, ScopeRecord> scopes;
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;

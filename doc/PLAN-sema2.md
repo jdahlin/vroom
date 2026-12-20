@@ -117,6 +117,24 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   `DeclarationDetail` the model reads after checking the kind.  Numbers
   left are counts and offsets within a run.
 
+## Types
+
+A rule holds a `Type` (`model/type.h`): what it asks ([basic.types],
+`is_int`, `as_class`, `==`) needs the storage a class's declaration is in,
+so a `Type` carries it (16 bytes; none for a fundamental type).  A record
+holds a `StoredType`: the fundamental type and, for a class type, its
+declaration's index (8 bytes, no pointer); storage binds it again
+(`Type::bound`) when a rule asks for the type, and a record stores
+`type.stored()`.  Two types are the same when their stored forms are: a
+translation unit has one storage, where a class is its declaration.  A
+canonical type table, a four-byte `TypeIndex` into records interned once,
+was the other choice; it costs a lookup on every type made and a table to
+keep, for two kinds of type that fit in 8 bytes without one.  It becomes
+right with the first compound type ([basic.compound]: cv-qualifiers,
+pointers, references, arrays, function types), whose structure will not
+fit a fixed record and whose identity wants interning: then `StoredType`
+becomes that index, and `Type`'s interface stays.
+
 ## Names and locations
 
 The model never holds a token.  An entity's name is a `Name`
@@ -183,9 +201,24 @@ Representation at `65716eb9d7` (x86-64, bytes / alignment):
 | `DeclarationDetail` | 4 / 4 | | `TemplateParameter` | 28 / 4 |
 | `Context` | 536 / 8 | | `FunctionParameters` | 12 / 4 |
 
-`Type` holds an `Optional<Declaration>` (a storage pointer and an index)
+`Type` held an `Optional<Declaration>` (a storage pointer and an index)
 for its class: half of an `ExpressionRecord`, of a `VariableRecord`, of a
-`Parameter`.
+`Parameter`.  Records now hold a `StoredType` (8 bytes, "Types" below):
+
+| Type | `65716eb9d7` | now |
+|---|---:|---:|
+| `Type` | 32 | 16 |
+| `Optional<Type>` | 40 | 24 |
+| `ExpressionRecord` | 64 | 40 |
+| `FunctionRecord` | 72 | 48 |
+| `VariableRecord` | 40 | 16 |
+| `Parameter` (the model's) | 48 | 32 |
+| `ParameterRecord` (storage's) | | 20 |
+| `StoredType` | | 8 |
+
+Table bytes fell 25-35% in every workload (declarations at N = 8000:
+560,064 to 362,688; overloads: 8,922,176 to 5,772,736); instructions per
+N stayed within 4%.
 
 Workloads after `b3649d1e8d` (records made, bytes the tables hold,
 persistent growths, instructions per N; one run, CPUs 2-7, release build):

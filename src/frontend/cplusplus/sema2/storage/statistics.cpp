@@ -60,6 +60,8 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     representation<Run<ExpressionIndex>>(fd, "Run<ExpressionIndex>");
     representation<DeclarationDetail>(fd, "DeclarationDetail");
     representation<Parameter>(fd, "Parameter");
+    representation<ParameterRecord>(fd, "ParameterRecord");
+    representation<StoredType>(fd, "StoredType");
     representation<FunctionParameters>(fd, "FunctionParameters");
     representation<TemplateParameter>(fd, "TemplateParameter");
     representation<Storage::ExpressionRecord>(fd, "ExpressionRecord");

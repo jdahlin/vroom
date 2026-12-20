@@ -10,7 +10,7 @@ namespace cplusplus::sema2
 
 Type Expression::type() const
 {
-    return home->expressions[slot].type;
+    return Type::bound(*home, home->expressions[slot].type);
 }
 
 ValueCategory Expression::category() const
@@ -157,7 +157,7 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
 
 Type Function::return_type() const
 {
-    return function_record(*home, slot).return_type;
+    return Type::bound(*home, function_record(*home, slot).return_type);
 }
 
 ParameterList Function::parameters() const
@@ -177,7 +177,10 @@ Optional<Scope> Function::parameter_scope() const
 
 Parameter ParameterList::Iterator::operator*() const
 {
-    return home->parameters[at];
+    const ParameterRecord &stored = home->parameters[at];
+    return {.type = Type::bound(*home, stored.type),
+            .where = stored.where,
+            .name = stored.name};
 }
 
 bool operator==(ParameterList a, ParameterList b)
@@ -233,7 +236,7 @@ bool Function::is_main() const
 
 Type Variable::type() const
 {
-    return variable_record(*home, slot).type;
+    return Type::bound(*home, variable_record(*home, slot).type);
 }
 
 Optional<Expression> Variable::initializer() const
@@ -391,7 +394,7 @@ ClassKey Class::key() const
 
 Type DataMember::type() const
 {
-    return variable_record(*home, slot).type;
+    return Type::bound(*home, variable_record(*home, slot).type);
 }
 
 Optional<TemplateParameterKind> Declaration::as_template_parameter() const
@@ -405,21 +408,19 @@ Optional<Type> Declaration::as_type_alias() const
 {
     if (kind() != DeclarationKind::TypeAlias)
         return none_value;
-    return variable_record(*home, slot).type;
+    return Type::bound(*home, variable_record(*home, slot).type);
 }
 
 Type Type::of_class(Declaration declared)
 {
-    Type type;
-    type.class_ = declared;
-    return type;
+    return bound(*declared.home, {.class_ = declared.index()});
 }
 
 Optional<Class> Type::as_class() const
 {
-    if (!class_)
+    if (!stored_.class_)
         return none_value;
-    return class_->as_class();
+    return Declaration(*home, *stored_.class_).as_class();
 }
 
 bool Type::is_complete() const
