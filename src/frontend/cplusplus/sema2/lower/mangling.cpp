@@ -3,6 +3,8 @@
  */
 #include "mangling.h"
 
+#include <string.h>
+
 namespace cplusplus::sema2
 {
 
@@ -11,13 +13,13 @@ namespace cplusplus::sema2
  * C language linkage and of variables of the global namespace: their
  * symbol is the identifier.  main is not mangled either: its symbol is the
  * one the C run time calls ([basic.start.main]/1; every Itanium
- * implementation spells it main).  (Every variable is of the global
- * namespace so far.)
+ * implementation spells it main).
  */
-bool Mangler::is_exempt(Declaration entity)
+bool Mangler::is_exempt(Declaration entity) const
 {
-    auto function = entity.as_function();
-    return !function || function->is_main();
+    if (auto function = entity.as_function())
+        return function->is_main();
+    return entity.scope().is_global();
 }
 
 void Mangler::symbol(Declaration entity)
@@ -28,7 +30,7 @@ void Mangler::symbol(Declaration entity)
         common::buffer_append(out, identifier, length);
         return;
     }
-    mangled_name(*entity.as_function());
+    mangled_name(entity);
 }
 
 /*
@@ -36,10 +38,10 @@ void Mangler::symbol(Declaration entity)
  *
  *     <mangled-name> ::= _Z <encoding>
  */
-void Mangler::mangled_name(Function function)
+void Mangler::mangled_name(Declaration entity)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
-    encoding(function);
+    encoding(entity);
 }
 
 /*
@@ -48,13 +50,12 @@ void Mangler::mangled_name(Function function)
  *     <encoding> ::= <function name> <bare-function-type>
  *                ::= <data name>
  *                ::= <special-name>
- *
- * the first for a function
  */
-void Mangler::encoding(Function function)
+void Mangler::encoding(Declaration entity)
 {
-    name(function);
-    bare_function_type(function);
+    name(entity);
+    if (auto function = entity.as_function())
+        bare_function_type(*function);
 }
 
 /*
@@ -65,11 +66,16 @@ void Mangler::encoding(Function function)
  *            ::= <unscoped-template-name> <template-args>
  *            ::= <local-name>
  *
- * an entity of the global namespace, no template: <unscoped-name>
+ * no template, no local entity yet: a member of the global namespace or of
+ * ::std is an <unscoped-name>, of another namespace a <nested-name>
  */
 void Mangler::name(Declaration entity)
 {
-    unscoped_name(entity);
+    Scope region = entity.scope();
+    if (region.is_global() || is_std(region))
+        unscoped_name(entity);
+    else
+        nested_name(entity);
 }
 
 /*
@@ -80,7 +86,60 @@ void Mangler::name(Declaration entity)
  */
 void Mangler::unscoped_name(Declaration entity)
 {
+    if (is_std(entity.scope()))
+        writer.write(itanium::Terminal::StStdPrefix);
     unqualified_name(entity);
+}
+
+/*
+ * [abi:mangle.name]:
+ *
+ *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
+ *
+ * no qualifiers: those are a member function's
+ */
+void Mangler::nested_name(Declaration entity)
+{
+    writer.write(itanium::Terminal::NNestedName);
+    prefix(*entity.scope().owner());
+    unqualified_name(entity);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/*
+ * [abi:mangle.name]:
+ *
+ *     <prefix> ::= <unqualified-name>
+ *              ::= <prefix> <unqualified-name>
+ *              ::= <substitution>
+ *
+ * the namespaces around the entity, outermost first; ::std is the
+ * <substitution> St ([abi:mangling-compression]).  An inline namespace is
+ * written as any other.  (Each prefix is a substitution candidate, but
+ * nothing in a name of no parameters and no template arguments can repeat
+ * one: compression comes with parameter types.)
+ */
+void Mangler::prefix(Namespace enclosing)
+{
+    Scope region = enclosing.scope();
+    if (is_std(enclosing.members())) {
+        writer.write(itanium::Terminal::StStdPrefix);
+        return;
+    }
+    if (!region.is_global())
+        prefix(*region.owner());
+    unqualified_name(enclosing);
+}
+
+/* [abi:mangling-compression]: "<substitution> ::= St # ::std::" */
+bool Mangler::is_std(Scope region) const
+{
+    auto owner = region.owner();
+    if (!owner || !owner->scope().is_global())
+        return false;
+    size_t length = 0;
+    const char *spelled = context.spelling(owner->name(), &length);
+    return length == 3 && !memcmp(spelled, "std", 3);
 }
 
 /*
