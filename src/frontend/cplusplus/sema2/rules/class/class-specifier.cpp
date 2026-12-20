@@ -272,9 +272,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         (void)typedef_name(member, type);
         return;
     }
-    auto meaning = declarator(member);
+    auto meaning = declarator(member, type);
     if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
+    type = meaning->type;
     if (meaning->function)
         (void)member_function(*meaning, type, flags.constexpr_);
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
@@ -305,8 +306,10 @@ void DeclarationRules::member_function_definition(
     DeclSpecifiers specifiers;
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
-    auto meaning = declarator(written.declarator());
-    if (!return_type || !meaning)
+    if (!return_type)
+        return;
+    auto meaning = declarator(written.declarator(), *return_type);
+    if (!meaning)
         return;
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
@@ -322,7 +325,7 @@ void DeclarationRules::member_function_definition(
     if (!member_storage(specifiers.storage, true))
         return;
     auto declared =
-        member_function(*meaning, *return_type, specifiers.constexpr_);
+        member_function(*meaning, meaning->type, specifiers.constexpr_);
     if (declared)
         bodies->append({.function = *declared,
                         .parameters = meaning->parameters,

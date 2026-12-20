@@ -13,7 +13,10 @@ namespace cplusplus::sema2
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
-    SyntaxElement id;      /* [dcl.meaning]/1: the declarator-id */
+    SyntaxElement id; /* [dcl.meaning]/1: the declarator-id */
+    /* [dcl.meaning]/4: the type the declarator gives its declarator-id;
+       a function's return type when `function` */
+    Type type;
     bool function = false; /* [dcl.fct]/1 */
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
@@ -98,7 +101,9 @@ class DeclarationRules
                        bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value);
     /* [dcl.decl], [dcl.meaning] */
-    Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
+    Analysed<DeclaratorMeaning> declarator(SyntaxElement written,
+                                           Type specified);
+    Analysed<Type> ptr_operator(syntax::PtrOperator written, Type pointee);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);

@@ -500,6 +500,14 @@ references 3,243, nesting 3,531, arity 5,923, overloads 7,894
 instructions per N, 0.4-2% above T1's, within what one run on a shared
 machine varies by; the workloads make no qualified type.
 
+### Declarators (T3)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,693, functions
+5,351, references 3,251, nesting 3,539, arity 5,933, overloads 7,907
+instructions per N (T2: 1,686, 5,249, 3,243, 3,531, 5,923, 7,894; the
+functions workload 2% above, the others within 0.5%): a declarator is
+now composed with its type, one recursive call per level.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -572,8 +580,19 @@ machine varies by; the workloads make no qualified type.
     cv-qualified parameter type (T8 keeps it apart from the function's
     type, [dcl.fct]/5), a cv-qualified data member ([class.default.ctor]),
     a default-initialized const object of class type.
-  - T3 declarators
-    composed through the grammar views, parentheses, pointers; T4 pointer
+  - **T3** (done): declarators composed through the grammar views
+    ([dcl.meaning]/4): `declarator(written, T)` walks from the outside in,
+    `* cv D1` making D1's type "cv pointer to T" ([dcl.ptr]/1), `( D1 )`
+    D1's ([dcl.meaning]/6), `D1 ( ... )` a function returning T; a
+    `DeclaratorMeaning` carries the composed type (a function's return
+    type).  Variables, typedef-names, data members, parameters and
+    function returns take pointer types; lowering refuses them (no
+    pointer is lowered or mangled until T14, T15).  Two shapes of the
+    parse are read by name in `syntax/syntax.h`: a parenthesized D1 with
+    a suffix stays in the suffixed node (`( D1 ) ( ... )`), and one
+    cv-qualifier of a ptr-operator is its token while two are a
+    cv-qualifier-seq node.
+  - T4 pointer
     qualification and the invalid ones; T5 references and collapsing;
     T6 arrays; T7 abstract declarators and type-ids; T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and

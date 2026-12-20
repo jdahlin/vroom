@@ -36,9 +36,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     DeclSpecifiers specifiers;
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
-    auto meaning = declarator(written.declarator());
     if (!return_type)
         return return_type.failure();
+    auto meaning = declarator(written.declarator(), *return_type);
     if (!meaning)
         return meaning.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
@@ -52,7 +52,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
                                "declares no function");
 
     /* the function, perhaps declared before */
-    auto function = function_declaration(*meaning, *return_type, specifiers);
+    auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
     if (Checked checked = parameters_complete(*function); !checked)
@@ -63,7 +63,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
 
-    auto body = function_body(written.function_body(), *return_type,
+    auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);
     if (!body)
         return body.failure();

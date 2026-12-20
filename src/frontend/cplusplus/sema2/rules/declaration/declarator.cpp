@@ -21,16 +21,22 @@ namespace cplusplus::sema2
 {
 
 /* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
-   names the identifier that is declared."  In a declaration T D:
-   [dcl.meaning]/5, D an unadorned identifier: "the type of this identifier
-   is T"; [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
-   "the type of the declarator-id in D is ... function of
-   (parameter-type-list) ... returning T" */
-Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
+   names the identifier that is declared."  [dcl.meaning]/4: in a
+   declaration T D, the declarator D gives its declarator-id a type made
+   from T, from the outside in: [dcl.meaning]/5, D an unadorned
+   identifier: "the type of this identifier is T"; /6, D of the form
+   ( D1 ): "the contained declarator-id has the same type as ... T D1";
+   [dcl.ptr]/1, D of the form * cv D1: D1's is "cv pointer to T";
+   [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
+   "function of (parameter-type-list) ... returning T" */
+Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
+                                                         Type specified)
 {
     if (written.is_identifier())
-        return DeclaratorMeaning{
-            .id = written, .function = false, .parameters = {}};
+        return DeclaratorMeaning{.id = written,
+                                 .type = specified,
+                                 .function = false,
+                                 .parameters = {}};
     if (written.is_token())
         return context.not_yet(written, "dcl.meaning", "this declarator-id");
     return syntax::Declarator(written).visit(Overloaded{
@@ -38,27 +44,38 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
             return context.not_yet(d, "dcl.decl", "this declarator");
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
+            if (SyntaxElement inner = syntax::parenthesized_declarator(d))
+                return declarator(inner, specified);
             if (!d.parameters_and_qualifiers())
                 return context.not_yet(d, "dcl.array", "an array declarator");
+            /* D1 is the declarator-id: a function of a name (a function
+               returned, pointed to or in an array, D1 another declarator,
+               comes with T9) */
+            SyntaxElement d1 = syntax::declarator_before_parameters(d);
+            if (!d1.is_identifier())
+                return context.not_yet(d1, "dcl.fct",
+                                       "a function declarator around another "
+                                       "declarator");
             auto parameters =
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
                 return parameters.failure();
-            /* D1 is the declarator-id: a function of a name (a pointer
-               to function, D1 parenthesized, is another declarator) */
-            SyntaxElement d1 = syntax::declarator_before_parameters(d);
-            if (!d1.is_identifier()) {
-                context.drop_parameters(*parameters);
-                return context.not_yet(d1, "dcl.meaning", "this declarator-id");
-            }
-            return DeclaratorMeaning{
-                .id = d1, .function = true, .parameters = *parameters};
+            return DeclaratorMeaning{.id = d1,
+                                     .type = specified,
+                                     .function = true,
+                                     .parameters = *parameters};
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "dcl.ptr", "a ptr-declarator");
+            auto pointer = ptr_operator(d.ptr_operator(), specified);
+            if (!pointer)
+                return pointer.failure();
+            /* (the inner declarator, or the declarator-id as a token) */
+            if (SyntaxElement inner = d.ptr_declarator())
+                return declarator(inner, *pointer);
+            return declarator(d.identifier(), *pointer);
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.variadic", "a pack declarator");
@@ -86,6 +103,35 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
             return context.not_yet(d, "temp.names", "a template-id");
         },
     });
+}
+
+/*
+ * [dcl.decl]/4:
+ *
+ *     ptr-operator:
+ *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         & attribute-specifier-seq_opt
+ *         && attribute-specifier-seq_opt
+ *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *
+ * [dcl.ptr]/1: the type of D1 in `T * cv D1`: "cv pointer to T"
+ */
+Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
+                                              Type pointee)
+{
+    if (written.nested_name_specifier())
+        return context.not_yet(written, "dcl.mptr", "a pointer to member");
+    if (!written[0].is(PreprocessingOpOrPunc::Star))
+        return context.not_yet(written, "dcl.ref", "a reference");
+    if (written.attribute_specifier_seq())
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    CvQualifiers cv;
+    for (SyntaxElement qualifier : syntax::ptr_operator_cv(written)) {
+        cv.const_ |= qualifier.is(StandardKeyword::Const);
+        cv.volatile_ |= qualifier.is(StandardKeyword::Volatile);
+    }
+    return context.pointer_to(pointee).qualified(cv);
 }
 
 /*
@@ -179,13 +225,6 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     auto type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
         return type.failure();
-    /* [dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter
-       type are deleted" from the function's type but stay the
-       parameter's in its definition: the two types are kept apart with
-       T8 (doc/PLAN-sema2.md) */
-    if (type->qualifiers().any())
-        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
-                               "a cv-qualified parameter type");
     /* (an unnamed parameter is where its omitted declarator would be) */
     Parameter parameter{.type = *type,
                         .where = context.location_after(
@@ -200,31 +239,53 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         return context.not_yet(parts.ellipsis, "temp.variadic",
                                "a function parameter pack");
     }
-    /* a declarator other than the identifier, an abstract-declarator */
+    /* a declarator other than the identifier: its type and declarator-id
+       ([dcl.meaning]); an abstract-declarator comes with T7 */
+    SyntaxElement id = parts.identifier;
     if (parts.declarator) {
-        return context.not_yet(parts.declarator,
-                               syntax_kind_subclause(parts.declarator.kind()),
-                               syntax_kind_name(parts.declarator.kind()));
+        if (!syntax::Declarator::accepts(parts.declarator.kind()))
+            return context.not_yet(
+                parts.declarator,
+                syntax_kind_subclause(parts.declarator.kind()),
+                syntax_kind_name(parts.declarator.kind()));
+        auto meaning = declarator(parts.declarator, *type);
+        if (!meaning)
+            return meaning.failure();
+        /* [dcl.fct]/5: a parameter of function type is adjusted to a
+           pointer to it (T8) */
+        if (meaning->function) {
+            context.drop_parameters(meaning->parameters);
+            return context.not_yet(meaning->id, "dcl.fct",
+                                   "a parameter of function type");
+        }
+        parameter.type = meaning->type;
+        id = meaning->id;
     }
-    if (parts.identifier) {
-        Name name = context.name(parts.identifier);
+    /* [dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter
+       type are deleted" from the function's type but stay the
+       parameter's in its definition: the two types are kept apart with
+       T8 (doc/PLAN-sema2.md) */
+    if (parameter.type.qualifiers().any())
+        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
+                               "a cv-qualified parameter type");
+    if (id) {
+        Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two
            entities of one name in one region */
         for (Name earlier : names)
             if (earlier == name) {
-                return context.ill_formed(parts.identifier,
-                                          "basic.scope.declarative",
+                return context.ill_formed(id, "basic.scope.declarative",
                                           "two parameters of one name");
             }
         names.append(name);
-        parameter.where = context.location(parts.identifier);
+        parameter.where = context.location(id);
         parameter.name = name;
     }
     /* [dcl.fct]/5: "After determining the type of each parameter, any
        parameter of type 'array of T' or of function type T is adjusted to
        be 'pointer to T'.  After producing the list of parameter types, any
        top-level cv-qualifiers modifying a parameter type are deleted":
-       none of these types has either */
+       neither is analysed yet (refused above) */
     context.add_parameter(list, parameter);
     return done;
 }
