@@ -32,9 +32,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         /* [dcl.pre]/7: "An empty-declaration has no effect." */
         [&](EmptyDeclaration) {},
         [&](FunctionDefinition d) { function_definition(d); },
-        [&](SimpleDeclaration d) {
-            context.not_yet(d, "dcl.pre", "a simple-declaration");
-        },
+        [&](SimpleDeclaration d) { simple_declaration(d); },
         [&](StaticAssertDeclaration d) {
             context.not_yet(d, "dcl.pre", "a static_assert-declaration");
         },

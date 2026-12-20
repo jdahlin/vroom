@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
 {
@@ -21,6 +22,10 @@ class InitializationRules
        the value it is initialized with */
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+
+    /* [dcl.init]/16: an object of type `destination` from the initializer
+       as written (a brace-or-equal-initializer or ( expression-list )) */
+    Analysed<Expression> initialize(Type destination, SyntaxElement written);
 
   private:
     Context &context;

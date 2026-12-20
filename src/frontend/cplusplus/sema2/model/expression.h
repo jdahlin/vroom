@@ -4,7 +4,7 @@
 #pragma once
 
 #include "handle.h"
-#include "frontend/cplusplus/parse.h"
+#include "location.h"
 #include "type.h"
 
 namespace cplusplus::sema2
@@ -18,7 +18,6 @@ enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 class Expression : public Handle
 {
     SEMA2_HANDLE_OPTIONAL(Expression)
-  public:
     Expression(const Storage &storage, uint32_t record)
         : Handle(storage, record)
     {
@@ -31,8 +30,8 @@ class Expression : public Handle
     {
         return category() == ValueCategory::Prvalue;
     }
-    /* where it is written */
-    TokenIndex at() const;
+    /* where it was written */
+    Location where() const;
 };
 
 } // namespace cplusplus::sema2

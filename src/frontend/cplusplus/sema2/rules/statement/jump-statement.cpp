@@ -36,7 +36,7 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
    object by copy-initialization ([dcl.init]) from the operand." */
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 {
-    TokenIndex at = written.first_token();
+    Location at = context.location(written);
     Type returns = *context.enclosing_return_type();
     SyntaxElement operand = syntax::return_operand(written);
 

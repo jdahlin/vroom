@@ -178,7 +178,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     case StandardKeyword::This:
         return context.not_yet(token, "expr.prim.this", "this");
     case StandardKeyword::None:
-        return literal(token.token());
+        return literal(token);
     default:
         return context.not_yet(token, "expr.prim", "this primary-expression");
     }

@@ -9,10 +9,11 @@
 namespace cplusplus::sema2
 {
 
-/* [dcl.fct]/1: what a function declarator declares: "D1 ( parameter-
-   declaration-clause ) ..." with D1 the declarator-id */
-struct FunctionDeclarator {
-    TokenIndex name;
+/* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
+   function of no parameters */
+struct DeclaratorMeaning {
+    SyntaxElement id; /* [dcl.meaning]/1: the declarator-id */
+    bool function;    /* [dcl.fct]/1 */
 };
 
 class DeclarationRules
@@ -23,6 +24,8 @@ class DeclarationRules
     }
     /* [dcl.pre]/1: a declaration of the translation unit */
     void declaration(syntax::Declaration written);
+    /* [dcl.pre]: a simple-declaration */
+    void simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
 
@@ -31,10 +34,19 @@ class DeclarationRules
     Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written);
     /* [dcl.type.simple]: one keyword of a simple-type-specifier */
     Analysed<Type> simple_type_specifier(SyntaxElement keyword);
-    /* [dcl.decl], [dcl.fct]: a function definition's declarator */
-    Analysed<FunctionDeclarator> function_declarator(SyntaxElement written);
+    /* [dcl.decl], [dcl.meaning] */
+    Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     bool parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    /* [dcl.decl]/3: one init-declarator of a declaration whose
+       decl-specifiers specify `type` */
+    void init_declarator(Type type, SyntaxElement written);
+    /* [dcl.fct]: the function a function declarator declares, new or
+       redeclared */
+    Analysed<Function> function_declaration(SyntaxElement id, Type returns);
+    /* [dcl.pre]/11: the variable an object declaration defines */
+    Analysed<Variable> variable_definition(SyntaxElement id, Type type,
+                                           SyntaxElement initializer);
     /* [dcl.fct.def.general]/1: function-body */
     Analysed<Statement> function_body(syntax::FunctionBody written,
                                       Type return_type);

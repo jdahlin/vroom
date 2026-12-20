@@ -2,9 +2,28 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../expression/expressions.h"
 
 namespace cplusplus::sema2
 {
+
+/* [dcl.init]/16: "The form of initialization (using parentheses or =) is
+   generally insignificant, but does matter when the initializer or the
+   entity being initialized has a class type" */
+Analysed<Expression> InitializationRules::initialize(Type destination,
+                                                     SyntaxElement written)
+{
+    SyntaxElement clause = syntax::equal_initializer_clause(written);
+    if (!clause)
+        return context.not_yet(written, "dcl.init",
+                               "an initializer other than = expression");
+    /* [dcl.init]/15: the = form is copy-initialization */
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(clause);
+    if (!value)
+        return none_value;
+    return copy_initialize(destination, *value);
+}
 
 /* [dcl.init]/17: "The semantics of initializers are as follows.  The
    destination type is the type of the object or reference being
@@ -23,11 +42,12 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        convert the initializer expression to the cv-unqualified version of
        the destination type" */
     if (!initializer.is_prvalue())
-        return context.not_yet(initializer.at(), "conv.lval",
+        return context.not_yet(initializer.where(), "conv.lval",
                                "the lvalue-to-rvalue conversion");
     if (initializer.type() == destination)
         return initializer; /* [over.ics.scs]: the identity conversion */
-    return context.not_yet(initializer.at(), "conv", "a standard conversion");
+    return context.not_yet(initializer.where(), "conv",
+                           "a standard conversion");
 }
 
 } // namespace cplusplus::sema2

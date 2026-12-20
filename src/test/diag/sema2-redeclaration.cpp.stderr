@@ -1,0 +1,5 @@
+sema2-redeclaration.cpp:4:5: error: redefinition of a variable [basic.def.odr]
+sema2-redeclaration.cpp:6:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+sema2-redeclaration.cpp:8:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+sema2-redeclaration.cpp:10:5: error: redefinition of a function [basic.def.odr]
+sema2-redeclaration.cpp:11:5: error: a variable named 'main' at global scope [basic.start.main]

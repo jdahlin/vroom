@@ -6,17 +6,16 @@
 namespace cplusplus::sema2
 {
 
-bool MainFunction::names(TokenIndex declarator_id)
+bool MainFunction::names(SyntaxElement declarator_id)
 {
     return context.spells(declarator_id, "main");
 }
 
-bool MainFunction::check_return_type(TokenIndex declarator_id, Type return_type)
+bool MainFunction::check_return_type(Location at, Type return_type)
 {
     if (return_type.is_int())
         return true;
-    context.ill_formed(declarator_id, "basic.start.main",
-                       "'main' must return 'int'");
+    context.ill_formed(at, "basic.start.main", "'main' must return 'int'");
     return false;
 }
 

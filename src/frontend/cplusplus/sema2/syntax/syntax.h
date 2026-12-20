@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2::syntax
@@ -47,6 +48,87 @@ inline SyntaxElement return_operand(Jump jump)
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
     return d[0];
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     simple-declaration:
+ *         decl-specifier-seq init-declarator-list_opt ;
+ *
+ * the init-declarator-list ({} without one): the element after the
+ * decl-specifier-seq
+ */
+inline SyntaxElement init_declarator_list(SimpleDeclaration d)
+{
+    for (uint32_t i = 0; i + 1 < d.size(); i++)
+        if (d[i].is(SyntaxKind::DeclSpecifierSeq) &&
+            !d[i + 1].is(PreprocessingOpOrPunc::Semicolon))
+            return d[i + 1];
+    return {};
+}
+
+/*
+ * [dcl.decl]/1:
+ *
+ *     init-declarator-list:
+ *         init-declarator
+ *         init-declarator-list , init-declarator
+ *
+ * its init-declarators, in order (a list of one is the init-declarator)
+ */
+inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
+{
+    if (!list.is(SyntaxKind::InitDeclaratorList)) {
+        out->append(list);
+        return;
+    }
+    for (SyntaxElement e : list.elements())
+        if (!e.is(PreprocessingOpOrPunc::Comma))
+            out->append(e);
+}
+
+/*
+ * [dcl.decl]/1:
+ *
+ *     init-declarator:
+ *         declarator initializer_opt
+ *         declarator requires-clause
+ *
+ * its parts (a declarator alone is the init-declarator)
+ */
+struct InitDeclaratorParts {
+    SyntaxElement declarator, initializer, requires_clause;
+};
+inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
+{
+    if (!d.is(SyntaxKind::InitDeclarator))
+        return {.declarator = d, .initializer = {}, .requires_clause = {}};
+    InitDeclaratorParts parts{
+        .declarator = d[0], .initializer = {}, .requires_clause = {}};
+    if (d.size() > 1 && d[1].is(SyntaxKind::RequiresClause))
+        parts.requires_clause = d[1];
+    else if (d.size() > 1)
+        parts.initializer = d[1];
+    return parts;
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     brace-or-equal-initializer:
+ *         = initializer-clause
+ *         braced-init-list
+ *
+ * the initializer-clause after =, {} for another form
+ */
+inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
+{
+    if (initializer.is(SyntaxKind::BraceOrEqualInitializer) &&
+        initializer.size() == 2 &&
+        initializer[0].is(PreprocessingOpOrPunc::Equal))
+        return initializer[1];
+    return {};
 }
 
 } // namespace cplusplus::sema2::syntax

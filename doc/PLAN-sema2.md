@@ -71,6 +71,15 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   own path to VIR (the `vir-build/` library, not the old lowering's input)
   when a whole program can be analysed.
 
+## Names and locations
+
+The model never holds a token.  An entity's name is a `Name`
+(`model/name.h`, [basic.pre]/4: so far the identifier's number); where it
+was written is a `Location` (`model/location.h`), opaque: only the context
+makes one, from syntax, and reads it, to report a diagnostic.  Rules hand
+the context syntax elements; tokens are read in `syntax/` and in the
+context alone.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -99,6 +108,15 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   `InitializationRules` ([dcl.init]/17 copy-initialization).  Tests:
   `src/test/diag/sema2-*.cpp`; `vtest --check cxx-layering` fails a sema2
   file that includes the old analysis.
+- **S2-1b** (done): `[dcl.pre]` simple-declarations at namespace scope:
+  `int` variables with no initializer or `= expression`
+  ([dcl.init]/15-17), several init-declarators ([dcl.decl]/3), function
+  declarations before a definition; the global namespace as a `Scope`
+  with redeclaration rules ([basic.scope.declarative]/4, [basic.def.odr]/1,
+  [over.load]/2 on the return type, [basic.start.main]/3 a variable
+  `main`).  `vtest sema2`: 4 agree, [dcl.pre] refusals 5766 -> 2607
+  (what is left is static_assert-declarations); runs first refused at
+  [class.pre] now that a class declaration is refused as such.
 - **S2-2**: that program compiled and run: sema2's model to VIR, with
   [basic.start.main]/5 (flowing off main's end returns 0).
 - then the rest of `[stmt]`, the architectural prototype, then types;

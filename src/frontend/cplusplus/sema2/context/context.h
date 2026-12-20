@@ -7,6 +7,8 @@
 #pragma once
 
 #include "../model/function.h"
+#include "../model/scope.h"
+#include "../model/variable.h"
 #include "../storage/storage.h"
 #include "frontend/cplusplus/syntax.h"
 
@@ -30,36 +32,52 @@ class Context
     /* sema2 has no rule yet for `what`, of [subclause] */
     NoneT not_yet(SyntaxRef at, const char *subclause, const char *what);
     NoneT not_yet(SyntaxElement at, const char *subclause, const char *what);
-    NoneT not_yet(TokenIndex at, const char *subclause, const char *what);
+    NoneT not_yet(Location at, const char *subclause, const char *what);
     /* the program violates [rule]: `message` */
-    NoneT ill_formed(TokenIndex at, const char *rule, const char *message);
+    NoneT ill_formed(SyntaxElement at, const char *rule, const char *message);
+    NoneT ill_formed(Location at, const char *rule, const char *message);
     uint32_t errors() const
     {
         return error_count;
     }
 
-    /* ---- tokens ([lex]) ---- */
+    /* ---- from syntax to the model: the only place tokens are read ---- */
 
-    /* the identifier token is spelled `text` */
-    bool spells(TokenIndex identifier, const char *text);
+    /* where the syntax was written (a node: its first token) */
+    Location location(SyntaxElement written);
+    /* [basic.pre]/4: the name an identifier is a use of */
+    Name name(SyntaxElement identifier);
+    /* the identifier is spelled `text` */
+    bool spells(SyntaxElement identifier, const char *text);
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
-    LiteralKind literal_kind(TokenIndex literal);
-    Type integer_literal_type(TokenIndex literal);
-    uint64_t integer_literal_value(TokenIndex literal);
+    LiteralKind literal_kind(SyntaxElement literal);
+    Type integer_literal_type(SyntaxElement literal);
+    uint64_t integer_literal_value(SyntaxElement literal);
 
     /* ---- the model ---- */
 
     /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
-    Expression prvalue_literal(TokenIndex at, Type type, uint64_t value);
+    Expression prvalue_literal(Location at, Type type, uint64_t value);
     /* [stmt.return] */
-    Statement return_statement(TokenIndex at, Optional<Expression> operand);
+    Statement return_statement(Location at, Optional<Expression> operand);
     /* [stmt.block] */
-    Statement compound_statement(TokenIndex at,
+    Statement compound_statement(Location at,
                                  const OwnedArray<Statement> &statements);
-    /* [dcl.fct.def.general]: the definition of the function named `name` */
-    Function define_function(TokenIndex name, Type returns, Statement body,
-                             bool main);
+    /* [dcl.fct]: a new function, declared (not defined) in the current
+       scope */
+    Function declare_function(Location at, Name name, Type returns, bool main);
+    /* [dcl.fct.def.general]: the function's definition gives it its body */
+    void define_function(Function function, Statement body);
+    /* [basic.pre]/6: a new variable, declared in the current scope; a
+       definition ([dcl.pre]/11) */
+    Variable define_variable(Location at, Name name, Type type,
+                             Optional<Expression> initializer);
+    /* [basic.scope.declarative]: the declarative region analysis is in */
+    const Scope &scope() const
+    {
+        return global;
+    }
 
     /* ---- where analysis is ---- */
 
@@ -75,6 +93,8 @@ class Context
     int errfd;
     uint32_t error_count = 0;
     Storage storage;
+    /* [basic.scope.namespace]/4: the global namespace */
+    Scope global{storage};
     Optional<Type> return_type;
 };
 

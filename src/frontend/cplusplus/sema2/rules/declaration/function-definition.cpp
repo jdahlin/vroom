@@ -11,7 +11,6 @@
  *         = delete ;
  */
 #include "declarations.h"
-#include "../basic/main-function.h"
 #include "../statement/statements.h"
 
 namespace cplusplus::sema2
@@ -35,21 +34,29 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
                                "decl-specifiers");
 
     auto return_type = decl_specifier_seq(written.decl_specifier_seq());
-    auto declarator = function_declarator(written.declarator());
-    if (!return_type || !declarator)
+    auto meaning = declarator(written.declarator());
+    if (!return_type || !meaning)
         return none_value;
+    if (!meaning->function)
+        return context.not_yet(written.declarator(), "dcl.fct.def.general",
+                               "a function definition whose declarator "
+                               "declares no function");
 
-    /* [basic.start.main] */
-    MainFunction main(context);
-    bool is_main = main.names(declarator->name);
-    if (is_main && !main.check_return_type(declarator->name, *return_type))
+    /* the function, perhaps declared before */
+    auto function = function_declaration(meaning->id, *return_type);
+    if (!function)
         return none_value;
+    /* [basic.def.odr]/1: "No translation unit shall contain more than one
+       definition of any ... function" */
+    if (function->is_defined())
+        return context.ill_formed(meaning->id, "basic.def.odr",
+                                  "redefinition of a function");
 
     auto body = function_body(written.function_body(), *return_type);
     if (!body)
         return none_value;
-    return context.define_function(declarator->name, *return_type, *body,
-                                   is_main);
+    context.define_function(*function, *body);
+    return function;
 }
 
 Analysed<Statement>

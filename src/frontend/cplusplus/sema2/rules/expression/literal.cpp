@@ -11,7 +11,7 @@ namespace cplusplus::sema2
    A string-literal is an lvalue, a user-defined-literal has the same value
    category as the corresponding operator call expression, and any other
    literal is a prvalue." */
-Analysed<Expression> ExpressionRules::literal(TokenIndex token)
+Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 {
     switch (context.literal_kind(token)) {
     case LiteralKind::IntegerLiteral:
@@ -38,13 +38,13 @@ Analysed<Expression> ExpressionRules::literal(TokenIndex token)
    list in Table 8 corresponding to its optional integer-suffix in which its
    value can be represented."  The lexer has chosen the type and computed
    the value ([lex.icon]/1); a prvalue of that type and value */
-Analysed<Expression> ExpressionRules::integer_literal(TokenIndex token)
+Analysed<Expression> ExpressionRules::integer_literal(SyntaxElement token)
 {
     Type type = context.integer_literal_type(token);
     if (!type.is_int())
         return context.not_yet(token, "basic.fundamental",
                                "an integer literal of a type other than int");
-    return context.prvalue_literal(token, type,
+    return context.prvalue_literal(context.location(token), type,
                                    context.integer_literal_value(token));
 }
 

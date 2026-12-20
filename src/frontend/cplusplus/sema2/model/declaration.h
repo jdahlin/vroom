@@ -1,34 +1,43 @@
 /*
- * declaration.h: [basic.pre], [dcl.pre] the semantic model's declarations
- * (doc/PLAN-sema2.md): the base of every declared entity's class.
+ * declaration.h: [basic.pre], [dcl.pre] the semantic model's declared
+ * entities (doc/PLAN-sema2.md): the base of each entity's class.  One
+ * Declaration stands for the entity all its declarations declare.
  */
 #pragma once
 
 #include "handle.h"
-#include "frontend/cplusplus/parse.h"
+#include "name.h"
+#include "location.h"
 
 namespace cplusplus::sema2
 {
 
+class Function;
+class Variable;
+
 /* [basic.pre]/3: the kinds of entity the model declares so far */
 enum class DeclarationKind : uint8_t {
     Function, /* [dcl.fct] */
+    Variable, /* [basic.pre]/6 */
 };
 
 class Declaration : public Handle
 {
     SEMA2_HANDLE_OPTIONAL(Declaration)
-  public:
     Declaration(const Storage &storage, uint32_t record)
         : Handle(storage, record)
     {
     }
     DeclarationKind kind() const;
-    /* [basic.pre]/5: the declaration's name, as its declarator-id is
-       written */
-    TokenIndex name() const;
-    /* [basic.def]/2: the declaration is a definition */
-    bool is_definition() const;
+    /* [basic.pre]/5: the name its declarations introduce */
+    Name name() const;
+    /* the declarator-id of its first declaration */
+    Location where() const;
+    /* [basic.def]/2: one of its declarations is a definition */
+    bool is_defined() const;
+    /* the entity as its own class, when it is of that kind */
+    Optional<Function> as_function() const;
+    Optional<Variable> as_variable() const;
 };
 
 } // namespace cplusplus::sema2

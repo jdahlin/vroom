@@ -17,10 +17,10 @@ class MainFunction
     /* [basic.start.main]/1: "A program shall contain a global function
        called main": the declarator-id names it (every function is global
        so far: namespaces and classes are not analysed yet) */
-    bool names(TokenIndex declarator_id);
+    bool names(SyntaxElement declarator_id);
     /* [basic.start.main]/2: main "shall have a declared return type of type
        int" */
-    bool check_return_type(TokenIndex declarator_id, Type return_type);
+    bool check_return_type(Location at, Type return_type);
 
   private:
     Context &context;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/function.h"
+#include "../model/variable.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace cplusplus::sema2
@@ -16,13 +17,13 @@ class Storage
     struct ExpressionRecord {
         Type type;
         ValueCategory category;
-        TokenIndex at;
+        Location where;
         /* [lex.icon]: an integer literal's value */
         uint64_t value;
     };
     struct StatementRecord {
         StatementKind kind;
-        TokenIndex at;
+        Location where;
         /* Return */
         Optional<uint32_t> operand;
         /* Compound: its statements, statement_lists[first, first + count) */
@@ -30,21 +31,27 @@ class Storage
     };
     struct DeclarationRecord {
         DeclarationKind kind;
-        TokenIndex name;
-        bool definition;
-        /* Function: its record in functions */
+        Name name;
+        Location where;
+        bool defined;
+        /* its record in functions or variables */
         uint32_t detail;
     };
     struct FunctionRecord {
         Type return_type;
-        uint32_t body;
+        Optional<uint32_t> body;
         bool main;
+    };
+    struct VariableRecord {
+        Type type;
+        Optional<uint32_t> initializer;
     };
     OwnedArray<ExpressionRecord> expressions;
     OwnedArray<StatementRecord> statements;
     OwnedArray<uint32_t> statement_lists;
     OwnedArray<DeclarationRecord> declarations;
     OwnedArray<FunctionRecord> functions;
+    OwnedArray<VariableRecord> variables;
 };
 
 } // namespace cplusplus::sema2

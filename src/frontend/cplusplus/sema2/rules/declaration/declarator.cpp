@@ -12,32 +12,32 @@
  *     parameters-and-qualifiers:
  *         ( parameter-declaration-clause ) cv-qualifier-seq_opt
  *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
+ *
+ * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
 
 namespace cplusplus::sema2
 {
 
-/* [dcl.fct]/1: "In a declaration T D where D has the form
-       D1 ( parameter-declaration-clause ) cv-qualifier-seq_opt
-           ref-qualifier_opt noexcept-specifier_opt
-           attribute-specifier-seq_opt
-   ... the type of the declarator-id in D is 'derived-declarator-type-list
-   noexcept_opt function of (parameter-type-list) cv-qualifier-seq_opt
-   ref-qualifier_opt returning T'" */
-Analysed<FunctionDeclarator>
-DeclarationRules::function_declarator(SyntaxElement written)
+/* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
+   names the identifier that is declared."  In a declaration T D:
+   [dcl.meaning]/5, D an unadorned identifier: "the type of this identifier
+   is T"; [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
+   "the type of the declarator-id in D is ... function of
+   (parameter-type-list) ... returning T" */
+Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
 {
     using namespace syntax;
+    if (written.is_identifier())
+        return DeclaratorMeaning{.id = written, .function = false};
     if (written.is_token())
-        return context.not_yet(written, "dcl.fct.def.general",
-                               "a function definition whose declarator "
-                               "declares no function");
+        return context.not_yet(written, "dcl.meaning", "this declarator-id");
     return syntax::Declarator(written).visit(Overloaded{
-        [&](syntax::Declarator d) -> Analysed<FunctionDeclarator> {
+        [&](syntax::Declarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.decl", "this declarator");
         },
-        [&](SuffixedDeclarator d) -> Analysed<FunctionDeclarator> {
+        [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (!d.parameters_and_qualifiers())
                 return context.not_yet(d, "dcl.array", "an array declarator");
             if (!parameters_and_qualifiers(d.parameters_and_qualifiers()))
@@ -47,37 +47,37 @@ DeclarationRules::function_declarator(SyntaxElement written)
             SyntaxElement d1 = declarator_before_parameters(d);
             if (!d1.is_identifier())
                 return context.not_yet(d1, "dcl.meaning", "this declarator-id");
-            return FunctionDeclarator{.name = d1.token()};
+            return DeclaratorMeaning{.id = d1, .function = true};
         },
-        [&](TrailingReturnDeclarator d) -> Analysed<FunctionDeclarator> {
+        [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
         },
-        [&](PointerDeclarator d) -> Analysed<FunctionDeclarator> {
+        [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.ptr", "a ptr-declarator");
         },
-        [&](PackDeclaratorId d) -> Analysed<FunctionDeclarator> {
+        [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.variadic", "a pack declarator");
         },
-        [&](QualifiedId d) -> Analysed<FunctionDeclarator> {
+        [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.meaning", "a qualified name");
         },
-        [&](DestructorTypeId d) -> Analysed<FunctionDeclarator> {
+        [&](DestructorTypeId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "class.dtor", "a destructor");
         },
-        [&](OperatorFunctionId d) -> Analysed<FunctionDeclarator> {
+        [&](OperatorFunctionId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "over.oper", "an operator function");
         },
-        [&](LiteralOperatorId d) -> Analysed<FunctionDeclarator> {
+        [&](LiteralOperatorId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "over.literal", "a literal operator");
         },
-        [&](ConversionFunctionId d) -> Analysed<FunctionDeclarator> {
+        [&](ConversionFunctionId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "class.conv.fct",
                                    "a conversion function");
         },
-        [&](SimpleTemplateId d) -> Analysed<FunctionDeclarator> {
+        [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.names", "a template-id");
         },
-        [&](OperatorTemplateId d) -> Analysed<FunctionDeclarator> {
+        [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.names", "a template-id");
         },
     });

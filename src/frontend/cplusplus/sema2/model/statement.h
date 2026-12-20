@@ -18,12 +18,12 @@ enum class StatementKind : uint8_t {
 class Statement : public Handle
 {
     SEMA2_HANDLE_OPTIONAL(Statement)
-  public:
     Statement(const Storage &storage, uint32_t record) : Handle(storage, record)
     {
     }
     StatementKind kind() const;
-    TokenIndex at() const;
+    /* where it was written */
+    Location where() const;
     /* [stmt.return]/2: a return statement's operand, if it has one */
     Optional<Expression> operand() const;
     /* [stmt.block]/1: a compound statement's statements, in order */

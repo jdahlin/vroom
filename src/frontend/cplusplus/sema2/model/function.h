@@ -13,7 +13,6 @@ namespace cplusplus::sema2
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
-  public:
     Function(const Storage &storage, uint32_t record)
         : Declaration(storage, record)
     {
@@ -21,8 +20,9 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
-    /* [dcl.fct.def.general]/1: the function-body's compound-statement */
-    Statement body() const;
+    /* [dcl.fct.def.general]/1: the function-body's compound-statement,
+       once a definition gives it one */
+    Optional<Statement> body() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
 };

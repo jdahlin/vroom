@@ -21,7 +21,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
             return none_value;
         statements.append(*analysed);
     }
-    return context.compound_statement(written.first_token(), statements);
+    return context.compound_statement(context.location(written), statements);
 }
 
 } // namespace cplusplus::sema2

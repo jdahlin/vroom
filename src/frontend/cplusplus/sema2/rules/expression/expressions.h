@@ -23,9 +23,9 @@ class ExpressionRules
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.literal] */
-    Analysed<Expression> literal(TokenIndex token);
+    Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon] */
-    Analysed<Expression> integer_literal(TokenIndex token);
+    Analysed<Expression> integer_literal(SyntaxElement token);
 
     Context &context;
 };

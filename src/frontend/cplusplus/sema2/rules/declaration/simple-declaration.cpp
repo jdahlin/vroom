@@ -1,0 +1,143 @@
+/*
+ * simple-declaration.cpp: [dcl.pre] simple-declarations, [dcl.decl]
+ * init-declarators.
+ *
+ *     simple-declaration:
+ *         decl-specifier-seq init-declarator-list_opt ;
+ *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
+ *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
+ */
+#include "declarations.h"
+#include "../basic/main-function.h"
+#include "../initialization/initialization.h"
+
+namespace cplusplus::sema2
+{
+
+void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
+{
+    if (written.attribute_specifier_seq()) {
+        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
+                        "an attribute");
+        return;
+    }
+    /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
+       structured binding declaration" */
+    if (written.identifier_list()) {
+        context.not_yet(written, "dcl.struct.bind",
+                        "a structured binding declaration");
+        return;
+    }
+    /* (first: a class or enumeration it declares is refused as such) */
+    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    if (!type)
+        return;
+    SyntaxElement list = syntax::init_declarator_list(written);
+    /* [dcl.pre]/5: "the optional init-declarator-list can be omitted only
+       when declaring a class or enumeration" (clang warns, as an extension:
+       sema2 has no warnings yet) */
+    if (!list) {
+        context.not_yet(written, "dcl.pre",
+                        "a declaration without declarators");
+        return;
+    }
+    /* [dcl.decl]/3: "Each init-declarator in a declaration is analyzed
+       separately as if it was in a declaration by itself." */
+    OwnedArray<SyntaxElement> declarators;
+    syntax::init_declarators(list, &declarators);
+    for (uint32_t i = 0; i < declarators.size(); i++)
+        init_declarator(*type, declarators[i]);
+}
+
+void DeclarationRules::init_declarator(Type type, SyntaxElement written)
+{
+    syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
+    if (parts.requires_clause) {
+        context.not_yet(parts.requires_clause, "temp.pre", "a requires-clause");
+        return;
+    }
+    auto meaning = declarator(parts.declarator);
+    if (!meaning)
+        return;
+    if (meaning->function) {
+        /* [dcl.fct]: no initializer is grammatical for a function, but the
+           parse may still give one (= 0, = delete, = default) */
+        if (parts.initializer) {
+            context.not_yet(parts.initializer, "dcl.fct.def",
+                            "an initializer of a function declarator");
+            return;
+        }
+        function_declaration(meaning->id, type);
+        return;
+    }
+    variable_definition(meaning->id, type, parts.initializer);
+}
+
+Analysed<Function> DeclarationRules::function_declaration(SyntaxElement id,
+                                                          Type returns)
+{
+    MainFunction main(context);
+    bool is_main = main.names(id);
+    if (is_main && !main.check_return_type(context.location(id), returns))
+        return none_value;
+    Name name = context.name(id);
+    auto previous = context.scope().find(name);
+    if (!previous)
+        return context.declare_function(context.location(id), name, returns,
+                                        is_main);
+    /* [basic.scope.declarative]/4: declarations of one name in one
+       declarative region "shall all refer to the same entity, or all refer
+       to functions and function templates" */
+    auto function = previous->as_function();
+    if (!function)
+        return context.ill_formed(id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    /* [over.load]/2.1: "Function declarations that differ only in the
+       return type ... cannot be overloaded" (no parameters yet: the same
+       parameter-type-list, so the same function) */
+    if (!(function->return_type() == returns))
+        return context.ill_formed(id, "over.load",
+                                  "functions that differ only in their "
+                                  "return type cannot be overloaded");
+    return function;
+}
+
+Analysed<Variable>
+DeclarationRules::variable_definition(SyntaxElement id, Type type,
+                                      SyntaxElement initializer)
+{
+    /* [basic.start.main]/3: "A program that declares a variable main at
+       global scope ... is ill-formed" */
+    MainFunction main(context);
+    if (main.names(id))
+        return context.ill_formed(id, "basic.start.main",
+                                  "a variable named 'main' at global scope");
+    Name name = context.name(id);
+    if (auto previous = context.scope().find(name)) {
+        /* [basic.def.odr]/1: "No translation unit shall contain more than
+           one definition of any variable" */
+        if (previous->as_variable())
+            return context.ill_formed(id, "basic.def.odr",
+                                      "redefinition of a variable");
+        /* [basic.scope.declarative]/4 */
+        return context.ill_formed(id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    }
+    /* [dcl.init]/12: "If no initializer is specified for an object, the
+       object is default-initialized." */
+    Optional<Expression> value;
+    if (initializer) {
+        InitializationRules initialization(context);
+        value = initialization.initialize(type, initializer);
+        if (!value)
+            return none_value;
+    }
+    /* [dcl.pre]/11: "An object declaration, however, is also a definition
+       unless it contains the extern specifier and has no initializer"
+       (extern is not analysed yet) */
+    return context.define_variable(context.location(id), name, type, value);
+}
+
+} // namespace cplusplus::sema2
