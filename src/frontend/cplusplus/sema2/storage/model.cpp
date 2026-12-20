@@ -42,6 +42,7 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Conversion)
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
+        record.kind == ExpressionKind::Materialize ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)

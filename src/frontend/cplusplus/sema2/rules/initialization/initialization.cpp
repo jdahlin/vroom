@@ -825,6 +825,19 @@ InitializationRules::bind_reference(ReferenceType reference,
                                   "an lvalue reference to a type not const, "
                                   "or volatile, bound to a temporary or to "
                                   "a less qualified type");
+    /* 5.3.1: an initializer that "is an rvalue (but not a bit-field) or
+       function lvalue and "cv1 T1" is reference-compatible with "cv2 T2""
+       (of class type here: a scalar's temporary is not lowered yet); "If
+       the converted initializer is a prvalue, its type T4 is adjusted to
+       type "cv1 T4" ([conv.qual]) and the temporary materialization
+       conversion ([conv.rval]) is applied.  In any case, the reference is
+       bound to the resulting glvalue" */
+    if (t1.as_class() && compatible &&
+        initializer.category() != ValueCategory::Lvalue) {
+        if (initializer.is_prvalue())
+            return context.materialize(initializer);
+        return initializer;
+    }
     /* 5.4.4: "if T1 is reference-related to T2 ... if the reference is
        an rvalue reference, the initializer expression shall not be an
        lvalue" */
@@ -1016,9 +1029,11 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                       "the constant evaluation of a call through a pointer");
     /* /5.1: "this ([expr.prim.this]), except in a constexpr function
        ([dcl.constexpr]) that is being evaluated as part of E" (no constexpr
-       function's body is evaluated yet) */
+       function's body is evaluated yet); a temporary of class type has no
+       value of the model's */
     case ExpressionKind::Name:
     case ExpressionKind::This:
+    case ExpressionKind::Materialize:
         return Optional<uint64_t>();
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
@@ -1300,6 +1315,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         return none_value;
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Materialize:
         (void)warn_operations(e.operand());
         return none_value;
     case ExpressionKind::Member:

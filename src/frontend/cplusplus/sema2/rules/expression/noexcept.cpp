@@ -65,6 +65,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
+    case ExpressionKind::Materialize:
         return effects(e.operand());
     case ExpressionKind::Member:
         return effects(e.object());

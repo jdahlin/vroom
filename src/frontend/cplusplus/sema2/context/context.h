@@ -113,6 +113,9 @@ class Context : public Diagnostics
     Type type_of(Function function);
     /* [expr.unary.op]/3: &operand, a prvalue of type `pointer` */
     Expression address_of(Location at, Expression operand, Type pointer);
+    /* [conv.rval]: the temporary materialization conversion of a prvalue
+       of class type, an xvalue of its type */
+    Expression materialize(Expression prvalue);
     /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */

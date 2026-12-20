@@ -279,6 +279,17 @@ Expression Context::binary(Location at, BinaryOperator op, Expression left,
                                                   .op = op}}}));
 }
 
+Expression Context::materialize(Expression prvalue)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = prvalue.type().stored(),
+                      .category = ValueCategory::Xvalue,
+                      .kind = ExpressionKind::Materialize,
+                      .where = prvalue.where(),
+                      .payload = {.unary = {.glvalue = prvalue.index()}}}));
+}
+
 Expression Context::indirection(Location at, Expression operand, Type object)
 {
     return Expression(

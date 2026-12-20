@@ -214,6 +214,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         out.append(")");
         return;
     }
+    /* [conv.rval]: as written, its prvalue */
+    case ExpressionKind::Materialize:
+        print(e.operand());
+        return;
     /* [expr.prim.this] */
     case ExpressionKind::This:
         out.append("this");

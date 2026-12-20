@@ -447,6 +447,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     }
     case ExpressionKind::Name:
     case ExpressionKind::This:
+    case ExpressionKind::Materialize:
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
@@ -661,6 +662,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
+    case ExpressionKind::Materialize:
         discarded(e.operand(), b);
         return;
     case ExpressionKind::Binary:
@@ -975,6 +977,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         break;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::Materialize:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
@@ -1177,6 +1180,12 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
        operand" */
     case ExpressionKind::Assignment:
         return assign(e, b);
+    /* [conv.rval]: a temporary the prvalue initializes */
+    case ExpressionKind::Materialize: {
+        Value object = temporary(e.type(), b);
+        initialize_object(e.operand(), object, b);
+        return object;
+    }
     case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
@@ -1203,21 +1212,15 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     Expression object = e.assigned_object();
     /* [class.copy.assign]/12: of a class, its trivial copy assignment,
        whose parameter is a reference ([class.copy.assign]/2): the right
-       operand is evaluated first to the object the reference binds to (a
-       glvalue's own, or a prvalue's materialized temporary,
-       [conv.rval]/1), then the left; the bytes are read only by the copy
-       after both (a left operand that changes the right object, as a call
-       may, is seen) */
+       operand is evaluated first to the object the reference binds to,
+       then the left; the bytes are read only by the copy after both (a
+       left operand that changes the right object, as a call may, is
+       seen) */
     if (object.type().as_class()) {
         ObjectLayout layout = *context.layout(object.type());
-        Expression value = e.assigned_value();
-        Value right;
-        if (value.kind() == ExpressionKind::LvalueToRvalue) {
-            right = address(value.operand(), b);
-        } else {
-            right = temporary(object.type(), b);
-            initialize_object(value, right, b);
-        }
+        /* (the analysis bound the parameter: the value is the glvalue,
+           a materialized temporary of a prvalue among them) */
+        Value right = address(e.assigned_value(), b);
         Value left = address(object, b);
         b.copy(left, layout.alignment, right, layout.alignment, layout.size);
         return left;

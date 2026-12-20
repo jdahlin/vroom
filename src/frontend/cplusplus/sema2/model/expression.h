@@ -55,6 +55,9 @@ enum class ExpressionKind : uint8_t {
     SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
                        constant, a prvalue, of a type-id or an unevaluated
                        operand */
+    Materialize,    /* [conv.rval]: a prvalue of class type made into a
+                       temporary object, which it initializes, an xvalue
+                       (the operand() is the prvalue) */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -179,7 +182,8 @@ class Expression : public Handle<ExpressionIndex>
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
        operand a Conversion converts; [expr.unary.op]: the operand of &, *
-       or a Unary; [expr.unary.noexcept]: noexcept's */
+       or a Unary; [expr.unary.noexcept]: noexcept's; [conv.rval]: the
+       prvalue a Materialize makes an object of */
     Expression operand() const;
     /* [expr.call]: a call, of whatever callee (a function named, a member
        function for an object, a pointer's): the view of consumers that

@@ -194,8 +194,10 @@ static bool deleted_assignment(Class class_)
    sema2 declares no operator function yet: that one is chosen.
    It is trivial (/9: not user-provided, no virtual function, every
    member's trivial), so /12's memberwise assignment copies the object's
-   bytes: the right operand's prvalue ([class.copy.ctor]/14) stored to
-   the left */
+   bytes.  Its parameter, const X&, is bound to the right operand
+   ([dcl.init.ref]/5: a glvalue as it is, a prvalue's materialized
+   temporary): the Assignment's value is that glvalue, whose bytes the
+   copy reads after both operands are evaluated */
 Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
                                                        Expression left,
                                                        Expression right)
@@ -213,11 +215,14 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
     if (deleted_assignment(*type.as_class()))
         return context.not_yet(op, "class.copy.assign",
                                "a deleted copy assignment operator");
-    auto value =
-        InitializationRules(context).copy_initialize(type.unqualified(), right);
-    if (!value)
-        return value.failure();
-    return context.assignment(context.location(op), left, right, *value,
+    Type parameter = context.reference_to(
+        context.qualified(type.unqualified(), CvQualifiers{.const_ = true}),
+        true);
+    auto bound = InitializationRules(context).bind_reference(
+        *parameter.as_reference(), right);
+    if (!bound)
+        return bound.failure();
+    return context.assignment(context.location(op), left, right, *bound,
                               none_value);
 }
 

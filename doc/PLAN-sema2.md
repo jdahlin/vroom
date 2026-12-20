@@ -855,37 +855,40 @@ specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
   rules decide whether they are a third `Failure` or a context of their
   own ("Results of analysis").
 
-### One authority per semantic question (review of #1501, 2026-12-20)
+### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
-The review of #1501 found the same question answered in several places.
-Before inheritance, constructors, conversion functions or templates, each
-gets one owner:
+The reviews of #1501 found the same question answered in several places,
+and work repeated.  Three invariants hold for new rules, each with a
+check that does not depend on the machine's speed:
 
-- **Lookup.**  Namespace traversal, the inline namespace set and the
-  collection of declarations live in `rules/basic/name-lookup`;
-  unqualified, qualified, member and argument-dependent lookup each name
-  the policy they apply.  Done in #1501: ADL's associated namespaces and
-  their inline closure (`NameLookup::associated_namespace`).  Left: member
-  lookup still reads a class's scope directly (`member_lookup`), and
-  qualified lookup's first name (`qualifier_lookup`) does not search
-  inline namespace sets.
-- **Conversions.**  One classification of a standard conversion sequence,
-  which overload resolution ranks, initialization applies and diagnostics
-  explain.  Done in #1501: ranking asks `ConversionRules::arithmetic_kind`
-  for enumerations too.  Left: pointer, qualification and reference
-  conversions are still classified in `implicit-conversion-sequence.cpp`
-  apart from the initialization rules.
-- **Class properties.**  Copyability, triviality and deletion of the
-  special members are computed once, when the class is completed, and
-  stored in the model; `deleted_assignment()` walks the members on each
-  use today.
-- **Temporaries and copies.**  The model says where a reference binds, a
-  temporary is materialized and an object is copied; lowering only
-  follows.  #1501 fixed a class assignment that read its right operand
-  before the left was evaluated, in lowering.
-- **ABI classification.**  `lower/objects.cpp`'s `fields_of` expands every
-  array element before the target decides; it should stop as soon as an
-  aggregate is known to go in memory (not measured).
+1. **Each expression is analysed once per semantic context.**  A rule
+   that consumes an analysed child never goes back to its syntax for the
+   same answer (a call's callee: the object and the member's lookup are
+   kept and the callee is built from them).  Speculative analysis and a
+   different evaluation context are explicit exceptions.  Checked by
+   sema2-model's workloads (records against N; the chain workload bounds
+   p->next()->self()... to linear).
+2. **Each conversion is classified once and the result kept.**
+   `ConversionRules::classify` and `classify_pointer` answer a
+   `StandardConversion` (the operation, its rank from one table, the
+   [over.ics.rank] tie-breakers); initialization applies it, overload
+   resolution ranks it, casts use it.
+3. **Lowering consumes semantic decisions; it never rebuilds them from an
+   expression's shape.**  A reference bound to a class prvalue is a
+   `Materialize` node ([conv.rval]); a class assignment's value is the
+   glvalue its `const X&` binds to.
+
+Each question has one owner:
+
+| Question | Owner | Done | Left |
+|---|---|---|---|
+| Lookup | `rules/basic/name-lookup`, `qualified-lookup` | ADL's associated namespaces and their inline closure (`NameLookup::associated_namespace`); a lookup answers `LookupEntry`s (introduction, target, the scope searched) | member lookup reads a class's scope directly; the inline namespace relation is found by scanning declarations (store it in the model before large headers; not measured) |
+| Access | `rules/class/access` | every qualified lookup into a class, E1.E2, the member function selected; a using-declaration's own access | friends, bases, the naming class through inheritance |
+| Conversions | `rules/conversion` | arithmetic, enumeration and pointer conversions classified once | reference bindings are still ranked in `implicit-conversion-sequence.cpp`; user-defined conversions |
+| Calls | `Expression::is_call()` | the consumers that need only the call (object initialization, constant evaluation) | switches still list Call, MemberCall and IndirectCall where they differ |
+| Temporaries and copies | the model | `Materialize`; class assignment binds its parameter | temporaries of scalar type, destruction, copy elision's cases |
+| Class properties | class completion | | copyability, triviality, deleted members computed when the class is completed (`deleted_assignment()` walks the members per use); before constructors |
+| ABI classification | `lower/objects.cpp` | | `fields_of` expands every array element before the target decides; stop once an aggregate is known to go in memory (not measured) |
 
 ## Steps
 
