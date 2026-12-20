@@ -292,7 +292,7 @@ void array_identity(OneClass &x)
 
 /* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
    type's category */
-void classification(OneClass &x)
+constexpr bool fundamental_categories()
 {
     struct Row {
         FundamentalType type;
@@ -320,6 +320,12 @@ void classification(OneClass &x)
         VCHECK(t.is_arithmetic() == (row.integral || row.floating_point));
         VCHECK(t.is_scalar() == row.scalar);
     }
+    return true;
+}
+static_assert(fundamental_categories());
+
+void classification(OneClass &x)
+{
     Type pointer =
         Type::pointer_to(x.storage, Type::fundamental(FundamentalType::Void));
     VCHECK(pointer.is_scalar() && !pointer.is_arithmetic());
@@ -415,18 +421,31 @@ int failures = 0;
 
 /* [Analysed]: a failure keeps its reason through a pass up to another
    type; asking a value for its failure is an internal error */
-Analysed<uint32_t> refused()
+constexpr Analysed<uint32_t> refused()
 {
     return Failed{Failure::Unsupported};
 }
 
-Analysed<uint64_t> passed_up()
+constexpr Analysed<uint64_t> passed_up()
 {
     auto inner = refused();
     if (!inner)
         return inner.failure();
     return uint64_t{*inner};
 }
+
+static_assert(passed_up().unsupported());
+static_assert(Name(1) != Name(2));
+
+/* Exercise both checked access paths through Analysed and Optional. */
+constexpr Analysed<Type> integer = Type::fundamental(FundamentalType::Int);
+static_assert(integer->is_int() && !integer->qualifiers().any());
+constexpr Type qualified_integer =
+    integer->qualified({.const_ = true}).qualified({.volatile_ = true});
+static_assert(qualified_integer.is_const() && qualified_integer.is_volatile());
+static_assert(qualified_integer != *integer);
+static_assert(qualified_integer.unqualified() == *integer);
+static_assert(qualified_integer.qualified({.const_ = true}) == qualified_integer);
 
 void failure_kept_through_types(Nothing &)
 {

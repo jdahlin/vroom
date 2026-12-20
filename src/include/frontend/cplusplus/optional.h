@@ -32,7 +32,7 @@ struct NoneT {
 };
 inline constexpr NoneT none_value{0};
 
-inline void check_present(bool present)
+inline constexpr void check_present(bool present)
 {
     if (!present) [[unlikely]]
         VBUG("value() of an optional that is none");

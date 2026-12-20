@@ -17,10 +17,10 @@ namespace cplusplus::sema2
 class Name
 {
   public:
-    explicit Name(uint32_t identifier) : identifier(identifier)
+    explicit constexpr Name(uint32_t identifier) : identifier(identifier)
     {
     }
-    friend bool operator==(Name a, Name b)
+    friend constexpr bool operator==(Name a, Name b)
     {
         return a.identifier == b.identifier;
     }
