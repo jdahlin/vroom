@@ -50,8 +50,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
                                "declares no function");
 
     /* the function, perhaps declared before */
-    auto function =
-        function_declaration(*meaning, *return_type, specifiers.constexpr_);
+    auto function = function_declaration(*meaning, *return_type, specifiers);
     if (!function || !parameters_complete(*function))
         return none_value;
     /* [basic.def.odr]/1: "No translation unit shall contain more than one

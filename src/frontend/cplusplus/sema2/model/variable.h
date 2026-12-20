@@ -11,6 +11,22 @@
 namespace cplusplus::sema2
 {
 
+/* [basic.stc]/1: the storage durations of the model's variables (no
+   thread or dynamic one yet) */
+enum class StorageDuration : uint8_t { Automatic, Static };
+
+/* what a variable's declaration says of it */
+struct VariableSpecifics {
+    /* [basic.stc.static]/1, [basic.stc.auto]/1 */
+    StorageDuration duration;
+    /* [dcl.constexpr]/10 */
+    bool constexpr_;
+    /* [basic.link]/3.1: declared static at namespace scope */
+    bool internal;
+    /* [dcl.pre]/11: not an extern declaration without an initializer */
+    bool defined;
+};
+
 class Variable : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Variable)
@@ -25,6 +41,8 @@ class Variable : public Declaration
     Optional<Expression> initializer() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
+    /* [basic.stc] */
+    StorageDuration storage_duration() const;
 };
 
 } // namespace cplusplus::sema2

@@ -42,6 +42,14 @@ struct ConstexprSpecifier {
     SyntaxElement at;
 };
 
+/* [dcl.stc]/1: the storage-class-specifier, or none (thread_local is
+   refused), and where it is written */
+enum class StorageClass : uint8_t { None, Static, Extern, Mutable };
+struct StorageClassSpecifier {
+    StorageClass kind = StorageClass::None;
+    SyntaxElement at;
+};
+
 /* [dcl.spec]: the decl-specifiers that are no type-specifier and that
    analysis has rules for */
 struct DeclSpecifiers {
@@ -49,6 +57,8 @@ struct DeclSpecifiers {
     bool typedef_ = false;
     /* [dcl.constexpr] */
     ConstexprSpecifier constexpr_;
+    /* [dcl.stc] */
+    StorageClassSpecifier storage;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -98,7 +108,7 @@ class DeclarationRules
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     void init_declarator(Type type, SyntaxElement written,
-                         ConstexprSpecifier constexpr_);
+                         const DeclSpecifiers &specifiers);
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
     void typedef_name(SyntaxElement written, Type type);
@@ -106,15 +116,24 @@ class DeclarationRules
        redeclared */
     Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
                                             Type returns,
-                                            ConstexprSpecifier constexpr_);
+                                            const DeclSpecifiers &specifiers);
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
        initialized, never consteval */
     bool constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
                             bool initialized);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
-                                           ConstexprSpecifier constexpr_,
+                                           const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
+    /* [dcl.stc]: a redeclaration of a variable */
+    Analysed<Variable> variable_redeclaration(SyntaxElement id,
+                                              Variable earlier, Type type,
+                                              bool static_, bool defines);
+    /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
+    bool member_storage(StorageClassSpecifier storage, bool function);
+    /* [dcl.stc]/1 */
+    bool storage_class_specifier(SyntaxElement specifier,
+                                 Optional<DeclSpecifiers &> specifiers);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,

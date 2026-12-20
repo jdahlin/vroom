@@ -22,6 +22,9 @@ class Mangler
     /* the entity's symbol: its <mangled-name>, or the identifier where the
        ABI exempts it */
     void symbol(Declaration entity);
+    /* [abi:mangling-scope]: the symbol of a variable of static storage
+       duration local to function, after earlier ones of its name there */
+    void local_symbol(Function function, Declaration entity, uint32_t earlier);
 
   private:
     /* [abi:mangling-structure] */

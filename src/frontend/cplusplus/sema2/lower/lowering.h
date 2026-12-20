@@ -37,6 +37,8 @@ class Lowering
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol function_symbol(Function f);
+    Optional<Symbol> variable_symbol(Variable v);
+    void static_local(Variable v);
     void refuse(Location at, const char *subclause, const char *what);
 
     Context &context;
@@ -45,6 +47,10 @@ class Lowering
        local variable's slot in the function being lowered */
     OwnedArray<Optional<Symbol>> symbols;
     OwnedArray<Optional<codegen::gen::Value>> locals;
+    /* the function being lowered, and the names of its static locals so
+       far ([abi:mangling-scope]'s discriminators) */
+    Optional<Function> lowered;
+    OwnedArray<Name> static_locals;
     /* a refusal in the function being lowered */
     bool failed = false;
 };

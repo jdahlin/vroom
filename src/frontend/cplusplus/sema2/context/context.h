@@ -91,7 +91,7 @@ class Context
        scope */
     Function declare_function(Location at, Name name, Type returns,
                               FunctionParameters parameters, bool main,
-                              ConstexprKind constexpr_kind);
+                              ConstexprKind constexpr_kind, bool internal);
     /* [dcl.fct]/3: the parameters a declarator gives are added after the
        list's last, then kept by a function's declaration or dropped (a
        redeclaration's) back to `first` */
@@ -105,10 +105,11 @@ class Context
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
-    /* [basic.pre]/6: a new variable, declared in the current scope; a
-       definition ([dcl.pre]/11) */
-    Variable define_variable(Location at, Name name, Type type,
-                             Optional<Expression> initializer, bool constexpr_);
+    /* [basic.pre]/6: a new variable, declared in the current scope */
+    Variable declare_variable(Location at, Name name, Type type,
+                              VariableSpecifics specifics);
+    /* [dcl.pre]/11: a variable declared before (extern), defined */
+    void define_variable(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);

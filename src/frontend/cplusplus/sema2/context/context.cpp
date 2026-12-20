@@ -214,8 +214,11 @@ void Context::enter_function(Type returns, ParameterList parameters)
        function parameter scope */
     for (Parameter parameter : parameters)
         if (parameter.name)
-            define_variable(parameter.where, *parameter.name, parameter.type,
-                            none_value, false);
+            declare_variable(parameter.where, *parameter.name, parameter.type,
+                             {.duration = StorageDuration::Automatic,
+                              .constexpr_ = false,
+                              .internal = false,
+                              .defined = true});
 }
 
 uint32_t Context::declarations_made() const
@@ -289,7 +292,7 @@ void Context::drop_parameters(FunctionParameters list)
 
 Function Context::declare_function(Location at, Name name, Type returns,
                                    FunctionParameters parameters, bool main,
-                                   ConstexprKind constexpr_kind)
+                                   ConstexprKind constexpr_kind, bool internal)
 {
     storage.functions.append({.return_type = returns,
                               .parameters = parameters,
@@ -298,8 +301,10 @@ Function Context::declare_function(Location at, Name name, Type returns,
                               .constexpr_kind = constexpr_kind,
                               .body = none_value,
                               .main = main});
-    return Function(storage, declare(DeclarationKind::Function, name, at, false,
-                                     storage.functions.size() - 1));
+    uint32_t declared = declare(DeclarationKind::Function, name, at, false,
+                                storage.functions.size() - 1);
+    storage.declarations[declared].internal = internal;
+    return Function(storage, declared);
 }
 
 void Context::define_function(Function function, Statement body,
@@ -314,17 +319,23 @@ void Context::define_function(Function function, Statement body,
     f.parameter_scope = parameter_scope.index();
 }
 
-Variable Context::define_variable(Location at, Name name, Type type,
-                                  Optional<Expression> initializer,
-                                  bool constexpr_)
+Variable Context::declare_variable(Location at, Name name, Type type,
+                                   VariableSpecifics specifics)
 {
-    Optional<uint32_t> value;
-    if (initializer)
-        value = initializer->index();
-    storage.variables.append(
-        {.type = type, .initializer = value, .constexpr_ = constexpr_});
-    return Variable(storage, declare(DeclarationKind::Variable, name, at, true,
-                                     storage.variables.size() - 1));
+    storage.variables.append({.type = type,
+                              .initializer = none_value,
+                              .constexpr_ = specifics.constexpr_,
+                              .duration = specifics.duration});
+    uint32_t declared =
+        declare(DeclarationKind::Variable, name, at, specifics.defined,
+                storage.variables.size() - 1);
+    storage.declarations[declared].internal = specifics.internal;
+    return Variable(storage, declared);
+}
+
+void Context::define_variable(Variable variable)
+{
+    storage.declarations[variable.index()].defined = true;
 }
 
 Template

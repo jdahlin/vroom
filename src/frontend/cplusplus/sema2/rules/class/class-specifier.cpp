@@ -267,7 +267,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     auto meaning = declarator(member);
-    if (!meaning)
+    if (!meaning || !member_storage(flags.storage, bool(meaning->function)))
         return;
     if (meaning->function)
         member_function(*meaning, type, flags.constexpr_);
@@ -313,12 +313,42 @@ void DeclarationRules::member_function_definition(
                         "no function");
         return;
     }
+    if (!member_storage(specifiers.storage, true))
+        return;
     auto declared =
         member_function(*meaning, *return_type, specifiers.constexpr_);
     if (declared)
         bodies->append({.function = *declared,
                         .parameters = meaning->parameters,
                         .body = written.function_body()});
+}
+
+/* [dcl.stc]: a member's storage-class-specifier */
+bool DeclarationRules::member_storage(StorageClassSpecifier storage,
+                                      bool function)
+{
+    switch (storage.kind) {
+    case StorageClass::None:
+        return true;
+    /* [class.static] */
+    case StorageClass::Static:
+        context.not_yet(storage.at, "class.static", "a static member");
+        return false;
+    /* [dcl.stc]/5: "The extern specifier shall not be used in the
+       declaration of a class member" */
+    case StorageClass::Extern:
+        context.ill_formed(storage.at, "dcl.stc", "an extern member");
+        return false;
+    /* /8: "The mutable specifier shall appear only in the declaration of
+       a non-static data member" (const and references are not analysed
+       yet) */
+    case StorageClass::Mutable:
+        if (!function)
+            return true;
+        context.ill_formed(storage.at, "dcl.stc", "a mutable member function");
+        return false;
+    }
+    return true;
 }
 
 /* [class.mfct]: a member function the member-specification declares */
@@ -343,7 +373,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         return context.ill_formed(id, "class.mem", "a member declared twice");
     }
     return context.declare_function(context.location(id), name, returns,
-                                    meaning.parameters, false, constexpr_.kind);
+                                    meaning.parameters, false, constexpr_.kind,
+                                    false);
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a

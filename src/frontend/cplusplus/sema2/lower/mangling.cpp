@@ -21,7 +21,7 @@ bool Mangler::is_exempt(Declaration entity) const
 {
     if (auto function = entity.as_function())
         return function->is_main();
-    return entity.scope().is_global();
+    return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
 void Mangler::symbol(Declaration entity)
@@ -33,6 +33,28 @@ void Mangler::symbol(Declaration entity)
         return;
     }
     mangled_name(entity);
+}
+
+/*
+ * [abi:mangling-scope]:
+ *
+ *     <local-name> ::= Z <function encoding> E <entity name> [<discriminator>]
+ *     <discriminator> ::= _ <non-negative number>
+ *
+ * "the first occurrence of an entity name is not given a discriminator,
+ * the second _0, the third _1"; the name is a <mangled-name>'s <encoding>
+ * (a <data name>)
+ */
+void Mangler::local_symbol(Function function, Declaration entity,
+                           uint32_t earlier)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::ZLocalName);
+    encoding(function);
+    writer.write(itanium::Terminal::EEnd);
+    source_name(entity.name());
+    if (earlier)
+        writer.discriminator(earlier - 1);
 }
 
 /*
@@ -184,10 +206,14 @@ bool Mangler::is_std(Declaration entity) const
  *                        ::= <unnamed-type-name>
  *                        ::= DC <source-name>+ E
  *
- * a name that is an identifier: <source-name>
+ * a name that is an identifier: <source-name>; [impl.clang] (and GCC):
+ * L before the name of a function or variable of internal linkage, so
+ * that it differs from an external one of another unit
  */
 void Mangler::unqualified_name(Declaration entity)
 {
+    if (entity.has_internal_linkage())
+        writer.write(itanium::Terminal::LInternalLinkage);
     source_name(entity.name());
 }
 

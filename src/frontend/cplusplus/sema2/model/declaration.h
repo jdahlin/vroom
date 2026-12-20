@@ -48,6 +48,10 @@ class Declaration : public Handle
     Location where() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
+    /* [basic.link]/2.2: of a function or variable, "the entity it denotes
+       can be referred to by names from other scopes in the same
+       translation unit" alone */
+    bool has_internal_linkage() const;
     /* [basic.scope.namespace]/1: the declarative region it is a member
        of */
     Scope scope() const;

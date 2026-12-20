@@ -40,6 +40,8 @@ struct Storage {
         Name name;
         Location where;
         bool defined = false;
+        /* [basic.link]/3: internal linkage (a function or variable) */
+        bool internal = false;
         /* its record in functions, variables or namespaces */
         uint32_t detail = 0;
         /* the scope it is a member of, and the next member there */
@@ -79,6 +81,7 @@ struct Storage {
         Type type;
         Optional<uint32_t> initializer;
         bool constexpr_ = false;
+        StorageDuration duration{};
     };
     OwnedArray<ExpressionRecord> expressions;
     OwnedArray<StatementRecord> statements;

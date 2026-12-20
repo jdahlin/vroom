@@ -29,12 +29,15 @@ class Symbol
         return index;
     }
 
+    /* (none's value, in an Optional) */
+    Symbol() = default;
+
   private:
     friend class BackEnd;
     explicit Symbol(uint32_t index) : index(index)
     {
     }
-    uint32_t index;
+    uint32_t index = 0;
 };
 
 class BackEnd
@@ -47,7 +50,8 @@ class BackEnd
     bool windows() const;
     /* [basic.link]/4: a function of external linkage, `int name()`,
        defined in this unit; name is its symbol (Mangler) */
-    Symbol defined_function(const char *name, size_t length);
+    /* (internal: [basic.link]/2.2, a symbol local to the object) */
+    Symbol defined_function(const char *name, size_t length, bool internal);
     /* a function of external linkage defined in another translation unit
        ([basic.link]/2.1) */
     Symbol declared_function(const char *name, size_t length);
@@ -57,7 +61,14 @@ class BackEnd
     /* [basic.link]/4: an int variable of external linkage defined in this
        unit, of value `value` ([dcl.init]/12, [basic.start.static]/2: zero
        when it has no initializer) */
-    Symbol defined_int(const char *name, size_t length, int32_t value);
+    Symbol defined_int(const char *name, size_t length, int32_t value,
+                       bool internal);
+    /* a static local int ([stmt.dcl]/3): kept even if nothing reads it,
+       as its function is */
+    Symbol static_local_int(const char *name, size_t length, int32_t value);
+    /* an int variable of external linkage defined in another translation
+       unit */
+    Symbol declared_int(const char *name, size_t length);
 
   private:
     cc::Context &unit;

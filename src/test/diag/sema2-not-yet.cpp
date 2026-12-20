@@ -3,7 +3,7 @@
 // declaration is analysed, so each refusal is reported.
 int add() { return 1 + 2; }
 int parameter(int c) { return c + 1; }
-static int storage_class() { return 0; }
+thread_local int storage;
 int braced() { return {}; }
 int long_literal() { return 0L; }
 long fundamental() { return 0; }

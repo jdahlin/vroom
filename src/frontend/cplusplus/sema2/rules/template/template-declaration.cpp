@@ -244,6 +244,11 @@ void DeclarationRules::templated_simple_declaration(
                            "a typedef in a template-declaration");
         return;
     }
+    if (specifiers.storage.kind != StorageClass::None) {
+        context.not_yet(specifiers.storage.at, "basic.link",
+                        "a template with a storage-class-specifier");
+        return;
+    }
     /* (the parser keeps one of more declarators as tokens) */
     OwnedArray<SyntaxElement> declarators;
     syntax::init_declarators(list, &declarators);
@@ -375,6 +380,11 @@ void DeclarationRules::templated_function_definition(
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
                            "typedef in a function definition");
+        return;
+    }
+    if (specifiers.storage.kind != StorageClass::None) {
+        context.not_yet(specifiers.storage.at, "basic.link",
+                        "a template with a storage-class-specifier");
         return;
     }
     if (!meaning->function) {

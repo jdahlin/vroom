@@ -54,7 +54,7 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         if (specifiers.typedef_)
             typedef_name(written_declarator, *type);
         else
-            init_declarator(*type, written_declarator, specifiers.constexpr_);
+            init_declarator(*type, written_declarator, specifiers);
     }
 }
 
@@ -111,7 +111,7 @@ void DeclarationRules::typedef_name(SyntaxElement written, Type type)
 }
 
 void DeclarationRules::init_declarator(Type type, SyntaxElement written,
-                                       ConstexprSpecifier constexpr_)
+                                       const DeclSpecifiers &specifiers)
 {
     syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
     if (parts.requires_clause) {
@@ -129,18 +129,37 @@ void DeclarationRules::init_declarator(Type type, SyntaxElement written,
                             "an initializer of a function declarator");
             return;
         }
-        function_declaration(*meaning, type, constexpr_);
+        function_declaration(*meaning, type, specifiers);
         return;
     }
-    variable_definition(meaning->id, type, constexpr_, parts.initializer);
+    /* [dcl.stc]/8: "The mutable specifier shall appear only in the
+       declaration of a non-static data member" */
+    if (specifiers.storage.kind == StorageClass::Mutable) {
+        context.ill_formed(meaning->id, "dcl.stc",
+                           "mutable on a declaration that is not of a "
+                           "data member");
+        return;
+    }
+    variable_definition(meaning->id, type, specifiers, parts.initializer);
 }
 
 Analysed<Function>
 DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                        Type returns,
-                                       ConstexprSpecifier constexpr_)
+                                       const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
+    ConstexprSpecifier constexpr_ = specifiers.constexpr_;
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    /* [dcl.stc]/8: mutable only on a non-static data member */
+    if (specifiers.storage.kind == StorageClass::Mutable)
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "a mutable function");
+    /* [dcl.stc]/4: "There can be no static function declarations within a
+       block" */
+    if (static_ && context.scope().is_block())
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "a static function declared in a block");
     /* [basic.link]/6: a block-scope function declaration declares a
        member of the innermost enclosing namespace */
     if (context.scope().is_block())
@@ -157,6 +176,9 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (is_main && constexpr_.kind != ConstexprKind::None)
         return context.ill_formed(constexpr_.at, "basic.start.main",
                                   "main declared constexpr or consteval");
+    if (is_main && static_)
+        return context.ill_formed(specifiers.storage.at, "basic.start.main",
+                                  "main declared static");
     /* [basic.start.main]/2: main's two forms, () and (int, char **) */
     if (is_main && (!parameters.empty() || parameters.variadic()))
         return context.not_yet(id, "basic.start.main", "main's parameters");
@@ -197,13 +219,20 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
+        /* [dcl.stc]/6: "each declaration declaring ... the same
+           overloading of a function name shall imply the same linkage"
+           (one without static keeps the earlier's: [basic.link]/3.1) */
+        if (static_ && !function->has_internal_linkage())
+            return context.ill_formed(id, "dcl.stc",
+                                      "a static declaration after a "
+                                      "non-static one");
         /* [basic.def]/1: a redeclaration of the function (its parameters
            are kept: a definition's names are its own) */
         return function;
     }
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
-                                    constexpr_.kind);
+                                    constexpr_.kind, static_);
 }
 
 bool DeclarationRules::constexpr_variable(SyntaxElement id,
@@ -230,47 +259,72 @@ bool DeclarationRules::constexpr_variable(SyntaxElement id,
 
 Analysed<Variable>
 DeclarationRules::variable_definition(SyntaxElement id, Type type,
-                                      ConstexprSpecifier constexpr_,
+                                      const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer)
 {
+    ConstexprSpecifier constexpr_ = specifiers.constexpr_;
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    bool extern_ = specifiers.storage.kind == StorageClass::Extern;
+    bool block = context.scope().is_block();
+    /* [basic.link]/6: a block-scope extern declaration names a member of
+       the innermost enclosing namespace */
+    if (block && extern_)
+        return context.not_yet(specifiers.storage.at, "basic.link",
+                               "a block-scope extern declaration");
     /* [basic.start.main]/3: "A program that declares a variable main at
        global scope ... is ill-formed" */
     MainFunction main(context);
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [dcl.pre]/11: "An object declaration, however, is also a definition
+       unless it contains the extern specifier and has no initializer" */
+    bool defines = !extern_ || initializer;
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
-    if (!type.is_complete())
+    if (defines && !type.is_complete())
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
     if (!constexpr_variable(id, constexpr_, bool(initializer)) ||
         redeclares_parameter(id))
         return none_value;
     Name name = context.name(id);
+    Optional<Variable> defined;
     if (auto previous = context.scope().find(name)) {
-        /* [basic.def.odr]/1: "No translation unit shall contain more than
-           one definition of any variable" */
         if (previous->as_class())
             return context.not_yet(id, "class.name",
                                    "a class and a variable or function of "
                                    "one name");
-        if (previous->as_variable())
+        auto earlier = previous->as_variable();
+        /* [basic.scope.declarative]/4 */
+        if (!earlier)
+            return context.ill_formed(id, "basic.scope.declarative",
+                                      "redefinition as a different kind of "
+                                      "entity");
+        /* (a block's variable is declared once: [basic.def.odr]/1) */
+        if (block)
             return context.ill_formed(id, "basic.def.odr",
                                       "redefinition of a variable");
-        /* [basic.scope.declarative]/4 */
-        return context.ill_formed(id, "basic.scope.declarative",
-                                  "redefinition as a different kind of "
-                                  "entity");
+        defined = variable_redeclaration(id, *earlier, type, static_, defines);
+        if (!defined || !defines)
+            return defined;
+    } else {
+        /* [basic.stc.static]/1: a variable of namespace scope, or one
+           declared static, has static storage duration; [basic.stc.auto]/1:
+           another of block scope, automatic */
+        StorageDuration duration = StorageDuration::Static;
+        if (block && !static_)
+            duration = StorageDuration::Automatic;
+        /* [basic.scope.pdecl]/1: "The point of declaration for a name is
+           immediately after its complete declarator and before its
+           initializer": the initializer may name it */
+        defined = context.declare_variable(
+            context.location(id), name, type,
+            {.duration = duration,
+             .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
+             .internal = static_ && !block,
+             .defined = defines});
     }
-    /* [dcl.pre]/11: "An object declaration, however, is also a definition
-       unless it contains the extern specifier and has no initializer"
-       (extern is not analysed yet).  [basic.scope.pdecl]/1: "The point of
-       declaration for a name is immediately after its complete declarator
-       and before its initializer": the initializer may name it */
-    Variable defined =
-        context.define_variable(context.location(id), name, type, none_value,
-                                constexpr_.kind == ConstexprKind::Constexpr);
     /* [dcl.init]/12: "If no initializer is specified for an object, the
        object is default-initialized." */
     if (!initializer)
@@ -281,7 +335,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return none_value;
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
-    if (defined.is_constexpr()) {
+    if (defined->is_constexpr()) {
         auto constant = initialization.is_constant(*value);
         if (!constant)
             return none_value;
@@ -291,8 +345,39 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "expression that is not a constant "
                                       "expression");
     }
-    context.initialize_variable(defined, *value);
+    context.initialize_variable(*defined, *value);
     return defined;
 }
 
+/* [basic.def]/2: a declaration of a namespace-scope variable declared
+   before, as the same variable (the one declared first) */
+Analysed<Variable>
+DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
+                                         Type type, bool static_, bool defines)
+{
+    /* [dcl.stc]/6: "each declaration declaring the same variable name ...
+       shall imply the same linkage": static after one that is not, or none
+       after static but for extern ([basic.link]/3.1, /4) */
+    if (static_ && !earlier.has_internal_linkage())
+        return context.ill_formed(id, "dcl.stc",
+                                  "a static declaration after a non-static "
+                                  "one");
+    if (earlier.has_internal_linkage() && !static_ && defines)
+        return context.ill_formed(id, "dcl.stc",
+                                  "a non-static declaration after a static "
+                                  "one");
+    /* [basic.link]/11: "the types specified by all declarations referring
+       to a given variable or function shall be identical" */
+    if (!(earlier.type() == type))
+        return context.ill_formed(id, "basic.link",
+                                  "a variable redeclared with another type");
+    /* [basic.def.odr]/1: "No translation unit shall contain more than one
+       definition of any variable" */
+    if (defines && earlier.is_defined())
+        return context.ill_formed(id, "basic.def.odr",
+                                  "redefinition of a variable");
+    if (defines)
+        context.define_variable(earlier);
+    return earlier;
+}
 } // namespace cplusplus::sema2

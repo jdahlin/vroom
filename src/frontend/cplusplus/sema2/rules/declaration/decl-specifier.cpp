@@ -58,11 +58,19 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         /* [dcl.stc] */
         case StandardKeyword::Static:
         case StandardKeyword::Extern:
-        case StandardKeyword::ThreadLocal:
         case StandardKeyword::Mutable:
+            if (!storage_class_specifier(specifier, specifiers))
+                return none_value;
+            continue;
+        case StandardKeyword::ThreadLocal:
+            return context.not_yet(specifier, "basic.stc.thread",
+                                   "thread_local");
+        /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
+           since C++17 (an unused keyword, [lex.key]) */
         case StandardKeyword::Register:
-            return context.not_yet(specifier, "dcl.stc",
-                                   "a storage-class-specifier");
+            return context.ill_formed(specifier, "dcl.stc",
+                                      "register is not a "
+                                      "storage-class-specifier since C++17");
         /* [dcl.fct.spec] */
         case StandardKeyword::Virtual:
         case StandardKeyword::Explicit:
@@ -297,6 +305,33 @@ Optional<FundamentalType> SimpleTypeKeywords::type() const
     if (i == table_14.size())
         return none_value;
     return table_14[i].type;
+}
+
+/* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
+   given decl-specifier-seq" (one with typedef: a syntax error) */
+bool DeclarationRules::storage_class_specifier(
+    SyntaxElement specifier, Optional<DeclSpecifiers &> specifiers)
+{
+    /* [dcl.stc]/4, /5: no static or extern "function parameters" (nor
+       mutable: /8) */
+    if (!specifiers) {
+        context.ill_formed(specifier, "dcl.stc",
+                           "a storage-class-specifier where no variable or "
+                           "function is declared");
+        return false;
+    }
+    if (specifiers->storage.kind != StorageClass::None) {
+        context.ill_formed(specifier, "dcl.stc",
+                           "a second storage-class-specifier");
+        return false;
+    }
+    specifiers->storage.at = specifier;
+    specifiers->storage.kind = StorageClass::Static;
+    if (specifier.is(StandardKeyword::Extern))
+        specifiers->storage.kind = StorageClass::Extern;
+    if (specifier.is(StandardKeyword::Mutable))
+        specifiers->storage.kind = StorageClass::Mutable;
+    return true;
 }
 
 } // namespace cplusplus::sema2

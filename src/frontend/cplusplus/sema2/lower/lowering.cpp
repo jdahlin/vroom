@@ -69,6 +69,8 @@ void Lowering::function(Function f)
                       back_end.windows());
     locals.resize(0);
     locals.resize_zeroed(context.declarations_made());
+    lowered = f;
+    static_locals.resize(0);
     failed = false;
     if (int_parameters)
         parameter_slots(f, b);
@@ -143,6 +145,10 @@ void Lowering::variable(Variable v)
        needs no object */
     if (v.is_constexpr())
         return;
+    /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
+       made when it is read) */
+    if (!v.is_defined())
+        return;
     if (!v.type().is_int()) {
         context.not_yet(v.where(), "basic.start.static",
                         "lowering a variable of this type");
@@ -160,7 +166,8 @@ void Lowering::variable(Variable v)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    Symbol symbol = back_end.defined_int(name.data(), name.size(), value);
+    Symbol symbol = back_end.defined_int(name.data(), name.size(), value,
+                                         v.has_internal_linkage());
     if (symbols.size() < context.declarations_made())
         symbols.resize_zeroed(context.declarations_made());
     symbols[v.index()] = symbol;
@@ -239,6 +246,10 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         refuse(v.where(), "basic.stc.auto", "lowering a local of this type");
         return;
     }
+    if (v.storage_duration() == StorageDuration::Static) {
+        static_local(v);
+        return;
+    }
     Value slot = local_slot(v, b);
     /* [dcl.init]/12: no initializer, an indeterminate value */
     if (auto initializer = v.initializer())
@@ -303,9 +314,60 @@ Symbol Lowering::function_symbol(Function f)
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
     if (f.body())
-        made = back_end.defined_function(name.data(), name.size());
+        made = back_end.defined_function(name.data(), name.size(),
+                                         f.has_internal_linkage());
     symbols[f.index()] = made;
     return made;
+}
+
+/* a variable of static storage duration's symbol: made by variable() or
+   static_local(), or, of an extern declaration, at its first read; none
+   for another variable */
+Optional<Symbol> Lowering::variable_symbol(Variable v)
+{
+    if (symbols.size() < context.declarations_made())
+        symbols.resize_zeroed(context.declarations_made());
+    if (auto made = symbols[v.index()])
+        return made;
+    if (v.storage_duration() != StorageDuration::Static || v.is_defined())
+        return none_value;
+    OwnedBuffer name;
+    Mangler(context, name.get()).symbol(v);
+    Symbol declared = back_end.declared_int(name.data(), name.size());
+    symbols[v.index()] = declared;
+    return declared;
+}
+
+/* [stmt.dcl]/3: a block variable of static storage duration "is
+   initialized the first time control passes through its declaration"; a
+   constant initialization ([basic.start.static]/2) is done before, so it
+   needs no guard.  Its object is local to the object file (no linkage:
+   [basic.link]/2.3) */
+void Lowering::static_local(Variable v)
+{
+    int32_t value = 0;
+    if (auto initializer = v.initializer()) {
+        auto known = constant(*initializer);
+        if (!known) {
+            refuse(v.where(), "stmt.dcl",
+                   "a static local's dynamic initialization");
+            return;
+        }
+        value = static_cast<int32_t>(*known);
+    }
+    /* [abi:mangling-scope]: the static locals of its name before it in
+       the function */
+    uint32_t earlier = 0;
+    for (Name seen : static_locals)
+        if (seen == v.name())
+            earlier++;
+    static_locals.append(v.name());
+    OwnedBuffer name;
+    Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
+    if (symbols.size() < context.declarations_made())
+        symbols.resize_zeroed(context.declarations_made());
+    symbols[v.index()] =
+        back_end.static_local_int(name.data(), name.size(), value);
 }
 
 /* a prvalue of type int */
@@ -319,11 +381,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     auto variable = e.operand().named().as_variable();
     if (auto slot = locals[variable->index()])
         return b.load({.address = *slot, .scalar = Scalar::I32, .align = 4});
-    if (symbols.size() > variable->index())
-        if (auto symbol = symbols[variable->index()])
-            return b.load({.address = b.symbol_address(symbol->reference()),
-                           .scalar = Scalar::I32,
-                           .align = 4});
+    if (auto symbol = variable_symbol(*variable))
+        return b.load({.address = b.symbol_address(symbol->reference()),
+                       .scalar = Scalar::I32,
+                       .align = 4});
     refuse(e.where(), "abi:calls",
            "reading a parameter of a function whose parameters are not all "
            "int");

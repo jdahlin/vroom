@@ -221,6 +221,16 @@ bool Variable::is_constexpr() const
     return variable_record(*home, slot).constexpr_;
 }
 
+StorageDuration Variable::storage_duration() const
+{
+    return variable_record(*home, slot).duration;
+}
+
+bool Declaration::has_internal_linkage() const
+{
+    return home->declarations[slot].internal;
+}
+
 bool Function::is_main() const
 {
     return function_record(*home, slot).main;
