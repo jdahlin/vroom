@@ -36,3 +36,11 @@ static_assert(g() == 1);
 static_assert((int)2.5 == 3);
 static_assert(static_cast<int>(D) == 3);
 extern "D" int unknown();
+/* the condition and the message as the parse keeps them: one token,
+   nested parentheses, a comma inside parentheses, adjacent
+   string-literals */
+static_assert(true);
+static_assert(false);
+static_assert(((1 == 2)), "nested");
+static_assert((0, false), "comma " "inside");
+static_assert(0, "concatenated " "message " "pieces");

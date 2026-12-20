@@ -39,11 +39,13 @@ using cplusplus::NestedNamespaceDefinition;
 using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::ParenthesizedOrThis;
 using cplusplus::PointerAbstractDeclarator;
 using cplusplus::PtrAbstractDeclarator;
 using cplusplus::PtrOperator;
 using cplusplus::SimpleDeclaration;
 using cplusplus::Statement;
+using cplusplus::StaticAssertDeclaration;
 using cplusplus::TemplateDeclaration;
 using cplusplus::TemplateHead;
 using cplusplus::TemplateParameter;
@@ -452,6 +454,53 @@ inline void nested_namespaces(SyntaxRef written,
             inline_ = false;
         }
     }
+}
+
+/* [expr.prim.paren]/1: the expression inside every pair of parentheses
+ * written around `e` (`e` itself when there are none) */
+inline SyntaxElement without_parentheses(SyntaxElement e)
+{
+    while (e && !e.is_token() && ParenthesizedOrThis::accepts(e.kind())) {
+        auto inner = ParenthesizedOrThis(e).parenthesized();
+        if (!inner)
+            return e;
+        e = inner.expression();
+    }
+    return e;
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     static_assert-declaration:
+ *         static_assert ( constant-expression ) ;
+ *         static_assert ( constant-expression , string-literal ) ;
+ *
+ * the constant-expression, a node or one token: the element after the
+ * `(` (the view reads a node alone, and a one-token condition's
+ * string-literal wrong)
+ */
+inline SyntaxElement static_assert_condition(StaticAssertDeclaration d)
+{
+    bool open = false;
+    for (SyntaxElement e : d.elements()) {
+        if (open)
+            return e;
+        open = e.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+/* the string-literal (adjacent ones are one token): the element after
+ * the `,`, {} without one */
+inline SyntaxElement static_assert_message(StaticAssertDeclaration d)
+{
+    bool comma = false;
+    for (SyntaxElement e : d.elements()) {
+        if (comma)
+            return e;
+        comma = e.is(PreprocessingOpOrPunc::Comma);
+    }
+    return {};
 }
 
 } // namespace cplusplus::sema2::syntax

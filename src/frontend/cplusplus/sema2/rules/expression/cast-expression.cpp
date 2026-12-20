@@ -59,8 +59,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
     if (to.is_void()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return context.convert(operand, to.unqualified(),
-                               ConversionKind::ToVoid, kinds);
+        return context.cast(context.location(at), operand, to.unqualified(),
+                            ConversionKind::ToVoid, kinds);
     }
     /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
        the operand ([dcl.init.aggr]) */
@@ -82,8 +82,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        operand." */
     if (kinds == WrittenCast::Reinterpret && from == result &&
         (from.is_integral() || from.as_pointer()))
-        return context.convert(*value, result, ConversionKind::Identity,
-                               kinds);
+        return context.cast(context.location(at), *value, result,
+                            ConversionKind::Identity, kinds);
     /* [expr.static.cast]/4 by [conv]: the standard conversions of
        arithmetic types, and a pointer to bool ([conv.bool]) */
     if (result.is_arithmetic() &&
@@ -98,7 +98,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
             return kind.failure();
         if (!*kind)
             return no_cast(at, kinds, *value, to);
-        return context.convert(*value, result, **kind, kinds);
+        return context.cast(context.location(at), *value, result, **kind,
+                            kinds);
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */

@@ -73,6 +73,15 @@ Expression Context::convert(Expression prvalue, Type to,
                                                  .written = written}}}));
 }
 
+Expression Context::cast(Location at, Expression prvalue, Type to,
+                         ConversionKind conversion, WrittenCast written)
+{
+    Expression made = convert(prvalue, to, conversion, written);
+    if (written == WrittenCast::Reinterpret)
+        storage.expressions[made.index()].where = at;
+    return made;
+}
+
 Type Context::type_of(Function function)
 {
     OwnedArray<Type> types;

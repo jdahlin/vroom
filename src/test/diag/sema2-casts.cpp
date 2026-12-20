@@ -23,3 +23,7 @@ void v = (void)0;
 int *identity_static = static_cast<int>(0);
 int *identity_notation = (int)0;
 int *identity_functional = int(0);
+/* [expr.const]/5.15: no reinterpret_cast in a constant expression, even
+   to the operand's own type */
+constexpr int reinterpreted = reinterpret_cast<int>(1);
+constexpr long reinterpreted_long = reinterpret_cast<long>(1L);

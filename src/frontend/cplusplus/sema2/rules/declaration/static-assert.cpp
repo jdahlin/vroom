@@ -356,29 +356,6 @@ bool append_piece(Context &context, SyntaxElement piece,
     return true;
 }
 
-/* static_assert ( constant-expression ...: the condition, a node or
-   one token (the view reads a node alone, and the string-literal of a
-   one-token condition wrong) */
-SyntaxElement part(StaticAssertDeclaration written, uint32_t position)
-{
-    uint32_t at = 0;
-    for (SyntaxElement e : written.elements())
-        if (at++ == position)
-            return e;
-    return {};
-}
-SyntaxElement asserted(StaticAssertDeclaration written)
-{
-    return part(written, 2);
-}
-/* the string-literal after the comma, if one is written */
-SyntaxElement message_literal(StaticAssertDeclaration written)
-{
-    if (!part(written, 3).is(PreprocessingOpOrPunc::Comma))
-        return {};
-    return part(written, 4);
-}
-
 /* [impl.clang] the error: "due to requirement" when the condition is no
    literal, ": message" when there is one */
 Failed assertion_failed(Context &context, Location at, const char *shown,
@@ -439,7 +416,7 @@ bool useful_to_print(Expression e)
 Checked
 DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
 {
-    SyntaxElement condition = asserted(written);
+    SyntaxElement condition = syntax::static_assert_condition(written);
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
@@ -481,7 +458,7 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     std::array<char, 512> storage_text{};
     common::Buffer message{};
     buffer_fixed(&message, storage_text.data(), storage_text.size() - 1);
-    if (SyntaxElement literal = message_literal(written)) {
+    if (SyntaxElement literal = syntax::static_assert_message(written)) {
         bool read = true;
         if (literal.is_token())
             read = append_piece(context, literal, &message);
@@ -499,7 +476,9 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     if (shown.kind() != ExpressionKind::Literal)
         ExpressionPrinter(context, requirement).print(shown);
     Failed failed =
-        assertion_failed(context, context.location(asserted(written)),
+        assertion_failed(context,
+                         context.location(syntax::without_parentheses(
+                             syntax::static_assert_condition(written))),
                          requirement.text(), storage_text.data());
     if (shown.kind() != ExpressionKind::Binary)
         return failed;

@@ -660,6 +660,14 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     /* a null pointer's value is the constant's; a qualification or void
        conversion keeps its operand's */
     case ExpressionKind::Conversion:
+        /* /5.15: "a reinterpret_cast" is not a core constant expression */
+        if (prvalue.written_cast() == WrittenCast::Reinterpret) {
+            if (report == Report::Notes)
+                context.note(prvalue.where(),
+                             "{} is not allowed in a constant expression",
+                             "reinterpret_cast");
+            return Optional<uint64_t>();
+        }
         switch (prvalue.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:

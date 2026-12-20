@@ -52,6 +52,11 @@ class Context : public Diagnostics
     /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
+    /* a cast's conversion: the same; a reinterpret_cast's is where the
+       cast is written ([expr.const]/5.15's note points there; another's
+       faults are its operand's) */
+    Expression cast(Location at, Expression prvalue, Type to,
+                    ConversionKind conversion, WrittenCast written);
     Expression convert(Expression prvalue, Type to, ConversionKind conversion,
                        WrittenCast written = WrittenCast::Implicit);
     /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */

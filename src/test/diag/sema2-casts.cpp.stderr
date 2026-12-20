@@ -12,3 +12,7 @@ sema2-casts.cpp:20:6: error: variable has incomplete type 'void' [basic.def]
 sema2-casts.cpp:23:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
 sema2-casts.cpp:24:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
 sema2-casts.cpp:25:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:28:15: error: constexpr variable 'reinterpreted' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:28:31: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:29:16: error: constexpr variable 'reinterpreted_long' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:29:37: note: reinterpret_cast is not allowed in a constant expression
