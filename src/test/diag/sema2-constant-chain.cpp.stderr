@@ -1,0 +1,6 @@
+sema2-constant-chain.cpp:47:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-chain.cpp:47:19: note: initializer of 'n40' is not a constant expression
+sema2-constant-chain.cpp:46:11: note: declared here
+sema2-constant-chain.cpp:48:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-chain.cpp:48:19: note: initializer of 'n39' is not a constant expression
+sema2-constant-chain.cpp:45:11: note: declared here

@@ -277,6 +277,16 @@ bool Variable::is_constexpr() const
     return variable_record(*home, slot).constexpr_;
 }
 
+ConstantState Variable::constant_state() const
+{
+    return variable_record(*home, slot).constant;
+}
+
+uint64_t Variable::constant_value() const
+{
+    return variable_record(*home, slot).value;
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();

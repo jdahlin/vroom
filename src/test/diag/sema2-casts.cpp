@@ -18,3 +18,8 @@ constexpr int m = (int)1e10;
 constexpr int m2 = 1e10;
 int n = reinterpret_cast<int>(1.5);
 void v = (void)0;
+/* a cast to the operand's own type is no literal, so no null pointer
+   constant ([conv.ptr]/1) */
+int *identity_static = static_cast<int>(0);
+int *identity_notation = (int)0;
+int *identity_functional = int(0);

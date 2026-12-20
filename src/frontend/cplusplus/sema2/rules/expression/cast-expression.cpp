@@ -81,7 +81,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        operand." */
     if (kinds == CastKinds::Reinterpret && from == result &&
         (from.is_integral() || from.as_pointer()))
-        return *value;
+        return context.convert(*value, result, ConversionKind::Identity, true);
     /* [expr.static.cast]/4 by [conv]: the standard conversions of
        arithmetic types, and a pointer to bool ([conv.bool]) */
     if (result.is_arithmetic() &&
@@ -90,16 +90,13 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
           result.fundamental_type() == FundamentalType::Bool))) {
         if (!by_static)
             return no_cast(at, kinds, *value, to);
-        auto converted = ConversionRules(context).arithmetic(*value, result);
-        if (!converted)
-            return converted.failure();
-        /* (the same value of its own type: a prvalue all the same) */
-        if (*converted && (*converted)->index() == value->index())
-            return *value;
-        if (*converted)
-            return context.convert((*converted)->operand(), result,
-                                   (*converted)->conversion(), true);
-        return no_cast(at, kinds, *value, to);
+        /* (classified first: the cast's conversion is the one record) */
+        auto kind = ConversionRules(context).arithmetic_kind(*value, result);
+        if (!kind)
+            return kind.failure();
+        if (!*kind)
+            return no_cast(at, kinds, *value, to);
+        return context.convert(*value, result, **kind, true);
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */

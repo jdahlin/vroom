@@ -275,6 +275,9 @@ struct Storage {
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
         StorageDuration duration{};
+        /* its initializer's constant value, once evaluated */
+        ConstantState constant = ConstantState::Unknown;
+        uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;

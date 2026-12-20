@@ -261,6 +261,11 @@ Optional<int64_t> Lowering::constant(Expression e)
         if (!variable || !variable->is_potentially_constant() ||
             !variable->initializer())
             return none_value;
+        /* (the analysis's value, evaluated once) */
+        if (variable->constant_state() == ConstantState::Constant)
+            return static_cast<int64_t>(variable->constant_value());
+        if (variable->constant_state() == ConstantState::NotConstant)
+            return none_value;
         return constant(*variable->initializer());
     }
     /* [conv.ptr]/1: a null pointer's value is zero (on the targets) */
@@ -269,6 +274,7 @@ Optional<int64_t> Lowering::constant(Expression e)
         case ConversionKind::NullPointer:
             return 0;
         case ConversionKind::Qualification:
+        case ConversionKind::Identity:
         case ConversionKind::PointerToVoid:
             return constant(e.operand());
         /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
@@ -667,6 +673,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             return b.integer(vir::Type::Ptr, 0);
         /* [conv.qual], [conv.ptr]/2: the same address */
         case ConversionKind::Qualification:
+        case ConversionKind::Identity:
         case ConversionKind::PointerToVoid:
             return expression(e.operand(), b);
         /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
@@ -837,6 +844,9 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
     }
     if (!from || !to) {
         refuse(e.where(), "conv", "lowering a conversion of this type");
+        /* (a placeholder of the type its user expects) */
+        if (to)
+            return constant_value(*to, 0, b);
         return b.integer(vir::Type::I32, 0);
     }
     Value value = expression(e.operand(), b);

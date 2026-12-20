@@ -40,6 +40,10 @@ class ConversionRules
        standard conversion of the third group that applies; a pointer
        prvalue to bool too ([conv.bool]); none when no standard conversion
        converts it (the caller says what was being initialized) */
+    /* the standard conversion `arithmetic` would make, built by none:
+       Identity of the same type, none when there is no such conversion */
+    Analysed<Optional<ConversionKind>> arithmetic_kind(Expression value,
+                                                       Type destination);
     Analysed<Optional<Expression>> arithmetic(Expression value,
                                               Type destination);
     /* [expr.call]/12: an argument passed through an ellipsis after the

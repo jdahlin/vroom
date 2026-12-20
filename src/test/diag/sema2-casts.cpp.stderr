@@ -9,3 +9,6 @@ sema2-casts.cpp:18:15: error: constexpr variable 'm2' must be initialized by a c
 sema2-casts.cpp:18:20: note: value 1.0E+10 is outside the range of representable values of type 'const int'
 sema2-casts.cpp:19:9: error: reinterpret_cast from 'double' to 'int' is not allowed [expr.reinterpret.cast]
 sema2-casts.cpp:20:6: error: variable has incomplete type 'void' [basic.def]
+sema2-casts.cpp:23:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:24:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:25:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]

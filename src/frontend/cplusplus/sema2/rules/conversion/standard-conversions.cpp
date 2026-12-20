@@ -126,8 +126,8 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
     }
 }
 
-Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
-                                                           Type destination)
+Analysed<Optional<ConversionKind>>
+ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
     Type source = value.type().unqualified();
     destination = destination.unqualified();
@@ -152,35 +152,30 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
         (source.is_integral() || source.is_floating_point() ||
          source.as_pointer()) &&
         !(source == destination))
-        return Optional<Expression>(
-            context.convert(value, destination, ConversionKind::Boolean));
+        return Optional<ConversionKind>(ConversionKind::Boolean);
     if (source.is_floating_point() &&
         (destination.is_floating_point() || destination.is_integral())) {
         if (from == to)
-            return Optional<Expression>(value);
+            return Optional<ConversionKind>(ConversionKind::Identity);
         /* [conv.fpprom]/1: "A prvalue of type float can be converted to a
            prvalue of type double.  The value is unchanged." */
         if (from == FundamentalType::Float && to == FundamentalType::Double)
-            return Optional<Expression>(context.convert(
-                value, destination, ConversionKind::FloatingPromotion));
+            return Optional<ConversionKind>(ConversionKind::FloatingPromotion);
         /* [conv.double]/1: "A prvalue of floating-point type can be
            converted to a prvalue of another floating-point type." */
         if (destination.is_floating_point())
-            return Optional<Expression>(context.convert(
-                value, destination, ConversionKind::FloatingConversion));
+            return Optional<ConversionKind>(ConversionKind::FloatingConversion);
         /* [conv.fpint]/1: "A prvalue of a floating-point type can be
            converted to a prvalue of an integer type." */
-        return Optional<Expression>(context.convert(
-            value, destination, ConversionKind::FloatingIntegral));
+        return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
     }
     /* [conv.fpint]/2: "A prvalue of an integer type or of an unscoped
        enumeration type can be converted to a prvalue of a floating-point
        type." */
     if (destination.is_floating_point() && source.is_integral())
-        return Optional<Expression>(context.convert(
-            value, destination, ConversionKind::FloatingIntegral));
+        return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
     if (!source.is_integral() || !destination.is_integral())
-        return Optional<Expression>();
+        return Optional<ConversionKind>();
     /* [basic.fundamental]/1: a bit-precise integer's width is its own,
        which the model does not keep ([ext:clang_bit_int]) */
     if (from == FundamentalType::BitPreciseInt ||
@@ -190,17 +185,29 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
         return context.not_yet(value.where(), "ext:clang_bit_int",
                                "a conversion of a bit-precise integer");
     if (from == to)
-        return Optional<Expression>(value);
+        return Optional<ConversionKind>(ConversionKind::Identity);
     /* [conv.prom]: the conversion to the type the source promotes to is
        a promotion ([over.ics.scs]/3 ranks it apart); [conv.integral]/1:
        "A prvalue of an integer type can be converted to a prvalue of
        another integer type"; /2: "The conversions allowed as integral
        promotions are excluded from the set of integral conversions" */
     if (promoted(from) == to)
-        return Optional<Expression>(context.convert(
-            value, destination, ConversionKind::IntegralPromotion));
+        return Optional<ConversionKind>(ConversionKind::IntegralPromotion);
+    return Optional<ConversionKind>(ConversionKind::Integral);
+}
+
+Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
+                                                           Type destination)
+{
+    auto kind = arithmetic_kind(value, destination);
+    if (!kind)
+        return kind.failure();
+    if (!*kind)
+        return Optional<Expression>();
+    if (**kind == ConversionKind::Identity)
+        return Optional<Expression>(value);
     return Optional<Expression>(
-        context.convert(value, destination, ConversionKind::Integral));
+        context.convert(value, destination.unqualified(), **kind));
 }
 
 Analysed<Expression> ConversionRules::promote(Expression prvalue)

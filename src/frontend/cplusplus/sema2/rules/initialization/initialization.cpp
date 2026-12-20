@@ -349,8 +349,10 @@ Analysed<Optional<uint64_t>> InitializationRules::refuse(Report report,
                                                          const char *subclause,
                                                          const char *what)
 {
-    if (report != Report::Refusals)
+    if (report != Report::Refusals) {
+        refused_quietly = true;
         return Optional<uint64_t>();
+    }
     return context.not_yet(at, subclause, what);
 }
 
@@ -611,13 +613,30 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         }
         /* (a note is of this expression's operations, not of the
            variable's initializer) */
-        if (report != Report::Notes)
-            return evaluate(*initializer, report);
-        auto value = evaluate(*initializer, Report::Nothing);
-        if (value && !*value)
+        if (variable->constant_state() == ConstantState::Unknown) {
+            Report inner = report;
+            if (report == Report::Notes)
+                inner = Report::Nothing;
+            bool outer_refused = refused_quietly;
+            refused_quietly = false;
+            auto value = evaluate(*initializer, inner);
+            bool refused = refused_quietly;
+            refused_quietly = outer_refused || refused;
+            if (!value)
+                return value;
+            /* (a value is final; "not constant" only where no refusal
+               was left unreported) */
+            if (*value || !refused)
+                context.remember_constant(*variable, *value);
+            if (*value || report != Report::Notes)
+                return value;
+        }
+        if (variable->constant_state() == ConstantState::Constant)
+            return Optional<uint64_t>(variable->constant_value());
+        if (report == Report::Notes)
             note_read(prvalue.operand(), *variable,
                       "initializer of '{}' is not a constant expression");
-        return value;
+        return Optional<uint64_t>();
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
        constant expression; of a constexpr function, its evaluation
@@ -657,6 +676,9 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                 prvalue.type().fundamental_type());
             if (value.fault == OperationFault::None)
                 return Optional<uint64_t>(value.value);
+            if (value.fault == OperationFault::NotModelled)
+                return refuse(report, prvalue.where(), "expr.const",
+                              "a conversion to a type of more than 64 bits");
             if (report == Report::Notes)
                 note_fault(prvalue, value, **operand);
             return Optional<uint64_t>();
@@ -664,6 +686,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         case ConversionKind::NullPointer:
         case ConversionKind::PointerToVoid:
         case ConversionKind::Qualification:
+        case ConversionKind::Identity:
             break;
         }
         return evaluate(prvalue.operand(), report);

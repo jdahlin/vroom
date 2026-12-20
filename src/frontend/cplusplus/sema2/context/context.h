@@ -153,6 +153,9 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [expr.const]/2: the evaluation of its initializer, `value` none
+       when it is not a constant expression */
+    void remember_constant(Variable variable, Optional<uint64_t> value);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);

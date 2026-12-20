@@ -106,6 +106,9 @@ class InitializationRules
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
+    /* a refusal left unreported (Report::Nothing or Notes) since it was
+       last cleared: "not constant" was then not the whole answer */
+    bool refused_quietly = false;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
     /* the variable's type, in explain_not_constant's notes (of an implicit

@@ -262,8 +262,15 @@ OperationValue SourceReader::converted_value(uint64_t value,
                                              FundamentalType from,
                                              FundamentalType to) const
 {
-    if (!is_floating(from) && !is_floating(to))
+    /* (a 128-bit type's value is modelled in 64 bits, sign-extended for
+       a signed type: one the other signedness reads differently, as
+       an unsigned value of 2^63 or more, is not modelled) */
+    if (!is_floating(from) && !is_floating(to)) {
+        if (width(to) > 64 && this->is_signed(from) != this->is_signed(to) &&
+            from != FundamentalType::Bool && (value >> 63) != 0)
+            return faulted(OperationFault::NotModelled);
         return valued(integral_value(value, to));
+    }
     if (!is_floating(from)) {
         /* [conv.fpint]/2: "If the value being converted is in the range
            of values that can be represented but the value cannot be
@@ -307,8 +314,13 @@ OperationValue SourceReader::converted_value(uint64_t value,
         low = -ldexp(1.0, static_cast<int>(bits) - 1);
         high = -low;
     }
-    if (!(t >= low && t < high) || bits > 64)
+    if (!(t >= low && t < high))
         return faulted(OperationFault::OutOfRange);
+    /* (a value of a 128-bit type beyond the model's 64 bits) */
+    if (bits > 64 && is_signed(to) && !(t >= -0x1p63 && t < 0x1p63))
+        return faulted(OperationFault::NotModelled);
+    if (bits > 64 && !is_signed(to) && t >= 0x1p64)
+        return faulted(OperationFault::NotModelled);
     if (t < 0)
         return valued(static_cast<uint64_t>(static_cast<int64_t>(t)));
     return valued(static_cast<uint64_t>(t));

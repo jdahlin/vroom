@@ -65,6 +65,9 @@ enum class ConversionKind : uint8_t {
     PointerToVoid,      /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
                       void", with [conv.qual] after it */
     Qualification,      /* [conv.qual]: cv-qualifiers added below the top */
+    Identity,           /* [expr.static.cast]/4, [expr.reinterpret.cast]/2:
+                           a cast to the operand's own type, its value (an
+                           expression of the cast, never a literal) */
     ArrayToPointer,     /* [conv.array]: an array glvalue to a pointer to its
                        first element */
     FunctionToPointer,  /* [conv.func]: a function lvalue to a pointer to

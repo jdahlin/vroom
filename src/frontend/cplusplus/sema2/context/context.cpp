@@ -396,6 +396,18 @@ FunctionParameters Context::parameters_of(FunctionType type, Location at)
     return list;
 }
 
+void Context::remember_constant(Variable variable, Optional<uint64_t> value)
+{
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    record.constant = ConstantState::NotConstant;
+    if (value) {
+        record.constant = ConstantState::Constant;
+        record.value = *value;
+    }
+}
+
 void Context::define_variable(Variable variable)
 {
     storage.declarations[variable.index()].defined = true;
