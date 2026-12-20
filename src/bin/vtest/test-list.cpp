@@ -413,11 +413,14 @@ bool start(Test &t, const char *log_dir)
     t.log = text_format("%s/%s.log", log_dir, t.name);
     int out = port::file_create(t.log);
     int in = port::file_open_read(null_device());
+    /* argv[0] is the program as started, as CTest gave it: a program that
+       starts itself again (process-test, vtest's workers) uses it */
+    const char *program = program_path(t.command[0]);
     Array<char *> argv;
     for (char *a : t.command)
         argv.add() = a;
+    argv[0] = const_cast<char *>(program);
     argv.add() = nullptr;
-    const char *program = program_path(t.command[0]);
     bool ok = false;
     if (out < 0)
         t.why = text_format("cannot create %s: %s", t.log, strerror(errno));
