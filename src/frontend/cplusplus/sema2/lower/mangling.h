@@ -32,13 +32,14 @@ class Mangler
     void name(Declaration entity);
     void unscoped_name(Declaration entity);
     void nested_name(Declaration entity);
-    void prefix(Namespace enclosing);
+    void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
     void source_name(Name identifier);
     /* [abi:mangle.function-type] */
     void bare_function_type(Function function);
     /* [abi:mangling-compression]: the region is ::std's, written St */
     bool is_std(Scope region) const;
+    bool is_std(Declaration entity) const;
 
     const Context &context;
     common::Buffer *out;

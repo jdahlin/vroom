@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include "../model/class.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
 #include "../model/scope.h"
@@ -86,6 +87,13 @@ class Context
     void redeclare_template(Template declared,
                             const OwnedArray<TemplateParameter> &parameters,
                             bool definition);
+    /* [class.pre]: a class declared, not yet defined, a member of the
+       current scope, with its region */
+    Class declare_class(Location at, Name name, ClassKey key);
+    /* [class.mem]: a non-static data member of the current class */
+    DataMember declare_data_member(Location at, Name name, Type type);
+    /* [class.mem]/8: the class is complete at the closing } */
+    void define_class(Class defined);
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {
@@ -107,7 +115,7 @@ class Context
 
   private:
     friend class FunctionScope;
-    friend class NamespaceScope;
+    friend class EnteredScope;
     /* a new entity's record, a member of the current scope */
     uint32_t declare(DeclarationKind kind, Name name, Location at, bool defined,
                      uint32_t detail);
@@ -122,22 +130,23 @@ class Context
     Optional<Type> return_type;
 };
 
-/* [namespace.def]/1: while it lives, analysis is in the namespace's body,
-   whose declarations declare its members */
-class NamespaceScope
+/* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the
+   namespace's body or the class's member-specification, whose
+   declarations declare its members */
+class EnteredScope
 {
   public:
-    NamespaceScope(Context &context, Namespace entered)
+    EnteredScope(Context &context, Scope entered)
         : context(context), saved(context.current)
     {
-        context.current = entered.members();
+        context.current = entered;
     }
-    ~NamespaceScope()
+    ~EnteredScope()
     {
         context.current = saved;
     }
-    NamespaceScope(const NamespaceScope &) = delete;
-    NamespaceScope &operator=(const NamespaceScope &) = delete;
+    EnteredScope(const EnteredScope &) = delete;
+    EnteredScope &operator=(const EnteredScope &) = delete;
 
   private:
     Context &context;

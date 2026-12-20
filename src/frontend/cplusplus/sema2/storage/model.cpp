@@ -160,12 +160,12 @@ Optional<Scope> Scope::enclosing() const
     return Scope(*home, *e);
 }
 
-Optional<Namespace> Scope::owner() const
+Optional<Declaration> Scope::owner() const
 {
     Optional<uint32_t> o = home->scopes[slot].owner;
     if (!o)
         return none_value;
-    return Namespace(*home, *o);
+    return Declaration(*home, *o);
 }
 
 Optional<Declaration> Scope::find(Name name) const
@@ -236,6 +236,35 @@ TemplateParameter Template::parameter(uint32_t i) const
     const Storage::TemplateRecord &t = template_record(*home, slot);
     check_element(i < t.count);
     return home->template_parameters[t.first + i];
+}
+
+Optional<Class> Declaration::as_class() const
+{
+    if (kind() != DeclarationKind::Class)
+        return none_value;
+    return Class(*home, slot);
+}
+
+Optional<DataMember> Declaration::as_data_member() const
+{
+    if (kind() != DeclarationKind::DataMember)
+        return none_value;
+    return DataMember(*home, slot);
+}
+
+Scope Class::members() const
+{
+    return Scope(*home, home->classes[home->declarations[slot].detail].members);
+}
+
+ClassKey Class::key() const
+{
+    return home->classes[home->declarations[slot].detail].key;
+}
+
+Type DataMember::type() const
+{
+    return variable_record(*home, slot).type;
 }
 
 } // namespace cplusplus::sema2

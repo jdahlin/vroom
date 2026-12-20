@@ -218,6 +218,26 @@ void Context::redeclare_template(
         d.defined = true;
 }
 
+Class Context::declare_class(Location at, Name name, ClassKey key)
+{
+    uint32_t declared = declare(DeclarationKind::Class, name, at, false,
+                                storage.classes.size());
+    storage.classes.append({.members = region(declared), .key = key});
+    return Class(storage, declared);
+}
+
+DataMember Context::declare_data_member(Location at, Name name, Type type)
+{
+    storage.variables.append({.type = type, .initializer = none_value});
+    return DataMember(storage, declare(DeclarationKind::DataMember, name, at,
+                                       true, storage.variables.size() - 1));
+}
+
+void Context::define_class(Class defined)
+{
+    storage.declarations[defined.index()].defined = true;
+}
+
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
     uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,

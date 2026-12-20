@@ -63,7 +63,7 @@ void DeclarationRules::nested_namespace(
         namespace_body(*defined, body);
         return;
     }
-    NamespaceScope inside(context, *defined);
+    EnteredScope inside(context, defined->members());
     nested_namespace(path, i + 1, body);
 }
 
@@ -127,7 +127,7 @@ void DeclarationRules::namespace_body(
 {
     if (!declarations)
         return;
-    NamespaceScope body(context, entered);
+    EnteredScope body(context, entered.members());
     for (syntax::Declaration d : declarations->declarations())
         declaration(d);
 }

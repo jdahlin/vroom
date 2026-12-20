@@ -12,6 +12,8 @@
 namespace cplusplus::sema2
 {
 
+class Class;
+class DataMember;
 class Function;
 class Namespace;
 class Scope;
@@ -20,10 +22,12 @@ class Variable;
 
 /* [basic.pre]/3: the kinds of entity the model declares so far */
 enum class DeclarationKind : uint8_t {
-    Function,  /* [dcl.fct] */
-    Variable,  /* [basic.pre]/6 */
-    Namespace, /* [basic.namespace] */
-    Template,  /* [temp.pre] */
+    Function,   /* [dcl.fct] */
+    Variable,   /* [basic.pre]/6 */
+    Namespace,  /* [basic.namespace] */
+    Template,   /* [temp.pre] */
+    Class,      /* [class.pre] */
+    DataMember, /* [class.mem]: a non-static data member */
 };
 
 class Declaration : public Handle
@@ -48,6 +52,8 @@ class Declaration : public Handle
     Optional<Variable> as_variable() const;
     Optional<Namespace> as_namespace() const;
     Optional<Template> as_template() const;
+    Optional<Class> as_class() const;
+    Optional<DataMember> as_data_member() const;
 };
 
 } // namespace cplusplus::sema2

@@ -23,8 +23,9 @@ class Scope : public Handle
     bool is_global() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
-    /* the namespace whose region it is; none for the global namespace */
-    Optional<Namespace> owner() const;
+    /* the namespace or class whose region it is; none for the global
+       namespace */
+    Optional<Declaration> owner() const;
     /* [basic.scope.declarative]/4: the entity declared here with this
        name, if one is (a list searched in order: a table when it
        matters) */

@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "../model/class.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
 #include "../model/template.h"
@@ -53,6 +54,10 @@ class Storage
         uint32_t members;
         bool inline_;
     };
+    struct ClassRecord {
+        uint32_t members;
+        ClassKey key;
+    };
     struct TemplateRecord {
         DeclarationKind templated;
         /* its parameters, template_parameters[first, first + count) */
@@ -76,6 +81,7 @@ class Storage
     OwnedArray<ScopeRecord> scopes;
     OwnedArray<NamespaceRecord> namespaces;
     OwnedArray<TemplateRecord> templates;
+    OwnedArray<ClassRecord> classes;
     OwnedArray<TemplateParameter> template_parameters;
 };
 

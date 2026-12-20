@@ -119,10 +119,10 @@ void Mangler::nested_name(Declaration entity)
  * nothing in a name of no parameters and no template arguments can repeat
  * one: compression comes with parameter types.)
  */
-void Mangler::prefix(Namespace enclosing)
+void Mangler::prefix(Declaration enclosing)
 {
     Scope region = enclosing.scope();
-    if (is_std(enclosing.members())) {
+    if (is_std(enclosing)) {
         writer.write(itanium::Terminal::StStdPrefix);
         return;
     }
@@ -135,10 +135,15 @@ void Mangler::prefix(Namespace enclosing)
 bool Mangler::is_std(Scope region) const
 {
     auto owner = region.owner();
-    if (!owner || !owner->scope().is_global())
+    return owner && is_std(*owner);
+}
+
+bool Mangler::is_std(Declaration entity) const
+{
+    if (!entity.as_namespace() || !entity.scope().is_global())
         return false;
     size_t length = 0;
-    const char *spelled = context.spelling(owner->name(), &length);
+    const char *spelled = context.spelling(entity.name(), &length);
     return length == 3 && !memcmp(spelled, "std", 3);
 }
 

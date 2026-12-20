@@ -1,0 +1,45 @@
+/*
+ * class.h: [class] the semantic model's classes and their non-static data
+ * members (doc/PLAN-sema2.md).
+ */
+#pragma once
+
+#include "declaration.h"
+#include "scope.h"
+#include "type.h"
+
+namespace cplusplus::sema2
+{
+
+/* [class.pre]/1: class-key */
+enum class ClassKey : uint8_t {
+    Class,
+    Struct,
+    Union,
+};
+
+class Class : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Class)
+    Class(const Storage &storage, uint32_t record)
+        : Declaration(storage, record)
+    {
+    }
+    /* [class.mem]/1: the region of its member-specification */
+    Scope members() const;
+    /* [class.pre]/1: the class-key of its first declaration */
+    ClassKey key() const;
+};
+
+/* [class.mem]/3: a non-static data member */
+class DataMember : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(DataMember)
+    DataMember(const Storage &storage, uint32_t record)
+        : Declaration(storage, record)
+    {
+    }
+    Type type() const;
+};
+
+} // namespace cplusplus::sema2

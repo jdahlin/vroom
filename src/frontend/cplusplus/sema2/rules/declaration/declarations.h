@@ -69,6 +69,20 @@ class DeclarationRules
     void namespace_body(Namespace entered,
                         Optional<syntax::DeclarationSeq> declarations);
 
+    /* [class.pre]: a declaration whose decl-specifiers are a class-specifier
+       or elaborated-type-specifier alone; false: they are something else */
+    bool class_declaration(syntax::DeclSpecifierSeq specifiers,
+                           SyntaxElement declarators);
+    void class_specifier(syntax::ClassSpecifier written);
+    void elaborated_class(SyntaxRef written);
+    /* [class.pre]: the class a declaration of this name declares, new or
+       redeclared */
+    Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,
+                                ClassKey key, bool definition);
+    /* [class.mem] */
+    void member_specification(SyntaxRef written);
+    void member_declaration(SyntaxRef written);
+    Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
     bool template_head(syntax::TemplateHead written,
                        OwnedArray<TemplateParameter> *parameters);
