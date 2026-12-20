@@ -27,3 +27,21 @@ int *identity_functional = int(0);
    to the operand's own type */
 constexpr int reinterpreted = reinterpret_cast<int>(1);
 constexpr long reinterpreted_long = reinterpret_cast<long>(1L);
+/* [conv.ptr]/1: "an integer literal with value zero": not false, not a
+   character-literal; 0, (0), ((0)), 0L and 0x0u are */
+int *from_false = false;
+int *from_character = '\0';
+int *from_wide_character = L'\0';
+int *cast_false = static_cast<int *>(false);
+int *cast_character = static_cast<int *>('\0');
+int *zero = 0;
+int *parenthesized_zero = (0);
+int *twice_parenthesized_zero = ((0));
+int *long_zero = 0L;
+int *hexadecimal_zero = 0x0u;
+int *cast_zero = static_cast<int *>(0);
+int *notation_zero = (int *)0;
+/* no arithmetic value but a null pointer constant becomes a pointer */
+int *cast_one = static_cast<int *>(1);
+int *cast_double = (int *)1.0;
+int *reinterpret_double = reinterpret_cast<int *>(1.0);

@@ -371,6 +371,21 @@ uint64_t Expression::value() const
     return uint64_t{literal.high} << 32 | literal.low;
 }
 
+LiteralCategory Expression::literal_category() const
+{
+    return home->expressions[slot].of(ExpressionKind::Literal).literal.category;
+}
+
+bool Expression::is_null_pointer_constant() const
+{
+    if (!is_prvalue())
+        return false;
+    if (type().fundamental_type() == FundamentalType::StdNullptrT)
+        return true;
+    return kind() == ExpressionKind::Literal &&
+           literal_category() == LiteralCategory::Integer && value() == 0;
+}
+
 uint32_t Expression::parentheses() const
 {
     return home->expressions[slot].parentheses;

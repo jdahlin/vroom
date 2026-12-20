@@ -16,9 +16,11 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 {
     switch (context.literal_kind(token)) {
     case LiteralKind::IntegerLiteral:
+        return integral_literal(token, LiteralCategory::Integer);
     case LiteralKind::CharacterLiteral:
+        return integral_literal(token, LiteralCategory::Character);
     case LiteralKind::BooleanLiteral:
-        return integral_literal(token);
+        return integral_literal(token, LiteralCategory::Boolean);
     case LiteralKind::FloatingPointLiteral:
         return floating_literal(token);
     case LiteralKind::StringLiteral:
@@ -42,7 +44,8 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
    bool."  The lexer has chosen the type and computed the value; a
    prvalue of that type and value (a value of the model: sign-extended in
    a signed type) */
-Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token)
+Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
+                                                       LiteralCategory category)
 {
     Type type = context.integer_literal_type(token);
     if (!type.is_integral())
@@ -50,7 +53,8 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token)
     return context.prvalue_literal(
         context.location(token), type,
         context.integral_value(context.integer_literal_value(token),
-                               type.fundamental_type()));
+                               type.fundamental_type()),
+        category);
 }
 
 /* [lex.fcon]/1: "The type of a floating-point-literal is determined by its
@@ -63,7 +67,8 @@ Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
     if (!value)
         return context.not_yet(token, "lex.fcon",
                                "a long double floating-point-literal");
-    return context.prvalue_literal(context.location(token), type, *value);
+    return context.prvalue_literal(context.location(token), type, *value,
+                                   LiteralCategory::Floating);
 }
 
 } // namespace cplusplus::sema2

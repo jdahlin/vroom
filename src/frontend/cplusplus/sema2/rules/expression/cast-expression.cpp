@@ -103,10 +103,21 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */
-    if (result.as_pointer() && by_static && value->is_prvalue() &&
-        value->kind() == ExpressionKind::Literal && from.is_integral() &&
-        value->value() == 0)
+    if (result.as_pointer() && by_static && value->is_null_pointer_constant())
         return initialization.copy_initialize(result, *value);
+    /* [expr.static.cast]: no conversion of an arithmetic value other
+       than a null pointer constant to a pointer; [expr.reinterpret.cast]/5
+       converts an integer, never a floating-point value ([impl.clang]'s
+       message names the pointer type) */
+    if (result.as_pointer() && from.is_arithmetic() &&
+        (kinds == WrittenCast::Static || from.is_floating_point())) {
+        if (kinds == WrittenCast::Reinterpret)
+            return no_cast(at, kinds, *value, to);
+        return context.ill_formed(at, "expr.static.cast",
+                                  "cannot cast from type '{}' to pointer "
+                                  "type '{}'",
+                                  value->type(), to);
+    }
     /* [expr.reinterpret.cast]/4, /5: between a pointer and an integer by
        a reinterpret_cast alone */
     if ((result.as_pointer() && from.is_integral()) ||

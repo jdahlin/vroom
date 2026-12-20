@@ -141,6 +141,7 @@ struct Storage {
            (a uint64_t would make every record 8-aligned) */
         struct Literal {
             uint32_t low, high;
+            LiteralCategory category;
         };
         /* Name: the variable it names */
         struct Named {

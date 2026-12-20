@@ -37,7 +37,8 @@ class Context : public Diagnostics
     /* ---- the model ---- */
 
     /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
-    Expression prvalue_literal(Location at, Type type, uint64_t value);
+    Expression prvalue_literal(Location at, Type type, uint64_t value,
+                               LiteralCategory category);
     /* [expr.prim.paren]/1: `e` written in parentheses */
     void parenthesized(Expression e);
     /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose

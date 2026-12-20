@@ -42,6 +42,16 @@ enum class ExpressionKind : uint8_t {
                        of an unevaluated operand */
 };
 
+/* [lex.literal]: which kind of literal a Literal was written as (an
+   integer-literal alone may be a null pointer constant, [conv.ptr]/1) */
+enum class LiteralCategory : uint8_t {
+    Integer,
+    Character,
+    Boolean,
+    Floating,
+    Pointer,
+};
+
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
 enum class UnaryOperator : uint8_t { Plus, Minus, Not, Complement };
 
@@ -138,6 +148,11 @@ class Expression : public Handle<ExpressionIndex>
     TypeTraitKind trait() const;
     uint32_t trait_arity() const;
     Type trait_argument(uint32_t i) const;
+    /* [lex.literal]: a Literal's kind */
+    LiteralCategory literal_category() const;
+    /* [conv.ptr]/1: "A null pointer constant is an integer literal with
+       value zero or a prvalue of type std::nullptr_t" */
+    bool is_null_pointer_constant() const;
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the

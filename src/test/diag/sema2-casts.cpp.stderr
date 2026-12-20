@@ -16,3 +16,11 @@ sema2-casts.cpp:28:15: error: constexpr variable 'reinterpreted' must be initial
 sema2-casts.cpp:28:31: note: reinterpret_cast is not allowed in a constant expression
 sema2-casts.cpp:29:16: error: constexpr variable 'reinterpreted_long' must be initialized by a constant expression [dcl.constexpr]
 sema2-casts.cpp:29:37: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:32:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'bool' [dcl.init]
+sema2-casts.cpp:33:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'char' [dcl.init]
+sema2-casts.cpp:34:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'wchar_t' [dcl.init]
+sema2-casts.cpp:35:19: error: cannot cast from type 'bool' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:36:23: error: cannot cast from type 'char' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:45:17: error: cannot cast from type 'int' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:46:20: error: cannot cast from type 'double' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:47:27: error: reinterpret_cast from 'double' to 'int *' is not allowed [expr.reinterpret.cast]

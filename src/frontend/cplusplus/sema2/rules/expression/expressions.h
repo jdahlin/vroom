@@ -81,7 +81,8 @@ class ExpressionRules
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */
-    Analysed<Expression> integral_literal(SyntaxElement token);
+    Analysed<Expression> integral_literal(SyntaxElement token,
+                                          LiteralCategory category);
     Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;

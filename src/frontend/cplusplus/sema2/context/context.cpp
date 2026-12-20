@@ -7,7 +7,8 @@
 namespace cplusplus::sema2
 {
 
-Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
+Expression Context::prvalue_literal(Location at, Type type, uint64_t value,
+                                    LiteralCategory category)
 {
     return Expression(
         storage,
@@ -16,9 +17,9 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
              .category = ValueCategory::Prvalue,
              .kind = ExpressionKind::Literal,
              .where = at,
-             .payload = {
-                 .literal = {.low = static_cast<uint32_t>(value),
-                             .high = static_cast<uint32_t>(value >> 32)}}}));
+             .payload = {.literal = {.low = static_cast<uint32_t>(value),
+                                     .high = static_cast<uint32_t>(value >> 32),
+                                     .category = category}}}));
 }
 
 void Context::parenthesized(Expression e)

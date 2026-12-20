@@ -323,7 +323,8 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     case StandardKeyword::Nullptr:
         return context.prvalue_literal(
             context.location(token),
-            Type::fundamental(FundamentalType::StdNullptrT), 0);
+            Type::fundamental(FundamentalType::StdNullptrT), 0,
+            LiteralCategory::Pointer);
     case StandardKeyword::True:
     case StandardKeyword::False:
     case StandardKeyword::None:

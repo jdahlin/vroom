@@ -415,20 +415,6 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
     return prvalue(e);
 }
 
-/* [conv.ptr]/1: "A null pointer constant is an integer literal with value
-   zero or a prvalue of type std::nullptr_t" (the model's integer literals
-   are its Literals of integer type) */
-static bool is_null_pointer_constant(Expression e)
-{
-    if (!e.is_prvalue())
-        return false;
-    Type type = e.type();
-    if (type.fundamental_type() == FundamentalType::StdNullptrT)
-        return true;
-    return e.kind() == ExpressionKind::Literal && type.is_integral() &&
-           e.value() == 0;
-}
-
 /* [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
    cv-combined type of T1 and T2 is T2": of two pointer types, each level
    below the top adds cv-qualifiers only, and where one adds any, every
@@ -473,7 +459,7 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     Type source = initializer.type();
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
-    if (is_null_pointer_constant(initializer))
+    if (initializer.is_null_pointer_constant())
         return context.convert(initializer, destination,
                                ConversionKind::NullPointer);
     /* [conv.array]/1, [conv.func]/1: an array or a function as a value is
