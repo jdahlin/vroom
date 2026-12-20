@@ -106,7 +106,12 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   does.  A handle carries its record's (`Handle<I>`) and compares only
   within its family (a `Declaration` with a `Function`, never with a
   `Scope`); an iterator compares its owner as well as its place.  An
-  `Optional` of an index is four bytes.  `storage/invariants.cpp` checks
+  `Optional` of an index is four bytes.  A range of the model (a
+  function's parameters, a call's arguments, a compound statement's
+  statements, a declaration statement's variables) has `begin`, `end`,
+  `size` and `empty`, the last two without a walk; it reads storage by
+  index as it goes, so it stays valid while tables grow.  A scope's
+  members are a list: no `size`.  `storage/invariants.cpp` checks
   all of this when sema2 compiles, each operation as a concept that must or
   must not compile; `sema2-model-test` (ctest) runs what only a failing
   program reaches: `after` past the last position, from an empty table's

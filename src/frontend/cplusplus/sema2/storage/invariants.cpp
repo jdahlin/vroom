@@ -5,6 +5,7 @@
  * it; the static_asserts say which must and which must not.
  */
 #include <stdint.h>
+#include <concepts>
 #include <type_traits>
 
 #include "../context/context.h"
@@ -29,6 +30,21 @@ template <typename I>
 concept ReadsPosition = requires(I i) { i.position(); };
 template <typename I>
 concept Advances = requires(I i) { i.after(1U); };
+
+/* a range of the model: a range-for walks it, and what it has stored is
+   asked without a walk */
+template <typename R>
+concept SizedRange = requires(const R r) {
+    r.begin() != r.end();
+    *r.begin();
+    { r.size() } -> std::same_as<uint32_t>;
+    { r.empty() } -> std::same_as<bool>;
+};
+static_assert(SizedRange<ParameterList> && SizedRange<Expression::Arguments> &&
+              SizedRange<Statement::Statements> &&
+              SizedRange<Statement::Variables>);
+/* a scope's members are a list: no size without a walk */
+static_assert(!SizedRange<Scope>);
 
 /* handles go by value, records move with realloc */
 static_assert(plain<Declaration> && plain<Function> && plain<Variable> &&

@@ -90,6 +90,14 @@ class Statement::Variables
     {
         return {declaration, declaration.variable_count()};
     }
+    [[nodiscard]] uint32_t size() const
+    {
+        return declaration.variable_count();
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return size() == 0;
+    }
 
   private:
     Statement declaration;
@@ -134,6 +142,14 @@ class Statement::Statements
     Iterator end() const
     {
         return {compound, compound.statement_count()};
+    }
+    [[nodiscard]] uint32_t size() const
+    {
+        return compound.statement_count();
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return size() == 0;
     }
 
   private:

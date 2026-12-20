@@ -25,14 +25,10 @@ ExpressionRules::postfix_operation(PostfixOperation written)
    analysed yet */
 static bool viable_by_count(Function f, uint32_t arguments)
 {
-    uint32_t parameters = 0;
-    for (Parameter parameter : f.parameters()) {
-        (void)parameter;
-        parameters++;
-    }
-    if (parameters == arguments)
+    ParameterList parameters = f.parameters();
+    if (parameters.size() == arguments)
         return true;
-    return f.parameters().variadic() && parameters < arguments;
+    return parameters.variadic() && parameters.size() < arguments;
 }
 
 /* [over.ics.scs]/3: every argument's implicit conversion sequence to its
@@ -50,12 +46,7 @@ static bool exact_match(Function f, const OwnedArray<Expression> &arguments)
 
 static bool uses_ellipsis(Function f, uint32_t arguments)
 {
-    uint32_t parameters = 0;
-    for (Parameter parameter : f.parameters()) {
-        (void)parameter;
-        parameters++;
-    }
-    return parameters < arguments;
+    return f.parameters().size() < arguments;
 }
 
 /* [expr.call]/1: "A function call is a postfix expression followed by

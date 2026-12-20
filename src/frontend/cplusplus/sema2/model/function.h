@@ -36,7 +36,9 @@ struct FunctionParameters {
     bool variadic = false;
 };
 
-/* [dcl.fct]/3: a function's parameters, in order */
+/* [dcl.fct]/3: a function's parameters, in order.  Like every range of
+   the model it reads storage by index as it goes, so it stays valid while
+   tables grow (a pointer into a table would not) */
 class ParameterList
 {
   public:
@@ -73,12 +75,17 @@ class ParameterList
     {
         return {home, list.first.after(list.count)};
     }
-    bool empty() const
+    [[nodiscard]] bool empty() const
     {
         return list.count == 0;
     }
+    /* how many (the ellipsis is not one) */
+    [[nodiscard]] uint32_t size() const
+    {
+        return list.count;
+    }
     /* "... with the ellipsis" */
-    bool variadic() const
+    [[nodiscard]] bool variadic() const
     {
         return list.variadic;
     }

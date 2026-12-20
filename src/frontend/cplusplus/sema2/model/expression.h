@@ -102,9 +102,13 @@ class Expression::Arguments
     {
         return {call, call.argument_count()};
     }
-    uint32_t size() const
+    [[nodiscard]] uint32_t size() const
     {
         return call.argument_count();
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return size() == 0;
     }
 
   private:
