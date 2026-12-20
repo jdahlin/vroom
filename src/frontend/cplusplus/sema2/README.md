@@ -17,6 +17,8 @@ old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
 - `storage/`: the model's records; no rule names it, and it names nothing
   of `context/`.  `invariants.cpp`: the handles' and indexes' guarantees
   as compile-time checks.
+- `sema2.cpp`: the entry point (`sema2.h`): the rules, then lowering; the
+  only file that names both `rules/` and `lower/`.
 - `lower/`: the model to code: `Lowering` (function bodies as VIR through
   `codegen/gen.h`), `Mangler` ([abi:mangling]), `BackEnd` (the code
   generator's unit: the only file that names the C front end's symbol

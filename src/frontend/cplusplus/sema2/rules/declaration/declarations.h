@@ -76,6 +76,8 @@ class DeclarationRules
     {
     }
     /* [dcl.pre]/1: a declaration of the translation unit */
+    /* [basic.link]/1: the translation unit's declarations, in order */
+    void translation_unit(syntax::TranslationUnit written);
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
