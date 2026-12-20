@@ -107,6 +107,16 @@ inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
     return d[1];
 }
 
+/* [dcl.decl]/4: the position of a noptr-declarator's first suffix
+ * (parameters-and-qualifiers or `[`): after its noptr-declarator, which
+ * the parse keeps as three elements when parenthesized */
+inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
+{
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        return 3;
+    return 1;
+}
+
 /* [dcl.decl]/4:
  *     noptr-declarator:
  *         noptr-declarator parameters-and-qualifiers

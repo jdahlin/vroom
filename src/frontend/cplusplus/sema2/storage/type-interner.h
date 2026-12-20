@@ -23,8 +23,10 @@ namespace cplusplus::sema2
    made from */
 struct CompoundTypeRecord {
     CompoundKind kind{};
-    /* [dcl.ptr]/1: a pointer's T */
+    /* [dcl.ptr]/1: a pointer's T, a reference's, an array's element */
     StoredType element;
+    /* [dcl.array]/1: an array's N (0 for any other kind) */
+    uint32_t bound = 0;
     friend bool operator==(const CompoundTypeRecord &,
                            const CompoundTypeRecord &) = default;
 };
@@ -84,6 +86,7 @@ class TypeInterner
                        uint32_t{element.cv.const_} << 24 |
                        uint32_t{element.cv.volatile_} << 25 |
                        static_cast<uint8_t>(record.kind);
+        key ^= uint64_t{record.bound} * 0xff51afd7ed558ccdULL;
         key *= 0x9e3779b97f4a7c15ULL;
         return static_cast<uint32_t>(key >> 32);
     }

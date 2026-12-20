@@ -157,7 +157,7 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
     if (named && named->as_reference())
         return *named;
     if (named)
-        return named->qualified(cv);
+        return context.qualified(*named, cv);
     auto type = keywords.type();
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",

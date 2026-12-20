@@ -500,6 +500,86 @@ Optional<PointerType> Type::as_pointer() const
     return PointerType(*this);
 }
 
+Type Type::array_of(Storage &storage, Type element, uint32_t n)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
+{
+    auto array = type.as_array();
+    if (!array)
+        return type.qualified(added);
+    Type element = qualified_in(storage, array->element(), added);
+    if (array->has_bound())
+        return array_of(storage, element, array->bound());
+    return array_of_unknown_bound(storage, element);
+}
+
+Type Type::array_of_unknown_bound(Storage &storage, Type element)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::ArrayOfUnknownBound,
+         .element = element.stored_});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Optional<ArrayType> Type::compound_as_array() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::Array &&
+        kind != CompoundKind::ArrayOfUnknownBound)
+        return none_value;
+    return ArrayType(*this);
+}
+
+CvQualifiers Type::compound_qualifiers() const
+{
+    if (auto array = as_array())
+        return array->element().qualifiers();
+    return stored_.cv;
+}
+
+Type Type::compound_qualified(CvQualifiers added, bool keep) const
+{
+    /* (an array's qualified type is another record, which a Type, whose
+       storage is read only, cannot make: Context::qualified does) */
+    VCHECK(!as_array());
+    Type type = *this;
+    type.stored_.cv = {};
+    if (keep)
+        type.stored_.cv = stored_.cv | added;
+    return type;
+}
+
+Type ArrayType::element() const
+{
+    const Storage &storage = *array.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*array.stored_.compound_record()].element);
+}
+
+bool ArrayType::has_bound() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].kind ==
+           CompoundKind::Array;
+}
+
+uint32_t ArrayType::bound() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].bound;
+}
+
 Optional<ReferenceType> Type::compound_as_reference() const
 {
     auto record = stored_.compound_record();
@@ -601,6 +681,10 @@ bool Type::is_complete() const
 {
     if (auto c = as_class())
         return c->is_defined();
+    /* [basic.types]/5: "an array of unknown bound or of incomplete
+       element type, is an incompletely-defined object type" */
+    if (auto array = as_array())
+        return array->has_bound() && array->element().is_complete();
     /* [basic.compound]/3: a pointer is an object type, complete whatever
        it points to; a reference is no object type, and needs no
        complete type to be declared ([dcl.ref]/5, [basic.def]/5 asks it

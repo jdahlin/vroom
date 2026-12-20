@@ -23,6 +23,8 @@ class InitializationRules
     /* [expr.const]/11: a prvalue that is a constant expression */
     /* (none: a call, whose constant evaluation is not analysed yet) */
     Analysed<bool> is_constant(Expression prvalue);
+    /* [expr.const]/11: its value, when it is a constant expression */
+    Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to

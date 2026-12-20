@@ -49,6 +49,19 @@ class Context : public Diagnostics
     {
         return Type::pointer_to(storage, pointee);
     }
+    /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
+       (none) of unknown bound */
+    Type array_of(Type element, Optional<uint32_t> bound)
+    {
+        if (bound)
+            return Type::array_of(storage, element, *bound);
+        return Type::array_of_unknown_bound(storage, element);
+    }
+    /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
+    Type qualified(Type type, CvQualifiers added)
+    {
+        return Type::qualified_in(storage, type, added);
+    }
     /* [dcl.ref]/1: a reference to `referred`, collapsed as [dcl.ref]/6 */
     Type reference_to(Type referred, bool lvalue)
     {
@@ -98,6 +111,9 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
+       completes the variable's type, an array of unknown bound before */
+    void complete_variable_type(Variable variable, Type completed);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);

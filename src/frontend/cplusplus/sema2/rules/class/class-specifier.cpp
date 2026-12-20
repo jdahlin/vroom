@@ -388,6 +388,11 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
+    /* a flexible array member, the last member of an array of unknown
+       bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
+    if (auto array = type.as_array(); array && !array->has_bound())
+        return context.not_yet(id, "ext:gnu_zero_length_array",
+                               "a flexible array member");
     if (!type.is_complete())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");

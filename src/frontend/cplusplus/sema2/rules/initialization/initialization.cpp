@@ -45,9 +45,21 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        standard conversion sequence ([conv]) will be used, if necessary, to
        convert the initializer expression to the cv-unqualified version of
        the destination type" */
+    /* 17.5: an array is initialized from a parenthesized expression-list
+       or a braced-init-list: "Otherwise, ... the program is ill-formed"
+       (clang: "array initializer must be an initializer list") */
+    if (destination.as_array())
+        return context.ill_formed(initializer.where(), "dcl.init",
+                                  "an array initialized by an expression");
+    /* [conv.array]/1: an array as a value is converted to a pointer to its
+       first element */
+    Type source = initializer.type();
+    if (source.as_array())
+        return context.not_yet(initializer.where(), "conv.array",
+                               "an array-to-pointer conversion");
     /* (the initializer's own cv-qualifiers go with [conv.lval]/1 below:
        the prvalue's type is "the cv-unqualified version of T") */
-    if (!(initializer.type().unqualified() == destination.unqualified()))
+    if (!(source.unqualified() == destination.unqualified()))
         return context.not_yet(initializer.where(), "conv",
                                "a standard conversion");
     if (initializer.is_prvalue())
@@ -70,6 +82,9 @@ InitializationRules::bind_reference(ReferenceType reference,
 {
     Type t1 = reference.referred();
     Type t2 = initializer.type();
+    if (t1.as_array() || t2.as_array())
+        return context.not_yet(initializer.where(), "dcl.init.ref",
+                               "binding a reference to an array");
     CvQualifiers cv1 = t1.qualifiers();
     CvQualifiers cv2 = t2.qualifiers();
     /* [dcl.init.ref]/4: "'cv1 T1' is reference-related to 'cv2 T2' if T1
@@ -118,29 +133,45 @@ InitializationRules::bind_reference(ReferenceType reference,
    prvalues: a literal, and the value of a constexpr variable */
 Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 {
+    auto value = constant_value(prvalue);
+    if (!value)
+        return value.failure();
+    return value->has_value();
+}
+
+Analysed<Optional<uint64_t>>
+InitializationRules::constant_value(Expression prvalue)
+{
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
-        return true;
+        return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
         if (prvalue.operand().kind() == ExpressionKind::Call)
-            return is_constant(prvalue.operand());
+            return constant_value(prvalue.operand());
         auto variable = prvalue.operand().named().as_variable();
-        return variable && variable->is_constexpr();
+        if (!variable || !variable->is_constexpr())
+            return Optional<uint64_t>();
+        /* (none in its own initializer, `constexpr int b = b;`: /5.8 asks
+           an object "initialized with a constant expression") */
+        auto initializer = variable->initializer();
+        if (!initializer)
+            return Optional<uint64_t>();
+        return constant_value(*initializer);
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
        constant expression; of a constexpr function, its evaluation
        decides */
     case ExpressionKind::Call:
         if (prvalue.called().constexpr_kind() == ConstexprKind::None)
-            return false;
+            return Optional<uint64_t>();
         return context.not_yet(prvalue.where(), "expr.const",
                                "the constant evaluation of a call");
     case ExpressionKind::Name:
-        return false;
+        return Optional<uint64_t>();
     }
-    return false;
+    return Optional<uint64_t>();
 }
 
 } // namespace cplusplus::sema2

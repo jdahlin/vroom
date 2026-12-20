@@ -262,6 +262,34 @@ void reference_identity(OneClass &x)
     VCHECK(to_const.as_reference()->referred().is_const());
 }
 
+/* [dcl.array]/1, /4: arrays by element and bound, of unknown bound a
+   type of its own; [basic.type.qualifier]/3: an array's cv is its
+   elements'; [basic.types]/5: which arrays are complete */
+void array_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type two = Type::array_of(x.storage, int_, 2);
+    VCHECK(two == Type::array_of(x.storage, int_, 2));
+    VCHECK(!(two == Type::array_of(x.storage, int_, 3)));
+    Type unknown = Type::array_of_unknown_bound(x.storage, int_);
+    VCHECK(!(two == unknown));
+    VCHECK(two.as_array()->has_bound() && two.as_array()->bound() == 2);
+    VCHECK(!unknown.as_array()->has_bound());
+    VCHECK(unknown.as_array()->element() == int_);
+    VCHECK(!two.as_pointer() && !two.as_reference() && !int_.as_array());
+    /* int[2][3]: an array of 2 arrays of 3 int */
+    Type matrix = Type::array_of(x.storage, Type::array_of(x.storage, int_, 3), 2);
+    VCHECK(matrix.as_array()->element().as_array()->bound() == 3);
+    CvQualifiers c{.const_ = true};
+    Type const_two = Type::qualified_in(x.storage, two, c);
+    VCHECK(const_two ==
+           Type::array_of(x.storage, int_.qualified(c), 2));
+    VCHECK(const_two.is_const() && !two.is_const());
+    VCHECK(Type::qualified_in(x.storage, matrix, c).is_const());
+    VCHECK(two.is_complete() && !unknown.is_complete());
+    VCHECK(!Type::array_of(x.storage, x.type(), 2).is_complete());
+}
+
 /* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
    type's category */
 void classification(OneClass &x)
@@ -496,6 +524,7 @@ int main()
     pointer_identity(x, y);
     qualified_identity(x);
     reference_identity(x);
+    array_identity(x);
     classification(x);
     TwoClasses two_classes;
     expect(fails(two_classes, pointer_to_another_storages_class), true,
