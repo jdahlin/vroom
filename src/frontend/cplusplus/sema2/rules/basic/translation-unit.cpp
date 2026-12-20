@@ -30,11 +30,13 @@ uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
     /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
     DeclarationRules declarations(context);
+    Measurement analysis(statistics);
     for (syntax::Declaration d :
          translation_unit.declaration_seq().declarations())
         declarations.declaration(d);
+    analysis.stop();
     if (statistics)
-        context.print_statistics(errfd);
+        context.print_statistics(errfd, analysis);
     if (context.errors() || !unit)
         return context.errors();
     BackEnd back_end(*unit);

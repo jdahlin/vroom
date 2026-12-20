@@ -7,6 +7,7 @@
  * a test's threshold, since a new rule may rightly grow a record.  The
  * invariants are static_asserts, in invariants.cpp.
  */
+#include <bit>
 #include <stdio.h>
 
 #include "../context/context.h"
@@ -26,14 +27,23 @@ template <typename T> void representation(int fd, const char *name)
 template <typename I, typename R>
 void table(int fd, const char *name, const Table<I, R> &t)
 {
+    /* persistent growths: a table doubles from 16 records (exactly what it
+       needs, below 1024, under ASan), so its room says how often it grew;
+       realloc may have grown some in place, and temporary arrays are not
+       counted */
+    uint32_t growths = 0;
+    if (t.room())
+        growths = static_cast<uint32_t>(std::bit_width(t.room() / 16));
     dprintf(fd, "sema2-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
-            t.size(), t.room(), sizeof(R), t.grown());
+            t.size(), t.room(), sizeof(R), growths);
 }
 
 } // namespace
 
-void Context::print_statistics(int fd) const
+void Context::print_statistics(int fd, const Measurement &analysis) const
 {
+    dprintf(fd, "sema2-statistics: time\t%.6f\t%llu\n", analysis.seconds,
+            static_cast<unsigned long long>(analysis.instructions));
     representation<Declaration>(fd, "Declaration");
     representation<Function>(fd, "Function");
     representation<Variable>(fd, "Variable");

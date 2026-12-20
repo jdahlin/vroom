@@ -2,8 +2,9 @@
  * The sema2-model suite: what sema2's model costs (doc/PLAN-sema2.md, "Measurements").  Generated programs
  * of the subset sema2 analyses, each at a few sizes, compiled in this process with
  * `v++ -std=c++20 -fsyntax-only -fsema2 -fcxx-sema2-statistics`; the report is the representation's sizes
- * once, then per program and size the records made, the bytes the tables hold, how often a table grew
- * (an allocation each), and the analysis's seconds and instructions.
+ * once, then per program and size the records made, the bytes the tables hold, their persistent growths
+ * (an allocation each, temporaries not counted), and the analysis's seconds and instructions (the
+ * declarations analysed; the report and lowering are outside the interval).
  *
  * It fails only when a program is not analysed (an error, a refusal, no statistics): sizes and times
  * are observations, compared across commits by reading the report, never a threshold.  The workloads:
@@ -11,9 +12,13 @@
  *   declarations  N namespace-scope variables
  *   functions     N function definitions
  *   references    N local variables, each initialized from a namespace-scope variable
- *   nesting       N block scopes, nested 8 deep, each declaring a variable from the enclosing one
- *   arity         N calls of functions of 0 to 7 parameters
- *   overloads     N calls of an overload set of 8 functions
+ *   nesting       N block scopes, nested 8 deep, each declaring a variable from the enclosing block's;
+ *                 the function's own scope declares none
+ *   arity         N call statements of functions of 0 to 7 parameters, the arguments 8 fixed locals
+ *   overloads     N call statements of an overload set of 8 functions, the same 8 locals
+ *
+ * references is the one where a scope's names grow with N; arity and overloads keep the names fixed,
+ * so that they measure calls and overload selection, not lookup in a growing scope.
  */
 #include "check.h"
 #include <stdio.h>
@@ -57,9 +62,9 @@ char *workload(const char *shape, int n)
     } else if (!strcmp(shape, "nesting")) {
         append(text, text_dup("int v;\nint main() {\n"));
         for (int i = 0; i < n / 8; i++) {
-            append(text, text_format("  int b%d = v;\n", i));
-            for (int d = 0; d < 8; d++)
-                append(text, text_dup("  { int b = v; int c = b;\n"));
+            append(text, text_dup("  { int b1 = v;\n"));
+            for (int d = 2; d <= 8; d++)
+                append(text, text_format("  { int b%d = b%d;\n", d, d - 1));
             for (int d = 0; d < 8; d++)
                 append(text, text_dup("  }\n"));
         }
@@ -72,12 +77,15 @@ char *workload(const char *shape, int n)
                                          choose_text(p > 0, ", ", ""), p));
             append(text, text_dup(") { return 0; }\n"));
         }
-        append(text, text_dup("int main() {\n  int x = 0;\n"));
+        append(text, text_dup("int main() {\n"));
+        for (int p = 0; p < 8; p++)
+            append(text, text_format("  int x%d = 0;\n", p));
         for (int i = 0; i < n; i++) {
             int a = i % 8;
-            append(text, text_format("  int r%d = g%d(", i, a));
+            append(text, text_format("  g%d(", a));
             for (int p = 0; p < a; p++)
-                append(text, text_format("%sx", choose_text(p > 0, ", ", "")));
+                append(text,
+                       text_format("%sx%d", choose_text(p > 0, ", ", ""), p));
             append(text, text_dup(");\n"));
         }
         append(text, text_dup("  return 0;\n}\n"));
@@ -89,12 +97,15 @@ char *workload(const char *shape, int n)
                                          choose_text(p > 0, ", ", ""), p));
             append(text, text_dup(") { return 0; }\n"));
         }
-        append(text, text_dup("int main() {\n  int x = 0;\n"));
+        append(text, text_dup("int main() {\n"));
+        for (int p = 0; p < 8; p++)
+            append(text, text_format("  int x%d = 0;\n", p));
         for (int i = 0; i < n; i++) {
             int a = i % 8 + 1;
-            append(text, text_format("  int r%d = h(", i));
+            append(text, text_dup("  h("));
             for (int p = 0; p < a; p++)
-                append(text, text_format("%sx", choose_text(p > 0, ", ", "")));
+                append(text,
+                       text_format("%sx%d", choose_text(p > 0, ", ", ""), p));
             append(text, text_dup(");\n"));
         }
         append(text, text_dup("  return 0;\n}\n"));
@@ -115,7 +126,7 @@ struct Measured {
 Measured read_statistics(const char *diagnostics, bool print_representation)
 {
     Measured m;
-    bool timed = false;
+    bool timed = false, tabled = false;
     for (const char *line = diagnostics; line && *line;) {
         const char *end = strchr(line, '\n');
         if (!end)
@@ -127,6 +138,7 @@ Measured read_statistics(const char *diagnostics, bool print_representation)
             m.records += records;
             m.bytes += room * size;
             m.grown += grown;
+            tabled = true;
         } else if (sscanf(line, "sema2-statistics: time\t%lf\t%llu", &m.seconds,
                           &m.instructions) == 2)
             timed = true;
@@ -140,7 +152,8 @@ Measured read_statistics(const char *diagnostics, bool print_representation)
         if (*line)
             line++;
     }
-    m.analysed = timed;
+    /* both the interval and the tables, or the report is incomplete */
+    m.analysed = timed && tabled;
     return m;
 }
 

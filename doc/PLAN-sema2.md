@@ -148,11 +148,15 @@ old analysis.
 
 `-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
 (`storage/statistics.cpp`), each table's records, room, record size and
-growths (an append that moved the table: one allocation), and the
-analysis's seconds and instructions.  `vtest sema2-model` (ctest
-`generic.sema2-model`, under a second) compiles six generated programs of
-the subset sema2 takes, each at N = 500, 2000, 8000, in process, and
-prints the table; it fails only when a program is not analysed.
+persistent growths (derived from its room: a table doubles from 16
+records; realloc may grow one in place, and temporary arrays are not
+counted), and analysis's seconds and instructions: from the first
+declaration to the last (`context/measurement.h`), before the report is
+written and before lowering; nothing is sampled without the option.
+`vtest sema2-model` (ctest `generic.sema2-model`, under a second) compiles
+six generated programs of the subset sema2 takes, each at N = 500, 2000,
+8000, in process, and prints the table; it fails only when a program is
+not analysed or its report lacks the interval or the tables.
 
 Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
 `statistics.cpp`: every handle and record is trivially copyable and
@@ -179,37 +183,40 @@ Representation at `65716eb9d7` (x86-64, bytes / alignment):
 for its class: half of an `ExpressionRecord`, of a `VariableRecord`, of a
 `Parameter`.
 
-Workloads at `65716eb9d7` (records made, bytes the tables hold, growths,
-instructions per N; one run, CPUs 2-7, release build):
+Workloads after `b3649d1e8d` (records made, bytes the tables hold,
+persistent growths, instructions per N; one run, CPUs 2-7, release build):
 
 | Workload | N | Records | Table bytes | Growths | Instructions / N |
 |---|---:|---:|---:|---:|---:|
-| declarations: N `int vI;` | 500 | 1009 | 37824 | 17 | 5218 |
-| | 2000 | 4009 | 142272 | 21 | 15608 |
-| | 8000 | 16009 | 560064 | 25 | 57574 |
-| functions: N `int fI(int a) { return a; }` | 500 | 6009 | 227328 | 52 | 18266 |
-| | 2000 | 24009 | 909312 | 68 | 57123 |
-| | 8000 | 96009 | 3637248 | 84 | 213069 |
-| references: N locals from 64 globals | 500 | 3637 | 155072 | 41 | 19126 |
-| | 2000 | 14137 | 615872 | 53 | 64572 |
-| | 8000 | 56137 | 1902016 | 63 | 247490 |
-| nesting: N blocks, 8 deep | 500 | 8877 | 486528 | 56 | 7859 |
-| | 2000 | 35761 | 1942656 | 70 | 9804 |
-| | 8000 | 143011 | 7767168 | 84 | 17864 |
-| arity: N calls, 0-7 arguments | 500 | 8389 | 376064 | 55 | 24195 |
-| | 2000 | 33163 | 1297664 | 66 | 69714 |
-| | 8000 | 132163 | 5180672 | 80 | 252649 |
-| overloads: N calls of 8 overloads | 500 | 9913 | 647936 | 58 | 27268 |
-| | 2000 | 39187 | 2380544 | 69 | 72757 |
-| | 8000 | 156187 | 9507584 | 83 | 255689 |
+| declarations: N `int vI;` | 500 | 1009 | 37824 | 17 | 5112 |
+| | 2000 | 4009 | 142272 | 21 | 15589 |
+| | 8000 | 16009 | 560064 | 25 | 57576 |
+| functions: N `int fI(int a) { return a; }` | 500 | 6009 | 227328 | 52 | 18915 |
+| | 2000 | 24009 | 909312 | 68 | 60109 |
+| | 8000 | 96009 | 3637248 | 84 | 225077 |
+| references: N locals from 64 globals | 500 | 3637 | 155072 | 41 | 10772 |
+| | 2000 | 14137 | 615872 | 53 | 31554 |
+| | 8000 | 56137 | 1902016 | 63 | 115494 |
+| nesting: N blocks 8 deep, each from its enclosing one | 500 | 4971 | 146560 | 46 | 3395 |
+| | 2000 | 20011 | 582784 | 60 | 3379 |
+| | 8000 | 80011 | 2327680 | 74 | 3356 |
+| arity: N call statements, 0-7 of 8 locals | 500 | 6931 | 310848 | 43 | 7199 |
+| | 2000 | 27205 | 1154624 | 49 | 6811 |
+| | 8000 | 108205 | 4595264 | 57 | 6985 |
+| overloads: N calls of 8 overloads, 8 locals | 500 | 8455 | 582720 | 46 | 10345 |
+| | 2000 | 33229 | 2237504 | 52 | 10164 |
+| | 8000 | 132229 | 8922176 | 60 | 10084 |
 
 What they show: records and bytes grow linearly, growths
-logarithmically (tables double), but instructions per declaration grow
-about fourfold for each fourfold N in every workload with many names in
-one region: analysis is quadratic in the size of a declarative region,
-as the scope code reads (a redeclaration check and each lookup walk the
-region's member list).  Nested blocks with few names each stay nearly
-flat.
+logarithmically.  Where a region's names grow with N (declarations,
+functions, references) instructions per N grow about fourfold for each
+fourfold N: analysis is quadratic in a region's size, as the scope code
+reads (a redeclaration check and each lookup walk the region's member
+list).  Where they do not (nesting, arity, overloads) the cost per N is
+flat.  (`65716eb9d7` was quadratic in a block's size as well: a
+declaration statement walked its whole block; `b3649d1e8d` walks only what
+the declaration added, and references at N = 8000 fell from 247,491 to
+115,494 instructions per N.)
 
 Reproduce: `cmake --build --preset vcc && build/linux/src/vtest
 sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only

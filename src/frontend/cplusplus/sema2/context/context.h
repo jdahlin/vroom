@@ -12,6 +12,7 @@
 #include "../model/scope.h"
 #include "../model/variable.h"
 #include "../storage/storage.h"
+#include "measurement.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
@@ -40,9 +41,9 @@ class Context
     {
         return error_count;
     }
-    /* -fcxx-sema2-statistics: the model's sizes and the records made, to fd
-       (storage/statistics.cpp) */
-    void print_statistics(int fd) const;
+    /* -fcxx-sema2-statistics: the model's sizes, the records made and
+       analysis's interval, to fd (storage/statistics.cpp) */
+    void print_statistics(int fd, const Measurement &analysis) const;
 
     /* ---- from syntax to the model: the only place tokens are read ---- */
 
