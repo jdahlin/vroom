@@ -267,7 +267,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     auto meaning = declarator(member);
-    if (!meaning || !member_storage(flags.storage, bool(meaning->function)))
+    if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
     if (meaning->function)
         member_function(*meaning, type, flags.constexpr_);
