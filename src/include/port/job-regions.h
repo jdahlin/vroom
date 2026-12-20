@@ -75,11 +75,21 @@ static inline VUSE VRETNONNULL void *job_region_map(size_t n)
     if (!p) {
 #ifdef _WIN32
         /* (VirtualAlloc sets no errno: its own error, and how much) */
-        static char why[160];
-        snprintf(why, sizeof why,
-                 "cannot map memory for a job region: %zu bytes, Windows "
-                 "error %lu",
-                 n, GetLastError());
+        unsigned long error = GetLastError();
+        MEMORYSTATUSEX m = {.dwLength = sizeof m};
+        GlobalMemoryStatusEx(&m);
+        PROCESS_MEMORY_COUNTERS_EX c = {.cb = sizeof c};
+        K32GetProcessMemoryInfo(GetCurrentProcess(),
+                                reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&c),
+                                sizeof c);
+        static char why[256];
+        snprintf(
+            why, sizeof why,
+            "cannot map memory for a job region: %zu bytes, Windows "
+            "error %lu (commit: this process %zu MB, free %llu of %llu MB)",
+            n, error, c.PrivateUsage >> 20,
+            static_cast<unsigned long long>(m.ullAvailPageFile >> 20),
+            static_cast<unsigned long long>(m.ullTotalPageFile >> 20));
         common::job_fail(why);
 #else
         common::job_fail_errno("cannot map memory for a job region");
