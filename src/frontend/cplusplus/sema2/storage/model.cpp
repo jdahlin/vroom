@@ -31,9 +31,18 @@ Declaration Expression::named() const
 
 Expression Expression::operand() const
 {
-    return {*home, home->expressions[slot]
-                       .of(ExpressionKind::LvalueToRvalue)
-                       .lvalue_to_rvalue.glvalue};
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::Conversion)
+        return {*home, record.payload.conversion.prvalue};
+    return {*home,
+            record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
+}
+
+ConversionKind Expression::conversion() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Conversion)
+        .conversion.conversion;
 }
 
 Function Expression::called() const
@@ -493,7 +502,7 @@ Optional<Class> Type::as_class() const
     return Declaration(*home, *declared).as_class();
 }
 
-Optional<PointerType> Type::as_pointer() const
+Optional<PointerType> Type::compound_as_pointer() const
 {
     auto record = stored_.compound_record();
     if (!record || home->compound_types[*record].kind != CompoundKind::Pointer)

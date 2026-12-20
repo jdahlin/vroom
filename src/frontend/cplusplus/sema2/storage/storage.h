@@ -147,6 +147,11 @@ struct Storage {
         struct Converted {
             ExpressionIndex glvalue;
         };
+        /* Conversion: the prvalue converted, and how */
+        struct ConvertedValue {
+            ExpressionIndex prvalue;
+            ConversionKind conversion;
+        };
         /* Call: the function and its arguments */
         struct Called {
             DeclarationIndex function;
@@ -157,6 +162,7 @@ struct Storage {
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
+            ConvertedValue conversion;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const

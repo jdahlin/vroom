@@ -202,6 +202,7 @@ Optional<int64_t> Lowering::constant(Expression e)
     }
     case ExpressionKind::Name:
     case ExpressionKind::Call:
+    case ExpressionKind::Conversion:
         return none_value;
     }
     return none_value;
@@ -385,6 +386,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return b.integer(vir::Type::I32, *known);
     if (e.kind() == ExpressionKind::Call)
         return call(e, b);
+    if (e.kind() == ExpressionKind::Conversion) {
+        refuse(e.where(), "conv", "lowering a pointer conversion");
+        return b.integer(vir::Type::I32, 0);
+    }
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read": a
        variable's, named (a call's lvalue, of a function returning a
        reference, and a reference's object are not lowered yet) */

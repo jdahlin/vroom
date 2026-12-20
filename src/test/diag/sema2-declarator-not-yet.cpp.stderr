@@ -1,5 +1,4 @@
 sema2-declarator-not-yet.cpp:7:5: error: -fsema2 does not analyse a pointer to member yet [dcl.mptr]
-sema2-declarator-not-yet.cpp:8:13: error: -fsema2 does not analyse a standard conversion yet [conv]
-sema2-declarator-not-yet.cpp:9:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
-sema2-declarator-not-yet.cpp:10:19: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
-sema2-declarator-not-yet.cpp:11:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:8:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:9:19: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:10:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]

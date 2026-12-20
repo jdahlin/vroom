@@ -37,6 +37,9 @@ class InitializationRules
     Analysed<Expression> initialize(Type destination, SyntaxElement written);
 
   private:
+    Analysed<Expression> prvalue(Expression e);
+    Analysed<Expression> pointer_conversion(PointerType pointer,
+                                            Expression initializer);
     Context &context;
 };
 

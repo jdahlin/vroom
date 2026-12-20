@@ -59,6 +59,19 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
              .payload = {.lvalue_to_rvalue = {.glvalue = glvalue.index()}}}));
 }
 
+Expression Context::convert(Expression prvalue, Type to,
+                            ConversionKind conversion)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = to.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::Conversion,
+                      .where = prvalue.where(),
+                      .payload = {.conversion = {.prvalue = prvalue.index(),
+                                                 .conversion = conversion}}}));
+}
+
 /* a run of a list: the elements' indexes, appended together */
 template <typename Element, typename H>
 static Run<Element> list(List<Element> &elements, const OwnedArray<H> &handles)

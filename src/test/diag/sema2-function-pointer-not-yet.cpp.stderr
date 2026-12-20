@@ -1,3 +1,2 @@
-sema2-function-pointer-not-yet.cpp:4:17: error: -fsema2 does not analyse a standard conversion yet [conv]
-sema2-function-pointer-not-yet.cpp:5:17: error: -fsema2 does not analyse a name of anything but a variable yet [expr.prim.id.unqual]
-sema2-function-pointer-not-yet.cpp:6:34: error: -fsema2 does not analyse a call of anything but a function yet [expr.call]
+sema2-function-pointer-not-yet.cpp:4:17: error: -fsema2 does not analyse a name of anything but a variable yet [expr.prim.id.unqual]
+sema2-function-pointer-not-yet.cpp:5:34: error: -fsema2 does not analyse a call of anything but a function yet [expr.call]

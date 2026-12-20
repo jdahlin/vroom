@@ -572,6 +572,15 @@ within the noise.
 call measured 1,735 out of line, so the array test is made in line
 first), the others unchanged.
 
+### Pointer conversions (T12)
+
+`vtest sema2-model` at N = 8000: declarations 1,717, functions 5,536,
+references 3,300, nesting 3,588, arity 6,087, overloads 8,107 (T11:
+1,717, 5,539, 3,299, 3,587, 6,098, 8,120).  With the conversion test
+before the identity and as_pointer out of line, arity and overloads
+measured 6,217 and 8,273 (+2%): as_pointer is in line now and the
+identity is tested first.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -734,6 +743,17 @@ first), the others unchanged.
     missing: [dcl.array]/3, an array declared without its bound after
     one with it takes that bound, so `extern int h[3]; int h[];`
     defines `int h[3]`.
+  - **T12** (done): pointers copy-initialized by standard conversions:
+    the null pointer conversion ([conv.ptr]/1: an integer literal of
+    value zero, or `nullptr`, now a prvalue of std::nullptr_t), the
+    qualification conversion of pointers ([conv.qual]/3: cv added
+    below the top, every level above const) and to a pointer to cv
+    void ([conv.ptr]/2); a Conversion expression records which.  Any
+    other source of a pointer without a class or function involved is
+    ill-formed.  Refused: arrays below a pointer, pointers to classes
+    ([conv.ptr]/3), conversions to bool and other non-pointer types,
+    calls that need a conversion (overload ranking), literals other
+    than int (`0L`), decltype(nullptr), lowering a conversion.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

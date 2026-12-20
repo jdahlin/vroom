@@ -1,0 +1,7 @@
+sema2-pointer-conversion-ill-formed.cpp:7:10: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:8:11: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:9:10: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:10:17: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:11:11: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:12:11: error: no conversion to the pointer type [conv]
+sema2-pointer-conversion-ill-formed.cpp:14:19: error: no conversion to the pointer type [conv]

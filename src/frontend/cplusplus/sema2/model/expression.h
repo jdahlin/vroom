@@ -24,6 +24,16 @@ enum class ExpressionKind : uint8_t {
                        variable, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
     Call,           /* [expr.call]: a call of a named function */
+    Conversion,     /* [conv]: a prvalue converted to another type, a
+                       prvalue */
+};
+
+/* [conv]: the standard conversions the model has, besides [conv.lval] */
+enum class ConversionKind : uint8_t {
+    NullPointer,   /* [conv.ptr]/1: a null pointer constant to a pointer */
+    PointerToVoid, /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
+                      void", with [conv.qual] after it */
+    Qualification, /* [conv.qual]: cv-qualifiers added below the top */
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -48,8 +58,11 @@ class Expression : public Handle<ExpressionIndex>
     uint64_t value() const;
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
-    /* [conv.lval]: the glvalue an LvalueToRvalue converts */
+    /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
+       prvalue a Conversion converts */
     Expression operand() const;
+    /* [conv]: a Conversion's conversion */
+    ConversionKind conversion() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
     /* [expr.call]/7: a Call's arguments, each converted to its parameter's
