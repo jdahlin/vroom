@@ -63,6 +63,43 @@ the class parts of `overload/` (user-defined conversions, operator
 candidates).  Together that is roughly 30,000 lines of old code.  sema2
 has so far come out at a fraction of the old size for the same rules.
 
+## sema/class/, file by file
+
+The port in question is the old `sema/class/` directory.  For each file:
+how often it reaches into what sema2 lacks (case-insensitive keyword
+counts per file: templates and substitution, base classes,
+constructors, destructors, initialization, overload resolution,
+constants, qualified names), and what must exist before it can come
+across.  Template parts can come across as refusals (`not_yet`), as the
+casts and overload resolution did; the other columns are prerequisites.
+
+| File | Lines | templ | base | ctor | dtor | init | ovld | const | qual | Ready after |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| class.cpp | 65 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | now |
+| bit-field.cpp | 232 | 0 | 0 | 0 | 0 | 7 | 0 | 30 | 3 | C2 (layout); its width is an integral constant, which sema2 has |
+| triviality.cpp | 152 | 0 | 1 | 17 | 11 | 1 | 0 | 2 | 4 | C5 (special members declared) |
+| deleted-special-members.cpp | 132 | 1 | 0 | 8 | 20 | 0 | 0 | 0 | 1 | C5 |
+| special-members.cpp | 531 | 3 | 1 | 38 | 7 | 12 | 12 | 6 | 18 | C5; overload resolution's core is in |
+| class-specifier.cpp | 5876 | 277 | 37 | 37 | 31 | 102 | 40 | 139 | 136 | in pieces: members and completion now, layout with C2, the rest with C1, C4, C5 |
+| constructor.cpp | 5317 | 156 | 53 | 393 | 157 | 345 | 55 | 134 | 202 | C0, C1, C4, then C6 for destructors and temporaries |
+| base-clause.cpp | 1611 | 63 | 139 | 2 | 2 | 2 | 0 | 9 | 47 | C1 (qualified names); dependent bases refused |
+| implicit-assignment.cpp | 558 | 8 | 4 | 12 | 4 | 4 | 10 | 1 | 37 | C3, and operator functions declared ([over.oper]) |
+| virtual-function.cpp | 1364 | 11 | 37 | 3 | 64 | 0 | 0 | 6 | 40 | C7 (bases), C6 (destructors), vtables in lowering |
+| conversion-function.cpp | 938 | 98 | 8 | 1 | 7 | 8 | 31 | 7 | 53 | C3, user-defined conversions in overload resolution (C8) |
+| friend.cpp | 2046 | 115 | 0 | 20 | 23 | 4 | 25 | 25 | 84 | C1, C3; friend templates refused |
+| defaulted-comparison.cpp | 1184 | 8 | 2 | 2 | 0 | 7 | 4 | 74 | 71 | C8 (operator functions), constant evaluation of calls |
+
+In lines: about 950 (class.cpp, bit-field, triviality,
+deleted-special-members, special-members) are ready once C2 and C5's
+declarations exist.  About 13,000 (class-specifier, constructor,
+base-clause, implicit-assignment) wait on C0-C1 and C3-C5, with
+constructor.cpp's destructor and temporary half on C6.  About 5,500
+(virtual-function, conversion-function, friend, defaulted-comparison)
+wait on bases, user-defined conversions and operator functions.
+`constructor.cpp` and `class-specifier.cpp` are 56% of the directory.
+They are also where templates reach in most (433 of the 703 template
+mentions), so their port is the one most made of `not_yet` branches.
+
 ## How much a class port unlocks
 
 The refusals of sema2 on the 607 clang test files the old analysis
