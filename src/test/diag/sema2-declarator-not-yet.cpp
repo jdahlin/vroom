@@ -12,3 +12,6 @@ int *null = 0;                 /* [conv.ptr], T12 */
 void const_pointer(int *const p);  /* [dcl.fct]/5, T8 */
 void unnamed(int *);           /* an abstract-declarator, T7 */
 void function_parameter(int f());  /* [dcl.fct]/5, T8 */
+int *__restrict restricted;    /* [ext:gnu_restrict]: part of the type */
+extern int *const __restrict volatile among_cv;
+int *_Nonnull nonnull;         /* [ext:clang_nullability] */

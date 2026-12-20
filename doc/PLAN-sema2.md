@@ -592,8 +592,16 @@ now composed with its type, one recursive call per level.
     a suffix stays in the suffixed node (`( D1 ) ( ... )`), and one
     cv-qualifier of a ptr-operator is its token while two are a
     cv-qualifier-seq node.
-  - T4 pointer
-    qualification and the invalid ones; T5 references and collapsing;
+  - **T4** (done): a ptr-operator's qualifiers read in full
+    (`ptr_operator_qualifiers`): const and volatile at any level and in
+    any order, once or repeated (clang warns of a repeat); any other
+    qualifier the parse takes there is refused (`__restrict` is part of
+    the type in clang, `_Nonnull` and the rest are not; T3 dropped them
+    silently, so `int *__restrict p; extern int *p;` was accepted).
+    Pointers to incomplete classes and to cv void.  What else makes a
+    pointer declarator ill-formed needs a later step: a pointer to a
+    reference ([dcl.ptr]/4, [dcl.ref]/5) with T5.
+  - T5 references and collapsing;
     T6 arrays; T7 abstract declarators and type-ids; T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

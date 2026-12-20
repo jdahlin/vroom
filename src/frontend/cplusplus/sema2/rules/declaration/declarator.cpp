@@ -126,10 +126,25 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
+    OwnedArray<SyntaxElement> qualifiers;
+    syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
-    for (SyntaxElement qualifier : syntax::ptr_operator_cv(written)) {
-        cv.const_ |= qualifier.is(StandardKeyword::Const);
-        cv.volatile_ |= qualifier.is(StandardKeyword::Volatile);
+    for (SyntaxElement qualifier : qualifiers) {
+        /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
+           written twice is the same qualifier (clang: a warning, which
+           sema2 has none of) */
+        if (qualifier.is(StandardKeyword::Const))
+            cv.const_ = true;
+        else if (qualifier.is(StandardKeyword::Volatile))
+            cv.volatile_ = true;
+        /* an extension's qualifier: __restrict is part of the type
+           ([ext:gnu_restrict]: `int *__restrict` is not `int *`),
+           nullability is not ([ext:clang_nullability]); neither is
+           analysed yet */
+        else
+            return context.not_yet(qualifier, "dcl.ptr",
+                                   "a qualifier of a pointer other than "
+                                   "const and volatile");
     }
     return context.pointer_to(pointee).qualified(cv);
 }

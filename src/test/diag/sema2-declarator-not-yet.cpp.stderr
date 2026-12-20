@@ -6,3 +6,6 @@ sema2-declarator-not-yet.cpp:11:13: error: -fsema2 does not analyse a standard c
 sema2-declarator-not-yet.cpp:12:20: error: -fsema2 does not analyse a cv-qualified parameter type yet [dcl.fct]
 sema2-declarator-not-yet.cpp:13:18: error: -fsema2 does not analyse ptr-abstract-declarator yet [dcl.name]
 sema2-declarator-not-yet.cpp:14:29: error: -fsema2 does not analyse a parameter of function type yet [dcl.fct]
+sema2-declarator-not-yet.cpp:15:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:16:19: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
+sema2-declarator-not-yet.cpp:17:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]
