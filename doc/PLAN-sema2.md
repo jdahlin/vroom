@@ -80,6 +80,18 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   own path to VIR (the `vir-build/` library, not the old lowering's input)
   when a whole program can be analysed.
 
+## How the code reads
+
+- A loop over one array is a range-for (`for (const TemplateParameter
+  &parameter : parameters)`); one that compares each element with the
+  earlier ones walks the same range and stops at itself.  An index stays
+  only where two arrays are walked in step.
+- A syntax element of several possible kinds is dispatched by its view's
+  `visit` with one lambda per kind (`Overloaded{...}`), a catch-all on the
+  base view refusing the rest, never by a chain of `is(SyntaxKind::X)`
+  tests and casts.  (Lambdas here are the visit's cases, not helpers to
+  save lines: plain loops stay plain.)
+
 ## Names and locations
 
 The model never holds a token.  An entity's name is a `Name`
