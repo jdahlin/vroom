@@ -8,6 +8,7 @@
 #include "port/tree.h"
 #include <host/posix.h>
 #include <algorithm>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -368,6 +369,16 @@ struct Saved {
     char *value = nullptr; /* null: it was not set */
 };
 
+/* why the last process_start failed */
+const char *start_error()
+{
+#ifdef _WIN32
+    return text_format("Windows error %lu", GetLastError());
+#else
+    return strerror(errno);
+#endif
+}
+
 /* the program to start: on Windows `DIR/v++` is DIR/v++.exe, as CTest found it */
 const char *program_path(const char *command)
 {
@@ -403,9 +414,15 @@ bool start(Test &t, const char *log_dir)
     for (char *a : t.command)
         argv.add() = a;
     argv.add() = nullptr;
-    bool ok =
-        out >= 0 && port::process_start(program_path(t.command[0]), argv.v,
-                                        &t.child, t.directory, in, out, out);
+    const char *program = program_path(t.command[0]);
+    bool ok = false;
+    if (out < 0)
+        t.why = text_format("cannot create %s: %s", t.log, strerror(errno));
+    else if (!port::process_start(program, argv.v, &t.child, t.directory, in,
+                                  out, out))
+        t.why = text_format("could not start %s (%s)", program, start_error());
+    else
+        ok = true;
     port::file_close(out);
     port::file_close(in);
     for (const Saved &s : saved) {
@@ -661,7 +678,6 @@ int test_list_main(int argc, char **argv)
             if (!start(*best, log_dir)) {
                 best->state = State::Done;
                 best->outcome = Outcome::NotRun;
-                best->why = text_format("could not start %s", best->command[0]);
                 report(*best, ++done, total, verbose);
                 started = true;
                 continue;
