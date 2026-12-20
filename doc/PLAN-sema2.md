@@ -192,7 +192,10 @@ never a guess).  Those two make a `Failed`, which converts to an
 `return value.failure();`, and the reason reaches the top unchanged
 (asking a value for its failure is an internal error).  A rule that only
 checks returns `Checked` (`Analysed<Done>`): `done`, or the failure.  An
-`Optional` stays for what may be absent without an error (a lookup that
+`Analysed` is `[[nodiscard]]`: a result is passed up or, at a
+recovery point (a declaration, a member declarator, a deferred member
+body, a templated declaration: its failure reported, the next one
+analysed), discarded with `(void)` and a comment.  An Optional` stays for what may be absent without an error (a lookup that
 finds nothing, an omitted operand).  A declaration statement takes its
 declaration's result in place of comparing the error count.  Not yet:
 substitution failure ([temp.deduct]/8, no diagnostic), speculation and

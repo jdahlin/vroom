@@ -66,12 +66,14 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     context.define_class(*defined);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
+    /* (a recovery point: a body that fails is reported, and the next is
+       analysed; the class stays defined) */
     for (const MemberFunctionBody &deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
-        function_body(syntax::FunctionBody(deferred.body),
-                      deferred.function.return_type(), deferred.parameters,
-                      deferred.function);
+        (void)function_body(syntax::FunctionBody(deferred.body),
+                            deferred.function.return_type(),
+                            deferred.parameters, deferred.function);
     }
     return defined;
 }
@@ -264,22 +266,24 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "a bit-field or a member with an initializer");
         return;
     }
+    /* (a recovery point, as each member declarator below: its failure is
+       reported, and the next member is analysed) */
     if (flags.typedef_) {
-        typedef_name(member, type);
+        (void)typedef_name(member, type);
         return;
     }
     auto meaning = declarator(member);
     if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
     if (meaning->function)
-        member_function(*meaning, type, flags.constexpr_);
+        (void)member_function(*meaning, type, flags.constexpr_);
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
        non-static one */
     else if (flags.constexpr_.kind != ConstexprKind::None)
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
     else
-        data_member(meaning->id, type);
+        (void)data_member(meaning->id, type);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class

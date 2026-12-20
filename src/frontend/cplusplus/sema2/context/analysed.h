@@ -6,7 +6,8 @@
  * - Unsupported: sema2 has no rule yet for what is written
  *   (Context::not_yet), a refusal, never a guess.
  * A caller that cannot go on passes the failure up unchanged
- * (`return value.failure();`).
+ * (`return value.failure();`); one that can go on (a recovery point)
+ * discards it with `(void)`.
  */
 #pragma once
 
@@ -25,7 +26,7 @@ struct Failed {
     Failure why;
 };
 
-template <class T> class Analysed
+template <class T> class [[nodiscard]] Analysed
 {
   public:
     // NOLINTNEXTLINE(google-explicit-constructor): a rule returns its value

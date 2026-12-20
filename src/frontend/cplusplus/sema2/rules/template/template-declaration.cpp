@@ -266,8 +266,10 @@ void DeclarationRules::templated_simple_declaration(
         }
         if (!function_template_alone(*meaning))
             return;
-        template_named(meaning->id, DeclarationKind::Function, parameters,
-                       false);
+        /* (the templated declarations are recovery points, as
+           declaration()'s: a failure is reported, the next one analysed) */
+        (void)template_named(meaning->id, DeclarationKind::Function, parameters,
+                             false);
         return;
     }
     if (!defaults_in_order(parameters))
@@ -287,7 +289,8 @@ void DeclarationRules::templated_simple_declaration(
         if (!initialization.initialize(*type, parts.initializer))
             return;
     }
-    template_named(meaning->id, DeclarationKind::Variable, parameters, true);
+    (void)template_named(meaning->id, DeclarationKind::Variable, parameters,
+                         true);
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable
@@ -341,7 +344,7 @@ void DeclarationRules::class_template(
             }
             if (template_named(s.class_head().identifier(),
                                DeclarationKind::Class, parameters, true))
-                class_specifier(s);
+                (void)class_specifier(s);
         },
         [&](ElaboratedClassSpecifier s) {
             if (!s.identifier()) {
@@ -349,8 +352,8 @@ void DeclarationRules::class_template(
                                 "this elaborated-type-specifier");
                 return;
             }
-            template_named(s.identifier(), DeclarationKind::Class, parameters,
-                           false);
+            (void)template_named(s.identifier(), DeclarationKind::Class,
+                                 parameters, false);
         },
     });
 }
@@ -394,8 +397,8 @@ void DeclarationRules::templated_function_definition(
         return;
     /* [temp.res]/8: the definition is checked as far as it is not
        dependent; nothing of it is kept until instantiation */
-    function_body(written.function_body(), *return_type, meaning->parameters,
-                  none_value);
+    (void)function_body(written.function_body(), *return_type,
+                        meaning->parameters, none_value);
 }
 
 /* [temp.over.link]/1: "It is possible to overload function templates so
