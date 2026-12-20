@@ -51,16 +51,6 @@ void Lowering::function(Function f)
                         "lowering a function of this return type");
         return;
     }
-    /* [abi:mangle.function-type]: a compound parameter type is mangled
-       with its substitutions (T14), before which the function is not
-       named */
-    for (Parameter parameter : f.definition_parameters())
-        if (parameter.type.form() == TypeForm::Compound) {
-            context.not_yet(parameter.where, "abi:mangling-type",
-                            "lowering a function with a parameter of "
-                            "compound type");
-            return;
-        }
     Symbol symbol = function_symbol(f);
     codegen::gen::Signature signature;
     if (returns.is_int())

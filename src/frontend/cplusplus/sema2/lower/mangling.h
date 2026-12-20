@@ -42,6 +42,12 @@ class Mangler
     void bare_function_type(Function function);
     /* [abi:mangling-type] */
     void type(Type written);
+    void compound_type(Type written);
+    /* [abi:mangle.function-type]: F <return type> <bare-function-type> E */
+    void function_type(FunctionType function);
+    /* [abi:mangling-compression]: a type written before, as its
+       <substitution>; false when it is not a candidate yet */
+    bool substitution(Type written);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Declaration entity);
@@ -53,8 +59,14 @@ class Mangler
     common::Buffer *out;
     itanium::Writer writer;
     /* [abi:mangling-compression]: the substitution candidates, in the order
-       they were written: the prefixes and class types, as declarations */
-    OwnedArray<DeclarationIndex> candidates;
+       they were written: the prefixes and class types, as declarations,
+       and the other types but the builtin ones */
+    struct Candidate {
+        bool is_type = false;
+        DeclarationIndex declaration;
+        StoredType type;
+    };
+    OwnedArray<Candidate> candidates;
 };
 
 } // namespace cplusplus::sema2

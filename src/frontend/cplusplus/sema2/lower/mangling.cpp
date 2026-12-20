@@ -154,7 +154,7 @@ void Mangler::prefix(Declaration enclosing)
     if (!region.is_global())
         prefix(*region.owner());
     unqualified_name(enclosing);
-    candidates.append(enclosing.index());
+    candidates.append({.declaration = enclosing.index()});
 }
 
 /*
@@ -171,8 +171,23 @@ bool Mangler::substitution(Declaration entity)
 {
     /* (its number: the candidates before it) */
     size_t number = 0;
-    for (DeclarationIndex candidate : candidates) {
-        if (candidate == entity.index()) {
+    for (const Candidate &candidate : candidates) {
+        if (!candidate.is_type && candidate.declaration == entity.index()) {
+            writer.substitution(number);
+            return true;
+        }
+        number++;
+    }
+    return false;
+}
+
+/* (the types of one storage are interned: equal types are one stored
+   value) */
+bool Mangler::substitution(Type written)
+{
+    size_t number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.is_type && candidate.type == written.stored()) {
             writer.substitution(number);
             return true;
         }
@@ -245,8 +260,10 @@ void Mangler::bare_function_type(Function function)
         writer.write(itanium::Builtin::Void);
         return;
     }
+    /* [abi:mangle.function-type]: "cv-qualifiers ... on parameter types
+       are not part of the function type" ([dcl.fct]/5) */
     for (Parameter parameter : parameters)
-        type(parameter.type);
+        type(parameter.type.unqualified());
     /* [abi:mangling-builtin]: "<builtin-type> ::= z  # ellipsis" */
     if (parameters.variadic())
         writer.write(itanium::Terminal::ZEllipsis);
@@ -297,6 +314,8 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::Char16T;
     case FundamentalType::Char8T:
         return itanium::Builtin::Char8T;
+    case FundamentalType::StdNullptrT:
+        return itanium::Builtin::StdNullptrT;
     default:
         VBUG("a fundamental type Table 14 has no row of");
     }
@@ -306,31 +325,113 @@ static itanium::Builtin builtin(FundamentalType which)
  * [abi:mangling-type]:
  *
  *     <type> ::= <builtin-type>
+ *            ::= <qualified-type>
+ *            ::= <function-type>
  *            ::= <class-enum-type>
+ *            ::= <array-type>
+ *            ::= P <type>        # pointer
+ *            ::= R <type>        # l-value reference
+ *            ::= O <type>        # r-value reference (C++11)
  *            ::= <substitution>
  *
- * [abi:mangling.named]: "<class-enum-type> ::= <name>";
- * a class type is a substitution candidate once written
+ * [abi:mangle.qualified-type]:
+ *
+ *     <qualified-type> ::= <qualifiers> <type>
+ *     <CV-qualifiers> ::= [r] [V] [K]
+ *
+ * [abi:mangling-compression]: "<builtin-type> is not a substitution
+ * candidate"; every other type is, once written, its parts first: a
+ * cv-qualified type after its unqualified one.  [abi:mangling.named]:
+ * "<class-enum-type> ::= <name>"; a class type is the candidate of its
+ * declaration, as when it is a prefix.  An array's cv-qualifiers are its
+ * element's ([basic.type.qualifier]/3).
  */
 void Mangler::type(Type written)
 {
-    switch (written.form()) {
-    case TypeForm::Fundamental:
+    CvQualifiers cv = written.qualifiers();
+    bool qualified = (cv.const_ || cv.volatile_) && !written.as_array();
+    if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;
-    case TypeForm::Class: {
+    }
+    if (written.form() == TypeForm::Class && !qualified) {
         Class class_ = *written.as_class();
         if (substitution(class_))
             return;
         name(class_);
-        candidates.append(class_.index());
+        candidates.append({.declaration = class_.index()});
         return;
     }
-    case TypeForm::Compound:
-        /* [abi:mangling-type] <pointer-type> and its substitutions come
-           with the first declarator that makes one (doc/PLAN-sema2.md T14) */
-        VBUG("a compound type reached the mangler");
+    if (substitution(written))
+        return;
+    if (qualified) {
+        if (cv.volatile_)
+            writer.write(itanium::Terminal::VVolatileQualifier);
+        if (cv.const_)
+            writer.write(itanium::Terminal::KConstQualifier);
+        type(written.unqualified());
+    } else {
+        compound_type(written);
     }
+    candidates.append({.is_type = true, .type = written.stored()});
+}
+
+/* the <type> of an unqualified compound type, its own production */
+void Mangler::compound_type(Type written)
+{
+    if (auto pointer = written.as_pointer()) {
+        writer.write(itanium::Terminal::PPointer);
+        type(pointer->pointee());
+        return;
+    }
+    if (auto reference = written.as_reference()) {
+        if (reference->is_lvalue())
+            writer.write(itanium::Terminal::RLvalueReference);
+        else
+            writer.write(itanium::Terminal::ORvalueReference);
+        type(reference->referred());
+        return;
+    }
+    /* [abi:mangle.array-type]:
+     *
+     *     <array-type> ::= A [<array bound number>] _ <element type>
+     */
+    if (auto array = written.as_array()) {
+        writer.write(itanium::Terminal::AArrayType);
+        if (array->has_bound())
+            writer.number(array->bound());
+        writer.write(itanium::Terminal::Underscore);
+        type(array->element());
+        return;
+    }
+    if (auto function = written.as_function_type()) {
+        function_type(*function);
+        return;
+    }
+    VBUG("a compound type the mangler has no production for");
+}
+
+/*
+ * [abi:mangle.function-type]:
+ *
+ *     <function-type> ::= [<CV-qualifiers>] [<exception-spec>] [Dx] F [Y] <bare-function-type> [<ref-qualifier>] E
+ *
+ * "the return type ... is the first <type> of the <bare-function-type>"
+ * of a function type; no parameters is v, the ellipsis z
+ */
+void Mangler::function_type(FunctionType function)
+{
+    writer.write(itanium::Terminal::FFunctionType);
+    type(function.return_type());
+    OwnedArray<Type> parameters;
+    function.parameter_types(&parameters);
+    if (parameters.empty() && !function.is_variadic())
+        writer.write(itanium::Builtin::Void);
+    for (Type parameter : parameters)
+        type(parameter);
+    if (function.is_variadic())
+        writer.write(itanium::Terminal::ZEllipsis);
+    writer.write(itanium::Terminal::EEnd);
 }
 
 } // namespace cplusplus::sema2

@@ -587,6 +587,11 @@ identity is tested first.
 references 3,305, nesting 3,593, arity 6,105, overloads 8,129 (T12:
 1,717, 5,536, 3,300, 3,588, 6,087, 8,107; at most +0.3%).
 
+### Mangling (T14)
+
+`vtest sema2-model` at N = 8000: unchanged from T13 (no workload
+lowers a compound type).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -770,6 +775,14 @@ references 3,305, nesting 3,593, arity 6,105, overloads 8,129 (T12:
     constants ([expr.const]), qualification conversions with arrays at
     one level of both, operators on class operands, array arguments in
     calls, lowering any of it.
+  - **T14** (done): Itanium mangling of the compound types
+    ([abi:mangling-type]): P, R, O, arrays (A n _, A _), function
+    types (F ... E, v, z), cv-qualifiers (V K) and their
+    substitutions: every type but a builtin is a candidate, written
+    parts first.  A parameter's top-level cv is not mangled.
+    Functions with compound parameters are now emitted (their bodies
+    may not read such a parameter yet, T15); the 19 symbols of
+    cxx/run sema2-mangle-compound are clang's.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound
