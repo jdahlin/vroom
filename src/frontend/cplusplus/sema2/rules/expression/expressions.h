@@ -100,14 +100,6 @@ class ExpressionRules
     no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
-    /* [over.call.func]/3: a call of the functions a name finds */
-    Checked argument_dependent_lookup(SyntaxElement callee, Name name,
-                                      LookupResult found,
-                                      const ScratchFrame<Scope> &namespaces,
-                                      OverloadResolution &resolution);
-    bool
-    argument_dependent_functions(Name name,
-                                 const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression data_member_access(Location at, Expression object,

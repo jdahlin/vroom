@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../basic/qualified-lookup.h"
@@ -122,7 +123,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
            lookup of the name is the union of X and Y": Y alone when X is
            empty */
         if (found.empty() && !parenthesized &&
-            argument_dependent_functions(name, arguments))
+            ArgumentDependentLookup(context, name, found, arguments).next())
             return named_call(name_written, name, found, true, arguments,
                               written_arguments);
         if (found.empty()) {
@@ -227,110 +228,6 @@ Checked ExpressionRules::call_arguments(
     return done;
 }
 
-/* [basic.lookup.argdep]/2: "If T is a class type (including unions), its
-   associated entities are: the class itself; the class of which it is a
-   member, if any; and its direct and indirect base classes.  Its associated
-   namespaces are the innermost enclosing namespaces of its associated
-   entities." (a class has no bases yet); "If T is an enumeration type, its
-   associated namespace is the innermost enclosing namespace of its
-   declaration"; "If T is a pointer to U or an array of U, its associated
-   namespaces and entities are those associated with U."; "If T is a
-   function type, its associated namespaces and entities are those
-   associated with the function parameter types and those associated with
-   the return type."; a fundamental type has none */
-static void associated_namespaces(Type type, ScratchFrame<Scope> &out)
-{
-    /* (an expression's type is no reference, [expr.type]/1, but a
-       function type's parameter or return type may be: its entities are
-       those of the type referred to) */
-    if (auto reference = type.as_reference()) {
-        associated_namespaces(reference->referred(), out);
-        return;
-    }
-    if (auto pointer = type.as_pointer()) {
-        associated_namespaces(pointer->pointee(), out);
-        return;
-    }
-    if (auto array = type.as_array()) {
-        associated_namespaces(array->element(), out);
-        return;
-    }
-    if (auto function = type.as_function_type()) {
-        for (Type parameter : function->parameter_types())
-            associated_namespaces(parameter, out);
-        associated_namespaces(function->return_type(), out);
-        return;
-    }
-    Optional<Declaration> declared;
-    if (auto class_ = type.as_class())
-        declared = *class_;
-    else if (auto enumeration = type.as_enumeration())
-        declared = *enumeration;
-    if (!declared)
-        return;
-    Scope region = declared->scope();
-    while (region.kind() != ScopeKind::Namespace)
-        region = *region.enclosing();
-    NameLookup::associated_namespace(region, out);
-}
-
-/* [basic.lookup.argdep]/3: "Let X be the lookup set produced by
-   unqualified lookup ([basic.lookup.unqual]) and let Y be the lookup set
-   produced by argument dependent lookup (defined as follows).  If X
-   contains ... a block-scope function declaration that is not a
-   using-declaration ... then Y is empty.  Otherwise Y is the set of
-   declarations found in the namespaces associated with the argument types
-   as described below.  The set of declarations found by the lookup of the
-   name is the union of X and Y."  (X holds no class member and only
-   functions here: named_call's caller saw to it.)  /4: "Any
-   using-directives in N are ignored." and "All names except those of
-   (possibly overloaded) functions and function templates are ignored." */
-static bool block_scope_declaration(LookupResult found)
-{
-    bool block = false;
-    for (Declaration d : found)
-        block = block || d.scope().is_block();
-    return block;
-}
-
-/* whether argument-dependent lookup of `name` finds a function */
-bool ExpressionRules::argument_dependent_functions(
-    Name name, const ScratchFrame<Expression> &arguments)
-{
-    ScratchFrame<Scope> namespaces(context.scratch);
-    for (Expression argument : arguments)
-        associated_namespaces(argument.type(), namespaces);
-    bool function = false;
-    for (Scope region : namespaces)
-        for (Declaration d : context.lookup_in(region, name))
-            function = function || d.as_function() || d.as_template();
-    return function;
-}
-
-/* (a function is a member of one namespace, and each namespace is in the
-   set once: only X's declarations can be found twice) */
-Checked ExpressionRules::argument_dependent_lookup(
-    SyntaxElement callee, Name name, LookupResult found,
-    const ScratchFrame<Scope> &namespaces, OverloadResolution &resolution)
-{
-    for (Scope region : namespaces) {
-        for (Declaration d : context.lookup_in(region, name)) {
-            if (!d.as_function() && !d.as_template())
-                continue;
-            bool seen = false;
-            for (Declaration earlier : found)
-                seen = seen || earlier == d;
-            if (seen)
-                continue;
-            if (d.as_template())
-                return context.not_yet(callee, "temp.over",
-                                       "a call of a function template");
-            resolution.consider(*d.as_function());
-        }
-    }
-    return done;
-}
-
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression>
 ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
@@ -338,11 +235,9 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
                             const ScratchFrame<Expression> &arguments,
                             const ScratchFrame<SyntaxElement> &written)
 {
-    /* (the associated namespaces first: the scratch frames are a stack) */
-    ScratchFrame<Scope> namespaces(context.scratch);
-    if (argument_dependent && !block_scope_declaration(found))
-        for (Expression argument : arguments)
-            associated_namespaces(argument.type(), namespaces);
+    /* (the lookup's namespaces first: the scratch frames are a stack) */
+    ArgumentDependentLookup dependent(context, name, found, arguments,
+                                      argument_dependent);
     OverloadResolution resolution(context, context.location(callee), name,
                                   arguments);
     for (Declaration d : found) {
@@ -351,10 +246,12 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
                                    "a call of a function template");
         resolution.consider(*d.as_function());
     }
-    auto added =
-        argument_dependent_lookup(callee, name, found, namespaces, resolution);
-    if (!added)
-        return added.failure();
+    while (Optional<Declaration> d = dependent.next()) {
+        if (d->as_template())
+            return context.not_yet(callee, "temp.over",
+                                   "a call of a function template");
+        resolution.consider(*d->as_function());
+    }
     auto best = resolution.best_viable_function();
     if (!best)
         return best.failure();
