@@ -37,6 +37,23 @@ class Lowering
         codegen::gen::Passing passing;
     };
     bool passed_as(Type type, bool result, Passed &out) const;
+    /* [abi:calls]: how a function is called, the same for its definition
+       and each call of it: its result, the object pointer of a member
+       function ([class.this]/1), each parameter, and the signature VIR
+       is given in that order */
+    struct AbiSignature {
+        bool has_result = false;
+        /* the result is passed as the target classifies it */
+        bool result_passed = false;
+        Passed result;
+        /* every parameter is (none of a variadic function yet), and
+           `signature` has them */
+        bool parameters_passed = false;
+        OwnedArray<Passed> parameters;
+        codegen::gen::Signature signature;
+    };
+    void abi_signature(Type returns, const OwnedArray<Type> &parameters,
+                       bool variadic, bool member, AbiSignature &out) const;
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */

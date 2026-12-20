@@ -126,44 +126,28 @@ void Lowering::function(Function f)
     if (f.constexpr_kind() != ConstexprKind::None)
         return;
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
-       ([abi:calls]) */
+       ([abi:calls]); [class.this]/1: a member function's object pointer
+       first.  The parameters are passed as the signature says when each is
+       a scalar or an object of class type the target classifies; of
+       another function, a body may not read one (refused there) */
     Type returns = f.return_type();
-    Passed result;
-    if (!returns.is_void() && !passed_as(returns, true, result)) {
+    ParameterList parameters = f.definition_parameters();
+    OwnedArray<Type> parameter_types;
+    for (Parameter parameter : parameters)
+        parameter_types.append(parameter.type);
+    bool member = static_cast<bool>(f.member_of());
+    AbiSignature abi;
+    abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
+    if (!abi.result_passed) {
         context.not_yet(f.where(), "abi:calls",
                         "lowering a function of this return type");
         return;
     }
     Symbol symbol = function_symbol(f);
-    codegen::gen::Signature signature;
-    if (!returns.is_void() && result.aggregate)
-        signature.result(result.passing);
-    else if (!returns.is_void())
-        signature.result(result.scalar);
-    /* [class.this]/1: a member function's object pointer first */
-    bool member = static_cast<bool>(f.member_of());
-    if (member)
-        signature.parameter(Scalar::Ptr);
-    /* the parameters are passed as the signature says when each is a
-       scalar or an object of class type the target classifies; of another
-       function, a body may not read one (refused there) */
-    ParameterList parameters = f.definition_parameters();
-    bool passed_parameters = !parameters.variadic();
-    OwnedArray<Passed> passed;
-    for (Parameter parameter : parameters) {
-        Passed p;
-        passed_parameters =
-            passed_parameters && passed_as(parameter.type, false, p);
-        passed.append(p);
-    }
-    if (passed_parameters) {
-        for (const Passed &p : passed) {
-            if (p.aggregate)
-                signature.parameter(p.passing);
-            else
-                signature.parameter(p.scalar);
-        }
-    }
+    codegen::gen::Signature &signature = abi.signature;
+    const Passed &result = abi.result;
+    bool passed_parameters = abi.parameters_passed;
+    const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
@@ -718,26 +702,18 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
             parameter_types.append(parameter);
     }
     /* [abi:calls]: scalars, and objects of class type as the target
-       classifies them */
-    bool has_result = !returns.is_void();
-    Passed result;
-    bool passed_parameters =
-        !variadic && (!has_result || passed_as(returns, true, result));
-    OwnedArray<Passed> passed;
-    for (Type parameter : parameter_types) {
-        Passed p;
-        passed_parameters = passed_parameters && passed_as(parameter, false, p);
-        passed.append(p);
-    }
-    if (!passed_parameters) {
+       classifies them, as the definition is */
+    AbiSignature abi;
+    abi_signature(returns, parameter_types, variadic,
+                  e.kind() == ExpressionKind::MemberCall, abi);
+    if (!abi.result_passed || !abi.parameters_passed) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
     }
-    codegen::gen::Signature signature;
-    if (has_result && result.aggregate)
-        signature.result(result.passing);
-    else if (has_result)
-        signature.result(result.scalar);
+    bool has_result = abi.has_result;
+    Passed &result = abi.result;
+    const OwnedArray<Passed> &passed = abi.parameters;
+    codegen::gen::Signature &signature = abi.signature;
     /* [expr.call]/7: "The postfix-expression is sequenced before each
        expression in the expression-list" */
     Value callee;
@@ -763,10 +739,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         if (result.passing.kind == Passing::Kind::Result)
             arguments.append(destination);
     }
-    if (object_pointer) {
-        signature.parameter(Scalar::Ptr);
+    if (object_pointer)
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
-    }
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
        unspecified: left to right here); a parameter of class type is a
@@ -777,12 +751,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         Type type = parameter_types[at];
         const Passed &p = passed[at++];
         if (!p.aggregate) {
-            signature.parameter(p.scalar);
             arguments.append(
                 b.to_piece(initial_value(type, argument, b), p.scalar));
             continue;
         }
-        signature.parameter(p.passing);
         Value object = temporary(type, b);
         initialize_object(argument, object, b);
         if (p.passing.kind != Passing::Kind::Registers) {

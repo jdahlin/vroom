@@ -84,6 +84,35 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
                                   layout->alignment, result, out.passing);
 }
 
+void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
+                             bool variadic, bool member,
+                             AbiSignature &out) const
+{
+    out.has_result = !returns.is_void();
+    out.result_passed = !out.has_result || passed_as(returns, true, out.result);
+    if (out.has_result && out.result.aggregate)
+        out.signature.result(out.result.passing);
+    else if (out.has_result)
+        out.signature.result(out.result.scalar);
+    if (member)
+        out.signature.parameter(Scalar::Ptr);
+    out.parameters_passed = !variadic;
+    for (Type parameter : parameters) {
+        Passed p;
+        out.parameters_passed =
+            out.parameters_passed && passed_as(parameter, false, p);
+        out.parameters.append(p);
+    }
+    if (!out.parameters_passed)
+        return;
+    for (const Passed &p : out.parameters) {
+        if (p.aggregate)
+            out.signature.parameter(p.passing);
+        else
+            out.signature.parameter(p.scalar);
+    }
+}
+
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
