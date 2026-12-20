@@ -1,4 +1,6 @@
-/* [ext:gnu_complex] _Complex long double: passed, returned (st(0) and st(1) on x86-64, q0 and q1 on arm64), its parts, the conjugate and the C library's c*l functions; the output is clang's */
+/* [ext:gnu_complex] _Complex long double: passed, returned (st(0) and st(1) on x86-64, q0 and q1 on arm64), its parts, the conjugate and the C library's c*l functions; the output is clang's.
+   On Windows the calls are csqrtl and cabsl, as clang's: Wine's ucrtbase has neither (nor csqrt) */
+/* cxx-run-requires: runner!=wine */
 extern "C" int printf(const char *, ...);
 typedef _Complex long double C;
 __attribute__((noinline)) long double re(C z) { return __real__ z; }

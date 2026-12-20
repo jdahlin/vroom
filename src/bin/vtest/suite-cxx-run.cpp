@@ -6,6 +6,7 @@
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/
  *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
  *                     comma-separated: all must hold;
  *                     feature=NAME: the host CPU has it (host-cpu.h)
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
@@ -350,6 +351,12 @@ void add_program(const Host &h, const Options &o, Collector &collector,
             if (!strncmp(item, "os!=", 4) && !strcmp(item + 4, h.os)) {
                 met = false;
                 why = "a feature this OS's target lacks";
+            }
+            /* runner!=wine: a UCRT function that Wine's ucrtbase does not
+               implement (the program runs on Windows itself) */
+            if (!strcmp(item, "runner!=wine") && h.wine) {
+                met = false;
+                why = "a C library function Wine lacks";
             }
             /* feature=NAME: an instruction set the host CPU must have (the
                program runs it) */

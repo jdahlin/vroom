@@ -1,5 +1,6 @@
 /* call: part of the emitter of one function (function-internal.h) */
 #include "function-internal.h"
+#include "frontend/microsoft-long-double.h"
 
 namespace cplusplus::codegen::virbuild
 {
@@ -291,9 +292,10 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         a.token_spelling(node(named).at, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         const char *library_name = library_builtin(whole);
-        /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
+        /* a long double that is a double (Windows x64): the double function for some (microsoft-long-double.h) */
         size_t length = strlen(library_name);
-        if (r.windows && length > 1 && library_name[length - 1] == 'l') {
+        if (r.windows &&
+            frontend::microsoft_calls_double_function(library_name)) {
             std::array<char, 64> shorter = {};
             snprintf(shorter.data(), shorter.size(), "__builtin_%.*s",
                      static_cast<int>(length - 1), library_name);
