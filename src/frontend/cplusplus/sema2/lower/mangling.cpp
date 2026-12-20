@@ -50,7 +50,12 @@ void Mangler::local_symbol(Function function, Declaration entity,
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::ZLocalName);
-    encoding(function);
+    /* [impl.clang] (and GCC): main's encoding is its name alone, as its
+       symbol is ([abi:mangling-structure] exempts it): _ZZ4mainE1k */
+    if (function.is_main())
+        name(function);
+    else
+        encoding(function);
     writer.write(itanium::Terminal::EEnd);
     source_name(entity.name());
     if (earlier)
