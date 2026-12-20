@@ -209,9 +209,11 @@ Optional<int64_t> Lowering::constant(Expression e)
            constant: [expr.const]/5.2) */
         if (e.operand().kind() != ExpressionKind::Name)
             return none_value;
+        /* [expr.const]/4: a variable usable in constant expressions
+           (its initializer is not, when constant() gives none) */
         auto variable = e.operand().named().as_variable();
-        if (!variable || !variable->is_constexpr() ||
-            variable->type().as_reference())
+        if (!variable || !variable->is_potentially_constant() ||
+            !variable->initializer())
             return none_value;
         return constant(*variable->initializer());
     }
@@ -559,6 +561,11 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         return *slot;
     if (auto symbol = variable_symbol(v))
         return b.symbol_address(symbol->reference());
+    /* (a constexpr variable gets no object: its reads are its value) */
+    if (v.is_constexpr()) {
+        refuse(at, "dcl.constexpr", "the address of a constexpr variable");
+        return b.integer(vir::Type::Ptr, 0);
+    }
     refuse(at, "abi:calls",
            "reading a parameter of a function whose parameters are not all "
            "scalars");

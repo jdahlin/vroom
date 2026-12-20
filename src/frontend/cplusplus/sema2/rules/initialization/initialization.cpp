@@ -283,8 +283,10 @@ InitializationRules::bind_reference(ReferenceType reference,
    constant expression that refers to an entity that is a permitted result
    of a constant expression ..., or a prvalue core constant expression";
    /5.8: an lvalue-to-rvalue conversion is one only of an object "usable in
-   constant expressions" (/4: a constexpr variable).  Of the model's
-   prvalues: a literal, and the value of a constexpr variable */
+   constant expressions" (/4: a potentially-constant variable,
+   constexpr or const integral, initialized by a constant expression).
+   Of the model's prvalues: a literal, and the value of such a
+   variable */
 Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 {
     auto value = constant_value(prvalue);
@@ -310,10 +312,12 @@ InitializationRules::constant_value(Expression prvalue)
             return context.not_yet(prvalue.where(), "expr.const",
                                    "a read through a pointer");
         auto variable = prvalue.operand().named().as_variable();
-        if (!variable || !variable->is_constexpr())
+        if (!variable || !variable->is_potentially_constant())
             return Optional<uint64_t>();
-        /* (none in its own initializer, `constexpr int b = b;`: /5.8 asks
-           an object "initialized with a constant expression") */
+        /* (none in its own initializer, `constexpr int b = b;`, nor before
+           its definition: /5.8 asks an object "initialized with a constant
+           expression", /4 its initializing declaration reachable; a const
+           one initialized by a call is not constant-initialized, /2) */
         auto initializer = variable->initializer();
         if (!initializer)
             return Optional<uint64_t>();

@@ -246,6 +246,16 @@ bool Variable::is_constexpr() const
     return variable_record(*home, slot).constexpr_;
 }
 
+bool Variable::is_potentially_constant() const
+{
+    Type t = type();
+    if (t.as_reference())
+        return false;
+    if (is_constexpr())
+        return true;
+    return t.is_const() && !t.is_volatile() && t.is_integral();
+}
+
 StorageDuration Variable::storage_duration() const
 {
     return variable_record(*home, slot).duration;

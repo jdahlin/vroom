@@ -381,6 +381,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                   "default initialization of an object of "
                                   "const type");
     }
+    /* [dcl.constexpr]/10: "A constexpr specifier used in an object
+       declaration declares the object as const" (before its linkage and
+       an earlier declaration's type are compared) */
+    if (constexpr_.kind == ConstexprKind::Constexpr)
+        type = context.qualified(type, {.const_ = true});
     /* [basic.link]/3.2: a namespace-scope name has internal linkage when
        it is "a non-template variable of non-volatile const-qualified type,
        unless it is declared in the scope of a module interface unit ...
