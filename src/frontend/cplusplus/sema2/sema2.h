@@ -7,6 +7,7 @@
 #pragma once
 
 #include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cc
@@ -17,14 +18,29 @@ struct Context;
 namespace cplusplus::sema2
 {
 
-/* [basic.link]/1: analyse the translation unit whose syntax is the tree's
-   root; diagnostics go to errfd.  With a back end's unit, a well-formed
-   translation unit is lowered into it (lower/).  With statistics, the
-   model's sizes and records made follow (-fcxx-sema2-statistics).  The number
-   of errors */
-uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
-                                  const Parser &parser, int errfd,
-                                  Optional<cc::Context &> unit,
-                                  bool statistics);
+/* [basic.link]/1: a translation unit analysed one declaration at a time,
+   as the parser finishes each of its declaration-seq's; diagnostics go to
+   errfd.  With statistics, the model's sizes and records made follow
+   (-fcxx-sema2-statistics) */
+class Analysis
+{
+  public:
+    Analysis(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
+             int errfd, bool statistics);
+    ~Analysis();
+    Analysis(const Analysis &) = delete;
+    Analysis &operator=(const Analysis &) = delete;
+    /* [dcl.pre]/1: the declaration the parser has just finished; the tree
+       holds everything before it, and nothing after */
+    void declaration(NodeIndex declaration);
+    /* the parse is complete: the translation unit's own rules, then, with a
+       back end's unit and no error, lowering into it (lower/).  The number
+       of errors */
+    uint32_t finish(Optional<cc::Context &> unit);
+
+  private:
+    struct State;
+    OwnedObject<State> state;
+};
 
 } // namespace cplusplus::sema2

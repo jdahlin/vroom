@@ -6,7 +6,8 @@ old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
 See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
 reviewing rules, model changes and measurements.
 
-- `sema2.h`: the entry the driver calls after the parse.
+- `sema2.h`: the entry the driver calls: `Analysis`, handed each declaration
+  as the parser finishes it, then `finish` once the parse is complete.
 - `syntax/`: the parse as the rules read it (`syntax::` names the grammar views).
 - `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each
   follows the standard's words and cites `[label]/paragraph` (n4861).

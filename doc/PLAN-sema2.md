@@ -845,6 +845,50 @@ an opaque unscoped declaration that declares, an enumeration named in its
 own enumerator-list, `_BitInt` bases, enumerations of a template
 specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
 
+## With the parser
+
+sema2 analyses each declaration of the translation unit's declaration-seq
+as soon as the parser has finished it: the parser tells a
+`DeclarationConsumer` (`parse.h`; `Parser::consumer`), and the driver's
+`Sema2Feed` (`driver/compile.cpp`) hands the declaration to
+`sema2::Analysis::declaration` until the parser or the preprocessor
+reports an error.  `Analysis::finish` runs the translation unit's own
+rules and lowering once the parse is complete.  This is where
+PLAN-cxx-sema's §3.3 meant analysis to be ("Sema runs per declaration, as
+each one is parsed"), which the old analysis never reached.
+
+Why, in order:
+
+1. Speed: one declaration analysed while its tokens are warm, and the
+   unit of work a header analysed once and shared between translation
+   units needs (a header's declarations are a run of top-level ones).
+2. Answers for the parser.  `DeclaredNames` stays the parser's lookup: it
+   answers what a name is from the syntax alone.  Where that needs types
+   (a member template through an object of a non-dependent type,
+   `decltype(e)::name`), the parser can ask sema2, which has analysed
+   everything before the declaration being parsed; an answer goes into
+   the lookups journal, so a cached parse stays checkable.  Measured
+   2026-12-20 over `vtest sema2`'s 98 not-parsed runs: about 4 parser
+   errors on lines clang accepts come from a name the table classifies
+   wrongly, and one of them (`cwg4xx.cpp:645`) may need a type; the rest
+   are modules, Microsoft extensions and line offsets.  Not built until
+   that number grows.
+
+What holds it together:
+
+- The tree only grows, and a finished declaration's nodes keep their
+  indexes; the views' `SyntaxContext` caches the tree's arrays, so each
+  call makes its own and none is kept.
+- A declaration is whole when `declaration()` returns: [class.mem]/6's
+  deferred bodies and initializers are parsed at the outermost class's
+  `}`.  Namespace bodies are handed over as one declaration, the
+  namespace-definition.
+- A declaration the parser kept as tokens (`Unparsed`) is handed over as
+  the declaration-seq's range gives it, not through `as<Declaration>()`,
+  whose kind check would make it empty.
+- `-fcxx-sema2-statistics`' interval is the sum of the calls; the parse
+  between them is not counted.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -940,6 +984,11 @@ Each question has one owner:
   `SourceReader` and `Diagnostics` apart from `Context`; the layers
   checked.  Each part has its section above; doc/STYLE-sema.md is the
   style a sema2 change follows.
+- **S2-P** (done in part): analysis a declaration at a time as the
+  parser finishes each ("With the parser"); `vtest sema2`, `diag`,
+  `asm-shape`, `sema2-model` and `cxx-run` unchanged.  Left: the parser's
+  questions to sema2, when more than a handful of runs need them;
+  namespace members handed over one by one.
 - **T1-T16** (in progress): types and declarators ([basic.types],
   [basic.compound], [dcl.meaning], [dcl.fct]), one commit each.
   - **T1** (done): compound types interned per storage, pointers first

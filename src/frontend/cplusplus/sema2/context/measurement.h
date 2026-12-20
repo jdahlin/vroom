@@ -1,8 +1,8 @@
 /*
  * measurement.h: -fcxx-sema2-statistics's interval (doc/PLAN-sema2.md,
- * "Measurements"): the seconds and instructions of analysis, from the first
- * declaration to the last, before any statistics are written and before
- * lowering.  Without the option nothing is sampled.
+ * "Measurements"): the seconds and instructions of analysis, summed over
+ * the declarations as the parser hands them over (the parse between them
+ * is not counted), before any statistics are written and before lowering.  Without the option nothing is sampled.
  */
 #pragma once
 
@@ -20,21 +20,26 @@ class Measurement
   public:
     explicit Measurement(bool wanted) : wanted(wanted)
     {
+    }
+    /* an interval of analysis starts here: a declaration as the parser
+       hands it over */
+    void start()
+    {
         if (!wanted)
             return;
         started = port::clock_seconds();
         counted = port::performance_now();
         heap_before = heap_calls.load(std::memory_order_relaxed);
     }
-    /* the interval ends here */
+    /* ... and ends here: the totals grow by it */
     void stop()
     {
         if (!wanted)
             return;
-        instructions =
+        instructions +=
             port::performance_subtract(port::performance_now(), counted).ins;
-        seconds = port::clock_seconds() - started;
-        allocations = heap_calls.load(std::memory_order_relaxed) - heap_before;
+        seconds += port::clock_seconds() - started;
+        allocations += heap_calls.load(std::memory_order_relaxed) - heap_before;
     }
     bool wanted;
     double seconds = 0;

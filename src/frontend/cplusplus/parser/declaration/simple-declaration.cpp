@@ -19,7 +19,12 @@ NodeIndex Parser::declaration_seq(bool until_closing_brace)
     while (!at_end()) {
         if (until_closing_brace && at(PreprocessingOpOrPunc::RightBrace))
             break;
-        declaration();
+        NodeIndex d = declaration();
+        /* the translation unit's own declaration-seq: one declaration is
+           whole when it returns ([class.mem]/6's deferred parts are parsed
+           at the outermost class's '}') */
+        if (!until_closing_brace && d && consumer)
+            consumer->declaration(d);
     }
     if (position == first)
         return 0;
