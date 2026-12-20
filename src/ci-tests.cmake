@@ -1,9 +1,9 @@
 # CI's test set, one test per step of the old .github/ci/premerge.sh, labelled by job:
-# `ctest --preset JOB` in src/ (arm64, generic, x86, asan, tsan, musl, macos), after
+# `vtest --tests --preset JOB` (`cmake --build --preset tests-JOB` in src/) (arm64, generic, x86, asan, tsan, musl, macos), after
 # building that job's tools (vcc, or vcc-asan / vcc-tsan for the sanitizer jobs).  A command is
 # the shell text that step ran, with J (jobs), BUILD and B (the tools), LOGS and CXX_RUN_LEVELS
 # in its environment; a step that does not apply here exits 77 (skipped).  The workflows run
-# one ctest per job.
+# one vtest --tests per job.
 set(CI_LOGS "${OUT}/../ci-logs")
 set(CXX_RUN_LEVELS 02)
 if(NOT "$ENV{CI_FULL}" STREQUAL "")
@@ -14,15 +14,15 @@ function(ci_test job name guard)
   if(guard)
     set(body "if [ ${guard} ]; then ${body}; else exit 77; fi")
   endif()
-  add_test(NAME ${job}.${name} COMMAND sh -c "mkdir -p \"$LOGS\"; ${body}" WORKING_DIRECTORY "${SRC}/..")
+  vcc_add_test(NAME ${job}.${name} COMMAND sh -c "mkdir -p \"$LOGS\"; ${body}" WORKING_DIRECTORY "${SRC}/..")
   set(labels ${job})
   if(job STREQUAL "x86")
     list(APPEND labels x86)
   endif()
-  set_tests_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
+  vcc_test_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
     ENVIRONMENT "VCC_BUILD=${OUT};ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
   if(body MATCHES "-j \"\\$J\"" OR body MATCHES "vtest\" cxx-sema" OR body MATCHES "vtest\" cxx-prefix" OR body MATCHES "vtest\" cfi" OR body MATCHES "vtest\" dwarf" OR body MATCHES "--check syntax-audit")
-    set_tests_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS})
+    vcc_test_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS})
   endif()
 endfunction()
 
@@ -168,12 +168,12 @@ ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/v++" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])
 
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
-set_tests_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
-set_tests_properties(generic.spec generic.cxx-mangle-clang generic.cxx-sema generic.sema2 PROPERTIES RESOURCE_LOCK fetch-testsuites)
-set_tests_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
+vcc_test_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
+vcc_test_properties(generic.spec generic.cxx-mangle-clang generic.cxx-sema generic.sema2 PROPERTIES RESOURCE_LOCK fetch-testsuites)
+vcc_test_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
   generic.cxx-syntax-conformance generic.cxx-syntax-views PROPERTIES FIXTURES_REQUIRED spec)
-set_tests_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)
-set_tests_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
+vcc_test_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)
+vcc_test_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
 
 ci_test(generic asm-contracts "" [=[for S in switch-bitsets constant-control slot-observable opt-rules-compile; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
 ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
@@ -182,11 +182,11 @@ ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=["$B/
 # LPT ordering: start the heaviest CI tests first so the tail is only fast <1 s tests
 foreach(heavy arm64.cxx-run arm64.stress asan.cxx-run asan.stress generic.cxx-files-alone generic.cxx-sema generic.cxx-spec-conformance tsan.vtest-vcc)
   if(TEST ${heavy})
-    set_tests_properties(${heavy} PROPERTIES COST 100)
+    vcc_test_properties(${heavy} PROPERTIES COST 100)
   endif()
 endforeach()
 foreach(medium arm64.runtime-exceptions arm64.vtest-c-O0 arm64.vtest-c-O1 arm64.vtest-c-O2 arm64.vtest-c-O3 arm64.vir-run-check asan.vtest-vcc asan.vtest-vcc-O1 generic.spec generic.cxx-prefix generic.cfi tsan.vir-x86-tsan)
   if(TEST ${medium})
-    set_tests_properties(${medium} PROPERTIES COST 50)
+    vcc_test_properties(${medium} PROPERTIES COST 50)
   endif()
 endforeach()

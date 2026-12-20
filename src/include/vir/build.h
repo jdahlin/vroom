@@ -178,18 +178,13 @@ template <typename A, uint8_t Kind> constexpr bool operand_fits()
                    kind_may_take(Kind, T::fixed_type);
         else
             return std::derived_from<T, vir::TypedValue>;
-    } else if constexpr (C == OperandClass::Immediate)
-        return std::integral<T> && !std::same_as<T, bool>;
-    else if constexpr (C == OperandClass::Block)
-        return std::convertible_to<T, vir::BlockId>;
-    else if constexpr (C == OperandClass::Extra)
-        return std::same_as<T, vir::Extra>;
-    else if constexpr (C == OperandClass::Template)
-        return std::same_as<T, vir::AsmTemplate>;
-    else if constexpr (C == OperandClass::Symbol)
-        return std::same_as<T, vir::SymbolRef>;
-    else
-        return false;
+    }
+    return (C == OperandClass::Immediate && std::integral<T> &&
+            !std::same_as<T, bool>) ||
+           (C == OperandClass::Block && std::convertible_to<T, vir::BlockId>) ||
+           (C == OperandClass::Extra && std::same_as<T, vir::Extra>) ||
+           (C == OperandClass::Template && std::same_as<T, vir::AsmTemplate>) ||
+           (C == OperandClass::Symbol && std::same_as<T, vir::SymbolRef>);
 }
 
 template <vir::Op O, typename... A, size_t... I>

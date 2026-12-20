@@ -128,6 +128,7 @@ add_custom_target(compile-commands
 
 include(cmake/syntax-checks.cmake)
 include(cmake/fuzz.cmake)
+include(cmake/test-list.cmake)
 include(tests.cmake)
 if(NOT MSVC) # (the CI jobs of Linux and macOS: sh wrappers)
   include(ci-tests.cmake)

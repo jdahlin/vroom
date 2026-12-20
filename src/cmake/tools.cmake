@@ -13,7 +13,7 @@ file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # 
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
-    bin/vtest/named-run.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp
+    bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/host-cpu.cpp
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
@@ -38,6 +38,10 @@ vcc_objects(vtest_main SOURCES ${vtest_files})
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
+else()
+  # (no suites on this host: a vtest that runs the test list, `vtest --tests`, and nothing else)
+  vcc_objects(vtest_runner SOURCES bin/vtest/test-list-main.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/regex.cpp)
+  vcc_tool(vtest HOST_LIBS OBJECTS vtest_runner lib)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
@@ -78,7 +82,7 @@ else()
     LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
 endif()
 endif()
-# pp-cxx-token-test: the preprocessor's C++ token call (ctest pp-cxx-token)
+# pp-cxx-token-test: the preprocessor's C++ token call (the test pp-cxx-token)
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
@@ -96,7 +100,7 @@ vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
 vcc_objects(task_fail SOURCES common/fail.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
-# process-test: port::process_run keeps argument boundaries and the exit code (ctest process-test)
+# process-test: port::process_run keeps argument boundaries and the exit code (the test process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
 # vcc: every tool, the default target

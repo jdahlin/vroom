@@ -59,6 +59,11 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
     c->o = o;
+    /* a set this thread's last TU still holds: that job failed out of
+       translation_unit_run (job_fail's longjmp) before translation_unit_free.
+       Back to the pool, its regions marked busy are mapped afresh */
+    if (cc::regions)
+        port::job_region_pool_give(&cc::region_pool, cc::regions);
     cc::regions = port::job_region_pool_take(&cc::region_pool);
     c->types.ty = static_cast<cc::Ctype *>(port::job_region_acquire(
         &cc::regions[0], static_cast<size_t>(1) << 30, "cc.ty"));

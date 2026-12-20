@@ -77,7 +77,7 @@ why the check passes: which data the checker takes from the allocator
 rather than from the VIR, and which parts of the final code (edge moves,
 moves to callee-saved registers, asm projections) it does not follow.
 Then make it independent (rule 3) and extend `viralloc`'s mutants
-(`; MUTANTS: yes`, `ctest -R vir-alloc`) with those parts.
+(`; MUTANTS: yes`, `vtest --tests -R vir-alloc`) with those parts.
 
 Done when: with the fix reverted, the reproducer fails `-fvir-check`; each
 blind spot found has a mutant that the checker catches.

@@ -89,7 +89,7 @@ char *macro_parameters_source()
     return text;
 }
 
-/* BYTES written to PATH in one step: another run (a ctest entry for another -O level) may write the
+/* BYTES written to PATH in one step: another run (the test list's entry for another -O level) may write the
    same file at the same time, and a reader must never see half of it */
 void file_write_atomic(const char *path, const char *bytes, size_t length)
 {

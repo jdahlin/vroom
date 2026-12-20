@@ -450,6 +450,8 @@ void usage_print(FILE *out)
         "emit|judge  the MSVC job\n"
         "  --show ID  --rerun ID  --report ID  --prune        the run archive\n"
         "  --run NAME  --list-runs                            named runs\n"
+        "  --tests [--preset NAME] [-L RE] [-R RE] ...        the test list "
+        "(src/tests.cmake)\n"
         "\n"
         "suites:",
         out);
@@ -487,7 +489,8 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         return result;
     }
     if (argc > 1 &&
-        (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs"))) {
+        (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs") ||
+         !strcmp(argv[1], "--tests"))) {
         *new_argc = argc;
         return argv;
     }

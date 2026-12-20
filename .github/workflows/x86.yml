@@ -99,7 +99,7 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && ctest --preset ${{ matrix.preset }} --no-tests=error
+      - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7

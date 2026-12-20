@@ -3,7 +3,7 @@
  * (src/test/c2y-cache).  One process compiles, in sequence, four jobs of one standard and then c23 and c2y
  * alternately four times, all including the same shared.h (a _Complex increment, a case range): the c23
  * jobs must report the diagnostic lines of c23.stderr (a replayed header does not repeat the include stack) (the extension is an error under -pedantic-errors), the c2y jobs c2y.stderr
- * (nothing).  The caches choose their mode once per process: ctest runs the suite plain and with
+ * (nothing).  The caches choose their mode once per process: the test list runs the suite plain and with
  * VCC_DR=1 VCC_DR_GAIN=0 (declaration replay).
  */
 #include "collect.h"

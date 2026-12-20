@@ -24,7 +24,7 @@ repos:
         require_serial: true
       # The style checks of .clang-tidy (vtest --check lint) on the staged .cpp
       # files: no count above src/scripts/cxx-lint-baseline.json.  Only here,
-      # not a ctest or CI unit (doc/PLAN-no-clang-in-tests.md); a header is
+      # not a test or CI unit (doc/PLAN-no-clang-in-tests.md); a header is
       # read through the staged .cpp files that include it.
       # Needs clang-tidy 23 and run-clang-tidy on PATH.
       - id: cxx-lint
