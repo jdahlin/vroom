@@ -179,6 +179,15 @@ uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
 /* whether value suits the immediate constraint letter of target */
 bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
 
+/* the classification of an aggregate of size bytes and alignment align
+   that its size alone decides, without its fields: over 64 bytes it is in
+   memory on every target classify covers (SysV: over 16 bytes, or one
+   vector of at most 64; AAPCS64: over 16 bytes, or an HFA or HVA of at
+   most four members of at most 16 bytes).  False when the fields decide,
+   or the target is not covered */
+bool classify_by_size(vir::Target target, uint64_t size, uint32_t align,
+                      bool result, Passing &out);
+
 /* the target's classification of an aggregate of size bytes and alignment
    align made of fields (sorted by offset; a union's overlap, a bit-field is
    one U8 per byte it occupies, a packed class's may be unaligned), as an

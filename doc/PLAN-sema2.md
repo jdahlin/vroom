@@ -891,7 +891,7 @@ Each question has one owner:
 | Calls | `Expression::is_call()` | the consumers that need only the call (object initialization, constant evaluation) | switches still list Call, MemberCall and IndirectCall where they differ |
 | Temporaries and copies | the model | `Materialize`; class assignment binds its parameter | temporaries of scalar type, destruction, copy elision's cases |
 | Class properties | class completion | | copyability, triviality, deleted members computed when the class is completed (`deleted_assignment()` walks the members per use); before constructors |
-| ABI classification | `lower/objects.cpp` | | `fields_of` expands every array element before the target decides; stop once an aggregate is known to go in memory (not measured) |
+| ABI classification | `lower/objects.cpp`, `codegen::gen::classify_by_size` | an aggregate over 64 bytes is in memory by its size alone: no field is expanded (`struct S { char x[1000000]; }` passed by value: peak RSS 24.9 MiB before, 12.9 MiB after, as for 10 bytes) | a completed class's classification is not cached (each use classifies at most 64 bytes of fields) |
 
 ## Steps
 

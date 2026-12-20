@@ -1731,6 +1731,22 @@ bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
 }
 } // namespace
 
+bool classify_by_size(vir::Target target, uint64_t size, uint32_t align,
+                      bool result, Passing &out)
+{
+    if (size <= 64 ||
+        (target != vir::Target::X8664linux && target != vir::Target::A64Linux &&
+         target != vir::Target::A64Darwin))
+        return false;
+    out = {};
+    out.size = size;
+    out.align = align;
+    out.kind = Passing::Kind::Memory;
+    if (result)
+        out.kind = Passing::Kind::Result;
+    return true;
+}
+
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out,
               uint32_t vector_bytes)

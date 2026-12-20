@@ -58,8 +58,17 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     if (!type.as_class())
         return false;
     auto layout = context.layout(type);
+    if (!layout)
+        return false;
+    out.aggregate = true;
+    /* (an aggregate too large for registers is in memory whatever its
+       members: its fields are not expanded, an array member's elements
+       each one, nor sorted) */
+    if (codegen::gen::classify_by_size(back_end.target(), layout->size,
+                                       layout->alignment, result, out.passing))
+        return true;
     OwnedArray<Field> fields;
-    if (!layout || !fields_of(type, 0, fields))
+    if (!fields_of(type, 0, fields))
         return false;
     /* (sorted by offset, as classify wants: a union's members all start at
        its own; an insertion sort, the members are few) */
@@ -70,7 +79,6 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             fields[j] = fields[j - 1];
             fields[j - 1] = moved;
         }
-    out.aggregate = true;
     return codegen::gen::classify(back_end.target(), fields.data(),
                                   fields.size(), layout->size,
                                   layout->alignment, result, out.passing);
