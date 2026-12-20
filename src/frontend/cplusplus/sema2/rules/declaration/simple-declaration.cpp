@@ -31,8 +31,8 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     SyntaxElement list = syntax::init_declarator_list(written);
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers;
-    auto type = decl_specifier_seq(written.decl_specifier_seq(), bool(list),
-                                   specifiers);
+    auto type = decl_specifier_seq(written.decl_specifier_seq(),
+                                   static_cast<bool>(list), specifiers);
     if (!type)
         return;
     /* [dcl.pre]/5: a class it declares is the whole declaration */
@@ -285,7 +285,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (defines && !type.is_complete())
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
-    if (!constexpr_variable(id, constexpr_, bool(initializer)) ||
+    if (!constexpr_variable(id, constexpr_, static_cast<bool>(initializer)) ||
         redeclares_parameter(id))
         return none_value;
     Name name = context.name(id);

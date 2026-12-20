@@ -282,7 +282,7 @@ void DeclarationRules::templated_simple_declaration(
         return;
     }
     if (!constexpr_variable(meaning->id, specifiers.constexpr_,
-                            bool(parts.initializer)))
+                            static_cast<bool>(parts.initializer)))
         return;
     /* [temp.pre]/3: a variable template; its initializer analysed as far
        as it depends on no parameter */
