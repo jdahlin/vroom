@@ -77,6 +77,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
 - [STANDARDS.md](STANDARDS.md): Standards vroom implements
 - [STYLE.md](STYLE.md): Style: files, names, comments
+- [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis (sema2): read before any sema2 change
 - [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md): Upstream compiler bugs found
 - [builtins-demand.md](builtins-demand.md): Builtin demand
 - [compiler-onboarding-modern-comparison.md](compiler-onboarding-modern-comparison.md): Making the first hour of C feel supported

@@ -97,6 +97,9 @@ Major directories have a `README.md`; update it when what it says changes.
 - `PLAN-sema2.md` (steps S2-0..): the C++ semantic rules rewritten from
   nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; zero code from
   the old analysis (`sema/`, `sema.h`), no fallback to it.
+- `STYLE-sema.md`: how sema2 code is written and reviewed.  Read it before
+  any change under `frontend/cplusplus/sema2/` (rules, model, storage,
+  measurements); new sema2 code follows it.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of the old `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
