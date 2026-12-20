@@ -8,3 +8,4 @@ sema2-reference-ill-formed.cpp:11:25: error: an lvalue reference to a type not c
 sema2-reference-ill-formed.cpp:13:3: error: a pointer to a reference [dcl.ref]
 sema2-reference-ill-formed.cpp:15:14: error: a variable redeclared with another type [basic.link]
 sema2-reference-ill-formed.cpp:17:19: error: a variable redeclared with another type [basic.link]
+sema2-reference-ill-formed.cpp:19:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]

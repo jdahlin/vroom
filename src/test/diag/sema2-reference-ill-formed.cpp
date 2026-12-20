@@ -15,3 +15,5 @@ int &i = x;
 extern int &&i;                /* [dcl.ref]/2: distinct types */
 int &j = x;
 extern const int &j;
+int &k();
+constexpr int l = k();         /* [expr.const]/5.2: no constant */

@@ -122,6 +122,10 @@ Analysed<bool> InitializationRules::is_constant(Expression prvalue)
     case ExpressionKind::Literal:
         return true;
     case ExpressionKind::LvalueToRvalue: {
+        /* a call's glvalue (of a function returning a reference): the
+           call's own rule, /5.2 */
+        if (prvalue.operand().kind() == ExpressionKind::Call)
+            return is_constant(prvalue.operand());
         auto variable = prvalue.operand().named().as_variable();
         return variable && variable->is_constexpr();
     }
