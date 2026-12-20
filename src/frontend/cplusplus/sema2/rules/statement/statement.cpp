@@ -60,8 +60,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                                                 none_value);
         },
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
+        /* [dcl.enum]/3 */
         [&](OpaqueEnumDeclaration s) -> Result {
-            return context.not_yet(s, "dcl.enum", "an opaque-enum-declaration");
+            if (Checked checked =
+                    DeclarationRules(context).opaque_enum_declaration(s);
+                !checked)
+                return checked.failure();
+            ScratchFrame<Variable> none(context.scratch);
+            return context.declaration_statement(context.location(s), none);
         },
         [&](UsingEnumDeclaration s) -> Result {
             return context.not_yet(s, "enum.udecl", "a using-enum-declaration");

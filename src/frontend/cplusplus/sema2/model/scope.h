@@ -19,6 +19,7 @@ enum class ScopeKind : uint8_t {
     TemplateParameters, /* [basic.scope.temp] */
     FunctionParameters, /* [basic.scope.param] */
     Block,              /* [basic.scope.block] */
+    Enumeration,        /* [basic.scope.enum] */
 };
 
 class Scope : public Handle<ScopeIndex>

@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../basic/qualified-lookup.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
@@ -31,9 +32,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return context.not_yet(e, "expr.prim.paren",
                                    "a statement expression");
         },
-        [&](QualifiedId e) -> Result {
-            return context.not_yet(e, "expr.prim.id.qual", "a qualified-id");
-        },
+        [&](QualifiedId e) -> Result { return qualified_id(e); },
         [&](DestructorTypeId e) -> Result {
             return context.not_yet(e, "expr.prim.id.unqual",
                                    "an unqualified-id");
@@ -173,6 +172,11 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     auto variable = found->as_variable();
     if (variable)
         return context.name_expression(context.location(identifier), *variable);
+    /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
+       the lvalue entities) */
+    if (auto enumerator = found->as_enumerator())
+        return context.enumerator_expression(context.location(identifier),
+                                             *enumerator);
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
     auto function = found->as_function();
@@ -186,6 +190,46 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a name of anything but a variable or one "
                                "function");
     return context.function_name(context.location(identifier), *function);
+}
+
+/*
+ * [expr.prim.id.qual]/1:
+ *
+ *     qualified-id:
+ *         nested-name-specifier template_opt unqualified-id
+ *
+ * /4: "The result is the entity denoted by the qualified-id"; of an
+ * identifier, the variable, function or enumerator named in the
+ * namespace, class or enumeration the nested-name-specifier nominates
+ * ([basic.lookup.qual])
+ */
+Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
+{
+    SyntaxElement identifier = written.identifier();
+    if (!identifier)
+        return context.not_yet(written, "expr.prim.id.qual",
+                               "a qualified-id of other than an identifier");
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    Name name = context.name(identifier);
+    auto found = qualified_lookup(*region, name);
+    if (!found)
+        return context.ill_formed(identifier, "basic.lookup.qual",
+                                  "no member named '{}' in the "
+                                  "nested-name-specifier's scope",
+                                  name);
+    Location at = context.location(written);
+    if (auto enumerator = found->as_enumerator())
+        return context.enumerator_expression(at, *enumerator);
+    if (auto variable = found->as_variable();
+        variable && region->scope &&
+        region->scope->kind() == ScopeKind::Namespace)
+        return context.name_expression(at, *variable);
+    return context.not_yet(written, "expr.prim.id.qual",
+                           "a qualified-id naming other than a variable of "
+                           "a namespace or an enumerator");
 }
 
 /* clang: "use of undeclared identifier 'x'" */
@@ -287,6 +331,8 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        the argument." */
     if (op == UnaryOperator::Plus && type.as_pointer())
         return *value;
+    Expression operand_value = conversions.promote_enumeration(*value);
+    type = operand_value.type().unqualified();
     /* /8: "The operand of the unary - operator shall have arithmetic or
        unscoped enumeration type"; /10: "The operand of ~ shall have
        integral or unscoped enumeration type" */
@@ -294,14 +340,14 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
             return context.not_yet(written, "expr.unary.op",
                                    unmodelled->operation);
-        return context.unary(at, op, *value, type);
+        return context.unary(at, op, operand_value, type);
     }
     if (!type.is_integral())
         return invalid_argument(written, *operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
     FundamentalType promoted = conversions.promoted(type.fundamental_type());
-    return context.unary(at, op, conversions.integral(*value, promoted),
+    return context.unary(at, op, conversions.integral(operand_value, promoted),
                          Type::fundamental(promoted));
 }
 

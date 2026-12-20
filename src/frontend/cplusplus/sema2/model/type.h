@@ -17,6 +17,7 @@ namespace cplusplus::sema2
 {
 
 class Class;
+class Enumeration;
 
 /* [basic.types]/1: the three forms a stored type has */
 enum class TypeForm : uint8_t {
@@ -24,6 +25,10 @@ enum class TypeForm : uint8_t {
     Fundamental,
     /* [class.pre]/1: a class, by its declaration's index */
     Class,
+    /* [dcl.enum]: an enumeration, by its declaration's index, `which` its
+       underlying type (fixed, or found at its closing brace: a type of it
+       is made only once that is known) */
+    Enumeration,
     /* [basic.compound]/1: by its record's index in the storage's
        interned compound types */
     Compound,
@@ -70,6 +75,13 @@ struct StoredType {
     {
         return {.form = TypeForm::Class, .reference = {.class_ = declared}};
     }
+    static constexpr StoredType of_enumeration(DeclarationIndex declared,
+                                               FundamentalType underlying)
+    {
+        return {.form = TypeForm::Enumeration,
+                .which = underlying,
+                .reference = {.class_ = declared}};
+    }
     static constexpr StoredType compound(CompoundTypeIndex record)
     {
         return {.form = TypeForm::Compound, .reference = {.compound = record}};
@@ -78,6 +90,13 @@ struct StoredType {
     constexpr Optional<DeclarationIndex> class_declaration() const
     {
         if (form != TypeForm::Class)
+            return none_value;
+        return reference.class_;
+    }
+    /* the enumeration's declaration, of an enumeration type */
+    constexpr Optional<DeclarationIndex> enumeration_declaration() const
+    {
+        if (form != TypeForm::Enumeration)
             return none_value;
         return reference.class_;
     }
@@ -98,6 +117,7 @@ struct StoredType {
         case TypeForm::Fundamental:
             return true;
         case TypeForm::Class:
+        case TypeForm::Enumeration:
             return a.reference.class_ == b.reference.class_;
         case TypeForm::Compound:
             return a.reference.compound == b.reference.compound;
@@ -153,6 +173,9 @@ class Type
     }
     /* [class.pre]/1: "A class is a type" */
     static Type of_class(Declaration declared);
+    /* [dcl.enum]/1: "An enumeration is a distinct type", of an
+       enumeration whose underlying type is known */
+    static Type of_enumeration(Enumeration declared);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned in `storage`, which a
        class or compound pointee must be of */
     static Type pointer_to(Storage &storage, Type pointee);
@@ -261,15 +284,31 @@ class Type
     }
     /* [basic.types]/9: arithmetic types, enumeration types,
        pointer types, pointer-to-member types, std::nullptr_t, and their
-       cv-qualified versions (no enumeration or member pointer yet) */
+       cv-qualified versions (no member pointer yet) */
     constexpr bool is_scalar() const;
-    /* [basic.fundamental]: which fundamental type (None: another form) */
+    /* [basic.fundamental]: which fundamental type (None: another form;
+       of an enumeration, its underlying type: its values'
+       representation, [basic.fundamental]/10) */
     constexpr FundamentalType fundamental_type() const
     {
         return stored_.which;
     }
     /* the class, for a class type */
     Optional<Class> as_class() const;
+    /* [dcl.enum]: an enumeration type */
+    constexpr bool is_enumeration() const
+    {
+        return stored_.form == TypeForm::Enumeration;
+    }
+    /* the enumeration, for an enumeration type */
+    Optional<Enumeration> as_enumeration() const;
+    /* [dcl.enum]/2: an unscoped enumeration type */
+    bool is_unscoped_enumeration() const;
+    /* [dcl.enum]/2: a scoped enumeration type */
+    bool is_scoped_enumeration() const
+    {
+        return is_enumeration() && !is_unscoped_enumeration();
+    }
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     inline Optional<PointerType> as_pointer() const;
     /* [dcl.fct]: the function type's view, for a function type */
@@ -563,6 +602,8 @@ constexpr bool Type::is_scalar() const
     if (form() == TypeForm::Fundamental)
         return is_arithmetic() ||
                fundamental_type() == FundamentalType::StdNullptrT;
+    if (form() == TypeForm::Enumeration)
+        return true;
     return static_cast<bool>(as_pointer());
 }
 

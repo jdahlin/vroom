@@ -30,8 +30,10 @@ ExpressionKind Expression::kind() const
 
 Declaration Expression::named() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Name).name.declaration};
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::Enumerator)
+        return {*home, record.payload.name.declaration};
+    return {*home, record.of(ExpressionKind::Name).name.declaration};
 }
 
 Expression Expression::operand() const
@@ -371,6 +373,10 @@ uint64_t Expression::value() const
         return record.payload.type_trait.value;
     if (record.kind == ExpressionKind::Noexcept)
         return record.payload.noexcept_.value;
+    if (record.kind == ExpressionKind::Enumerator)
+        return Declaration(*home, record.payload.name.declaration)
+            .as_enumerator()
+            ->value();
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
@@ -914,6 +920,14 @@ bool Type::is_complete() const
 {
     if (auto c = as_class())
         return c->is_defined();
+    /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
+       incomplete type from its point of declaration to immediately after
+       its enum-base (if any), at which point it becomes a complete type",
+       one whose underlying type is not fixed after "the closing } of its
+       enum-specifier" (a type of it is made once its underlying type is
+       known: complete) */
+    if (is_enumeration())
+        return true;
     /* [basic.types]/5: "an array of unknown bound or of incomplete
        element type, is an incompletely-defined object type" */
     if (auto array = as_array())
@@ -927,6 +941,141 @@ bool Type::is_complete() const
        complete type to be declared ([dcl.ref]/5, [basic.def]/5 asks it
        of objects) */
     return !is_void();
+}
+
+} // namespace cplusplus::sema2
+
+namespace cplusplus::sema2
+{
+
+static const Storage::EnumerationRecord &
+enumeration_record(const Storage &storage, DeclarationIndex declaration)
+{
+    return storage.enumerations[storage.declarations[declaration]
+                                    .detail.enumeration_record()];
+}
+
+static const Storage::EnumeratorRecord &
+enumerator_record(const Storage &storage, DeclarationIndex declaration)
+{
+    return storage.enumerators[storage.declarations[declaration]
+                                   .detail.enumerator_record()];
+}
+
+Optional<Enumeration> Declaration::as_enumeration() const
+{
+    if (kind() != DeclarationKind::Enumeration)
+        return none_value;
+    return Enumeration(*home, slot);
+}
+
+Optional<Enumerator> Declaration::as_enumerator() const
+{
+    if (kind() != DeclarationKind::Enumerator)
+        return none_value;
+    return Enumerator(*home, slot);
+}
+
+bool Enumeration::is_scoped() const
+{
+    return enumeration_record(*home, slot).scoped;
+}
+
+bool Enumeration::has_fixed_underlying_type() const
+{
+    return enumeration_record(*home, slot).fixed;
+}
+
+FundamentalType Enumeration::underlying_type() const
+{
+    return enumeration_record(*home, slot).underlying;
+}
+
+unsigned Enumeration::value_bits() const
+{
+    return enumeration_record(*home, slot).value_bits;
+}
+
+bool Enumeration::has_signed_values() const
+{
+    return enumeration_record(*home, slot).signed_values;
+}
+
+FundamentalType Enumeration::promotion_type() const
+{
+    return enumeration_record(*home, slot).promotion;
+}
+
+Scope Enumeration::members() const
+{
+    return {*home, enumeration_record(*home, slot).members};
+}
+
+Enumeration::Enumerators Enumeration::enumerators() const
+{
+    const Storage::EnumerationRecord &e = enumeration_record(*home, slot);
+    return {home, e.first, e.count};
+}
+
+Optional<Enumerator> Enumeration::enumerator(Name name) const
+{
+    for (Enumerator e : enumerators())
+        if (e.name() == name)
+            return e;
+    return none_value;
+}
+
+Enumerator Enumeration::Enumerators::Iterator::operator*() const
+{
+    return {*storage, *at};
+}
+
+Enumeration::Enumerators::Iterator &
+Enumeration::Enumerators::Iterator::operator++()
+{
+    at = storage->declarations[*at].next;
+    left--;
+    return *this;
+}
+
+Enumeration Enumerator::enumeration() const
+{
+    return {*home, enumerator_record(*home, slot).enumeration};
+}
+
+Type Enumerator::type() const
+{
+    Enumeration e = enumeration();
+    if (e.is_defined())
+        return Type::of_enumeration(e);
+    return Type::fundamental(enumerator_record(*home, slot).initial);
+}
+
+uint64_t Enumerator::value() const
+{
+    return enumerator_record(*home, slot).value;
+}
+
+Type Type::of_enumeration(Enumeration declared)
+{
+    VCHECK(declared.underlying_type() != FundamentalType::None);
+    return bound(*declared.home,
+                 StoredType::of_enumeration(declared.index(),
+                                            declared.underlying_type()));
+}
+
+Optional<Enumeration> Type::as_enumeration() const
+{
+    auto declared = stored_.enumeration_declaration();
+    if (!declared)
+        return none_value;
+    return Declaration(*home, *declared).as_enumeration();
+}
+
+bool Type::is_unscoped_enumeration() const
+{
+    auto e = as_enumeration();
+    return e && !e->is_scoped();
 }
 
 } // namespace cplusplus::sema2

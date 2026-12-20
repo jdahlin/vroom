@@ -46,6 +46,14 @@ class SimpleTypeKeywords
     uint8_t alone_count = 0;
 };
 
+/* [dcl.enum]/5: an enumerator's value and the type it has before the
+   closing brace, the value kept as the model keeps one of that type (a
+   signed one sign-extended) */
+struct EnumeratorValue {
+    uint64_t value = 0;
+    FundamentalType type = FundamentalType::Int;
+};
+
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
    written */
 struct ConstexprSpecifier {
@@ -98,6 +106,8 @@ class DeclarationRules
     void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
+    /* [dcl.enum]/3 */
+    Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -226,6 +236,25 @@ class DeclarationRules
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
+    /* [dcl.enum]: the enumeration an enum-specifier defines, an
+       opaque-enum-declaration declares or an elaborated-enum-specifier
+       names */
+    Analysed<Type> enum_specifier(EnumSpecifier written);
+    Analysed<Type> elaborated_enumeration(ElaboratedEnumSpecifier written);
+    Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
+                                           bool defining);
+    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
+    Checked enumerator_list(const ScratchFrame<SyntaxElement> &written,
+                            Enumeration e, FundamentalType fixed);
+    Analysed<EnumeratorValue>
+    enumerator_definition(SyntaxElement written, Enumeration e,
+                          FundamentalType fixed,
+                          Optional<EnumeratorValue> previous);
+    Analysed<EnumeratorValue> enumerator_value(SyntaxElement initializer,
+                                               FundamentalType fixed);
+    Checked complete_enumeration(SyntaxRef written, Enumeration e,
+                                 FundamentalType fixed);
+    Analysed<Type> qualified_type_name(SimpleTypeName written);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier);
     /* [class.pre]: the class a declaration of this name declares, new or

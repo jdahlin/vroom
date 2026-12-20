@@ -126,11 +126,71 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
     }
 }
 
+/* the standard conversions of a prvalue of enumeration type, or to one:
+   [conv.prom]/3, /4 "A prvalue of an unscoped enumeration type whose
+   underlying type is not fixed can be converted to a prvalue of the first
+   of the following types that can represent all the values of the
+   enumeration"; "A prvalue of an unscoped enumeration type whose
+   underlying type is fixed ([dcl.enum]) can be converted to a prvalue of
+   its underlying type.  Moreover, if integral promotion can be applied to
+   its underlying type, a prvalue of an unscoped enumeration type whose
+   underlying type is fixed can also be converted to a prvalue of the
+   promoted underlying type."  (the type it promotes to is the
+   enumeration's, found when it was declared or completed);
+   [conv.integral]/1: "A prvalue of an integer type can be converted to a
+   prvalue of another integer type.  A prvalue of an unscoped enumeration
+   type can be converted to a prvalue of an integer type."; [conv.bool]/1,
+   [conv.fpint]/2 of an unscoped enumeration likewise.  No standard
+   conversion makes an enumeration of another type, nor converts a scoped
+   enumeration ([dcl.enum]/10) */
+static Optional<ConversionKind> enumeration_kind(Type source, Type destination)
+{
+    if (source == destination)
+        return ConversionKind::Identity;
+    auto from = source.as_enumeration();
+    if (!from || from->is_scoped() || destination.is_enumeration())
+        return none_value;
+    FundamentalType to = destination.fundamental_type();
+    if (to == FundamentalType::Bool)
+        return ConversionKind::Boolean;
+    if (destination.is_floating_point())
+        return ConversionKind::FloatingIntegral;
+    if (!destination.is_integral())
+        return none_value;
+    /* [conv.prom]/4: to the underlying type of a fixed one, or to the type
+       it promotes to */
+    if (to == from->promotion_type() ||
+        (from->has_fixed_underlying_type() && to == from->underlying_type()))
+        return ConversionKind::IntegralPromotion;
+    return ConversionKind::Integral;
+}
+
+Expression ConversionRules::promote_enumeration(Expression prvalue)
+{
+    auto enumeration = prvalue.type().unqualified().as_enumeration();
+    if (!enumeration || enumeration->is_scoped())
+        return prvalue;
+    return context.convert(prvalue,
+                           Type::fundamental(enumeration->promotion_type()),
+                           ConversionKind::IntegralPromotion);
+}
+
 Analysed<Optional<ConversionKind>>
 ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
     Type source = value.type().unqualified();
     destination = destination.unqualified();
+    if (source.is_enumeration() || destination.is_enumeration()) {
+        if (source.is_enumeration() &&
+            (destination.is_integral() || destination.is_floating_point())) {
+            auto unmodelled =
+                unmodelled_floating(destination.fundamental_type());
+            if (unmodelled)
+                return context.not_yet(value.where(), "conv.double",
+                                       unmodelled->conversion);
+        }
+        return enumeration_kind(source, destination);
+    }
     FundamentalType to = destination.fundamental_type();
     /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
        pointer, or pointer-to-member type can be converted to a prvalue of
@@ -212,6 +272,7 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
 
 Analysed<Expression> ConversionRules::promote(Expression prvalue)
 {
+    prvalue = promote_enumeration(prvalue);
     Type source = prvalue.type().unqualified();
     /* [expr.call]/12: "If the argument has ... a floating-point type that
        is subject to the floating-point promotion ([conv.fpprom]), the

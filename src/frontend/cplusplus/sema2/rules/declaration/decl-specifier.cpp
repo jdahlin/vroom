@@ -14,6 +14,7 @@
  *         inline
  */
 #include "declarations.h"
+#include "../basic/qualified-lookup.h"
 
 #include <array>
 
@@ -33,20 +34,35 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
-                [&](DeclSpecifier s) -> Analysed<Class> {
+                [&](DeclSpecifier s) -> Analysed<Type> {
                     return context.not_yet(s, syntax_kind_subclause(s.kind()),
                                            syntax_kind_name(s.kind()));
                 },
-                [&](ClassSpecifier s) -> Analysed<Class> {
-                    return class_specifier(s);
+                [&](ClassSpecifier s) -> Analysed<Type> {
+                    auto c = class_specifier(s);
+                    if (!c)
+                        return c.failure();
+                    return Type::of_class(*c);
                 },
-                [&](ElaboratedClassSpecifier s) -> Analysed<Class> {
-                    return elaborated_class(s, !declarators);
+                [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
+                    auto c = elaborated_class(s, !declarators);
+                    if (!c)
+                        return c.failure();
+                    return Type::of_class(*c);
+                },
+                [&](EnumSpecifier s) -> Analysed<Type> {
+                    return enum_specifier(s);
+                },
+                [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
+                    return elaborated_enumeration(s);
+                },
+                [&](SimpleTypeName s) -> Analysed<Type> {
+                    return qualified_type_name(s);
                 },
             });
             if (!specified)
                 return specified.failure();
-            named = Type::of_class(*specified);
+            named = *specified;
             continue;
         }
         if (specifier.is_identifier()) {
@@ -188,6 +204,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
 {
     if (written.is_identifier())
         return type_name(written);
+    if (written.is_node() && SimpleTypeName::accepts(written.kind()))
+        return qualified_type_name(SimpleTypeName(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
@@ -217,6 +235,15 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                                "the current instantiation as a type");
     if (found->as_class())
         return Type::of_class(*found);
+    /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its
+       closing brace when its underlying type is not fixed */
+    if (auto enumeration = found->as_enumeration()) {
+        if (enumeration->underlying_type() == FundamentalType::None)
+            return context.not_yet(identifier, "dcl.enum",
+                                   "an enumeration named before its "
+                                   "closing brace");
+        return Type::of_enumeration(*enumeration);
+    }
     if (auto aliased = found->as_type_alias())
         return *aliased;
     if (found->as_template())
@@ -227,6 +254,44 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (found->as_template_parameter() == TemplateParameterKind::Type)
         return context.not_yet(identifier, "temp.dep.type",
                                "a type that depends on a template parameter");
+    return context.ill_formed(identifier, "dcl.type.simple",
+                              "a type-name that names no type");
+}
+
+/* [dcl.type.simple]/1: "nested-name-specifier_opt type-name": the type
+   the name names in the namespace, class or enumeration the
+   nested-name-specifier nominates ([basic.lookup.qual]) */
+Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
+{
+    SyntaxElement identifier = written.identifier();
+    if (!identifier || !written.nested_name_specifier())
+        return context.not_yet(written, "dcl.type.simple",
+                               "this simple-type-specifier");
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    Name name = context.name(identifier);
+    auto found = qualified_lookup(*region, name);
+    if (!found)
+        return context.ill_formed(identifier, "basic.lookup.qual",
+                                  "no type named '{}' in the "
+                                  "nested-name-specifier's scope",
+                                  name);
+    if (found->as_template() || found->scope().is_template_parameters())
+        return context.not_yet(identifier, "temp.dep.type",
+                               "a type of a template");
+    if (found->as_class())
+        return Type::of_class(*found);
+    if (auto enumeration = found->as_enumeration()) {
+        if (enumeration->underlying_type() == FundamentalType::None)
+            return context.not_yet(identifier, "dcl.enum",
+                                   "an enumeration named before its "
+                                   "closing brace");
+        return Type::of_enumeration(*enumeration);
+    }
+    if (auto aliased = found->as_type_alias())
+        return *aliased;
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }

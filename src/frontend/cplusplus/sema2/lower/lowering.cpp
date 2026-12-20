@@ -30,7 +30,9 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
             return Scalar::F64;
         return none_value;
     }
-    if (!type.is_integral())
+    /* [basic.fundamental]/10: an enumeration's values are its underlying
+       type's, which its fundamental_type() is */
+    if (!type.is_integral() && !type.is_enumeration())
         return none_value;
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::Bool)
@@ -265,6 +267,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
         return static_cast<int64_t>(e.value());
     case ExpressionKind::LvalueToRvalue: {
         /* (a call's lvalue, of a function returning a reference, is no
@@ -549,6 +552,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
         return;
     }
 }
@@ -748,6 +752,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -935,6 +940,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:

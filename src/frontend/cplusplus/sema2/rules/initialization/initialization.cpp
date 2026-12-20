@@ -602,6 +602,52 @@ InitializationRules::constant_value(Expression prvalue)
     return evaluate(prvalue, Report::Refusals);
 }
 
+/* [expr.const]/5.7: "an operation that would have undefined behavior":
+   [expr.static.cast]/10, of an enumeration whose underlying type is not
+   fixed, "the value is unchanged if the original value is within the
+   range of the enumeration values ([dcl.enum]), and otherwise, the
+   behavior is undefined" (/8: the values of a hypothetical integer type
+   of M bits); false, and clang's note, of one outside them */
+bool InitializationRules::within_enumeration(Expression conversion,
+                                             uint64_t operand, Report report)
+{
+    auto e = conversion.type().as_enumeration();
+    if (!e || e->has_fixed_underlying_type())
+        return true;
+    Type from = conversion.operand().type();
+    bool from_signed =
+        !from.is_floating_point() && context.is_signed(from.fundamental_type());
+    if (from.is_floating_point())
+        return true;
+    unsigned m = e->value_bits();
+    bool negative = from_signed && static_cast<int64_t>(operand) < 0;
+    uint64_t low = 0, high = UINT64_MAX;
+    if (e->has_signed_values()) {
+        high = (uint64_t{1} << (m - 1)) - 1;
+        low = ~high;
+    } else if (m < 64) {
+        high = (uint64_t{1} << m) - 1;
+    }
+    bool within = false;
+    if (negative)
+        within = e->has_signed_values() &&
+                 static_cast<int64_t>(operand) >= static_cast<int64_t>(low);
+    else
+        within = operand <= high;
+    if (within)
+        return true;
+    if (report == Report::Notes)
+        context.note(
+            conversion.where(),
+            "integer value {} is outside the valid range of values "
+            "[{}, {}] for the enumeration type '{}'",
+            ModelInteger{.value = operand, .is_signed = from_signed},
+            ModelInteger{.value = low, .is_signed = e->has_signed_values()},
+            ModelInteger{.value = high, .is_signed = e->has_signed_values()},
+            conversion.type());
+    return false;
+}
+
 Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                                                            Report report)
 {
@@ -609,6 +655,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
         return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
@@ -748,6 +795,9 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             OperationValue value = context.converted_value(
                 **operand, prvalue.operand().type().fundamental_type(),
                 prvalue.type().fundamental_type());
+            if (value.fault == OperationFault::None &&
+                !within_enumeration(prvalue, **operand, report))
+                return Optional<uint64_t>();
             if (value.fault == OperationFault::None)
                 return Optional<uint64_t>(value.value);
             if (value.fault == OperationFault::NotModelled)
@@ -919,6 +969,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {

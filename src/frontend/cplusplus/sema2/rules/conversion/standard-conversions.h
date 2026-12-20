@@ -58,6 +58,9 @@ class ConversionRules
        prvalues of arithmetic type, each replaced by its conversion to the
        common type, which is the answer */
     Analysed<Type> usual_arithmetic(Expression &left, Expression &right);
+    /* [conv.prom]/3, /4: a prvalue of unscoped enumeration type
+       converted to the type it promotes to; another prvalue as it is */
+    Expression promote_enumeration(Expression prvalue);
     /* `prvalue` of integral type converted to the integral type `to` */
     Expression integral(Expression prvalue, FundamentalType to);
 

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
 #include "../model/lookup.h"
@@ -60,6 +61,9 @@ class Context : public Diagnostics
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
        lvalue of its type */
     Expression name_expression(Location at, Variable variable);
+    /* [expr.prim.id.unqual]/2: an id-expression naming the enumerator, a
+       prvalue of its type */
+    Expression enumerator_expression(Location at, Enumerator enumerator);
     /* [conv.lval]/1: the prvalue of a glvalue's value */
     Expression lvalue_to_rvalue(Expression glvalue);
     /* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
@@ -218,6 +222,21 @@ class Context : public Diagnostics
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
+    /* [dcl.enum]: an enumeration declared, a member of the current
+       scope, with its region (its enumerators' when scoped); the
+       underlying type `fixed` by an enum-base, or None */
+    Enumeration declare_enumeration(Location at, Name name, bool scoped,
+                                    FundamentalType fixed,
+                                    FundamentalType promotion);
+    /* [dcl.enum]/2: an enumerator of `of`, of `value` and of type
+       `initial` before the closing brace, a member of the current scope */
+    Enumerator declare_enumerator(Location at, Name name, Enumeration of,
+                                  FundamentalType initial, uint64_t value);
+    /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
+       this underlying type, promoting to `promotion` ([conv.prom]) */
+    void define_enumeration(Enumeration defined, FundamentalType underlying,
+                            FundamentalType promotion, unsigned value_bits = 0,
+                            bool signed_values = false);
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current

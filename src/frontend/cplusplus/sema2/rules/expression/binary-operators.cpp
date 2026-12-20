@@ -79,8 +79,8 @@ static bool compares(BinaryOperator op)
 /* [expr.mul]/2, [expr.add]/1, [expr.shift]/1, [expr.rel]/2, [expr.eq]/2,
    [expr.bit.and]/1, [expr.xor]/1, [expr.or]/1: what an operand of
    arithmetic type may be: an integral or floating-point one here; a
-   pointer (of +, -, the relational and equality operators) or an
-   enumeration operand is not in the model yet */
+   pointer (of +, -, the relational and equality operators) is not in the
+   model yet */
 Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
                                                        BinaryOperands parts)
 {
@@ -121,9 +121,26 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
                      op == BinaryOperator::Subtract))
         return context.not_yet(at, "expr.add",
                                "an operator on a pointer operand");
+    /* [expr.rel]/2, [expr.eq]/2: "The usual arithmetic conversions are
+       performed on operands of arithmetic or enumeration type"; of a
+       scoped enumeration [expr.arith.conv]/1.1: "no conversions are
+       performed; if the other operand does not have the same type, the
+       expression is ill-formed" (no other operator takes one) */
+    if (x.is_scoped_enumeration() || y.is_scoped_enumeration()) {
+        if (!compares(op) || !(x == y))
+            return invalid_operands(at, left, right);
+        return context.binary(context.location(at), op, *a, *b,
+                              Type::fundamental(FundamentalType::Bool));
+    }
     /* [expr.mul]/2: "the operands of % shall have integral or unscoped
        enumeration type"; [expr.shift]/1, [expr.bit.and]/1, [expr.xor]/1,
-       [expr.or]/1 likewise; the others' "arithmetic" */
+       [expr.or]/1 likewise; the others' "arithmetic" (an unscoped
+       enumeration's values are promoted, [dcl.enum]/10) */
+    ConversionRules conversions(context);
+    Expression l = conversions.promote_enumeration(*a);
+    Expression r = conversions.promote_enumeration(*b);
+    x = l.type().unqualified();
+    y = r.type().unqualified();
     bool integral_only = !compares(op) && op != BinaryOperator::Multiply &&
                          op != BinaryOperator::Divide &&
                          op != BinaryOperator::Add &&
@@ -133,9 +150,6 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
         operands = x.is_arithmetic() && y.is_arithmetic();
     if (!operands)
         return invalid_operands(at, left, right);
-    Expression l = *a;
-    Expression r = *b;
-    ConversionRules conversions(context);
     Type type = Type::fundamental(FundamentalType::Bool);
     if (op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight) {
         /* [expr.shift]/1: "integral promotions are performed.  The type of

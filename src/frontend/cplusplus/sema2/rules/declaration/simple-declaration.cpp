@@ -34,7 +34,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (!type)
         return type.failure();
     /* [dcl.pre]/5: a class it declares is the whole declaration */
-    if (!list && type->as_class())
+    if (!list && (type->as_class() || type->is_enumeration()))
         return done;
     /* [dcl.pre]/5: "the optional init-declarator-list can be omitted only
        when declaring a class or enumeration" (clang warns, as an extension:

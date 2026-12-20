@@ -74,6 +74,18 @@ static Type referred_type(Type type)
     return type;
 }
 
+Expression Context::enumerator_expression(Location at, Enumerator enumerator)
+{
+    return Expression(
+        storage,
+        storage.expressions.append(
+            {.type = enumerator.type().stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::Enumerator,
+             .where = at,
+             .payload = {.name = {.declaration = enumerator.index()}}}));
+}
+
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
@@ -624,6 +636,59 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
     storage.classes.append(
         {.members = region(declared, ScopeKind::Class), .key = key});
     return {storage, declared};
+}
+
+Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
+                                         FundamentalType fixed,
+                                         FundamentalType promotion)
+{
+    DeclarationIndex declared = declare(
+        name, at,
+        {.detail = DeclarationDetail::enumeration(storage.enumerations.next()),
+         .defined = false,
+         .internal = false});
+    storage.enumerations.append(
+        {.members = region(declared, ScopeKind::Enumeration),
+         .first = none_value,
+         .underlying = fixed,
+         .promotion = promotion,
+         .scoped = scoped,
+         .fixed = fixed != FundamentalType::None});
+    return {storage, declared};
+}
+
+Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
+                                       FundamentalType initial, uint64_t value)
+{
+    EnumeratorRecordIndex record = storage.enumerators.append(
+        {.enumeration = of.index(), .initial = initial, .value = value});
+    DeclarationIndex made =
+        declare(name, at,
+                {.detail = DeclarationDetail::enumerator(record),
+                 .defined = true,
+                 .internal = false});
+    Storage::EnumerationRecord &e =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    if (!e.first)
+        e.first = made;
+    e.count++;
+    return {storage, made};
+}
+
+void Context::define_enumeration(Enumeration defined,
+                                 FundamentalType underlying,
+                                 FundamentalType promotion, unsigned value_bits,
+                                 bool signed_values)
+{
+    storage.declarations[defined.index()].defined = true;
+    Storage::EnumerationRecord &e =
+        storage.enumerations[storage.declarations[defined.index()]
+                                 .detail.enumeration_record()];
+    e.underlying = underlying;
+    e.promotion = promotion;
+    e.value_bits = static_cast<uint8_t>(value_bits);
+    e.signed_values = signed_values;
 }
 
 DataMember Context::declare_data_member(Location at, Name name, Type type)

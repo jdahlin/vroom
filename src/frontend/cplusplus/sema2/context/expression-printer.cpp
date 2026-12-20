@@ -299,6 +299,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         print(e.operand());
         out.append(")");
         return;
+    /* [dcl.enum]: its name, as clang prints it */
+    case ExpressionKind::Enumerator:
+        context.format(out, "{}", e.named().name());
+        return;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;

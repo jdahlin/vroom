@@ -40,6 +40,8 @@ enum class ExpressionKind : uint8_t {
     TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
     Noexcept,       /* [expr.unary.noexcept]: a bool constant, a prvalue,
                        of an unevaluated operand */
+    Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
+                       enumerator, a prvalue ([dcl.enum]/2: a constant) */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an

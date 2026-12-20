@@ -1,7 +1,7 @@
 /*
  * arithmetic-conversions.cpp: [expr.arith.conv] Usual arithmetic
- * conversions, of integral and floating-point operands (the model has no
- * enumeration or long double values yet).
+ * conversions, of integral, floating-point and unscoped enumeration
+ * operands (the model has no long double values yet).
  */
 #include "standard-conversions.h"
 
@@ -58,6 +58,13 @@ static bool is_standard_floating(Type type)
 Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
                                                  Expression &right)
 {
+    /* [expr.arith.conv]/1.1: "If either operand is of scoped enumeration
+       type, no conversions are performed; if the other operand does not
+       have the same type, the expression is ill-formed." (the callers'
+       question); /1.2, /1.5: an unscoped enumeration operand is promoted
+       with the integral operands ([conv.prom]) */
+    left = promote_enumeration(left);
+    right = promote_enumeration(right);
     Type a = left.type().unqualified();
     Type b = right.type().unqualified();
     /* "If either operand is of type long double, the other shall be

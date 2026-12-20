@@ -26,6 +26,7 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    Analysed<Expression> qualified_id(QualifiedId written);
     Analysed<Expression> unary_operation(UnaryOperation written);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);
@@ -70,6 +71,8 @@ class ExpressionRules
                                     PostfixOperationNamedCast written);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
+    Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
+                                                        Type result);
     Analysed<Expression> explicit_conversion(SyntaxElement at, Type to,
                                              Expression operand,
                                              WrittenCast kinds);

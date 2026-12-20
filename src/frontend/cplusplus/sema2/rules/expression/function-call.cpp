@@ -20,6 +20,16 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         if (call.callee().keyword() != StandardKeyword::None ||
             call.callee().extension_keyword() != ExtensionKeyword::None)
             return type_conversion(written, call.callee(), call.arguments());
+        /* [expr.type.conv]/1: a simple-type-specifier followed by a
+           parenthesized expression-list is a type conversion (of an
+           enumeration or a typedef-name here; a class's is refused there) */
+        if (call.callee().is_identifier())
+            if (auto named =
+                    context.unqualified_lookup(context.name(call.callee()))
+                        .first();
+                named && (named->as_enumeration() || named->as_type_alias()))
+                return type_conversion(written, call.callee(),
+                                       call.arguments());
         return function_call(call);
     }
     if (auto cast = written.named_cast())
