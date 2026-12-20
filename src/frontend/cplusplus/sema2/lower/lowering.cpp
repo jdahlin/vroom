@@ -243,9 +243,23 @@ void Lowering::variable(Variable v)
     symbols[v.index()] = symbol;
 }
 
-/* [expr.const]/11: the value of a constant expression of the model: a
-   literal, or a constexpr variable's value (none for another) */
+/* A failed fold is probed again as expression() emits each child.
+   Remember the failure on this node so that a chain such as x+1+1
+   costs one descent. Inside a variable initializer, a failed read may
+   depend on which variable is currently being evaluated ([expr.const]/5.8). */
 Optional<int64_t> Lowering::constant(Expression e)
+{
+    if (statistics)
+        ++constant_visit_count;
+    if (!evaluating_initializer && e.lowering_nonconstant())
+        return none_value;
+    auto result = constant_impl(e);
+    if (!result && !evaluating_initializer)
+        context.mark_lowering_nonconstant(e);
+    return result;
+}
+
+Optional<int64_t> Lowering::constant_impl(Expression e)
 {
     switch (e.kind()) {
     case ExpressionKind::Literal:
@@ -271,6 +285,7 @@ Optional<int64_t> Lowering::constant(Expression e)
         /* (lowering's fold is no answer of the analysis: kept only while
            it runs, so that `const int a = a;` ends) */
         context.begin_constant(*variable);
+        Restore<bool> evaluating(evaluating_initializer, true);
         Optional<int64_t> folded = constant(*variable->initializer());
         context.end_constant(*variable, none_value);
         return folded;
@@ -324,8 +339,10 @@ Optional<int64_t> Lowering::constant(Expression e)
     }
     case ExpressionKind::Binary: {
         auto left = constant(e.left());
+        if (!left)
+            return none_value;
         auto right = constant(e.right());
-        if (!left || !right)
+        if (!right)
             return none_value;
         OperationValue value = context.binary_value(
             e.binary_operator(), static_cast<uint64_t>(*left),
@@ -652,8 +669,8 @@ void Lowering::static_local(Variable v)
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
     /* (an assignment's right operand, emitted before its object) */
-    if (assigned_operand && *assigned_operand == e.index())
-        return *operand_value;
+    if (assignment && assignment->operand == e)
+        return assignment->right;
     if (auto known = constant(e)) {
         if (auto scalar = scalar_of(e.type()))
             return constant_value(*scalar, *known, b);
@@ -722,8 +739,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return unary(e, b);
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
-        if (assigned_value)
-            return *assigned_value;
+        if (assignment && assignment->old_left)
+            return *assignment->old_left;
         break;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
@@ -951,17 +968,14 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                                         .align = scalar_bytes(*scalar),
                                         .is_volatile =
                                             object.type().is_volatile()};
-    Optional<Value> outer = assigned_value;
-    Optional<ExpressionIndex> outer_operand = assigned_operand;
-    Optional<Value> outer_operand_value = operand_value;
+    Optional<Value> old_left;
     if (e.compound_operator())
-        assigned_value = b.load(access);
-    assigned_operand = e.assigned_operand().index();
-    operand_value = right;
+        old_left = b.load(access);
+    Restore<Optional<AssignmentState>> active(
+        assignment, AssignmentState{.operand = e.assigned_operand(),
+                                    .right = right,
+                                    .old_left = old_left});
     Value value = expression(e.assigned_value(), b);
-    assigned_value = outer;
-    assigned_operand = outer_operand;
-    operand_value = outer_operand_value;
     b.store(access, value);
     return access.address;
 }

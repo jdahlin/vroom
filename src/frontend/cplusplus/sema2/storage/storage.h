@@ -136,6 +136,7 @@ struct Storage {
         /* how many parentheses it is written in ([expr.prim.paren]), which
            change nothing but how it is printed */
         uint8_t parentheses = 0;
+        bool lowering_nonconstant = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */

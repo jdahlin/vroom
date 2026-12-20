@@ -22,6 +22,11 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value,
                                      .category = category}}}));
 }
 
+void Context::mark_lowering_nonconstant(Expression e)
+{
+    storage.expressions[e.index()].lowering_nonconstant = true;
+}
+
 void Context::parenthesized(Expression e)
 {
     uint8_t &count = storage.expressions[e.index()].parentheses;

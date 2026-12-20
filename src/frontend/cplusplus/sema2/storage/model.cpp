@@ -18,6 +18,11 @@ ValueCategory Expression::category() const
     return home->expressions[slot].category;
 }
 
+bool Expression::lowering_nonconstant() const
+{
+    return home->expressions[slot].lowering_nonconstant;
+}
+
 ExpressionKind Expression::kind() const
 {
     return home->expressions[slot].kind;

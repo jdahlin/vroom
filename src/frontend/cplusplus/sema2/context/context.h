@@ -47,6 +47,8 @@ class Context : public Diagnostics
                                LiteralCategory category);
     /* [expr.prim.paren]/1: `e` written in parentheses */
     void parenthesized(Expression e);
+    /* A failed lowering fold says nothing about constant-expression eligibility. */
+    void mark_lowering_nonconstant(Expression e);
     /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
        answer is `value`, a prvalue of `type` */
     /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */

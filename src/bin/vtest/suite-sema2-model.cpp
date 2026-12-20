@@ -20,6 +20,9 @@
  *   arity         N call statements of functions of 0 to 7 parameters, the arguments 8 fixed locals
  *   overloads     N call statements of an overload set of 8 functions, the same 8 locals
  *
+ * A separate depth workload lowers two addition chains to assembly and bounds the
+ * number of constant probes. The timing above still covers analysis alone.
+ *
  * references is the one where a scope's names grow with N; arity and overloads keep the names fixed,
  * so that they measure calls and overload selection, not lookup in a growing scope.
  */
@@ -165,6 +168,62 @@ Measured read_statistics(const char *diagnostics, bool print_representation)
     return m;
 }
 
+/* One nonconstant leaf, at either end of a skewed tree. Probing every
+   subtree from its root takes quadratic work in either direction. */
+bool check_lowering_depth(int depth)
+{
+    char *path = text_format("build/vtest-sema2-model/depth-%d.cpp", depth);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "sema2-model: cannot write %s\n", path);
+        free(path);
+        return false;
+    }
+    fputs("int left(int x) { return x", f);
+    for (int i = 0; i < depth; i++)
+        fputs(" + 1", f);
+    fputs("; }\nint right(int x) { return ", f);
+    for (int i = 0; i < depth; i++)
+        fputs("1 + (", f);
+    fputs("x", f);
+    for (int i = 0; i < depth; i++)
+        fputc(')', f);
+    fputs("; }\n", f);
+    if (fclose(f)) {
+        free(path);
+        return false;
+    }
+    std::array<char *, 8> args = {text_dup("-std=c++20"),
+                                  text_dup("-fsema2"),
+                                  text_dup("-fcxx-sema2-statistics"),
+                                  text_dup("-O0"),
+                                  text_dup("-S"),
+                                  text_dup("-o"),
+                                  text_dup("-"),
+                                  path};
+    char *diagnostics = nullptr;
+    int status = compile_capture(nullptr, args.data(),
+                                 static_cast<int>(args.size()), &diagnostics);
+    for (char *arg : args)
+        free(arg);
+    const char *report =
+        strstr(text_or_empty(diagnostics), "sema2-statistics: constant-visits");
+    unsigned long long visits = 0;
+    bool measured =
+        report &&
+        sscanf(report, "sema2-statistics: constant-visits\t%llu", &visits) == 1;
+    /* Two trees of 2N+1 arithmetic nodes. Allow two visits per node. */
+    bool ok = status == 0 && measured && visits > 0 &&
+              visits <= 4ULL * (2 * static_cast<unsigned>(depth) + 1);
+    if (ok)
+        printf("sema2-model: depth %d, %llu constant visits\n", depth, visits);
+    else
+        printf("FAIL depth-%d: expected linear constant visits\n%s", depth,
+               text_or_empty(diagnostics));
+    free(diagnostics);
+    return ok;
+}
+
 int run_sema2_model(const Host &, const Options &o)
 {
     static constexpr std::array<const char *, 6> shapes = {
@@ -233,6 +292,10 @@ int run_sema2_model(const Host &, const Options &o)
             free(diagnostics);
         }
     }
+    if (!o.filters.n || strstr("depth", o.filters.v[0]))
+        for (int depth : {32, 128})
+            if (!check_lowering_depth(depth))
+                failures++;
     printf("sema2-model: %d workloads failed\n", failures);
     return failures != 0;
 }
@@ -240,10 +303,10 @@ int run_sema2_model(const Host &, const Options &o)
 Suite sema2_model_suite = {
     .name = "sema2-model",
     .covers = "src/frontend/cplusplus/sema2/storage",
-    .about =
-        "-fcxx-sema2-statistics on generated programs: the model's sizes, "
-        "records, "
-        "table bytes and growths, analysis time (observations, no thresholds)",
+    .about = "-fcxx-sema2-statistics on generated programs: the model's sizes, "
+             "records, "
+             "table bytes and growths, analysis time, temporary allocations "
+             "and lowering visits",
     .run = run_sema2_model};
 SuiteRegistration sema2_model_registration(&sema2_model_suite);
 

@@ -373,6 +373,21 @@ arity workload (N calls of fixed locals) there are none at any N; before
 the scratch, each call made two `Expression` arrays and one `Function`
 array (2,000 and 1,000 for 1,000 calls), and each declaration one more.
 
+The separate `vtest sema2-model -k depth` workload uses `-O0 -S` to
+exercise lowering. With `-fcxx-sema2-statistics` the compiler also reports
+`constant-visits` after lowering, outside the analysis interval. The test
+adds N ones to a parameter, once with the parameter at the left of the
+tree and once at the right. It bounds visits by twice the combined node
+count. For N = 32 the two functions took 2,242 visits before caching and
+226 afterwards. N = 128 takes 898 visits.
+
+Lowering remembers failed folds in a spare byte of each expression record
+(32 bytes before and after on Linux x86-64). A failed probe of a parent
+can then stop at a child already known to be nonconstant. Probes inside
+a variable's initializer bypass the cache because a read can encounter
+an active evaluation. The mark is private to folding and never decides
+whether a constant expression is valid.
+
 Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
 `storage/invariants.cpp`: every handle and record is trivially copyable and
 destructible, an `Optional` of an index is four bytes.  **Observations**
@@ -745,7 +760,11 @@ agreeing.
 right operand as copy-initialization does ([expr.ass]/3), `op=` is
 E1 = E1 op E2 with E1 evaluated once (/6: an `Assigned` value stands for
 E1's inside E1 op E2, and the lowering reads E1's object once), the
-result an lvalue of the left operand.  clang's messages: "cannot assign
+result an lvalue of the left operand. Lowering emits the right operand
+before forming the left place (/1). A scoped assignment holds the right
+operand and its value together, plus the old left value for a compound
+assignment. Nested assignments restore the enclosing state on scope exit.
+clang's messages: "cannot assign
 to variable 'x' with const-qualified type", "expression is not
 assignable", "array type 'T' is not assignable", the C-shaped
 "incompatible ... assigning to 'T' from 'U'" family, "a constant
