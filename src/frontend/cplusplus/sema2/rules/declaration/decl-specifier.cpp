@@ -91,8 +91,9 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         if (!keywords.add(specifier.keyword()))
             return context.not_yet(specifier, "dcl.type.simple",
                                    "this type-specifier");
-        /* [dcl.type]/2: each keyword must leave a row of Table 14 (every
-           part of a row is one) */
+        /* [dcl.type]/2: "at most one defining-type-specifier", but for the
+           combinations Table 14 has (checked after each keyword: the table
+           is closed under taking a keyword away) */
         if (!keywords.type())
             return context.ill_formed(specifier, "dcl.type",
                                       "a type-specifier that cannot be "
@@ -125,113 +126,130 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                               "a type-name that names no type");
 }
 
-/*
- * [dcl.type.simple]/3: "When multiple simple-type-specifiers are allowed,
- * they can be freely intermixed with other decl-specifiers in any order":
- * the keywords are counted and Table 14's row found from the counts (the
- * old analysis's logic, sema/declaration/simple-type-specifier.cpp, without
- * its extensions).
- */
-bool SimpleTypeKeywords::add(StandardKeyword keyword)
+/* the keywords Table 14 is made of, each a 2-bit field of a key */
+static constexpr StandardKeyword table_14_keywords[] = {
+    StandardKeyword::Char,    StandardKeyword::Char8T,
+    StandardKeyword::Char16T, StandardKeyword::Char32T,
+    StandardKeyword::Bool,    StandardKeyword::Unsigned,
+    StandardKeyword::Signed,  StandardKeyword::Int,
+    StandardKeyword::Short,   StandardKeyword::Long,
+    StandardKeyword::WcharT,  StandardKeyword::Float,
+    StandardKeyword::Double,  StandardKeyword::Void,
+};
+static_assert(2 * std::size(table_14_keywords) <= 32);
+
+/* the field of a keyword in a key; 32 (no field: a shift by it is no
+   constant expression) for a keyword not among them */
+static constexpr uint32_t field_of(StandardKeyword keyword)
 {
-    using enum Keyword;
-    static constexpr struct {
-        StandardKeyword keyword;
-        Keyword counted;
-        /* the row of a keyword counted as Alone */
-        FundamentalType alone;
-    } rows[] = {
-        {StandardKeyword::Signed, Signed, FundamentalType::None},
-        {StandardKeyword::Unsigned, Unsigned, FundamentalType::None},
-        {StandardKeyword::Short, Short, FundamentalType::None},
-        {StandardKeyword::Long, Long, FundamentalType::None},
-        {StandardKeyword::Int, Int, FundamentalType::None},
-        {StandardKeyword::Char, Char, FundamentalType::None},
-        {StandardKeyword::Double, Double, FundamentalType::None},
-        {StandardKeyword::Bool, Alone, FundamentalType::Bool},
-        {StandardKeyword::Float, Alone, FundamentalType::Float},
-        {StandardKeyword::Void, Alone, FundamentalType::Void},
-        {StandardKeyword::WcharT, Alone, FundamentalType::WcharT},
-        {StandardKeyword::Char8T, Alone, FundamentalType::Char8T},
-        {StandardKeyword::Char16T, Alone, FundamentalType::Char16T},
-        {StandardKeyword::Char32T, Alone, FundamentalType::Char32T},
-    };
-    for (const auto &row : rows)
-        if (row.keyword == keyword) {
-            counts[static_cast<size_t>(row.counted)]++;
-            if (row.counted == Alone)
-                alone_type = row.alone;
+    uint32_t field = 0;
+    for (StandardKeyword k : table_14_keywords) {
+        if (k == keyword)
+            return field;
+        field += 2;
+    }
+    return 32;
+}
+
+/* a row's key: its keywords counted, each in its field */
+static constexpr uint32_t key_of(std::initializer_list<StandardKeyword> row)
+{
+    uint32_t key = 0;
+    for (StandardKeyword k : row)
+        key += 1u << field_of(k);
+    return key;
+}
+
+/* [dcl.type.simple]/2, Table 14 "simple-type-specifiers and the types they
+   specify": its rows of keywords, in the table's order (the rows of a
+   type-name, simple-template-id, decltype-specifier, placeholder and
+   template-name are rules of their own) */
+using Kw = StandardKeyword;
+static constexpr struct {
+    uint32_t key;
+    FundamentalType type;
+} table_14[] = {
+    {key_of({Kw::Char}), FundamentalType::Char},
+    {key_of({Kw::Unsigned, Kw::Char}), FundamentalType::UnsignedChar},
+    {key_of({Kw::Signed, Kw::Char}), FundamentalType::SignedChar},
+    {key_of({Kw::Char8T}), FundamentalType::Char8T},
+    {key_of({Kw::Char16T}), FundamentalType::Char16T},
+    {key_of({Kw::Char32T}), FundamentalType::Char32T},
+    {key_of({Kw::Bool}), FundamentalType::Bool},
+    {key_of({Kw::Unsigned}), FundamentalType::UnsignedInt},
+    {key_of({Kw::Unsigned, Kw::Int}), FundamentalType::UnsignedInt},
+    {key_of({Kw::Signed}), FundamentalType::Int},
+    {key_of({Kw::Signed, Kw::Int}), FundamentalType::Int},
+    {key_of({Kw::Int}), FundamentalType::Int},
+    {key_of({Kw::Unsigned, Kw::Short, Kw::Int}),
+     FundamentalType::UnsignedShortInt},
+    {key_of({Kw::Unsigned, Kw::Short}), FundamentalType::UnsignedShortInt},
+    {key_of({Kw::Unsigned, Kw::Long, Kw::Int}),
+     FundamentalType::UnsignedLongInt},
+    {key_of({Kw::Unsigned, Kw::Long}), FundamentalType::UnsignedLongInt},
+    {key_of({Kw::Unsigned, Kw::Long, Kw::Long, Kw::Int}),
+     FundamentalType::UnsignedLongLongInt},
+    {key_of({Kw::Unsigned, Kw::Long, Kw::Long}),
+     FundamentalType::UnsignedLongLongInt},
+    {key_of({Kw::Signed, Kw::Long, Kw::Int}), FundamentalType::LongInt},
+    {key_of({Kw::Signed, Kw::Long}), FundamentalType::LongInt},
+    {key_of({Kw::Signed, Kw::Long, Kw::Long, Kw::Int}),
+     FundamentalType::LongLongInt},
+    {key_of({Kw::Signed, Kw::Long, Kw::Long}), FundamentalType::LongLongInt},
+    {key_of({Kw::Long, Kw::Long, Kw::Int}), FundamentalType::LongLongInt},
+    {key_of({Kw::Long, Kw::Long}), FundamentalType::LongLongInt},
+    {key_of({Kw::Long, Kw::Int}), FundamentalType::LongInt},
+    {key_of({Kw::Long}), FundamentalType::LongInt},
+    {key_of({Kw::Signed, Kw::Short, Kw::Int}), FundamentalType::ShortInt},
+    {key_of({Kw::Signed, Kw::Short}), FundamentalType::ShortInt},
+    {key_of({Kw::Short, Kw::Int}), FundamentalType::ShortInt},
+    {key_of({Kw::Short}), FundamentalType::ShortInt},
+    {key_of({Kw::WcharT}), FundamentalType::WcharT},
+    {key_of({Kw::Float}), FundamentalType::Float},
+    {key_of({Kw::Double}), FundamentalType::Double},
+    {key_of({Kw::Long, Kw::Double}), FundamentalType::LongDouble},
+    {key_of({Kw::Void}), FundamentalType::Void},
+};
+
+static constexpr bool is_row(uint32_t key)
+{
+    for (const auto &row : table_14)
+        if (row.key == key)
             return true;
-        }
     return false;
 }
 
-/*
- * [dcl.type]/2: "As a general rule, at most one defining-type-specifier is
- * allowed in the complete decl-specifier-seq of a declaration ... The only
- * exceptions to this rule are the following:
- *   - signed or unsigned can be combined with char, long, short, or int.
- *   - short or long can be combined with int.
- *   - long can be combined with double.
- *   - long can be combined with long."
- * The type of the keywords' row of Table 14, none when they make no row.
- */
+/* the table is closed under taking a keyword away (every part of a row is
+   a row): a decl-specifier-seq that is no row yet can become none, so the
+   [dcl.type]/2 check can be made after each keyword */
+static constexpr bool table_14_is_closed()
+{
+    for (const auto &row : table_14)
+        for (uint32_t field = 0; field < 32; field += 2)
+            if (((row.key >> field) & 3) && !is_row(row.key - (1u << field)) &&
+                row.key != 1u << field)
+                return false;
+    return true;
+}
+static_assert(table_14_is_closed());
+
+bool SimpleTypeKeywords::add(StandardKeyword keyword)
+{
+    uint32_t field = field_of(keyword);
+    if (field == 32)
+        return false;
+    /* (a field saturates: three of a keyword are no row) */
+    if (((key >> field) & 3) < 3)
+        key += 1u << field;
+    return true;
+}
+
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
-    using enum Keyword;
-    uint32_t keywords = 0;
-    for (uint8_t n : counts)
-        keywords += n;
-    if (keywords == 0)
-        return none_value;
-    /* bool, float, void, wchar_t, char8_t, char16_t, char32_t: a row of
-       their own */
-    if (count(Alone)) {
-        if (keywords != 1)
-            return none_value;
-        return alone_type;
-    }
-    if (count(Signed) + count(Unsigned) > 1 ||
-        count(Short) + count(Char) + count(Double) > 1 || count(Int) > 1 ||
-        (count(Int) && (count(Char) || count(Double))) || count(Long) > 2 ||
-        (count(Short) && count(Long)) || (count(Char) && count(Long)) ||
-        (count(Double) && count(Long) > 1))
-        return none_value;
-    if (count(Double)) {
-        if (count(Signed) || count(Unsigned))
-            return none_value;
-        if (count(Long))
-            return FundamentalType::LongDouble;
-        return FundamentalType::Double;
-    }
-    /* [basic.fundamental]/7: char, signed char and unsigned char are three
-       distinct types */
-    if (count(Char)) {
-        if (count(Signed))
-            return FundamentalType::SignedChar;
-        if (count(Unsigned))
-            return FundamentalType::UnsignedChar;
-        return FundamentalType::Char;
-    }
-    if (count(Short)) {
-        if (count(Unsigned))
-            return FundamentalType::UnsignedShortInt;
-        return FundamentalType::ShortInt;
-    }
-    if (count(Long) == 2) {
-        if (count(Unsigned))
-            return FundamentalType::UnsignedLongLongInt;
-        return FundamentalType::LongLongInt;
-    }
-    if (count(Long) == 1) {
-        if (count(Unsigned))
-            return FundamentalType::UnsignedLongInt;
-        return FundamentalType::LongInt;
-    }
-    /* int, signed, unsigned, with or without int */
-    if (count(Unsigned))
-        return FundamentalType::UnsignedInt;
-    return FundamentalType::Int;
+    for (const auto &row : table_14)
+        if (row.key == key)
+            return row.type;
+    return none_value;
 }
 
 } // namespace cplusplus::sema2

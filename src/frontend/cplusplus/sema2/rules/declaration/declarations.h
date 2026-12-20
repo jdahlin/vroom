@@ -3,8 +3,6 @@
  */
 #pragma once
 
-#include <array>
-
 #include "../../context/context.h"
 #include "../../model/template.h"
 #include "../../syntax/syntax.h"
@@ -19,36 +17,20 @@ struct DeclaratorMeaning {
     bool function;    /* [dcl.fct]/1 */
 };
 
-/* [dcl.type.simple]: the fundamental type keywords of a
-   decl-specifier-seq, counted */
+/* [dcl.type.simple]/3: the simple-type-specifier keywords of a
+   decl-specifier-seq as a multiset ("freely intermixed ... in any order":
+   only how often each keyword appears matters) */
 class SimpleTypeKeywords
 {
   public:
-    /* the keywords Table 14 combines; Alone: one that is a row by itself
-       (bool, float, void, wchar_t, char8_t, char16_t, char32_t) */
-    enum class Keyword : uint8_t {
-        Signed,
-        Unsigned,
-        Short,
-        Long,
-        Int,
-        Char,
-        Double,
-        Alone,
-        Count,
-    };
-    /* false: no keyword of Table 14's standard rows */
+    /* false: a keyword no row of Table 14 has */
     bool add(StandardKeyword keyword);
-    /* Table 14: the type of the row the keywords make, none if none */
+    /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 
   private:
-    uint32_t count(Keyword k) const
-    {
-        return counts[static_cast<size_t>(k)];
-    }
-    std::array<uint8_t, static_cast<size_t>(Keyword::Count)> counts{};
-    FundamentalType alone_type = FundamentalType::None;
+    /* each keyword's count in a 2-bit field (long long: two) */
+    uint32_t key = 0;
 };
 
 class DeclarationRules
