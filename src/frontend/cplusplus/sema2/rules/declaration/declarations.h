@@ -74,19 +74,19 @@ class DeclarationRules
     bool class_declaration(syntax::DeclSpecifierSeq specifiers,
                            SyntaxElement declarators);
     void class_specifier(syntax::ClassSpecifier written);
-    void elaborated_class(SyntaxRef written);
+    void elaborated_class(syntax::ElaboratedClassSpecifier written);
     /* [class.pre]: the class a declaration of this name declares, new or
        redeclared */
     Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,
                                 ClassKey key, bool definition);
     /* [class.mem] */
     void member_specification(SyntaxRef written);
-    void member_declaration(SyntaxRef written);
+    void member_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
     bool template_head(syntax::TemplateHead written,
                        OwnedArray<TemplateParameter> *parameters);
-    bool template_parameter(SyntaxElement written,
+    bool template_parameter(syntax::TemplateParameter written,
                             OwnedArray<TemplateParameter> *parameters);
     bool type_parameter(syntax::TypeParameter written,
                         OwnedArray<TemplateParameter> *parameters);

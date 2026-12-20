@@ -47,8 +47,8 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
        separately as if it was in a declaration by itself." */
     OwnedArray<SyntaxElement> declarators;
     syntax::init_declarators(list, &declarators);
-    for (uint32_t i = 0; i < declarators.size(); i++)
-        init_declarator(*type, declarators[i]);
+    for (SyntaxElement written_declarator : declarators)
+        init_declarator(*type, written_declarator);
 }
 
 void DeclarationRules::init_declarator(Type type, SyntaxElement written)

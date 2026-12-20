@@ -27,8 +27,61 @@ class Statement : public Handle
     /* [stmt.return]/2: a return statement's operand, if it has one */
     Optional<Expression> operand() const;
     /* [stmt.block]/1: a compound statement's statements, in order */
+    class Statements;
+    Statements statements() const;
+
+  private:
     uint32_t statement_count() const;
     Statement statement(uint32_t i) const;
 };
+
+/* a compound statement's statements, for a range-for */
+class Statement::Statements
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(Statement compound, uint32_t at) : compound(compound), at(at)
+        {
+        }
+        Statement operator*() const
+        {
+            return compound.statement(at);
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.at == b.at;
+        }
+
+      private:
+        Statement compound;
+        uint32_t at;
+    };
+    explicit Statements(Statement compound) : compound(compound)
+    {
+    }
+    Iterator begin() const
+    {
+        return Iterator(compound, 0);
+    }
+    Iterator end() const
+    {
+        return Iterator(compound, compound.statement_count());
+    }
+
+  private:
+    Statement compound;
+};
+
+inline Statement::Statements Statement::statements() const
+{
+    return Statements(*this);
+}
 
 } // namespace cplusplus::sema2

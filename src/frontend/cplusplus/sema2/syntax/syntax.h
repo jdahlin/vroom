@@ -61,10 +61,12 @@ inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
  */
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
-    for (uint32_t i = 0; i + 1 < d.size(); i++)
-        if (d[i].is(SyntaxKind::DeclSpecifierSeq) &&
-            !d[i + 1].is(PreprocessingOpOrPunc::Semicolon))
-            return d[i + 1];
+    bool after_specifiers = false;
+    for (SyntaxElement e : d.elements()) {
+        if (after_specifiers && !e.is(PreprocessingOpOrPunc::Semicolon))
+            return e;
+        after_specifiers = e.is(SyntaxKind::DeclSpecifierSeq);
+    }
     return {};
 }
 

@@ -62,15 +62,10 @@ bool DeclarationRules::template_head(syntax::TemplateHead written,
                         "a requires-clause");
         return false;
     }
-    for (SyntaxElement e : written.elements()) {
-        if (e.is(SyntaxKind::TemplateParameterList)) {
-            for (SyntaxElement p : SyntaxRef(e).elements())
-                if (p.is_node() && !template_parameter(p, parameters))
-                    return false;
-        } else if (e.is_node() && !template_parameter(e, parameters)) {
+    for (syntax::TemplateParameter p :
+         written.template_parameter_list().template_parameters())
+        if (!template_parameter(p, parameters))
             return false;
-        }
-    }
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
     for (const TemplateParameter &parameter : *parameters)
@@ -95,16 +90,21 @@ bool DeclarationRules::template_head(syntax::TemplateHead written,
  *         parameter-declaration
  */
 bool DeclarationRules::template_parameter(
-    SyntaxElement written, OwnedArray<TemplateParameter> *parameters)
+    syntax::TemplateParameter written,
+    OwnedArray<TemplateParameter> *parameters)
 {
-    if (written.is(SyntaxKind::TypeParameter))
-        return type_parameter(syntax::TypeParameter(written), parameters);
-    if (written.is(SyntaxKind::ParameterDeclaration))
-        return non_type_parameter(syntax::ParameterDeclaration(written),
-                                  parameters);
-    context.not_yet(written, syntax_kind_subclause(written.kind()),
-                    syntax_kind_name(written.kind()));
-    return false;
+    using namespace syntax;
+    return written.visit(Overloaded{
+        [&](syntax::TemplateParameter p) {
+            context.not_yet(p, syntax_kind_subclause(p.kind()),
+                            syntax_kind_name(p.kind()));
+            return false;
+        },
+        [&](TypeParameter p) { return type_parameter(p, parameters); },
+        [&](ParameterDeclaration p) {
+            return non_type_parameter(p, parameters);
+        },
+    });
 }
 
 /*

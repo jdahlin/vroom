@@ -27,16 +27,26 @@ bool DeclarationRules::class_declaration(syntax::DeclSpecifierSeq specifiers,
         only = e;
         count++;
     }
-    if (count != 1 || !(only.is(SyntaxKind::ClassSpecifier) ||
-                        only.is(SyntaxKind::ElaboratedTypeSpecifier)))
+    if (count != 1 || only.is_token())
         return false;
-    if (declarators)
+    using namespace syntax;
+    bool is_class = DeclSpecifier(only).visit(Overloaded{
+        [&](DeclSpecifier) { return false; },
+        [&](ClassSpecifier) { return true; },
+        [&](ElaboratedClassSpecifier) { return true; },
+    });
+    if (!is_class)
+        return false;
+    if (declarators) {
         context.not_yet(declarators, "class.pre",
                         "a declarator whose type is a class");
-    else if (only.is(SyntaxKind::ClassSpecifier))
-        class_specifier(syntax::ClassSpecifier(only));
-    else
-        elaborated_class(SyntaxRef(only));
+        return true;
+    }
+    DeclSpecifier(only).visit(Overloaded{
+        [&](DeclSpecifier) {},
+        [&](ClassSpecifier c) { class_specifier(c); },
+        [&](ElaboratedClassSpecifier c) { elaborated_class(c); },
+    });
     return true;
 }
 
@@ -99,15 +109,18 @@ void DeclarationRules::class_specifier(syntax::ClassSpecifier written)
  * [class.name]/2: "A class declaration introduces the class name into the
  * scope where it is declared"; the class-key alone and an identifier
  */
-void DeclarationRules::elaborated_class(SyntaxRef written)
+void DeclarationRules::elaborated_class(
+    syntax::ElaboratedClassSpecifier written)
 {
     auto key = class_key(written[0]);
-    if (!key || written.size() != 2 || !written[1].is_identifier()) {
+    if (!key || written.attribute_specifier_seq() ||
+        written.nested_name_specifier() || written.simple_template_id() ||
+        !written.identifier()) {
         context.not_yet(written, "dcl.type.elab",
                         "this elaborated-type-specifier");
         return;
     }
-    class_named(written[0], written[1], *key, false);
+    class_named(written[0], written.identifier(), *key, false);
 }
 
 Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
@@ -158,15 +171,22 @@ void DeclarationRules::member_specification(SyntaxRef written)
     for (SyntaxElement e : written.elements()) {
         if (e.is_token())
             continue;
-        if (e.is(SyntaxKind::MemberSpecification))
+        /* (a nested member-specification: the grammar's recursion) */
+        if (e.is(SyntaxKind::MemberSpecification)) {
             member_specification(SyntaxRef(e));
-        else if (e.is(SyntaxKind::MemberDeclaration))
-            member_declaration(SyntaxRef(e));
-        else if (e.is(SyntaxKind::FunctionDefinition))
-            context.not_yet(e, "class.mfct", "a member function");
-        else
-            context.not_yet(e, syntax_kind_subclause(e.kind()),
-                            syntax_kind_name(e.kind()));
+            continue;
+        }
+        using namespace syntax;
+        MemberDeclaration(e).visit(Overloaded{
+            [&](MemberDeclaration d) {
+                context.not_yet(d, syntax_kind_subclause(d.kind()),
+                                syntax_kind_name(d.kind()));
+            },
+            [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            [&](FunctionDefinition d) {
+                context.not_yet(d, "class.mfct", "a member function");
+            },
+        });
     }
 }
 
@@ -177,7 +197,8 @@ void DeclarationRules::member_specification(SyntaxRef written)
  *         attribute-specifier-seq_opt decl-specifier-seq_opt member-declarator-list_opt ';'
  *         ...
  */
-void DeclarationRules::member_declaration(SyntaxRef written)
+void DeclarationRules::member_declaration(
+    syntax::MemberSimpleDeclaration written)
 {
     Optional<syntax::DeclSpecifierSeq> specifiers;
     OwnedArray<SyntaxElement> declarators;
@@ -213,13 +234,13 @@ void DeclarationRules::member_declaration(SyntaxRef written)
                         "a declaration without declarators");
         return;
     }
-    for (uint32_t i = 0; i < declarators.size(); i++) {
-        if (declarators[i].is(SyntaxKind::MemberDeclarator)) {
-            context.not_yet(declarators[i], "class.mem",
+    for (SyntaxElement member : declarators) {
+        if (member.is(SyntaxKind::MemberDeclarator)) {
+            context.not_yet(member, "class.mem",
                             "a bit-field or a member with an initializer");
             continue;
         }
-        auto meaning = declarator(declarators[i]);
+        auto meaning = declarator(member);
         if (!meaning)
             continue;
         if (meaning->function)

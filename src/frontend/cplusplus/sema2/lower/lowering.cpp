@@ -87,8 +87,8 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     switch (s.kind()) {
     case StatementKind::Compound:
-        for (uint32_t i = 0; i < s.statement_count(); i++)
-            statement(s.statement(i), b);
+        for (Statement inner : s.statements())
+            statement(inner, b);
         return;
     case StatementKind::Return:
         /* [stmt.return]/2: the operand copy-initializes the result */
