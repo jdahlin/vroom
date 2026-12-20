@@ -649,7 +649,17 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
            one initialized by a call is not constant-initialized, /2) */
         auto initializer = variable->initializer();
         if (!initializer) {
-            if (report == Report::Notes)
+            /* [basic.life]/1: a defined variable whose initializer is not
+               yet known is read inside it, before its lifetime begins;
+               [expr.const]/5.8 asks one "whose lifetime began within the
+               evaluation" or that is usable in constant expressions */
+            if (report == Report::Notes && variable->is_defined()) {
+                context.note(prvalue.operand().where(),
+                             "read of object outside its lifetime is not "
+                             "allowed in a {}",
+                             "constant expression");
+                context.note(variable->where(), "declared here");
+            } else if (report == Report::Notes)
                 note_read(prvalue.operand(), *variable,
                           "initializer of '{}' is unknown");
             return Optional<uint64_t>();
@@ -662,15 +672,18 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                 inner = Report::Nothing;
             bool outer_refused = refused_quietly;
             refused_quietly = false;
+            context.begin_constant(*variable);
             auto value = evaluate(*initializer, inner);
             bool refused = refused_quietly;
             refused_quietly = outer_refused || refused;
-            if (!value)
-                return value;
             /* (a value is final; "not constant" only where no refusal
                was left unreported) */
-            if (*value || !refused)
-                context.remember_constant(*variable, *value);
+            Optional<Optional<uint64_t>> found;
+            if (value && (value->has_value() || !refused))
+                found = *value;
+            context.end_constant(*variable, found);
+            if (!value)
+                return value;
             if (*value || report != Report::Notes)
                 return value;
         }

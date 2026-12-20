@@ -511,6 +511,30 @@ void Context::remember_constant(Variable variable, Optional<uint64_t> value)
     }
 }
 
+bool Context::begin_constant(Variable variable)
+{
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    if (record.constant == ConstantState::Evaluating)
+        return false;
+    record.constant = ConstantState::Evaluating;
+    return true;
+}
+
+void Context::end_constant(Variable variable,
+                           Optional<Optional<uint64_t>> found)
+{
+    if (found) {
+        remember_constant(variable, *found);
+        return;
+    }
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constant = ConstantState::Unknown;
+}
+
 void Context::define_variable(Variable variable)
 {
     storage.declarations[variable.index()].defined = true;

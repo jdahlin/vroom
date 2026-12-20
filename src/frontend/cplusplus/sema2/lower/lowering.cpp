@@ -266,9 +266,14 @@ Optional<int64_t> Lowering::constant(Expression e)
         /* (the analysis's value, evaluated once) */
         if (variable->constant_state() == ConstantState::Constant)
             return static_cast<int64_t>(variable->constant_value());
-        if (variable->constant_state() == ConstantState::NotConstant)
+        if (variable->constant_state() != ConstantState::Unknown)
             return none_value;
-        return constant(*variable->initializer());
+        /* (lowering's fold is no answer of the analysis: kept only while
+           it runs, so that `const int a = a;` ends) */
+        context.begin_constant(*variable);
+        Optional<int64_t> folded = constant(*variable->initializer());
+        context.end_constant(*variable, none_value);
+        return folded;
     }
     /* [conv.ptr]/1: a null pointer's value is zero (on the targets) */
     case ExpressionKind::Conversion:

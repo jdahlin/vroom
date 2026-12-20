@@ -31,6 +31,9 @@ struct VariableSpecifics {
    found, kept so that each read does not evaluate it again */
 enum class ConstantState : uint8_t {
     Unknown,
+    /* its initializer is being evaluated: a read of it now is a cycle
+       (`const int a = a;`), no constant */
+    Evaluating,
     Constant,
     NotConstant,
 };

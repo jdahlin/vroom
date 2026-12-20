@@ -179,6 +179,12 @@ class Context : public Diagnostics
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);
+    /* [expr.const]/2: the one query of a variable's constant value, for
+       the evaluator and lowering alike.  begin_constant: false when its
+       initializer is already being evaluated (a cycle), else marks it so;
+       end_constant: the answer found, or none to leave it unknown */
+    bool begin_constant(Variable variable);
+    void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);

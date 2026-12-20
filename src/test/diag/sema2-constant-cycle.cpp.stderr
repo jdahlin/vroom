@@ -1,0 +1,12 @@
+sema2-constant-cycle.cpp:6:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-constant-cycle.cpp:6:15: note: initializer of 'a' is not a constant expression
+sema2-constant-cycle.cpp:5:11: note: declared here
+sema2-constant-cycle.cpp:7:15: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-cycle.cpp:7:19: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-constant-cycle.cpp:7:15: note: declared here
+sema2-constant-cycle.cpp:9:15: error: constexpr variable 'f' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-cycle.cpp:9:19: note: initializer of 'e' is unknown
+sema2-constant-cycle.cpp:8:18: note: declared here
+sema2-constant-cycle.cpp:11:15: error: constexpr variable 'h' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-cycle.cpp:11:19: note: initializer of 'g' is not a constant expression
+sema2-constant-cycle.cpp:10:11: note: declared here
