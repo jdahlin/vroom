@@ -31,8 +31,13 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value local_slot(Variable v,
+    codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value variable_address(Variable v, Location at,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value initial_value(Type type, Expression initializer,
+                                      codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b);

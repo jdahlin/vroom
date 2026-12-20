@@ -77,32 +77,46 @@ void BackEnd::function_body(Symbol function, const vir::Function &body,
         ->add(function.reference(), &body, named);
 }
 
-Symbol BackEnd::static_local_int(const char *name, size_t length, int32_t value)
+/* the C AST's type of an object held in `scalar`: int, or a pointer (to
+   void: only its size and alignment are read) */
+static cc::AstQualifiedType object_type(cc::Context &unit,
+                                        codegen::gen::Scalar scalar)
 {
-    Symbol s = defined_int(name, length, value, true);
+    if (scalar == codegen::gen::Scalar::Ptr)
+        return cc::ast_builder_type_pointer(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+    return cc::ast_builder_type_basic(cc::AstTypeInt);
+}
+
+Symbol BackEnd::static_local(const char *name, size_t length,
+                             codegen::gen::Scalar scalar, int32_t value)
+{
+    Symbol s = defined_object(name, length, scalar, value, true);
     cc::ast_builder_symbol_keep(&unit, s.reference());
     return s;
 }
 
-Symbol BackEnd::declared_int(const char *name, size_t length)
+Symbol BackEnd::declared_object(const char *name, size_t length,
+                                codegen::gen::Scalar scalar)
 {
     uint32_t s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolVariable, name, length,
-        cc::ast_builder_type_basic(cc::AstTypeInt), cc::AstStorageExtern,
-        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
+        &unit, cc::AstSymbolVariable, name, length, object_type(unit, scalar),
+        cc::AstStorageExtern, cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed,
+        0);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }
 
-Symbol BackEnd::defined_int(const char *name, size_t length, int32_t value,
-                            bool internal)
+Symbol BackEnd::defined_object(const char *name, size_t length,
+                               codegen::gen::Scalar scalar, int32_t value,
+                               bool internal)
 {
     int storage = 0;
     uint32_t flags = 0;
     linkage(internal, storage, flags);
-    uint32_t s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolVariable, name, length,
-        cc::ast_builder_type_basic(cc::AstTypeInt), storage, flags, 0);
+    uint32_t s =
+        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
+                               object_type(unit, scalar), storage, flags, 0);
     /* (zero: no bytes, the object goes to .bss) */
     if (value) {
         /* the targets are little-endian */

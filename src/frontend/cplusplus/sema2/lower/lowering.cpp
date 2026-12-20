@@ -11,6 +11,25 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
+/* [basic.types]: the scalar an object of `type` is held in: int, a
+   pointer, and a reference (its object's address,
+   [abi:calls]); none for another type, not lowered yet */
+static Optional<Scalar> scalar_of(Type type)
+{
+    if (type.is_int())
+        return Scalar::I32;
+    if (type.as_pointer() || type.as_reference())
+        return Scalar::Ptr;
+    return none_value;
+}
+
+/* a scalar's size and alignment in memory: an int's 4, a pointer's 8 (the
+   LP64 targets) */
+static uint32_t scalar_bytes(Scalar s)
+{
+    return codegen::gen::scalar_size(s);
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -44,28 +63,28 @@ void Lowering::function(Function f)
        calls one yet */
     if (f.constexpr_kind() != ConstexprKind::None)
         return;
-    /* [dcl.fct]: int or void results (the function types lowered so far) */
+    /* [dcl.fct]: void, int, pointer or reference results */
     Type returns = f.return_type();
-    if (!returns.is_int() && !returns.is_void()) {
+    Optional<Scalar> result = scalar_of(returns);
+    if (!result && !returns.is_void()) {
         context.not_yet(f.where(), "abi:calls",
                         "lowering a function of this return type");
         return;
     }
     Symbol symbol = function_symbol(f);
     codegen::gen::Signature signature;
-    if (returns.is_int())
-        signature.result(Scalar::I32);
-    /* the parameters are passed as the signature says when all are int;
-       of another function, a body may not read one (refused there) */
+    if (result)
+        signature.result(*result);
+    /* the parameters are passed as the signature says when each is a
+       scalar; of another function, a body may not read one (refused
+       there) */
     ParameterList parameters = f.definition_parameters();
-    bool int_parameters = !parameters.variadic();
+    bool scalar_parameters = !parameters.variadic();
     for (Parameter parameter : parameters)
-        int_parameters = int_parameters && parameter.type.is_int();
-    if (int_parameters)
-        for (Parameter parameter : parameters) {
-            (void)parameter;
-            signature.parameter(Scalar::I32);
-        }
+        scalar_parameters = scalar_parameters && scalar_of(parameter.type);
+    if (scalar_parameters)
+        for (Parameter parameter : parameters)
+            signature.parameter(*scalar_of(parameter.type));
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
@@ -74,7 +93,7 @@ void Lowering::function(Function f)
     lowered = f;
     static_locals.resize(0);
     failed = false;
-    if (int_parameters)
+    if (scalar_parameters)
         parameter_slots(f, b);
     statement(*body, b);
     if (failed)
@@ -112,10 +131,8 @@ void Lowering::parameter_slots(Function f, FunctionBuilder &b)
 {
     OwnedArray<Value> incoming;
     uint32_t group = 0;
-    for (Parameter parameter : f.definition_parameters()) {
-        (void)parameter;
-        incoming.append(b.parameter(group++, Scalar::I32));
-    }
+    for (Parameter parameter : f.definition_parameters())
+        incoming.append(b.parameter(group++, *scalar_of(parameter.type)));
     /* (the named parameters' variables, in the order of the list) */
     Scope::Members variable = f.parameter_scope()->begin();
     uint32_t at = 0;
@@ -123,17 +140,19 @@ void Lowering::parameter_slots(Function f, FunctionBuilder &b)
         Value piece = incoming[at++];
         if (!parameter.name)
             continue;
-        Value slot = local_slot(*(*variable).as_variable(), b);
-        b.store({.address = slot, .scalar = Scalar::I32, .align = 4},
-                b.from_piece(piece, Scalar::I32));
+        Scalar scalar = *scalar_of(parameter.type);
+        Value slot = local_slot(*(*variable).as_variable(), scalar, b);
+        b.store(
+            {.address = slot, .scalar = scalar, .align = scalar_bytes(scalar)},
+            b.from_piece(piece, scalar));
         ++variable;
     }
 }
 
-/* a slot of the frame for a local int variable */
-Value Lowering::local_slot(Variable v, FunctionBuilder &b)
+/* a slot of the frame for a local variable held in `scalar` */
+Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
 {
-    Value slot = b.slot(4, 4);
+    Value slot = b.slot(scalar_bytes(scalar), scalar_bytes(scalar));
     locals[v.index()] = slot;
     return slot;
 }
@@ -151,7 +170,10 @@ void Lowering::variable(Variable v)
        made when it is read) */
     if (!v.is_defined())
         return;
-    if (!v.type().is_int()) {
+    /* (a reference's object, the address bound, is a dynamic or an
+       address constant: not lowered yet) */
+    Optional<Scalar> scalar = scalar_of(v.type());
+    if (!scalar || v.type().as_reference()) {
         context.not_yet(v.where(), "basic.start.static",
                         "lowering a variable of this type");
         return;
@@ -168,8 +190,8 @@ void Lowering::variable(Variable v)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    Symbol symbol = back_end.defined_int(name.data(), name.size(), value,
-                                         v.has_internal_linkage());
+    Symbol symbol = back_end.defined_object(name.data(), name.size(), *scalar,
+                                            value, v.has_internal_linkage());
     symbols[v.index()] = symbol;
 }
 
@@ -186,13 +208,21 @@ Optional<int64_t> Lowering::constant(Expression e)
         if (e.operand().kind() != ExpressionKind::Name)
             return none_value;
         auto variable = e.operand().named().as_variable();
-        if (!variable->is_constexpr())
+        if (!variable || !variable->is_constexpr() ||
+            variable->type().as_reference())
             return none_value;
         return constant(*variable->initializer());
     }
+    /* [conv.ptr]/1: a null pointer's value is zero (on the targets) */
+    case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::NullPointer)
+            return 0;
+        if (e.conversion() == ConversionKind::Qualification ||
+            e.conversion() == ConversionKind::PointerToVoid)
+            return constant(e.operand());
+        return none_value;
     case ExpressionKind::Name:
     case ExpressionKind::Call:
-    case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
         return none_value;
@@ -235,21 +265,25 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
                 b.return_void();
             return;
         }
-        Value value = expression(*operand, b);
+        /* [dcl.init.ref]: a reference result is bound to the operand's
+           glvalue: its address is returned */
+        Scalar scalar = *scalar_of(lowered->return_type());
+        Value value = initial_value(lowered->return_type(), *operand, b);
         if (!failed)
-            b.return_value(b.to_piece(value, Scalar::I32));
+            b.return_value(b.to_piece(value, scalar));
         return;
     }
     }
 }
 
-/* [basic.stc.auto]: a local variable's object, a slot; an int alone so
-   far (an object of class type is not read: no copy yet) */
+/* [basic.stc.auto]: a local variable's object, a slot of its scalar (an
+   object of class type is not read: no copy yet) */
 void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
     if (v.type().as_class())
         return;
-    if (!v.type().is_int()) {
+    Optional<Scalar> scalar = scalar_of(v.type());
+    if (!scalar) {
         refuse(v.where(), "basic.stc.auto", "lowering a local of this type");
         return;
     }
@@ -257,11 +291,24 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         static_local(v);
         return;
     }
-    Value slot = local_slot(v, b);
+    Value slot = local_slot(v, *scalar, b);
     /* [dcl.init]/12: no initializer, an indeterminate value */
     if (auto initializer = v.initializer())
-        b.store({.address = slot, .scalar = Scalar::I32, .align = 4},
-                expression(*initializer, b));
+        b.store({.address = slot,
+                 .scalar = *scalar,
+                 .align = scalar_bytes(*scalar)},
+                initial_value(v.type(), *initializer, b));
+}
+
+/* the value an object of `type` is initialized with: a reference's is
+   the address of the glvalue it is bound to ([dcl.init.ref]/5), another's
+   the prvalue */
+Value Lowering::initial_value(Type type, Expression initializer,
+                              FunctionBuilder &b)
+{
+    if (type.as_reference())
+        return address(initializer, b);
+    return expression(initializer, b);
 }
 
 /* [expr.context]/2: a discarded-value expression: a call's effects (a
@@ -283,30 +330,39 @@ Value Lowering::call(Expression e, FunctionBuilder &b)
         return b.integer(vir::Type::I32, 0);
     }
     Type returns = f.return_type();
-    bool int_parameters = !f.parameters().variadic();
+    Optional<Scalar> result = scalar_of(returns);
+    bool scalar_parameters = !f.parameters().variadic();
     for (Parameter parameter : f.parameters())
-        int_parameters = int_parameters && parameter.type.is_int();
-    if (!int_parameters || !(returns.is_int() || returns.is_void())) {
+        scalar_parameters = scalar_parameters && scalar_of(parameter.type);
+    if (!scalar_parameters || !(result || returns.is_void())) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
     }
     codegen::gen::Signature signature;
-    if (returns.is_int())
-        signature.result(Scalar::I32);
+    if (result)
+        signature.result(*result);
     OwnedArray<Value> arguments;
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
        unspecified: left to right here) */
+    ParameterList parameters = f.parameters();
+    auto parameter = parameters.begin();
     for (Expression argument : e.arguments()) {
-        signature.parameter(Scalar::I32);
-        arguments.append(b.to_piece(expression(argument, b), Scalar::I32));
+        Type type = (*parameter).type;
+        Scalar scalar = *scalar_of(type);
+        signature.parameter(scalar);
+        arguments.append(b.to_piece(initial_value(type, argument, b), scalar));
+        ++parameter;
     }
     Value callee = b.symbol_address(function_symbol(f).reference());
-    Value result = b.call(callee, signature, arguments.data(), arguments.size(),
-                          Scalar::I32, returns.is_int());
-    if (!returns.is_int())
+    Scalar returned = Scalar::I32;
+    if (result)
+        returned = *result;
+    Value value = b.call(callee, signature, arguments.data(), arguments.size(),
+                         returned, static_cast<bool>(result));
+    if (!result)
         return b.integer(vir::Type::I32, 0);
-    return b.from_piece(result, Scalar::I32);
+    return b.from_piece(value, returned);
 }
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
@@ -336,7 +392,11 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return none_value;
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    Symbol declared = back_end.declared_int(name.data(), name.size());
+    Optional<Scalar> scalar = scalar_of(v.type());
+    if (!scalar)
+        return none_value;
+    Symbol declared =
+        back_end.declared_object(name.data(), name.size(), *scalar);
     symbols[v.index()] = declared;
     return declared;
 }
@@ -367,48 +427,114 @@ void Lowering::static_local(Variable v)
     static_locals.append(v.name());
     OwnedBuffer name;
     Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    symbols[v.index()] =
-        back_end.static_local_int(name.data(), name.size(), value);
+    symbols[v.index()] = back_end.static_local(name.data(), name.size(),
+                                               *scalar_of(v.type()), value);
 }
 
-/* a prvalue of type int */
+/* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
-    if (auto known = constant(e))
+    if (auto known = constant(e)) {
+        if (e.type().as_pointer())
+            return b.integer(vir::Type::Ptr, *known);
         return b.integer(vir::Type::I32, *known);
-    if (e.kind() == ExpressionKind::Call)
+    }
+    switch (e.kind()) {
+    case ExpressionKind::Call:
         return call(e, b);
-    if (e.kind() == ExpressionKind::Conversion ||
-        e.kind() == ExpressionKind::AddressOf) {
-        refuse(e.where(), "conv", "lowering a pointer value");
-        return b.integer(vir::Type::I32, 0);
+    /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
+    case ExpressionKind::LvalueToRvalue: {
+        Optional<Scalar> scalar = scalar_of(e.type());
+        if (!scalar) {
+            refuse(e.where(), "conv.lval", "reading an object of this type");
+            return b.integer(vir::Type::I32, 0);
+        }
+        /* a constexpr variable has no object ([dcl.constexpr]/10): its
+           value is its initializer's */
+        if (e.operand().kind() == ExpressionKind::Name) {
+            auto variable = e.operand().named().as_variable();
+            if (variable && variable->is_constexpr())
+                return expression(*variable->initializer(), b);
+        }
+        Value at = address(e.operand(), b);
+        return b.load(
+            {.address = at, .scalar = *scalar, .align = scalar_bytes(*scalar)});
     }
-    if (e.operand().kind() == ExpressionKind::Indirection) {
-        refuse(e.where(), "expr.unary.op", "reading through a pointer");
-        return b.integer(vir::Type::I32, 0);
+    case ExpressionKind::Conversion:
+        switch (e.conversion()) {
+        /* [conv.ptr]/1: "the null pointer value of that type" */
+        case ConversionKind::NullPointer:
+            return b.integer(vir::Type::Ptr, 0);
+        /* [conv.qual], [conv.ptr]/2: the same address */
+        case ConversionKind::Qualification:
+        case ConversionKind::PointerToVoid:
+            return expression(e.operand(), b);
+        /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
+           "a pointer to the function": the glvalue's address */
+        case ConversionKind::ArrayToPointer:
+        case ConversionKind::FunctionToPointer:
+            return address(e.operand(), b);
+        }
+        break;
+    /* [expr.unary.op]/3: the operand's address */
+    case ExpressionKind::AddressOf:
+        return address(e.operand(), b);
+    case ExpressionKind::Literal:
+    case ExpressionKind::Name:
+    case ExpressionKind::Indirection:
+        break;
     }
-    /* [conv.lval]/3.4: "the object indicated by the glvalue is read": a
-       variable's, named (a call's lvalue, of a function returning a
-       reference, and a reference's object are not lowered yet) */
-    if (e.operand().kind() != ExpressionKind::Name) {
-        refuse(e.where(), "dcl.ref", "reading through a reference");
-        return b.integer(vir::Type::I32, 0);
-    }
-    auto variable = e.operand().named().as_variable();
-    if (variable->type().as_reference()) {
-        refuse(e.where(), "dcl.ref", "reading through a reference");
-        return b.integer(vir::Type::I32, 0);
-    }
-    if (auto slot = locals[variable->index()])
-        return b.load({.address = *slot, .scalar = Scalar::I32, .align = 4});
-    if (auto symbol = variable_symbol(*variable))
-        return b.load({.address = b.symbol_address(symbol->reference()),
-                       .scalar = Scalar::I32,
-                       .align = 4});
-    refuse(e.where(), "abi:calls",
-           "reading a parameter of a function whose parameters are not all "
-           "int");
+    refuse(e.where(), "expr", "lowering this prvalue");
     return b.integer(vir::Type::I32, 0);
+}
+
+/* [basic.lval]/1.1: a glvalue's object or function, as its address */
+Value Lowering::address(Expression e, FunctionBuilder &b)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Name: {
+        auto variable = e.named().as_variable();
+        if (!variable) {
+            Function function = *e.named().as_function();
+            return b.symbol_address(function_symbol(function).reference());
+        }
+        Value at = variable_address(*variable, e.where(), b);
+        /* [dcl.ref]: a reference's object holds the address of the one it
+           refers to */
+        if (variable->type().as_reference())
+            return b.load({.address = at,
+                           .scalar = Scalar::Ptr,
+                           .align = scalar_bytes(Scalar::Ptr)});
+        return at;
+    }
+    /* [expr.unary.op]/1: the object the pointer points to */
+    case ExpressionKind::Indirection:
+        return expression(e.operand(), b);
+    /* [expr.call]/14: a call of a function returning a reference is an
+       lvalue: the address it returns */
+    case ExpressionKind::Call:
+        return call(e, b);
+    case ExpressionKind::Literal:
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+        break;
+    }
+    refuse(e.where(), "basic.lval", "lowering this glvalue");
+    return b.integer(vir::Type::Ptr, 0);
+}
+
+/* a variable's object: a local's slot, or a symbol's address */
+Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
+{
+    if (auto slot = locals[v.index()])
+        return *slot;
+    if (auto symbol = variable_symbol(v))
+        return b.symbol_address(symbol->reference());
+    refuse(at, "abi:calls",
+           "reading a parameter of a function whose parameters are not all "
+           "scalars");
+    return b.integer(vir::Type::Ptr, 0);
 }
 
 /* a refusal in a function's body: the function is not emitted */

@@ -592,6 +592,11 @@ references 3,305, nesting 3,593, arity 6,105, overloads 8,129 (T12:
 `vtest sema2-model` at N = 8000: unchanged from T13 (no workload
 lowers a compound type).
 
+### Lowering pointers (T15)
+
+`vtest sema2-model` at N = 8000: unchanged from T14 (the workloads
+measure the analysis).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -783,6 +788,18 @@ lowers a compound type).
     Functions with compound parameters are now emitted (their bodies
     may not read such a parameter yet, T15); the 19 symbols of
     cxx/run sema2-mangle-compound are clang's.
+  - **T15** (done): pointers and references lowered.  An object is
+    held in a scalar: int in I32, a pointer and a reference (its
+    object's address) in Ptr; locals, parameters, results, calls and
+    static locals take either.  A glvalue lowers to its address (a
+    variable's slot or symbol, a reference's stored address, `*`'s
+    operand, a reference-returning call); a prvalue to its value (a
+    load, `&`, the null pointer, array-to-pointer and
+    function-to-pointer as addresses, qualification as the operand).
+    Global pointers of null value are defined (.bss).  Refused: a
+    namespace-scope pointer or reference initialized with an address
+    (an address constant needs a relocation), objects of other types
+    (arrays, classes, other arithmetic types).
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound
