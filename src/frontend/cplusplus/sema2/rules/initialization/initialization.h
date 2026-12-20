@@ -50,8 +50,11 @@ class InitializationRules
                                         Expression initializer);
 
     /* [dcl.init]/16: an object of type `destination` from the initializer
-       as written (a brace-or-equal-initializer or ( expression-list )) */
-    Analysed<Expression> initialize(Type destination, SyntaxElement written);
+       as written (a brace-or-equal-initializer or ( expression-list )).
+       (`written` by reference: cl 19.52 /O2 miscompiles the view of a
+       by-value SyntaxElement here, doc/UPSTREAM-BUGS.md M1) */
+    Analysed<Expression> initialize(Type destination,
+                                    const SyntaxElement &written);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);

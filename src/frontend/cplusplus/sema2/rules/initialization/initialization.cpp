@@ -16,8 +16,8 @@ namespace cplusplus::sema2
 /* [dcl.init]/16: "The form of initialization (using parentheses or =) is
    generally insignificant, but does matter when the initializer or the
    entity being initialized has a class type" */
-Analysed<Expression> InitializationRules::initialize(Type destination,
-                                                     SyntaxElement written)
+Analysed<Expression>
+InitializationRules::initialize(Type destination, const SyntaxElement &written)
 {
     using Result = Analysed<Expression>;
     return Initializer(written).visit(Overloaded{
