@@ -191,25 +191,22 @@ bool DeclarationRules::non_type_parameter(
                                 .where = context.location(written),
                                 .pack = false,
                                 .default_argument = none_value};
-    bool equal = false;
-    for (SyntaxElement e : written.elements()) {
-        if (equal) {
-            parameter.default_argument = context.location(e);
-            break;
-        }
-        if (e.is(SyntaxKind::DeclSpecifierSeq))
-            continue;
-        if (e.is(PreprocessingOpOrPunc::Equal)) {
-            equal = true;
-        } else if (e.is_identifier()) {
-            parameter.name = context.name(e);
-            parameter.where = context.location(e);
-        } else {
-            context.not_yet(e, "dcl.decl",
-                            "this declarator of a template-parameter");
-            return false;
-        }
+    syntax::ParameterDeclarationParts parts =
+        syntax::parameter_declaration_parts(written);
+    SyntaxElement refused = parts.declarator;
+    if (parts.ellipsis)
+        refused = parts.ellipsis;
+    if (refused) {
+        context.not_yet(refused, "dcl.decl",
+                        "this declarator of a template-parameter");
+        return false;
     }
+    if (parts.identifier) {
+        parameter.name = context.name(parts.identifier);
+        parameter.where = context.location(parts.identifier);
+    }
+    if (parts.default_argument)
+        parameter.default_argument = context.location(parts.default_argument);
     if (type->is_void()) {
         context.ill_formed(parameter.where, "temp.param",
                            "a non-type template parameter of type void");

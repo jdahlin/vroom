@@ -130,10 +130,12 @@ bool operator==(ParameterList a, ParameterList b)
 {
     if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
         return false;
-    for (uint32_t i = 0; i < a.list.count; i++)
-        if (!(a.home->parameters[a.list.first + i].type ==
-              b.home->parameters[b.list.first + i].type))
+    ParameterList::Iterator other = b.begin();
+    for (Parameter parameter : a) {
+        if (!(parameter.type == (*other).type))
             return false;
+        ++other;
+    }
     return true;
 }
 

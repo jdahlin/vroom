@@ -143,7 +143,7 @@ class DeclarationRules
     Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,
                                 ClassKey key, bool definition);
     /* [class.mem] */
-    void member_specification(SyntaxRef written,
+    void member_specification(syntax::MemberSpecification written,
                               OwnedArray<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
                                     OwnedArray<MemberFunctionBody> *bodies);
@@ -152,6 +152,8 @@ class DeclarationRules
                                        Type returns,
                                        ConstexprSpecifier constexpr_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
+    void member_declarator(SyntaxElement member, Type type,
+                           const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
     bool template_head(syntax::TemplateHead written,

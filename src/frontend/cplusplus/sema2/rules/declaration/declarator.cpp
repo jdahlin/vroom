@@ -117,16 +117,15 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
-    OwnedArray<SyntaxElement> declarations;
+    OwnedArray<syntax::ParameterDeclaration> declarations;
     bool variadic =
         syntax::parameter_declarations(SyntaxRef(written), &declarations);
     FunctionParameters list = context.parameters_start();
     list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     OwnedArray<Name> names;
-    for (SyntaxElement declaration : declarations) {
-        if (!parameter_declaration(syntax::ParameterDeclaration(declaration),
-                                   list, names)) {
+    for (syntax::ParameterDeclaration declaration : declarations) {
+        if (!parameter_declaration(declaration, list, names)) {
             context.drop_parameters(list);
             return none_value;
         }
@@ -183,32 +182,36 @@ bool DeclarationRules::parameter_declaration(
     Parameter parameter{.type = *type,
                         .where = context.location_after(
                             SyntaxRef(written.decl_specifier_seq()))};
-    for (SyntaxElement e : written.elements()) {
-        if (e.is(SyntaxKind::DeclSpecifierSeq))
-            continue;
-        if (e.is(PreprocessingOpOrPunc::Equal)) {
-            context.not_yet(e, "dcl.fct.default", "a default argument");
-            return false;
-        }
-        if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
-            context.not_yet(e, "temp.variadic", "a function parameter pack");
-            return false;
-        }
-        if (!e.is_identifier()) {
-            context.not_yet(e, "dcl.meaning", "this parameter's declarator");
-            return false;
-        }
-        Name name = context.name(e);
+    syntax::ParameterDeclarationParts parts =
+        syntax::parameter_declaration_parts(written);
+    if (parts.equal) {
+        context.not_yet(parts.equal, "dcl.fct.default", "a default argument");
+        return false;
+    }
+    if (parts.ellipsis) {
+        context.not_yet(parts.ellipsis, "temp.variadic",
+                        "a function parameter pack");
+        return false;
+    }
+    /* a declarator other than the identifier, an abstract-declarator */
+    if (parts.declarator) {
+        context.not_yet(parts.declarator,
+                        syntax_kind_subclause(parts.declarator.kind()),
+                        syntax_kind_name(parts.declarator.kind()));
+        return false;
+    }
+    if (parts.identifier) {
+        Name name = context.name(parts.identifier);
         /* [basic.scope.declarative]/4: two parameters of one name are two
            entities of one name in one region */
         for (Name earlier : names)
             if (earlier == name) {
-                context.ill_formed(e, "basic.scope.declarative",
+                context.ill_formed(parts.identifier, "basic.scope.declarative",
                                    "two parameters of one name");
                 return false;
             }
         names.append(name);
-        parameter.where = context.location(e);
+        parameter.where = context.location(parts.identifier);
     }
     /* [dcl.fct]/5: "After determining the type of each parameter, any
        parameter of type 'array of T' or of function type T is adjusted to

@@ -21,7 +21,7 @@ void DeclarationRules::named_namespace_definition(
     syntax::NamedNamespaceDefinition written)
 {
     /* [namespace.def]/6: the attributes appertain to the namespace */
-    if (SyntaxElement attributes = syntax::namespace_attributes(written)) {
+    if (SyntaxElement attributes = written.attribute_specifier_seq()) {
         context.not_yet(attributes, "dcl.attr.grammar", "an attribute");
         return;
     }

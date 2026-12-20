@@ -29,7 +29,9 @@ using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
+using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
+using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
@@ -85,13 +87,11 @@ inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
  */
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
-    bool after_specifiers = false;
-    for (SyntaxElement e : d.elements()) {
-        if (after_specifiers && !e.is(PreprocessingOpOrPunc::Semicolon))
-            return e;
-        after_specifiers = e.is(SyntaxKind::DeclSpecifierSeq);
-    }
-    return {};
+    /* (a declarator that is an identifier alone is a token of the
+       declaration) */
+    if (InitDeclaratorList list = d.init_declarator_list())
+        return list;
+    return d.identifier();
 }
 
 /*
@@ -106,19 +106,57 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
  * the clause ends in the ellipsis
  */
 inline bool parameter_declarations(SyntaxRef clause,
-                                   OwnedArray<SyntaxElement> *out)
+                                   OwnedArray<ParameterDeclaration> *out)
 {
     bool variadic = false;
     for (SyntaxElement e : clause.elements()) {
-        if (e.is(PreprocessingOpOrPunc::Ellipsis))
-            variadic = true;
-        else if (e.is(SyntaxKind::ParameterDeclaration))
-            out->append(e);
-        else if (e.is(SyntaxKind::ParameterDeclarationClause) ||
-                 e.is(SyntaxKind::ParameterDeclarationList))
-            variadic |= parameter_declarations(SyntaxRef(e), out);
+        /* (the parentheses, the commas and the ellipsis) */
+        if (e.is_token()) {
+            variadic |= e.is(PreprocessingOpOrPunc::Ellipsis);
+            continue;
+        }
+        ParameterDeclarationClause(e).visit(Overloaded{
+            [&](ParameterDeclarationClause list) {
+                variadic |= parameter_declarations(SyntaxRef(list), out);
+            },
+            [&](ParameterDeclaration declaration) { out->append(declaration); },
+        });
     }
     return variadic;
+}
+
+/*
+ * [dcl.fct]/3, [temp.param]/1: a parameter-declaration's parts after its
+ * decl-specifier-seq: the declarator when it is an identifier, another
+ * (abstract-)declarator, the ellipsis of a pack, the = of a default
+ * argument and its initializer-clause ({} for each absent)
+ */
+struct ParameterDeclarationParts {
+    SyntaxElement identifier, declarator, ellipsis, equal, default_argument;
+};
+inline ParameterDeclarationParts
+parameter_declaration_parts(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts{};
+    bool after_specifiers = false;
+    for (SyntaxElement e : d.elements()) {
+        if (!after_specifiers) {
+            after_specifiers =
+                !e.is_token() && SyntaxRef(e) == d.decl_specifier_seq();
+        } else if (parts.equal) {
+            parts.default_argument = e;
+            break;
+        } else if (e.is(PreprocessingOpOrPunc::Equal)) {
+            parts.equal = e;
+        } else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            parts.ellipsis = e;
+        } else if (e.is_identifier()) {
+            parts.identifier = e;
+        } else {
+            parts.declarator = e;
+        }
+    }
+    return parts;
 }
 
 /* the items of a comma-separated list node (init-declarator-list,
@@ -141,11 +179,14 @@ inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
  */
 inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
 {
-    if (!list.is(SyntaxKind::InitDeclaratorList)) {
+    if (list.is_token()) {
         out->append(list);
         return;
     }
-    list_items(SyntaxRef(list), out);
+    InitDeclaratorList(list).visit(Overloaded{
+        [&](InitDeclaratorList one) { out->append(one); },
+        [&](InitDeclarators many) { list_items(many, out); },
+    });
 }
 
 /*
@@ -162,14 +203,21 @@ struct InitDeclaratorParts {
 };
 inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
 {
-    if (!d.is(SyntaxKind::InitDeclarator))
-        return {.declarator = d, .initializer = {}, .requires_clause = {}};
     InitDeclaratorParts parts{
-        .declarator = d[0], .initializer = {}, .requires_clause = {}};
-    if (d.size() > 1 && d[1].is(SyntaxKind::RequiresClause))
-        parts.requires_clause = d[1];
-    else if (d.size() > 1)
-        parts.initializer = d[1];
+        .declarator = d, .initializer = {}, .requires_clause = {}};
+    if (d.is_token())
+        return parts;
+    InitDeclarator(d).visit(Overloaded{
+        [&](InitDeclarator) {},
+        [&](DeclaratorWithInitializer with) {
+            /* (an identifier declarator is a token of the node) */
+            parts.declarator = with.identifier();
+            if (Declarator declarator = with.declarator())
+                parts.declarator = declarator;
+            parts.initializer = with.initializer();
+            parts.requires_clause = with.requires_clause();
+        },
+    });
     return parts;
 }
 
@@ -184,11 +232,16 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
  */
 inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
 {
-    if (initializer.is(SyntaxKind::BraceOrEqualInitializer) &&
-        initializer.size() == 2 &&
-        initializer[0].is(PreprocessingOpOrPunc::Equal))
-        return initializer[1];
-    return {};
+    if (initializer.is_token())
+        return {};
+    return BraceOrEqualInitializer(initializer)
+        .visit(Overloaded{
+            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
+            /* (the clause is the last element: a literal is a token) */
+            [](EqualInitializer equal) -> SyntaxElement {
+                return equal.back();
+            },
+        });
 }
 
 /*
@@ -206,18 +259,12 @@ inline bool namespace_is_inline(SyntaxRef definition)
 {
     return definition[0].is(StandardKeyword::Inline);
 }
-inline SyntaxElement namespace_attributes(SyntaxRef definition)
+/* (a namespace-body is a declaration-seq: one of its kinds) */
+template <class Definition>
+inline Optional<DeclarationSeq> namespace_declarations(Definition definition)
 {
-    for (SyntaxElement e : definition.elements())
-        if (e.is(SyntaxKind::AttributeSpecifierSeq))
-            return e;
-    return {};
-}
-inline Optional<DeclarationSeq> namespace_declarations(SyntaxRef definition)
-{
-    for (SyntaxElement e : definition.elements())
-        if (e.is(SyntaxKind::DeclarationSeq))
-            return DeclarationSeq(e);
+    if (NamespaceBody body = definition.namespace_body())
+        return DeclarationSeq(SyntaxRef(body));
     return none_value;
 }
 
@@ -244,7 +291,9 @@ inline void nested_namespaces(SyntaxRef written,
     for (SyntaxElement e : written.elements()) {
         if (e.is(PreprocessingOpOrPunc::LeftBrace))
             return;
-        if (e.is(SyntaxKind::EnclosingNamespaceSpecifier)) {
+        /* (the one node before the '{': the enclosing-namespace-specifier,
+           the grammar's recursion) */
+        if (!e.is_token()) {
             nested_namespaces(SyntaxRef(e), out);
             continue;
         }

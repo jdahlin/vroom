@@ -728,6 +728,30 @@ template <class View> struct SyntaxExtra : SyntaxExtraBase {
 };
 
 /*
+ * [namespace.def]/1:
+ *
+ *     named-namespace-definition:
+ *         inline_opt namespace attribute-specifier-seq_opt identifier { namespace-body }
+ *
+ * its attribute-specifier-seq ({} without one): the node before the
+ * identifier (no generated accessor: a namespace-body may be an
+ * attribute-declaration, a node of the same kinds)
+ */
+template <> struct SyntaxExtra<NamedNamespaceDefinition> : SyntaxExtraBase {
+    using SyntaxExtraBase::SyntaxExtraBase;
+    SyntaxElement attribute_specifier_seq() const
+    {
+        for (SyntaxElement e : elements()) {
+            if (e.is_identifier())
+                return {};
+            if (!e.is_token())
+                return e;
+        }
+        return {};
+    }
+};
+
+/*
  * [dcl.fct.def.general]/1:
  *
  *     function-body:

@@ -60,8 +60,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     EnteredScope body(context, defined->members());
     OwnedArray<MemberFunctionBody> bodies;
     if (written.member_specification())
-        member_specification(SyntaxRef(written.member_specification()),
-                             &bodies);
+        member_specification(written.member_specification(), &bodies);
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(*defined);
@@ -169,16 +168,12 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
  * its member-declaration; access is not checked yet)
  */
 void DeclarationRules::member_specification(
-    SyntaxRef written, OwnedArray<MemberFunctionBody> *bodies)
+    syntax::MemberSpecification written, OwnedArray<MemberFunctionBody> *bodies)
 {
     for (SyntaxElement e : written.elements()) {
+        /* (an access-specifier and its colon) */
         if (e.is_token())
             continue;
-        /* (a nested member-specification: the grammar's recursion) */
-        if (e.is(SyntaxKind::MemberSpecification)) {
-            member_specification(SyntaxRef(e), bodies);
-            continue;
-        }
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -202,27 +197,31 @@ void DeclarationRules::member_specification(
 void DeclarationRules::member_declaration(
     syntax::MemberSimpleDeclaration written)
 {
-    Optional<syntax::DeclSpecifierSeq> specifiers;
-    OwnedArray<SyntaxElement> declarators;
-    for (SyntaxElement e : written.elements()) {
-        if (e.is(SyntaxKind::DeclSpecifierSeq)) {
-            specifiers = syntax::DeclSpecifierSeq(e);
-        } else if (e.is(SyntaxKind::AttributeSpecifierSeq)) {
-            context.not_yet(e, "dcl.attr.grammar", "an attribute");
-            return;
-        } else if (e.is(SyntaxKind::MemberDeclaratorList)) {
-            syntax::list_items(SyntaxRef(e), &declarators);
-        } else if (!e.is(PreprocessingOpOrPunc::Semicolon)) {
-            declarators.append(e);
-        }
+    if (written.attribute_specifier_seq()) {
+        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
+                        "an attribute");
+        return;
     }
-    if (!specifiers) {
+    if (!written.decl_specifier_seq()) {
         context.not_yet(written, "class.mem",
                         "a member-declaration without decl-specifiers");
         return;
     }
+    /* (a declarator that is an identifier alone is a token of the
+       declaration) */
+    OwnedArray<SyntaxElement> declarators;
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { declarators.append(one); },
+            [&](MemberDeclarators many) {
+                syntax::list_items(many, &declarators);
+            },
+        });
+    else if (SyntaxElement id = written.identifier())
+        declarators.append(id);
     DeclSpecifiers flags;
-    auto type = decl_specifier_seq(*specifiers, !declarators.empty(), flags);
+    auto type = decl_specifier_seq(written.decl_specifier_seq(),
+                                   !declarators.empty(), flags);
     if (!type)
         return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
@@ -234,29 +233,49 @@ void DeclarationRules::member_declaration(
                         "a declaration without declarators");
         return;
     }
-    for (SyntaxElement member : declarators) {
-        if (member.is(SyntaxKind::MemberDeclarator)) {
-            context.not_yet(member, "class.mem",
-                            "a bit-field or a member with an initializer");
-            continue;
-        }
-        if (flags.typedef_) {
-            typedef_name(member, *type);
-            continue;
-        }
-        auto meaning = declarator(member);
-        if (!meaning)
-            continue;
-        if (meaning->function)
-            member_function(*meaning, *type, flags.constexpr_);
-        /* [dcl.constexpr]/1: a static data member may be constexpr, not a
-           non-static one */
-        else if (flags.constexpr_.kind != ConstexprKind::None)
-            context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
-                               "a non-static data member declared constexpr");
-        else
-            data_member(meaning->id, *type);
+    for (SyntaxElement member : declarators)
+        member_declarator(member, *type, flags);
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-declarator:
+ *         declarator virt-specifier-seq_opt pure-specifier_opt
+ *         declarator requires-clause
+ *         declarator brace-or-equal-initializer_opt
+ *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
+ */
+void DeclarationRules::member_declarator(SyntaxElement member, Type type,
+                                         const DeclSpecifiers &flags)
+{
+    bool parts = false;
+    if (!member.is_token())
+        MemberDeclarator(member).visit(Overloaded{
+            [&](MemberDeclarator) {},
+            [&](MemberDeclaratorWithParts) { parts = true; },
+        });
+    if (parts) {
+        context.not_yet(member, "class.mem",
+                        "a bit-field or a member with an initializer");
+        return;
     }
+    if (flags.typedef_) {
+        typedef_name(member, type);
+        return;
+    }
+    auto meaning = declarator(member);
+    if (!meaning)
+        return;
+    if (meaning->function)
+        member_function(*meaning, type, flags.constexpr_);
+    /* [dcl.constexpr]/1: a static data member may be constexpr, not a
+       non-static one */
+    else if (flags.constexpr_.kind != ConstexprKind::None)
+        context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
+                           "a non-static data member declared constexpr");
+    else
+        data_member(meaning->id, type);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class

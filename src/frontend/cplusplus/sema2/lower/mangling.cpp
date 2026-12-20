@@ -147,11 +147,14 @@ void Mangler::prefix(Declaration enclosing)
  */
 bool Mangler::substitution(Declaration entity)
 {
-    for (size_t i = 0; i < candidates.size(); i++) {
-        if (candidates[i] != entity.index())
-            continue;
-        writer.substitution(i);
-        return true;
+    /* (its number: the candidates before it) */
+    size_t number = 0;
+    for (uint32_t candidate : candidates) {
+        if (candidate == entity.index()) {
+            writer.substitution(number);
+            return true;
+        }
+        number++;
     }
     return false;
 }

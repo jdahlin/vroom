@@ -48,7 +48,13 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
                                   "in a function that does not return void");
-    if (operand.is(SyntaxKind::BracedInitList))
+    bool braced = false;
+    if (!operand.is_token())
+        InitializerClause(operand).visit(Overloaded{
+            [&](InitializerClause) {},
+            [&](BracedInitList) { braced = true; },
+        });
+    if (braced)
         return context.not_yet(operand, "dcl.init.list",
                                "a braced-init-list operand");
 
