@@ -317,8 +317,15 @@ One resolution is an object (`rules/overload/`, `OverloadResolution`,
 `function-call.cpp`) passes each to `consider` ([over.match.viable]), then
 asks `best_viable_function` ([over.match.best]), which ranks, finds an
 ambiguity and reports it; the caller initializes the parameters from the
-arguments after.  It ranks what the subset has (identity and the
-ellipsis); a resolution needing more is refused.  Templates, constraints,
+arguments after.  When more than one candidate is viable by its
+parameter count, it forms each argument's implicit conversion sequence
+(`implicit-conversion-sequence.cpp`, [over.best.ics], ported from
+`sema/overload/`: standard conversion sequences, reference binding, the
+ellipsis) into one row per candidate on the scratch stack, and compares
+them by [over.ics.rank]; one candidate alone is returned without them, so
+its parameters' initialization says why an argument does not convert.  A
+sequence the model cannot form yet (a class type: derived-to-base and
+user-defined conversions) is refused.  Templates, constraints,
 user-defined conversions and deduction guides come with their rules.
 
 ## Names and locations

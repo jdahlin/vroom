@@ -26,6 +26,12 @@ struct UnmodelledFloating {
 };
 Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
 
+/* [conv.qual]/3: whether a prvalue of the pointer type `from` converts to
+   the pointer type `to` by a qualification conversion (or is the same
+   type); none through an array level, which the model does not compare
+   yet */
+Optional<bool> qualification_convertible(Type from, Type to);
+
 class ConversionRules
 {
   public:

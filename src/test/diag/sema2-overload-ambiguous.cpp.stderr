@@ -1,2 +1,6 @@
-sema2-overload-ambiguous.cpp:9:12: error: the call is ambiguous [over.match.best]
-sema2-overload-ambiguous.cpp:15:12: error: the call is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:11:12: error: call to 'f' is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:17:12: error: call to 'g' is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:23:12: error: call to 'q' is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:29:12: error: call to 'g2' is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:35:12: error: no matching function for call to 'h' [over.match.viable]
+sema2-overload-ambiguous.cpp:41:12: error: call to 'r' is ambiguous [over.match.best]

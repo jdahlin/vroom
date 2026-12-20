@@ -26,84 +26,94 @@ void OverloadResolution::consider(Function candidate)
         viable.append(candidate);
 }
 
-/* [over.ics.scs]/3: every argument's implicit conversion sequence to its
-   parameter is the identity (the same type: [over.best.ics]/6, an
-   lvalue-to-rvalue conversion is an exact match too); the arguments past
-   the parameters go through the ellipsis ([over.ics.ellipsis]) */
-bool OverloadResolution::exact_match(Function f)
+bool OverloadResolution::has_sequences(
+    const ScratchFrame<ConversionSequence> &sequences, uint32_t f) const
 {
-    uint32_t at_argument = 0;
-    for (Parameter parameter : f.parameters()) {
-        /* [over.ics.ref]: binding a reference parameter is a conversion
-           sequence of its own, not the identity of the same type */
-        if (parameter.type.as_reference()) {
-            reference_parameter = true;
+    uint32_t width = arguments.size();
+    for (uint32_t i = 0; i < width; i++)
+        if (sequences[f * width + i].form == ConversionSequence::Form::Bad)
             return false;
-        }
-        /* (an argument's cv-qualifiers go with the lvalue-to-rvalue
-           conversion, [conv.lval]/1; a parameter's top-level ones are
-           not the function type's, [dcl.fct]/5) */
-        if (!(parameter.type.unqualified() ==
-              arguments[at_argument++].type().unqualified()))
-            return false;
-    }
     return true;
 }
 
-/* [over.ics.ellipsis]/1: an argument past the parameters is matched by
-   the ellipsis */
-bool OverloadResolution::uses_ellipsis(Function f) const
+/* [over.match.best]/2: "a viable function F1 is defined to be a better
+   function than another viable function F2 if for all arguments i,
+   ICSi(F1) is not a worse conversion sequence than ICSi(F2), and then
+   (2.1) for some argument j, ICSj(F1) is a better conversion sequence
+   than ICSj(F2)" (/2.2 and after order what the model has none of:
+   user-defined conversions, templates, constraints, rewritten
+   candidates) */
+bool OverloadResolution::better(
+    const ScratchFrame<ConversionSequence> &sequences, uint32_t f1, uint32_t f2)
 {
-    return f.parameters().size() < arguments.size();
+    uint32_t width = arguments.size();
+    bool some = false;
+    for (uint32_t i = 0; i < width; i++) {
+        int c = ranking.compare(sequences[f1 * width + i],
+                                sequences[f2 * width + i]);
+        if (c > 0)
+            return false;
+        if (c < 0)
+            some = true;
+    }
+    return some;
 }
 
 Analysed<Function> OverloadResolution::best_viable_function()
 {
-    /* [over.match]/3: with no viable function the call is ill-formed
-       (clang: "no matching function for call") */
+    /* [over.match]/3: with no viable function the call is ill-formed */
     if (viable.empty())
         return context.ill_formed(at, "over.match.viable",
-                                  "no matching function for the call");
-    /* [over.match.best]/2: a function whose every argument is an exact
-       match, through no ellipsis, is not worse than any other for any
-       argument ([over.ics.rank]/2: an ellipsis conversion sequence is the
-       worst), and better than one that needs a conversion or the
-       ellipsis; two such have the same conversion sequences, so neither
-       is better (f(int) and f(int, ...) called with one int) */
-    Optional<Function> exact;
-    uint32_t exact_count = 0;
-    for (Function f : viable)
-        if (!uses_ellipsis(f) && exact_match(f)) {
-            if (!exact)
-                exact = f;
-            exact_count++;
-        }
-    if (reference_parameter)
-        return context.not_yet(at, "over.ics.ref",
-                               "a call of a function with a reference "
-                               "parameter");
-    /* [over.match.best]/3: "If there is exactly one viable function that
-       is a better function than all other viable functions, then it is
-       the one selected by overload resolution; otherwise the call is
-       ill-formed" (clang: "call to 'f' is ambiguous") */
-    if (exact_count > 1)
-        return context.ill_formed(at, "over.match.best",
-                                  "the call is ambiguous");
-    if (exact)
-        return *exact;
+                                  "no matching function for call to '{}'",
+                                  name);
     /* [over.match.best]/3: one viable function alone has no rival, by
        whatever conversions or ellipsis (initializing its parameters
        converts the arguments, [expr.call]/7, or finds there is no
-       implicit conversion sequence, [over.match.viable]/3) */
-    if (viable.size() == 1 && (exact_match(viable[0]) || !reference_parameter))
+       implicit conversion sequence, [over.match.viable]/3, and says
+       why) */
+    if (viable.size() == 1)
         return viable[0];
-    if (reference_parameter)
-        return context.not_yet(at, "over.ics.ref",
-                               "a call of a function with a reference "
-                               "parameter");
-    return context.not_yet(at, "over.match.best",
-                           "overload resolution that ranks conversion "
-                           "sequences");
+    /* [over.match.viable]/3: "for F to be a viable function, there shall
+       exist for each argument an implicit conversion sequence
+       ([over.best.ics]) that converts that argument to the corresponding
+       parameter of F"; [over.ics.ellipsis]/1: an argument past the
+       parameters is matched by the ellipsis.  One row of sequences per
+       candidate */
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    for (Function f : viable) {
+        uint32_t i = 0;
+        for (Parameter parameter : f.parameters()) {
+            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            sequences.append(*sequence);
+        }
+        for (; i < arguments.size(); i++) {
+            ConversionSequence ellipsis;
+            ellipsis.form = ConversionSequence::Form::Ellipsis;
+            sequences.append(ellipsis);
+        }
+    }
+    /* [over.match.best]/3: "If there is exactly one viable function that
+       is a better function than all other viable functions, then it is
+       the one selected by overload resolution; otherwise the call is
+       ill-formed": the one left after each is compared with the best so
+       far is the only candidate it can be */
+    Optional<uint32_t> best;
+    for (uint32_t f = 0; f < viable.size(); f++)
+        if (has_sequences(sequences, f) &&
+            (!best || better(sequences, f, *best)))
+            best = f;
+    if (!best)
+        return context.ill_formed(at, "over.match.viable",
+                                  "no matching function for call to '{}'",
+                                  name);
+    for (uint32_t f = 0; f < viable.size(); f++)
+        if (f != *best && has_sequences(sequences, f) &&
+            !better(sequences, *best, f))
+            return context.ill_formed(at, "over.match.best",
+                                      "call to '{}' is ambiguous", name);
+    return viable[*best];
 }
 
 } // namespace cplusplus::sema2

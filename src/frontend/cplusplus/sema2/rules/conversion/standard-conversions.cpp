@@ -106,6 +106,39 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
     return FundamentalType::UnsignedInt;
 }
 
+/* [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
+   cv-combined type of T1 and T2 is T2": of two pointer types, each level
+   below the top adds cv-qualifiers only, and where one adds any, every
+   level between it and the top is const; the types below the pointers
+   are the same (none: an array at one level of both, [conv.qual]/1's
+   array levels, which come later; an array at one only is no similar
+   type) */
+Optional<bool> qualification_convertible(Type from, Type to)
+{
+    bool const_above = true;
+    for (;;) {
+        auto from_pointer = from.as_pointer();
+        auto to_pointer = to.as_pointer();
+        if (!from_pointer || !to_pointer)
+            break;
+        from = from_pointer->pointee();
+        to = to_pointer->pointee();
+        if (from.as_array() && to.as_array())
+            return none_value;
+        if (from.as_array() || to.as_array())
+            return false;
+        CvQualifiers cv1 = from.qualifiers();
+        CvQualifiers cv2 = to.qualifiers();
+        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_))
+            return false;
+        bool added = cv1.const_ != cv2.const_ || cv1.volatile_ != cv2.volatile_;
+        if (added && !const_above)
+            return false;
+        const_above = const_above && cv2.const_;
+    }
+    return from.unqualified() == to.unqualified();
+}
+
 Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
 {
     switch (type) {

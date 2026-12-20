@@ -7,7 +7,7 @@
  */
 #pragma once
 
-#include "../../context/context.h"
+#include "implicit-conversion-sequence.h"
 
 namespace cplusplus::sema2
 {
@@ -15,11 +15,12 @@ namespace cplusplus::sema2
 class OverloadResolution
 {
   public:
-    /* a resolution of a call written at `at` with these arguments */
-    OverloadResolution(Context &context, Location at,
+    /* a resolution of a call of `name` written at `at` with these
+       arguments */
+    OverloadResolution(Context &context, Location at, Name name,
                        const ScratchFrame<Expression> &arguments)
-        : context(context), at(at), arguments(arguments),
-          viable(context.scratch)
+        : context(context), at(at), name(name), arguments(arguments),
+          viable(context.scratch), ranking(context)
     {
     }
     OverloadResolution(const OverloadResolution &) = delete;
@@ -34,15 +35,21 @@ class OverloadResolution
 
   private:
     bool viable_by_count(Function f) const;
-    bool exact_match(Function f);
-    bool uses_ellipsis(Function f) const;
+    /* [over.match.best]/2: the viable function of row `f1` of
+       `sequences` is better than that of row `f2` */
+    bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
+                uint32_t f2);
+    /* [over.match.viable]/3: row `f` has an implicit conversion sequence
+       for each argument */
+    bool has_sequences(const ScratchFrame<ConversionSequence> &sequences,
+                       uint32_t f) const;
 
     Context &context;
     Location at;
+    Name name;
     const ScratchFrame<Expression> &arguments;
     ScratchFrame<Function> viable;
-    /* a parameter of a reference type met in exact_match */
-    bool reference_parameter = false;
+    ConversionSequenceRules ranking;
 };
 
 } // namespace cplusplus::sema2

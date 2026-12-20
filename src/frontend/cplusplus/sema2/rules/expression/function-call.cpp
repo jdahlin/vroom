@@ -101,7 +101,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                    "a builtin of the implementation");
         return undeclared(callee, name);
     }
-    OverloadResolution resolution(context, context.location(callee), arguments);
+    OverloadResolution resolution(context, context.location(callee), name,
+                                  arguments);
     for (Declaration d : found) {
         if (d.as_template())
             return context.not_yet(callee, "temp.over",
