@@ -79,14 +79,49 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
     type = meaning->type;
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
+    /* [dcl.fct]/12: "A typedef of function type may be used to declare a
+       function": the typedef-name of a function declarator names the
+       function type, its parameters' names gone with it */
     if (meaning->function) {
-        return context.not_yet(meaning->id, "dcl.typedef",
-                               "a typedef-name of a function type");
+        type = context.function_type(meaning->type, meaning->parameters);
+        context.drop_parameters(meaning->parameters);
     }
-    Name name = context.name(meaning->id);
+    return declare_typedef_name(meaning->id, type);
+}
+
+/* [dcl.typedef]/2: "A typedef-name can also be introduced by an
+   alias-declaration.  The identifier following the using keyword is not
+   looked up; it becomes a typedef-name ... It has the same semantics as
+   if it were introduced by the typedef specifier" */
+Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
+{
+    if (written.attribute_specifier_seq())
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    syntax::DefiningTypeId type_id = written.defining_type_id();
+    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
+    if (!type)
+        return type.failure();
+    Type aliased = *type;
+    if (SyntaxElement abstract = type_id.abstract_declarator()) {
+        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+            return context.not_yet(abstract,
+                                   syntax_kind_subclause(abstract.kind()),
+                                   syntax_kind_name(abstract.kind()));
+        auto made = abstract_declarator(abstract, aliased);
+        if (!made)
+            return made.failure();
+        aliased = *made;
+    }
+    return declare_typedef_name(written.identifier(), aliased);
+}
+
+Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
+{
+    Name name = context.name(id);
     auto previous = context.scope().find(name);
     if (!previous) {
-        context.declare_type_alias(context.location(meaning->id), name, type);
+        context.declare_type_alias(context.location(id), name, type);
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
@@ -95,14 +130,14 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
     /* [basic.scope.declarative]/4: a variable, function, namespace or
        template of the name */
     if (!earlier) {
-        return context.ill_formed(meaning->id, "basic.scope.declarative",
+        return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of entity");
     }
     /* [dcl.typedef]/6: "a typedef specifier shall not be used to redeclare
        the name of any type declared in that scope to refer to a different
        type" */
     if (!(*earlier == type)) {
-        return context.ill_formed(meaning->id, "dcl.typedef",
+        return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
     /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
@@ -110,8 +145,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
        also a typedef-name"; /3: in a non-class scope, any type's name */
     auto owner = context.scope().owner();
     if (owner && owner->as_class() && previous->as_type_alias())
-        return context.ill_formed(meaning->id, "class.mem",
-                                  "a member declared twice");
+        return context.ill_formed(id, "class.mem", "a member declared twice");
     return done;
 }
 
@@ -127,19 +161,23 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     if (!meaning)
         return meaning.failure();
     type = meaning->type;
-    if (meaning->function) {
-        /* [dcl.fct]: no initializer is grammatical for a function, but the
-           parse may still give one (= 0, = delete, = default) */
-        if (parts.initializer) {
-            return context.not_yet(parts.initializer, "dcl.fct.def",
-                                   "an initializer of a function declarator");
+    /* [dcl.fct]/12: "A typedef of function type may be used to declare a
+       function but shall not be used to define a function": a declarator
+       of function type that is no function declarator declares a function
+       of that type, its parameters unnamed */
+    if (!meaning->function) {
+        if (auto function = type.as_function_type()) {
+            DeclaratorMeaning made{
+                .id = meaning->id,
+                .type = function->return_type(),
+                .function = true,
+                .parameters = context.parameters_of(
+                    *function, context.location(meaning->id))};
+            return function_declarator(made, parts, specifiers);
         }
-        Analysed<Function> declared =
-            function_declaration(*meaning, type, specifiers);
-        if (!declared)
-            return declared.failure();
-        return done;
     }
+    if (meaning->function)
+        return function_declarator(*meaning, parts, specifiers);
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member" */
     if (specifiers.storage.kind == StorageClass::Mutable) {
@@ -151,6 +189,25 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
+    return done;
+}
+
+/* a function declarator's declaration */
+Checked
+DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
+                                      const syntax::InitDeclaratorParts &parts,
+                                      const DeclSpecifiers &specifiers)
+{
+    /* [dcl.fct]: no initializer is grammatical for a function, but the
+       parse may still give one (= 0, = delete, = default) */
+    if (parts.initializer) {
+        return context.not_yet(parts.initializer, "dcl.fct.def",
+                               "an initializer of a function declarator");
+    }
+    Analysed<Function> declared =
+        function_declaration(meaning, meaning.type, specifiers);
+    if (!declared)
+        return declared.failure();
     return done;
 }
 

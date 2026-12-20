@@ -16,6 +16,7 @@ namespace cplusplus::sema2::syntax
 {
 
 /* the syntax views sema2 names as syntax::X */
+using cplusplus::AliasDeclaration;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
 using cplusplus::CompoundStatement;
@@ -24,6 +25,7 @@ using cplusplus::Declaration;
 using cplusplus::DeclarationSeq;
 using cplusplus::Declarator;
 using cplusplus::DeclSpecifierSeq;
+using cplusplus::DefiningTypeId;
 using cplusplus::ElaboratedClassSpecifier;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;

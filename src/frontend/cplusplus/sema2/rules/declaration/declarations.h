@@ -84,6 +84,8 @@ class DeclarationRules
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
+    /* [dcl.typedef]/2: an alias-declaration */
+    Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -96,9 +98,10 @@ class DeclarationRules
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
+    /* (also a defining-type-specifier-seq or type-specifier-seq: the
+       parse keeps from them what they cannot hold) */
     Analysed<Type>
-    decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                       bool declarators = true,
+    decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value);
     /* [dcl.decl], [dcl.meaning] */
     /* `composed`: `specified` is no longer the decl-specifier-seq's type
@@ -132,6 +135,12 @@ class DeclarationRules
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
     Checked typedef_name(SyntaxElement written, Type type);
+    /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
+    Checked declare_typedef_name(SyntaxElement id, Type type);
+    Checked function_declarator(const DeclaratorMeaning &meaning,
+                                const syntax::InitDeclaratorParts &parts,
+                                const DeclSpecifiers &specifiers);
+
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
     Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,

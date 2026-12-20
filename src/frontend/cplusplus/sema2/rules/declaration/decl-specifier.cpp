@@ -21,8 +21,7 @@ namespace cplusplus::sema2
 {
 
 Analysed<Type>
-DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                                     bool declarators,
+DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers)
 {
     SimpleTypeKeywords keywords;

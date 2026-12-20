@@ -260,7 +260,7 @@ class Type
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     Optional<PointerType> as_pointer() const;
     /* [dcl.fct]: the function type's view, for a function type */
-    Optional<FunctionType> as_function_type() const;
+    inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
        as_reference) */
     inline Optional<ArrayType> as_array() const;
@@ -291,6 +291,7 @@ class Type
     friend class ReferenceType;
     Optional<ReferenceType> compound_as_reference() const;
     Optional<ArrayType> compound_as_array() const;
+    Optional<FunctionType> compound_as_function_type() const;
     CvQualifiers compound_qualifiers() const;
     /* `added` to the type's qualifiers, or (`keep` false) none; not of an
        array (Type::qualified_in) */
@@ -407,6 +408,13 @@ inline Optional<ArrayType> Type::as_array() const
     if (stored_.form != TypeForm::Compound)
         return none_value;
     return compound_as_array();
+}
+
+inline Optional<FunctionType> Type::as_function_type() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_function_type();
 }
 
 inline Optional<ReferenceType> Type::as_reference() const

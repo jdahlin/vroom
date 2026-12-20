@@ -511,6 +511,11 @@ Type Type::array_of(Storage &storage, Type element, uint32_t n)
 
 Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
 {
+    /* [dcl.fct]/9: cv-qualification "on top of the function type": "the
+       cv-qualifiers are ignored" (clang: a warning, which sema2 has none
+       of) */
+    if (type.as_function_type())
+        return type;
     auto array = type.as_array();
     if (!array)
         return type.qualified(added);
@@ -551,7 +556,7 @@ Type Type::function_of(Storage &storage, Type returns,
     return Type::bound(storage, StoredType::compound(made));
 }
 
-Optional<FunctionType> Type::as_function_type() const
+Optional<FunctionType> Type::compound_as_function_type() const
 {
     auto record = stored_.compound_record();
     if (!record)

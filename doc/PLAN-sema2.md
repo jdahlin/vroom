@@ -556,6 +556,16 @@ unchanged): the workloads declare no function type.
 instructions per N (T8b: functions 5,551, +0.4%; the others
 unchanged).
 
+### Typedef-names (T10)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,712, functions
+5,539, references 3,299, nesting 3,587, arity 6,098, overloads 8,120
+instructions per N (T9: 1,700, 5,572, 3,287, 3,575; +0.7%, -0.6%,
++0.4%, +0.3%).  The same binary measures the same each run, but an
+edit that changes no work done moves these by up to 30 (skipping the
+new test on every declarator measured 1,741): this is code layout,
+within the noise.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -704,6 +714,13 @@ unchanged).
     however they are composed.  Refused: initializing one from a null
     pointer constant (T12) or a function's name (T13), calls through
     one ([expr.call]), binding a reference to a function.
+  - **T10** (done): typedef-names of any compound type, and
+    alias-declarations at namespace and block scope ([dcl.typedef]/2:
+    the same semantics).  A typedef-name of a function type
+    ([dcl.fct]/12) declares functions (`F f;` is `int f(int)`), its
+    parameters unnamed; cv on a function type is ignored ([dcl.fct]/9,
+    clang's warning not given).  Refused: attributes on an
+    alias-declaration, defining a function through a typedef-name.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

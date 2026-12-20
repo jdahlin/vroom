@@ -107,6 +107,9 @@ class Context : public Diagnostics
        returning `returns`" of these parameters: their types with the
        top-level cv deleted */
     Type function_type(Type returns, FunctionParameters list);
+    /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
+       a typedef-name of `type`, each at `at` */
+    FunctionParameters parameters_of(FunctionType type, Location at);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
