@@ -1,0 +1,29 @@
+/*
+ * namespace.h: [basic.namespace] the semantic model's namespaces
+ * (doc/PLAN-sema2.md).  The global namespace is no Namespace: it is a
+ * Scope alone ([basic.scope.namespace]/4).
+ */
+#pragma once
+
+#include "declaration.h"
+#include "scope.h"
+
+namespace cplusplus::sema2
+{
+
+class Namespace : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Namespace)
+    Namespace(const Storage &storage, uint32_t record)
+        : Declaration(storage, record)
+    {
+    }
+    /* [namespace.def]/1: "Every namespace-definition shall appear at
+       namespace scope": its body's declarative region, where every
+       namespace-definition of it declares its members */
+    Scope members() const;
+    /* [namespace.def]/5: an inline namespace */
+    bool is_inline() const;
+};
+
+} // namespace cplusplus::sema2

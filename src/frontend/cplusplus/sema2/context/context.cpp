@@ -126,19 +126,50 @@ Statement Context::compound_statement(Location at,
     return Statement(storage, storage.statements.size() - 1);
 }
 
+Context::Context(TokenStream &tokens, int errfd)
+    : tokens(tokens), errfd(errfd), current(storage, region(none_value))
+{
+}
+
+uint32_t Context::region(Optional<uint32_t> owner)
+{
+    Optional<uint32_t> enclosing;
+    if (owner)
+        enclosing = current.index();
+    storage.scopes.append({.owner = owner,
+                           .enclosing = enclosing,
+                           .first = none_value,
+                           .last = none_value});
+    return storage.scopes.size() - 1;
+}
+
+uint32_t Context::declare(DeclarationKind kind, Name name, Location at,
+                          bool defined, uint32_t detail)
+{
+    uint32_t declared = storage.declarations.size();
+    storage.declarations.append({.kind = kind,
+                                 .name = name,
+                                 .where = at,
+                                 .defined = defined,
+                                 .detail = detail,
+                                 .scope = current.index(),
+                                 .next = none_value});
+    Storage::ScopeRecord &here = storage.scopes[current.index()];
+    if (here.last)
+        storage.declarations[*here.last].next = declared;
+    else
+        here.first = declared;
+    here.last = declared;
+    return declared;
+}
+
 Function Context::declare_function(Location at, Name name, Type returns,
                                    bool main)
 {
     storage.functions.append(
         {.return_type = returns, .body = none_value, .main = main});
-    storage.declarations.append({.kind = DeclarationKind::Function,
-                                 .name = name,
-                                 .where = at,
-                                 .defined = false,
-                                 .detail = storage.functions.size() - 1});
-    Function declared(storage, storage.declarations.size() - 1);
-    global.declare(declared);
-    return declared;
+    return Function(storage, declare(DeclarationKind::Function, name, at, false,
+                                     storage.functions.size() - 1));
 }
 
 void Context::define_function(Function function, Statement body)
@@ -155,14 +186,17 @@ Variable Context::define_variable(Location at, Name name, Type type,
     if (initializer)
         value = initializer->index();
     storage.variables.append({.type = type, .initializer = value});
-    storage.declarations.append({.kind = DeclarationKind::Variable,
-                                 .name = name,
-                                 .where = at,
-                                 .defined = true,
-                                 .detail = storage.variables.size() - 1});
-    Variable declared(storage, storage.declarations.size() - 1);
-    global.declare(declared);
-    return declared;
+    return Variable(storage, declare(DeclarationKind::Variable, name, at, true,
+                                     storage.variables.size() - 1));
+}
+
+Namespace Context::declare_namespace(Location at, Name name, bool inline_)
+{
+    uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,
+                                storage.namespaces.size());
+    storage.namespaces.append(
+        {.members = region(declared), .inline_ = inline_});
+    return Namespace(storage, declared);
 }
 
 } // namespace cplusplus::sema2

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../model/function.h"
+#include "../model/namespace.h"
 #include "../model/scope.h"
 #include "../model/variable.h"
 #include "../storage/storage.h"
@@ -23,9 +24,7 @@ template <class T> using Analysed = Optional<T>;
 class Context
 {
   public:
-    Context(TokenStream &tokens, int errfd) : tokens(tokens), errfd(errfd)
-    {
-    }
+    Context(TokenStream &tokens, int errfd);
 
     /* ---- diagnostics ---- */
 
@@ -75,10 +74,18 @@ class Context
        definition ([dcl.pre]/11) */
     Variable define_variable(Location at, Name name, Type type,
                              Optional<Expression> initializer);
-    /* [basic.scope.declarative]: the declarative region analysis is in */
-    const Scope &scope() const
+    /* [namespace.def]: a new namespace, a member of the current scope, and
+       its declarative region */
+    Namespace declare_namespace(Location at, Name name, bool inline_);
+    /* [basic.scope.namespace]/4: the global namespace's region */
+    Scope global_scope() const
     {
-        return global;
+        return Scope(storage, 0);
+    }
+    /* [basic.scope.declarative]: the declarative region analysis is in */
+    Scope scope() const
+    {
+        return current;
     }
 
     /* ---- where analysis is ---- */
@@ -91,13 +98,41 @@ class Context
 
   private:
     friend class FunctionScope;
+    friend class NamespaceScope;
+    /* a new entity's record, a member of the current scope */
+    uint32_t declare(DeclarationKind kind, Name name, Location at, bool defined,
+                     uint32_t detail);
+    /* a new declarative region, in the current scope (none: the global
+       namespace's) */
+    uint32_t region(Optional<uint32_t> owner);
     TokenStream &tokens;
     int errfd;
     uint32_t error_count = 0;
     Storage storage;
-    /* [basic.scope.namespace]/4: the global namespace */
-    Scope global{storage};
+    Scope current;
     Optional<Type> return_type;
+};
+
+/* [namespace.def]/1: while it lives, analysis is in the namespace's body,
+   whose declarations declare its members */
+class NamespaceScope
+{
+  public:
+    NamespaceScope(Context &context, Namespace entered)
+        : context(context), saved(context.current)
+    {
+        context.current = entered.members();
+    }
+    ~NamespaceScope()
+    {
+        context.current = saved;
+    }
+    NamespaceScope(const NamespaceScope &) = delete;
+    NamespaceScope &operator=(const NamespaceScope &) = delete;
+
+  private:
+    Context &context;
+    Scope saved;
 };
 
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is

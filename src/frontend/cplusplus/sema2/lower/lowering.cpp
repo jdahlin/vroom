@@ -13,13 +13,20 @@ using codegen::gen::Value;
 
 void Lowering::translation_unit()
 {
-    const Scope &global = context.scope();
-    for (uint32_t i = 0; i < global.size(); i++) {
-        Declaration d = global[i];
+    scope(context.global_scope());
+}
+
+/* the members of a namespace's region, those of the namespaces among them
+   in turn */
+void Lowering::scope(Scope region)
+{
+    for (Declaration d : region) {
         if (auto f = d.as_function())
             function(*f);
         else if (auto v = d.as_variable())
             variable(*v);
+        else if (auto n = d.as_namespace())
+            scope(n->members());
     }
 }
 

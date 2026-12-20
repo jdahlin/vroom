@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/function.h"
+#include "../model/namespace.h"
 #include "../model/variable.h"
 #include "frontend/cplusplus/owned.h"
 
@@ -34,8 +35,22 @@ class Storage
         Name name;
         Location where;
         bool defined;
-        /* its record in functions or variables */
+        /* its record in functions, variables or namespaces */
         uint32_t detail;
+        /* the scope it is a member of, and the next member there */
+        uint32_t scope;
+        Optional<uint32_t> next;
+    };
+    struct ScopeRecord {
+        /* the namespace whose region it is, the scope that is in (none:
+           the global namespace's) */
+        Optional<uint32_t> owner, enclosing;
+        /* its members, a list through DeclarationRecord::next */
+        Optional<uint32_t> first, last;
+    };
+    struct NamespaceRecord {
+        uint32_t members;
+        bool inline_;
     };
     struct FunctionRecord {
         Type return_type;
@@ -52,6 +67,8 @@ class Storage
     OwnedArray<DeclarationRecord> declarations;
     OwnedArray<FunctionRecord> functions;
     OwnedArray<VariableRecord> variables;
+    OwnedArray<ScopeRecord> scopes;
+    OwnedArray<NamespaceRecord> namespaces;
 };
 
 } // namespace cplusplus::sema2

@@ -18,10 +18,12 @@ class Lowering
         : context(context), back_end(back_end)
     {
     }
-    /* every entity of the global namespace, in declaration order */
+    /* every entity of the translation unit's namespaces, in declaration
+       order */
     void translation_unit();
 
   private:
+    void scope(Scope region);
     void function(Function f);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);

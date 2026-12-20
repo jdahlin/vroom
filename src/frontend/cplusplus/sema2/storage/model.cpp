@@ -79,6 +79,18 @@ Optional<Function> Declaration::as_function() const
     return Function(*home, slot);
 }
 
+Scope Declaration::scope() const
+{
+    return Scope(*home, home->declarations[slot].scope);
+}
+
+Optional<Namespace> Declaration::as_namespace() const
+{
+    if (kind() != DeclarationKind::Namespace)
+        return none_value;
+    return Namespace(*home, slot);
+}
+
 Optional<Variable> Declaration::as_variable() const
 {
     if (kind() != DeclarationKind::Variable)
@@ -130,29 +142,70 @@ Optional<Expression> Variable::initializer() const
     return Expression(*home, *initializer);
 }
 
-Optional<Declaration> Scope::find(Name name) const
-{
-    for (uint32_t i = 0; i < declarations.size(); i++) {
-        Declaration d(storage, declarations[i]);
-        if (d.name() == name)
-            return d;
-    }
-    return none_value;
-}
-
-Declaration Scope::operator[](uint32_t i) const
-{
-    return Declaration(storage, declarations[i]);
-}
-
 uint64_t Expression::value() const
 {
     return home->expressions[slot].value;
 }
 
-void Scope::declare(Declaration declared)
+bool Scope::is_global() const
 {
-    declarations.append(declared.index());
+    return !home->scopes[slot].enclosing;
+}
+
+Optional<Scope> Scope::enclosing() const
+{
+    Optional<uint32_t> e = home->scopes[slot].enclosing;
+    if (!e)
+        return none_value;
+    return Scope(*home, *e);
+}
+
+Optional<Namespace> Scope::owner() const
+{
+    Optional<uint32_t> o = home->scopes[slot].owner;
+    if (!o)
+        return none_value;
+    return Namespace(*home, *o);
+}
+
+Optional<Declaration> Scope::find(Name name) const
+{
+    for (Declaration d : *this)
+        if (d.name() == name)
+            return d;
+    return none_value;
+}
+
+Scope::Members Scope::begin() const
+{
+    return Members(home, home->scopes[slot].first);
+}
+
+Scope::Members Scope::end() const
+{
+    return Members(home, none_value);
+}
+
+Declaration Scope::Members::operator*() const
+{
+    return Declaration(*home, *at);
+}
+
+Scope::Members &Scope::Members::operator++()
+{
+    at = home->declarations[*at].next;
+    return *this;
+}
+
+Scope Namespace::members() const
+{
+    return Scope(*home,
+                 home->namespaces[home->declarations[slot].detail].members);
+}
+
+bool Namespace::is_inline() const
+{
+    return home->namespaces[home->declarations[slot].detail].inline_;
 }
 
 } // namespace cplusplus::sema2

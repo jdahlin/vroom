@@ -13,12 +13,15 @@ namespace cplusplus::sema2
 {
 
 class Function;
+class Namespace;
+class Scope;
 class Variable;
 
 /* [basic.pre]/3: the kinds of entity the model declares so far */
 enum class DeclarationKind : uint8_t {
-    Function, /* [dcl.fct] */
-    Variable, /* [basic.pre]/6 */
+    Function,  /* [dcl.fct] */
+    Variable,  /* [basic.pre]/6 */
+    Namespace, /* [basic.namespace] */
 };
 
 class Declaration : public Handle
@@ -35,9 +38,13 @@ class Declaration : public Handle
     Location where() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
+    /* [basic.scope.namespace]/1: the declarative region it is a member
+       of */
+    Scope scope() const;
     /* the entity as its own class, when it is of that kind */
     Optional<Function> as_function() const;
     Optional<Variable> as_variable() const;
+    Optional<Namespace> as_namespace() const;
 };
 
 } // namespace cplusplus::sema2
