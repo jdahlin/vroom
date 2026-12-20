@@ -53,7 +53,6 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 
 - [RESEARCH-binary-size.md](RESEARCH-binary-size.md): Why vcc's Skia is larger than clang's (2026-12-01)
 - [RESEARCH-compile-server.md](RESEARCH-compile-server.md): Share frozen header layers, record every read
-- [RESEARCH-cplusplus.md](RESEARCH-cplusplus.md): Research: does vroom's architecture carry to C++, and where does it fail?
 - [RESEARCH-cxx-memory.md](RESEARCH-cxx-memory.md): The C++ front end's memory
 - [RESEARCH-cxx-performance.md](RESEARCH-cxx-performance.md): Research: C++ for fast code in the front end, and the checks that keep it fast
 - [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): Plan: no test of the test list or CI runs clang; clang-tidy only in pre-commit, steps N1-N6, what is done

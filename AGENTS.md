@@ -124,9 +124,6 @@ Major directories have a `README.md`; update it when what it says changes.
 - `RESEARCH-regalloc.md`: register allocation (GCC, LLVM, SSA-based, linear
   scan and its descendants, optimal and learned methods) and the allocator
   `SPEC-vir.md` section 15 specifies for VIR, with its fallback.
-- `RESEARCH-cplusplus.md`: whether vroom's architecture (a compile server, prefix
-  snapshots, the then direct -O0 emitter) carries to C++, prior compile-server work on
-  the LLVM/GCC/kernel lists, and the inputs where it stops paying.
 - `RESEARCH-cxx-style.md`: a style guide for vcc's own C++ and a lint for it
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a

@@ -208,7 +208,7 @@ From the first template: an instantiation's result is recorded with its key
 (template, arguments) and with everything it read from outside itself (the
 lookups, the overload sets and specializations visible).  That record is
 what vccd's instantiation cache checks before reuse (PLAN-cxx X4-X5,
-RESEARCH-cplusplus section 6).  The cache itself is not built in this plan;
+the removed RESEARCH-cplusplus.md section 6, in git history).  The cache itself is not built in this plan;
 the record is, because adding it afterwards means finding every hidden
 input again.
 
