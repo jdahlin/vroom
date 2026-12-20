@@ -1,12 +1,13 @@
 /*
  * The s1-acceptance suite (doc/SEP-3.md, "S1 acceptance"): the real vtest as a child runs the probe-outcomes
  * catalogue at -j 1 and -j 6 under two order seeds, uncached, and the archive, `vtest show` and the JUnit report
- * are checked against tests/outcomes.tsv, whose expected outcomes were written down apart from the runner:
+ * are checked against the expected outcomes declared alongside the probes in tests/outcomes.h:
  * one outcome per selected ID, the exit status, the counts.  Worker numbers, arrival order and times are ignored.
  */
 #include "check.h"
 #include "collector.h"
 #include "run-record.h"
+#include "tests/outcomes.h"
 #include <algorithm>
 #include <array>
 #include <unistd.h>
@@ -22,12 +23,12 @@ namespace vtest_suite
 namespace
 {
 
-/* the fixture: the checkout, the shared work directory and the outcome table the catalogue run is judged against */
+/* the fixture: the checkout and the shared work directory */
 struct Context {
     const Host *host = nullptr;
-    Array<char *> ids, expected;
 };
 
+constexpr int probe_count = static_cast<int>(outcome_probes.size());
 Host suite_host;
 FixtureRef<Context> workspace;
 
@@ -41,20 +42,6 @@ const char *workspace_up(FixtureFrame &, Context &c)
             0777) &&
         errno != EEXIST)
         return "cannot make build/vtest-s1-acceptance";
-    size_t length = 0;
-    char *text = file_text(text_format("%s/src/bin/vtest/tests/outcomes.tsv",
-                                       suite_host.source_root),
-                           &length);
-    if (!text)
-        return "no tests/outcomes.tsv";
-    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
-        if (*line == '#')
-            continue;
-        char *copy = text_dup(line);
-        c.ids.add() = strsep(&copy, "\t");
-        strsep(&copy, "\t");
-        c.expected.add() = strsep(&copy, "\t");
-    }
     return nullptr;
 }
 
@@ -941,20 +928,22 @@ char *judge_fail_fast(Context *c)
     RunSummary s;
     if (!run_record_read(dir, &s) || !s.complete)
         return text_format("the archive: %s", text_or_empty(s.problem));
-    if (s.results_list.n != c->ids.n)
+    if (s.results_list.n != probe_count)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->ids.n);
+                           probe_count);
     /* pass-1..3 PASS, fail-1 FAIL, then NOT-RUN: the table's first failure is the fourth row */
-    for (int i = 0; i < c->ids.n; i++) {
+    for (int i = 0; i < probe_count; i++) {
         const char *want = "NOT-RUN";
         if (i < 3)
             want = "PASS";
         else if (i == 3)
             want = "FAIL";
         for (int k = 0; k < s.results_list.n; k++)
-            if (!strcmp(s.results_list[k].id, c->ids[i]) &&
+            if (!strcmp(s.results_list[k].id,
+                        outcome_probes[static_cast<size_t>(i)].id) &&
                 strcmp(s.results_list[k].outcome, want))
-                return text_format("%s: %s, expected %s", c->ids[i],
+                return text_format("%s: %s, expected %s",
+                                   outcome_probes[static_cast<size_t>(i)].id,
                                    s.results_list[k].outcome, want);
     }
     return nullptr;
@@ -1024,25 +1013,26 @@ char *judge(void *, const Instance &instance)
     if (!s.complete)
         return text_format("the archive is incomplete: %s",
                            text_or_empty(s.problem));
-    if (s.results_list.n != c->ids.n)
+    if (s.results_list.n != probe_count)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->ids.n);
-    for (int i = 0; i < c->ids.n; i++) {
+                           probe_count);
+    for (const OutcomeProbe &probe : outcome_probes) {
         int found = 0;
         for (int k = 0; k < s.results_list.n; k++) {
-            if (strcmp(s.results_list[k].id, c->ids[i]))
+            if (strcmp(s.results_list[k].id, probe.id))
                 continue;
             found++;
-            if (strcmp(s.results_list[k].outcome, c->expected[i]))
-                return text_format("%s: %s, expected %s", c->ids[i],
-                                   s.results_list[k].outcome, c->expected[i]);
+            if (strcmp(s.results_list[k].outcome, probe.expected))
+                return text_format("%s: %s, expected %s", probe.id,
+                                   s.results_list[k].outcome, probe.expected);
         }
         if (found != 1)
-            return text_format("%s has %d outcomes", c->ids[i], found);
+            return text_format("%s has %d outcomes", probe.id, found);
     }
     /* every case that ran has a start record (the -x run's NOT-RUN cases have none) */
-    if (s.starts != c->ids.n)
-        return text_format("%d start records for %d cases", s.starts, c->ids.n);
+    if (s.starts != probe_count)
+        return text_format("%d start records for %d cases", s.starts,
+                           probe_count);
     /* each crash or error is explained by an incident record */
     int linked = 0;
     for (int k = 0; k < s.results_list.n; k++)
