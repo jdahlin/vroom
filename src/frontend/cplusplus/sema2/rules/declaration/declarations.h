@@ -17,6 +17,19 @@ struct DeclaratorMeaning {
     bool function;    /* [dcl.fct]/1 */
 };
 
+/* [dcl.type.simple]: the fundamental type keywords of a
+   decl-specifier-seq, counted */
+struct SimpleTypeKeywords {
+    /* false: no keyword of Table 14's standard rows */
+    bool add(StandardKeyword keyword);
+    /* Table 14: the type of the row the keywords make, none if none */
+    Optional<FundamentalType> type() const;
+
+    uint32_t signed_ = 0, unsigned_ = 0, short_ = 0, long_ = 0, int_ = 0,
+             char_ = 0, double_ = 0, alone = 0;
+    FundamentalType alone_type = FundamentalType::None;
+};
+
 class DeclarationRules
 {
   public:
@@ -38,8 +51,6 @@ class DeclarationRules
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written);
-    /* [dcl.type.simple]: one keyword of a simple-type-specifier */
-    Analysed<Type> simple_type_specifier(SyntaxElement keyword);
     /* [dcl.decl], [dcl.meaning] */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */

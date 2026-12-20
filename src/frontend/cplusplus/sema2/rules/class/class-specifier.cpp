@@ -96,7 +96,7 @@ void DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         if (written.member_specification())
             member_specification(SyntaxRef(written.member_specification()));
     }
-    /* [class.mem]/8: "A class is considered a completely-defined object
+    /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(*defined);
 }
@@ -254,6 +254,11 @@ void DeclarationRules::member_declaration(
    non-static data member */
 Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
 {
+    /* [class.mem]/15: "The type of a non-static data member shall not be
+       an incomplete type" */
+    if (!type.is_complete())
+        return context.ill_formed(id, "class.mem",
+                                  "a data member of an incomplete type");
     Name name = context.name(id);
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */

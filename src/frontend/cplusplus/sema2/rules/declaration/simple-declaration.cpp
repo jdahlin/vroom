@@ -124,6 +124,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [basic.def]/5: "In the definition of an object, the type of that
+       object shall not be an incomplete type" */
+    if (!type.is_complete())
+        return context.ill_formed(id, "basic.def",
+                                  "a variable of an incomplete type");
     Name name = context.name(id);
     if (auto previous = context.scope().find(name)) {
         /* [basic.def.odr]/1: "No translation unit shall contain more than

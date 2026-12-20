@@ -42,6 +42,8 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */
+    if (!operand && returns.is_void())
+        return context.return_statement(at, none_value);
     if (!operand)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
@@ -54,9 +56,13 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     auto value = expressions.expression(operand);
     if (!value)
         return none_value;
-    /* "A return statement with an operand of type void shall be used only
-       in a function whose return type is cv void": void is no type of the
-       model yet */
+    /* "A return statement with any other operand shall be used only in a
+       function whose return type is not cv void" (no expression of type
+       void is analysed yet) */
+    if (returns.is_void())
+        return context.ill_formed(at, "stmt.return",
+                                  "a return statement with an operand in a "
+                                  "function that returns void");
     InitializationRules initialization(context);
     auto result = initialization.copy_initialize(returns, *value);
     if (!result)

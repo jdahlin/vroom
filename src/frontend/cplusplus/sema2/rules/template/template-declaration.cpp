@@ -177,9 +177,12 @@ bool DeclarationRules::non_type_parameter(
                         "an attribute");
         return false;
     }
-    /* [temp.param]/6: the type of a non-type template-parameter (int, so
-       far, is structural) */
-    if (!decl_specifier_seq(written.decl_specifier_seq()))
+    /* [temp.param]/6: a non-type template-parameter "shall have one of the
+       following (possibly cv-qualified) types: a structural type ..."
+       ([temp.param]/7: a scalar type is one): any fundamental type but
+       void */
+    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    if (!type)
         return false;
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
                                 .name = none_value,
@@ -204,6 +207,11 @@ bool DeclarationRules::non_type_parameter(
                             "this declarator of a template-parameter");
             return false;
         }
+    }
+    if (type->is_void()) {
+        context.ill_formed(parameter.where, "temp.param",
+                           "a non-type template parameter of type void");
+        return false;
     }
     parameters->append(parameter);
     return true;
@@ -267,6 +275,11 @@ void DeclarationRules::templated_simple_declaration(
             return;
         }
         defaulted = defaulted || parameter.default_argument;
+    }
+    if (!type->is_complete()) {
+        context.ill_formed(meaning->id, "basic.def",
+                           "a variable of an incomplete type");
+        return;
     }
     /* [temp.pre]/3: a variable template; its initializer analysed as far
        as it depends on no parameter */

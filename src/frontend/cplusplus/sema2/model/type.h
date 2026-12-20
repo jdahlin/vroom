@@ -26,6 +26,17 @@ class Type
     {
         return which == FundamentalType::Int;
     }
+    /* [basic.fundamental]/13: cv void */
+    bool is_void() const
+    {
+        return which == FundamentalType::Void;
+    }
+    /* [basic.types]/5: "Incompletely-defined object types and cv void are
+       incomplete types" */
+    bool is_complete() const
+    {
+        return !is_void();
+    }
     /* [basic.fundamental]/1, /9: the type as the standard spells it */
     const char *name() const
     {

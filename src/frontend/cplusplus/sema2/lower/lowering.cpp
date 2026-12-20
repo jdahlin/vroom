@@ -37,12 +37,19 @@ void Lowering::function(Function f)
     auto body = f.body();
     if (!body)
         return;
+    /* [dcl.fct]: int() or void() (the function types lowered so far) */
+    Type returns = f.return_type();
+    if (!returns.is_int() && !returns.is_void()) {
+        context.not_yet(f.where(), "abi:calls",
+                        "lowering a function of this return type");
+        return;
+    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol symbol = back_end.defined_function(name.data(), name.size());
-    /* [dcl.fct]: int() (the only function type so far) */
     codegen::gen::Signature signature;
-    signature.result(Scalar::I32);
+    if (returns.is_int())
+        signature.result(Scalar::I32);
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
@@ -53,7 +60,12 @@ void Lowering::function(Function f)
        function other than main or a coroutine results in undefined
        behavior": a trap there */
     if (!b.is_terminated()) {
-        if (f.is_main())
+        /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
+           function with a cv void return type is equivalent to a return
+           with no operand." */
+        if (returns.is_void())
+            b.return_void();
+        else if (f.is_main())
             b.return_value(
                 b.to_piece(b.integer(vir::Type::I32, 0), Scalar::I32));
         else
@@ -72,6 +84,11 @@ void Lowering::function(Function f)
    (zero-initialized) */
 void Lowering::variable(Variable v)
 {
+    if (!v.type().is_int()) {
+        context.not_yet(v.where(), "basic.start.static",
+                        "lowering a variable of this type");
+        return;
+    }
     int32_t value = 0;
     if (auto initializer = v.initializer())
         value = static_cast<int32_t>(initializer->value());
@@ -92,7 +109,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     case StatementKind::Return:
         /* [stmt.return]/2: the operand copy-initializes the result */
-        b.return_value(b.to_piece(expression(*s.operand(), b), Scalar::I32));
+        if (auto operand = s.operand())
+            b.return_value(b.to_piece(expression(*operand, b), Scalar::I32));
+        else
+            b.return_void();
         return;
     }
 }

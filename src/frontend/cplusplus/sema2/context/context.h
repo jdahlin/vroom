@@ -92,7 +92,7 @@ class Context
     Class declare_class(Location at, Name name, ClassKey key);
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type);
-    /* [class.mem]/8: the class is complete at the closing } */
+    /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
