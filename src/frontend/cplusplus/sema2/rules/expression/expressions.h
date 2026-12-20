@@ -25,14 +25,35 @@ class ExpressionRules
     /* [expr.prim.id.unqual] */
     Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    Analysed<Expression> arithmetic_unary(UnaryOperation written,
+                                          UnaryOperator op);
+    Failed invalid_argument(UnaryOperation written, Expression operand);
+    [[gnu::cold, gnu::noinline]] Failed undeclared(SyntaxElement identifier,
+                                                   Name name);
+    /* [expr.mul] to [expr.or]: an operation of the form
+       left-operand op right-operand */
+    struct BinaryOperands {
+        SyntaxElement left, op, right;
+    };
+    template <class Operation>
+    Analysed<Expression> binary_operation(Operation written)
+    {
+        auto parts = written.binary();
+        return binary_operation(written,
+                                {parts.left(), parts.op(), parts.right()});
+    }
+    Analysed<Expression> binary_operation(SyntaxElement written,
+                                          BinaryOperands parts);
+    Failed invalid_operands(SyntaxElement op, Expression left,
+                            Expression right);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
-    /* [lex.icon] */
-    Analysed<Expression> integer_literal(SyntaxElement token);
+    /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */
+    Analysed<Expression> integral_literal(SyntaxElement token);
 
     Context &context;
 };

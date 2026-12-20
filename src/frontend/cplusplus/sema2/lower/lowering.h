@@ -39,6 +39,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Scalar> scalar_of(Type type) const;
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);

@@ -37,8 +37,32 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
+    if (record.kind == ExpressionKind::Unary)
+        return {*home, record.payload.unary_operation.operand};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
+}
+
+UnaryOperator Expression::unary_operator() const
+{
+    return home->expressions[slot].of(ExpressionKind::Unary).unary_operation.op;
+}
+
+BinaryOperator Expression::binary_operator() const
+{
+    return home->expressions[slot].of(ExpressionKind::Binary).binary.op;
+}
+
+Expression Expression::left() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Binary).binary.left};
+}
+
+Expression Expression::right() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Binary).binary.right};
 }
 
 ConversionKind Expression::conversion() const

@@ -624,6 +624,28 @@ callee's syntax element.  `vtest sema2-model`: 1,720, 5,551, 3,323,
 -0.2 instructions a call against T17's first commit, the rest of the
 difference in the lexer and parser of the two builds.
 
+### Operators (T18)
+
+The binary operators of integral operands ([expr.mul], [expr.add],
+[expr.shift], [expr.rel], [expr.eq], [expr.bit.and], [expr.xor],
+[expr.or]), the usual arithmetic conversions ([expr.arith.conv], the old
+analysis's algorithm), the unary +, -, ! and ~ ([expr.unary.op]/7-/10),
+parenthesized expressions, character and boolean literals.  Constants fold
+through `common::integer_operate` (constant-arithmetic.h) in one place,
+`SourceReader::binary_value`/`unary_value`, for the analysis and the
+lowering alike; an operation with undefined behaviour ([expr.pre]/4,
+[expr.mul]/4, [expr.shift]/1) is no constant expression ([expr.const]/5.7).
+Diagnostics are clang's: "invalid operands to binary expression", "invalid
+argument type ... to unary expression", "constexpr variable 'x' must be
+initialized by a constant expression" with its note (the operation, or the
+variable read and where it was declared), -Wdivision-by-zero,
+-Wshift-count-negative, -Wshift-count-overflow, -Winteger-overflow (from
+one post-order walk of a full-expression, only when it applied an
+operator), -Wunused-value and -Wunused-comparison.  Not yet: pointer
+operands of +, - and comparisons, floating-point operands, &&, ||, ?:,
+assignments.  `vtest sema2`: 21,470 -> 21,263 refusals, 7 agree, 0 wrong.
+`vtest sema2-model` at N = 8000: 1,720, 5,558, 3,322, 3,614, 6,189, 8,209.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

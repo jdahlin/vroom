@@ -157,6 +157,16 @@ struct Storage {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
         };
+        /* Binary: the operands and the operator */
+        struct Operands {
+            ExpressionIndex left, right;
+            BinaryOperator op{};
+        };
+        /* Unary: the operand and the operator */
+        struct UnaryOperand {
+            ExpressionIndex operand;
+            UnaryOperator op{};
+        };
         union Payload {
             Literal literal{};
             Named name;
@@ -165,6 +175,8 @@ struct Storage {
             ConvertedValue conversion;
             /* AddressOf, Indirection: the operand */
             Converted unary;
+            Operands binary;
+            UnaryOperand unary_operation;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -178,6 +190,16 @@ struct Storage {
     struct StatementRecord {
         StatementKind kind{};
         Location where;
+        /* Binary: the operands and the operator */
+        struct Operands {
+            ExpressionIndex left, right;
+            BinaryOperator op{};
+        };
+        /* Unary: the operand and the operator */
+        struct UnaryOperand {
+            ExpressionIndex operand;
+            UnaryOperator op{};
+        };
         union Payload {
             /* Return, Expression: the operand, if any */
             Optional<ExpressionIndex> operand;

@@ -53,6 +53,19 @@ class Context : public Diagnostics
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
     Expression convert(Expression prvalue, Type to, ConversionKind conversion);
+    /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */
+    Expression binary(Location at, BinaryOperator op, Expression left,
+                      Expression right, Type type);
+    /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `type` */
+    Expression unary(Location at, UnaryOperator op, Expression operand,
+                     Type type);
+    /* how many operators (binary or unary) were applied: a
+       full-expression applied none when the count did not change while it
+       was analysed */
+    uint32_t binary_count() const
+    {
+        return binaries;
+    }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
     Type pointer_to(Type pointee)
@@ -215,6 +228,7 @@ class Context : public Diagnostics
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
+    uint32_t binaries = 0;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

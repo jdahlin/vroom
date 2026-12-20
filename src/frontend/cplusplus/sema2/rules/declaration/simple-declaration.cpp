@@ -445,6 +445,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return *defined;
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .written = id});
+    uint32_t binaries = context.binary_count();
     auto value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();
@@ -455,13 +456,28 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (!constant)
             return constant.failure();
         if (!*constant)
-            return context.ill_formed(id, "dcl.constexpr",
-                                      "a constexpr variable initialized by an "
-                                      "expression that is not a constant "
-                                      "expression");
+            return not_constant(id, initialization, *value);
+    } else if (context.binary_count() != binaries) {
+        initialization.check_full_expression(*value);
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [dcl.constexpr]/10: clang's error, and its note of why */
+Failed DeclarationRules::not_constant(SyntaxElement id,
+                                      InitializationRules &initialization,
+                                      Expression value)
+{
+    DiagnosticText message;
+    size_t length = 0;
+    const char *name = context.spelling(context.name(id), &length);
+    message.append("constexpr variable '");
+    message.append(name, length);
+    message.append("' must be initialized by a constant expression");
+    Failed failed = context.ill_formed(id, "dcl.constexpr", message.text());
+    initialization.explain_not_constant(value);
+    return failed;
 }
 
 /* [dcl.array]/3: `type`, a namespace-scope array, or the earlier

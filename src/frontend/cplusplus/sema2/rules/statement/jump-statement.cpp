@@ -59,6 +59,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
                                "a braced-init-list operand");
 
     ExpressionRules expressions(context);
+    uint32_t binaries = context.binary_count();
     auto value = expressions.expression(operand);
     if (!value)
         return value.failure();
@@ -78,10 +79,13 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement with an operand in a "
                                   "function that returns void");
-    InitializationRules initialization(context);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Return, .written = {}});
     auto result = initialization.copy_initialize(returns, *value);
     if (!result)
         return result.failure();
+    if (context.binary_count() != binaries)
+        initialization.check_full_expression(*result);
     return context.return_statement(at, *result);
 }
 

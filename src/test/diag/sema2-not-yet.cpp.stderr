@@ -1,5 +1,3 @@
-sema2-not-yet.cpp:4:20: error: -fsema2 does not analyse an additive operator yet [expr.add]
-sema2-not-yet.cpp:5:31: error: -fsema2 does not analyse an additive operator yet [expr.add]
 sema2-not-yet.cpp:6:1: error: -fsema2 does not analyse thread_local yet [basic.stc.thread]
 sema2-not-yet.cpp:7:23: error: -fsema2 does not analyse a braced-init-list operand yet [dcl.init.list]
 sema2-not-yet.cpp:10:28: error: -fsema2 does not analyse a local class yet [class.local]

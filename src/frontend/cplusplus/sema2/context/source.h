@@ -9,12 +9,34 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../model/expression.h"
+#include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
 {
+
+/* why a binary operation of two constants has no value */
+enum class OperationFault : uint8_t {
+    None,
+    DivisionByZero,     /* [expr.mul]/4: "If the second operand of / or %
+                           is zero the behavior is undefined" */
+    Overflow,           /* [expr.pre]/4 */
+    ShiftCountNegative, /* [expr.shift]/1: "The behavior is undefined if
+                           the right operand is negative, or greater than or
+                           equal to the width of the promoted left operand" */
+    ShiftCountTooLarge,
+    NotModelled, /* an operand wider than the model's 64 bits */
+};
+
+struct OperationValue {
+    uint64_t value;
+    OperationFault fault;
+    /* an Overflow's mathematical value */
+    common::Int128 exact;
+};
 
 class SourceReader
 {
@@ -55,6 +77,19 @@ class SourceReader
        is false, any other value true.  A value of the model is kept in 64
        bits, sign-extended for a signed type */
     uint64_t integral_value(uint64_t value, FundamentalType to) const;
+    /* [expr.mul] to [expr.or]: `left` op `right`, values of the model of
+       the operands' types (the common type, [expr.arith.conv]; a shift's
+       right operand has its own); a comparison's is 0 or 1.  Where the
+       result is not "mathematically defined or not in the range of
+       representable values for its type" ([expr.pre]/4) the fault says
+       why, and `value` holds the wrapped result */
+    OperationValue binary_value(BinaryOperator op, uint64_t left,
+                                FundamentalType left_type, uint64_t right,
+                                FundamentalType right_type) const;
+    /* [expr.unary.op]/7-/10: op `operand`, a value of the model of the
+       promoted type `type` (bool for !) */
+    OperationValue unary_value(UnaryOperator op, uint64_t operand,
+                               FundamentalType type) const;
 
   private:
     TokenStream &tokens;

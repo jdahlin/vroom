@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include "common/int128.h"
+
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -36,18 +38,30 @@ class DiagnosticText
     /* a value in decimal: of a signed type, `value` holds it sign-extended */
     void append_integer(uint64_t value, bool is_signed)
     {
-        std::array<char, 24> digits{};
+        common::Int128 wide = value;
+        if (is_signed)
+            wide = static_cast<int64_t>(value);
+        append_integer(wide, '\0');
+    }
+    /* a value in decimal, its digits grouped by three with `separator`
+       (none when it is '\0') */
+    void append_integer(common::Int128 value, char separator)
+    {
+        std::array<char, 56> digits{};
         size_t at = digits.size();
-        bool negative = is_signed && static_cast<int64_t>(value) < 0;
-        /* (the magnitude of the most negative value is 2^63, which
-           uint64_t holds) */
-        uint64_t magnitude = value;
+        bool negative = value < 0;
+        auto magnitude = static_cast<common::UInt128>(value);
         if (negative)
-            magnitude = ~value + 1;
+            magnitude = ~magnitude + 1;
+        unsigned count = 0;
         do {
-            digits[--at] = static_cast<char>('0' + magnitude % 10);
+            if (separator != '\0' && count != 0 && count % 3 == 0)
+                digits[--at] = separator;
+            digits[--at] =
+                static_cast<char>('0' + static_cast<int>(magnitude % 10));
             magnitude /= 10;
-        } while (magnitude);
+            count++;
+        } while (magnitude != 0);
         if (negative)
             digits[--at] = '-';
         append(digits.data() + at, digits.size() - at);

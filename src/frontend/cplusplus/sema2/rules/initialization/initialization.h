@@ -55,6 +55,13 @@ class InitializationRules
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
+    /* [expr.const]: the notes that say why `prvalue`, found not to be a
+       constant expression, is not one */
+    void explain_not_constant(Expression prvalue);
+    /* [intro.execution]/5: the warnings of clang's on the operations of a
+       full-expression whose operands are known: a division by zero, a
+       shift count out of range, an overflow ([expr.pre]/4) */
+    void check_full_expression(Expression full);
 
   private:
     Analysed<Expression> prvalue(Expression e);
@@ -74,11 +81,25 @@ class InitializationRules
                                                          Expression initializer,
                                                          Expression converted);
     /* [expr.const]: the value of a constant expression, reporting what
-       is not analysed yet (or, silent, giving no value for it) */
-    enum class Report : uint8_t { Refusals, Nothing };
+       is not analysed yet (or, silent, giving no value for it; or with a
+       note at the first operation that has no value, as clang's) */
+    enum class Report : uint8_t { Refusals, Nothing, Notes };
     Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
     Analysed<Optional<uint64_t>>
     refuse(Report report, Location at, const char *subclause, const char *what);
+    [[gnu::cold, gnu::noinline]] void note_not_constant(Expression name,
+                                                        Variable variable);
+    [[gnu::cold, gnu::noinline]] void note_read(Expression name,
+                                                Variable variable,
+                                                const char *before,
+                                                const char *after);
+    [[gnu::cold, gnu::noinline]] void
+    note_fault(Expression binary, const OperationValue &value, uint64_t right);
+    /* the walk of check_full_expression: the value of `e` when it is
+       known */
+    Optional<uint64_t> warn_operations(Expression e);
+    [[gnu::cold, gnu::noinline]] void
+    warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};

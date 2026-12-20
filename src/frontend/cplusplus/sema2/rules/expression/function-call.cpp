@@ -69,8 +69,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (context.is_reserved(name))
             return context.not_yet(callee, "lex.name",
                                    "a builtin of the implementation");
-        return context.ill_formed(callee, "basic.lookup.unqual",
-                                  "a name that is not declared");
+        return undeclared(callee, name);
     }
     OverloadResolution resolution(context, context.location(callee), arguments);
     for (Declaration d : found) {

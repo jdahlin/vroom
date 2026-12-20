@@ -1,7 +1,8 @@
 /*
  * standard-conversions.h: the rules of [conv] Standard conversions
  * (doc/PLAN-sema2.md): the integral promotions and conversions, the
- * boolean conversion, and the ranks they are decided by.
+ * boolean conversion, the ranks they are decided by, and [expr.arith.conv]
+ * the usual arithmetic conversions (arithmetic-conversions.cpp).
  */
 #pragma once
 
@@ -39,6 +40,12 @@ class ConversionRules
        ([conv.fpprom]), the value of the argument is converted to the
        promoted type before the call" (the integral promotion here) */
     Analysed<Expression> promote(Expression prvalue);
+    /* [expr.arith.conv]/1: the usual arithmetic conversions of two
+       prvalues of arithmetic type, each replaced by its conversion to the
+       common type, which is the answer */
+    Analysed<Type> usual_arithmetic(Expression &left, Expression &right);
+    /* `prvalue` of integral type converted to the integral type `to` */
+    Expression integral(Expression prvalue, FundamentalType to);
 
   private:
     Context &context;

@@ -28,6 +28,35 @@ enum class ExpressionKind : uint8_t {
                        prvalue */
     AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
     Indirection,    /* [expr.unary.op]/1: * of a pointer, an lvalue */
+    Binary,         /* [expr.mul] to [expr.or]: a binary operator of
+                       arithmetic operands, a prvalue */
+    Unary,          /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
+                       operand, a prvalue */
+};
+
+/* [expr.unary.op]/7-/10: the arithmetic unary operators */
+enum class UnaryOperator : uint8_t { Plus, Minus, Not, Complement };
+
+/* [expr.mul], [expr.add], [expr.shift], [expr.rel], [expr.eq],
+   [expr.bit.and], [expr.xor], [expr.or]: the binary operators the model
+   has */
+enum class BinaryOperator : uint8_t {
+    Multiply,
+    Divide,
+    Remainder,
+    Add,
+    Subtract,
+    ShiftLeft,
+    ShiftRight,
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    BitAnd,
+    BitXor,
+    BitOr,
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
@@ -70,11 +99,18 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
-       operand a Conversion converts; [expr.unary.op]: the operand of & or
-       * */
+       operand a Conversion converts; [expr.unary.op]: the operand of &, *
+       or a Unary */
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
+    /* a Unary's operator (its operand is operand()) */
+    UnaryOperator unary_operator() const;
+    /* a Binary's operator and its operands (after the usual arithmetic
+       conversions, or for a shift the integral promotions) */
+    BinaryOperator binary_operator() const;
+    Expression left() const;
+    Expression right() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
     /* [expr.call]/7: a Call's arguments, each converted to its parameter's

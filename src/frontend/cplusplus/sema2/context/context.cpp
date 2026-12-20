@@ -104,6 +104,35 @@ Expression Context::address_of(Location at, Expression operand, Type pointer)
                       .payload = {.unary = {.glvalue = operand.index()}}}));
 }
 
+Expression Context::unary(Location at, UnaryOperator op, Expression operand,
+                          Type type)
+{
+    binaries++;
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = type.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::Unary,
+                      .where = at,
+                      .payload = {.unary_operation = {
+                                      .operand = operand.index(), .op = op}}}));
+}
+
+Expression Context::binary(Location at, BinaryOperator op, Expression left,
+                           Expression right, Type type)
+{
+    binaries++;
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = ValueCategory::Prvalue,
+                           .kind = ExpressionKind::Binary,
+                           .where = at,
+                           .payload = {.binary = {.left = left.index(),
+                                                  .right = right.index(),
+                                                  .op = op}}}));
+}
+
 Expression Context::indirection(Location at, Expression operand, Type object)
 {
     return Expression(

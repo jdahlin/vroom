@@ -1,0 +1,161 @@
+/*
+ * binary-operators.cpp: [expr.mul], [expr.add], [expr.shift], [expr.rel],
+ * [expr.eq], [expr.bit.and], [expr.xor], [expr.or]: the binary operators
+ * of integral operands, which share their form (their constant values are
+ * context/source.cpp's binary_value, their warnings initialization.cpp's
+ * check_full_expression).
+ */
+#include "expressions.h"
+#include "../conversion/standard-conversions.h"
+#include "../initialization/initialization.h"
+
+namespace cplusplus::sema2
+{
+
+/* the operator a punctuator spells, of the expression's form */
+static Optional<BinaryOperator> binary_operator(SyntaxElement op)
+{
+    struct Spelling {
+        PreprocessingOpOrPunc punctuator;
+        BinaryOperator op;
+    };
+    static constexpr std::array spellings = {
+        Spelling{.punctuator = PreprocessingOpOrPunc::Star,
+                 .op = BinaryOperator::Multiply},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Slash,
+                 .op = BinaryOperator::Divide},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Percent,
+                 .op = BinaryOperator::Remainder},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Plus,
+                 .op = BinaryOperator::Add},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Minus,
+                 .op = BinaryOperator::Subtract},
+        Spelling{.punctuator = PreprocessingOpOrPunc::LessLess,
+                 .op = BinaryOperator::ShiftLeft},
+        Spelling{.punctuator = PreprocessingOpOrPunc::GreaterGreater,
+                 .op = BinaryOperator::ShiftRight},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Less,
+                 .op = BinaryOperator::Less},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Greater,
+                 .op = BinaryOperator::Greater},
+        Spelling{.punctuator = PreprocessingOpOrPunc::LessEqual,
+                 .op = BinaryOperator::LessEqual},
+        Spelling{.punctuator = PreprocessingOpOrPunc::GreaterEqual,
+                 .op = BinaryOperator::GreaterEqual},
+        Spelling{.punctuator = PreprocessingOpOrPunc::EqualEqual,
+                 .op = BinaryOperator::Equal},
+        Spelling{.punctuator = PreprocessingOpOrPunc::ExclamationEqual,
+                 .op = BinaryOperator::NotEqual},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Ampersand,
+                 .op = BinaryOperator::BitAnd},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Caret,
+                 .op = BinaryOperator::BitXor},
+        Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
+                 .op = BinaryOperator::BitOr},
+    };
+    for (const Spelling &s : spellings)
+        if (op.is(s.punctuator))
+            return s.op;
+    return none_value;
+}
+
+/* [expr.rel]/1: "The relational operators group left-to-right"; [expr.eq]:
+   the equality operators: both yield bool */
+static bool compares(BinaryOperator op)
+{
+    switch (op) {
+    case BinaryOperator::Less:
+    case BinaryOperator::Greater:
+    case BinaryOperator::LessEqual:
+    case BinaryOperator::GreaterEqual:
+    case BinaryOperator::Equal:
+    case BinaryOperator::NotEqual:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* [expr.mul]/2, [expr.add]/1, [expr.shift]/1, [expr.rel]/2, [expr.eq]/2,
+   [expr.bit.and]/1, [expr.xor]/1, [expr.or]/1: what an operand of
+   arithmetic type may be: an integral one here; a pointer (of +, -, the
+   relational and equality operators), a floating-point or an enumeration
+   operand is not in the model yet */
+Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
+                                                       BinaryOperands parts)
+{
+    auto op = binary_operator(parts.op);
+    if (!op)
+        return context.not_yet(written, "expr.compound", "this operator");
+    auto left = expression(parts.left);
+    if (!left)
+        return left.failure();
+    auto right = expression(parts.right);
+    if (!right)
+        return right.failure();
+    /* [over.match.oper]/1: an operand of class type may find an operator
+       function */
+    if (left->type().as_class() || right->type().as_class())
+        return context.not_yet(parts.op, "over.match.oper",
+                               "an operator on an operand of class type");
+    InitializationRules initialization(context);
+    auto a = initialization.pointer_value(*left);
+    if (!a)
+        return a.failure();
+    auto b = initialization.pointer_value(*right);
+    if (!b)
+        return b.failure();
+    Type x = a->type().unqualified();
+    Type y = b->type().unqualified();
+    Type null = Type::fundamental(FundamentalType::StdNullptrT);
+    bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
+    if (pointers && (compares(*op) || *op == BinaryOperator::Add ||
+                     *op == BinaryOperator::Subtract))
+        return context.not_yet(parts.op, "expr.add",
+                               "an operator on a pointer operand");
+    if ((x.is_floating_point() && y.is_arithmetic()) ||
+        (y.is_floating_point() && x.is_arithmetic()))
+        return context.not_yet(parts.op, "expr.arith.conv",
+                               "a floating-point operand");
+    if (!x.is_integral() || !y.is_integral())
+        return invalid_operands(parts.op, *left, *right);
+    Expression l = *a;
+    Expression r = *b;
+    ConversionRules conversions(context);
+    Type type = Type::fundamental(FundamentalType::Bool);
+    if (*op == BinaryOperator::ShiftLeft || *op == BinaryOperator::ShiftRight) {
+        /* [expr.shift]/1: "integral promotions are performed.  The type of
+           the result is that of the promoted left operand." */
+        FundamentalType promoted = conversions.promoted(x.fundamental_type());
+        l = conversions.integral(l, promoted);
+        r = conversions.integral(r, conversions.promoted(y.fundamental_type()));
+        type = Type::fundamental(promoted);
+    } else {
+        /* [expr.mul]/2 and the others: "The usual arithmetic conversions
+           ([expr.arith.conv]) are performed on the operands and determine
+           the type of the result."  (a comparison's is bool: [expr.rel]/6,
+           [expr.eq]/3) */
+        auto common = conversions.usual_arithmetic(l, r);
+        if (!common)
+            return common.failure();
+        if (!compares(*op))
+            type = *common;
+    }
+    return context.binary(context.location(parts.op), *op, l, r, type);
+}
+
+/* clang: "invalid operands to binary expression ('A' and 'B')", of the
+   operands' types as written */
+Failed ExpressionRules::invalid_operands(SyntaxElement op, Expression left,
+                                         Expression right)
+{
+    DiagnosticText message;
+    message.append("invalid operands to binary expression ('");
+    context.append_type(message, left.type());
+    message.append("' and '");
+    context.append_type(message, right.type());
+    message.append("')");
+    return context.ill_formed(op, "expr.compound", message.text());
+}
+
+} // namespace cplusplus::sema2

@@ -55,6 +55,13 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
             p.column, message, group);
 }
 
+void Diagnostics::note(Location at, const char *message)
+{
+    SourcePosition p = position(at);
+    dprintf(errfd, "%s:%u:%u: note: %s\n", p.file_name, p.line, p.column,
+            message);
+}
+
 /* the type's cv-qualifiers as clang prints them before a name or after a
    declarator's * ("const", "const volatile") */
 static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)

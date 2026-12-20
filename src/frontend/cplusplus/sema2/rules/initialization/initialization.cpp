@@ -269,7 +269,7 @@ Analysed<Optional<uint64_t>> InitializationRules::refuse(Report report,
                                                          const char *subclause,
                                                          const char *what)
 {
-    if (report == Report::Nothing)
+    if (report != Report::Refusals)
         return Optional<uint64_t>();
     return context.not_yet(at, subclause, what);
 }
@@ -511,16 +511,33 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return refuse(report, prvalue.where(), "expr.const",
                           "a read through a pointer");
         auto variable = prvalue.operand().named().as_variable();
-        if (!variable || !variable->is_potentially_constant())
+        if (!variable)
             return Optional<uint64_t>();
+        if (!variable->is_potentially_constant()) {
+            if (report == Report::Notes)
+                note_not_constant(prvalue.operand(), *variable);
+            return Optional<uint64_t>();
+        }
         /* (none in its own initializer, `constexpr int b = b;`, nor before
            its definition: /5.8 asks an object "initialized with a constant
            expression", /4 its initializing declaration reachable; a const
            one initialized by a call is not constant-initialized, /2) */
         auto initializer = variable->initializer();
-        if (!initializer)
+        if (!initializer) {
+            if (report == Report::Notes)
+                note_read(prvalue.operand(), *variable, "initializer of '",
+                          "' is unknown");
             return Optional<uint64_t>();
-        return evaluate(*initializer, report);
+        }
+        /* (a note is of this expression's operations, not of the
+           variable's initializer) */
+        if (report != Report::Notes)
+            return evaluate(*initializer, report);
+        auto value = evaluate(*initializer, Report::Nothing);
+        if (value && !*value)
+            note_read(prvalue.operand(), *variable, "initializer of '",
+                      "' is not a constant expression");
+        return value;
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
        constant expression; of a constexpr function, its evaluation
@@ -565,8 +582,261 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     /* (a glvalue, never a prvalue) */
     case ExpressionKind::Indirection:
         return Optional<uint64_t>();
+    case ExpressionKind::Unary: {
+        auto operand = evaluate(prvalue.operand(), report);
+        if (!operand || !*operand)
+            return operand;
+        OperationValue value =
+            context.unary_value(prvalue.unary_operator(), **operand,
+                                prvalue.type().fundamental_type());
+        if (value.fault == OperationFault::None)
+            return Optional<uint64_t>(value.value);
+        if (value.fault == OperationFault::NotModelled)
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a constant of more than 64 bits");
+        if (report == Report::Notes)
+            note_fault(prvalue, value, 0);
+        return Optional<uint64_t>();
+    }
+    /* /5.7: "an operation that would have undefined behavior as specified
+       in [intro] through [cpp]" is not a core constant expression */
+    case ExpressionKind::Binary: {
+        auto left = evaluate(prvalue.left(), report);
+        if (!left || !*left)
+            return left;
+        auto right = evaluate(prvalue.right(), report);
+        if (!right || !*right)
+            return right;
+        OperationValue value = context.binary_value(
+            prvalue.binary_operator(), **left,
+            prvalue.left().type().unqualified().fundamental_type(), **right,
+            prvalue.right().type().unqualified().fundamental_type());
+        if (value.fault == OperationFault::None)
+            return Optional<uint64_t>(value.value);
+        if (value.fault == OperationFault::NotModelled)
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a constant of more than 64 bits");
+        if (report == Report::Notes)
+            note_fault(prvalue, value, **right);
+        return Optional<uint64_t>();
+    }
     }
     return Optional<uint64_t>();
+}
+
+void InitializationRules::explain_not_constant(Expression prvalue)
+{
+    (void)evaluate(prvalue, Report::Notes);
+}
+
+/* clang's notes of an operation that is no constant expression */
+void InitializationRules::note_fault(Expression binary,
+                                     const OperationValue &value,
+                                     uint64_t right)
+{
+    DiagnosticText message;
+    switch (value.fault) {
+    case OperationFault::DivisionByZero:
+        message.append("division by zero");
+        break;
+    case OperationFault::Overflow:
+        message.append("value ");
+        message.append_integer(value.exact, '\0');
+        message.append(" is outside the range of representable values of "
+                       "type '");
+        context.append_type(message, binary.type());
+        message.append("'");
+        break;
+    case OperationFault::ShiftCountNegative:
+        message.append("negative shift count ");
+        message.append_integer(right, true);
+        break;
+    case OperationFault::ShiftCountTooLarge: {
+        FundamentalType left = binary.left().type().fundamental_type();
+        message.append("shift count ");
+        message.append_integer(right, false);
+        message.append(" >= width of type '");
+        context.append_type(message, binary.left().type());
+        message.append("' (");
+        message.append_integer(context.width(left), false);
+        message.append(" bits)");
+        break;
+    }
+    case OperationFault::None:
+    case OperationFault::NotModelled:
+        return;
+    }
+    context.note(binary.where(), message.text());
+}
+
+/* clang's notes of a variable read that is no constant expression: why,
+   at the read, then where the variable was declared */
+void InitializationRules::note_read(Expression name, Variable variable,
+                                    const char *before, const char *after)
+{
+    DiagnosticText message;
+    size_t length = 0;
+    const char *spelled = context.spelling(variable.name(), &length);
+    message.append(before);
+    message.append(spelled, length);
+    message.append(after);
+    context.note(name.where(), message.text());
+    context.note(variable.where(), "declared here");
+}
+
+/* clang's notes of a read of a variable that is not usable in constant
+   expressions ([expr.const]/4) */
+void InitializationRules::note_not_constant(Expression name, Variable variable)
+{
+    if (variable.type().is_volatile()) {
+        DiagnosticText message;
+        message.append("read of volatile-qualified type '");
+        context.append_type(message, variable.type());
+        message.append("' is not allowed in a constant expression");
+        context.note(name.where(), message.text());
+        return;
+    }
+    if (variable.scope().kind() == ScopeKind::FunctionParameters) {
+        note_read(name, variable, "function parameter '",
+                  "' with unknown value cannot be used in a constant "
+                  "expression");
+        return;
+    }
+    note_read(name, variable, "read of non-const variable '",
+              "' is not allowed in a constant expression");
+}
+
+void InitializationRules::check_full_expression(Expression full)
+{
+    (void)warn_operations(full);
+}
+
+/* a post-order walk: each operation's operands' values once, so that the
+   walk is linear in the expression (a variable's initializer is
+   evaluate's, whose operations were checked with their own
+   full-expression) */
+Optional<uint64_t> InitializationRules::warn_operations(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+        return e.value();
+    case ExpressionKind::LvalueToRvalue:
+        if (e.operand().kind() == ExpressionKind::Name) {
+            auto value = evaluate(e, Report::Nothing);
+            if (!value)
+                return none_value;
+            return *value;
+        }
+        (void)warn_operations(e.operand());
+        return none_value;
+    case ExpressionKind::Conversion: {
+        auto operand = warn_operations(e.operand());
+        if (!operand)
+            return none_value;
+        switch (e.conversion()) {
+        case ConversionKind::IntegralPromotion:
+        case ConversionKind::Integral:
+        case ConversionKind::Boolean:
+            return context.integral_value(*operand,
+                                          e.type().fundamental_type());
+        default:
+            return none_value;
+        }
+    }
+    case ExpressionKind::Call:
+        for (Expression argument : e.arguments())
+            (void)warn_operations(argument);
+        return none_value;
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+        (void)warn_operations(e.operand());
+        return none_value;
+    case ExpressionKind::Name:
+        return none_value;
+    case ExpressionKind::Unary: {
+        auto operand = warn_operations(e.operand());
+        if (!operand)
+            return none_value;
+        OperationValue value = context.unary_value(e.unary_operator(), *operand,
+                                                   e.type().fundamental_type());
+        if (value.fault == OperationFault::None)
+            return value.value;
+        warn_fault(e, value, true);
+        return none_value;
+    }
+    case ExpressionKind::Binary: {
+        auto left = warn_operations(e.left());
+        auto right = warn_operations(e.right());
+        if (!right)
+            return none_value;
+        /* (a division's or a shift's fault is its right operand's alone:
+           the left one's value stands in when it is not known) */
+        uint64_t known = 0;
+        if (left)
+            known = *left;
+        OperationValue value = context.binary_value(
+            e.binary_operator(), known,
+            e.left().type().unqualified().fundamental_type(), *right,
+            e.right().type().unqualified().fundamental_type());
+        if (value.fault == OperationFault::None) {
+            if (!left)
+                return none_value;
+            return value.value;
+        }
+        warn_fault(e, value, static_cast<bool>(left));
+        return none_value;
+    }
+    }
+    return none_value;
+}
+
+/* clang's warnings, at the operator: -Wdivision-by-zero,
+   -Wshift-count-negative, -Wshift-count-overflow, -Winteger-overflow
+   (not of the least value divided by -1) */
+void InitializationRules::warn_fault(Expression binary,
+                                     const OperationValue &value,
+                                     bool known_left)
+{
+    switch (value.fault) {
+    case OperationFault::DivisionByZero:
+        if (binary.binary_operator() == BinaryOperator::Remainder)
+            context.warning(binary.where(), "division-by-zero",
+                            "remainder by zero is undefined");
+        else
+            context.warning(binary.where(), "division-by-zero",
+                            "division by zero is undefined");
+        return;
+    case OperationFault::ShiftCountNegative:
+        context.warning(binary.where(), "shift-count-negative",
+                        "shift count is negative");
+        return;
+    case OperationFault::ShiftCountTooLarge:
+        context.warning(binary.where(), "shift-count-overflow",
+                        "shift count >= width of type");
+        return;
+    case OperationFault::Overflow: {
+        if (!known_left)
+            return;
+        if (binary.kind() == ExpressionKind::Binary &&
+            (binary.binary_operator() == BinaryOperator::Divide ||
+             binary.binary_operator() == BinaryOperator::Remainder))
+            return;
+        DiagnosticText message;
+        message.append("overflow in expression; result is ");
+        common::Int128 wrapped = value.value;
+        if (context.is_signed(binary.type().fundamental_type()))
+            wrapped = static_cast<int64_t>(value.value);
+        message.append_integer(wrapped, '\'');
+        message.append(" with type '");
+        context.append_type(message, binary.type());
+        message.append("'");
+        context.warning(binary.where(), "integer-overflow", message.text());
+        return;
+    }
+    case OperationFault::None:
+    case OperationFault::NotModelled:
+        return;
+    }
 }
 
 } // namespace cplusplus::sema2

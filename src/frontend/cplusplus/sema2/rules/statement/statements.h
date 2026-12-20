@@ -27,6 +27,8 @@ class StatementRules
     Analysed<Statement> return_statement(syntax::Jump written);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
+    void unused_result(Expression discarded);
+    void unused_values(const OwnedArray<Statement> &statements);
     /* [stmt.dcl] */
     Analysed<Statement>
     declaration_statement(syntax::SimpleDeclaration written);

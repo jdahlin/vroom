@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class InitializationRules;
+
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
@@ -140,6 +142,9 @@ class DeclarationRules
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
     Type earlier_bound(SyntaxElement id, Type type);
+    [[gnu::cold, gnu::noinline]] Failed
+    not_constant(SyntaxElement id, InitializationRules &initialization,
+                 Expression value);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

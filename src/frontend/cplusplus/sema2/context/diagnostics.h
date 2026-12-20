@@ -33,6 +33,8 @@ class Diagnostics : public SourceReader
     /* a warning of clang's group -W`group` at `at`: `message` (no
        failure: analysis goes on) */
     void warning(Location at, const char *group, const char *message);
+    /* a note to the diagnostic before it, at `at` */
+    void note(Location at, const char *message);
     /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
        `const int *const`, `int[3]`, `int (*)(int)` */
     void append_type(DiagnosticText &out, Type type) const;

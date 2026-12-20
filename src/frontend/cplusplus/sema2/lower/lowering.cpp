@@ -266,6 +266,31 @@ Optional<int64_t> Lowering::constant(Expression e)
             break;
         }
         return none_value;
+    case ExpressionKind::Unary: {
+        auto operand = constant(e.operand());
+        if (!operand)
+            return none_value;
+        OperationValue value = context.unary_value(
+            e.unary_operator(), static_cast<uint64_t>(*operand),
+            e.type().fundamental_type());
+        if (value.fault != OperationFault::None)
+            return none_value;
+        return static_cast<int64_t>(value.value);
+    }
+    case ExpressionKind::Binary: {
+        auto left = constant(e.left());
+        auto right = constant(e.right());
+        if (!left || !right)
+            return none_value;
+        OperationValue value = context.binary_value(
+            e.binary_operator(), static_cast<uint64_t>(*left),
+            e.left().type().unqualified().fundamental_type(),
+            static_cast<uint64_t>(*right),
+            e.right().type().unqualified().fundamental_type());
+        if (value.fault != OperationFault::None)
+            return none_value;
+        return static_cast<int64_t>(value.value);
+    }
     case ExpressionKind::Name:
     case ExpressionKind::Call:
     case ExpressionKind::AddressOf:
@@ -378,7 +403,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Unary:
         discarded(e.operand(), b);
+        return;
+    case ExpressionKind::Binary:
+        discarded(e.left(), b);
+        discarded(e.right(), b);
         return;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
@@ -555,6 +585,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/3: the operand's address */
     case ExpressionKind::AddressOf:
         return address(e.operand(), b);
+    case ExpressionKind::Binary:
+        return binary(e, b);
+    case ExpressionKind::Unary:
+        return unary(e, b);
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
     case ExpressionKind::Indirection:
@@ -562,6 +596,122 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     refuse(e.where(), "expr", "lowering this prvalue");
     return b.integer(vir::Type::I32, 0);
+}
+
+/* [expr.unary.op]/7-/10: +, -, ! and ~ of the (promoted) operand's
+   value */
+Value Lowering::unary(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    Optional<Scalar> scalar = scalar_of(e.operand().type());
+    if (!scalar) {
+        refuse(e.where(), "expr.unary.op", "lowering an operator of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    Value value = expression(e.operand(), b);
+    vir::Type type = codegen::gen::scalar_type(*scalar);
+    switch (e.unary_operator()) {
+    case UnaryOperator::Plus:
+        return value;
+    /* /8: "The negative of an unsigned quantity is computed by subtracting
+       its value from 2^n" (a signed one's out of range is undefined) */
+    case UnaryOperator::Minus: {
+        bool is_signed = context.is_signed(e.type().fundamental_type());
+        return b.binary(Binary::Sub, b.integer(type, 0), value, is_signed,
+                        is_signed);
+    }
+    case UnaryOperator::Complement:
+        return b.binary(Binary::Xor, value, b.integer(type, -1), false, false);
+    case UnaryOperator::Not:
+        return b.compare(codegen::gen::Compare::Eq, value, b.integer(type, 0),
+                         false);
+    }
+    return value;
+}
+
+/* [expr.mul] to [expr.or]: the operation on the operands' values, in
+   their (common) type; a comparison's is 0 or 1 */
+Value Lowering::binary(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    using codegen::gen::Compare;
+    Type operands = e.left().type().unqualified();
+    if (!scalar_of(operands) || !scalar_of(e.right().type()) ||
+        !scalar_of(e.type())) {
+        refuse(e.where(), "expr", "lowering an operator of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    bool is_signed = context.is_signed(operands.fundamental_type());
+    Value left = expression(e.left(), b);
+    Value right = expression(e.right(), b);
+    struct Operation {
+        bool compares;
+        Binary binary;
+        Compare compare;
+    };
+    static constexpr std::array operations = {
+        Operation{.compares = false,
+                  .binary = Binary::Mul,
+                  .compare = Compare::Eq}, /* Multiply */
+        Operation{.compares = false,
+                  .binary = Binary::Div,
+                  .compare = Compare::Eq}, /* Divide */
+        Operation{.compares = false,
+                  .binary = Binary::Rem,
+                  .compare = Compare::Eq}, /* Remainder */
+        Operation{.compares = false,
+                  .binary = Binary::Add,
+                  .compare = Compare::Eq}, /* Add */
+        Operation{.compares = false,
+                  .binary = Binary::Sub,
+                  .compare = Compare::Eq}, /* Subtract */
+        Operation{.compares = false,
+                  .binary = Binary::Shl,
+                  .compare = Compare::Eq}, /* ShiftLeft */
+        Operation{.compares = false,
+                  .binary = Binary::Shr,
+                  .compare = Compare::Eq}, /* ShiftRight */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Lt}, /* Less */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Gt}, /* Greater */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Le}, /* LessEqual */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Ge}, /* GreaterEqual */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Eq}, /* Equal */
+        Operation{.compares = true,
+                  .binary = Binary::Add,
+                  .compare = Compare::Ne}, /* NotEqual */
+        Operation{.compares = false,
+                  .binary = Binary::And,
+                  .compare = Compare::Eq}, /* BitAnd */
+        Operation{.compares = false,
+                  .binary = Binary::Xor,
+                  .compare = Compare::Eq}, /* BitXor */
+        Operation{.compares = false,
+                  .binary = Binary::Or,
+                  .compare = Compare::Eq}, /* BitOr */
+    };
+    const Operation &o = operations[static_cast<size_t>(e.binary_operator())];
+    if (o.compares)
+        return b.compare(o.compare, left, right, is_signed);
+    /* a shift's right operand has its own type: the left one's width */
+    if (o.binary == Binary::Shl || o.binary == Binary::Shr)
+        right = b.convert(right, *scalar_of(e.right().type()),
+                          *scalar_of(operands));
+    /* [expr.pre]/4: a signed result out of its type's range is undefined
+       (no signed wrap); a shift's is defined ([expr.shift]/2) */
+    bool no_signed_wrap =
+        is_signed && (o.binary == Binary::Add || o.binary == Binary::Sub ||
+                      o.binary == Binary::Mul);
+    return b.binary(o.binary, left, right, is_signed, no_signed_wrap);
 }
 
 /* [conv.prom], [conv.integral]: the operand's value extended or
@@ -614,6 +764,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
+    case ExpressionKind::Binary:
+    case ExpressionKind::Unary:
         break;
     }
     refuse(e.where(), "basic.lval", "lowering this glvalue");
