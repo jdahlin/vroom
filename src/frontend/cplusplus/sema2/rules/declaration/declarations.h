@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include <array>
+
 #include "../../context/context.h"
 #include "../../model/template.h"
 #include "../../syntax/syntax.h"
@@ -19,14 +21,33 @@ struct DeclaratorMeaning {
 
 /* [dcl.type.simple]: the fundamental type keywords of a
    decl-specifier-seq, counted */
-struct SimpleTypeKeywords {
+class SimpleTypeKeywords
+{
+  public:
+    /* the keywords Table 14 combines; Alone: one that is a row by itself
+       (bool, float, void, wchar_t, char8_t, char16_t, char32_t) */
+    enum class Keyword : uint8_t {
+        Signed,
+        Unsigned,
+        Short,
+        Long,
+        Int,
+        Char,
+        Double,
+        Alone,
+        Count,
+    };
     /* false: no keyword of Table 14's standard rows */
     bool add(StandardKeyword keyword);
     /* Table 14: the type of the row the keywords make, none if none */
     Optional<FundamentalType> type() const;
 
-    uint32_t signed_ = 0, unsigned_ = 0, short_ = 0, long_ = 0, int_ = 0,
-             char_ = 0, double_ = 0, alone = 0;
+  private:
+    uint32_t count(Keyword k) const
+    {
+        return counts[static_cast<size_t>(k)];
+    }
+    std::array<uint8_t, static_cast<size_t>(Keyword::Count)> counts{};
     FundamentalType alone_type = FundamentalType::None;
 };
 

@@ -89,48 +89,33 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written)
  */
 bool SimpleTypeKeywords::add(StandardKeyword keyword)
 {
-    switch (keyword) {
-    case StandardKeyword::Signed:
-        signed_++;
-        return true;
-    case StandardKeyword::Unsigned:
-        unsigned_++;
-        return true;
-    case StandardKeyword::Short:
-        short_++;
-        return true;
-    case StandardKeyword::Long:
-        long_++;
-        return true;
-    case StandardKeyword::Int:
-        int_++;
-        return true;
-    case StandardKeyword::Char:
-        char_++;
-        return true;
-    case StandardKeyword::Double:
-        double_++;
-        return true;
-    default:
-        break;
-    }
-    /* the keywords that are a row of Table 14 alone */
+    using enum Keyword;
     static constexpr struct {
         StandardKeyword keyword;
-        FundamentalType type;
-    } alone_rows[] = {
-        {StandardKeyword::Bool, FundamentalType::Bool},
-        {StandardKeyword::Float, FundamentalType::Float},
-        {StandardKeyword::Void, FundamentalType::Void},
-        {StandardKeyword::WcharT, FundamentalType::WcharT},
-        {StandardKeyword::Char8T, FundamentalType::Char8T},
-        {StandardKeyword::Char16T, FundamentalType::Char16T},
-        {StandardKeyword::Char32T, FundamentalType::Char32T},
+        Keyword counted;
+        /* the row of a keyword counted as Alone */
+        FundamentalType alone;
+    } rows[] = {
+        {StandardKeyword::Signed, Signed, FundamentalType::None},
+        {StandardKeyword::Unsigned, Unsigned, FundamentalType::None},
+        {StandardKeyword::Short, Short, FundamentalType::None},
+        {StandardKeyword::Long, Long, FundamentalType::None},
+        {StandardKeyword::Int, Int, FundamentalType::None},
+        {StandardKeyword::Char, Char, FundamentalType::None},
+        {StandardKeyword::Double, Double, FundamentalType::None},
+        {StandardKeyword::Bool, Alone, FundamentalType::Bool},
+        {StandardKeyword::Float, Alone, FundamentalType::Float},
+        {StandardKeyword::Void, Alone, FundamentalType::Void},
+        {StandardKeyword::WcharT, Alone, FundamentalType::WcharT},
+        {StandardKeyword::Char8T, Alone, FundamentalType::Char8T},
+        {StandardKeyword::Char16T, Alone, FundamentalType::Char16T},
+        {StandardKeyword::Char32T, Alone, FundamentalType::Char32T},
     };
-    for (const auto &row : alone_rows)
+    for (const auto &row : rows)
         if (row.keyword == keyword) {
-            alone++;
-            alone_type = row.type;
+            counts[static_cast<size_t>(row.counted)]++;
+            if (row.counted == Alone)
+                alone_type = row.alone;
             return true;
         }
     return false;
@@ -148,54 +133,58 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
  */
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
-    uint32_t keywords =
-        signed_ + unsigned_ + short_ + long_ + char_ + int_ + double_ + alone;
+    using enum Keyword;
+    uint32_t keywords = 0;
+    for (uint8_t n : counts)
+        keywords += n;
     if (keywords == 0)
         return none_value;
     /* bool, float, void, wchar_t, char8_t, char16_t, char32_t: a row of
        their own */
-    if (alone) {
+    if (count(Alone)) {
         if (keywords != 1)
             return none_value;
         return alone_type;
     }
-    if (signed_ + unsigned_ > 1 || short_ + char_ + double_ > 1 || int_ > 1 ||
-        (int_ && (char_ || double_)) || long_ > 2 || (short_ && long_) ||
-        (char_ && long_) || (double_ && long_ > 1))
+    if (count(Signed) + count(Unsigned) > 1 ||
+        count(Short) + count(Char) + count(Double) > 1 || count(Int) > 1 ||
+        (count(Int) && (count(Char) || count(Double))) || count(Long) > 2 ||
+        (count(Short) && count(Long)) || (count(Char) && count(Long)) ||
+        (count(Double) && count(Long) > 1))
         return none_value;
-    if (double_) {
-        if (signed_ || unsigned_)
+    if (count(Double)) {
+        if (count(Signed) || count(Unsigned))
             return none_value;
-        if (long_)
+        if (count(Long))
             return FundamentalType::LongDouble;
         return FundamentalType::Double;
     }
     /* [basic.fundamental]/7: char, signed char and unsigned char are three
        distinct types */
-    if (char_) {
-        if (signed_)
+    if (count(Char)) {
+        if (count(Signed))
             return FundamentalType::SignedChar;
-        if (unsigned_)
+        if (count(Unsigned))
             return FundamentalType::UnsignedChar;
         return FundamentalType::Char;
     }
-    if (short_) {
-        if (unsigned_)
+    if (count(Short)) {
+        if (count(Unsigned))
             return FundamentalType::UnsignedShortInt;
         return FundamentalType::ShortInt;
     }
-    if (long_ == 2) {
-        if (unsigned_)
+    if (count(Long) == 2) {
+        if (count(Unsigned))
             return FundamentalType::UnsignedLongLongInt;
         return FundamentalType::LongLongInt;
     }
-    if (long_ == 1) {
-        if (unsigned_)
+    if (count(Long) == 1) {
+        if (count(Unsigned))
             return FundamentalType::UnsignedLongInt;
         return FundamentalType::LongInt;
     }
     /* int, signed, unsigned, with or without int */
-    if (unsigned_)
+    if (count(Unsigned))
         return FundamentalType::UnsignedInt;
     return FundamentalType::Int;
 }
