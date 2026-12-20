@@ -3,6 +3,9 @@
 Chosen by `-fsema2`; the plan is `doc/PLAN-sema2.md`.  Nothing here uses the
 old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
 
+See the [sema style guide](../../../../doc/STYLE-sema.md) for writing and
+reviewing rules, model changes and measurements.
+
 - `sema2.h`: the entry the driver calls after the parse.
 - `syntax/`: the parse as the rules read it (`syntax::` names the grammar views).
 - `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each

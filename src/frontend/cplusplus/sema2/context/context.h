@@ -119,6 +119,13 @@ class Context : public Diagnostics
        one ([basic.lookup]/1: lookup stops there), a function's overloads
        among them ([over.load]) */
     LookupResult unqualified_lookup(Name name) const;
+    /* [basic.scope.declarative]/4: the declarations of this name in the
+       current scope alone, none of an enclosing one: what a new
+       declaration redeclares or overloads */
+    LookupResult declarations_here(Name name) const
+    {
+        return LookupResult(current.find(name));
+    }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

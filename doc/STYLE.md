@@ -11,6 +11,8 @@ coding standards; the reasons are `PLAN-cxx-style.md`'s.  Where one of
 does not meet every rule yet: `vtest --check lint` holds what exists in
 `src/scripts/cxx-lint-baseline.json`, whose counts may only fall.
 
+For the C++ semantic rules, see the [sema style guide](STYLE-sema.md).
+
 ## Files
 
 1. **One job per file.**  A pass, a table, a data structure, a file format's

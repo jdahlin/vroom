@@ -363,9 +363,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        member-specification, except that a nested class or member class
        template can be declared and then later defined": a function of
        another parameter-type-list is an overload ([over.load]/1) */
-    for (Declaration previous : context.scope()) {
-        if (!(previous.name() == name))
-            continue;
+    for (Declaration previous : context.declarations_here(name)) {
         auto function = previous.as_function();
         if (function && !(function->parameters() == parameters))
             continue;

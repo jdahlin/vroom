@@ -82,6 +82,8 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
 
 ## How the code reads
 
+See the [sema style guide](STYLE-sema.md) for examples and review checks.
+
 - A loop over one array is a range-for (`for (const TemplateParameter
   &parameter : parameters)`); one that compares each element with the
   earlier ones walks the same range and stops at itself.  An index stays
@@ -172,7 +174,10 @@ by scope and name, giving the first declaration of the name there; the
 others follow through `same_name` in their records.  A lookup is a probe
 per enclosing scope, not a walk of each scope's members (vtest
 sema2-model at N = 8000: declarations 57,584 -> 1,677 instructions per N,
-references 115,998 -> 3,176).  A call walks it for its candidates;
+references 115,998 -> 3,176).  A new declaration finds what it redeclares or
+overloads with `Context::declarations_here(name)`: the same result for
+the current scope alone, never an enclosing one, which it hides
+(functions 209,263 -> 5,248 instructions per N at 8000).  A call walks it for its candidates;
 a name that must denote one entity takes `first()`.  Redeclaration checks
 ask one region (`Scope::find`, [basic.scope.declarative]).
 

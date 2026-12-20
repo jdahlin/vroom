@@ -195,9 +195,7 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (is_main && (!parameters.empty() || parameters.variadic()))
         return context.not_yet(id, "basic.start.main", "main's parameters");
     Name name = context.name(id);
-    for (Declaration previous : context.scope()) {
-        if (!(previous.name() == name))
-            continue;
+    for (Declaration previous : context.declarations_here(name)) {
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
            refer to functions and function templates" */
