@@ -16,6 +16,16 @@ namespace cplusplus::sema2
    width share theirs (/1.6) */
 unsigned integer_rank(FundamentalType type);
 
+/* the floating-point types whose values the model has no form of yet
+   (long double: x87's; [ext:clang_float16] _Float16 and __bf16: VIR has
+   no 16-bit scalar): what a refusal of a conversion of one, or of an
+   operator on one, says; none for another type */
+struct UnmodelledFloating {
+    const char *conversion;
+    const char *operation;
+};
+Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
+
 class ConversionRules
 {
   public:

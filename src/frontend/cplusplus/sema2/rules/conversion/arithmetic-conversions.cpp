@@ -42,6 +42,19 @@ Expression ConversionRules::integral(Expression prvalue, FundamentalType to)
    arithmetic or enumeration type cause conversions and yield result types
    in a similar way.  The purpose is to yield a common type, which is also
    the type of the result." */
+/* float, double or long double ([basic.fundamental]/12) */
+static bool is_standard_floating(Type type)
+{
+    switch (type.fundamental_type()) {
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::LongDouble:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
                                                  Expression &right)
 {
@@ -53,8 +66,19 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
        operand is float, the other shall be converted to float." */
     if (a.is_floating_point() || b.is_floating_point()) {
         Type common = Type::fundamental(FundamentalType::Float);
-        if (a.fundamental_type() == FundamentalType::LongDouble ||
-            b.fundamental_type() == FundamentalType::LongDouble)
+        /* [ext:clang_float16]: of _Float16 or __bf16 and no wider
+           floating-point type, the common type is the one of them (both:
+           clang's error, not analysed yet) */
+        if (!is_standard_floating(a) && !is_standard_floating(b)) {
+            Type half = a;
+            if (!a.is_floating_point())
+                half = b;
+            if (a.is_floating_point() && b.is_floating_point() && !(a == b))
+                return context.not_yet(left.where(), "expr.arith.conv",
+                                       "an operator on _Float16 and __bf16");
+            common = half;
+        } else if (a.fundamental_type() == FundamentalType::LongDouble ||
+                   b.fundamental_type() == FundamentalType::LongDouble)
             common = Type::fundamental(FundamentalType::LongDouble);
         else if (a.fundamental_type() == FundamentalType::Double ||
                  b.fundamental_type() == FundamentalType::Double)

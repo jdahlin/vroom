@@ -106,6 +106,26 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
     return FundamentalType::UnsignedInt;
 }
 
+Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::LongDouble:
+        return UnmodelledFloating{.conversion = "a conversion of long double",
+                                  .operation =
+                                      "an operator on a long double operand"};
+    case FundamentalType::Float16:
+        return UnmodelledFloating{.conversion = "a conversion of _Float16",
+                                  .operation =
+                                      "an operator on a _Float16 operand"};
+    case FundamentalType::Bfloat16:
+        return UnmodelledFloating{.conversion = "a conversion of __bf16",
+                                  .operation =
+                                      "an operator on a __bf16 operand"};
+    default:
+        return none_value;
+    }
+}
+
 Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
                                                            Type destination)
 {
@@ -119,13 +139,15 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
     FundamentalType from = source.fundamental_type();
-    /* (a long double's values are not in the model yet) */
-    if ((from == FundamentalType::LongDouble ||
-         to == FundamentalType::LongDouble) &&
-        !(source == destination) &&
+    /* (a long double's, a _Float16's and a __bf16's values are not in
+       the model yet) */
+    auto unmodelled = unmodelled_floating(from);
+    if (!unmodelled)
+        unmodelled = unmodelled_floating(to);
+    if (unmodelled && !(source == destination) &&
         (source.is_arithmetic() && destination.is_arithmetic()))
         return context.not_yet(value.where(), "conv.double",
-                               "a conversion of long double");
+                               unmodelled->conversion);
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
          source.as_pointer()) &&

@@ -128,8 +128,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             return context.not_yet(specifier, "dcl.spec.auto",
                                    "a placeholder type");
         bool added = keywords.add(specifier.keyword());
-        if (specifier.extension_keyword() == ExtensionKeyword::Int128)
-            added = keywords.add_int128();
+        if (specifier.extension_keyword() != ExtensionKeyword::None)
+            added = keywords.add(specifier.extension_keyword());
         if (!added)
             return context.not_yet(specifier, "dcl.type.simple",
                                    "this type-specifier");
@@ -193,8 +193,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
                                syntax_kind_name(written.kind()));
     SimpleTypeKeywords keywords;
     bool added = keywords.add(written.keyword());
-    if (written.extension_keyword() == ExtensionKeyword::Int128)
-        added = keywords.add_int128();
+    if (written.extension_keyword() != ExtensionKeyword::None)
+        added = keywords.add(written.extension_keyword());
     auto type = keywords.type();
     if (!added || !type)
         return context.not_yet(written, "dcl.type.simple",
@@ -363,15 +363,34 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
     return true;
 }
 
-bool SimpleTypeKeywords::add_int128()
+bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
 {
-    if (((key >> int128_field) & 3) < 3)
-        key += 1u << int128_field;
-    return true;
+    switch (keyword) {
+    case ExtensionKeyword::Int128:
+        if (((key >> int128_field) & 3) < 3)
+            key += 1u << int128_field;
+        return true;
+    case ExtensionKeyword::Float16:
+        alone = FundamentalType::Float16;
+        alone_count++;
+        return true;
+    case ExtensionKeyword::Bfloat16:
+        alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    default:
+        return false;
+    }
 }
 
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
+    /* [ext:clang_float16]: _Float16 and __bf16 combine with no other
+       keyword */
+    if (alone_count == 1 && key == 0)
+        return alone;
+    if (alone_count != 0)
+        return none_value;
     uint32_t i = row_index(key);
     if (i == table_14.size())
         return none_value;

@@ -144,9 +144,9 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
         auto common = conversions.usual_arithmetic(l, r);
         if (!common)
             return common.failure();
-        if (common->fundamental_type() == FundamentalType::LongDouble)
+        if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
             return context.not_yet(parts.op, "expr.arith.conv",
-                                   "an operator on a long double operand");
+                                   unmodelled->operation);
         if (!compares(*op))
             type = *common;
     }

@@ -290,9 +290,9 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        unscoped enumeration type"; /10: "The operand of ~ shall have
        integral or unscoped enumeration type" */
     if (type.is_floating_point() && op != UnaryOperator::Complement) {
-        if (type.fundamental_type() == FundamentalType::LongDouble)
+        if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
             return context.not_yet(written, "expr.unary.op",
-                                   "an operator on a long double operand");
+                                   unmodelled->operation);
         return context.unary(at, op, *value, type);
     }
     if (!type.is_integral())

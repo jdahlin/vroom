@@ -702,6 +702,17 @@ elements in scalar initializer".  An incomplete variable gets clang's
 messages too.  vtest sema2: 21,203 -> 21,178 refusals, one run more
 agreeing.
 
+### _Float16 and __bf16 (T22)
+
+[ext:clang_float16]: the keywords are types alone (beside Table 14's key,
+which has no room for them and whose rows they join none of), printed
+and mangled as clang (`DF16_`, `DF16b`), so typedefs, pointers and
+functions of them declare.  Their values are not in the model (VIR has no
+16-bit scalar): a conversion of one, an operator on one and lowering one
+are refused, as long double's are, through `unmodelled_floating`.  The
+clang tests' refusals stay 21,178: the intrinsic headers' typedefs that
+stopped at the keyword stop at their vector attribute now.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

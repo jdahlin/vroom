@@ -32,14 +32,18 @@ class SimpleTypeKeywords
   public:
     /* false: a keyword no row of Table 14 has */
     bool add(StandardKeyword keyword);
-    /* [ext:gnu_int128]: the keyword __int128 */
-    bool add_int128();
+    /* [ext:gnu_int128] __int128 (a row's keyword), [ext:clang_float16]
+       _Float16 and __bf16 (each a type alone); false: another */
+    bool add(ExtensionKeyword keyword);
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 
   private:
     /* each keyword's count in a 2-bit field (long long: two) */
     uint32_t key = 0;
+    /* the keywords that are a type alone, and how many were written */
+    FundamentalType alone = FundamentalType::None;
+    uint8_t alone_count = 0;
 };
 
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is

@@ -318,6 +318,11 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::Double;
     case FundamentalType::LongDouble:
         return itanium::Builtin::LongDouble;
+    /* [ext:clang_float16]: DF16_ (Itanium's DF <number> _) and DF16b */
+    case FundamentalType::Float16:
+        return itanium::Builtin::Float16;
+    case FundamentalType::Bfloat16:
+        return itanium::Builtin::Bfloat16;
     case FundamentalType::Char32T:
         return itanium::Builtin::Char32T;
     case FundamentalType::Char16T:
