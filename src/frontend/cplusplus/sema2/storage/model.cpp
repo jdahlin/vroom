@@ -489,6 +489,68 @@ Type PointerType::pointee() const
         storage.compound_types[*pointer.stored_.compound_record()].element);
 }
 
+bool Type::is_integral() const
+{
+    if (stored_.form != TypeForm::Fundamental)
+        return false;
+    switch (stored_.which) {
+    /* [basic.fundamental]/11: "bool, char, wchar_t, char8_t, char16_t,
+       char32_t, and the signed and unsigned integer types" */
+    case FundamentalType::Bool:
+    case FundamentalType::Char:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::UnsignedLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+    /* [basic.fundamental]/5: the extended integer types
+       ([ext:gnu_int128], [ext:clang_bit_int]) */
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+    case FundamentalType::BitPreciseInt:
+    case FundamentalType::UnsignedBitPreciseInt:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool Type::is_floating_point() const
+{
+    if (stored_.form != TypeForm::Fundamental)
+        return false;
+    switch (stored_.which) {
+    /* [basic.fundamental]/12: "three standard floating-point types:
+       float, double, and long double" */
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::LongDouble:
+    /* [basic.extended.fp]: the extended ones ([ext:clang_float16]) */
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+    case FundamentalType::Float128:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool Type::is_scalar() const
+{
+    return is_arithmetic() || as_pointer() ||
+           (stored_.form == TypeForm::Fundamental &&
+            stored_.which == FundamentalType::StdNullptrT);
+}
+
 bool Type::is_complete() const
 {
     if (auto c = as_class())

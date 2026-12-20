@@ -81,6 +81,8 @@ class TypeInterner
         uint64_t key = uint64_t{reference} << 32 |
                        uint32_t{static_cast<uint8_t>(element.form)} << 16 |
                        uint32_t{static_cast<uint8_t>(element.which)} << 8 |
+                       uint32_t{element.cv.const_} << 24 |
+                       uint32_t{element.cv.volatile_} << 25 |
                        static_cast<uint8_t>(record.kind);
         key *= 0x9e3779b97f4a7c15ULL;
         return static_cast<uint32_t>(key >> 32);

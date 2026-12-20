@@ -293,6 +293,24 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (defines && !type.is_complete())
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
+    /* [dcl.init]/7: "If a program calls for the
+       default-initialization of an object of a const-qualified type T, T
+       shall be a const-default-constructible class type" */
+    if (defines && !initializer && type.is_const()) {
+        if (type.as_class())
+            return context.not_yet(id, "dcl.init",
+                                   "a const object of class type "
+                                   "default-initialized");
+        return context.ill_formed(id, "dcl.init",
+                                  "default initialization of an object of "
+                                  "const type");
+    }
+    /* [basic.link]/3.2: a namespace-scope name has internal linkage when
+       it is "a non-template variable of non-volatile const-qualified type,
+       unless it is declared in the scope of a module interface unit ...
+       or explicitly declared extern" (no inline variable yet:
+       [dcl.inline]) */
+    bool const_internal = type.is_const() && !type.is_volatile() && !extern_;
     if (Checked checked =
             constexpr_variable(id, constexpr_, static_cast<bool>(initializer));
         !checked)
@@ -316,6 +334,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (block)
             return context.ill_formed(id, "basic.def.odr",
                                       "redefinition of a variable");
+        /* (a redeclaration keeps the first's linkage: [basic.link]/3.2's
+           "not ... previously declared to have external linkage") */
         auto again =
             variable_redeclaration(id, *earlier, type, static_, defines);
         if (!again || !defines)
@@ -335,7 +355,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             context.location(id), name, type,
             {.duration = duration,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
-             .internal = static_ && !block,
+             .internal = (static_ || const_internal) && !block,
              .defined = defines});
     }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
@@ -375,7 +395,9 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
         return context.ill_formed(id, "dcl.stc",
                                   "a static declaration after a non-static "
                                   "one");
-    if (earlier.has_internal_linkage() && !static_ && defines)
+    /* (a const one implies internal linkage itself: [basic.link]/3.2) */
+    bool implies_internal = static_ || (type.is_const() && !type.is_volatile());
+    if (earlier.has_internal_linkage() && !implies_internal && defines)
         return context.ill_formed(id, "dcl.stc",
                                   "a non-static declaration after a static "
                                   "one");

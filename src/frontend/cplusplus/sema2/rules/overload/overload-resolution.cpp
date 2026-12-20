@@ -34,7 +34,10 @@ bool OverloadResolution::exact_match(Function f) const
 {
     uint32_t at_argument = 0;
     for (Parameter parameter : f.parameters())
-        if (!(parameter.type == arguments[at_argument++].type()))
+        /* (an argument's cv-qualifiers go with the lvalue-to-rvalue
+           conversion, [conv.lval]/1; no parameter type has any yet:
+           [dcl.fct]/5) */
+        if (!(parameter.type == arguments[at_argument++].type().unqualified()))
             return false;
     return true;
 }

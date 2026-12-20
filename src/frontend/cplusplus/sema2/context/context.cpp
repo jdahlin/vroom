@@ -37,7 +37,10 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
     return Expression(
         storage,
         storage.expressions.append(
-            {.type = glvalue.type().stored(),
+            /* [conv.lval]/1: "If T is a non-class type, the type of the
+               prvalue is the cv-unqualified version of T" (a class type's
+               copy is refused before) */
+            {.type = glvalue.type().unqualified().stored(),
              .category = ValueCategory::Prvalue,
              .kind = ExpressionKind::LvalueToRvalue,
              .where = glvalue.where(),
@@ -60,11 +63,17 @@ Expression Context::call(Location at, Function function,
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
        an xvalue if the result type is an rvalue reference to object type,
-       and a prvalue otherwise" (no reference types yet) */
+       and a prvalue otherwise" (no reference types yet); [expr.type]/2:
+       "If a prvalue initially has the type cv T, where T is a
+       cv-unqualified non-class, non-array type, the type of the
+       expression is adjusted to T" (a class's cv stays) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
+    Type result = function.return_type();
+    if (!result.as_class())
+        result = result.unqualified();
     return Expression(storage,
                       storage.expressions.append(
-                          {.type = function.return_type().stored(),
+                          {.type = result.stored(),
                            .category = ValueCategory::Prvalue,
                            .kind = ExpressionKind::Call,
                            .where = at,

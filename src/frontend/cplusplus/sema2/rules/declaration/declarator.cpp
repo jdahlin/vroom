@@ -179,6 +179,13 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     auto type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
         return type.failure();
+    /* [dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter
+       type are deleted" from the function's type but stay the
+       parameter's in its definition: the two types are kept apart with
+       T8 (doc/PLAN-sema2.md) */
+    if (type->qualifiers().any())
+        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
+                               "a cv-qualified parameter type");
     /* (an unnamed parameter is where its omitted declarator would be) */
     Parameter parameter{.type = *type,
                         .where = context.location_after(

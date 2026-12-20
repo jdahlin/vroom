@@ -202,6 +202,72 @@ void pointer_identity(OneClass &x, OneClass &y)
     VCHECK(p.is_complete() && !p.is_int() && !p.is_void());
 }
 
+/* [basic.type.qualifier]/1: cv-qualifiers at the level they qualify:
+   const int is not int, a typedef's const added again is one const,
+   `const int *` (a pointer to const int) is not `int *const` (a const
+   pointer to int), and qualifying makes no record */
+void qualified_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    CvQualifiers c{.const_ = true};
+    CvQualifiers v{.volatile_ = true};
+    Type const_int = int_.qualified(c);
+    VCHECK(!(const_int == int_));
+    VCHECK(const_int.unqualified() == int_);
+    VCHECK(const_int.qualified(c) == const_int);
+    VCHECK(const_int.qualified(v) == int_.qualified(v).qualified(c));
+    VCHECK(const_int.is_const() && !const_int.is_volatile());
+    VCHECK(const_int.is_int() && const_int.is_integral());
+    uint32_t before = x.storage.compound_types.size();
+    Type to_const = Type::pointer_to(x.storage, const_int);
+    Type const_pointer = Type::pointer_to(x.storage, int_).qualified(c);
+    VCHECK(!(to_const == const_pointer));
+    VCHECK(!to_const.is_const() && const_pointer.is_const());
+    VCHECK(to_const.as_pointer()->pointee().is_const());
+    VCHECK(!const_pointer.as_pointer()->pointee().is_const());
+    VCHECK(const_pointer.unqualified() == Type::pointer_to(x.storage, int_));
+    /* int* was made before: const int* is the one new record */
+    VCHECK(x.storage.compound_types.size() == before + 1);
+    Type const_class = x.type().qualified(c);
+    VCHECK(!(const_class == x.type()) && const_class.as_class());
+}
+
+/* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
+   type's category */
+void classification(OneClass &x)
+{
+    struct Row {
+        FundamentalType type;
+        bool integral, floating_point, scalar;
+    };
+    constexpr std::array rows{
+        Row{FundamentalType::Bool, true, false, true},
+        Row{FundamentalType::Char, true, false, true},
+        Row{FundamentalType::WcharT, true, false, true},
+        Row{FundamentalType::Char8T, true, false, true},
+        Row{FundamentalType::UnsignedLongLongInt, true, false, true},
+        Row{FundamentalType::Int128, true, false, true},
+        Row{FundamentalType::BitPreciseInt, true, false, true},
+        Row{FundamentalType::Float, false, true, true},
+        Row{FundamentalType::LongDouble, false, true, true},
+        Row{FundamentalType::Float16, false, true, true},
+        Row{FundamentalType::StdNullptrT, false, false, true},
+        Row{FundamentalType::Void, false, false, false},
+        Row{FundamentalType::BuiltinVaList, false, false, false},
+    };
+    for (Row row : rows) {
+        Type t = Type::fundamental(row.type).qualified({.volatile_ = true});
+        VCHECK(t.is_integral() == row.integral);
+        VCHECK(t.is_floating_point() == row.floating_point);
+        VCHECK(t.is_arithmetic() == (row.integral || row.floating_point));
+        VCHECK(t.is_scalar() == row.scalar);
+    }
+    Type pointer =
+        Type::pointer_to(x.storage, Type::fundamental(FundamentalType::Void));
+    VCHECK(pointer.is_scalar() && !pointer.is_arithmetic());
+    VCHECK(!x.type().is_scalar() && !x.type().is_integral());
+}
+
 /* two classes, one per storage */
 struct TwoClasses {
     OneClass x, y;
@@ -398,6 +464,8 @@ int main()
     OneClass y;
     class_identity(x, y);
     pointer_identity(x, y);
+    qualified_identity(x);
+    classification(x);
     TwoClasses two_classes;
     expect(fails(two_classes, pointer_to_another_storages_class), true,
            "a pointer to another storage's class");

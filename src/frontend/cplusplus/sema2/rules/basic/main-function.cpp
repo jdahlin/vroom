@@ -16,7 +16,8 @@ bool MainFunction::names(SyntaxElement declarator_id)
 
 Checked MainFunction::check_return_type(Location at, Type return_type)
 {
-    if (return_type.is_int())
+    /* (int itself: const int is another type, which clang rejects too) */
+    if (return_type.is_int() && !return_type.qualifiers().any())
         return done;
     return context.ill_formed(at, "basic.start.main",
                               "'main' must return 'int'");

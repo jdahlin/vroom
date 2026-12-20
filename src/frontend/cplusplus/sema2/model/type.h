@@ -29,11 +29,33 @@ enum class TypeForm : uint8_t {
     Compound,
 };
 
+/* [basic.type.qualifier]/1: the cv-qualifiers of a type, at the level
+   they qualify: of `const int *` the pointee's, of `int *const` the
+   pointer's */
+struct CvQualifiers {
+    bool const_ = false;
+    bool volatile_ = false;
+    bool any() const
+    {
+        return const_ || volatile_;
+    }
+    /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
+       twice through a typedef-name is one: [dcl.type.cv]/1) */
+    friend CvQualifiers operator|(CvQualifiers a, CvQualifiers b)
+    {
+        return {.const_ = a.const_ || b.const_,
+                .volatile_ = a.volatile_ || b.volatile_};
+    }
+    friend bool operator==(CvQualifiers, CvQualifiers) = default;
+};
+
 /* a type as storage's records hold it, without the storage a Type
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {
     TypeForm form = TypeForm::Fundamental;
     FundamentalType which = FundamentalType::None;
+    /* (in what was padding: a cv-qualified type costs no record) */
+    CvQualifiers cv;
     /* (the form says which is there) */
     union Reference {
         Optional<DeclarationIndex> class_;
@@ -70,7 +92,7 @@ struct StoredType {
        refer to are, interning having made one record per compound type */
     friend bool operator==(StoredType a, StoredType b)
     {
-        if (a.form != b.form || a.which != b.which)
+        if (a.form != b.form || a.which != b.which || !(a.cv == b.cv))
             return false;
         switch (a.form) {
         case TypeForm::Fundamental:
@@ -122,8 +144,37 @@ class Type
     {
         return stored_;
     }
-    /* [basic.fundamental]/2: "There are five standard signed integer
-       types": int is one */
+    /* [basic.type.qualifier]/1: its cv-qualifiers, at its own level */
+    CvQualifiers qualifiers() const
+    {
+        return stored_.cv;
+    }
+    bool is_const() const
+    {
+        return stored_.cv.const_;
+    }
+    bool is_volatile() const
+    {
+        return stored_.cv.volatile_;
+    }
+    /* [basic.type.qualifier]/1: the type with `added` qualifiers too
+       (those it has stay: a cv-qualifier added twice is one) */
+    Type qualified(CvQualifiers added) const
+    {
+        Type type = *this;
+        type.stored_.cv = stored_.cv | added;
+        return type;
+    }
+    /* [basic.type.qualifier]/1: "the cv-unqualified version" */
+    Type unqualified() const
+    {
+        Type type = *this;
+        type.stored_.cv = {};
+        return type;
+    }
+    /* [basic.fundamental]/1, /2: (cv) int, a standard signed integer
+       type (another cv-qualification is the same question; `int` alone
+       asks qualifiers() too) */
     bool is_int() const
     {
         return stored_.form == TypeForm::Fundamental &&
@@ -135,6 +186,23 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::Void;
     }
+    /* [basic.fundamental]/11: an integral type: bool, the character
+       types, and the signed and unsigned integer types, extended ones
+       ([basic.fundamental]/5) included */
+    bool is_integral() const;
+    /* [basic.fundamental]/12: a floating-point type, extended ones
+       ([basic.extended.fp]) included */
+    bool is_floating_point() const;
+    /* [basic.fundamental]/12: "Integral and floating-point types are
+       collectively termed arithmetic types" */
+    bool is_arithmetic() const
+    {
+        return is_integral() || is_floating_point();
+    }
+    /* [basic.types]/9: arithmetic types, enumeration types,
+       pointer types, pointer-to-member types, std::nullptr_t, and their
+       cv-qualified versions (no enumeration or member pointer yet) */
+    bool is_scalar() const;
     /* [basic.fundamental]: which fundamental type (None: another form) */
     FundamentalType fundamental_type() const
     {
