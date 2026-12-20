@@ -32,6 +32,9 @@ class Expression : public Handle
     }
     /* where it was written */
     Location where() const;
+    /* [expr.prim.literal]: an integer literal's value (the only
+       expressions so far) */
+    uint64_t value() const;
 };
 
 } // namespace cplusplus::sema2

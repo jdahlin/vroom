@@ -21,6 +21,13 @@ class Scope
     Optional<Declaration> find(Name name) const;
     /* `declared` now has a declaration here */
     void declare(Declaration declared);
+    /* the entities declared here, in the order of their first
+       declarations */
+    uint32_t size() const
+    {
+        return declarations.size();
+    }
+    Declaration operator[](uint32_t i) const;
 
   private:
     const Storage &storage;

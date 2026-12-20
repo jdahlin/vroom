@@ -140,6 +140,16 @@ Optional<Declaration> Scope::find(Name name) const
     return none_value;
 }
 
+Declaration Scope::operator[](uint32_t i) const
+{
+    return Declaration(storage, declarations[i]);
+}
+
+uint64_t Expression::value() const
+{
+    return home->expressions[slot].value;
+}
+
 void Scope::declare(Declaration declared)
 {
     declarations.append(declared.index());

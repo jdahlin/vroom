@@ -47,6 +47,12 @@ NoneT Context::ill_formed(Location at, const char *rule, const char *message)
     return none_value;
 }
 
+const char *Context::spelling(Name name, size_t *length) const
+{
+    /* (the table's number is one less than the token's, 0 being none) */
+    return tokens.files.identifiers.spelling(name.identifier - 1, length);
+}
+
 Location Context::location(SyntaxElement written)
 {
     if (written.is_token())

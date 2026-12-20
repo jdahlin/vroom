@@ -1,0 +1,63 @@
+/*
+ * back-end.h: what sema2's lowering asks of the code generator
+ * (doc/PLAN-sema2.md, "Lowering"): symbols, their data, their functions
+ * built as VIR.  The one place sema2 meets the back end's unit, which is
+ * the C front end's symbol table today (back-end.cpp); a symbol table of
+ * the back end's own (doc/PLAN-cxx-emit.md U4) replaces back-end.cpp alone.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "codegen/gen.h"
+
+namespace cc
+{
+struct Context;
+}
+
+namespace cplusplus::sema2
+{
+
+/* a symbol of the back end's unit */
+class Symbol
+{
+  public:
+    uint32_t reference() const
+    {
+        return index;
+    }
+
+  private:
+    friend class BackEnd;
+    explicit Symbol(uint32_t index) : index(index)
+    {
+    }
+    uint32_t index;
+};
+
+class BackEnd
+{
+  public:
+    explicit BackEnd(cc::Context &unit) : unit(unit)
+    {
+    }
+    vir::Target target() const;
+    bool windows() const;
+    /* [basic.link]/4: a function of external linkage, `int name()`,
+       defined in this unit; name is its symbol (Mangler) */
+    Symbol defined_function(const char *name, size_t length);
+    /* its body, built as VIR */
+    void function_body(Symbol function, const vir::Function &body,
+                       const codegen::gen::NamedBlocks &named);
+    /* [basic.link]/4: an int variable of external linkage defined in this
+       unit, of value `value` ([dcl.init]/12, [basic.start.static]/2: zero
+       when it has no initializer) */
+    Symbol defined_int(const char *name, size_t length, int32_t value);
+
+  private:
+    cc::Context &unit;
+};
+
+} // namespace cplusplus::sema2

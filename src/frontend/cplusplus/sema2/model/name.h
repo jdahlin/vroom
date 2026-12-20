@@ -26,6 +26,7 @@ class Name
     }
 
   private:
+    friend class Context;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
     uint32_t identifier = 0;

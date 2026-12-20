@@ -13,3 +13,7 @@ old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
 - `context/`: what a rule may ask: diagnostics, the lexer's answers, the
   model's constructors, where analysis is (`FunctionScope`).
 - `storage/`: the model's records; no rule names it.
+- `lower/`: the model to code: `Lowering` (function bodies as VIR through
+  `codegen/gen.h`), `Mangler` ([abi:mangling]), `BackEnd` (the code
+  generator's unit: the only file that names the C front end's symbol
+  table).

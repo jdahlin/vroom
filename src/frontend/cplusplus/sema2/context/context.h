@@ -47,6 +47,8 @@ class Context
     Location location(SyntaxElement written);
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
+    /* the name's identifier as written, NUL terminated, and its length */
+    const char *spelling(Name name, size_t *length) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.literal.kinds]: the literal token's kind, and of an integer

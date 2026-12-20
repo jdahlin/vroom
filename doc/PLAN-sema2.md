@@ -1,7 +1,8 @@
 # PLAN-sema2: the C++ semantic rules rewritten, behind -fsema2
 
-Status: S2-1 done: `int main() { return 0; }` analysed by sema2 alone
-(`-fsyntax-only`); S2-2 (code generation) next.
+Status: S2-2 done: namespace-scope `int` variables and `int()` functions
+analysed by sema2 alone, compiled and run (`-c`, `-o`) through sema2's
+own lowering; next the rules `vtest sema2` ranks first.
 
 ## Why
 
@@ -80,6 +81,28 @@ makes one, from syntax, and reads it, to report a diagnostic.  Rules hand
 the context syntax elements; tokens are read in `syntax/` and in the
 context alone.
 
+## Lowering
+
+sema2 has its own lowering, `lower/`, which reads sema2's model alone; the
+old `emit/`, `vir-build/` and the old mangler are not used (they read the
+old analysis), but the layers under them are: `codegen/gen.h` (building VIR,
+signatures, the calling conventions), VIR's passes, the target lowerings,
+the object writers, and the Itanium writer and tables
+(`include/frontend/itanium/`).  The rules of `rules/` hold here too: one
+method per construct, citing the C++ rule whose meaning it implements, the
+ABI that decides the bytes (Itanium, the psABIs of STANDARDS.md; a mangling
+production quoted as the ABI writes it), `[impl.clang]` where neither says;
+typed handles, modern C++.  Code the old lowering has that sema2 needs
+(builtins, cleanups, class layout) is ported by cutting its old-model
+entry, not copied with it.
+
+`BackEnd` (`lower/back-end.cpp`) is the one place sema2 meets the code
+generator's unit, which is the C front end's symbol table today: symbols,
+a variable's bytes, a function's VIR; no C AST node.  When the back end has
+a symbol table of its own (doc/PLAN-cxx-emit.md U4), that file alone
+changes.  Once sema2 covers the language, the old lowering goes with the
+old analysis.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -117,8 +140,12 @@ context alone.
   `main`).  `vtest sema2`: 4 agree, [dcl.pre] refusals 5766 -> 2607
   (what is left is static_assert-declarations); runs first refused at
   [class.pre] now that a class declaration is refused as such.
-- **S2-2**: that program compiled and run: sema2's model to VIR, with
-  [basic.start.main]/5 (flowing off main's end returns 0).
+- **S2-2** (done): compiled and run.  `lower/`: function bodies built as
+  VIR with `codegen/gen.h`, [basic.start.main]/5 (flowing off main's end
+  returns 0), [stmt.return]/2 (another function's end traps); symbols by
+  `Mangler` on the shared Itanium writer ([abi:mangling-structure],
+  [abi:mangle.name], [abi:mangle.function-type]); symbols and data through
+  `BackEnd`.  Symbols equal clang++'s (`cxx-run` `sema2-*`, -O0 to -O3).
 - then the rest of `[stmt]`, the architectural prototype, then types;
   variables, aliases, enumerations; lookup and namespaces; expressions and
   conversions; initialization; functions and calls; overload resolution;

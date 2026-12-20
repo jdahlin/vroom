@@ -6,14 +6,22 @@
  */
 #pragma once
 
+#include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/syntax.h"
+
+namespace cc
+{
+struct Context;
+}
 
 namespace cplusplus::sema2
 {
 
 /* [basic.link]/1: analyse the translation unit whose syntax is the tree's
-   root; diagnostics go to errfd.  The number of errors */
+   root; diagnostics go to errfd.  With a back end's unit, a well-formed
+   translation unit is lowered into it (lower/).  The number of errors */
 uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
-                                  const Parser &parser, int errfd);
+                                  const Parser &parser, int errfd,
+                                  Optional<cc::Context &> unit);
 
 } // namespace cplusplus::sema2

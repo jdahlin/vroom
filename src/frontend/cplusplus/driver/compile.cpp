@@ -575,8 +575,8 @@ static int analyse_translation_unit(
         dump_parsing(request, tree, tokens, parse, out);
         return 0;
     }
-    /* -fsema2: the rewritten rules alone (doc/PLAN-sema2.md); they have no
-       lowering yet */
+    /* -fsema2: the rewritten rules alone, lowered by sema2/lower
+       (doc/PLAN-sema2.md) */
     if (tokens.files.behavior.sema2) {
         /* sema2 follows C++20 (n4861) alone */
         if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
@@ -590,13 +590,20 @@ static int analyse_translation_unit(
                               "syntax errors\n");
             return 1;
         }
-        if (sema2::analyse_translation_unit(tree, tokens, parse, o->errfd))
-            return 1;
-        if (co->emit || *prefix) {
-            dprintf(o->errfd, "vcc: error: -fsema2 has no code generation "
-                              "or prefix yet: use -fsyntax-only\n");
+        if (*prefix) {
+            dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
             return 1;
         }
+        Optional<cc::Context &> unit;
+        if (co->emit)
+            unit = *cc::ast_builder_open(p, co);
+        if (sema2::analyse_translation_unit(tree, tokens, parse, o->errfd,
+                                            unit)) {
+            if (unit)
+                cc::ast_builder_close(&*unit);
+            return 1;
+        }
+        lowered = unit;
         return 0;
     }
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
