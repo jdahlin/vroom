@@ -8,7 +8,12 @@
 #include <concepts>
 #include <type_traits>
 
-#include "../context/context.h"
+#include "../model/class.h"
+#include "../model/expression.h"
+#include "../model/function.h"
+#include "../model/lookup.h"
+#include "../model/statement.h"
+#include "storage.h"
 
 namespace cplusplus::sema2
 {

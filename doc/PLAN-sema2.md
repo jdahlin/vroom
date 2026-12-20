@@ -288,7 +288,7 @@ old analysis.
 ## Measurements
 
 `-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
-(`storage/statistics.cpp`), each table's records, room, record size and
+(`context/statistics.cpp`), each table's records, room, record size and
 persistent growths (derived from its room: a table doubles from 16
 records; realloc may grow one in place, and temporary arrays are not
 counted), and analysis's seconds and instructions: from the first
@@ -300,7 +300,7 @@ six generated programs of the subset sema2 takes, each at N = 500, 2000,
 not analysed or its report lacks the interval or the tables.
 
 Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
-`statistics.cpp`: every handle and record is trivially copyable and
+`storage/invariants.cpp`: every handle and record is trivially copyable and
 destructible, an `Optional` of an index is four bytes.  **Observations**
 are the sizes and numbers below: read and compared across commits, never
 a threshold in a test (a new rule may rightly grow a record; times depend

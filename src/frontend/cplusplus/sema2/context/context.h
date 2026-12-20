@@ -31,7 +31,7 @@ class Context : public Diagnostics
     Context(TokenStream &tokens, int errfd);
 
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
-       analysis's interval, to fd (storage/statistics.cpp) */
+       analysis's interval, to fd (statistics.cpp) */
     void print_statistics(int fd, const Measurement &analysis) const;
 
     /* ---- the model ---- */
