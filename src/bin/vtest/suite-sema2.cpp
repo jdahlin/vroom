@@ -19,6 +19,7 @@
  */
 #include "check.h"
 #include "collector.h"
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,8 +33,16 @@ namespace
 
 enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };
 
-constexpr const char *outcome_names[] = {"agree", "not-yet", "not-parsed",
-                                         "wrong", "crash"};
+constexpr std::array<const char *, 5> outcome_names = {
+    "agree", "not-yet", "not-parsed", "wrong", "crash"};
+
+/* what goes before the `at`th item of a comma-separated list */
+const char *separator(int at)
+{
+    if (at == 0)
+        return "";
+    return ",";
+}
 
 struct Run {
     char *test = nullptr;     /* the oracle's TEST */
@@ -111,7 +120,7 @@ char *defines_of(const char *options)
         const char *end = strchr(p, ' ');
         if (!end)
             end = p + strlen(p);
-        size_t n = static_cast<size_t>(end - p);
+        auto n = static_cast<size_t>(end - p);
         bool include = (n == 8 && !memcmp(p, "-isystem", 8)) ||
                        (n == 2 && !memcmp(p, "-I", 2));
         if (include && *end) {
@@ -258,10 +267,10 @@ void run_one(Run &r)
     r.outcome = Outcome::Wrong;
     char *ours = text_dup("");
     for (int i = 0; i < lines.n; i++)
-        ours = text_format("%s%s%d", ours, i ? "," : "", lines.v[i]);
+        ours = text_format("%s%s%d", ours, separator(i), lines.v[i]);
     char *clangs = text_dup("");
     for (int i = 0; i < r.errors.n; i++)
-        clangs = text_format("%s%s%d", clangs, i ? "," : "", r.errors.v[i]);
+        clangs = text_format("%s%s%d", clangs, separator(i), r.errors.v[i]);
     r.detail = text_format("errors on lines [%s], clang's [%s]", ours, clangs);
 }
 

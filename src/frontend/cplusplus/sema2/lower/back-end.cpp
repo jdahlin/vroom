@@ -47,8 +47,8 @@ static void linkage(bool internal, int &storage, uint32_t &flags)
 
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 {
-    int storage;
-    uint32_t flags;
+    int storage = 0;
+    uint32_t flags = 0;
     linkage(internal, storage, flags);
     cc::AstQualifiedType type = cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
@@ -97,8 +97,8 @@ Symbol BackEnd::declared_int(const char *name, size_t length)
 Symbol BackEnd::defined_int(const char *name, size_t length, int32_t value,
                             bool internal)
 {
-    int storage;
-    uint32_t flags;
+    int storage = 0;
+    uint32_t flags = 0;
     linkage(internal, storage, flags);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolVariable, name, length,
