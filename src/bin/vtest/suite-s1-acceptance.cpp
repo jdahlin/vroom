@@ -130,16 +130,22 @@ char *judge_matrix_suite(Context *c, const char *suite)
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
         return text_dup("cannot find the vtest executable");
+    /* Only probe-outcomes deliberately hangs. Give real suites their
+       normal case deadline so a busy runner does not turn a slow pass
+       into a different outcome across seeds or worker counts. */
+    const char *deadline = "";
+    if (!strcmp(suite, "probe-outcomes"))
+        deadline = "--case-timeout 2000";
     char *first = nullptr;
     for (int run = 0; run < 4; run++) {
         char *dir = text_format("%s/build/vtest-s1-acceptance/matrix-%s-%d",
                                 c->host->source_root, suite, run);
         shell(text_format("rm -rf '%s'", dir));
         shell(text_format("cd '%s' && '%s' %s -j %d "
-                          "--case-timeout 2000 --order seed:%d "
+                          "%s --order seed:%d "
                           "--record '%s' -d '%s/work' >/dev/null 2>&1",
                           c->host->source_root, self, suite, 1 + 5 * (run % 2),
-                          1 + run / 2, dir, dir));
+                          deadline, 1 + run / 2, dir, dir));
         RunSummary s;
         if (!run_record_read(dir, &s) || !s.complete)
             return text_format("run %d: the archive: %s", run,
