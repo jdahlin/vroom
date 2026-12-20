@@ -13,7 +13,10 @@ namespace cplusplus::sema2
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
-    SyntaxElement id;      /* [dcl.meaning]/1: the declarator-id */
+    SyntaxElement id; /* [dcl.meaning]/1: the declarator-id */
+    /* [dcl.meaning]/4: the type the declarator gives its declarator-id;
+       a function's return type when `function` */
+    Type type;
     bool function = false; /* [dcl.fct]/1 */
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
@@ -81,6 +84,8 @@ class DeclarationRules
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
+    /* [dcl.typedef]/2: an alias-declaration */
+    Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -93,12 +98,28 @@ class DeclarationRules
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
+    /* (also a defining-type-specifier-seq or type-specifier-seq: the
+       parse keeps from them what they cannot hold) */
     Analysed<Type>
-    decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                       bool declarators = true,
+    decl_specifier_seq(SyntaxRef written, bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value);
     /* [dcl.decl], [dcl.meaning] */
-    Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
+    /* `composed`: `specified` is no longer the decl-specifier-seq's type
+       but one an enclosing declarator made of it ([dcl.ref]/6 collapses
+       only a reference a typedef-name denotes) */
+    Analysed<DeclaratorMeaning>
+    declarator(SyntaxElement written, Type specified, bool composed = false);
+    Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
+                                bool composed);
+    /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
+    Checked declarator_suffixes(SyntaxRef written, uint32_t first);
+    Analysed<Type> array_suffixes(SyntaxRef written, uint32_t first,
+                                  Type element);
+    /* [dcl.name]: the type an abstract-declarator makes of `specified` */
+    Analysed<Type> abstract_declarator(SyntaxElement written, Type specified,
+                                       bool composed = false);
+    Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
+                                Type element);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
@@ -114,6 +135,13 @@ class DeclarationRules
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
     Checked typedef_name(SyntaxElement written, Type type);
+    /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
+    Checked declare_typedef_name(SyntaxElement id, Type type);
+    Type earlier_bound(SyntaxElement id, Type type);
+    Checked function_declarator(const DeclaratorMeaning &meaning,
+                                const syntax::InitDeclaratorParts &parts,
+                                const DeclSpecifiers &specifiers);
+
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
     Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,

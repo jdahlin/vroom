@@ -43,6 +43,40 @@ class Context : public Diagnostics
     Expression name_expression(Location at, Variable variable);
     /* [conv.lval]/1: the prvalue of a glvalue's value */
     Expression lvalue_to_rvalue(Expression glvalue);
+    /* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
+    Expression function_name(Location at, Function function);
+    /* [dcl.fct]/1: a function's type */
+    Type type_of(Function function);
+    /* [expr.unary.op]/3: &operand, a prvalue of type `pointer` */
+    Expression address_of(Location at, Expression operand, Type pointer);
+    /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
+    Expression indirection(Location at, Expression operand, Type object);
+    /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
+    Expression convert(Expression prvalue, Type to, ConversionKind conversion);
+    /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
+       translation unit */
+    Type pointer_to(Type pointee)
+    {
+        return Type::pointer_to(storage, pointee);
+    }
+    /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
+       (none) of unknown bound */
+    Type array_of(Type element, Optional<uint32_t> bound)
+    {
+        if (bound)
+            return Type::array_of(storage, element, *bound);
+        return Type::array_of_unknown_bound(storage, element);
+    }
+    /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
+    Type qualified(Type type, CvQualifiers added)
+    {
+        return Type::qualified_in(storage, type, added);
+    }
+    /* [dcl.ref]/1: a reference to `referred`, collapsed as [dcl.ref]/6 */
+    Type reference_to(Type referred, bool lvalue)
+    {
+        return Type::reference_to(storage, referred, lvalue);
+    }
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);
@@ -79,6 +113,13 @@ class Context : public Diagnostics
     {
         return {storage, list};
     }
+    /* [dcl.fct]/1, /5: the type "function of (parameter-type-list)
+       returning `returns`" of these parameters: their types with the
+       top-level cv deleted */
+    Type function_type(Type returns, FunctionParameters list);
+    /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
+       a typedef-name of `type`, each at `at` */
+    FunctionParameters parameters_of(FunctionType type, Location at);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
@@ -87,6 +128,9 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
+       completes the variable's type, an array of unknown bound before */
+    void complete_variable_type(Variable variable, Type completed);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);

@@ -272,9 +272,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         (void)typedef_name(member, type);
         return;
     }
-    auto meaning = declarator(member);
+    auto meaning = declarator(member, type);
     if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
+    type = meaning->type;
     if (meaning->function)
         (void)member_function(*meaning, type, flags.constexpr_);
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
@@ -305,8 +306,10 @@ void DeclarationRules::member_function_definition(
     DeclSpecifiers specifiers;
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
-    auto meaning = declarator(written.declarator());
-    if (!return_type || !meaning)
+    if (!return_type)
+        return;
+    auto meaning = declarator(written.declarator(), *return_type);
+    if (!meaning)
         return;
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
@@ -322,7 +325,7 @@ void DeclarationRules::member_function_definition(
     if (!member_storage(specifiers.storage, true))
         return;
     auto declared =
-        member_function(*meaning, *return_type, specifiers.constexpr_);
+        member_function(*meaning, meaning->type, specifiers.constexpr_);
     if (declared)
         bodies->append({.function = *declared,
                         .parameters = meaning->parameters,
@@ -385,9 +388,20 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
+    /* a flexible array member, the last member of an array of unknown
+       bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
+    if (auto array = type.as_array(); array && !array->has_bound())
+        return context.not_yet(id, "ext:gnu_zero_length_array",
+                               "a flexible array member");
     if (!type.is_complete())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
+    /* [class.default.ctor]/2.4: a const member without a default member
+       initializer deletes the default constructor, which is not
+       analysed yet */
+    if (type.qualifiers().any() || type.as_reference())
+        return context.not_yet(id, "class.default.ctor",
+                               "a cv-qualified or reference data member");
     Name name = context.name(id);
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */

@@ -72,7 +72,7 @@ inline size_t table_slot(size_t i)
     VBUG("index out of an array's bounds");
 }
 
-inline void check_element(bool there)
+inline constexpr void check_element(bool there)
 {
     if (!there) [[unlikely]]
         element_out_of_range();

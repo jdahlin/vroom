@@ -31,9 +31,21 @@ Declaration Expression::named() const
 
 Expression Expression::operand() const
 {
-    return {*home, home->expressions[slot]
-                       .of(ExpressionKind::LvalueToRvalue)
-                       .lvalue_to_rvalue.glvalue};
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::Conversion)
+        return {*home, record.payload.conversion.prvalue};
+    if (record.kind == ExpressionKind::AddressOf ||
+        record.kind == ExpressionKind::Indirection)
+        return {*home, record.payload.unary.glvalue};
+    return {*home,
+            record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
+}
+
+ConversionKind Expression::conversion() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Conversion)
+        .conversion.conversion;
 }
 
 Function Expression::called() const
@@ -203,7 +215,8 @@ bool operator==(ParameterList a, ParameterList b)
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
-        if (!(parameter.type == (*other).type))
+        /* [dcl.fct]/5: the parameter-type-list, top-level cv deleted */
+        if (!(parameter.type.unqualified() == (*other).type.unqualified()))
             return false;
         ++other;
     }
@@ -231,6 +244,16 @@ ConstexprKind Function::constexpr_kind() const
 bool Variable::is_constexpr() const
 {
     return variable_record(*home, slot).constexpr_;
+}
+
+bool Variable::is_potentially_constant() const
+{
+    Type t = type();
+    if (t.as_reference())
+        return false;
+    if (is_constexpr())
+        return true;
+    return t.is_const() && !t.is_volatile() && t.is_integral();
 }
 
 StorageDuration Variable::storage_duration() const
@@ -452,20 +475,251 @@ Optional<Type> Declaration::as_type_alias() const
 
 Type Type::of_class(Declaration declared)
 {
-    return bound(*declared.home, {.class_ = declared.index()});
+    return bound(*declared.home, StoredType::of_class(declared.index()));
+}
+
+Type Type::pointer_to(Storage &storage, Type pointee)
+{
+    /* the record holds the pointee as its storage's: a type of another
+       storage would mean another declaration there */
+    VCHECK(!pointee.home || pointee.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::Pointer, .element = pointee.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
+Type Type::reference_to(Storage &storage, Type referred, bool lvalue)
+{
+    VCHECK(!referred.home || referred.home == &storage);
+    /* [dcl.ref]/6: "an attempt to create the type 'lvalue reference to cv
+       TR' creates the type 'lvalue reference to T', while an attempt to
+       create the type 'rvalue reference to cv TR' creates the type TR" */
+    if (auto inner = referred.as_reference()) {
+        if (!lvalue)
+            return inner->type().unqualified();
+        return reference_to(storage, inner->referred(), true);
+    }
+    CompoundKind kind = CompoundKind::RvalueReference;
+    if (lvalue)
+        kind = CompoundKind::LvalueReference;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = kind, .element = referred.stored_});
+    return bound(storage, StoredType::compound(made));
 }
 
 Optional<Class> Type::as_class() const
 {
-    if (!stored_.class_)
+    auto declared = stored_.class_declaration();
+    if (!declared)
         return none_value;
-    return Declaration(*home, *stored_.class_).as_class();
+    return Declaration(*home, *declared).as_class();
+}
+
+Optional<PointerType> Type::compound_as_pointer() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Pointer)
+        return none_value;
+    return PointerType(*this);
+}
+
+Type Type::array_of(Storage &storage, Type element, uint32_t n)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
+{
+    /* [dcl.fct]/9: cv-qualification "on top of the function type": "the
+       cv-qualifiers are ignored" (clang: a warning, which sema2 has none
+       of) */
+    if (type.as_function_type())
+        return type;
+    auto array = type.as_array();
+    if (!array)
+        return type.qualified(added);
+    Type element = qualified_in(storage, array->element(), added);
+    if (array->has_bound())
+        return array_of(storage, element, array->bound());
+    return array_of_unknown_bound(storage, element);
+}
+
+Type Type::array_of_unknown_bound(Storage &storage, Type element)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::ArrayOfUnknownBound,
+         .element = element.stored_});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Type Type::function_of(Storage &storage, Type returns,
+                       const OwnedArray<Type> &parameters, bool variadic)
+{
+    VCHECK(!returns.home || returns.home == &storage);
+    /* the links from the last parameter's: each names the next */
+    uint32_t next = 0;
+    for (uint32_t i = parameters.size(); i-- > 0;) {
+        VCHECK(!parameters[i].home || parameters[i].home == &storage);
+        CompoundTypeIndex link = storage.compound_types.intern(
+            {.kind = CompoundKind::ParameterTypeLink,
+             .element = parameters[i].stored_,
+             .bound = next});
+        next = TypeInterner::link_to(link);
+    }
+    CompoundKind kind = CompoundKind::Function;
+    if (variadic)
+        kind = CompoundKind::VariadicFunction;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = kind, .element = returns.stored_, .bound = next});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Optional<FunctionType> Type::compound_as_function_type() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::Function &&
+        kind != CompoundKind::VariadicFunction)
+        return none_value;
+    return FunctionType(*this);
+}
+
+Type FunctionType::return_type() const
+{
+    const Storage &storage = *function.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*function.stored_.compound_record()].element);
+}
+
+bool FunctionType::is_variadic() const
+{
+    const Storage &storage = *function.home;
+    return storage.compound_types[*function.stored_.compound_record()].kind ==
+           CompoundKind::VariadicFunction;
+}
+
+void FunctionType::parameter_types(OwnedArray<Type> *out) const
+{
+    const Storage &storage = *function.home;
+    uint32_t next =
+        storage.compound_types[*function.stored_.compound_record()].bound;
+    while (next != 0) {
+        const CompoundTypeRecord &link =
+            storage.compound_types[TypeInterner::linked(next)];
+        out->append(Type::bound(storage, link.element));
+        next = link.bound;
+    }
+}
+
+Optional<ArrayType> Type::compound_as_array() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::Array &&
+        kind != CompoundKind::ArrayOfUnknownBound)
+        return none_value;
+    return ArrayType(*this);
+}
+
+CvQualifiers Type::compound_qualifiers() const
+{
+    if (auto array = as_array())
+        return array->element().qualifiers();
+    return stored_.cv;
+}
+
+Type Type::compound_qualified(CvQualifiers added, bool keep) const
+{
+    /* (an array's qualified type is another record, which a Type, whose
+       storage is read only, cannot make: Context::qualified does) */
+    VCHECK(!as_array());
+    Type type = *this;
+    type.stored_.cv = {};
+    if (keep)
+        type.stored_.cv = stored_.cv | added;
+    return type;
+}
+
+Type ArrayType::element() const
+{
+    const Storage &storage = *array.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*array.stored_.compound_record()].element);
+}
+
+bool ArrayType::has_bound() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].kind ==
+           CompoundKind::Array;
+}
+
+uint32_t ArrayType::bound() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].bound;
+}
+
+Optional<ReferenceType> Type::compound_as_reference() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::LvalueReference &&
+        kind != CompoundKind::RvalueReference)
+        return none_value;
+    return ReferenceType(*this);
+}
+
+Type ReferenceType::referred() const
+{
+    const Storage &storage = *reference.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*reference.stored_.compound_record()].element);
+}
+
+bool ReferenceType::is_lvalue() const
+{
+    const Storage &storage = *reference.home;
+    return storage.compound_types[*reference.stored_.compound_record()].kind ==
+           CompoundKind::LvalueReference;
+}
+
+Type PointerType::pointee() const
+{
+    const Storage &storage = *pointer.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*pointer.stored_.compound_record()].element);
 }
 
 bool Type::is_complete() const
 {
     if (auto c = as_class())
         return c->is_defined();
+    /* [basic.types]/5: "an array of unknown bound or of incomplete
+       element type, is an incompletely-defined object type" */
+    if (auto array = as_array())
+        return array->has_bound() && array->element().is_complete();
+    /* [basic.types]/8: a function type is no object type; [basic.def]/5
+       asks completeness of objects only (a declarator of function type
+       declares a function, [dcl.fct]) */
+    /* [basic.compound]/3: a pointer is an object type, complete whatever
+       it points to; a reference is no object type, and needs no
+       complete type to be declared ([dcl.ref]/5, [basic.def]/5 asks it
+       of objects) */
     return !is_void();
 }
 

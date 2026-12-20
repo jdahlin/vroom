@@ -21,11 +21,12 @@ namespace cplusplus::sema2
 {
 
 Analysed<Type>
-DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                                     bool declarators,
+DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers)
 {
     SimpleTypeKeywords keywords;
+    /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
+    CvQualifiers cv;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
@@ -111,9 +112,15 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         case StandardKeyword::Inline:
             return context.not_yet(specifier, "dcl.inline", "inline");
         /* [dcl.type.cv] */
+        /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
+           with any type specifier except itself" (volatile likewise): the
+           parser rejects a repeated one before analysis */
         case StandardKeyword::Const:
+            cv.const_ = true;
+            continue;
         case StandardKeyword::Volatile:
-            return context.not_yet(specifier, "dcl.type.cv", "a cv-qualifier");
+            cv.volatile_ = true;
+            continue;
         default:
             break;
         }
@@ -139,14 +146,22 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
-    /* (the parser gives no keyword beside a class: [dcl.type]/2) */
-    if (named)
+    /* (the parser gives no keyword beside a class: [dcl.type]/2);
+       [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
+       specifiers name, those of a typedef-name kept
+       ([dcl.type.cv]/1: redundant ones are ignored) */
+    /* [dcl.ref]/1: "Cv-qualified references are ill-formed except when
+       the cv-qualifiers are introduced through the use of a typedef-name
+       ..., in which case the cv-qualifiers are ignored" */
+    if (named && named->as_reference())
         return *named;
+    if (named)
+        return context.qualified(*named, cv);
     auto type = keywords.type();
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
-    return Type::fundamental(*type);
+    return Type::fundamental(*type).qualified(cv);
 }
 
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a

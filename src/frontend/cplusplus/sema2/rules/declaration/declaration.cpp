@@ -45,9 +45,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](AttributeDeclaration d) {
             context.not_yet(d, "dcl.pre", "an attribute-declaration");
         },
-        [&](AliasDeclaration d) {
-            context.not_yet(d, "dcl.typedef", "an alias-declaration");
-        },
+        [&](AliasDeclaration d) { (void)alias_declaration(d); },
         [&](OpaqueEnumDeclaration d) {
             context.not_yet(d, "dcl.enum", "an opaque-enum-declaration");
         },

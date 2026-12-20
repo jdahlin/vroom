@@ -21,11 +21,23 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
                              .high = static_cast<uint32_t>(value >> 32)}}}));
 }
 
+/* [expr.type]/1: an expression's type, a reference's adjusted to T */
+static Type referred_type(Type type)
+{
+    if (auto reference = type.as_reference())
+        return reference->referred();
+    return type;
+}
+
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
         storage, storage.expressions.append(
-                     {.type = variable.type().stored(),
+                     /* [expr.type]/1: "If an expression initially has the
+                        type 'reference to T', the type is adjusted to T
+                        prior to any further analysis"; a reference
+                        names its object, an lvalue ([expr.prim.id.unqual]/2) */
+                     {.type = referred_type(variable.type()).stored(),
                       .category = ValueCategory::Lvalue,
                       .kind = ExpressionKind::Name,
                       .where = at,
@@ -37,11 +49,70 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
     return Expression(
         storage,
         storage.expressions.append(
-            {.type = glvalue.type().stored(),
+            /* [conv.lval]/1: "If T is a non-class type, the type of the
+               prvalue is the cv-unqualified version of T" (a class type's
+               copy is refused before) */
+            {.type = glvalue.type().unqualified().stored(),
              .category = ValueCategory::Prvalue,
              .kind = ExpressionKind::LvalueToRvalue,
              .where = glvalue.where(),
              .payload = {.lvalue_to_rvalue = {.glvalue = glvalue.index()}}}));
+}
+
+Expression Context::convert(Expression prvalue, Type to,
+                            ConversionKind conversion)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = to.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::Conversion,
+                      .where = prvalue.where(),
+                      .payload = {.conversion = {.prvalue = prvalue.index(),
+                                                 .conversion = conversion}}}));
+}
+
+Type Context::type_of(Function function)
+{
+    OwnedArray<Type> types;
+    ParameterList parameters = function.parameters();
+    for (Parameter parameter : parameters)
+        types.append(parameter.type.unqualified());
+    return Type::function_of(storage, function.return_type(), types,
+                             parameters.variadic());
+}
+
+Expression Context::function_name(Location at, Function function)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = type_of(function).stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Name,
+                      .where = at,
+                      .payload = {.name = {.declaration = function.index()}}}));
+}
+
+Expression Context::address_of(Location at, Expression operand, Type pointer)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = pointer.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::AddressOf,
+                      .where = at,
+                      .payload = {.unary = {.glvalue = operand.index()}}}));
+}
+
+Expression Context::indirection(Location at, Expression operand, Type object)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = object.stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Indirection,
+                      .where = at,
+                      .payload = {.unary = {.glvalue = operand.index()}}}));
 }
 
 /* a run of a list: the elements' indexes, appended together */
@@ -60,12 +131,26 @@ Expression Context::call(Location at, Function function,
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
        an xvalue if the result type is an rvalue reference to object type,
-       and a prvalue otherwise" (no reference types yet) */
+       and a prvalue otherwise" (no function type is referred to yet),
+       the type adjusted to T ([expr.type]/1); [expr.type]/2:
+       "If a prvalue initially has the type cv T, where T is a
+       cv-unqualified non-class, non-array type, the type of the
+       expression is adjusted to T" (a class's cv stays) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
+    Type result = function.return_type();
+    ValueCategory category = ValueCategory::Prvalue;
+    if (auto reference = result.as_reference()) {
+        category = ValueCategory::Xvalue;
+        if (reference->is_lvalue())
+            category = ValueCategory::Lvalue;
+        result = reference->referred();
+    } else if (!result.as_class()) {
+        result = result.unqualified();
+    }
     return Expression(storage,
                       storage.expressions.append(
-                          {.type = function.return_type().stored(),
-                           .category = ValueCategory::Prvalue,
+                          {.type = result.stored(),
+                           .category = category,
                            .kind = ExpressionKind::Call,
                            .where = at,
                            .payload = {.call = {.function = function.index(),
@@ -263,9 +348,37 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                              .internal = specifics.internal}));
 }
 
+Type Context::function_type(Type returns, FunctionParameters list)
+{
+    OwnedArray<Type> types;
+    for (Parameter parameter : parameter_list(list))
+        types.append(parameter.type.unqualified());
+    return Type::function_of(storage, returns, types, list.variadic);
+}
+
+FunctionParameters Context::parameters_of(FunctionType type, Location at)
+{
+    OwnedArray<Type> types;
+    type.parameter_types(&types);
+    FunctionParameters list = parameters_start();
+    list.variadic = type.is_variadic();
+    for (Type parameter : types)
+        add_parameter(list,
+                      {.type = parameter, .where = at, .name = none_value});
+    return list;
+}
+
 void Context::define_variable(Variable variable)
 {
     storage.declarations[variable.index()].defined = true;
+}
+
+void Context::complete_variable_type(Variable variable, Type completed)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .type = completed.stored();
 }
 
 Template

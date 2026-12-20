@@ -24,6 +24,7 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    Analysed<Expression> unary_operation(UnaryOperation written);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
     /* [expr.call] */

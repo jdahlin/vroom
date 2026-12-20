@@ -10,6 +10,7 @@
 #include "../model/template.h"
 #include "../model/variable.h"
 #include "name-index.h"
+#include "type-interner.h"
 #include "table.h"
 #include "common/fail.h"
 
@@ -146,6 +147,11 @@ struct Storage {
         struct Converted {
             ExpressionIndex glvalue;
         };
+        /* Conversion: the prvalue converted, and how */
+        struct ConvertedValue {
+            ExpressionIndex prvalue;
+            ConversionKind conversion;
+        };
         /* Call: the function and its arguments */
         struct Called {
             DeclarationIndex function;
@@ -156,6 +162,9 @@ struct Storage {
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
+            ConvertedValue conversion;
+            /* AddressOf, Indirection: the operand */
+            Converted unary;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -258,6 +267,7 @@ struct Storage {
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
+    TypeInterner compound_types;
 };
 
 /* the handle of an optional index */

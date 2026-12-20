@@ -1,0 +1,1 @@
+sema2-abstract-not-yet.cpp:3:14: error: -fsema2 does not analyse an attribute yet [dcl.attr.grammar]

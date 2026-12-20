@@ -1,0 +1,7 @@
+sema2-alias-ill-formed.cpp:4:14: error: a typedef-name redeclared as another type [dcl.typedef]
+sema2-alias-ill-formed.cpp:6:7: error: a typedef-name redeclared as another type [dcl.typedef]
+sema2-alias-ill-formed.cpp:7:12: error: an array of functions [dcl.array]
+sema2-alias-ill-formed.cpp:8:3: error: a function returning a function [dcl.fct]
+sema2-alias-ill-formed.cpp:10:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-alias-ill-formed.cpp:12:14: error: a pointer to a reference [dcl.ref]
+sema2-alias-ill-formed.cpp:13:5: error: redefinition as a different kind of entity [basic.scope.declarative]

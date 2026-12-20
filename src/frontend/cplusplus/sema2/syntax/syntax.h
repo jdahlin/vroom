@@ -16,13 +16,16 @@ namespace cplusplus::sema2::syntax
 {
 
 /* the syntax views sema2 names as syntax::X */
+using cplusplus::AliasDeclaration;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
 using cplusplus::CompoundStatement;
+using cplusplus::CvQualifierSeq;
 using cplusplus::Declaration;
 using cplusplus::DeclarationSeq;
 using cplusplus::Declarator;
 using cplusplus::DeclSpecifierSeq;
+using cplusplus::DefiningTypeId;
 using cplusplus::ElaboratedClassSpecifier;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
@@ -33,8 +36,12 @@ using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::PointerAbstractDeclarator;
+using cplusplus::PtrAbstractDeclarator;
+using cplusplus::PtrOperator;
 using cplusplus::SimpleDeclaration;
 using cplusplus::Statement;
 using cplusplus::TemplateDeclaration;
@@ -68,11 +75,85 @@ inline SyntaxElement return_operand(Jump jump)
 }
 
 /* [dcl.decl]/4:
+ *     ptr-operator:
+ *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ * the tokens after the `*`, in order: the parse keeps one qualifier as a
+ * token of the ptr-operator and several in a cv-qualifier-seq node, and
+ * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
+ * the attribute-specifier-seq, a node of its own, is not among them */
+inline void ptr_operator_qualifiers(PtrOperator op,
+                                    OwnedArray<SyntaxElement> *out)
+{
+    bool star = true;
+    for (SyntaxElement e : op.elements()) {
+        if (star) {
+            star = false;
+            continue;
+        }
+        if (e.is_token())
+            out->append(e);
+        else if (CvQualifierSeq::accepts(e.kind()))
+            for (SyntaxElement qualifier : SyntaxRef(e).elements())
+                out->append(qualifier);
+    }
+}
+
+/* [dcl.decl]/4:
+ *     noptr-declarator:
+ *         ( ptr-declarator )
+ * its ptr-declarator ({} for another noptr-declarator: the view takes
+ * every form).  The parse keeps the parentheses of a noptr-declarator
+ * with a suffix in the suffixed node itself, `( D1 ) suffix`, so the
+ * node is parenthesized alone when it has nothing after the `)` */
+inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
+{
+    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || d.size() != 3)
+        return {};
+    return d[1];
+}
+
+/* [dcl.name]/1: ptr-operator ptr-abstract-declarator_opt: the
+ * ptr-operator, and the abstract-declarator after it (none when absent) */
+inline PtrOperator abstract_ptr_operator(PointerAbstractDeclarator d)
+{
+    return {d[0]};
+}
+inline SyntaxElement abstract_inner(PointerAbstractDeclarator d)
+{
+    if (d.size() < 2)
+        return {};
+    return d[1];
+}
+
+/* [dcl.name]/1: ( ptr-abstract-declarator ) at the front of a
+ * noptr-abstract-declarator, kept in its node as three elements */
+inline SyntaxElement abstract_parenthesized(NoptrAbstractDeclarator d)
+{
+    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        return {};
+    return d[1];
+}
+
+/* [dcl.decl]/4: the position of a noptr-declarator's first suffix
+ * (parameters-and-qualifiers or `[`): after its noptr-declarator, which
+ * the parse keeps as three elements when parenthesized */
+inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
+{
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        return 3;
+    return 1;
+}
+
+/* [dcl.decl]/4:
  *     noptr-declarator:
  *         noptr-declarator parameters-and-qualifiers
- * its noptr-declarator */
+ * its noptr-declarator, read through parentheses written around it
+ * (kept in this node: see parenthesized_declarator), which
+ * [dcl.meaning]/6 gives the meaning of the declarator they enclose */
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        return d[1];
     return d[0];
 }
 

@@ -21,6 +21,7 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
 class NameIndex;
+class TypeInterner;
 
 template <typename Tag> class Index
 {
@@ -44,6 +45,7 @@ template <typename Tag> class Index
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
     friend class NameIndex;
+    friend class TypeInterner;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */
@@ -77,6 +79,7 @@ using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
+using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 
 /* a list's elements, indexes of Element's table, kept in a table of their
    own; a record holds its run of them */

@@ -22,6 +22,18 @@ const char *SourceReader::spelling(Name name, size_t *length) const
     return tokens.files.identifiers.spelling(name.identifier - 1, length);
 }
 
+bool SourceReader::is_reserved(Name name) const
+{
+    size_t length = 0;
+    const char *text = spelling(name, &length);
+    if (length >= 2 && text[0] == '_' && text[1] >= 'A' && text[1] <= 'Z')
+        return true;
+    for (size_t i = 0; i + 1 < length; i++)
+        if (text[i] == '_' && text[i + 1] == '_')
+            return true;
+    return false;
+}
+
 Location SourceReader::location(SyntaxElement written) const
 {
     if (written.is_token())

@@ -73,19 +73,55 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
                                "a typedef declarator with an initializer or a "
                                "requires-clause");
     }
-    auto meaning = declarator(parts.declarator);
+    auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    type = meaning->type;
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
+    /* [dcl.fct]/12: "A typedef of function type may be used to declare a
+       function": the typedef-name of a function declarator names the
+       function type, its parameters' names gone with it */
     if (meaning->function) {
-        return context.not_yet(meaning->id, "dcl.typedef",
-                               "a typedef-name of a function type");
+        type = context.function_type(meaning->type, meaning->parameters);
+        context.drop_parameters(meaning->parameters);
     }
-    Name name = context.name(meaning->id);
+    return declare_typedef_name(meaning->id, type);
+}
+
+/* [dcl.typedef]/2: "A typedef-name can also be introduced by an
+   alias-declaration.  The identifier following the using keyword is not
+   looked up; it becomes a typedef-name ... It has the same semantics as
+   if it were introduced by the typedef specifier" */
+Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
+{
+    if (written.attribute_specifier_seq())
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    syntax::DefiningTypeId type_id = written.defining_type_id();
+    auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
+    if (!type)
+        return type.failure();
+    Type aliased = *type;
+    if (SyntaxElement abstract = type_id.abstract_declarator()) {
+        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+            return context.not_yet(abstract,
+                                   syntax_kind_subclause(abstract.kind()),
+                                   syntax_kind_name(abstract.kind()));
+        auto made = abstract_declarator(abstract, aliased);
+        if (!made)
+            return made.failure();
+        aliased = *made;
+    }
+    return declare_typedef_name(written.identifier(), aliased);
+}
+
+Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
+{
+    Name name = context.name(id);
     auto previous = context.scope().find(name);
     if (!previous) {
-        context.declare_type_alias(context.location(meaning->id), name, type);
+        context.declare_type_alias(context.location(id), name, type);
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
@@ -94,14 +130,14 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
     /* [basic.scope.declarative]/4: a variable, function, namespace or
        template of the name */
     if (!earlier) {
-        return context.ill_formed(meaning->id, "basic.scope.declarative",
+        return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of entity");
     }
     /* [dcl.typedef]/6: "a typedef specifier shall not be used to redeclare
        the name of any type declared in that scope to refer to a different
        type" */
     if (!(*earlier == type)) {
-        return context.ill_formed(meaning->id, "dcl.typedef",
+        return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
     /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
@@ -109,8 +145,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
        also a typedef-name"; /3: in a non-class scope, any type's name */
     auto owner = context.scope().owner();
     if (owner && owner->as_class() && previous->as_type_alias())
-        return context.ill_formed(meaning->id, "class.mem",
-                                  "a member declared twice");
+        return context.ill_formed(id, "class.mem", "a member declared twice");
     return done;
 }
 
@@ -122,22 +157,27 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return context.not_yet(parts.requires_clause, "temp.pre",
                                "a requires-clause");
     }
-    auto meaning = declarator(parts.declarator);
+    auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
-    if (meaning->function) {
-        /* [dcl.fct]: no initializer is grammatical for a function, but the
-           parse may still give one (= 0, = delete, = default) */
-        if (parts.initializer) {
-            return context.not_yet(parts.initializer, "dcl.fct.def",
-                                   "an initializer of a function declarator");
+    type = meaning->type;
+    /* [dcl.fct]/12: "A typedef of function type may be used to declare a
+       function but shall not be used to define a function": a declarator
+       of function type that is no function declarator declares a function
+       of that type, its parameters unnamed */
+    if (!meaning->function) {
+        if (auto function = type.as_function_type()) {
+            DeclaratorMeaning made{
+                .id = meaning->id,
+                .type = function->return_type(),
+                .function = true,
+                .parameters = context.parameters_of(
+                    *function, context.location(meaning->id))};
+            return function_declarator(made, parts, specifiers);
         }
-        Analysed<Function> declared =
-            function_declaration(*meaning, type, specifiers);
-        if (!declared)
-            return declared.failure();
-        return done;
     }
+    if (meaning->function)
+        return function_declarator(*meaning, parts, specifiers);
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member" */
     if (specifiers.storage.kind == StorageClass::Mutable) {
@@ -149,6 +189,25 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
+    return done;
+}
+
+/* a function declarator's declaration */
+Checked
+DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
+                                      const syntax::InitDeclaratorParts &parts,
+                                      const DeclSpecifiers &specifiers)
+{
+    /* [dcl.fct]: no initializer is grammatical for a function, but the
+       parse may still give one (= 0, = delete, = default) */
+    if (parts.initializer) {
+        return context.not_yet(parts.initializer, "dcl.fct.def",
+                               "an initializer of a function declarator");
+    }
+    Analysed<Function> declared =
+        function_declaration(meaning, meaning.type, specifiers);
+    if (!declared)
+        return declared.failure();
     return done;
 }
 
@@ -285,14 +344,54 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [dcl.array]/3: "the bound ... can also be omitted ... if the
+       declaration is preceded by a declaration of the same entity that
+       specifies the bound ... the omitted bound is taken to be the same
+       as in that earlier declaration" */
+    if (!block && type.as_array())
+        type = earlier_bound(id, type);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer" */
     bool defines = !extern_ || initializer;
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
-    if (defines && !type.is_complete())
+    /* (an array's bound may come from its initializer, [dcl.array]/7:
+       the initialization decides) */
+    if (defines && !type.is_complete() && !(initializer && type.as_array()))
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
+    /* [dcl.ref]/5: "The declaration of a reference shall contain an
+       initializer ... except when the declaration contains an explicit
+       extern specifier" (a member or a parameter is not declared here) */
+    if (type.as_reference() && !initializer && !extern_)
+        return context.ill_formed(id, "dcl.ref",
+                                  "a reference without an initializer");
+    if (type.as_reference() && constexpr_.kind != ConstexprKind::None)
+        return context.not_yet(constexpr_.at, "dcl.constexpr",
+                               "a constexpr reference");
+    /* [dcl.init]/7: "If a program calls for the
+       default-initialization of an object of a const-qualified type T, T
+       shall be a const-default-constructible class type" */
+    if (defines && !initializer && type.is_const()) {
+        if (type.as_class())
+            return context.not_yet(id, "dcl.init",
+                                   "a const object of class type "
+                                   "default-initialized");
+        return context.ill_formed(id, "dcl.init",
+                                  "default initialization of an object of "
+                                  "const type");
+    }
+    /* [dcl.constexpr]/10: "A constexpr specifier used in an object
+       declaration declares the object as const" (before its linkage and
+       an earlier declaration's type are compared) */
+    if (constexpr_.kind == ConstexprKind::Constexpr)
+        type = context.qualified(type, {.const_ = true});
+    /* [basic.link]/3.2: a namespace-scope name has internal linkage when
+       it is "a non-template variable of non-volatile const-qualified type,
+       unless it is declared in the scope of a module interface unit ...
+       or explicitly declared extern" (no inline variable yet:
+       [dcl.inline]) */
+    bool const_internal = type.is_const() && !type.is_volatile() && !extern_;
     if (Checked checked =
             constexpr_variable(id, constexpr_, static_cast<bool>(initializer));
         !checked)
@@ -316,6 +415,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (block)
             return context.ill_formed(id, "basic.def.odr",
                                       "redefinition of a variable");
+        /* (a redeclaration keeps the first's linkage: [basic.link]/3.2's
+           "not ... previously declared to have external linkage") */
         auto again =
             variable_redeclaration(id, *earlier, type, static_, defines);
         if (!again || !defines)
@@ -335,7 +436,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             context.location(id), name, type,
             {.duration = duration,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
-             .internal = static_ && !block,
+             .internal = (static_ || const_internal) && !block,
              .defined = defines});
     }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
@@ -362,6 +463,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     return *defined;
 }
 
+/* [dcl.array]/3: `type`, a namespace-scope array, or the earlier
+   declaration's when `type` is of unknown bound of the same element (another element is left
+   to variable_redeclaration's [basic.link]/11) */
+Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
+{
+    auto array = type.as_array();
+    if (array->has_bound())
+        return type;
+    auto previous = context.scope().find(context.name(id));
+    if (!previous)
+        return type;
+    auto earlier = previous->as_variable();
+    if (!earlier)
+        return type;
+    auto earlier_array = earlier->type().as_array();
+    if (!earlier_array || !earlier_array->has_bound() ||
+        !(earlier_array->element() == array->element()))
+        return type;
+    return earlier->type();
+}
+
 /* [basic.def]/2: a declaration of a namespace-scope variable declared
    before, as the same variable (the one declared first) */
 Analysed<Variable>
@@ -375,15 +497,27 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
         return context.ill_formed(id, "dcl.stc",
                                   "a static declaration after a non-static "
                                   "one");
-    if (earlier.has_internal_linkage() && !static_ && defines)
+    /* (a const one implies internal linkage itself: [basic.link]/3.2) */
+    bool implies_internal = static_ || (type.is_const() && !type.is_volatile());
+    if (earlier.has_internal_linkage() && !implies_internal && defines)
         return context.ill_formed(id, "dcl.stc",
                                   "a non-static declaration after a static "
                                   "one");
     /* [basic.link]/11: "the types specified by all declarations referring
-       to a given variable or function shall be identical" */
-    if (!(earlier.type() == type))
-        return context.ill_formed(id, "basic.link",
-                                  "a variable redeclared with another type");
+       to a given variable or function shall be identical, except that
+       declarations for an array object can specify array types that
+       differ by the presence or absence of a major array bound" */
+    if (!(earlier.type() == type)) {
+        auto before = earlier.type().as_array();
+        auto now = type.as_array();
+        if (!before || !now || before->has_bound() == now->has_bound() ||
+            !(before->element() == now->element()))
+            return context.ill_formed(id, "basic.link",
+                                      "a variable redeclared with another "
+                                      "type");
+        if (now->has_bound())
+            context.complete_variable_type(earlier, type);
+    }
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any variable" */
     if (defines && earlier.is_defined())

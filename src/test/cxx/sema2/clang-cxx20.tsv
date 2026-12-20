@@ -109,7 +109,7 @@ CXX/drs/cwg492.cpp	not-yet	dcl.type.cv
 CXX/drs/cwg4xx.cpp	not-parsed
 CXX/drs/cwg519.cpp	not-yet	dcl.ptr
 CXX/drs/cwg563.cpp	not-yet	dcl.link
-CXX/drs/cwg571.cpp	not-yet	dcl.ptr
+CXX/drs/cwg571.cpp	agree
 CXX/drs/cwg593.cpp	not-yet	except.spec
 CXX/drs/cwg5xx.cpp	not-parsed
 CXX/drs/cwg6.cpp	not-yet	dcl.spec.auto

@@ -30,42 +30,42 @@ template <class T> class [[nodiscard]] Analysed
 {
   public:
     // NOLINTNEXTLINE(google-explicit-constructor): a rule returns its value
-    Analysed(T value) : result(value)
+    constexpr Analysed(T value) : result(value)
     {
     }
     // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
-    Analysed(Failed failed) : why(failed.why)
+    constexpr Analysed(Failed failed) : why(failed.why)
     {
     }
-    explicit operator bool() const
+    explicit constexpr operator bool() const
     {
         return bool(result);
     }
-    T operator*() const
+    constexpr T operator*() const
     {
         return *result;
     }
-    const T *operator->() const
+    constexpr const T *operator->() const
     {
         return result.operator->();
     }
     /* (the value, as an Optional, for a consumer that only asks whether
        there is one) */
-    Optional<T> value() const
+    constexpr Optional<T> value() const
     {
         return result;
     }
     /* why there is no value */
-    Failed failure() const
+    constexpr Failed failure() const
     {
         VCHECK(!result);
         return {why};
     }
-    bool diagnosed() const
+    constexpr bool diagnosed() const
     {
         return !result && why == Failure::Diagnosed;
     }
-    bool unsupported() const
+    constexpr bool unsupported() const
     {
         return !result && why == Failure::Unsupported;
     }

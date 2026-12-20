@@ -52,9 +52,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](StaticAssertDeclaration s) -> Result {
             return context.not_yet(s, "dcl.pre", "a static_assert-declaration");
         },
-        [&](AliasDeclaration s) -> Result {
-            return context.not_yet(s, "dcl.typedef", "an alias-declaration");
-        },
+        [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         [&](OpaqueEnumDeclaration s) -> Result {
             return context.not_yet(s, "dcl.enum", "an opaque-enum-declaration");
         },

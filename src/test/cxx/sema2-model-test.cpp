@@ -2,7 +2,7 @@
  * sema2-model-test.cpp: the checks of sema2's storage that only a failing
  * program reaches (doc/PLAN-sema2.md, "How the code reads"): an index run
  * past the last position, which would wrap to none, and a scope walked
- * from another scope's member.  Each case runs under a job's jump buffer,
+ * from another scope's member, a pointer to another storage's class.  Each case runs under a job's jump buffer,
  * so the internal error VBUG reports comes back here; no record is
  * allocated to reach the end of a table's positions.  ctest sema2-model-test.
  */
@@ -168,6 +168,249 @@ void class_identity(OneClass &x, OneClass &y)
     VCHECK(!(int_ == x.type()));
 }
 
+/* [dcl.ptr]/1, [basic.types]: "pointer to T" is one type per T: made
+   twice from the same parts it is the same record, so the same type;
+   from other parts, another; a class of another storage is another T
+   though its declaration has the same index */
+void pointer_identity(OneClass &x, OneClass &y)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type void_ = Type::fundamental(FundamentalType::Void);
+    Type p = Type::pointer_to(x.storage, int_);
+    VCHECK(p == Type::pointer_to(x.storage, int_));
+    VCHECK(!(p == Type::pointer_to(x.storage, void_)));
+    VCHECK(!(p == int_));
+    Type pp = Type::pointer_to(x.storage, p);
+    VCHECK(!(pp == p));
+    VCHECK(pp == Type::pointer_to(x.storage, Type::pointer_to(x.storage, int_)));
+    /* int*, void*, int** */
+    VCHECK(x.storage.compound_types.size() == 3);
+    /* the same records in y first, so the class pointers share a slot */
+    (void)Type::pointer_to(y.storage, Type::pointer_to(y.storage, int_));
+    (void)Type::pointer_to(y.storage, void_);
+    Type to_x = Type::pointer_to(x.storage, x.type());
+    Type to_y = Type::pointer_to(y.storage, y.type());
+    VCHECK(to_x.stored() == to_y.stored());
+    VCHECK(!(to_x == to_y));
+    /* the projection: a pointer's pointee, and none of another form */
+    VCHECK(pp.as_pointer()->pointee() == p);
+    VCHECK(p.as_pointer()->pointee() == int_);
+    VCHECK(*to_x.as_pointer()->pointee().as_class() == *x.type().as_class());
+    VCHECK(!int_.as_pointer() && !x.type().as_pointer());
+    VCHECK(!p.as_class() && p.form() == TypeForm::Compound);
+    VCHECK(p.fundamental_type() == FundamentalType::None);
+    VCHECK(p.is_complete() && !p.is_int() && !p.is_void());
+}
+
+/* [basic.type.qualifier]/1: cv-qualifiers at the level they qualify:
+   const int is not int, a typedef's const added again is one const,
+   `const int *` (a pointer to const int) is not `int *const` (a const
+   pointer to int), and qualifying makes no record */
+void qualified_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    CvQualifiers c{.const_ = true};
+    CvQualifiers v{.volatile_ = true};
+    Type const_int = int_.qualified(c);
+    VCHECK(!(const_int == int_));
+    VCHECK(const_int.unqualified() == int_);
+    VCHECK(const_int.qualified(c) == const_int);
+    VCHECK(const_int.qualified(v) == int_.qualified(v).qualified(c));
+    VCHECK(const_int.is_const() && !const_int.is_volatile());
+    VCHECK(const_int.is_int() && const_int.is_integral());
+    uint32_t before = x.storage.compound_types.size();
+    Type to_const = Type::pointer_to(x.storage, const_int);
+    Type const_pointer = Type::pointer_to(x.storage, int_).qualified(c);
+    VCHECK(!(to_const == const_pointer));
+    VCHECK(!to_const.is_const() && const_pointer.is_const());
+    VCHECK(to_const.as_pointer()->pointee().is_const());
+    VCHECK(!const_pointer.as_pointer()->pointee().is_const());
+    VCHECK(const_pointer.unqualified() == Type::pointer_to(x.storage, int_));
+    /* int* was made before: const int* is the one new record */
+    VCHECK(x.storage.compound_types.size() == before + 1);
+    Type const_class = x.type().qualified(c);
+    VCHECK(!(const_class == x.type()) && const_class.as_class());
+}
+
+/* [dcl.ref]/2: lvalue and rvalue references are distinct types;
+   [dcl.ref]/6: a reference to a reference collapses, to an lvalue
+   reference if either is one, and the cv of the inner is ignored */
+void reference_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type lref = Type::reference_to(x.storage, int_, true);
+    Type rref = Type::reference_to(x.storage, int_, false);
+    VCHECK(lref == Type::reference_to(x.storage, int_, true));
+    VCHECK(!(lref == rref));
+    VCHECK(lref.as_reference()->is_lvalue());
+    VCHECK(!rref.as_reference()->is_lvalue());
+    VCHECK(rref.as_reference()->referred() == int_);
+    VCHECK(!lref.as_pointer() && !Type::pointer_to(x.storage, int_)
+                                      .as_reference());
+    VCHECK(!int_.as_reference());
+    /* & &, & &&, && & collapse to &; && && to && */
+    VCHECK(Type::reference_to(x.storage, lref, true) == lref);
+    VCHECK(Type::reference_to(x.storage, lref, false) == lref);
+    VCHECK(Type::reference_to(x.storage, rref, true) == lref);
+    VCHECK(Type::reference_to(x.storage, rref, false) == rref);
+    CvQualifiers c{.const_ = true};
+    VCHECK(Type::reference_to(x.storage, lref.qualified(c), false) == lref);
+    VCHECK(Type::reference_to(x.storage, rref.qualified(c), true) == lref);
+    /* a reference to const int is its own type */
+    Type to_const = Type::reference_to(x.storage, int_.qualified(c), true);
+    VCHECK(!(to_const == lref));
+    VCHECK(to_const.as_reference()->referred().is_const());
+}
+
+/* [dcl.array]/1, /4: arrays by element and bound, of unknown bound a
+   type of its own; [basic.type.qualifier]/3: an array's cv is its
+   elements'; [basic.types]/5: which arrays are complete */
+void array_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type two = Type::array_of(x.storage, int_, 2);
+    VCHECK(two == Type::array_of(x.storage, int_, 2));
+    VCHECK(!(two == Type::array_of(x.storage, int_, 3)));
+    Type unknown = Type::array_of_unknown_bound(x.storage, int_);
+    VCHECK(!(two == unknown));
+    VCHECK(two.as_array()->has_bound() && two.as_array()->bound() == 2);
+    VCHECK(!unknown.as_array()->has_bound());
+    VCHECK(unknown.as_array()->element() == int_);
+    VCHECK(!two.as_pointer() && !two.as_reference() && !int_.as_array());
+    /* int[2][3]: an array of 2 arrays of 3 int */
+    Type matrix = Type::array_of(x.storage, Type::array_of(x.storage, int_, 3), 2);
+    VCHECK(matrix.as_array()->element().as_array()->bound() == 3);
+    CvQualifiers c{.const_ = true};
+    Type const_two = Type::qualified_in(x.storage, two, c);
+    VCHECK(const_two ==
+           Type::array_of(x.storage, int_.qualified(c), 2));
+    VCHECK(const_two.is_const() && !two.is_const());
+    VCHECK(Type::qualified_in(x.storage, matrix, c).is_const());
+    VCHECK(two.is_complete() && !unknown.is_complete());
+    VCHECK(!Type::array_of(x.storage, x.type(), 2).is_complete());
+}
+
+/* [dcl.fct]/1: function types by return type, parameter-type-list and
+   ellipsis; a shared tail of the list interns once */
+void function_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type void_ = Type::fundamental(FundamentalType::Void);
+    Type pointer = Type::pointer_to(x.storage, int_);
+    OwnedArray<Type> none;
+    OwnedArray<Type> one;
+    one.append(int_);
+    OwnedArray<Type> two;
+    two.append(pointer);
+    two.append(int_);
+    OwnedArray<Type> swapped;
+    swapped.append(int_);
+    swapped.append(pointer);
+    Type f = Type::function_of(x.storage, int_, two, false);
+    VCHECK(f == Type::function_of(x.storage, int_, two, false));
+    VCHECK(!(f == Type::function_of(x.storage, void_, two, false)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, two, true)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, swapped, false)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, one, false)));
+    VCHECK(!(Type::function_of(x.storage, int_, none, false) ==
+             Type::function_of(x.storage, int_, none, true)));
+    /* (int*, int) ends in the (int) of `one`: the same last link */
+    uint32_t before = x.storage.compound_types.size();
+    (void)Type::function_of(x.storage, void_, one, false);
+    VCHECK(x.storage.compound_types.size() == before + 1);
+    auto view = f.as_function_type();
+    VCHECK(view && view->return_type() == int_ && !view->is_variadic());
+    OwnedArray<Type> read;
+    view->parameter_types(&read);
+    VCHECK(read.size() == 2 && read[0] == pointer && read[1] == int_);
+    VCHECK(!int_.as_function_type() && !pointer.as_function_type());
+    VCHECK(!f.as_pointer() && !f.as_array() && !f.as_reference());
+    VCHECK(Type::pointer_to(x.storage, f).as_pointer()->pointee() == f);
+}
+
+/* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
+   type's category */
+constexpr bool fundamental_categories()
+{
+    struct Row {
+        FundamentalType type;
+        bool integral, floating_point, scalar;
+    };
+    constexpr std::array rows{
+        Row{FundamentalType::Bool, true, false, true},
+        Row{FundamentalType::Char, true, false, true},
+        Row{FundamentalType::WcharT, true, false, true},
+        Row{FundamentalType::Char8T, true, false, true},
+        Row{FundamentalType::UnsignedLongLongInt, true, false, true},
+        Row{FundamentalType::Int128, true, false, true},
+        Row{FundamentalType::BitPreciseInt, true, false, true},
+        Row{FundamentalType::Float, false, true, true},
+        Row{FundamentalType::LongDouble, false, true, true},
+        Row{FundamentalType::Float16, false, true, true},
+        Row{FundamentalType::StdNullptrT, false, false, true},
+        Row{FundamentalType::Void, false, false, false},
+        Row{FundamentalType::BuiltinVaList, false, false, false},
+    };
+    for (Row row : rows) {
+        Type t = Type::fundamental(row.type).qualified({.volatile_ = true});
+        VCHECK(t.is_integral() == row.integral);
+        VCHECK(t.is_floating_point() == row.floating_point);
+        VCHECK(t.is_arithmetic() == (row.integral || row.floating_point));
+        VCHECK(t.is_scalar() == row.scalar);
+    }
+    return true;
+}
+static_assert(fundamental_categories());
+
+void classification(OneClass &x)
+{
+    Type pointer =
+        Type::pointer_to(x.storage, Type::fundamental(FundamentalType::Void));
+    VCHECK(pointer.is_scalar() && !pointer.is_arithmetic());
+    VCHECK(!x.type().is_scalar() && !x.type().is_integral());
+}
+
+/* two classes, one per storage */
+struct TwoClasses {
+    OneClass x, y;
+};
+
+/* the record holds its pointee as its own storage's: a class of another
+   storage is refused, not stored as a declaration of this one */
+void pointer_to_another_storages_class(TwoClasses &two)
+{
+    (void)Type::pointer_to(two.x.storage, two.y.type());
+}
+void pointer_to_its_own_storages_class(TwoClasses &two)
+{
+    (void)Type::pointer_to(two.x.storage, two.x.type());
+}
+
+/* identity across the index's growth: 3000 levels of pointer, made twice,
+   are 3000 records, each found again after the rehashes */
+struct Empty {
+    Storage storage;
+};
+void pointer_chain(Empty &empty)
+{
+    Storage &storage = empty.storage;
+    constexpr uint32_t depth = 3000;
+    Type made = Type::fundamental(FundamentalType::Int);
+    for (uint32_t i = 0; i < depth; i++)
+        made = Type::pointer_to(storage, made);
+    Type again = Type::fundamental(FundamentalType::Int);
+    for (uint32_t i = 0; i < depth; i++)
+        again = Type::pointer_to(storage, again);
+    VCHECK(made == again);
+    VCHECK(storage.compound_types.size() == depth);
+    VCHECK(storage.compound_types.room() >= depth * 4 / 3);
+    uint32_t levels = 0;
+    for (Optional<PointerType> p = made.as_pointer(); p;
+         p = p->pointee().as_pointer())
+        levels++;
+    VCHECK(levels == depth);
+}
+
 /* a record of zero bytes (only the context makes a Location) */
 template <typename Record> Record zeroed()
 {
@@ -216,18 +459,31 @@ int failures = 0;
 
 /* [Analysed]: a failure keeps its reason through a pass up to another
    type; asking a value for its failure is an internal error */
-Analysed<uint32_t> refused()
+constexpr Analysed<uint32_t> refused()
 {
     return Failed{Failure::Unsupported};
 }
 
-Analysed<uint64_t> passed_up()
+constexpr Analysed<uint64_t> passed_up()
 {
     auto inner = refused();
     if (!inner)
         return inner.failure();
     return uint64_t{*inner};
 }
+
+static_assert(passed_up().unsupported());
+static_assert(Name(1) != Name(2));
+
+/* Exercise both checked access paths through Analysed and Optional. */
+constexpr Analysed<Type> integer = Type::fundamental(FundamentalType::Int);
+static_assert(integer->is_int() && !integer->qualifiers().any());
+constexpr Type qualified_integer =
+    integer->qualified({.const_ = true}).qualified({.volatile_ = true});
+static_assert(qualified_integer.is_const() && qualified_integer.is_volatile());
+static_assert(qualified_integer != *integer);
+static_assert(qualified_integer.unqualified() == *integer);
+static_assert(qualified_integer.qualified({.const_ = true}) == qualified_integer);
 
 void failure_kept_through_types(Nothing &)
 {
@@ -322,6 +578,20 @@ int main()
     OneClass x;
     OneClass y;
     class_identity(x, y);
+    pointer_identity(x, y);
+    qualified_identity(x);
+    reference_identity(x);
+    array_identity(x);
+    function_identity(x);
+    classification(x);
+    TwoClasses two_classes;
+    expect(fails(two_classes, pointer_to_another_storages_class), true,
+           "a pointer to another storage's class");
+    expect(fails(two_classes, pointer_to_its_own_storages_class), false,
+           "a pointer to its own storage's class");
+    Empty empty;
+    expect(fails(empty, pointer_chain), false,
+           "3000 levels of pointer, made twice");
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }

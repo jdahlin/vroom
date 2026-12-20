@@ -42,23 +42,35 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto analysed = expression(argument);
         if (!analysed)
             return analysed.failure();
-        arguments.append(*analysed);
-    }
-    /* [basic.lookup.argdep]/1: an argument of class type adds the
-       functions of its associated namespaces */
-    for (Expression argument : arguments)
-        if (argument.type().as_class())
+        /* [expr.call]/7, [conv.array]/1: an array argument is converted
+           to a pointer (overload resolution compares the arguments'
+           types as values) */
+        Type type = analysed->type();
+        if (type.as_array())
+            return context.not_yet(argument, "conv.array",
+                                   "an array-to-pointer conversion");
+        /* [basic.lookup.argdep]/1: an argument of class type adds the
+           functions of its associated namespaces */
+        if (type.as_class())
             return context.not_yet(callee, "basic.lookup.argdep",
                                    "a call with an argument of class type");
+        arguments.append(*analysed);
+    }
 
     /* [over.call.func]/3: "the name is looked up in the context of the
        function call following the normal rules for name lookup": the
        candidates are the functions it finds, in one scope */
     Name name = context.name(callee);
     LookupResult found = context.unqualified_lookup(name);
-    if (found.empty())
+    if (found.empty()) {
+        /* [lex.name]/3: a reserved name is the implementation's: a
+           builtin, which sema2 declares none of yet */
+        if (context.is_reserved(name))
+            return context.not_yet(callee, "lex.name",
+                                   "a builtin of the implementation");
         return context.ill_formed(callee, "basic.lookup.unqual",
                                   "a name that is not declared");
+    }
     OverloadResolution resolution(context, context.location(callee), arguments);
     for (Declaration d : found) {
         if (d.as_template())

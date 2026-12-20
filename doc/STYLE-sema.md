@@ -159,8 +159,34 @@ hash table exists elsewhere.
 Prefer defaulted equality when all fields participate, designated
 initializers for records, and concepts or `requires` expressions to check
 which operations should compile. Test a forbidden operation as well as a
-permitted one. Use `constexpr` for tables and pure computations that can
-actually run at compile time.
+permitted one.
+
+### Constant evaluation
+
+Prefer `constexpr` for value constructors, comparisons, predicates and
+transformations that make sense on constant inputs. Follow the whole
+call chain, including checked access. A successful `Optional<T>::value()`
+must be able to check presence at compile time. Keep the same failure
+path at runtime. Calling `VBUG` on an invalid path also prevents that
+path from becoming a constant expression.
+
+Test the property a caller relies on with `static_assert`. For example,
+qualification changes identity and preserves the underlying category.
+
+```cpp
+constexpr Type integer = Type::fundamental(FundamentalType::Int);
+constexpr Type qualified = integer.qualified({.const_ = true});
+static_assert(qualified != integer && qualified.is_integral());
+static_assert(qualified.unqualified() == integer);
+```
+
+Use `consteval` when every call must be evaluated at compile time, such
+as a helper dedicated to building a fixed table. Keep shared runtime
+queries usable with ordinary arguments. Leave interning, lookup and
+diagnostics at runtime. A `constexpr` query may consult storage on a
+runtime path, as `Type::is_scalar()` does for compound types. Keep tests
+for those paths with real storage in the
+[model test](../src/test/cxx/sema2-model-test.cpp).
 
 Check the [header allowlist](../src/bin/vtest/check-std-headers.cpp).
 When evaluating a library facility, compare the actual alternatives with

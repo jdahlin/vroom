@@ -1,8 +1,11 @@
 /*
  * type.h: [basic.types] the semantic model's types (doc/PLAN-sema2.md).
  *
- * So far a type is a fundamental type ([basic.fundamental]) alone: the
- * compound types ([basic.compound]) come with the first rule that needs one.
+ * A type is a fundamental type ([basic.fundamental]), a class, or a
+ * compound type ([basic.compound]) interned in its storage: one record per
+ * structurally distinct type, so two types are the same exactly when their
+ * stored forms are (doc/PLAN-sema2.md, "Types").  Of the compound types,
+ * pointers so far.
  */
 #pragma once
 
@@ -15,82 +18,481 @@ namespace cplusplus::sema2
 
 class Class;
 
-/* a type as storage's records hold it: the fundamental type, or the class
-   by its declaration's index, without the storage a Type carries for its
-   rules (8 bytes, not a Type's 16) */
-struct StoredType {
-    Optional<DeclarationIndex> class_;
-    FundamentalType which = FundamentalType::None;
-    friend bool operator==(StoredType, StoredType) = default;
+/* [basic.types]/1: the three forms a stored type has */
+enum class TypeForm : uint8_t {
+    /* [basic.fundamental]: `which` */
+    Fundamental,
+    /* [class.pre]/1: a class, by its declaration's index */
+    Class,
+    /* [basic.compound]/1: by its record's index in the storage's
+       interned compound types */
+    Compound,
 };
 
-/* a fundamental type or a class type ([basic.compound]/1.4) */
+/* [basic.type.qualifier]/1: the cv-qualifiers of a type, at the level
+   they qualify: of `const int *` the pointee's, of `int *const` the
+   pointer's */
+struct CvQualifiers {
+    bool const_ = false;
+    bool volatile_ = false;
+    constexpr bool any() const
+    {
+        return const_ || volatile_;
+    }
+    /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
+       twice through a typedef-name is one: [dcl.type.cv]/1) */
+    constexpr CvQualifiers operator|(CvQualifiers other) const
+    {
+        return {.const_ = const_ || other.const_,
+                .volatile_ = volatile_ || other.volatile_};
+    }
+    friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
+};
+
+/* a type as storage's records hold it, without the storage a Type
+   carries for its rules (8 bytes, not a Type's 16) */
+struct StoredType {
+    TypeForm form = TypeForm::Fundamental;
+    FundamentalType which = FundamentalType::None;
+    /* (in what was padding: a cv-qualified type costs no record) */
+    CvQualifiers cv;
+    /* (the form says which is there) */
+    union Reference {
+        Optional<DeclarationIndex> class_;
+        Optional<CompoundTypeIndex> compound;
+    } reference{.class_ = none_value};
+
+    static constexpr StoredType fundamental(FundamentalType which)
+    {
+        return {.form = TypeForm::Fundamental, .which = which};
+    }
+    static constexpr StoredType of_class(DeclarationIndex declared)
+    {
+        return {.form = TypeForm::Class, .reference = {.class_ = declared}};
+    }
+    static constexpr StoredType compound(CompoundTypeIndex record)
+    {
+        return {.form = TypeForm::Compound, .reference = {.compound = record}};
+    }
+    /* the class's declaration, of a class type */
+    constexpr Optional<DeclarationIndex> class_declaration() const
+    {
+        if (form != TypeForm::Class)
+            return none_value;
+        return reference.class_;
+    }
+    /* the compound type's record, of a compound type */
+    constexpr Optional<CompoundTypeIndex> compound_record() const
+    {
+        if (form != TypeForm::Compound)
+            return none_value;
+        return reference.compound;
+    }
+    /* one storage's types: the same exactly when the forms and what they
+       refer to are, interning having made one record per compound type */
+    friend constexpr bool operator==(StoredType a, StoredType b)
+    {
+        if (a.form != b.form || a.which != b.which || !(a.cv == b.cv))
+            return false;
+        switch (a.form) {
+        case TypeForm::Fundamental:
+            return true;
+        case TypeForm::Class:
+            return a.reference.class_ == b.reference.class_;
+        case TypeForm::Compound:
+            return a.reference.compound == b.reference.compound;
+        }
+        return false;
+    }
+};
+
+/* [basic.compound]/1: the kinds of compound type interned so far */
+enum class CompoundKind : uint8_t {
+    /* [dcl.ptr]: "pointer to T" */
+    Pointer,
+    /* [dcl.ref]/2: "lvalue reference to T", "rvalue reference to T",
+       distinct types */
+    LvalueReference,
+    RvalueReference,
+    /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
+    Array,
+    ArrayOfUnknownBound,
+    /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
+       element T; `bound` the parameter-type-list's first link (below)
+       plus one, 0 for none; variadic when it ends in an ellipsis */
+    Function,
+    VariadicFunction,
+    /* (not a type: one link of a parameter-type-list, its element the
+       parameter's type and `bound` the next link plus one, so equal
+       lists intern to one link) */
+    ParameterTypeLink,
+};
+
+class PointerType;
+class FunctionType;
+class ArrayType;
+class ReferenceType;
+
+/* a fundamental type, a class type ([basic.compound]/1.4) or a compound
+   type of its storage */
 class Type
 {
   public:
     /* [basic.fundamental]: the fundamental type `which` */
-    static Type fundamental(FundamentalType which)
+    static constexpr Type fundamental(FundamentalType which)
     {
         return Type(which);
     }
     /* [class.pre]/1: "A class is a type" */
     static Type of_class(Declaration declared);
+    /* [dcl.ptr]/1: "pointer to" `pointee`, interned in `storage`, which a
+       class or compound pointee must be of */
+    static Type pointer_to(Storage &storage, Type pointee);
+    /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
+       `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
+       reference collapses (an lvalue reference if either is), and
+       [dcl.ref]/1: cv-qualifiers on the referred reference are ignored */
+    static Type reference_to(Storage &storage, Type referred, bool lvalue);
+    /* [dcl.array]/1: "array of `n` `element`", interned in `storage`;
+       [basic.type.qualifier]/3: the element keeps the cv */
+    static Type array_of(Storage &storage, Type element, uint32_t n);
+    /* `type` with `added` qualifiers too, an array's on its elements
+       ([basic.type.qualifier]/3), its records interned in `storage` */
+    static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
+    /* [dcl.fct]/1: "function of (`parameters`, ... when `variadic`)
+       returning `returns`", interned in `storage`; the parameters'
+       types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
+       top-level cv deleted: the caller's) */
+    static Type function_of(Storage &storage, Type returns,
+                            const OwnedArray<Type> &parameters, bool variadic);
+    /* [dcl.array]/4: "array of unknown bound of `element`" */
+    static Type array_of_unknown_bound(Storage &storage, Type element);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
     {
         Type type;
         type.stored_ = stored;
-        if (stored.class_)
+        if (stored.form != TypeForm::Fundamental)
             type.home = &storage;
         return type;
     }
     /* what a record holds of it */
-    StoredType stored() const
+    constexpr StoredType stored() const
     {
         return stored_;
     }
-    /* [basic.fundamental]/2: "There are five standard signed integer
-       types": int is one */
-    bool is_int() const
+    /* [basic.type.qualifier]/1: its cv-qualifiers, at its own level */
+    /* [basic.type.qualifier]/3: "An array type whose elements are
+       cv-qualified is also considered to have the same
+       cv-qualifications" (an array's own StoredType has none) */
+    constexpr CvQualifiers qualifiers() const
     {
-        return !stored_.class_ && stored_.which == FundamentalType::Int;
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualifiers();
+        return stored_.cv;
+    }
+    constexpr bool is_const() const
+    {
+        return qualifiers().const_;
+    }
+    constexpr bool is_volatile() const
+    {
+        return qualifiers().volatile_;
+    }
+    /* [basic.type.qualifier]/1: the type with `added` qualifiers too
+       (those it has stay: a cv-qualifier added twice is one) */
+    constexpr Type qualified(CvQualifiers added) const
+    {
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualified(added, true);
+        Type type = *this;
+        type.stored_.cv = stored_.cv | added;
+        return type;
+    }
+    /* [basic.type.qualifier]/1: "the cv-unqualified version" */
+    constexpr Type unqualified() const
+    {
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualified({}, false);
+        Type type = *this;
+        type.stored_.cv = {};
+        return type;
+    }
+    /* [basic.fundamental]/1, /2: (cv) int, a standard signed integer
+       type (another cv-qualification is the same question; `int` alone
+       asks qualifiers() too) */
+    constexpr bool is_int() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which == FundamentalType::Int;
     }
     /* [basic.fundamental]/13: cv void */
-    bool is_void() const
+    constexpr bool is_void() const
     {
-        return !stored_.class_ && stored_.which == FundamentalType::Void;
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which == FundamentalType::Void;
     }
-    /* [basic.fundamental]: which fundamental type (None: a class type) */
-    FundamentalType fundamental_type() const
+    /* [basic.fundamental]/11: an integral type: bool, the character
+       types, and the signed and unsigned integer types, extended ones
+       ([basic.fundamental]/5) included */
+    constexpr bool is_integral() const;
+    /* [basic.fundamental]/12: a floating-point type, extended ones
+       ([basic.extended.fp]) included */
+    constexpr bool is_floating_point() const;
+    /* [basic.fundamental]/12: "Integral and floating-point types are
+       collectively termed arithmetic types" */
+    constexpr bool is_arithmetic() const
+    {
+        return is_integral() || is_floating_point();
+    }
+    /* [basic.types]/9: arithmetic types, enumeration types,
+       pointer types, pointer-to-member types, std::nullptr_t, and their
+       cv-qualified versions (no enumeration or member pointer yet) */
+    constexpr bool is_scalar() const;
+    /* [basic.fundamental]: which fundamental type (None: another form) */
+    constexpr FundamentalType fundamental_type() const
     {
         return stored_.which;
     }
     /* the class, for a class type */
     Optional<Class> as_class() const;
+    /* [dcl.ptr]: the pointer type's view, for a pointer type */
+    inline Optional<PointerType> as_pointer() const;
+    /* [dcl.fct]: the function type's view, for a function type */
+    inline Optional<FunctionType> as_function_type() const;
+    /* [dcl.array]: the array type's view, for an array type (inline as
+       as_reference) */
+    inline Optional<ArrayType> as_array() const;
+    /* [dcl.ref]: the reference type's view, for a reference type
+       (inline: rules ask it of every type they meet, most of them no
+       compound type) */
+    inline Optional<ReferenceType> as_reference() const;
+    /* [basic.types]/1: which form it has */
+    constexpr TypeForm form() const
+    {
+        return stored_.form;
+    }
     /* [basic.types]/5: "Incompletely-defined object types and cv void are
        incomplete types": a class declared but not (yet) defined, void */
     bool is_complete() const;
     /* [basic.types]: the two are the same type: a class is its
        declaration's index in its storage, so the same index in another
        storage is another class (a fundamental type has no storage) */
-    friend bool operator==(Type a, Type b)
+    friend constexpr bool operator==(Type a, Type b)
     {
         return a.home == b.home && a.stored_ == b.stored_;
     }
 
   private:
-    /* (Optional<Type>'s empty state alone) */
+    /* (Optional<Type>'s empty state alone, and a projection's) */
     template <typename T> friend class cplusplus::Optional;
+    friend class PointerType;
+    friend class ReferenceType;
+    Optional<ReferenceType> compound_as_reference() const;
+    Optional<ArrayType> compound_as_array() const;
+    Optional<FunctionType> compound_as_function_type() const;
+    Optional<PointerType> compound_as_pointer() const;
+    CvQualifiers compound_qualifiers() const;
+    /* `added` to the type's qualifiers, or (`keep` false) none; not of an
+       array (Type::qualified_in) */
+    Type compound_qualified(CvQualifiers added, bool keep) const;
+    friend class ArrayType;
+    friend class FunctionType;
     Type() = default;
-    explicit Type(FundamentalType which)
+    explicit constexpr Type(FundamentalType which)
     {
         stored_.which = which;
     }
-    /* the storage a class type's declaration is in (none: a fundamental
+    /* the storage a class or compound type is in (none: a fundamental
        type, which needs none) */
     const Storage *home{};
     StoredType stored_;
 };
+
+/* [dcl.ptr]/1: a pointer type, "pointer to T" */
+class PointerType
+{
+  public:
+    /* T, the type pointed to */
+    Type pointee() const;
+    /* the pointer type itself */
+    constexpr Type type() const
+    {
+        return pointer;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    PointerType() = default;
+    explicit PointerType(Type pointer) : pointer(pointer)
+    {
+    }
+    Type pointer;
+};
+
+/* [dcl.fct]/1: a function type */
+class FunctionType
+{
+  public:
+    Type return_type() const;
+    /* [dcl.fct]/3: ends in an ellipsis */
+    bool is_variadic() const;
+    /* the parameter-type-list's types, in order */
+    void parameter_types(OwnedArray<Type> *out) const;
+    Type type() const
+    {
+        return function;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    FunctionType() = default;
+    explicit FunctionType(Type function) : function(function)
+    {
+    }
+    Type function;
+};
+
+/* [dcl.array]: an array type, "array of N T" or of unknown bound */
+class ArrayType
+{
+  public:
+    /* T, the element type */
+    Type element() const;
+    /* [dcl.array]/4: the bound N, absent for an unknown bound */
+    bool has_bound() const;
+    uint32_t bound() const;
+    constexpr Type type() const
+    {
+        return array;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ArrayType() = default;
+    explicit ArrayType(Type array) : array(array)
+    {
+    }
+    Type array;
+};
+
+/* [dcl.ref]/1: a reference type, "reference to T" */
+class ReferenceType
+{
+  public:
+    /* T, the type referred to */
+    Type referred() const;
+    /* [dcl.ref]/2: declared with & (else &&) */
+    bool is_lvalue() const;
+    /* the reference type itself */
+    constexpr Type type() const
+    {
+        return reference;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ReferenceType() = default;
+    explicit ReferenceType(Type reference) : reference(reference)
+    {
+    }
+    Type reference;
+};
+
+inline Optional<ArrayType> Type::as_array() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_array();
+}
+
+inline Optional<PointerType> Type::as_pointer() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_pointer();
+}
+
+inline Optional<FunctionType> Type::as_function_type() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_function_type();
+}
+
+inline Optional<ReferenceType> Type::as_reference() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_reference();
+}
+
+constexpr bool Type::is_integral() const
+{
+    if (stored_.form != TypeForm::Fundamental)
+        return false;
+    switch (stored_.which) {
+    /* [basic.fundamental]/11: "bool, char, wchar_t, char8_t, char16_t,
+       char32_t, and the signed and unsigned integer types" */
+    case FundamentalType::Bool:
+    case FundamentalType::Char:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::UnsignedLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+    /* [basic.fundamental]/5: the extended integer types
+       ([ext:gnu_int128], [ext:clang_bit_int]) */
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+    case FundamentalType::BitPreciseInt:
+    case FundamentalType::UnsignedBitPreciseInt:
+        return true;
+    default:
+        return false;
+    }
+}
+
+constexpr bool Type::is_floating_point() const
+{
+    if (stored_.form != TypeForm::Fundamental)
+        return false;
+    switch (stored_.which) {
+    /* [basic.fundamental]/12: "three standard floating-point types:
+       float, double, and long double" */
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::LongDouble:
+    /* [basic.extended.fp]: the extended ones ([ext:clang_float16]) */
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+    case FundamentalType::Float128:
+        return true;
+    default:
+        return false;
+    }
+}
+
+constexpr bool Type::is_scalar() const
+{
+    if (form() == TypeForm::Fundamental)
+        return is_arithmetic() ||
+               fundamental_type() == FundamentalType::StdNullptrT;
+    return static_cast<bool>(as_pointer());
+}
 
 } // namespace cplusplus::sema2

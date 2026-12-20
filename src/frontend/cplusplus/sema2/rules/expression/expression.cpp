@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
@@ -54,9 +55,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         /* [expr.compound] */
         [&](PostfixOperation e) -> Result { return postfix_operation(e); },
-        [&](UnaryOperation e) -> Result {
-            return context.not_yet(e, "expr.unary", "a unary-expression");
-        },
+        [&](UnaryOperation e) -> Result { return unary_operation(e); },
         [&](NoexceptExpression e) -> Result {
             return context.not_yet(e, "expr.unary.noexcept", "noexcept");
         },
@@ -173,17 +172,79 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    parameter object" */
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
-    auto found = context.unqualified_lookup(context.name(identifier)).first();
+    Name name = context.name(identifier);
+    auto found = context.unqualified_lookup(name).first();
     /* [basic.lookup]/1: the name is declared before its use (clang:
-       "use of undeclared identifier") */
+       "use of undeclared identifier"); [lex.name]/3: a reserved one is
+       the implementation's, a builtin sema2 declares none of yet */
+    if (!found && context.is_reserved(name))
+        return context.not_yet(identifier, "lex.name",
+                               "a builtin of the implementation");
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a name that is not declared");
     auto variable = found->as_variable();
-    if (!variable)
+    if (variable)
+        return context.name_expression(context.location(identifier), *variable);
+    /* a function's name, the only declaration found ([over.over]: the
+       address of an overload set is chosen by its target) */
+    auto function = found->as_function();
+    uint32_t declarations = 0;
+    for (Declaration d : context.unqualified_lookup(name)) {
+        (void)d;
+        declarations++;
+    }
+    if (!function || declarations != 1 || function->member_of())
         return context.not_yet(identifier, "expr.prim.id.unqual",
-                               "a name of anything but a variable");
-    return context.name_expression(context.location(identifier), *variable);
+                               "a name of anything but a variable or one "
+                               "function");
+    return context.function_name(context.location(identifier), *function);
+}
+
+/* [expr.unary.op]: the unary * and & (the other unary operators come
+   later) */
+Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
+{
+    SyntaxElement op = written[0];
+    bool star = op.is(PreprocessingOpOrPunc::Star);
+    if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
+        return context.not_yet(written, "expr.unary", "a unary-expression");
+    auto operand = expression(written[1]);
+    if (!operand)
+        return operand.failure();
+    Location at = context.location(written);
+    /* [over.match.oper]/1: an operand of class type may find an
+       operator function */
+    if (operand->type().as_class())
+        return context.not_yet(written, "over.match.oper",
+                               "an operator on an operand of class type");
+    if (!star) {
+        /* /3: "The operand of the unary & operator shall be an lvalue of
+           some type T.  The result is a prvalue ... of type 'pointer to
+           T'" */
+        if (operand->category() != ValueCategory::Lvalue)
+            return context.ill_formed(written[1], "expr.unary.op",
+                                      "the address of an rvalue");
+        return context.address_of(at, *operand,
+                                  context.pointer_to(operand->type()));
+    }
+    /* /1: "The unary * operator performs indirection.  Its operand shall
+       be a prvalue of type 'pointer to T', where T is an object or
+       function type.  The operator yields an lvalue of type T"; an array
+       or function operand is converted to a pointer first ([basic.lval]/6) */
+    InitializationRules initialization(context);
+    auto pointer = initialization.pointer_value(*operand);
+    if (!pointer)
+        return pointer.failure();
+    auto type = pointer->type().as_pointer();
+    if (!type)
+        return context.ill_formed(written[1], "expr.unary.op",
+                                  "indirection through an operand that is "
+                                  "not a pointer");
+    if (type->pointee().is_void())
+        return context.ill_formed(written[1], "expr.unary.op",
+                                  "indirection through a pointer to void");
+    return context.indirection(at, *pointer, type->pointee());
 }
 
 Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
@@ -193,6 +254,12 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     switch (token.keyword()) {
     case StandardKeyword::This:
         return context.not_yet(token, "expr.prim.this", "this");
+    /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
+       a prvalue of type std::nullptr_t" */
+    case StandardKeyword::Nullptr:
+        return context.prvalue_literal(
+            context.location(token),
+            Type::fundamental(FundamentalType::StdNullptrT), 0);
     case StandardKeyword::None:
         return literal(token);
     default:
