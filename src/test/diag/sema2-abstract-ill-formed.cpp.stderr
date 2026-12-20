@@ -1,0 +1,6 @@
+sema2-abstract-ill-formed.cpp:4:13: error: a pointer to a reference [dcl.ref]
+sema2-abstract-ill-formed.cpp:5:13: error: a reference to void [dcl.ref]
+sema2-abstract-ill-formed.cpp:6:12: error: an array of arrays of unknown bound [dcl.array]
+sema2-abstract-ill-formed.cpp:7:13: error: an array of references [dcl.array]
+sema2-abstract-ill-formed.cpp:9:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-abstract-ill-formed.cpp:11:6: error: functions that differ only in their return type cannot be overloaded [over.load]

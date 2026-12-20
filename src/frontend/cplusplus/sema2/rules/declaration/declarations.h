@@ -109,8 +109,12 @@ class DeclarationRules
     Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
                                 bool composed);
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
-    Analysed<DeclaratorMeaning> array_declarator(SuffixedDeclarator written,
-                                                 uint32_t first, Type element);
+    Checked declarator_suffixes(SyntaxRef written, uint32_t first);
+    Analysed<Type> array_suffixes(SyntaxRef written, uint32_t first,
+                                  Type element);
+    /* [dcl.name]: the type an abstract-declarator makes of `specified` */
+    Analysed<Type> abstract_declarator(SyntaxElement written, Type specified,
+                                       bool composed = false);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
                                 Type element);
     /* [dcl.fct]/4: parameters-and-qualifiers */

@@ -529,6 +529,12 @@ initializer's array test.  A first version that read each argument's
 type in a loop of its own, apart from the class test, and called
 `as_array` out of line cost arity and overloads 8-9%.
 
+### Abstract declarators (T7)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,539, references 3,287, nesting 3,575, arity 6,092, overloads 8,112
+instructions per N (T6: the same but functions 5,507, +0.6%).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -647,7 +653,13 @@ type in a loop of its own, apart from the class test, and called
     variable length arrays ([ext:clang_vla]), array-to-pointer
     conversion, references to arrays, array parameters (T8), attributes
     after a declarator-id (before T6 dropped silently: a GNU vector
-    typedef was its element type). T7 abstract declarators and type-ids; T8 function types
+    typedef was its element type).
+  - **T7** (done): abstract declarators ([dcl.name]) composed like
+    declarators, through the same `ptr_operator` and `array_suffixes`:
+    unnamed parameters of pointer, reference and array types; type-ids
+    elsewhere (casts, sizeof, template arguments) wait for the rules
+    that read them; an abstract function declarator waits for T8/T9.
+  - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound
     types; T12 pointer initialization, `nullptr`, qualification
