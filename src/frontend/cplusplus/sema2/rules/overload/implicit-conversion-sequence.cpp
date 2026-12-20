@@ -12,9 +12,10 @@
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
  *
- * Of the model's types: what a class type needs (derived-to-base, a
- * user-defined conversion, [over.ics.user]) is refused, and there are no
- * enumerations, member pointers or list-initialization sequences yet.
+ * Of the model's types: a class converts only to itself (it has no bases,
+ * converting constructors or conversion functions yet, which are refused
+ * where they are declared), and there are no member pointers or
+ * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
 #include "../conversion/standard-conversions.h"
@@ -79,11 +80,12 @@ bool qualification_at_most(ConversionKind k)
 
 bool differ_in_qualification(const Sequence &a, const Sequence &b)
 {
-    if (qualification_at_most(a.operation) &&
-        qualification_at_most(b.operation))
+    ConversionKind x = a.conversion.operation;
+    ConversionKind y = b.conversion.operation;
+    if (qualification_at_most(x) && qualification_at_most(y))
         return true;
-    return a.operation == ConversionKind::PointerToVoid &&
-           b.operation == ConversionKind::PointerToVoid;
+    return x == ConversionKind::PointerToVoid &&
+           y == ConversionKind::PointerToVoid;
 }
 
 } // namespace
@@ -106,16 +108,13 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
     return standard(argument, parameter);
 }
 
-/*
- * [over.ics.scs]/1: "Table 17 summarizes the conversions defined in [conv]
- * and partitions them into four disjoint categories: Lvalue Transformation,
- * Qualification Adjustment, Promotion, and Conversion."  /3: "Each
- * conversion in Table 17 also has an associated rank (Exact Match,
- * Promotion, or Conversion). ... If that sequence contains a Conversion, the
- * sequence has Conversion rank; otherwise, if it contains a Promotion, the
- * sequence has Promotion rank; otherwise, the sequence has Exact Match
- * rank."
- */
+/* [over.best.ics]/6: "When the parameter has a class type and the
+   argument expression has the same type, the implicit conversion sequence
+   is an identity conversion."  Of another type, a sequence that converts
+   to or from a class is user-defined ([over.ics.user]) or derived-to-base,
+   and the model's classes declare nothing either needs: there is none.
+   Otherwise it is the standard conversion sequence the conversion rules
+   classify ([over.ics.scs]) */
 Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                                      Type to)
 {
@@ -123,88 +122,18 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
     s.form = Sequence::Form::Standard;
     to = to.unqualified();
     s.target = to;
-    /* the Lvalue Transformations ([conv.array], [conv.func]); [conv.lval]
-       drops the cv-qualifiers of a non-class type */
     Type from = argument.type().unqualified();
-    if (auto array = from.as_array())
-        from = context.pointer_to(array->element());
-    else if (from.as_function_type())
-        from = context.pointer_to(argument.type());
-    /* [over.best.ics]/6: a class's identity and derived-to-base
-       conversions; [over.ics.user]: a user-defined conversion */
-    if (from.as_class() || to.as_class())
-        return context.not_yet(argument.where(), "over.best.ics",
-                               "an implicit conversion sequence of a class "
-                               "type");
-    if (from == to)
-        return s;
-    s.identity = false;
-    s.rank = ConversionRank::Conversion;
-    if ((from.is_arithmetic() || from.is_enumeration()) &&
-        (to.is_arithmetic() || to.is_enumeration())) {
-        /* [conv.prom]: the integral promotions (an unscoped enumeration's
-           among them, /3 and /4); [conv.fpprom]/1: "A prvalue of type float
-           can be converted to a prvalue of type double."  Every other
-           arithmetic conversion is a Conversion ([conv.integral],
-           [conv.double], [conv.fpint], [conv.bool]); the conversion rules
-           decide which applies, as initialization asks them */
-        auto classified = ConversionRules(context).classify(argument, to);
-        if (!classified)
-            return classified.failure();
-        if (!*classified)
-            return bad();
-        /* (Identity is no conversion here: from and to differ) */
-        s.rank = ConversionRank::Conversion;
-        if ((*classified)->rank == ConversionRank::Promotion)
-            s.rank = ConversionRank::Promotion;
-        s.to_fixed_underlying = (*classified)->to_fixed_underlying;
-        s.operation = (*classified)->operation;
-        return s;
-    }
-    if (to == Type::fundamental(FundamentalType::Bool)) {
-        /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
-           pointer, or pointer-to-member type can be converted to a prvalue
-           of type bool."  std::nullptr_t converts to bool only in a
-           direct-initialization ([dcl.init]/17.8), and a parameter is
-           copy-initialized */
-        if (!from.as_pointer())
-            return bad();
-        s.pointer_to_bool = true;
-        s.operation = ConversionKind::Boolean;
-        return s;
-    }
-    if (to == Type::fundamental(FundamentalType::StdNullptrT)) {
-        /* [conv.ptr]/1: "A null pointer constant of integral type can be
-           converted to a prvalue of type std::nullptr_t." */
-        if (argument.is_null_pointer_constant()) {
-            s.operation = ConversionKind::NullPointer;
+    if (from.as_class() || to.as_class()) {
+        if (from == to)
             return s;
-        }
         return bad();
     }
-    if (to.as_pointer())
-        return pointer(argument, from, to, s);
-    return bad();
-}
-
-/* [conv.ptr], [conv.qual], [conv.fctptr]: `from`, the argument's type
-   after the lvalue transformations, to the pointer type `to`, as the
-   conversion rules classify it (the rank is the classification's) */
-Analysed<Sequence> ConversionSequenceRules::pointer(Expression argument,
-                                                    Type from, Type to,
-                                                    Sequence s)
-{
-    auto classified =
-        ConversionRules(context).classify_pointer(argument, from, to);
+    auto classified = ConversionRules(context).sequence(argument, to);
     if (!classified)
         return classified.failure();
     if (!*classified)
         return bad();
-    s.rank = (*classified)->rank;
-    s.operation = (*classified)->operation;
-    s.to_void_pointer =
-        (*classified)->operation == ConversionKind::PointerToVoid;
-    s.qualification_after = (*classified)->qualification_after;
+    s.conversion = **classified;
     return s;
 }
 
@@ -221,9 +150,6 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
 {
     Type t1 = reference.referred();
     Type t2 = argument.type();
-    if (t1.as_class() || t2.as_class())
-        return context.not_yet(argument.where(), "over.ics.ref",
-                               "binding a reference to a class type");
     if (t1.as_array() || t2.as_array())
         return context.not_yet(argument.where(), "dcl.init.ref",
                                "binding a reference to an array");
@@ -242,11 +168,16 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     Sequence s;
     if (compatible && ((!rvalue_reference && lvalue) ||
                        (binds_rvalues && (!lvalue || function_lvalue)))) {
-        /* [dcl.init.ref]/5.1, /5.3: bound directly */
+        /* [dcl.init.ref]/5.1, /5.3: bound directly (5.3.1: a class
+           prvalue after the temporary materialization conversion) */
         s.form = Sequence::Form::Standard;
         s.function_lvalue = function_lvalue;
     } else {
-        if (!binds_rvalues || t1.as_function_type())
+        /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
+           user-defined conversion, which the model's classes have none
+           of */
+        if (!binds_rvalues || t1.as_function_type() || t1.as_class() ||
+            t2.as_class())
             return bad();
         if (related && (!within(cv2, cv1) || (rvalue_reference && lvalue)))
             return bad();
@@ -260,6 +191,7 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         s = *converted;
         if (s.form != Sequence::Form::Standard)
             return s;
+        s.temporary = true;
         lvalue = false;
     }
     s.reference = true;
@@ -329,24 +261,28 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     Type ta = a.target.unqualified();
     Type tb = b.target.unqualified();
     Type kept = tb;
-    if (a.identity)
+    if (a.identity())
         kept = ta;
-    if (a.identity != b.identity && (ta == tb || !kept.as_pointer()))
-        return prefer(a.identity, b.identity);
+    if (a.identity() != b.identity() && (ta == tb || !kept.as_pointer()))
+        return prefer(a.identity(), b.identity());
     /* (two pointer conversions to the same cv void*, one with a
        qualification adjustment after it and one without) */
-    if (a.to_void_pointer && b.to_void_pointer && ta == tb &&
-        a.qualification_after != b.qualification_after)
-        return prefer(!a.qualification_after, !b.qualification_after);
+    if (a.conversion.operation == ConversionKind::PointerToVoid &&
+        b.conversion.operation == ConversionKind::PointerToVoid && ta == tb &&
+        a.conversion.qualification_after != b.conversion.qualification_after)
+        return prefer(!a.conversion.qualification_after,
+                      !b.conversion.qualification_after);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
        proper subsequence of converting it to a potentially-throwing one */
-    if (a.identity && !b.identity && function_pointer_convertible(ta, tb))
+    if (a.identity() && !b.identity() && function_pointer_convertible(ta, tb))
         return -1;
-    if (b.identity && !a.identity && function_pointer_convertible(tb, ta))
+    if (b.identity() && !a.identity() && function_pointer_convertible(tb, ta))
         return 1;
     /* /3.2.2: "the rank of S1 is better than the rank of S2" */
-    if (a.rank != b.rank)
-        return prefer(a.rank < b.rank, b.rank < a.rank);
+    ConversionRank ra = a.conversion.rank;
+    ConversionRank rb = b.conversion.rank;
+    if (ra != rb)
+        return prefer(ra < rb, rb < ra);
     if (a.reference && b.reference) {
         /* /3.2.3: "S1 and S2 include reference bindings ([dcl.init.ref])
            and neither refers to an implicit object parameter of a
@@ -394,14 +330,16 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     }
     /* /4.1: "A conversion that does not convert a pointer or a pointer to
        member to bool is better than one that does." */
-    if (a.pointer_to_bool != b.pointer_to_bool)
-        return prefer(!a.pointer_to_bool, !b.pointer_to_bool);
+    if (a.conversion.pointer_to_bool != b.conversion.pointer_to_bool)
+        return prefer(!a.conversion.pointer_to_bool,
+                      !b.conversion.pointer_to_bool);
     /* /4.2: "A conversion that promotes an enumeration whose underlying
        type is fixed to its underlying type is better than one that
        promotes to the promoted underlying type, if the two are
        different." (both Promotions, by /3.2.2 above) */
-    if (a.to_fixed_underlying != b.to_fixed_underlying)
-        return prefer(a.to_fixed_underlying, b.to_fixed_underlying);
+    if (a.conversion.to_fixed_underlying != b.conversion.to_fixed_underlying)
+        return prefer(a.conversion.to_fixed_underlying,
+                      b.conversion.to_fixed_underlying);
     return 0;
 }
 

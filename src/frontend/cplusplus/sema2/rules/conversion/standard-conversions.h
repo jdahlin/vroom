@@ -74,6 +74,8 @@ struct StandardConversion {
     /* [conv.ptr]/2's conversion to cv void* with cv-qualifiers added
        after it ([over.ics.rank]/3.2.1) */
     bool qualification_after = false;
+    /* [conv.bool] of a pointer ([over.ics.rank]/4.1) */
+    bool pointer_to_bool = false;
 };
 
 class ConversionRules
@@ -105,6 +107,18 @@ class ConversionRules
     classify_pointer(Expression value, Type source, Type destination);
     Analysed<Optional<Expression>> arithmetic(Expression value,
                                               Type destination);
+    /* [over.ics.scs]/1, [conv]/1: the standard conversion sequence that
+       converts `value` (as written: the lvalue transformations,
+       [conv.lval], [conv.array], [conv.func], are its first step) to the
+       non-class, non-reference type `destination`, classified once: what
+       overload resolution ranks and initialization applies; none when
+       no standard conversion sequence converts it */
+    Analysed<Optional<StandardConversion>> sequence(Expression value,
+                                                    Type destination);
+    /* the conversion `classified` applied to `prvalue` (the value after
+       the lvalue transformations), to the cv-unqualified `destination` */
+    Expression apply(Expression prvalue, Type destination,
+                     StandardConversion classified);
     /* [expr.call]/12: an argument passed through an ellipsis after the
        lvalue-to-rvalue, array-to-pointer and function-to-pointer
        conversions: "If the argument has integral or enumeration type that

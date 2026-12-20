@@ -252,7 +252,8 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
                                    "a call of a function template");
         resolution.consider(*d->as_function());
     }
-    auto best = resolution.best_viable_function();
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
     /* [expr.const]/13: "An expression or conversion is an immediate
@@ -264,8 +265,8 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed =
-        pass_arguments(callee, parameters, arguments, written, &converted);
+    auto passed = pass_arguments(callee, parameters, arguments, written,
+                                 sequences, 0, &converted);
     if (!passed)
         return passed.failure();
     return context.call(context.location(callee), *best, converted);
@@ -296,7 +297,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     resolution.written(closing, written);
     for (Declaration d : found)
         resolution.consider(*d.as_function());
-    auto best = resolution.best_viable_function();
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
     if (Checked checked = AccessRules(context).accessible(callee, *best);
@@ -308,8 +310,9 @@ Analysed<Expression> ExpressionRules::member_function_call(
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed =
-        pass_arguments(callee, parameters, arguments, written, &converted);
+    /* (the row's first sequence is the implied object's) */
+    auto passed = pass_arguments(callee, parameters, arguments, written,
+                                 sequences, 1, &converted);
     if (!passed)
         return passed.failure();
     Expression pointer = context.address_of(object.where(), object,
@@ -365,9 +368,12 @@ ExpressionRules::call_through(PostfixOperationCall call,
             parameters.size(), function->is_variadic(), none_value);
         !counted)
         return counted.failure();
+    /* (no overload resolution: each argument is classified as it is
+       initialized) */
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed =
-        pass_arguments(callee, parameters, arguments, written, &converted);
+    auto passed = pass_arguments(callee, parameters, arguments, written,
+                                 unranked, 0, &converted);
     if (!passed)
         return passed.failure();
     return context.call_through(context.location(callee), *pointer, converted);
@@ -379,20 +385,30 @@ ExpressionRules::call_through(PostfixOperationCall call,
    ([conv.lval]), array-to-pointer ([conv.array]), and function-to-pointer
    ([conv.func]) standard conversions are performed on the argument
    expression", then the integral promotion */
-Analysed<bool>
-ExpressionRules::pass_arguments(SyntaxElement callee,
-                                const ScratchFrame<Type> &parameters,
-                                const ScratchFrame<Expression> &arguments,
-                                const ScratchFrame<SyntaxElement> &written,
-                                ScratchFrame<Expression> *converted)
+Analysed<bool> ExpressionRules::pass_arguments(
+    SyntaxElement callee, const ScratchFrame<Type> &parameters,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written,
+    const ScratchFrame<ConversionSequence> &chosen, uint32_t first,
+    ScratchFrame<Expression> *converted)
 {
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Argument, .written = callee});
     uint32_t at = 0;
     for (; at < parameters.size(); at++) {
-        auto value =
-            initialization.copy_initialize(parameters[at], arguments[at]);
+        /* by the sequence overload resolution chose, when it ranked them;
+           else classified here, once */
+        if (chosen.empty()) {
+            auto value =
+                initialization.copy_initialize(parameters[at], arguments[at]);
+            if (!value)
+                return value.failure();
+            converted->append(*value);
+            continue;
+        }
+        auto value = initialization.convert_argument(
+            parameters[at], arguments[at], chosen[first + at]);
         if (!value)
             return value.failure();
         converted->append(*value);

@@ -4,6 +4,7 @@
 #include "initialization.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
+#include "../overload/implicit-conversion-sequence.h"
 
 #include <array>
 #include <bit>
@@ -848,6 +849,35 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* 5.3, 5.4: a temporary materialized ([conv.rval]) or one copied */
     return context.not_yet(initializer.where(), "dcl.init.ref",
                            "binding a reference to a temporary");
+}
+
+/* [dcl.init.ref]/5 by a reference sequence: bound directly, a class
+   prvalue after the temporary materialization conversion (5.3.1), or to
+   a temporary of the converted value (5.4.2, not lowered yet); [dcl.init]
+   /17.9 by a standard conversion sequence: the lvalue transformations,
+   then the conversion classified */
+Analysed<Expression>
+InitializationRules::convert_argument(Type parameter, Expression argument,
+                                      const ConversionSequence &sequence)
+{
+    if (sequence.reference) {
+        /* (a scalar's temporary is not lowered yet, as bind_reference) */
+        if (sequence.temporary ||
+            (argument.is_prvalue() && !argument.type().as_class()))
+            return context.not_yet(argument.where(), "dcl.init.ref",
+                                   "binding a reference to a temporary");
+        if (argument.is_prvalue())
+            return context.materialize(argument);
+        return argument;
+    }
+    auto value = pointer_value(argument);
+    if (!value)
+        return value.failure();
+    Expression converted =
+        ConversionRules(context).apply(*value, parameter, sequence.conversion);
+    if (parameter.is_arithmetic())
+        warn_changed_value(parameter, argument, converted);
+    return converted;
 }
 
 /* [expr.const]/11: "A constant expression is either a glvalue core

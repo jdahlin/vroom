@@ -381,10 +381,64 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
         return kind.failure();
     if (!*kind)
         return Optional<Expression>();
-    if (**kind == ConversionKind::Identity)
-        return Optional<Expression>(value);
     return Optional<Expression>(
-        context.convert(value, destination.unqualified(), **kind));
+        apply(value, destination, {.operation = **kind}));
+}
+
+Expression ConversionRules::apply(Expression prvalue, Type destination,
+                                  StandardConversion classified)
+{
+    if (classified.operation == ConversionKind::Identity)
+        return prvalue;
+    return context.convert(prvalue, destination.unqualified(),
+                           classified.operation);
+}
+
+/* [over.ics.scs]/3: "If that sequence contains a Conversion, the sequence
+   has Conversion rank; otherwise, if it contains a Promotion, the
+   sequence has Promotion rank; otherwise, the sequence has Exact Match
+   rank."  (Of the model's types a sequence makes one conversion of the
+   second or third group: its rank is that conversion's.) */
+Analysed<Optional<StandardConversion>>
+ConversionRules::sequence(Expression value, Type destination)
+{
+    destination = destination.unqualified();
+    /* the Lvalue Transformations ([conv.array], [conv.func]); [conv.lval]
+       drops the cv-qualifiers of a non-class type */
+    Type from = value.type().unqualified();
+    if (auto array = from.as_array())
+        from = context.pointer_to(array->element());
+    else if (from.as_function_type())
+        from = context.pointer_to(value.type());
+    if (from == destination)
+        return Optional<StandardConversion>(StandardConversion{});
+    if ((from.is_arithmetic() || from.is_enumeration()) &&
+        (destination.is_arithmetic() || destination.is_enumeration()))
+        return classify(value, destination);
+    if (destination == Type::fundamental(FundamentalType::Bool)) {
+        /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
+           pointer, or pointer-to-member type can be converted to a prvalue
+           of type bool."  std::nullptr_t converts to bool only in a
+           direct-initialization ([dcl.init]/17.8) */
+        if (!from.as_pointer())
+            return Optional<StandardConversion>();
+        return Optional<StandardConversion>(
+            StandardConversion{.operation = ConversionKind::Boolean,
+                               .rank = conversion_rank(ConversionKind::Boolean),
+                               .pointer_to_bool = true});
+    }
+    if (destination == Type::fundamental(FundamentalType::StdNullptrT)) {
+        /* [conv.ptr]/1: "A null pointer constant of integral type can be
+           converted to a prvalue of type std::nullptr_t." */
+        if (!value.is_null_pointer_constant())
+            return Optional<StandardConversion>();
+        return Optional<StandardConversion>(StandardConversion{
+            .operation = ConversionKind::NullPointer,
+            .rank = conversion_rank(ConversionKind::NullPointer)});
+    }
+    if (destination.as_pointer())
+        return classify_pointer(value, from, destination);
+    return Optional<StandardConversion>();
 }
 
 Analysed<Expression> ConversionRules::promote(Expression prvalue)

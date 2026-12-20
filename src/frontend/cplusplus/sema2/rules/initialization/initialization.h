@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+struct ConversionSequence;
+
 /* [dcl.init]/15: what copy-initialization initializes: a variable, a
    function's return object or a parameter from a call's argument, which
    names it in the diagnostic when no conversion exists: the
@@ -48,6 +50,11 @@ class InitializationRules
        `initializer`: the glvalue it refers to */
     Analysed<Expression> bind_reference(ReferenceType reference,
                                         Expression initializer);
+    /* [expr.call]/7: the parameter of type `parameter` initialized from
+       `argument` by the implicit conversion sequence overload resolution
+       chose ([over.best.ics]), applied as it was classified */
+    Analysed<Expression> convert_argument(Type parameter, Expression argument,
+                                          const ConversionSequence &sequence);
 
     /* [dcl.init]/16: an object of type `destination` from the initializer
        as written (a brace-or-equal-initializer or ( expression-list )).

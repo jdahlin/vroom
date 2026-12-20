@@ -206,7 +206,16 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
-Analysed<Function> OverloadResolution::best_viable_function()
+Function OverloadResolution::viable(uint32_t row) const
+{
+    for (Function f : candidates)
+        if (viable_by_count(f) && row-- == 0)
+            return f;
+    VBUG("a row past the viable functions");
+}
+
+Analysed<Function> OverloadResolution::best_viable_function(
+    ScratchFrame<ConversionSequence> &sequences)
 {
     /* [over.match]/3: with no viable function the call is ill-formed
        (clang: of member functions, "no matching member function ...") */
@@ -216,12 +225,12 @@ Analysed<Function> OverloadResolution::best_viable_function()
         none_viable = "no matching member function for call to '{}'";
         ambiguous = "call to member function '{}' is ambiguous";
     }
-    ScratchFrame<Function> viable(context.scratch);
+    uint32_t viable_count = 0;
     for (Function f : candidates)
         if (viable_by_count(f))
-            viable.append(f);
+            viable_count++;
     /* (clang: a lone member function, by its argument count) */
-    if (viable.empty() && object && candidates.size() == 1 && closing &&
+    if (!viable_count && object && candidates.size() == 1 && closing &&
         written_arguments) {
         ParameterList parameters = candidates[0].parameters();
         if (Checked counted = count_matches(
@@ -230,9 +239,8 @@ Analysed<Function> OverloadResolution::best_viable_function()
             !counted)
             return counted.failure();
     }
-    if (viable.empty())
-        return this->none_viable(
-            none_viable, ScratchFrame<ConversionSequence>(context.scratch));
+    if (!viable_count)
+        return this->none_viable(none_viable, sequences);
     /* [over.match.best]/3: one viable function alone has no rival, by
        whatever conversions or ellipsis (initializing its parameters
        converts the arguments, [expr.call]/7, or finds there is no
@@ -240,20 +248,22 @@ Analysed<Function> OverloadResolution::best_viable_function()
        why) */
     /* (of member functions, clang ranks a lone viable one among others,
        and reports why none is viable) */
-    if (viable.size() == 1 && (!object || candidates.size() == 1)) {
-        if (object && ranking.implicit_object(*object, viable[0]).form ==
+    if (viable_count == 1 && (!object || candidates.size() == 1)) {
+        Function only = viable(0);
+        if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
-            return object_not_bound(viable[0]);
-        return viable[0];
+            return object_not_bound(only);
+        return only;
     }
     /* [over.match.viable]/3: "for F to be a viable function, there shall
        exist for each argument an implicit conversion sequence
        ([over.best.ics]) that converts that argument to the corresponding
        parameter of F"; [over.ics.ellipsis]/1: an argument past the
        parameters is matched by the ellipsis.  One row of sequences per
-       candidate */
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    for (Function f : viable) {
+       viable candidate */
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
         if (object)
             sequences.append(ranking.implicit_object(*object, f));
         uint32_t i = 0;
@@ -275,26 +285,32 @@ Analysed<Function> OverloadResolution::best_viable_function()
        ill-formed": the one left after each is compared with the best so
        far is the only candidate it can be */
     Optional<uint32_t> best;
-    for (uint32_t f = 0; f < viable.size(); f++)
+    for (uint32_t f = 0; f < viable_count; f++)
         if (has_sequences(sequences, f) &&
             (!best || better(sequences, f, *best)))
             best = f;
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = true;
-    for (uint32_t f = 0; f < viable.size(); f++)
+    for (uint32_t f = 0; f < viable_count; f++)
         if (f != *best && has_sequences(sequences, f) &&
             !better(sequences, *best, f))
             unique = false;
-    if (unique)
-        return viable[*best];
+    if (unique) {
+        /* the chosen row alone is kept, for initialization */
+        uint32_t width = this->width();
+        for (uint32_t i = 0; i < width; i++)
+            sequences.set(i, sequences[*best * width + i]);
+        sequences.truncate(width);
+        return viable(*best);
+    }
     /* (clang notes the candidates the best is not better than, itself
        among them) */
     Failed failed = context.ill_formed(at, "over.match.best", ambiguous, name);
-    for (uint32_t f = 0; f < viable.size(); f++)
+    for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))
-            context.note(viable[f].where(), "candidate function");
+            context.note(viable(f).where(), "candidate function");
     return failed;
 }
 

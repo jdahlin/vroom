@@ -51,11 +51,19 @@ class OverloadResolution
                                  Optional<Function> declared);
     /* [over.match.best]/3: the one viable function better than all
        others; none after a diagnostic (none viable, ambiguous) or a
-       refusal */
-    Analysed<Function> best_viable_function();
+       refusal.  `sequences` (a frame opened after the last consider())
+       is left holding the chosen function's implicit conversion
+       sequences, the implied object's first: what initialization applies
+       to the arguments.  It is left empty when a lone viable function is
+       taken without ranking: initialization classifies its arguments
+       itself (once), and says why one does not convert */
+    Analysed<Function>
+    best_viable_function(ScratchFrame<ConversionSequence> &sequences);
 
   private:
     bool viable_by_count(Function f) const;
+    /* the viable function of row `row` of the sequences */
+    Function viable(uint32_t row) const;
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,

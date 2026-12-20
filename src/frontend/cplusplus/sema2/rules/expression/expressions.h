@@ -12,6 +12,7 @@ namespace cplusplus::sema2
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
 class OverloadResolution;
+struct ConversionSequence;
 
 /* [expr.ref]: E1.E2 or E1->E2 looked up: the object glvalue (of E1->E2,
    *E1), the member as written, and what its name finds in the class */
@@ -138,11 +139,12 @@ class ExpressionRules
     Analysed<Expression> member_expression(const MemberLookup &member);
     /* [expr.call]/7, /12: each argument passed to its parameter, of
        `parameters`, or through the ellipsis, appended to `converted` */
-    Analysed<bool> pass_arguments(SyntaxElement callee,
-                                  const ScratchFrame<Type> &parameters,
-                                  const ScratchFrame<Expression> &arguments,
-                                  const ScratchFrame<SyntaxElement> &written,
-                                  ScratchFrame<Expression> *converted);
+    Analysed<bool>
+    pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
+                   const ScratchFrame<Expression> &arguments,
+                   const ScratchFrame<SyntaxElement> &written,
+                   const ScratchFrame<ConversionSequence> &chosen,
+                   uint32_t first, ScratchFrame<Expression> *converted);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */

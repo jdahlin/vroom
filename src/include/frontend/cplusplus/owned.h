@@ -668,6 +668,15 @@ template <typename T> class ScratchFrame
     {
         return (*this)[count - 1];
     }
+    /* the first n elements kept, the others released (the frame is the
+       top one) */
+    void truncate(uint32_t n)
+    {
+        check_element(n <= count &&
+                      scratch.bytes.size() == first + count * sizeof(T));
+        scratch.bytes.truncate(first + n * sizeof(T));
+        count = n;
+    }
     bool contains(const T &value) const
     {
         for (uint32_t i = 0; i < count; i++)

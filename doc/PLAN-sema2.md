@@ -869,10 +869,13 @@ check that does not depend on the machine's speed:
    sema2-model's workloads (records against N; the chain workload bounds
    p->next()->self()... to linear).
 2. **Each conversion is classified once and the result kept.**
-   `ConversionRules::classify` and `classify_pointer` answer a
-   `StandardConversion` (the operation, its rank from one table, the
-   [over.ics.rank] tie-breakers); initialization applies it, overload
-   resolution ranks it, casts use it.
+   `ConversionRules::sequence` (over `classify` and `classify_pointer`)
+   answers a `StandardConversion` (the operation, its rank from one
+   table, the [over.ics.rank] tie-breakers).  Overload resolution ranks
+   the sequences that hold it and returns the chosen function's;
+   initialization applies them (`convert_argument`) without classifying
+   again.  A lone viable function is not ranked: initialization
+   classifies its arguments, once.  Casts use the same classification.
 3. **Lowering consumes semantic decisions; it never rebuilds them from an
    expression's shape.**  A reference bound to a class prvalue is a
    `Materialize` node ([conv.rval]); a class assignment's value is the
@@ -882,9 +885,9 @@ Each question has one owner:
 
 | Question | Owner | Done | Left |
 |---|---|---|---|
-| Lookup | `rules/basic/name-lookup`, `qualified-lookup` | ADL's associated namespaces and their inline closure (`NameLookup::associated_namespace`); a lookup answers `LookupEntry`s (introduction, target, the scope searched) | member lookup reads a class's scope directly; the inline namespace relation is found by scanning declarations (store it in the model before large headers; not measured) |
+| Lookup | `rules/basic/name-lookup`, `qualified-lookup`, `argument-dependent-lookup` | ADL as one rule (associated types, /3's suppression, the functions of Y not in X), the inline closure of its namespaces; a lookup answers `LookupEntry`s (introduction, target, the scope searched) | member lookup reads a class's scope directly; the inline namespace relation is found by scanning declarations (store it in the model before large headers; not measured) |
 | Access | `rules/class/access` | every qualified lookup into a class, E1.E2, the member function selected; a using-declaration's own access | friends, bases, the naming class through inheritance |
-| Conversions | `rules/conversion` | arithmetic, enumeration and pointer conversions classified once | reference bindings are still ranked in `implicit-conversion-sequence.cpp`; user-defined conversions |
+| Conversions | `rules/conversion` | standard conversion sequences classified once, ranked by overload resolution, applied by initialization; class arguments ranked (identity, direct reference binding) | reference binding is decided twice: `ConversionSequenceRules::reference` for ranking and `bind_reference` for a lone function or a declaration; one owner before user-defined conversions |
 | Calls | `Expression::is_call()` | the consumers that need only the call (object initialization, constant evaluation) | switches still list Call, MemberCall and IndirectCall where they differ |
 | Temporaries and copies | the model | `Materialize`; class assignment binds its parameter | temporaries of scalar type, destruction, copy elision's cases |
 | Class properties | class completion | | copyability, triviality, deleted members computed when the class is completed (`deleted_assignment()` walks the members per use); before constructors |
