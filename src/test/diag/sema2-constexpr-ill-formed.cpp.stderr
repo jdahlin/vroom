@@ -1,0 +1,6 @@
+sema2-constexpr-ill-formed.cpp:4:15: error: a constexpr variable without an initializer [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:5:1: error: a consteval variable [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:7:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:9:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:11:5: error: a non-static data member declared constexpr [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:13:1: error: main declared constexpr or consteval [basic.start.main]

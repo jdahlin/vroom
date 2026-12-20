@@ -1,0 +1,60 @@
+/*
+ * mangling.h: [abi:mangling] the symbols of sema2's entities, one method per
+ * production of the grammar, written with the shared Itanium writer
+ * (frontend/itanium/writer.h).
+ */
+#pragma once
+
+#include "../context/context.h"
+#include "common/buffer.h"
+#include "frontend/itanium/writer.h"
+
+namespace cplusplus::sema2
+{
+
+class Mangler
+{
+  public:
+    Mangler(const Context &context, common::Buffer *out)
+        : context(context), out(out), writer(out)
+    {
+    }
+    /* the entity's symbol: its <mangled-name>, or the identifier where the
+       ABI exempts it */
+    void symbol(Declaration entity);
+    /* [abi:mangling-scope]: the symbol of a variable of static storage
+       duration local to function, after earlier ones of its name there */
+    void local_symbol(Function function, Declaration entity, uint32_t earlier);
+
+  private:
+    /* [abi:mangling-structure] */
+    bool is_exempt(Declaration entity) const;
+    void mangled_name(Declaration entity);
+    void encoding(Declaration entity);
+    /* [abi:mangle.name] */
+    void name(Declaration entity);
+    void unscoped_name(Declaration entity);
+    void nested_name(Declaration entity);
+    void prefix(Declaration enclosing);
+    void unqualified_name(Declaration entity);
+    void source_name(Name identifier);
+    /* [abi:mangle.function-type] */
+    void bare_function_type(Function function);
+    /* [abi:mangling-type] */
+    void type(Type written);
+    /* [abi:mangling-compression]: an entity written before, as its
+       <substitution>; false when it is not a candidate yet */
+    bool substitution(Declaration entity);
+    /* [abi:mangling-compression]: the region is ::std's, written St */
+    bool is_std(Scope region) const;
+    bool is_std(Declaration entity) const;
+
+    const Context &context;
+    common::Buffer *out;
+    itanium::Writer writer;
+    /* [abi:mangling-compression]: the substitution candidates, in the order
+       they were written: the prefixes and class types, as declarations */
+    OwnedArray<DeclarationIndex> candidates;
+};
+
+} // namespace cplusplus::sema2

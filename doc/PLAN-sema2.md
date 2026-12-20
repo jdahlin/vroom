@@ -1,0 +1,518 @@
+# PLAN-sema2: the C++ semantic rules rewritten, behind -fsema2
+
+Status: S2-2 done: namespace-scope `int` variables and `int()` functions
+analysed by sema2 alone, compiled and run (`-c`, `-o`) through sema2's
+own lowering; next the rules `vtest sema2` ranks first.
+
+## Why
+
+`SemanticAnalysis` owns practically everything: 145k lines of analysis,
+13.5k in `sema.h`, 31 files outside sema that name it.  We know what we
+want instead; this plan writes it from nothing, one rule at a time.
+
+## The rule: zero code from the old analysis
+
+sema2 (`src/frontend/cplusplus/sema2/`) includes nothing of `sema/` or
+`sema.h` and calls none of it: not its storage, its tables, its result
+codes or its helpers.  What it shares with the rest of the front end is
+what comes before analysis: the parser's syntax tree read through the
+grammar views (`syntax.h`, `syntax-views.inc`) and the token stream.  The
+hazards of the old code (output parameters, `VTRY`, sentinel indexes,
+positional child access, manual state restoration, raw table indexing) do
+not come across, because nothing comes across.
+
+What may come across is knowledge: the old analysis, lowering and
+mangler hold logic that real programs and clang's tests have proven
+(an ABI rule's corner, clang's behaviour where the standard leaves room,
+a case that once miscompiled).  Reading it and writing that logic again
+in sema2's terms is welcome, with its tests and a note of where it came
+from; calling the old code, including its headers or holding its types
+is not.
+
+With `-fsema2` the driver (`driver/compile.cpp`) runs sema2 in place of the
+old analysis, right after the parse.  There is no fallback: what sema2 has
+no rule for yet is an error naming its subclause ("-fsema2 does not analyse
+X yet [label]").  Without the flag nothing changes.
+
+## Scope: C++20, measured on clang's tests
+
+sema2 follows C++20 (n4861) alone: `-fsema2` with another `-std=` is an
+error.  Its measure is `vtest sema2`: the 978 C++20 runs (last `-std=` is
+c++20, gnu++20 or c++2a, as `cxx-sema --by-std` counts them) of cxx-sema's
+tests (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
+against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
+no clang runs): agree, not yet (a refusal), not parsed (the parser's or
+preprocessor's errors stop sema2), wrong and crash (always failures).
+`src/test/cxx/sema2/clang-cxx20.tsv` is the ratchet: an agreeing run must go
+on agreeing, a new one is blessed in the commit that made it.  The summary
+tallies refusals by subclause in the tests' own files: what to write next.
+
+Baseline (S2-1): 3 agree, 877 not yet, 98 not parsed, 0 wrong; 12035
+refusals: [dcl.pre] 5766 (simple-declarations), [namespace.def] 2026,
+[temp.pre] 1301, [basic.fundamental] 1125, [dcl.fct] 681, ...
+
+## Layers
+
+| Layer | Responsibility | Where |
+|---|---|---|
+| Syntax | typed grammar productions | `syntax-views.inc` (exists) |
+| Rules | the standard as executable pseudocode | `sema2/rules/CLAUSE/` |
+| Model | types, declarations, scopes, expressions, statements | `sema2/model/` |
+| Context | what a rule may ask: diagnostics, scopes, instantiation, evaluation | `sema2/context/` |
+| Storage | tables, indexes, interning | `sema2/storage/` |
+
+A rule knows nothing of storage: someone reading the standard can review it
+without knowing the representation.  Rules cite `[label]/paragraph` of
+n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
+`[ext:NAME]`, never mixed into a standard rule.
+
+sema2's directories are layers, each including only those below it;
+`vtest --check cxx-layering` (CI) fails on an include across them, a
+relative one or one from the include root:
+
+| Directory | Includes none of | Because |
+| --- | --- | --- |
+| `syntax/` | `model/`, `storage/`, `context/`, `rules/`, `lower/` | the grammar views know no model |
+| `model/` | `storage/`, `context/`, `rules/`, `lower/` | a handle's header names no record |
+| `storage/` | `context/`, `rules/`, `lower/` | storage is below what builds in it |
+| `context/` | `rules/`, `lower/` | a rule asks the context, not the reverse |
+| `rules/` | `storage/`, `lower/` | a rule sees the context and the model, never storage |
+| `lower/` | `rules/`, `syntax/` | lowering reads the model |
+
+`sema2.cpp`, at the top, is the entry point and the only file that names
+both `rules/` and `lower/`.  The check reads direct includes only: a
+rule includes `context.h`, which includes `storage.h`, so a rule can
+still name a record.  That a rule never does is a rule of review, not of
+the check.  The model's handles are defined in
+`storage/model.cpp`, which may read the records.
+
+## How it grows (very slowly)
+
+- One piece at a time: the smallest program that needs one more rule.  The
+  piece adds exactly the model, context and storage that rule needs, named
+  as the standard names it, and nothing ahead of its consumer.
+- Each piece comes with tests: inputs sema2 accepts, and the refusal of
+  what it does not take yet.
+- Error handling: a rule's result says why it has no value ("Results of
+  analysis"); substitution failure, speculation and recovery are designed
+  by the first rule that needs them.
+- Code generation: sema2 has none yet (`-fsyntax-only` only).  It gets its
+  own path to VIR (the `vir-build/` library, not the old lowering's input)
+  when a whole program can be analysed.
+
+## How the code reads
+
+See the [sema style guide](STYLE-sema.md) for examples and review checks.
+
+- A loop over one array is a range-for (`for (const TemplateParameter
+  &parameter : parameters)`); one that compares each element with the
+  earlier ones walks the same range and stops at itself.  An index stays
+  only where two arrays are walked in step.
+- A syntax element of several possible kinds is dispatched by its view's
+  `visit` with one lambda per kind (`Overloaded{...}`), a catch-all on the
+  base view refusing the rest, never by a chain of `is(SyntaxKind::X)`
+  tests and casts.  (Lambdas here are the visit's cases, not helpers to
+  save lines: plain loops stay plain.)
+- A record is reached by the typed index of its table, never by an
+  integer (`model/index.h`: `DeclarationIndex`, `ScopeIndex`,
+  `ExpressionIndex`, ...; `storage/table.h`: `Table<Index, Record>`, whose
+  subscript takes its own index alone, and `List`/`Run` for a record's run
+  of elements).  Only a table makes an index (`append`, `next`): the
+  position behind one is private to `Table` and `DeclarationDetail`, so
+  no rule makes an index from an integer or reads one back.  `after`, the
+  one arithmetic, exists only for the tables made in runs (list elements,
+  parameters, template parameters: `made_in_runs`); indexes have no order
+  (the model says what came first, as `Scope::members_after` does), and
+  compare only with their own table's.  The last position is none's: a
+  table that would reach it fails a check, as an overflowing `after`
+  does.  A handle carries its record's (`Handle<I>`) and compares only
+  within its family (a `Declaration` with a `Function`, never with a
+  `Scope`); an iterator compares its owner as well as its place.  An
+  `Optional` of an index is four bytes.  A range of the model (a
+  function's parameters, a call's arguments, a compound statement's
+  statements, a declaration statement's variables) has `begin`, `end`,
+  `size` and `empty`, the last two without a walk; it reads storage by
+  index as it goes, so it stays valid while tables grow.  A scope's
+  members are a list: no `size`.  `storage/invariants.cpp` checks
+  all of this when sema2 compiles, each operation as a concept that must or
+  must not compile; `sema2-model-test` (ctest) runs what only a failing
+  program reaches: `after` past the last position, from an empty table's
+  first index (no records allocated), and `Scope::members_after` given
+  another scope's member, which fails a check rather than walk the wrong
+  list.
+  A declaration's kind and its own record, in the table its kind says,
+  are one `DeclarationDetail`, made only by a named constructor
+  (`DeclarationDetail::function(record)`, `::variable`, `::data_member`,
+  `::type_alias`, ...): no kind comes without its record, and the kind is
+  stored once.  A read names the record it wants (`function_record()`)
+  and fails a check when the kind has another.  Numbers
+  left are counts and offsets within a run.
+
+## Types
+
+A rule holds a `Type` (`model/type.h`): what it asks ([basic.types],
+`is_int`, `as_class`, `==`) needs the storage a class's declaration is in,
+so a `Type` carries it (16 bytes; none for a fundamental type).  A record
+holds a `StoredType`: the fundamental type and, for a class type, its
+declaration's index (8 bytes, no pointer); storage binds it again
+(`Type::bound`) when a rule asks for the type, and a record stores
+`type.stored()`.  Two types are the same when their stored forms are: a
+translation unit has one storage, where a class is its declaration.  A
+canonical type table, a four-byte `TypeIndex` into records interned once,
+was the other choice; it costs a lookup on every type made and a table to
+keep, for two kinds of type that fit in 8 bytes without one.  It becomes
+right with the first compound type ([basic.compound]: cv-qualifiers,
+pointers, references, arrays, function types), whose structure will not
+fit a fixed record and whose identity wants interning: then `StoredType`
+becomes that index, and `Type`'s interface stays.
+
+## Records of several kinds
+
+An expression's and a statement's record is what every one has (type,
+category, kind, place) and a payload: one small struct per kind, in a
+union whose member is the one the kind names (`Storage::ExpressionRecord`
+and `StatementRecord`).  The context writes the payload with the record;
+the model's accessor of a kind reads it through `of(kind)`, which checks
+the kind first, so an inactive member is never read.  Every payload is
+trivially copyable and 4-aligned: records move with realloc, and an
+integer literal's 64-bit value is two halves, so that no record is
+8-aligned for it.  A new kind adds a payload no larger than the largest
+(today a call's: function and argument run, 12 bytes) at no cost to the
+others; one that needs more gets a table of its own, its payload an index
+there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
+28 -> 16; table bytes 15-29% less in every workload, instructions within
+2%.
+
+## Lookup
+
+`Context::unqualified_lookup(name)` ([basic.lookup.unqual]) answers a
+`LookupResult` (`model/lookup.h`): the declarations of the name in the one
+scope where lookup stopped ([basic.lookup]/1), a range in declaration
+order, with `empty()` and `first()`.  It is answered by a name index
+(`storage/name-index.h`): one hash table for the translation unit, keyed
+by scope and name, giving the first declaration of the name there; the
+others follow through `same_name` in their records.  A lookup is a probe
+per enclosing scope, not a walk of each scope's members (vtest
+sema2-model at N = 8000: declarations 57,584 -> 1,677 instructions per N,
+references 115,998 -> 3,176).  A new declaration finds what it redeclares or
+overloads with `Context::declarations_here(name)`: the same result for
+the current scope alone, never an enclosing one, which it hides
+(functions 209,263 -> 5,248 instructions per N at 8000).  A call walks it for its candidates;
+a name that must denote one entity takes `first()`.  Redeclaration checks
+ask one region (`Scope::find`, [basic.scope.declarative]).
+
+## Results of analysis
+
+A rule returns `Analysed<T>` (`context/analysed.h`): the value, or a
+`Failure` that says why there is none, after its diagnostic:
+`Diagnosed` (the program is ill-formed, `Context::ill_formed`) or
+`Unsupported` (sema2 has no rule yet, `Context::not_yet`: a refusal,
+never a guess).  Those two make a `Failed`, which converts to an
+`Analysed` of any type; a caller that cannot go on passes it up,
+`return value.failure();`, and the reason reaches the top unchanged
+(asking a value for its failure is an internal error).  A rule that only
+checks returns `Checked` (`Analysed<Done>`): `done`, or the failure.  An
+`Analysed` is `[[nodiscard]]`: a result is passed up or, at a
+recovery point (a declaration, a member declarator, a deferred member
+body, a templated declaration: its failure reported, the next one
+analysed), discarded with `(void)` and a comment.  An Optional` stays for what may be absent without an error (a lookup that
+finds nothing, an omitted operand).  A declaration statement takes its
+declaration's result in place of comparing the error count.  Not yet:
+substitution failure ([temp.deduct]/8, no diagnostic), speculation and
+recovery after an error; their rules decide whether they are a third
+`Failure` or a context of their own.
+
+## Context
+
+A rule asks one `Context` (`context/context.h`), made of parts that each
+own their data:
+- `SourceReader` (`source.h`): the tokens; where syntax was written, the
+  name an identifier is a use of, a literal's kind, type and value.  The
+  only reader of tokens, and the only maker of a `Location` or a `Name`.
+- `Diagnostics` (`diagnostics.h`): the error output and count;
+  `ill_formed` and `not_yet`, each making the `Failed` a rule returns.
+- `Context` itself: the storage and the model built in it (declarations,
+  expressions, statements), and where analysis is: the current scope, the
+  enclosing function's return type, unqualified lookup from there.
+The parts are a chain of bases (`Context` is a `Diagnostics`, a
+`Diagnostics` a `SourceReader`: a diagnostic is at a place in the
+source), so a rule still writes `context.name(id)` and
+`context.ill_formed(...)`; none is virtual.  Building the model and
+tracking the position share the current scope and stay one class until
+a rule needs them apart.
+
+## Scoped state
+
+What analysis sets for a while (the current scope, the enclosing
+function's return type) is set through `Restore<T>` (`context/restore.h`):
+it saves the value when made and puts it back when it ends, on every
+path out, a failed rule's early return among them.  `EnteredScope`,
+`FunctionScope` and `BlockScope` are made of `Restore`s and say only what
+they set; `Context::template_parameter_scope` uses one directly.  A
+rule never assigns the state and restores it by hand.
+
+## Standard library facilities
+
+Evaluated 2026-12-20 for sema2, against `vtest --check std-headers`'s
+allowlist (doc/RESEARCH-std-freestanding.md) and the tree's dialect
+(`-std=gnu++23 -fno-exceptions`).  Sizes measured with clang++ 23 and
+libstdc++; "v++" means vcc's own front end parses the header
+(`cplusplus-check`).
+
+| Facility | Decision | Why |
+| --- | --- | --- |
+| `std::optional` (allowed) | Not for indexes or handles: `cplusplus::Optional` | `std::optional<DeclarationIndex>` is 8 bytes, `Optional` 4: index 0 is the empty state, and records hold many.  `std::optional` stays fine for a value with no spare state |
+| `std::variant` (banned) | No: a kind and a union (`ExpressionRecord::Payload`) | `variant<3 payloads of 8 bytes>` is 12 bytes, as the union with its kind, but its access throws `bad_variant_access` and the kind is in the record already; `of(kind)` checks the read |
+| `std::expected` (`<expected>`, not allowed) | Not yet, for `Analysed<T>`: see below | parses in v++ and leaves no undefined symbol under `-fno-exceptions` with `*`; `expected<T, Failure>` is what `Analysed<T>` is, and smaller for a handle |
+| `std::span` (`<span>`, not allowed) | No: `CheckedSpan` (`owned.h`) | v++ parses it now; `CheckedSpan` checks each index in release builds, `span::operator[]` does not |
+| `std::ranges`, `<ranges>` (banned) | No | the model's ranges are four begin/end/size types (`SizedRange` in invariants.cpp); views would add templates for the one filter lookup needed, now the name index's chain |
+| `<concepts>`, `<type_traits>` (allowed) | Yes | invariants.cpp states the model's contracts as concepts |
+| `std::bit_cast`, `bit_width` (`<bit>`, allowed) | Yes | statistics' growth count, test records |
+| `<algorithm>` (allowed) | When a sort or search needs it | nothing in sema2 needs one yet |
+| `std::to_underlying`, `std::unreachable` (C++23, `<utility>`) | Yes where an enum indexes or a switch is exhaustive | already in `enum-array.h` |
+
+`Analysed<T>` against `std::expected<T, Failure>` (clang++ 23,
+libstdc++, `-std=gnu++23 -fno-exceptions -fno-rtti`, x86-64), in bytes:
+
+| T | `Analysed<T>` | `std::expected<T, Failure>` |
+| --- | ---: | ---: |
+| `DeclarationIndex` | 8 | 8 |
+| `Expression` | 32 | 24 |
+| `Type` | 32 | 24 |
+| `Done` | 3 | 2 |
+
+`Analysed` keeps the failure beside an `Optional`, whose own flag pads
+a 16-byte handle to 24 before the failure's byte; `expected` keeps one
+discriminant.  Results live on the stack for one call, so the 8 bytes
+cost little, and the allowlist stays as it is; folding the failure into
+the `Optional`'s flag would close the gap without the header.
+
+## Overload resolution
+
+One resolution is an object (`rules/overload/`, `OverloadResolution`,
+[over.match]): the rule that finds the candidates ([over.call.func] in
+`function-call.cpp`) passes each to `consider` ([over.match.viable]), then
+asks `best_viable_function` ([over.match.best]), which ranks, finds an
+ambiguity and reports it; the caller initializes the parameters from the
+arguments after.  It ranks what the subset has (identity and the
+ellipsis); a resolution needing more is refused.  Templates, constraints,
+user-defined conversions and deduction guides come with their rules.
+
+## Names and locations
+
+The model never holds a token.  An entity's name is a `Name`
+(`model/name.h`, [basic.pre]/4: so far the identifier's number); where it
+was written is a `Location` (`model/location.h`), opaque: only the context
+makes one, from syntax, and reads it, to report a diagnostic.  Rules hand
+the context syntax elements; tokens are read in `syntax/` and in the
+context alone.
+
+## Lowering
+
+sema2 has its own lowering, `lower/`, which reads sema2's model alone; the
+old `emit/`, `vir-build/` and the old mangler are not used (they read the
+old analysis), but the layers under them are: `codegen/gen.h` (building VIR,
+signatures, the calling conventions), VIR's passes, the target lowerings,
+the object writers, and the Itanium writer and tables
+(`include/frontend/itanium/`).  The rules of `rules/` hold here too: one
+method per construct, citing the C++ rule whose meaning it implements, the
+ABI that decides the bytes (Itanium, the psABIs of STANDARDS.md; a mangling
+production quoted as the ABI writes it), `[impl.clang]` where neither says;
+typed handles, modern C++.  Code the old lowering has that sema2 needs
+(builtins, cleanups, class layout) is ported by cutting its old-model
+entry, not copied with it.
+
+`BackEnd` (`lower/back-end.cpp`) is the one place sema2 meets the code
+generator's unit, which is the C front end's symbol table today: symbols,
+a variable's bytes, a function's VIR; no C AST node.  When the back end has
+a symbol table of its own (doc/PLAN-cxx-emit.md U4), that file alone
+changes.  Once sema2 covers the language, the old lowering goes with the
+old analysis.
+
+## Measurements
+
+`-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
+(`context/statistics.cpp`), each table's records, room, record size and
+persistent growths (derived from its room: a table doubles from 16
+records; realloc may grow one in place, and temporary arrays are not
+counted), and analysis's seconds and instructions: from the first
+declaration to the last (`context/measurement.h`), before the report is
+written and before lowering; nothing is sampled without the option.
+`vtest sema2-model` (ctest `generic.sema2-model`, under a second) compiles
+six generated programs of the subset sema2 takes, each at N = 500, 2000,
+8000, in process, and prints the table; it fails only when a program is
+not analysed or its report lacks the interval or the tables.
+
+Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
+`storage/invariants.cpp`: every handle and record is trivially copyable and
+destructible, an `Optional` of an index is four bytes.  **Observations**
+are the sizes and numbers below: read and compared across commits, never
+a threshold in a test (a new rule may rightly grow a record; times depend
+on the machine).
+
+Representation at `65716eb9d7` (x86-64, bytes / alignment):
+
+| Type | Bytes | | Record | Bytes |
+|---|---:|---|---|---:|
+| `Declaration` (any handle) | 16 / 8 | | `ExpressionRecord` | 64 / 8 |
+| `Type` | 32 / 8 | | `StatementRecord` | 28 / 4 |
+| `Optional<Declaration>` | 24 / 8 | | `DeclarationRecord` | 28 / 4 |
+| `Optional<Type>` | 40 / 8 | | `ScopeRecord` | 20 / 4 |
+| `Optional<DeclarationIndex>` | 4 / 4 | | `FunctionRecord` | 72 / 8 |
+| `Name`, `Location` | 4 / 4 | | `VariableRecord` | 40 / 8 |
+| `Run<ExpressionIndex>` | 8 / 4 | | `Parameter` | 48 / 8 |
+| `DeclarationDetail` | 4 / 4 | | `TemplateParameter` | 28 / 4 |
+| `Context` | 536 / 8 | | `FunctionParameters` | 12 / 4 |
+
+`Type` held an `Optional<Declaration>` (a storage pointer and an index)
+for its class: half of an `ExpressionRecord`, of a `VariableRecord`, of a
+`Parameter`.  Records now hold a `StoredType` (8 bytes, "Types" below):
+
+| Type | `65716eb9d7` | now |
+|---|---:|---:|
+| `Type` | 32 | 16 |
+| `Optional<Type>` | 40 | 24 |
+| `ExpressionRecord` | 64 | 40 |
+| `FunctionRecord` | 72 | 48 |
+| `VariableRecord` | 40 | 16 |
+| `Parameter` (the model's) | 48 | 32 |
+| `ParameterRecord` (storage's) | | 20 |
+| `StoredType` | | 8 |
+
+Table bytes fell 25-35% in every workload (declarations at N = 8000:
+560,064 to 362,688; overloads: 8,922,176 to 5,772,736); instructions per
+N stayed within 4%.
+
+Workloads after `b3649d1e8d` (records made, bytes the tables hold,
+persistent growths, instructions per N; one run, CPUs 2-7, release build):
+
+| Workload | N | Records | Table bytes | Growths | Instructions / N |
+|---|---:|---:|---:|---:|---:|
+| declarations: N `int vI;` | 500 | 1009 | 37824 | 17 | 5112 |
+| | 2000 | 4009 | 142272 | 21 | 15589 |
+| | 8000 | 16009 | 560064 | 25 | 57576 |
+| functions: N `int fI(int a) { return a; }` | 500 | 6009 | 227328 | 52 | 18915 |
+| | 2000 | 24009 | 909312 | 68 | 60109 |
+| | 8000 | 96009 | 3637248 | 84 | 225077 |
+| references: N locals from 64 globals | 500 | 3637 | 155072 | 41 | 10772 |
+| | 2000 | 14137 | 615872 | 53 | 31554 |
+| | 8000 | 56137 | 1902016 | 63 | 115494 |
+| nesting: N blocks 8 deep, each from its enclosing one | 500 | 4971 | 146560 | 46 | 3395 |
+| | 2000 | 20011 | 582784 | 60 | 3379 |
+| | 8000 | 80011 | 2327680 | 74 | 3356 |
+| arity: N call statements, 0-7 of 8 locals | 500 | 6931 | 310848 | 43 | 7199 |
+| | 2000 | 27205 | 1154624 | 49 | 6811 |
+| | 8000 | 108205 | 4595264 | 57 | 6985 |
+| overloads: N calls of 8 overloads, 8 locals | 500 | 8455 | 582720 | 46 | 10345 |
+| | 2000 | 33229 | 2237504 | 52 | 10164 |
+| | 8000 | 132229 | 8922176 | 60 | 10084 |
+
+What they showed then: records and bytes grow linearly, growths
+logarithmically.  Where a region's names grow with N (declarations,
+functions, references) instructions per N grow about fourfold for each
+fourfold N: analysis is quadratic in a region's size, as the scope code
+reads (a redeclaration check and each lookup walk the region's member
+list).  Where they do not (nesting, arity, overloads) the cost per N is
+flat.  (`65716eb9d7` was quadratic in a block's size as well: a
+declaration statement walked its whole block; `b3649d1e8d` walks only what
+the declaration added, and references at N = 8000 fell from 247,491 to
+115,494 instructions per N.)
+
+At the end of #1489 (the same columns):
+
+| Workload | N | Records | Table bytes | Growths | Instructions / N |
+|---|---:|---:|---:|---:|---:|
+| declarations | 500 | 1510 | 38720 | 22 | 1,689 |
+|  | 2000 | 6010 | 149312 | 28 | 1,667 |
+|  | 8000 | 24010 | 591680 | 34 | 1,652 |
+| functions | 500 | 7010 | 167936 | 58 | 5,330 |
+|  | 2000 | 28010 | 671744 | 76 | 5,274 |
+|  | 8000 | 112010 | 2686976 | 94 | 5,248 |
+| references | 500 | 4202 | 103488 | 46 | 3,453 |
+|  | 2000 | 16202 | 410688 | 60 | 3,268 |
+|  | 8000 | 64202 | 1246272 | 72 | 3,210 |
+| nesting | 500 | 5469 | 99072 | 51 | 3,519 |
+|  | 2000 | 22013 | 393984 | 67 | 3,508 |
+|  | 8000 | 88013 | 1573632 | 83 | 3,498 |
+| arity | 500 | 6976 | 149312 | 44 | 6,067 |
+|  | 2000 | 27250 | 538432 | 50 | 5,906 |
+|  | 8000 | 108250 | 2135872 | 58 | 5,861 |
+| overloads | 500 | 8501 | 272832 | 47 | 8,060 |
+|  | 2000 | 33275 | 1030592 | 53 | 7,876 |
+|  | 8000 | 132275 | 4102592 | 61 | 7,820 |
+
+Every workload is now flat in N: lookup is a probe of the name index
+(`2df8a15b7c`, `49cedfebd1`), not a walk of a region's members.  At
+N = 8000 against `b3649d1e8d`: declarations 57,576 -> 1,652
+instructions per N, functions 225,077 -> 5,248, references 115,494 ->
+3,210, overloads 10,084 -> 7,820, arity 6,985 -> 5,861; nesting 3,356 ->
+3,498 (the index's insertions).  Records: `ExpressionRecord` 28 bytes,
+`StatementRecord` 16, `DeclarationRecord` 32 (its `same_name` link),
+`Context` 440.
+
+Reproduce: `cmake --build --preset vcc && build/linux/src/vtest
+sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
+-fsema2 -fcxx-sema2-statistics F.cpp`.  The generated sources stay in
+`build/vtest-sema2-model/`.
+
+## Open questions
+
+- The grammar views lack a few alternatives' parts (`return`'s operand,
+  `noptr-declarator parameters-and-qualifiers`' noptr-declarator); sema2
+  reads them in `syntax/syntax.h`, one named reader per production, until
+  the views have them.
+- Substitution failure, speculation and recovery after an error: their
+  rules decide whether they are a third `Failure` or a context of their
+  own ("Results of analysis").
+
+## Steps
+
+- **S2-0** (done): `-fsema2`, the driver entry, `Diagnostics` (refusals),
+  `[basic.link]/1` the translation unit, `[dcl.pre]/7` the
+  empty-declaration.
+- **S2-1** (done): `int main() { return 0; }`, every alternative of each
+  production it passes through a named stub.  Model (`model/`, one class a
+  header, handles on `storage/`): `Handle`, `Type` (fundamental types),
+  `Expression`, `Statement`, `Declaration` and `Function : Declaration`
+  (a `Method : Function` later).  Context: `Context` (diagnostics, the
+  lexer's answers, the model's constructors, `Analysed<T>`), the RAII
+  `FunctionScope`.  Rules, a class per clause: `DeclarationRules`
+  ([dcl.pre], [dcl.fct.def.general], [dcl.spec], [dcl.type.simple],
+  [dcl.decl], [dcl.fct]), `MainFunction` ([basic.start.main]),
+  `StatementRules` ([stmt.pre], [stmt.block], [stmt.jump], [stmt.return]),
+  `ExpressionRules` ([expr.pre], [expr.prim.literal], [lex.icon]),
+  `InitializationRules` ([dcl.init]/17 copy-initialization).  Tests:
+  `src/test/diag/sema2-*.cpp`; `vtest --check cxx-layering` fails a sema2
+  file that includes the old analysis.
+- **S2-1b** (done): `[dcl.pre]` simple-declarations at namespace scope:
+  `int` variables with no initializer or `= expression`
+  ([dcl.init]/15-17), several init-declarators ([dcl.decl]/3), function
+  declarations before a definition; the global namespace as a `Scope`
+  with redeclaration rules ([basic.scope.declarative]/4, [basic.def.odr]/1,
+  [over.load]/2 on the return type, [basic.start.main]/3 a variable
+  `main`).  `vtest sema2`: 4 agree, [dcl.pre] refusals 5766 -> 2607
+  (what is left is static_assert-declarations); runs first refused at
+  [class.pre] now that a class declaration is refused as such.
+- **S2-2** (done): compiled and run.  `lower/`: function bodies built as
+  VIR with `codegen/gen.h`, [basic.start.main]/5 (flowing off main's end
+  returns 0), [stmt.return]/2 (another function's end traps); symbols by
+  `Mangler` on the shared Itanium writer ([abi:mangling-structure],
+  [abi:mangle.name], [abi:mangle.function-type]); symbols and data through
+  `BackEnd`.  Symbols equal clang++'s (`cxx-run` `sema2-*`, -O0 to -O3).
+- **S2-A** (done, #1489): the architecture strengthened before more
+  language: `-fcxx-sema2-statistics` and `vtest sema2-model` as the
+  baseline ("Measurements"); typed indexes that cannot be compared or
+  advanced past their table; compact stored types and records, a
+  declaration's kind and payload made together; constant-time sizes of
+  the model's ranges; overload resolution as one operation that rejects
+  ambiguous exact matches; lookup results as typed ranges over a name
+  index (declarations, references and functions flat in N); results
+  that say why they failed, `[[nodiscard]]`; `Restore` for scoped state;
+  `SourceReader` and `Diagnostics` apart from `Context`; the layers
+  checked.  Each part has its section above; doc/STYLE-sema.md is the
+  style a sema2 change follows.
+- then the rest of `[stmt]`, the architectural prototype, then types;
+  variables, aliases, enumerations; lookup and namespaces; expressions and
+  conversions; initialization; functions and calls; overload resolution;
+  classes; special members; constant evaluation; templates; constraints;
+  the rest; the old analysis deleted.

@@ -1,0 +1,5 @@
+sema2-simple-declaration-not-yet.cpp:3:6: error: -fsema2 does not analyse an initializer other than = expression yet [dcl.init]
+sema2-simple-declaration-not-yet.cpp:4:6: error: -fsema2 does not analyse an initializer other than = expression yet [dcl.init]
+sema2-simple-declaration-not-yet.cpp:5:9: error: -fsema2 does not analyse a deleted definition yet [dcl.fct.def.delete]
+sema2-simple-declaration-not-yet.cpp:6:1: error: -fsema2 does not analyse an attribute yet [dcl.attr.grammar]
+sema2-simple-declaration-not-yet.cpp:7:1: error: -fsema2 does not analyse a structured binding declaration yet [dcl.struct.bind]

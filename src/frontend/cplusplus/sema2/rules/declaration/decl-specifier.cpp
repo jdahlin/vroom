@@ -1,0 +1,340 @@
+/*
+ * decl-specifier.cpp: [dcl.spec] Specifiers, [dcl.type.simple] Simple type
+ * specifiers.
+ *
+ *     decl-specifier:
+ *         storage-class-specifier
+ *         defining-type-specifier
+ *         function-specifier
+ *         friend
+ *         typedef
+ *         constexpr
+ *         consteval
+ *         constinit
+ *         inline
+ */
+#include "declarations.h"
+
+#include <array>
+
+namespace cplusplus::sema2
+{
+
+Analysed<Type>
+DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
+                                     bool declarators,
+                                     Optional<DeclSpecifiers &> specifiers)
+{
+    SimpleTypeKeywords keywords;
+    /* a class type: a class-specifier, an elaborated-type-specifier, or a
+       type-name ([dcl.type.simple]) */
+    Optional<Type> named;
+    for (SyntaxElement specifier : written.elements()) {
+        if (specifier.is_node()) {
+            auto specified = DeclSpecifier(specifier).visit(Overloaded{
+                [&](DeclSpecifier s) -> Analysed<Class> {
+                    return context.not_yet(s, syntax_kind_subclause(s.kind()),
+                                           syntax_kind_name(s.kind()));
+                },
+                [&](ClassSpecifier s) -> Analysed<Class> {
+                    return class_specifier(s);
+                },
+                [&](ElaboratedClassSpecifier s) -> Analysed<Class> {
+                    return elaborated_class(s, !declarators);
+                },
+            });
+            if (!specified)
+                return specified.failure();
+            named = Type::of_class(*specified);
+            continue;
+        }
+        if (specifier.is_identifier()) {
+            auto found = type_name(specifier);
+            if (!found)
+                return found.failure();
+            named = *found;
+            continue;
+        }
+        switch (specifier.keyword()) {
+        /* [dcl.stc] */
+        case StandardKeyword::Static:
+        case StandardKeyword::Extern:
+        case StandardKeyword::Mutable:
+            if (Checked checked =
+                    storage_class_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        case StandardKeyword::ThreadLocal:
+            return context.not_yet(specifier, "basic.stc.thread",
+                                   "thread_local");
+        /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
+           since C++17 (an unused keyword, [lex.key]) */
+        case StandardKeyword::Register:
+            return context.ill_formed(specifier, "dcl.stc",
+                                      "register is not a "
+                                      "storage-class-specifier since C++17");
+        /* [dcl.fct.spec] */
+        case StandardKeyword::Virtual:
+        case StandardKeyword::Explicit:
+            return context.not_yet(specifier, "dcl.fct.spec",
+                                   "a function-specifier");
+        case StandardKeyword::Friend:
+            return context.not_yet(specifier, "class.friend", "friend");
+        /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq
+           of a parameter-declaration nor in the decl-specifier-seq of a
+           function-definition"; [temp.pre]/2: nor of a template's
+           declaration */
+        case StandardKeyword::Typedef:
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.typedef",
+                                          "typedef where no typedef-name "
+                                          "can be declared");
+            specifiers->typedef_ = true;
+            continue;
+        /* [dcl.constexpr]/1: on a variable or a function only, so not on
+           a parameter-declaration */
+        case StandardKeyword::Constexpr:
+        case StandardKeyword::Consteval:
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.constexpr",
+                                          "constexpr or consteval on "
+                                          "neither a variable nor a "
+                                          "function");
+            specifiers->constexpr_.at = specifier;
+            specifiers->constexpr_.kind = ConstexprKind::Constexpr;
+            if (specifier.is(StandardKeyword::Consteval))
+                specifiers->constexpr_.kind = ConstexprKind::Consteval;
+            continue;
+        case StandardKeyword::Constinit:
+            return context.not_yet(specifier, "dcl.constinit", "constinit");
+        case StandardKeyword::Inline:
+            return context.not_yet(specifier, "dcl.inline", "inline");
+        /* [dcl.type.cv] */
+        case StandardKeyword::Const:
+        case StandardKeyword::Volatile:
+            return context.not_yet(specifier, "dcl.type.cv", "a cv-qualifier");
+        default:
+            break;
+        }
+        if (specifier.is(StandardKeyword::Auto))
+            return context.not_yet(specifier, "dcl.spec.auto",
+                                   "a placeholder type");
+        if (!keywords.add(specifier.keyword()))
+            return context.not_yet(specifier, "dcl.type.simple",
+                                   "this type-specifier");
+        /* [dcl.type]/2: "at most one defining-type-specifier", but for the
+           combinations Table 14 has (checked after each keyword: the table
+           is closed under taking a keyword away) */
+        if (!keywords.type())
+            return context.ill_formed(specifier, "dcl.type",
+                                      "a type-specifier that cannot be "
+                                      "combined with the ones before it");
+    }
+    /* [dcl.typedef]/1: "The typedef specifier shall not be combined in a
+       decl-specifier-seq with any other kind of specifier except a
+       defining-type-specifier" */
+    if (specifiers && specifiers->typedef_ &&
+        specifiers->constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(written, "dcl.typedef",
+                                  "typedef combined with constexpr or "
+                                  "consteval");
+    /* (the parser gives no keyword beside a class: [dcl.type]/2) */
+    if (named)
+        return *named;
+    auto type = keywords.type();
+    if (!type)
+        return context.not_yet(written, "dcl.spec.auto",
+                               "a declaration without a type-specifier");
+    return Type::fundamental(*type);
+}
+
+/* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
+   class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
+Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
+{
+    auto found = context.unqualified_lookup(context.name(identifier)).first();
+    if (!found)
+        return context.ill_formed(identifier, "basic.lookup.unqual",
+                                  "a type-name that names nothing declared");
+    /* [temp.dep.type]/1: inside a class template, its name is the current
+       instantiation, a dependent type */
+    if (found->as_class() && found->scope().is_template_parameters())
+        return context.not_yet(identifier, "temp.dep.type",
+                               "the current instantiation as a type");
+    if (found->as_class())
+        return Type::of_class(*found);
+    if (auto aliased = found->as_type_alias())
+        return *aliased;
+    if (found->as_template())
+        return context.not_yet(identifier, "temp.names",
+                               "a template-name as a type");
+    /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
+       a type not known until instantiation */
+    if (found->as_template_parameter() == TemplateParameterKind::Type)
+        return context.not_yet(identifier, "temp.dep.type",
+                               "a type that depends on a template parameter");
+    return context.ill_formed(identifier, "dcl.type.simple",
+                              "a type-name that names no type");
+}
+
+/* the keywords Table 14 is made of, each a 2-bit field of a key */
+static constexpr std::array table_14_keywords{
+    StandardKeyword::Char,    StandardKeyword::Char8T,
+    StandardKeyword::Char16T, StandardKeyword::Char32T,
+    StandardKeyword::Bool,    StandardKeyword::Unsigned,
+    StandardKeyword::Signed,  StandardKeyword::Int,
+    StandardKeyword::Short,   StandardKeyword::Long,
+    StandardKeyword::WcharT,  StandardKeyword::Float,
+    StandardKeyword::Double,  StandardKeyword::Void,
+};
+static_assert(2 * table_14_keywords.size() <= 32);
+
+/* the field of a keyword in a key; 32 (no field: a shift by it is no
+   constant expression) for a keyword not among them */
+static constexpr uint32_t field_of(StandardKeyword keyword)
+{
+    uint32_t field = 0;
+    for (StandardKeyword k : table_14_keywords) {
+        if (k == keyword)
+            return field;
+        field += 2;
+    }
+    return 32;
+}
+
+/* a row's key: its keywords counted, each in its field */
+static constexpr uint32_t key_of(std::initializer_list<StandardKeyword> row)
+{
+    uint32_t key = 0;
+    for (StandardKeyword k : row)
+        key += 1u << field_of(k);
+    return key;
+}
+
+/* [dcl.type.simple]/2, Table 14 "simple-type-specifiers and the types they
+   specify": its rows of keywords, in the table's order (the rows of a
+   type-name, simple-template-id, decltype-specifier, placeholder and
+   template-name are rules of their own) */
+using Kw = StandardKeyword;
+struct Table14Row {
+    uint32_t key;
+    FundamentalType type;
+};
+static constexpr Table14Row row(FundamentalType type,
+                                std::initializer_list<StandardKeyword> keywords)
+{
+    return {.key = key_of(keywords), .type = type};
+}
+static constexpr std::array table_14{
+    row(FundamentalType::Char, {Kw::Char}),
+    row(FundamentalType::UnsignedChar, {Kw::Unsigned, Kw::Char}),
+    row(FundamentalType::SignedChar, {Kw::Signed, Kw::Char}),
+    row(FundamentalType::Char8T, {Kw::Char8T}),
+    row(FundamentalType::Char16T, {Kw::Char16T}),
+    row(FundamentalType::Char32T, {Kw::Char32T}),
+    row(FundamentalType::Bool, {Kw::Bool}),
+    row(FundamentalType::UnsignedInt, {Kw::Unsigned}),
+    row(FundamentalType::UnsignedInt, {Kw::Unsigned, Kw::Int}),
+    row(FundamentalType::Int, {Kw::Signed}),
+    row(FundamentalType::Int, {Kw::Signed, Kw::Int}),
+    row(FundamentalType::Int, {Kw::Int}),
+    row(FundamentalType::UnsignedShortInt, {Kw::Unsigned, Kw::Short, Kw::Int}),
+    row(FundamentalType::UnsignedShortInt, {Kw::Unsigned, Kw::Short}),
+    row(FundamentalType::UnsignedLongInt, {Kw::Unsigned, Kw::Long, Kw::Int}),
+    row(FundamentalType::UnsignedLongInt, {Kw::Unsigned, Kw::Long}),
+    row(FundamentalType::UnsignedLongLongInt,
+        {Kw::Unsigned, Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::UnsignedLongLongInt,
+        {Kw::Unsigned, Kw::Long, Kw::Long}),
+    row(FundamentalType::LongInt, {Kw::Signed, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongInt, {Kw::Signed, Kw::Long}),
+    row(FundamentalType::LongLongInt,
+        {Kw::Signed, Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongLongInt, {Kw::Signed, Kw::Long, Kw::Long}),
+    row(FundamentalType::LongLongInt, {Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongLongInt, {Kw::Long, Kw::Long}),
+    row(FundamentalType::LongInt, {Kw::Long, Kw::Int}),
+    row(FundamentalType::LongInt, {Kw::Long}),
+    row(FundamentalType::ShortInt, {Kw::Signed, Kw::Short, Kw::Int}),
+    row(FundamentalType::ShortInt, {Kw::Signed, Kw::Short}),
+    row(FundamentalType::ShortInt, {Kw::Short, Kw::Int}),
+    row(FundamentalType::ShortInt, {Kw::Short}),
+    row(FundamentalType::WcharT, {Kw::WcharT}),
+    row(FundamentalType::Float, {Kw::Float}),
+    row(FundamentalType::Double, {Kw::Double}),
+    row(FundamentalType::LongDouble, {Kw::Long, Kw::Double}),
+    row(FundamentalType::Void, {Kw::Void}),
+};
+
+/* the index of the row of key, table_14.size() for none */
+static constexpr uint32_t row_index(uint32_t key)
+{
+    uint32_t i = 0;
+    while (i < table_14.size() && table_14[i].key != key)
+        i++;
+    return i;
+}
+
+/* the table is closed under taking a keyword away (every part of a row is
+   a row): a decl-specifier-seq that is no row yet can become none, so the
+   [dcl.type]/2 check can be made after each keyword */
+static constexpr bool table_14_is_closed()
+{
+    for (const auto &row : table_14)
+        for (uint32_t field = 0; field < 32; field += 2)
+            if (((row.key >> field) & 3) &&
+                row_index(row.key - (1u << field)) == table_14.size() &&
+                row.key != 1u << field)
+                return false;
+    return true;
+}
+static_assert(table_14_is_closed());
+
+bool SimpleTypeKeywords::add(StandardKeyword keyword)
+{
+    uint32_t field = field_of(keyword);
+    if (field == 32)
+        return false;
+    /* (a field saturates: three of a keyword are no row) */
+    if (((key >> field) & 3) < 3)
+        key += 1u << field;
+    return true;
+}
+
+Optional<FundamentalType> SimpleTypeKeywords::type() const
+{
+    uint32_t i = row_index(key);
+    if (i == table_14.size())
+        return none_value;
+    return table_14[i].type;
+}
+
+/* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
+   given decl-specifier-seq" (one with typedef: a syntax error) */
+Checked
+DeclarationRules::storage_class_specifier(SyntaxElement specifier,
+                                          Optional<DeclSpecifiers &> specifiers)
+{
+    /* [dcl.stc]/4, /5: no static or extern "function parameters" (nor
+       mutable: /8) */
+    if (!specifiers) {
+        return context.ill_formed(
+            specifier, "dcl.stc",
+            "a storage-class-specifier where no variable or "
+            "function is declared");
+    }
+    if (specifiers->storage.kind != StorageClass::None) {
+        return context.ill_formed(specifier, "dcl.stc",
+                                  "a second storage-class-specifier");
+    }
+    specifiers->storage.at = specifier;
+    specifiers->storage.kind = StorageClass::Static;
+    if (specifier.is(StandardKeyword::Extern))
+        specifiers->storage.kind = StorageClass::Extern;
+    if (specifier.is(StandardKeyword::Mutable))
+        specifiers->storage.kind = StorageClass::Mutable;
+    return done;
+}
+
+} // namespace cplusplus::sema2

@@ -17,6 +17,7 @@
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
+#include "../sema2/sema2.h"
 #include "frontend/cplusplus/emit-unit.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
@@ -574,6 +575,38 @@ static int analyse_translation_unit(
         dump_parsing(request, tree, tokens, parse, out);
         return 0;
     }
+    /* -fsema2: the rewritten rules alone, lowered by sema2/lower
+       (doc/PLAN-sema2.md) */
+    if (tokens.files.behavior.sema2) {
+        /* sema2 follows C++20 (n4861) alone */
+        if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
+            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 only: use "
+                              "-std=c++20 or -std=gnu++20\n");
+            return 1;
+        }
+        if (diagnostics.error_count || diagnostics.fatal_count ||
+            pp::error_count(p)) {
+            dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
+                              "syntax errors\n");
+            return 1;
+        }
+        if (*prefix) {
+            dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
+            return 1;
+        }
+        Optional<cc::Context &> unit;
+        if (co->emit)
+            unit = *cc::ast_builder_open(p, co);
+        if (sema2::analyse_translation_unit(
+                tree, tokens, parse, o->errfd, unit,
+                tokens.files.behavior.sema2_statistics)) {
+            if (unit)
+                cc::ast_builder_close(&*unit);
+            return 1;
+        }
+        lowered = unit;
+        return 0;
+    }
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                   diagnostics);
     SemanticAnalysis &analysis = *analysis_object;
@@ -677,6 +710,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             r.sections = true;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
+        else if (!strcmp(a, "-fcxx-sema2-statistics"))
+            behavior.sema2_statistics = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
             r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
         else if (!strncmp(a, "-fcxx-", 6)) {
@@ -684,6 +719,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
+        else if (!strcmp(a, "-fsema2"))
+            behavior.sema2 = true;
         else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fms-compatibility"))

@@ -1,0 +1,349 @@
+/*
+ * syntax.h: the parse as sema2's rules read it (doc/PLAN-sema2.md).
+ *
+ * The grammar views of syntax-views.inc under the name `syntax::`, so that a
+ * rule says syntax::Statement for what was written and Statement for what
+ * it means.  Where the views do not yet tell an alternative's parts apart,
+ * a reader below names the production it reads; each moves into the views
+ * (syntax.h's SyntaxExtra) as they grow.
+ */
+#pragma once
+
+#include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/syntax.h"
+
+namespace cplusplus::sema2::syntax
+{
+
+/* the syntax views sema2 names as syntax::X */
+using cplusplus::ClassHead;
+using cplusplus::ClassSpecifier;
+using cplusplus::CompoundStatement;
+using cplusplus::Declaration;
+using cplusplus::DeclarationSeq;
+using cplusplus::Declarator;
+using cplusplus::DeclSpecifierSeq;
+using cplusplus::ElaboratedClassSpecifier;
+using cplusplus::Expression;
+using cplusplus::FunctionBody;
+using cplusplus::FunctionDefinition;
+using cplusplus::Jump;
+using cplusplus::MemberSimpleDeclaration;
+using cplusplus::MemberSpecification;
+using cplusplus::NamedNamespaceDefinition;
+using cplusplus::NamespaceBody;
+using cplusplus::NestedNamespaceDefinition;
+using cplusplus::ParameterDeclaration;
+using cplusplus::ParametersAndQualifiers;
+using cplusplus::SimpleDeclaration;
+using cplusplus::Statement;
+using cplusplus::TemplateDeclaration;
+using cplusplus::TemplateHead;
+using cplusplus::TemplateParameter;
+using cplusplus::TranslationUnit;
+using cplusplus::TypeParameter;
+
+/*
+ * [stmt.jump]/1:
+ *
+ *     jump-statement:
+ *         break ;
+ *         continue ;
+ *         return expr-or-braced-init-list_opt ;
+ *         coroutine-return-statement
+ *         goto identifier ;
+ *
+ * the keyword
+ */
+inline StandardKeyword jump_keyword(Jump jump)
+{
+    return jump[0].keyword();
+}
+/* return's expr-or-braced-init-list, {} without one */
+inline SyntaxElement return_operand(Jump jump)
+{
+    if (jump.size() == 3)
+        return jump[1];
+    return {};
+}
+
+/* [dcl.decl]/4:
+ *     noptr-declarator:
+ *         noptr-declarator parameters-and-qualifiers
+ * its noptr-declarator */
+inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
+{
+    return d[0];
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     simple-declaration:
+ *         decl-specifier-seq init-declarator-list_opt ;
+ *
+ * the init-declarator-list ({} without one): the element after the
+ * decl-specifier-seq
+ */
+inline SyntaxElement init_declarator_list(SimpleDeclaration d)
+{
+    /* (a declarator that is an identifier alone is a token of the
+       declaration) */
+    if (InitDeclaratorList list = d.init_declarator_list())
+        return list;
+    return d.identifier();
+}
+
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration-clause:
+ *         parameter-declaration-list_opt ..._opt
+ *         parameter-declaration-list , ...
+ *
+ * the parameter-declarations of a node of the clause (the parse gives a
+ * clause or list of one as its parameter-declaration), in order; true when
+ * the clause ends in the ellipsis
+ */
+inline bool parameter_declarations(SyntaxRef clause,
+                                   OwnedArray<ParameterDeclaration> *out)
+{
+    bool variadic = false;
+    for (SyntaxElement e : clause.elements()) {
+        /* (the parentheses, the commas and the ellipsis) */
+        if (e.is_token()) {
+            variadic |= e.is(PreprocessingOpOrPunc::Ellipsis);
+            continue;
+        }
+        ParameterDeclarationClause(e).visit(Overloaded{
+            [&](ParameterDeclarationClause list) {
+                variadic |= parameter_declarations(SyntaxRef(list), out);
+            },
+            [&](ParameterDeclaration declaration) { out->append(declaration); },
+        });
+    }
+    return variadic;
+}
+
+/*
+ * [dcl.fct]/3, [temp.param]/1: a parameter-declaration's parts after its
+ * decl-specifier-seq: the declarator when it is an identifier, another
+ * (abstract-)declarator, the ellipsis of a pack, the = of a default
+ * argument and its initializer-clause ({} for each absent)
+ */
+struct ParameterDeclarationParts {
+    SyntaxElement identifier, declarator, ellipsis, equal, default_argument;
+};
+inline ParameterDeclarationParts
+parameter_declaration_parts(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts{};
+    bool after_specifiers = false;
+    for (SyntaxElement e : d.elements()) {
+        if (!after_specifiers) {
+            after_specifiers =
+                !e.is_token() && SyntaxRef(e) == d.decl_specifier_seq();
+        } else if (parts.equal) {
+            parts.default_argument = e;
+            break;
+        } else if (e.is(PreprocessingOpOrPunc::Equal)) {
+            parts.equal = e;
+        } else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            parts.ellipsis = e;
+        } else if (e.is_identifier()) {
+            parts.identifier = e;
+        } else {
+            parts.declarator = e;
+        }
+    }
+    return parts;
+}
+
+/* the items of a comma-separated list node (init-declarator-list,
+   member-declarator-list, ...), in order, without the commas */
+inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
+{
+    for (SyntaxElement e : list.elements())
+        if (!e.is(PreprocessingOpOrPunc::Comma))
+            out->append(e);
+}
+
+/*
+ * [dcl.decl]/1:
+ *
+ *     init-declarator-list:
+ *         init-declarator
+ *         init-declarator-list , init-declarator
+ *
+ * its init-declarators, in order (a list of one is the init-declarator)
+ */
+inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
+{
+    if (list.is_token()) {
+        out->append(list);
+        return;
+    }
+    InitDeclaratorList(list).visit(Overloaded{
+        [&](InitDeclaratorList one) { out->append(one); },
+        [&](InitDeclarators many) { list_items(many, out); },
+    });
+}
+
+/*
+ * [expr.post]/1:
+ *
+ *     expression-list:
+ *         initializer-list
+ *
+ * a call's arguments, in order (a list of one is the argument; none: no
+ * arguments)
+ */
+inline void expression_list_items(SyntaxElement list,
+                                  OwnedArray<SyntaxElement> *out)
+{
+    if (!list)
+        return;
+    if (list.is_token()) {
+        out->append(list);
+        return;
+    }
+    ExpressionList(list).visit(Overloaded{
+        [&](ExpressionList one) { out->append(one); },
+        [&](InitializerClauses many) { list_items(many, out); },
+    });
+}
+
+/*
+ * [stmt.expr]/1:
+ *
+ *     expression-statement:
+ *         expression_opt ;
+ *
+ * its expression; none: a null statement
+ */
+inline SyntaxElement expression_statement_operand(ExpressionStatement written)
+{
+    for (SyntaxElement e : SyntaxRef(written).elements())
+        if (!e.is(PreprocessingOpOrPunc::Semicolon))
+            return e;
+    return {};
+}
+
+/*
+ * [dcl.decl]/1:
+ *
+ *     init-declarator:
+ *         declarator initializer_opt
+ *         declarator requires-clause
+ *
+ * its parts (a declarator alone is the init-declarator)
+ */
+struct InitDeclaratorParts {
+    SyntaxElement declarator, initializer, requires_clause;
+};
+inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
+{
+    InitDeclaratorParts parts{
+        .declarator = d, .initializer = {}, .requires_clause = {}};
+    if (d.is_token())
+        return parts;
+    InitDeclarator(d).visit(Overloaded{
+        [&](InitDeclarator) {},
+        [&](DeclaratorWithInitializer with) {
+            /* (an identifier declarator is a token of the node) */
+            parts.declarator = with.identifier();
+            if (Declarator declarator = with.declarator())
+                parts.declarator = declarator;
+            parts.initializer = with.initializer();
+            parts.requires_clause = with.requires_clause();
+        },
+    });
+    return parts;
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     brace-or-equal-initializer:
+ *         = initializer-clause
+ *         braced-init-list
+ *
+ * the initializer-clause after =, {} for another form
+ */
+inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
+{
+    if (initializer.is_token())
+        return {};
+    return BraceOrEqualInitializer(initializer)
+        .visit(Overloaded{
+            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
+            /* (the clause is the last element: a literal is a token) */
+            [](EqualInitializer equal) -> SyntaxElement {
+                return equal.back();
+            },
+        });
+}
+
+/*
+ * [namespace.def]/1:
+ *
+ *     named-namespace-definition:
+ *         'inline'_opt 'namespace' attribute-specifier-seq_opt identifier '{' namespace-body '}'
+ *     namespace-body:
+ *         declaration-seq_opt
+ *
+ * the leading inline, the attribute-specifier-seq ({} without one), and
+ * the declarations of the namespace-body (none for an empty one)
+ */
+inline bool namespace_is_inline(SyntaxRef definition)
+{
+    return definition[0].is(StandardKeyword::Inline);
+}
+/* (a namespace-body is a declaration-seq: one of its kinds) */
+template <class Definition>
+inline Optional<DeclarationSeq> namespace_declarations(Definition definition)
+{
+    if (NamespaceBody body = definition.namespace_body())
+        return DeclarationSeq(SyntaxRef(body));
+    return none_value;
+}
+
+/*
+ * [namespace.def]/1:
+ *
+ *     nested-namespace-definition:
+ *         'namespace' enclosing-namespace-specifier '::' 'inline'_opt identifier '{' namespace-body '}'
+ *     enclosing-namespace-specifier:
+ *         identifier
+ *         enclosing-namespace-specifier '::' 'inline'_opt identifier
+ *
+ * its namespaces, outermost first: each identifier and whether inline
+ * precedes it
+ */
+struct NestedNamespace {
+    SyntaxElement identifier;
+    bool inline_;
+};
+inline void nested_namespaces(SyntaxRef written,
+                              OwnedArray<NestedNamespace> *out)
+{
+    bool inline_ = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace))
+            return;
+        /* (the one node before the '{': the enclosing-namespace-specifier,
+           the grammar's recursion) */
+        if (!e.is_token()) {
+            nested_namespaces(SyntaxRef(e), out);
+            continue;
+        }
+        if (e.is(StandardKeyword::Inline))
+            inline_ = true;
+        if (e.is_identifier()) {
+            out->append({.identifier = e, .inline_ = inline_});
+            inline_ = false;
+        }
+    }
+}
+
+} // namespace cplusplus::sema2::syntax

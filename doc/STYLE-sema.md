@@ -1,0 +1,205 @@
+# Style for semantic analysis
+
+Use this guide when writing or reviewing
+[sema2](../src/frontend/cplusplus/sema2/). [STYLE.md](STYLE.md) covers
+names, formatting, language features and library policy. The
+[sema2 plan](PLAN-sema2.md) records implementation status and measurements.
+This guide describes what new code should do. Some existing code still
+needs to catch up.
+
+The first section is specific to C++ analysis. The remaining sections use
+sema2 examples for design choices that other modules can adopt independently.
+When another module needs the same rule, move the common guidance to
+[STYLE.md](STYLE.md) and keep the semantic examples here.
+
+## Write the rule in the language of the standard
+
+A reviewer with the grammar and the relevant paragraphs open should be
+able to follow the decisions in order. Start a nontrivial change by
+tracing an accepted example, a rejected example and a boundary case.
+Identify when each name becomes visible, which facts are deferred, which
+changes survive failure and where the first diagnostic belongs.
+
+- Put the rule in `rules/CLAUSE/`, one file per subclause. Name operations
+  after the standard's questions. Cite n4861 as `[label]/paragraph` beside
+  the decision it justifies. Paraphrase the reasoning. Keep extensions
+  (`[ext:NAME]`), implementation choices and ABI requirements distinct.
+- Read grammar views. Use `visit` with `Overloaded` for alternatives and
+  refuse unhandled forms at the relevant syntax. Give a missing production
+  part a named reader in `syntax/`. Keep child offsets, punctuation searches
+  and token decoding out of semantic decisions.
+- Use `Name` for identity and `Location` for where something was written.
+  Keep both when a later diagnostic needs the original declaration.
+- Keep sema2 independent of legacy analysis. A proven corner case belongs
+  in a regression test. Implement its rule against the new model.
+  Unsupported cases get an explicit refusal with the subclause.
+
+### Example — choosing a function
+
+For `int f(int);`, `int f(int, ...);` and the call `f(1)`, both candidates
+accept the argument without using an ellipsis conversion. Neither wins.
+Reversing the declarations must leave the call ambiguous. Repeating the
+same declaration twice must still yield one candidate.
+
+The [call rule](../src/frontend/cplusplus/sema2/rules/expression/function-call.cpp)
+controls the order. Lookup supplies declarations, the rule checks which
+can participate, [overload resolution](../src/frontend/cplusplus/sema2/rules/overload/overload-resolution.cpp)
+chooses a unique best viable function, and initialization converts the
+arguments for that function. See `[over.call.func]/3`, `[over.match.best]/3`
+and `[expr.call]/7`. If ranking needs an unimplemented conversion, refuse
+that case. Picking the last candidate would make source order decide meaning.
+
+## Give each decision an owner
+
+| Question | Where it belongs in sema2 |
+| --- | --- |
+| What did the parser recognize? | Grammar views and `syntax/` |
+| What is permitted and in what order? | The clause in `rules/` |
+| What is already known about this entity? | A query on a `model/` handle |
+| What changes in this translation unit? | A named operation in `context/` |
+| Where are records kept and how are they found? | Tables, indexes and model accessors in `storage/` |
+| How does the established meaning become symbols and VIR? | `lower/`, consuming the model |
+
+Keep state that lasts for one operation on that operation. For example,
+`OverloadResolution` owns the candidates of one call. A recursive call must
+be able to start another resolution without saving the outer candidates.
+Introduce a helper with its first real consumer. Use a shared algorithm
+when the steps and failure behavior agree. Similar spelling alone is a
+poor reason to combine two rules.
+
+Only `sema2.cpp` coordinates analysis and lowering. A lowerer that needs
+to repeat lookup or inspect the original declarator is a sign that the
+model is missing a fact. The [layering check](../src/bin/vtest/check-layering.cpp)
+checks direct includes. Reviewers also check what a file reaches through
+those headers.
+
+## Make the result say what happened
+
+| Meaning | Return or action |
+| --- | --- |
+| A value can legitimately be absent | `Optional<T>` |
+| A rule produces a value or fails | `Analysed<T>` |
+| A check succeeds or fails | `Checked`, with `done` on success |
+| The program violates a rule | `context.ill_formed(...)` at the offending syntax |
+| The implementation cannot decide yet | `context.not_yet(...)` with the missing rule |
+| An internal invariant was broken | The project's checked failure path, such as `VCHECK` or `VBUG` |
+
+Report a failure once, at the point that knows why. Preserve the reason
+when returning through a different result type.
+
+```cpp
+auto best = resolution.best_viable_function();
+if (!best)
+    return best.failure();
+```
+
+Mark fallible results `[[nodiscard]]`. At a boundary that deliberately
+continues after diagnostics, make the discard explicit and say what can
+still be analysed. For example, a declaration can check the remaining
+declarators while preserving its first failure. Never infer success by
+comparing diagnostic counts. A dependent value, a missing initializer
+and a known zero are three different facts.
+
+A speculative operation needs a stated policy for diagnostics and
+mutations before it can reuse an ordinary rule. List what it commits,
+what it rolls back and which failures must escape. Keep unsupported
+semantics visible even when trying another alternative.
+
+## Keep state local and lifetimes explicit
+
+Use a named guard for a semantic transition such as entering a function.
+Use `Restore<T>` for the individual values it saves. Save before mutating.
+Test nested entry and an early return from the inner operation.
+
+C++ destructors run on ordinary returns. A `longjmp` that bypasses a
+nontrivial automatic destructor has undefined behavior. In a negative
+test, construct owning fixtures **before** the function that establishes
+the jump target. Pass references to the failing operation. Check that the
+expected failure occurred and let the owner be destroyed normally.
+Run leak detection when changing this boundary.
+
+## Separate identity from representation
+
+- Rules take bound handles such as `Expression` and `Type`. Persistent
+  records store typed indexes or compact values such as `StoredType`.
+  Rebind through the owning storage when answering a query.
+- Include the owner in equality whenever a value contains a local index.
+  The first class in two independent stores can have the same slot.
+  Test that they compare unequal, that binding the same class twice
+  compares equal, and that fundamental types remain owner-independent.
+- Keep raw positions and sentinel encodings private to storage. A table
+  accepts only its own index. Use `after` within a checked contiguous run.
+  Ask the model about declaration order, for example with `members_after`.
+- Use `enum class` for alternatives, predicates for questions and flags
+  for independent properties. Couple a kind with its payload at construction.
+  Check the kind before reading a union member. Exercise wrong-kind access
+  and round-trip the largest supported payload.
+- Keep records that move with `realloc` trivially copyable and destructible.
+  Put representation contracts in [invariants.cpp](../src/frontend/cplusplus/sema2/storage/invariants.cpp).
+  Assert intentional contracts such as a four-byte nullable index. Measure
+  ordinary record sizes so a layout change can be reviewed on its merits.
+
+## Make traversal costs visible
+
+Use range-for for one sequence. Keep an index when pairing arguments with
+parameters or when the position itself has meaning. Expose `size()` when
+the count is already known. Avoid hiding a walk behind a cheap-looking
+query. A table can move during a recursive call or an append. Carry an
+index across that operation and reacquire the record afterwards.
+
+Choose the search domain before writing the loop. Unqualified lookup
+stops at the first matching scope in the supported subset. A redeclaration
+check confined to the current scope must stay there. For overloads, walk
+all declarations of that name in declaration order. Scanning every member
+for each fresh name costs N(N−1)/2 visits for N distinct names, even if a
+hash table exists elsewhere.
+
+## Use modern C++ where it enforces a contract
+
+Prefer defaulted equality when all fields participate, designated
+initializers for records, and concepts or `requires` expressions to check
+which operations should compile. Test a forbidden operation as well as a
+permitted one. Use `constexpr` for tables and pure computations that can
+actually run at compile time.
+
+Check the [header allowlist](../src/bin/vtest/check-std-headers.cpp).
+When evaluating a library facility, compare the actual alternatives with
+the same semantics. For example, compare `Analysed<Expression>` with
+`std::expected<Expression, Failure>`. An optional alone loses the failure
+reason. Measure representative sizes, allocations, generated code and
+undefined symbols at `-O0` and `-O2`. Check header cost, self-hosting and
+supported host libraries under the project's flags. Record what was tested
+and what remains unknown. See [the library research](RESEARCH-std-freestanding.md).
+
+## Review a change
+
+Choose checks that exercise the change. From the repository root with the
+built tools on PATH, typical checks are
+
+```sh
+vtest --check cxx-layering
+vtest --check std-headers
+sema2-model-test
+vtest diag -k sema2
+vtest sema2
+vtest cxx-run -k sema2 -j 6 -O 2
+vtest sema2-model
+```
+
+- **Rule changes** — Check acceptance, the diagnostic and its location,
+  and a nearby unsupported case. Vary declaration order or scope where
+  relevant. Explain each changed ratchet entry. Exercise generated code
+  at `-O0` through `-O3` when meaning or lowering changes.
+- **Model changes** — Check construction, invalid access, owner identity,
+  growth and overflow. An empty table's `next()` plus a large offset can
+  exercise overflow without allocating billions of records.
+- **Performance changes** — Vary one dimension at a time. To measure calls,
+  keep locals fixed and use expression statements. To measure overload
+  counts, hold call count fixed. Sample before printing statistics. Report
+  instructions per item at several sizes, record sizes and table capacity.
+  Table growth counts exclude temporary allocations and cannot tell
+  whether a reallocation moved memory.
+
+In the commit message, explain the old failure or cost, why the change
+addresses it, the evidence and any remaining limitation. Separate a
+correctness fix from a larger refactoring when each can be tested alone.

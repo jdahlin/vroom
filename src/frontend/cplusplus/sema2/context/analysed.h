@@ -1,0 +1,83 @@
+/*
+ * analysed.h: what a rule returns (doc/PLAN-sema2.md, "Results of
+ * analysis"): the analysed entity, or why there is none.  Both reasons
+ * come after a diagnostic, which the rule that failed reported:
+ * - Diagnosed: the program is ill-formed (Context::ill_formed);
+ * - Unsupported: sema2 has no rule yet for what is written
+ *   (Context::not_yet), a refusal, never a guess.
+ * A caller that cannot go on passes the failure up unchanged
+ * (`return value.failure();`); one that can go on (a recovery point)
+ * discards it with `(void)`.
+ */
+#pragma once
+
+#include <stdint.h>
+
+#include "common/fail.h"
+#include "frontend/cplusplus/optional.h"
+
+namespace cplusplus::sema2
+{
+
+enum class Failure : uint8_t { Diagnosed, Unsupported };
+
+/* a failure, reported; it makes an Analysed of any type */
+struct Failed {
+    Failure why;
+};
+
+template <class T> class [[nodiscard]] Analysed
+{
+  public:
+    // NOLINTNEXTLINE(google-explicit-constructor): a rule returns its value
+    Analysed(T value) : result(value)
+    {
+    }
+    // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
+    Analysed(Failed failed) : why(failed.why)
+    {
+    }
+    explicit operator bool() const
+    {
+        return bool(result);
+    }
+    T operator*() const
+    {
+        return *result;
+    }
+    const T *operator->() const
+    {
+        return result.operator->();
+    }
+    /* (the value, as an Optional, for a consumer that only asks whether
+       there is one) */
+    Optional<T> value() const
+    {
+        return result;
+    }
+    /* why there is no value */
+    Failed failure() const
+    {
+        VCHECK(!result);
+        return {why};
+    }
+    bool diagnosed() const
+    {
+        return !result && why == Failure::Diagnosed;
+    }
+    bool unsupported() const
+    {
+        return !result && why == Failure::Unsupported;
+    }
+
+  private:
+    Optional<T> result;
+    Failure why = Failure::Diagnosed;
+};
+
+/* what a rule that only checks returns: done, or how it failed */
+struct Done {};
+inline constexpr Done done{};
+using Checked = Analysed<Done>;
+
+} // namespace cplusplus::sema2

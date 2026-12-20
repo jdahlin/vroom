@@ -69,8 +69,18 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
             directive_words(source, "cxx-run-vflags", &own);
             directive_row_flags(spec, row, &own);
             bool hosted = false;
-            for (int k = 0; k < own.n; k++)
+            bool sema2 = false;
+            for (int k = 0; k < own.n; k++) {
                 hosted |= !strcmp(own[k], "-fexceptions");
+                sema2 |= !strcmp(own[k], "-fsema2");
+            }
+            /* sema2 refuses -fcxx-prefix: it analyses one translation unit
+               from its first token (doc/PLAN-sema2.md) */
+            if (sema2) {
+                collector.drop(
+                    text_format("%s: -fsema2 has no prefix yet", names[i]));
+                continue;
+            }
             Test &test = collector
                              .test(text_format("%s%s", names[i],
                                                directive_row_suffix(spec, row)))

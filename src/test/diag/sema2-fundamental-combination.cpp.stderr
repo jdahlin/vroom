@@ -1,0 +1,14 @@
+vcc: note: -fsema2: not analysed after syntax errors
+sema2-fundamental-combination.cpp:4:15: error: at most one defining-type-specifier, except the combinations [dcl.type]/2 lists ([dcl.type])
+    4 | int long long long a;
+      |               ^
+sema2-fundamental-combination.cpp:5:8: error: at most one defining-type-specifier, except the combinations [dcl.type]/2 lists ([dcl.type])
+    5 | signed unsigned b;
+      |        ^
+sema2-fundamental-combination.cpp:6:7: error: at most one defining-type-specifier, except the combinations [dcl.type]/2 lists ([dcl.type])
+    6 | short long c;
+      |       ^
+sema2-fundamental-combination.cpp:7:6: error: at most one defining-type-specifier, except the combinations [dcl.type]/2 lists ([dcl.type])
+    7 | bool int e;
+      |      ^
+4 errors generated.

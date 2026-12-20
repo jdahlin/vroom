@@ -11,6 +11,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-build.md](PLAN-build.md): vbuild: a Ninja replacement that knows it is compiling
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-emit.md](PLAN-cxx-emit.md): Plan: the unit layer of the C++ front end (steps U0-U6)
+- [PLAN-sema2.md](PLAN-sema2.md): Plan: the C++ semantic rules rewritten from nothing behind -fsema2 (steps S2-0..)
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser, written against the standard
 - [PLAN-cxx-sema.md](PLAN-cxx-sema.md): From the C++ syntax tree to code: semantics and lowering
 - [PLAN-cxx-snapshot.md](PLAN-cxx-snapshot.md): PLAN-cxx-snapshot: analysed C++ headers once per build, not once per TU
@@ -76,6 +77,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
 - [STANDARDS.md](STANDARDS.md): Standards vroom implements
 - [STYLE.md](STYLE.md): Style: files, names, comments
+- [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis (sema2): read before any sema2 change
 - [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md): Upstream compiler bugs found
 - [builtins-demand.md](builtins-demand.md): Builtin demand
 - [compiler-onboarding-modern-comparison.md](compiler-onboarding-modern-comparison.md): Making the first hour of C feel supported

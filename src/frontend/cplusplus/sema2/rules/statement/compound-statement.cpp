@@ -1,0 +1,28 @@
+/*
+ * compound-statement.cpp: [stmt.block] Compound statement or block.
+ *
+ *     compound-statement:
+ *         { statement-seq_opt }
+ */
+#include "statements.h"
+
+namespace cplusplus::sema2
+{
+
+/* [stmt.block]/1: "A compound statement (also known as a block) groups a
+   sequence of statements"; [basic.scope.block]/1: it is a block scope */
+Analysed<Statement>
+StatementRules::compound_statement(syntax::CompoundStatement written)
+{
+    BlockScope block(context);
+    OwnedArray<sema2::Statement> statements;
+    for (syntax::Statement s : written.statement_seq().statements()) {
+        auto analysed = statement(s);
+        if (!analysed)
+            return analysed.failure();
+        statements.append(*analysed);
+    }
+    return context.compound_statement(context.location(written), statements);
+}
+
+} // namespace cplusplus::sema2

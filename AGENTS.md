@@ -94,6 +94,12 @@ Major directories have a `README.md`; update it when what it says changes.
 - `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows.
+- `PLAN-sema2.md` (steps S2-0..): the C++ semantic rules rewritten from
+  nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; zero code from
+  the old analysis (`sema/`, `sema.h`), no fallback to it.
+- `STYLE-sema.md`: how sema2 code is written and reviewed.  Read it before
+  any change under `frontend/cplusplus/sema2/` (rules, model, storage,
+  measurements); new sema2 code follows it.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of the old `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
@@ -422,7 +428,7 @@ vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...
 build/linux/src/vtest cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in src/scripts/cxx-spec-anchors.baseline (--bless) (<1 s)
-build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
+build/linux/src/vtest --check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h; sema2's directories include only the layers below them (doc/PLAN-sema2.md "Layers") (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/

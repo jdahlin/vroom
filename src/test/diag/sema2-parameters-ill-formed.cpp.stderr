@@ -1,0 +1,6 @@
+sema2-parameters-ill-formed.cpp:4:12: error: a parameter of type void [dcl.fct]
+sema2-parameters-ill-formed.cpp:5:16: error: a parameter of type void [dcl.fct]
+sema2-parameters-ill-formed.cpp:6:18: error: two parameters of one name [basic.scope.declarative]
+sema2-parameters-ill-formed.cpp:8:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-parameters-ill-formed.cpp:10:9: error: a parameter of an incomplete type [dcl.fct.def.general]
+sema2-parameters-ill-formed.cpp:16:9: error: a member declared twice [class.mem]

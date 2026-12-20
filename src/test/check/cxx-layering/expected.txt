@@ -9,4 +9,11 @@ src/frontend/cplusplus/emit/x/e.cpp:2: includes the C-AST lowering (lower/), whi
 src/frontend/cplusplus/emit/x/e.cpp:3: includes the C-AST lowering (lower/), which is deleted at U6
 src/frontend/cplusplus/emit/x/e.cpp:4: includes the C-AST lowering (lower/), which is deleted at U6
 src/frontend/cplusplus/abi/f.inc:1: includes the C-AST lowering (lower/), which is deleted at U6
-cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/
+src/frontend/cplusplus/sema2/rules/r.cpp:1: sema2 includes the old analysis (it uses none of it: doc/PLAN-sema2.md)
+src/frontend/cplusplus/sema2/rules/r.cpp:2: sema2 includes the old analysis (it uses none of it: doc/PLAN-sema2.md)
+src/frontend/cplusplus/sema2/lower/l.cpp:1: sema2's lower/ includes rules/: rules and lowering know nothing of each other: sema2.cpp joins them (doc/PLAN-sema2.md, "Layers")
+src/frontend/cplusplus/sema2/model/m.h:1: sema2's model/ includes storage/: a handle's header names no record (doc/PLAN-sema2.md, "Layers")
+src/frontend/cplusplus/sema2/rules/basic/t.cpp:2: sema2's rules/ includes lower/: rules and lowering know nothing of each other: sema2.cpp joins them (doc/PLAN-sema2.md, "Layers")
+src/frontend/cplusplus/sema2/rules/basic/t.cpp:3: sema2's rules/ includes storage/: a rule sees the context and the model, never storage (doc/PLAN-sema2.md, "Layers")
+src/frontend/cplusplus/sema2/storage/s.cpp:1: sema2's storage/ includes context/: storage is below what builds in it (doc/PLAN-sema2.md, "Layers")
+cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/; 6 sema2 files, 2 include(s) of sema, 5 across its layers

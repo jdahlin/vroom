@@ -1,0 +1,489 @@
+/*
+ * template-declaration.cpp: [temp.pre] template-declarations, [temp.param]
+ * template parameters.
+ *
+ *     template-declaration:
+ *         template-head declaration
+ *         template-head concept-definition
+ *     template-head:
+ *         'template' '<' template-parameter-list '>' requires-clause_opt
+ *
+ * A template is declared with its parameters; the declaration it templates
+ * is analysed as far as it does not depend on them (a use of a parameter
+ * is refused, as every name sema2 cannot look up yet).  Nothing is
+ * instantiated yet.
+ */
+#include "../declaration/declarations.h"
+#include "../initialization/initialization.h"
+
+namespace cplusplus::sema2
+{
+
+void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
+{
+    if (written.concept_definition()) {
+        context.not_yet(written.concept_definition(), "temp.concept",
+                        "a concept-definition");
+        return;
+    }
+    OwnedArray<TemplateParameter> parameters;
+    if (!template_head(written.template_head(), &parameters))
+        return;
+    /* [temp.local]/6: the declaration is analysed in its parameters'
+       scope */
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
+    written.declaration().visit(Overloaded{
+        [&](syntax::Declaration d) {
+            context.not_yet(d, syntax_kind_subclause(d.kind()),
+                            syntax_kind_name(d.kind()));
+        },
+        [&](SimpleDeclaration d) {
+            templated_simple_declaration(d, parameters);
+        },
+        [&](FunctionDefinition d) {
+            templated_function_definition(d, parameters);
+        },
+        [&](AliasDeclaration d) {
+            context.not_yet(d, "temp.alias", "an alias template");
+        },
+    });
+}
+
+/*
+ * [temp.param]/1:
+ *
+ *     template-parameter-list:
+ *         template-parameter
+ *         template-parameter-list ',' template-parameter
+ */
+Checked
+DeclarationRules::template_head(syntax::TemplateHead written,
+                                OwnedArray<TemplateParameter> *parameters)
+{
+    if (written.requires_clause()) {
+        return context.not_yet(written.requires_clause(), "temp.constr.decl",
+                               "a requires-clause");
+    }
+    for (syntax::TemplateParameter p :
+         written.template_parameter_list().template_parameters())
+        if (Checked checked = template_parameter(p, parameters); !checked)
+            return checked.failure();
+    /* [temp.local]/6: "The name of a template-parameter shall not be
+       redeclared within its scope" */
+    for (const TemplateParameter &parameter : *parameters)
+        for (const TemplateParameter &earlier : *parameters) {
+            if (&earlier == &parameter)
+                break;
+            if (parameter.name && earlier.name &&
+                *parameter.name == *earlier.name) {
+                return context.ill_formed(
+                    parameter.where, "temp.local",
+                    "redeclaration of a template parameter");
+            }
+        }
+    return done;
+}
+
+/*
+ * [temp.param]/1:
+ *
+ *     template-parameter:
+ *         type-parameter
+ *         parameter-declaration
+ */
+Checked
+DeclarationRules::template_parameter(syntax::TemplateParameter written,
+                                     OwnedArray<TemplateParameter> *parameters)
+{
+    return written.visit(Overloaded{
+        [&](syntax::TemplateParameter p) -> Checked {
+            return context.not_yet(p, syntax_kind_subclause(p.kind()),
+                                   syntax_kind_name(p.kind()));
+        },
+        [&](TypeParameter p) { return type_parameter(p, parameters); },
+        [&](ParameterDeclaration p) {
+            return non_type_parameter(p, parameters);
+        },
+    });
+}
+
+/*
+ * [temp.param]/1:
+ *
+ *     type-parameter:
+ *         type-parameter-key '...'_opt identifier_opt
+ *         type-parameter-key identifier_opt '=' type-id
+ *         type-constraint '...'_opt identifier_opt
+ *         type-constraint identifier_opt '=' type-id
+ *         template-head type-parameter-key '...'_opt identifier_opt
+ *         template-head type-parameter-key identifier_opt '=' id-expression
+ *
+ * the default type-id is not analysed: it may name earlier parameters
+ */
+Checked
+DeclarationRules::type_parameter(syntax::TypeParameter written,
+                                 OwnedArray<TemplateParameter> *parameters)
+{
+    if (written.type_constraint()) {
+        return context.not_yet(written.type_constraint(), "temp.param",
+                               "a type-constraint");
+    }
+    if (written.template_head()) {
+        return context.not_yet(written, "temp.param",
+                               "a template template-parameter");
+    }
+    TemplateParameter parameter{.kind = TemplateParameterKind::Type,
+                                .name = none_value,
+                                .where = context.location(written),
+                                .pack = false,
+                                .default_argument = none_value};
+    bool equal = false;
+    for (SyntaxElement e : written.elements()) {
+        if (equal) {
+            parameter.default_argument = context.location(e);
+            break;
+        }
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            parameter.pack = true;
+        else if (e.is(PreprocessingOpOrPunc::Equal))
+            equal = true;
+        else if (e.is_identifier()) {
+            parameter.name = context.name(e);
+            parameter.where = context.location(e);
+        }
+    }
+    parameters->append(parameter);
+    return done;
+}
+
+/*
+ * [temp.param]/1: a non-type template-parameter is a parameter-declaration
+ *
+ *     parameter-declaration:
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator '=' initializer-clause
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt '=' initializer-clause
+ *
+ * a declarator that is an identifier alone; the default argument is not
+ * analysed: it may name earlier parameters
+ */
+Checked
+DeclarationRules::non_type_parameter(syntax::ParameterDeclaration written,
+                                     OwnedArray<TemplateParameter> *parameters)
+{
+    if (written.attribute_specifier_seq()) {
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    }
+    /* [temp.param]/6: a non-type template-parameter "shall have one of the
+       following (possibly cv-qualified) types: a structural type ..."
+       ([temp.param]/7: a scalar type is one): any fundamental type but
+       void */
+    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    if (!type)
+        return type.failure();
+    TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
+                                .name = none_value,
+                                .where = context.location(written),
+                                .pack = false,
+                                .default_argument = none_value};
+    syntax::ParameterDeclarationParts parts =
+        syntax::parameter_declaration_parts(written);
+    SyntaxElement refused = parts.declarator;
+    if (parts.ellipsis)
+        refused = parts.ellipsis;
+    if (refused) {
+        return context.not_yet(refused, "dcl.decl",
+                               "this declarator of a template-parameter");
+    }
+    if (parts.identifier) {
+        parameter.name = context.name(parts.identifier);
+        parameter.where = context.location(parts.identifier);
+    }
+    if (parts.default_argument)
+        parameter.default_argument = context.location(parts.default_argument);
+    if (type->is_void()) {
+        return context.ill_formed(parameter.where, "temp.param",
+                                  "a non-type template parameter of type void");
+    }
+    parameters->append(parameter);
+    return done;
+}
+
+/* [temp.pre]/2: the declaration "shall declare or define a function, a
+   class, or a variable"; [temp.pre]/5: "the init-declarator-list in the
+   declaration shall contain at most one declarator" */
+void DeclarationRules::templated_simple_declaration(
+    syntax::SimpleDeclaration written,
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    if (written.attribute_specifier_seq()) {
+        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
+                        "an attribute");
+        return;
+    }
+    SyntaxElement list = syntax::init_declarator_list(written);
+    if (!list) {
+        class_template(written.decl_specifier_seq(), parameters);
+        return;
+    }
+    DeclSpecifiers specifiers;
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!type)
+        return;
+    /* [temp.pre]/2: a template declares no typedef-name */
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "temp.pre",
+                           "a typedef in a template-declaration");
+        return;
+    }
+    if (specifiers.storage.kind != StorageClass::None) {
+        context.not_yet(specifiers.storage.at, "basic.link",
+                        "a template with a storage-class-specifier");
+        return;
+    }
+    /* (the parser keeps one of more declarators as tokens) */
+    OwnedArray<SyntaxElement> declarators;
+    syntax::init_declarators(list, &declarators);
+    syntax::InitDeclaratorParts parts =
+        syntax::init_declarator_parts(declarators[0]);
+    if (parts.requires_clause) {
+        context.not_yet(parts.requires_clause, "temp.constr.decl",
+                        "a requires-clause");
+        return;
+    }
+    auto meaning = declarator(parts.declarator);
+    if (!meaning)
+        return;
+    if (meaning->function) {
+        if (parts.initializer) {
+            context.not_yet(parts.initializer, "dcl.fct.def",
+                            "an initializer of a function declarator");
+            return;
+        }
+        if (!function_template_alone(*meaning))
+            return;
+        /* (the templated declarations are recovery points, as
+           declaration()'s: a failure is reported, the next one analysed) */
+        (void)template_named(meaning->id, DeclarationKind::Function, parameters,
+                             false);
+        return;
+    }
+    if (!defaults_in_order(parameters))
+        return;
+    if (!type->is_complete()) {
+        context.ill_formed(meaning->id, "basic.def",
+                           "a variable of an incomplete type");
+        return;
+    }
+    if (!constexpr_variable(meaning->id, specifiers.constexpr_,
+                            static_cast<bool>(parts.initializer)))
+        return;
+    /* [temp.pre]/3: a variable template; its initializer analysed as far
+       as it depends on no parameter */
+    if (parts.initializer) {
+        InitializationRules initialization(context);
+        if (!initialization.initialize(*type, parts.initializer))
+            return;
+    }
+    (void)template_named(meaning->id, DeclarationKind::Variable, parameters,
+                         true);
+}
+
+/* [temp.param]/14: "If a template-parameter of a class template, variable
+   template, or alias template has a default template-argument, each
+   subsequent template-parameter shall either have a default
+   template-argument supplied or be a template parameter pack." */
+Checked DeclarationRules::defaults_in_order(
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    bool defaulted = false;
+    for (const TemplateParameter &parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack) {
+            return context.ill_formed(parameter.where, "temp.param",
+                                      "a template parameter missing a default "
+                                      "argument after one that has one");
+        }
+        defaulted = defaulted || parameter.default_argument;
+    }
+    return done;
+}
+
+/*
+ * [temp.class]/1: "A class template defines the layout and operations for
+ * an unbounded set of related types": a class-specifier or
+ * elaborated-type-specifier, the whole declaration.  Its definition is
+ * analysed as a class of the parameters' region (as far as it depends on no
+ * parameter), whose name inside it is the class, as the
+ * injected-class-name would be ([temp.local]/1).
+ */
+void DeclarationRules::class_template(
+    syntax::DeclSpecifierSeq specifiers,
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    SyntaxElement only = specifiers[0];
+    if (specifiers.size() != 1 || only.is_token()) {
+        context.not_yet(specifiers, "dcl.pre",
+                        "a template-declaration without declarators");
+        return;
+    }
+    if (!defaults_in_order(parameters))
+        return;
+    DeclSpecifier(only).visit(Overloaded{
+        [&](DeclSpecifier s) {
+            context.not_yet(s, syntax_kind_subclause(s.kind()),
+                            syntax_kind_name(s.kind()));
+        },
+        [&](ClassSpecifier s) {
+            if (!s.class_head().identifier()) {
+                context.not_yet(s, "temp.class", "this class template's head");
+                return;
+            }
+            if (template_named(s.class_head().identifier(),
+                               DeclarationKind::Class, parameters, true))
+                (void)class_specifier(s);
+        },
+        [&](ElaboratedClassSpecifier s) {
+            if (!s.identifier()) {
+                context.not_yet(s, "dcl.type.elab",
+                                "this elaborated-type-specifier");
+                return;
+            }
+            (void)template_named(s.identifier(), DeclarationKind::Class,
+                                 parameters, false);
+        },
+    });
+}
+
+/* [temp.pre]/2: a function template's definition */
+void DeclarationRules::templated_function_definition(
+    syntax::FunctionDefinition written,
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
+        written.requires_clause() || !written.decl_specifier_seq()) {
+        context.not_yet(written, "temp.pre",
+                        "this function template definition");
+        return;
+    }
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    auto meaning = declarator(written.declarator());
+    if (!return_type || !meaning)
+        return;
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
+                           "typedef in a function definition");
+        return;
+    }
+    if (specifiers.storage.kind != StorageClass::None) {
+        context.not_yet(specifiers.storage.at, "basic.link",
+                        "a template with a storage-class-specifier");
+        return;
+    }
+    if (!meaning->function) {
+        context.not_yet(written.declarator(), "dcl.fct.def.general",
+                        "a function definition whose declarator declares "
+                        "no function");
+        return;
+    }
+    if (!function_template_alone(*meaning) ||
+        !template_named(meaning->id, DeclarationKind::Function, parameters,
+                        true))
+        return;
+    /* [temp.res]/8: the definition is checked as far as it is not
+       dependent; nothing of it is kept until instantiation */
+    (void)function_body(written.function_body(), *return_type,
+                        meaning->parameters, none_value);
+}
+
+/* [temp.over.link]/1: "It is possible to overload function templates so
+   that two different function template specializations have the same
+   type": until their signatures are compared, a function template with
+   parameters is analysed only as the first declaration of its name */
+Checked
+DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
+{
+    ParameterList list = context.parameter_list(meaning.parameters);
+    if (list.empty() && !list.variadic())
+        return done;
+    if (!context.scope().enclosing()->find(context.name(meaning.id)))
+        return done;
+    return context.not_yet(meaning.id, "temp.over.link",
+                           "a function template with parameters, redeclared or "
+                           "overloaded");
+}
+
+Analysed<Template> DeclarationRules::template_named(
+    SyntaxElement id, DeclarationKind templated,
+    const OwnedArray<TemplateParameter> &parameters, bool definition)
+{
+    Name name = context.name(id);
+    /* [temp.local]/6: "A template-parameter shall not have the same name
+       as the template name." */
+    for (const TemplateParameter &parameter : parameters)
+        if (parameter.name && *parameter.name == name)
+            return context.ill_formed(id, "temp.local",
+                                      "a template parameter with the name "
+                                      "of its template");
+    /* (analysis is in the parameters' region: the template is a member of
+       the scope around it) */
+    auto previous = context.scope().enclosing()->find(name);
+    if (!previous) {
+        Template declared = context.declare_template(context.location(id), name,
+                                                     templated, parameters);
+        context.redeclare_template(declared, parameters, definition);
+        return declared;
+    }
+    auto earlier = previous->as_template();
+    if (templated == DeclarationKind::Function &&
+        (!earlier || earlier->templated() == DeclarationKind::Function) &&
+        (previous->as_function() || !same_template_head(*earlier, parameters)))
+        return context.not_yet(id, "over.load",
+                               "overloaded function templates");
+    /* [basic.scope.declarative]/4 */
+    if (!earlier || earlier->templated() != templated)
+        return context.ill_formed(id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    if (!same_template_head(*earlier, parameters))
+        return context.not_yet(id, "temp.over.link",
+                               "a redeclaration with another template-head");
+    /* [basic.def.odr]/1 */
+    if (definition && earlier->is_defined())
+        return context.ill_formed(id, "basic.def.odr",
+                                  "redefinition of a template");
+    /* [temp.param]/15: "A template-parameter shall not be given default
+       arguments by two different declarations in the same scope." */
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        if (parameters[i].default_argument &&
+            earlier->parameter(i).default_argument)
+            return context.ill_formed(*parameters[i].default_argument,
+                                      "temp.param",
+                                      "a template parameter given a default "
+                                      "argument twice");
+    context.redeclare_template(*earlier, parameters, definition);
+    return *earlier;
+}
+
+/* [temp.over.link]/6: "Two template-heads are equivalent if their
+   template-parameter-lists have the same length, corresponding
+   template-parameters are equivalent" (kind and pack alone so far: a
+   non-type parameter's type is int) */
+bool DeclarationRules::same_template_head(
+    Template earlier, const OwnedArray<TemplateParameter> &parameters)
+{
+    if (earlier.parameter_count() != parameters.size())
+        return false;
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        if (earlier.parameter(i).kind != parameters[i].kind ||
+            earlier.parameter(i).pack != parameters[i].pack)
+            return false;
+    return true;
+}
+
+} // namespace cplusplus::sema2

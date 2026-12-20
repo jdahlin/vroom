@@ -473,6 +473,11 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         return static_cast<uint32_t>(count);
     }
+    /* the elements there is room for before the array moves */
+    uint32_t room() const
+    {
+        return capacity;
+    }
     bool empty() const
     {
         return count == 0;

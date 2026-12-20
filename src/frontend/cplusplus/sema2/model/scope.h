@@ -1,0 +1,94 @@
+/*
+ * scope.h: [basic.scope.declarative] a declarative region and the entities
+ * declared in it (doc/PLAN-sema2.md): a namespace's
+ * ([basic.scope.namespace]), the global namespace's among them.
+ */
+#pragma once
+
+#include "declaration.h"
+
+namespace cplusplus::sema2
+{
+
+class Namespace;
+
+/* [basic.scope]: the kinds of declarative region */
+enum class ScopeKind : uint8_t {
+    Namespace,          /* [basic.scope.namespace] */
+    Class,              /* [basic.scope.class] */
+    TemplateParameters, /* [basic.scope.temp] */
+    FunctionParameters, /* [basic.scope.param] */
+    Block,              /* [basic.scope.block] */
+};
+
+class Scope : public Handle<ScopeIndex>
+{
+    SEMA2_HANDLE_OPTIONAL(Scope)
+    Scope(const Storage &storage, ScopeIndex record)
+        : Handle<ScopeIndex>(storage, record)
+    {
+    }
+    /* [basic.scope.namespace]/4: the outermost declarative region, the
+       global namespace's */
+    bool is_global() const;
+    /* [temp.local]/6: the region of a template-declaration's parameters
+       (owned by no entity) */
+    bool is_template_parameters() const;
+    ScopeKind kind() const;
+    /* [basic.scope.block], [basic.scope.param]: a scope of a function's
+       body, where a declaration declares a local entity ([basic.pre]/7) */
+    bool is_block() const;
+    /* the scope it is in; none for the global namespace */
+    Optional<Scope> enclosing() const;
+    /* the namespace, class or function whose region it is; none for the
+       global namespace, a template's parameters and a block */
+    Optional<Declaration> owner() const;
+    /* [basic.scope.declarative]/4: the entity declared here with this
+       name, if one is (a list searched in order: a table when it
+       matters) */
+    Optional<Declaration> find(Name name) const;
+
+    /* [basic.scope.namespace]/1: its members, in the order of their first
+       declarations: for (Declaration d : scope) */
+    class Members
+    {
+      public:
+        Declaration operator*() const;
+        Members &operator++();
+        friend bool operator==(const Members &a, const Members &b)
+        {
+            return a.home == b.home && a.at == b.at;
+        }
+
+      private:
+        friend class Scope;
+        friend struct MembersAfter;
+        Members(const Storage *home, Optional<DeclarationIndex> at)
+            : home(home), at(at)
+        {
+        }
+        const Storage *home;
+        Optional<DeclarationIndex> at;
+    };
+    Members begin() const;
+    Members end() const;
+    /* the entities declared here after `last` (none: all of them), as a
+       range: what a declaration declared that was not here before it.
+       `last` is this scope's (last(), earlier): another's fails a check */
+    struct MembersAfter {
+        Members first;
+        Members begin() const
+        {
+            return first;
+        }
+        Members end() const
+        {
+            return {first.home, none_value};
+        }
+    };
+    MembersAfter members_after(Optional<Declaration> last) const;
+    /* the entity declared here last, if any */
+    Optional<Declaration> last() const;
+};
+
+} // namespace cplusplus::sema2

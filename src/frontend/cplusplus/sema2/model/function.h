@@ -1,0 +1,130 @@
+/*
+ * function.h: [dcl.fct] the semantic model's functions (doc/PLAN-sema2.md).
+ * A member function ([class.mfct]) will be a Method, derived from this.
+ */
+#pragma once
+
+#include "declaration.h"
+#include "scope.h"
+#include "statement.h"
+
+namespace cplusplus::sema2
+{
+
+/* [dcl.constexpr]/2: a function declared constexpr or consteval (an
+   immediate function) */
+enum class ConstexprKind : uint8_t {
+    None,
+    Constexpr,
+    Consteval,
+};
+
+/* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
+   /5's adjustments, and where it is declared */
+struct Parameter {
+    Type type;
+    Location where;
+    Optional<Name> name;
+};
+
+/* [dcl.fct]/3: where a function's parameters are, in the storage's list of
+   parameters, and whether the parameter-declaration-clause ends in an
+   ellipsis */
+struct FunctionParameters {
+    ParameterIndex first;
+    uint32_t count = 0;
+    bool variadic = false;
+};
+
+/* [dcl.fct]/3: a function's parameters, in order.  Like every range of
+   the model it reads storage by index as it goes, so it stays valid while
+   tables grow (a pointer into a table would not) */
+class ParameterList
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const Storage *home, ParameterIndex at) : home(home), at(at)
+        {
+        }
+        Parameter operator*() const;
+        Iterator &operator++()
+        {
+            at = at.after(1);
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.home == b.home && a.at == b.at;
+        }
+
+      private:
+        const Storage *home;
+        ParameterIndex at;
+    };
+    ParameterList(const Storage &home, FunctionParameters list)
+        : home(&home), list(list)
+    {
+    }
+    Iterator begin() const
+    {
+        return {home, list.first};
+    }
+    Iterator end() const
+    {
+        return {home, list.first.after(list.count)};
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return list.count == 0;
+    }
+    /* how many (the ellipsis is not one) */
+    [[nodiscard]] uint32_t size() const
+    {
+        return list.count;
+    }
+    /* "... with the ellipsis" */
+    [[nodiscard]] bool variadic() const
+    {
+        return list.variadic;
+    }
+    /* [dcl.fct]/5: "The resulting list of transformed parameter types and
+       the presence or absence of the ellipsis ... is the function's
+       parameter-type-list": the two lists are the same */
+    friend bool operator==(ParameterList a, ParameterList b);
+
+  private:
+    const Storage *home;
+    FunctionParameters list;
+};
+
+class Function : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Function)
+    Function(const Storage &storage, DeclarationIndex record)
+        : Declaration(storage, record)
+    {
+    }
+    /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
+       its return type T (no parameters yet) */
+    Type return_type() const;
+    /* [dcl.fct]/3: its parameter-type-list */
+    ParameterList parameters() const;
+    /* [dcl.fct.def.general]: its definition's parameters (their names are
+       the definition's) and their variables, the function parameter scope
+       ([basic.scope.param]/1), once it is defined */
+    ParameterList definition_parameters() const;
+    Optional<Scope> parameter_scope() const;
+    /* [dcl.fct.def.general]/1: the function-body's compound-statement,
+       once a definition gives it one */
+    Optional<Statement> body() const;
+    /* [dcl.constexpr]/1: the specifier all its declarations carry */
+    ConstexprKind constexpr_kind() const;
+    /* [basic.start.main]/1: the function is the program's main function */
+    bool is_main() const;
+    /* [class.mfct]: the class it is a member of, for a member function */
+    Optional<Class> member_of() const;
+};
+
+} // namespace cplusplus::sema2

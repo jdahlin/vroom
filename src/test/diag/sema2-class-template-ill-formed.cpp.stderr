@@ -1,0 +1,4 @@
+sema2-class-template-ill-formed.cpp:6:27: error: redefinition of a template [basic.def.odr]
+sema2-class-template-ill-formed.cpp:8:32: error: a template parameter missing a default argument after one that has one [temp.param]
+sema2-class-template-ill-formed.cpp:9:27: error: a template parameter with the name of its template [temp.local]
+sema2-class-template-ill-formed.cpp:11:27: error: redefinition as a different kind of entity [basic.scope.declarative]

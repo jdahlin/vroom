@@ -1,0 +1,1 @@
+sema2-overload-not-yet.cpp:8:12: error: -fsema2 does not analyse overload resolution that ranks conversion sequences yet [over.match.best]

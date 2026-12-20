@@ -1,0 +1,48 @@
+/*
+ * variable.h: [basic.pre]/6 the semantic model's variables
+ * (doc/PLAN-sema2.md): "A variable is introduced by the declaration of a
+ * reference other than a non-static data member or of an object."
+ */
+#pragma once
+
+#include "declaration.h"
+#include "expression.h"
+
+namespace cplusplus::sema2
+{
+
+/* [basic.stc]/1: the storage durations of the model's variables (no
+   thread or dynamic one yet) */
+enum class StorageDuration : uint8_t { Automatic, Static };
+
+/* what a variable's declaration says of it */
+struct VariableSpecifics {
+    /* [basic.stc.static]/1, [basic.stc.auto]/1 */
+    StorageDuration duration;
+    /* [dcl.constexpr]/10 */
+    bool constexpr_;
+    /* [basic.link]/3.1: declared static at namespace scope */
+    bool internal;
+    /* [dcl.pre]/11: not an extern declaration without an initializer */
+    bool defined;
+};
+
+class Variable : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Variable)
+    Variable(const Storage &storage, DeclarationIndex record)
+        : Declaration(storage, record)
+    {
+    }
+    /* [dcl.pre]/9: the type its decl-specifiers and declarator describe */
+    Type type() const;
+    /* [dcl.init]: the value its initializer gives it; none: it is
+       default-initialized ([dcl.init]/12) */
+    Optional<Expression> initializer() const;
+    /* [dcl.constexpr]/10: declared constexpr, so const */
+    bool is_constexpr() const;
+    /* [basic.stc] */
+    StorageDuration storage_duration() const;
+};
+
+} // namespace cplusplus::sema2

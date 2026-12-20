@@ -1,0 +1,225 @@
+/*
+ * declarator.cpp: [dcl.decl] Declarators, [dcl.fct] Functions.
+ *
+ *     declarator:
+ *         ptr-declarator
+ *         noptr-declarator parameters-and-qualifiers trailing-return-type
+ *     noptr-declarator:
+ *         declarator-id attribute-specifier-seq_opt
+ *         noptr-declarator parameters-and-qualifiers
+ *         noptr-declarator [ constant-expression_opt ] attribute-specifier-seq_opt
+ *         ( ptr-declarator )
+ *     parameters-and-qualifiers:
+ *         ( parameter-declaration-clause ) cv-qualifier-seq_opt
+ *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
+ *
+ * ([dcl.meaning] is the meaning of a declarator)
+ */
+#include "declarations.h"
+
+namespace cplusplus::sema2
+{
+
+/* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
+   names the identifier that is declared."  In a declaration T D:
+   [dcl.meaning]/5, D an unadorned identifier: "the type of this identifier
+   is T"; [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
+   "the type of the declarator-id in D is ... function of
+   (parameter-type-list) ... returning T" */
+Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
+{
+    if (written.is_identifier())
+        return DeclaratorMeaning{
+            .id = written, .function = false, .parameters = {}};
+    if (written.is_token())
+        return context.not_yet(written, "dcl.meaning", "this declarator-id");
+    return syntax::Declarator(written).visit(Overloaded{
+        [&](syntax::Declarator d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "dcl.decl", "this declarator");
+        },
+        [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
+            if (!d.parameters_and_qualifiers())
+                return context.not_yet(d, "dcl.array", "an array declarator");
+            auto parameters =
+                parameters_and_qualifiers(d.parameters_and_qualifiers());
+            if (!parameters)
+                return parameters.failure();
+            /* D1 is the declarator-id: a function of a name (a pointer
+               to function, D1 parenthesized, is another declarator) */
+            SyntaxElement d1 = syntax::declarator_before_parameters(d);
+            if (!d1.is_identifier()) {
+                context.drop_parameters(*parameters);
+                return context.not_yet(d1, "dcl.meaning", "this declarator-id");
+            }
+            return DeclaratorMeaning{
+                .id = d1, .function = true, .parameters = *parameters};
+        },
+        [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "dcl.fct", "a trailing-return-type");
+        },
+        [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "dcl.ptr", "a ptr-declarator");
+        },
+        [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "temp.variadic", "a pack declarator");
+        },
+        [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "dcl.meaning", "a qualified name");
+        },
+        [&](DestructorTypeId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "class.dtor", "a destructor");
+        },
+        [&](OperatorFunctionId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "over.oper", "an operator function");
+        },
+        [&](LiteralOperatorId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "over.literal", "a literal operator");
+        },
+        [&](ConversionFunctionId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "class.conv.fct",
+                                   "a conversion function");
+        },
+        [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "temp.names", "a template-id");
+        },
+        [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
+            return context.not_yet(d, "temp.names", "a template-id");
+        },
+    });
+}
+
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration-clause:
+ *         parameter-declaration-list_opt ..._opt
+ *         parameter-declaration-list , ...
+ *     parameter-declaration-list:
+ *         parameter-declaration
+ *         parameter-declaration-list , parameter-declaration
+ *
+ * the parameters, added to the storage's list; [dcl.fct]/4: "If the
+ * parameter-declaration-clause is empty, the function takes no arguments."
+ */
+Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
+    syntax::ParametersAndQualifiers written)
+{
+    if (written.cv_qualifier_seq())
+        return context.not_yet(written.cv_qualifier_seq(), "class.this",
+                               "a cv-qualifier-seq");
+    if (written.noexcept_specifier())
+        return context.not_yet(written.noexcept_specifier(), "except.spec",
+                               "a noexcept-specifier");
+    /* (the ref-qualifier is a token after the parenthesis) */
+    if (!written.back().is(PreprocessingOpOrPunc::RightParenthesis))
+        return context.not_yet(written.back(), "class.mfct.non.static",
+                               "a ref-qualifier");
+    if (written.attribute_specifier_seq())
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    OwnedArray<syntax::ParameterDeclaration> declarations;
+    bool variadic =
+        syntax::parameter_declarations(SyntaxRef(written), &declarations);
+    FunctionParameters list = context.parameters_start();
+    list.variadic = variadic;
+    /* [basic.scope.param]: the parameters' names, one region */
+    OwnedArray<Name> names;
+    for (syntax::ParameterDeclaration declaration : declarations) {
+        if (Checked checked = parameter_declaration(declaration, list, names);
+            !checked) {
+            context.drop_parameters(list);
+            return checked.failure();
+        }
+    }
+    /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
+       parameter of non-dependent type void is equivalent to an empty
+       parameter list.  Except for this special case, a parameter shall
+       not have type cv void." */
+    bool void_alone = false;
+    for (Parameter parameter : context.parameter_list(list)) {
+        if (!parameter.type.is_void())
+            continue;
+        if (list.count == 1 && !variadic && names.empty()) {
+            void_alone = true;
+            continue;
+        }
+        context.drop_parameters(list);
+        return context.ill_formed(parameter.where, "dcl.fct",
+                                  "a parameter of type void");
+    }
+    if (void_alone) {
+        context.drop_parameters(list);
+        list.count = 0;
+    }
+    return list;
+}
+
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration:
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator = initializer-clause
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt = initializer-clause
+ *
+ * one parameter, added to `list`; its name, if it has one, to `names`
+ */
+Checked
+DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
+                                        FunctionParameters &list,
+                                        OwnedArray<Name> &names)
+{
+    if (written.attribute_specifier_seq()) {
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    }
+    /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
+       [dcl.constexpr]/1) */
+    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    if (!type)
+        return type.failure();
+    /* (an unnamed parameter is where its omitted declarator would be) */
+    Parameter parameter{.type = *type,
+                        .where = context.location_after(
+                            SyntaxRef(written.decl_specifier_seq()))};
+    syntax::ParameterDeclarationParts parts =
+        syntax::parameter_declaration_parts(written);
+    if (parts.equal) {
+        return context.not_yet(parts.equal, "dcl.fct.default",
+                               "a default argument");
+    }
+    if (parts.ellipsis) {
+        return context.not_yet(parts.ellipsis, "temp.variadic",
+                               "a function parameter pack");
+    }
+    /* a declarator other than the identifier, an abstract-declarator */
+    if (parts.declarator) {
+        return context.not_yet(parts.declarator,
+                               syntax_kind_subclause(parts.declarator.kind()),
+                               syntax_kind_name(parts.declarator.kind()));
+    }
+    if (parts.identifier) {
+        Name name = context.name(parts.identifier);
+        /* [basic.scope.declarative]/4: two parameters of one name are two
+           entities of one name in one region */
+        for (Name earlier : names)
+            if (earlier == name) {
+                return context.ill_formed(parts.identifier,
+                                          "basic.scope.declarative",
+                                          "two parameters of one name");
+            }
+        names.append(name);
+        parameter.where = context.location(parts.identifier);
+        parameter.name = name;
+    }
+    /* [dcl.fct]/5: "After determining the type of each parameter, any
+       parameter of type 'array of T' or of function type T is adjusted to
+       be 'pointer to T'.  After producing the list of parameter types, any
+       top-level cv-qualifiers modifying a parameter type are deleted":
+       none of these types has either */
+    context.add_parameter(list, parameter);
+    return done;
+}
+
+} // namespace cplusplus::sema2

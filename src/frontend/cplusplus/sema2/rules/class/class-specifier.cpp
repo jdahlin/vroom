@@ -1,0 +1,401 @@
+/*
+ * class-specifier.cpp: [class.pre] class definitions, [class.mem] their
+ * members, [dcl.type.elab] a class declared by an elaborated-type-specifier.
+ *
+ *     class-specifier:
+ *         class-head '{' member-specification_opt '}'
+ *     class-head:
+ *         class-key attribute-specifier-seq_opt class-head-name class-virt-specifier_opt base-clause_opt
+ *         class-key attribute-specifier-seq_opt base-clause_opt
+ *
+ * A class is no type of the model's yet: a declaration whose
+ * decl-specifier-seq is a class-specifier or elaborated-type-specifier
+ * alone, with no declarator, is analysed; a class named as the type of
+ * something is refused.
+ */
+#include "../declaration/declarations.h"
+
+namespace cplusplus::sema2
+{
+
+/* [class.pre]/1: class-key ::= class | struct | union */
+static Optional<ClassKey> class_key(SyntaxElement keyword)
+{
+    switch (keyword.keyword()) {
+    case StandardKeyword::Class:
+        return ClassKey::Class;
+    case StandardKeyword::Struct:
+        return ClassKey::Struct;
+    case StandardKeyword::Union:
+        return ClassKey::Union;
+    default:
+        return none_value;
+    }
+}
+
+Analysed<Class>
+DeclarationRules::class_specifier(syntax::ClassSpecifier written)
+{
+    syntax::ClassHead head = written.class_head();
+    if (head.attribute_specifier_seq()) {
+        return context.not_yet(head.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    }
+    if (head.base_clause()) {
+        return context.not_yet(head.base_clause(), "class.derived",
+                               "a base-clause");
+    }
+    if (!head.identifier()) {
+        return context.not_yet(head, "class.pre",
+                               "an unnamed class or a class-head-name with "
+                               "a nested-name-specifier");
+    }
+    auto key = class_key(head[0]);
+    if (!key) {
+        return context.not_yet(head, "class.pre", "this class-head");
+    }
+    auto defined = class_named(head[0], head.identifier(), *key, true);
+    if (!defined)
+        return defined.failure();
+    EnteredScope body(context, defined->members());
+    OwnedArray<MemberFunctionBody> bodies;
+    if (written.member_specification())
+        member_specification(written.member_specification(), &bodies);
+    /* [class.mem]/7: "A class is considered a completely-defined object
+       type (or complete type) at the closing } of the class-specifier." */
+    context.define_class(*defined);
+    /* [class.mem]/6: a function body is a complete-class context: analysed
+       once the class is complete */
+    /* (a recovery point: a body that fails is reported, and the next is
+       analysed; the class stays defined) */
+    for (const MemberFunctionBody &deferred : bodies) {
+        if (!parameters_complete(deferred.function))
+            continue;
+        (void)function_body(syntax::FunctionBody(deferred.body),
+                            deferred.function.return_type(),
+                            deferred.parameters, deferred.function);
+    }
+    return defined;
+}
+
+/*
+ *     elaborated-type-specifier:
+ *         class-key attribute-specifier-seq_opt nested-name-specifier_opt identifier
+ *         ...
+ *
+ * [class.name]/2: "A class declaration introduces the class name into the
+ * scope where it is declared"; the class-key alone and an identifier
+ */
+Analysed<Class>
+DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                   bool declaration_alone)
+{
+    auto key = class_key(written[0]);
+    if (!key || written.attribute_specifier_seq() ||
+        written.nested_name_specifier() || written.simple_template_id() ||
+        !written.identifier())
+        return context.not_yet(written, "dcl.type.elab",
+                               "this elaborated-type-specifier");
+    /* [dcl.type.elab]/2: "class-key attribute-specifier-seq_opt identifier
+       ;" alone declares the class in the current scope; otherwise the
+       identifier is looked up first ([basic.lookup.elab]) and names the
+       class found, or declares one ([basic.scope.pdecl]/7) */
+    if (!declaration_alone)
+        if (auto found =
+                context.unqualified_lookup(context.name(written.identifier()))
+                    .first())
+            if (auto named = found->as_class()) {
+                if ((*key == ClassKey::Union) !=
+                    (named->key() == ClassKey::Union))
+                    return context.ill_formed(written[0], "dcl.type.elab",
+                                              "a class-key that does not "
+                                              "agree with the class's "
+                                              "declaration");
+                return *named;
+            }
+    return class_named(written[0], written.identifier(), *key, false);
+}
+
+Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
+                                              SyntaxElement id, ClassKey key,
+                                              bool definition)
+{
+    /* [class.local] */
+    if (context.scope().is_block())
+        return context.not_yet(id, "class.local", "a local class");
+    Name name = context.name(id);
+    auto previous = context.scope().find(name);
+    if (!previous)
+        return context.declare_class(context.location(id), name, key);
+    auto earlier = previous->as_class();
+    /* [dcl.typedef]/7: "a class or enumeration shall not be declared with
+       the same name as a typedef-name that is declared in that scope and
+       refers to a type other than the class or enumeration itself" */
+    if (auto aliased = previous->as_type_alias()) {
+        auto aliased_class = aliased->as_class();
+        if (!aliased_class)
+            return context.ill_formed(id, "dcl.typedef",
+                                      "a class with the name of a "
+                                      "typedef-name of another type");
+        earlier = aliased_class;
+    }
+    /* [class.name]/2: a class name may be hidden by a variable or function
+       of its name in its scope */
+    if (!earlier && (previous->as_function() || previous->as_variable()))
+        return context.not_yet(id, "class.name",
+                               "a class and a variable or function of one "
+                               "name");
+    if (!earlier)
+        return context.ill_formed(id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    /* [dcl.type.elab]/3: "The class-key ... shall agree in kind with the
+       declaration to which the name ... refers": union, or not */
+    if ((key == ClassKey::Union) != (earlier->key() == ClassKey::Union))
+        return context.ill_formed(key_at, "dcl.type.elab",
+                                  "a class-key that does not agree with the "
+                                  "class's declaration");
+    /* [basic.def.odr]/1: "No translation unit shall contain more than one
+       definition of any ... class type" */
+    if (definition && earlier->is_defined())
+        return context.ill_formed(id, "basic.def.odr",
+                                  "redefinition of a class");
+    return *earlier;
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-specification:
+ *         member-declaration member-specification_opt
+ *         access-specifier ':' member-specification_opt
+ *
+ * (the parse gives a member function's function-definition in place of
+ * its member-declaration; access is not checked yet)
+ */
+void DeclarationRules::member_specification(
+    syntax::MemberSpecification written, OwnedArray<MemberFunctionBody> *bodies)
+{
+    for (SyntaxElement e : written.elements()) {
+        /* (an access-specifier and its colon) */
+        if (e.is_token())
+            continue;
+        MemberDeclaration(e).visit(Overloaded{
+            [&](MemberDeclaration d) {
+                context.not_yet(d, syntax_kind_subclause(d.kind()),
+                                syntax_kind_name(d.kind()));
+            },
+            [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            [&](FunctionDefinition d) {
+                member_function_definition(d, bodies);
+            },
+        });
+    }
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-declaration:
+ *         attribute-specifier-seq_opt decl-specifier-seq_opt member-declarator-list_opt ';'
+ *         ...
+ */
+void DeclarationRules::member_declaration(
+    syntax::MemberSimpleDeclaration written)
+{
+    if (written.attribute_specifier_seq()) {
+        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
+                        "an attribute");
+        return;
+    }
+    if (!written.decl_specifier_seq()) {
+        context.not_yet(written, "class.mem",
+                        "a member-declaration without decl-specifiers");
+        return;
+    }
+    /* (a declarator that is an identifier alone is a token of the
+       declaration) */
+    OwnedArray<SyntaxElement> declarators;
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { declarators.append(one); },
+            [&](MemberDeclarators many) {
+                syntax::list_items(many, &declarators);
+            },
+        });
+    else if (SyntaxElement id = written.identifier())
+        declarators.append(id);
+    DeclSpecifiers flags;
+    auto type = decl_specifier_seq(written.decl_specifier_seq(),
+                                   !declarators.empty(), flags);
+    if (!type)
+        return;
+    /* [class.mem]/1: a member-declaration of a class and no declarator
+       declares the class alone */
+    if (declarators.empty() && type->as_class())
+        return;
+    if (declarators.empty()) {
+        context.not_yet(written, "dcl.pre",
+                        "a declaration without declarators");
+        return;
+    }
+    for (SyntaxElement member : declarators)
+        member_declarator(member, *type, flags);
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-declarator:
+ *         declarator virt-specifier-seq_opt pure-specifier_opt
+ *         declarator requires-clause
+ *         declarator brace-or-equal-initializer_opt
+ *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
+ */
+void DeclarationRules::member_declarator(SyntaxElement member, Type type,
+                                         const DeclSpecifiers &flags)
+{
+    bool parts = false;
+    if (!member.is_token())
+        MemberDeclarator(member).visit(Overloaded{
+            [&](MemberDeclarator) {},
+            [&](MemberDeclaratorWithParts) { parts = true; },
+        });
+    if (parts) {
+        context.not_yet(member, "class.mem",
+                        "a bit-field or a member with an initializer");
+        return;
+    }
+    /* (a recovery point, as each member declarator below: its failure is
+       reported, and the next member is analysed) */
+    if (flags.typedef_) {
+        (void)typedef_name(member, type);
+        return;
+    }
+    auto meaning = declarator(member);
+    if (!meaning || !member_storage(flags.storage, meaning->function))
+        return;
+    if (meaning->function)
+        (void)member_function(*meaning, type, flags.constexpr_);
+    /* [dcl.constexpr]/1: a static data member may be constexpr, not a
+       non-static one */
+    else if (flags.constexpr_.kind != ConstexprKind::None)
+        context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
+                           "a non-static data member declared constexpr");
+    else
+        (void)data_member(meaning->id, type);
+}
+
+/* [class.mfct]/1: "A member function may be defined in its class
+   definition, in which case it is an inline member function" */
+void DeclarationRules::member_function_definition(
+    syntax::FunctionDefinition written, OwnedArray<MemberFunctionBody> *bodies)
+{
+    if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
+        written.requires_clause()) {
+        context.not_yet(written, "class.mfct",
+                        "this member function definition");
+        return;
+    }
+    if (!written.decl_specifier_seq()) {
+        context.not_yet(written, "class.ctor",
+                        "a function definition without decl-specifiers");
+        return;
+    }
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    auto meaning = declarator(written.declarator());
+    if (!return_type || !meaning)
+        return;
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
+                           "typedef in a function definition");
+        return;
+    }
+    if (!meaning->function) {
+        context.not_yet(written.declarator(), "dcl.fct.def.general",
+                        "a function definition whose declarator declares "
+                        "no function");
+        return;
+    }
+    if (!member_storage(specifiers.storage, true))
+        return;
+    auto declared =
+        member_function(*meaning, *return_type, specifiers.constexpr_);
+    if (declared)
+        bodies->append({.function = *declared,
+                        .parameters = meaning->parameters,
+                        .body = written.function_body()});
+}
+
+/* [dcl.stc]: a member's storage-class-specifier */
+Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
+                                         bool function)
+{
+    switch (storage.kind) {
+    case StorageClass::None:
+        return done;
+    /* [class.static] */
+    case StorageClass::Static:
+        return context.not_yet(storage.at, "class.static", "a static member");
+    /* [dcl.stc]/5: "The extern specifier shall not be used in the
+       declaration of a class member" */
+    case StorageClass::Extern:
+        return context.ill_formed(storage.at, "dcl.stc", "an extern member");
+    /* /8: "The mutable specifier shall appear only in the declaration of
+       a non-static data member" (const and references are not analysed
+       yet) */
+    case StorageClass::Mutable:
+        if (!function)
+            return done;
+        return context.ill_formed(storage.at, "dcl.stc",
+                                  "a mutable member function");
+    }
+    return done;
+}
+
+/* [class.mfct]: a member function the member-specification declares */
+Analysed<Function>
+DeclarationRules::member_function(const DeclaratorMeaning &meaning,
+                                  Type returns, ConstexprSpecifier constexpr_)
+{
+    SyntaxElement id = meaning.id;
+    Name name = context.name(id);
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    /* [class.mem]/5: "A member shall not be declared twice in the
+       member-specification, except that a nested class or member class
+       template can be declared and then later defined": a function of
+       another parameter-type-list is an overload ([over.load]/1) */
+    for (Declaration previous : context.declarations_here(name)) {
+        auto function = previous.as_function();
+        if (function && !(function->parameters() == parameters))
+            continue;
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(id, "class.mem", "a member declared twice");
+    }
+    return context.declare_function(context.location(id), name, returns,
+                                    meaning.parameters, false, constexpr_.kind,
+                                    false);
+}
+
+/* [class.mem]/3: a member-declarator of an object type declares a
+   non-static data member */
+Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
+{
+    /* [class.mem]/15: "The type of a non-static data member shall not be
+       an incomplete type" */
+    if (!type.is_complete())
+        return context.ill_formed(id, "class.mem",
+                                  "a data member of an incomplete type");
+    Name name = context.name(id);
+    /* ([class.mem]/21 forbids the class's name only once it has a
+       user-declared constructor: none is analysed yet) */
+    /* [class.mem]/5: "A member shall not be declared twice in the
+       member-specification" */
+    if (context.scope().find(name))
+        return context.ill_formed(id, "class.mem", "a member declared twice");
+    return context.declare_data_member(context.location(id), name, type);
+}
+
+} // namespace cplusplus::sema2

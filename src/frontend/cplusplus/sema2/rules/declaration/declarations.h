@@ -1,0 +1,220 @@
+/*
+ * declarations.h: the rules of [dcl] (doc/PLAN-sema2.md).
+ */
+#pragma once
+
+#include "../../context/context.h"
+#include "../../model/template.h"
+#include "../../syntax/syntax.h"
+
+namespace cplusplus::sema2
+{
+
+/* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
+   function of no parameters */
+struct DeclaratorMeaning {
+    SyntaxElement id;      /* [dcl.meaning]/1: the declarator-id */
+    bool function = false; /* [dcl.fct]/1 */
+    /* [dcl.fct]/3: a function's parameter-type-list */
+    FunctionParameters parameters;
+};
+
+/* [dcl.type.simple]/3: the simple-type-specifier keywords of a
+   decl-specifier-seq as a multiset ("freely intermixed ... in any order":
+   only how often each keyword appears matters) */
+class SimpleTypeKeywords
+{
+  public:
+    /* false: a keyword no row of Table 14 has */
+    bool add(StandardKeyword keyword);
+    /* Table 14: the type of the row the keywords are, if one is */
+    Optional<FundamentalType> type() const;
+
+  private:
+    /* each keyword's count in a 2-bit field (long long: two) */
+    uint32_t key = 0;
+};
+
+/* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
+   written */
+struct ConstexprSpecifier {
+    ConstexprKind kind = ConstexprKind::None;
+    SyntaxElement at;
+};
+
+/* [dcl.stc]/1: the storage-class-specifier, or none (thread_local is
+   refused), and where it is written */
+enum class StorageClass : uint8_t { None, Static, Extern, Mutable };
+struct StorageClassSpecifier {
+    StorageClass kind = StorageClass::None;
+    SyntaxElement at;
+};
+
+/* [dcl.spec]: the decl-specifiers that are no type-specifier and that
+   analysis has rules for */
+struct DeclSpecifiers {
+    /* [dcl.typedef] */
+    bool typedef_ = false;
+    /* [dcl.constexpr] */
+    ConstexprSpecifier constexpr_;
+    /* [dcl.stc] */
+    StorageClassSpecifier storage;
+};
+
+/* [class.mem]/6: a member function's body, analysed once its class is
+   complete */
+struct MemberFunctionBody {
+    Function function;
+    FunctionParameters parameters;
+    SyntaxElement body;
+};
+
+class DeclarationRules
+{
+  public:
+    explicit DeclarationRules(Context &context) : context(context)
+    {
+    }
+    /* [dcl.pre]/1: a declaration of the translation unit */
+    /* [basic.link]/1: the translation unit's declarations, in order */
+    void translation_unit(syntax::TranslationUnit written);
+    void declaration(syntax::Declaration written);
+    /* [dcl.pre]: a simple-declaration */
+    Checked simple_declaration(syntax::SimpleDeclaration written);
+    /* [dcl.fct.def.general] */
+    Analysed<Function> function_definition(syntax::FunctionDefinition written);
+    /* [namespace.def] */
+    void named_namespace_definition(syntax::NamedNamespaceDefinition written);
+    void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
+    /* [temp.pre] */
+    void template_declaration(syntax::TemplateDeclaration written);
+
+  private:
+    /* [dcl.spec]: the type the decl-specifier-seq specifies */
+    /* (specifiers: where typedef, constexpr or consteval may appear, set
+       from them) */
+    Analysed<Type>
+    decl_specifier_seq(syntax::DeclSpecifierSeq written,
+                       bool declarators = true,
+                       Optional<DeclSpecifiers &> specifiers = none_value);
+    /* [dcl.decl], [dcl.meaning] */
+    Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
+    /* [dcl.fct]/4: parameters-and-qualifiers */
+    Analysed<FunctionParameters>
+    parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    Checked parameter_declaration(syntax::ParameterDeclaration written,
+                                  FunctionParameters &list,
+                                  OwnedArray<Name> &names);
+    /* [dcl.fct.def.general]/2: a definition's parameters are complete */
+    Checked parameters_complete(Function function);
+    /* [dcl.decl]/3: one init-declarator of a declaration whose
+       decl-specifiers specify `type` */
+    Checked init_declarator(Type type, SyntaxElement written,
+                            const DeclSpecifiers &specifiers);
+    /* [dcl.typedef]: the typedef-name a declarator of a typedef
+       declaration declares */
+    Checked typedef_name(SyntaxElement written, Type type);
+    /* [dcl.fct]: the function a function declarator declares, new or
+       redeclared */
+    Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
+                                            Type returns,
+                                            const DeclSpecifiers &specifiers);
+    /* [dcl.pre]/11: the variable an object declaration defines */
+    /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
+       initialized, never consteval */
+    Checked constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
+                               bool initialized);
+    Analysed<Variable> variable_definition(SyntaxElement id, Type type,
+                                           const DeclSpecifiers &specifiers,
+                                           SyntaxElement initializer);
+    /* [dcl.stc]: a redeclaration of a variable */
+    Analysed<Variable> variable_redeclaration(SyntaxElement id,
+                                              Variable earlier, Type type,
+                                              bool static_, bool defines);
+    /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
+    Checked member_storage(StorageClassSpecifier storage, bool function);
+    /* [dcl.stc]/1 */
+    Checked storage_class_specifier(SyntaxElement specifier,
+                                    Optional<DeclSpecifiers &> specifiers);
+    /* [dcl.fct.def.general]/1: function-body */
+    /* (defined: the function the body defines; none for a template's) */
+    Analysed<Statement> function_body(syntax::FunctionBody written,
+                                      Type return_type,
+                                      FunctionParameters parameters,
+                                      Optional<Function> defined);
+    /* [basic.scope.block]/2: an error when the name redeclares a
+       parameter in the function's outermost block */
+    Checked parameter_not_redeclared(SyntaxElement id);
+
+    /* [namespace.def]/2, /5: the namespace a definition of this name
+       extends, or a new one */
+    Analysed<Namespace> namespace_named(SyntaxElement identifier, bool inline_);
+    /* [namespace.def]/2: a namespace of this name introduced in the
+       current namespace or in a member of its inline namespace set */
+    Optional<Namespace> previous_namespace(Scope region, Name name);
+    void nested_namespace(const OwnedArray<syntax::NestedNamespace> &path,
+                          uint32_t i, Optional<syntax::DeclarationSeq> body);
+    /* [namespace.def]/3: the declarations of a namespace-body */
+    void namespace_body(Namespace entered,
+                        Optional<syntax::DeclarationSeq> declarations);
+
+    /* [class.pre]: the class a class-specifier defines, or an
+       elaborated-type-specifier names or declares (alone: the whole
+       declaration, no declarator) */
+    Analysed<Class> class_specifier(syntax::ClassSpecifier written);
+    Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                     bool declaration_alone);
+    /* [dcl.type.simple]: the class a type-name names */
+    Analysed<Type> type_name(SyntaxElement identifier);
+    /* [class.pre]: the class a declaration of this name declares, new or
+       redeclared */
+    Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,
+                                ClassKey key, bool definition);
+    /* [class.mem] */
+    void member_specification(syntax::MemberSpecification written,
+                              OwnedArray<MemberFunctionBody> *bodies);
+    void member_function_definition(syntax::FunctionDefinition written,
+                                    OwnedArray<MemberFunctionBody> *bodies);
+    Checked function_template_alone(const DeclaratorMeaning &meaning);
+    Analysed<Function> member_function(const DeclaratorMeaning &meaning,
+                                       Type returns,
+                                       ConstexprSpecifier constexpr_);
+    void member_declaration(syntax::MemberSimpleDeclaration written);
+    void member_declarator(SyntaxElement member, Type type,
+                           const DeclSpecifiers &flags);
+    Analysed<DataMember> data_member(SyntaxElement id, Type type);
+    /* [temp.param] */
+    Checked template_head(syntax::TemplateHead written,
+                          OwnedArray<TemplateParameter> *parameters);
+    Checked template_parameter(syntax::TemplateParameter written,
+                               OwnedArray<TemplateParameter> *parameters);
+    Checked type_parameter(syntax::TypeParameter written,
+                           OwnedArray<TemplateParameter> *parameters);
+    Checked non_type_parameter(syntax::ParameterDeclaration written,
+                               OwnedArray<TemplateParameter> *parameters);
+    /* [temp.pre]/2: the declaration a template-declaration templates */
+    void templated_simple_declaration(
+        syntax::SimpleDeclaration written,
+        const OwnedArray<TemplateParameter> &parameters);
+    void templated_function_definition(
+        syntax::FunctionDefinition written,
+        const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.pre]: the template a declaration of this name declares, new
+       or redeclared */
+    Analysed<Template>
+    template_named(SyntaxElement id, DeclarationKind templated,
+                   const OwnedArray<TemplateParameter> &parameters,
+                   bool definition);
+    /* [temp.param]/14 */
+    Checked defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.class] */
+    void class_template(syntax::DeclSpecifierSeq specifiers,
+                        const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.over.link]/6 */
+    bool same_template_head(Template earlier,
+                            const OwnedArray<TemplateParameter> &parameters);
+
+    Context &context;
+};
+
+} // namespace cplusplus::sema2

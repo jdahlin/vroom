@@ -1,0 +1,109 @@
+/*
+ * function-call.cpp: [expr.call] Function call.
+ *
+ *     postfix-expression:
+ *         postfix-expression ( expression-list_opt )
+ */
+#include "expressions.h"
+#include "../initialization/initialization.h"
+#include "../overload/overload-resolution.h"
+
+namespace cplusplus::sema2
+{
+
+/* [expr.post]: the postfix-expressions analysed so far */
+Analysed<Expression>
+ExpressionRules::postfix_operation(PostfixOperation written)
+{
+    if (auto call = written.call())
+        return function_call(call);
+    return context.not_yet(written, "expr.post", "a postfix-expression");
+}
+
+/* [expr.call]/1: "A function call is a postfix expression followed by
+   parentheses containing a possibly empty, comma-separated list of
+   initializer-clauses which constitute the arguments to the function."
+   Of a callee that is an unqualified name of functions alone */
+Analysed<Expression>
+ExpressionRules::function_call(PostfixOperationCall written)
+{
+    SyntaxElement callee = written.callee();
+    if (!callee.is_identifier())
+        return context.not_yet(callee, "expr.call",
+                               "a call of anything but a name");
+
+    OwnedArray<SyntaxElement> written_arguments;
+    syntax::expression_list_items(written.arguments(), &written_arguments);
+    OwnedArray<Expression> arguments;
+    for (SyntaxElement argument : written_arguments) {
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
+            return context.not_yet(argument, "temp.variadic",
+                                   "a pack expansion");
+        auto analysed = expression(argument);
+        if (!analysed)
+            return analysed.failure();
+        arguments.append(*analysed);
+    }
+    /* [basic.lookup.argdep]/1: an argument of class type adds the
+       functions of its associated namespaces */
+    for (Expression argument : arguments)
+        if (argument.type().as_class())
+            return context.not_yet(callee, "basic.lookup.argdep",
+                                   "a call with an argument of class type");
+
+    /* [over.call.func]/3: "the name is looked up in the context of the
+       function call following the normal rules for name lookup": the
+       candidates are the functions it finds, in one scope */
+    Name name = context.name(callee);
+    LookupResult found = context.unqualified_lookup(name);
+    if (found.empty())
+        return context.ill_formed(callee, "basic.lookup.unqual",
+                                  "a name that is not declared");
+    OverloadResolution resolution(context, context.location(callee), arguments);
+    for (Declaration d : found) {
+        if (d.as_template())
+            return context.not_yet(callee, "temp.over",
+                                   "a call of a function template");
+        auto function = d.as_function();
+        if (!function)
+            return context.not_yet(callee, "expr.call",
+                                   "a call of anything but a function");
+        resolution.consider(*function);
+    }
+    auto best = resolution.best_viable_function();
+    if (!best)
+        return best.failure();
+    /* [expr.const]/13: "An expression or conversion is an immediate
+       invocation if it is a potentially-evaluated explicit or implicit
+       invocation of an immediate function" */
+    if (best->constexpr_kind() == ConstexprKind::Consteval)
+        return context.not_yet(callee, "expr.const", "an immediate invocation");
+
+    /* [expr.call]/7: "each parameter shall be initialized with its
+       corresponding argument"; /12: the rest through the ellipsis, after
+       "the lvalue-to-rvalue, array-to-pointer, and function-to-pointer
+       standard conversions" (int is not promoted further) */
+    InitializationRules initialization(context);
+    OwnedArray<Expression> converted;
+    uint32_t at = 0;
+    for (Parameter parameter : best->parameters()) {
+        auto value =
+            initialization.copy_initialize(parameter.type, arguments[at++]);
+        if (!value)
+            return value.failure();
+        converted.append(*value);
+    }
+    for (; at < arguments.size(); at++) {
+        Expression argument = arguments[at];
+        if (!argument.type().is_int())
+            return context.not_yet(written_arguments[at], "expr.call",
+                                   "passing this type through an ellipsis");
+        if (argument.is_prvalue())
+            converted.append(argument);
+        else
+            converted.append(context.lvalue_to_rvalue(argument));
+    }
+    return context.call(context.location(callee), *best, converted);
+}
+
+} // namespace cplusplus::sema2

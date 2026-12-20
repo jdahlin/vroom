@@ -1,0 +1,472 @@
+/*
+ * model.cpp: the model's handles, read from storage.
+ */
+#include "storage.h"
+#include "../model/lookup.h"
+#include "common/fail.h"
+
+namespace cplusplus::sema2
+{
+
+Type Expression::type() const
+{
+    return Type::bound(*home, home->expressions[slot].type);
+}
+
+ValueCategory Expression::category() const
+{
+    return home->expressions[slot].category;
+}
+
+ExpressionKind Expression::kind() const
+{
+    return home->expressions[slot].kind;
+}
+
+Declaration Expression::named() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Name).name.declaration};
+}
+
+Expression Expression::operand() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::LvalueToRvalue)
+                       .lvalue_to_rvalue.glvalue};
+}
+
+Function Expression::called() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Call).call.function};
+}
+
+uint32_t Expression::argument_count() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Call)
+        .call.arguments.count;
+}
+
+Expression Expression::argument(uint32_t i) const
+{
+    Run<ExpressionIndex> arguments =
+        home->expressions[slot].of(ExpressionKind::Call).call.arguments;
+    check_element(i < arguments.count);
+    return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+Location Expression::where() const
+{
+    return home->expressions[slot].where;
+}
+
+StatementKind Statement::kind() const
+{
+    return home->statements[slot].kind;
+}
+
+Location Statement::where() const
+{
+    return home->statements[slot].where;
+}
+
+Optional<Expression> Statement::operand() const
+{
+    return handle<Expression>(
+        *home, home->statements[slot]
+                   .of(StatementKind::Return, StatementKind::Expression)
+                   .operand);
+}
+
+uint32_t Statement::statement_count() const
+{
+    return home->statements[slot].of(StatementKind::Compound).statements.count;
+}
+
+uint32_t Statement::variable_count() const
+{
+    return home->statements[slot]
+        .of(StatementKind::Declaration)
+        .variables.count;
+}
+
+Variable Statement::variable(uint32_t i) const
+{
+    Run<DeclarationIndex> variables =
+        home->statements[slot].of(StatementKind::Declaration).variables;
+    check_element(i < variables.count);
+    return {*home, home->variable_lists[variables.first.after(i)]};
+}
+
+Statement Statement::statement(uint32_t i) const
+{
+    Run<StatementIndex> statements =
+        home->statements[slot].of(StatementKind::Compound).statements;
+    check_element(i < statements.count);
+    return {*home, home->statement_lists[statements.first.after(i)]};
+}
+
+DeclarationKind Declaration::kind() const
+{
+    return home->declarations[slot].detail.kind();
+}
+
+Name Declaration::name() const
+{
+    return home->declarations[slot].name;
+}
+
+Location Declaration::where() const
+{
+    return home->declarations[slot].where;
+}
+
+bool Declaration::is_defined() const
+{
+    return home->declarations[slot].defined;
+}
+
+Optional<Function> Declaration::as_function() const
+{
+    if (kind() != DeclarationKind::Function)
+        return none_value;
+    return Function(*home, slot);
+}
+
+Scope Declaration::scope() const
+{
+    return {*home, home->declarations[slot].scope};
+}
+
+Optional<Namespace> Declaration::as_namespace() const
+{
+    if (kind() != DeclarationKind::Namespace)
+        return none_value;
+    return Namespace(*home, slot);
+}
+
+Optional<Variable> Declaration::as_variable() const
+{
+    if (kind() != DeclarationKind::Variable)
+        return none_value;
+    return Variable(*home, slot);
+}
+
+/* an entity's own record */
+static const Storage::FunctionRecord &
+function_record(const Storage &storage, DeclarationIndex declaration)
+{
+    return storage
+        .functions[storage.declarations[declaration].detail.function_record()];
+}
+
+static const Storage::VariableRecord &
+variable_record(const Storage &storage, DeclarationIndex declaration)
+{
+    return storage
+        .variables[storage.declarations[declaration].detail.variable_record()];
+}
+
+Type Function::return_type() const
+{
+    return Type::bound(*home, function_record(*home, slot).return_type);
+}
+
+ParameterList Function::parameters() const
+{
+    return {*home, function_record(*home, slot).parameters};
+}
+
+ParameterList Function::definition_parameters() const
+{
+    return {*home, function_record(*home, slot).definition_parameters};
+}
+
+Optional<Scope> Function::parameter_scope() const
+{
+    return handle<Scope>(*home, function_record(*home, slot).parameter_scope);
+}
+
+Parameter ParameterList::Iterator::operator*() const
+{
+    const ParameterRecord &stored = home->parameters[at];
+    return {.type = Type::bound(*home, stored.type),
+            .where = stored.where,
+            .name = stored.name};
+}
+
+bool operator==(ParameterList a, ParameterList b)
+{
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+        return false;
+    ParameterList::Iterator other = b.begin();
+    for (Parameter parameter : a) {
+        if (!(parameter.type == (*other).type))
+            return false;
+        ++other;
+    }
+    return true;
+}
+
+Optional<Statement> Function::body() const
+{
+    return handle<Statement>(*home, function_record(*home, slot).body);
+}
+
+Optional<Class> Function::member_of() const
+{
+    auto owner = scope().owner();
+    if (!owner)
+        return none_value;
+    return owner->as_class();
+}
+
+ConstexprKind Function::constexpr_kind() const
+{
+    return function_record(*home, slot).constexpr_kind;
+}
+
+bool Variable::is_constexpr() const
+{
+    return variable_record(*home, slot).constexpr_;
+}
+
+StorageDuration Variable::storage_duration() const
+{
+    return variable_record(*home, slot).duration;
+}
+
+bool Declaration::has_internal_linkage() const
+{
+    return home->declarations[slot].internal;
+}
+
+bool Function::is_main() const
+{
+    return function_record(*home, slot).main;
+}
+
+Type Variable::type() const
+{
+    return Type::bound(*home, variable_record(*home, slot).type);
+}
+
+Optional<Expression> Variable::initializer() const
+{
+    return handle<Expression>(*home, variable_record(*home, slot).initializer);
+}
+
+uint64_t Expression::value() const
+{
+    Storage::ExpressionRecord::Literal literal =
+        home->expressions[slot].of(ExpressionKind::Literal).literal;
+    return uint64_t{literal.high} << 32 | literal.low;
+}
+
+bool Scope::is_global() const
+{
+    return !home->scopes[slot].enclosing;
+}
+
+bool Scope::is_template_parameters() const
+{
+    return kind() == ScopeKind::TemplateParameters;
+}
+
+bool Scope::is_block() const
+{
+    return kind() == ScopeKind::Block ||
+           kind() == ScopeKind::FunctionParameters;
+}
+
+ScopeKind Scope::kind() const
+{
+    return home->scopes[slot].kind;
+}
+
+Optional<Scope> Scope::enclosing() const
+{
+    return handle<Scope>(*home, home->scopes[slot].enclosing);
+}
+
+Optional<Declaration> Scope::owner() const
+{
+    return handle<Declaration>(*home, home->scopes[slot].owner);
+}
+
+Optional<Declaration> Scope::find(Name name) const
+{
+    return handle<Declaration>(*home, home->names.first(slot, name));
+}
+
+Scope::Members Scope::begin() const
+{
+    return {home, home->scopes[slot].first};
+}
+
+Scope::Members Scope::end() const
+{
+    return {home, none_value};
+}
+
+LookupResult::Iterator LookupResult::begin() const
+{
+    if (!found)
+        return end();
+    return {found->home, found->index()};
+}
+
+Optional<Scope> LookupResult::scope() const
+{
+    if (!found)
+        return none_value;
+    return found->scope();
+}
+
+Declaration LookupResult::Iterator::operator*() const
+{
+    return {*home, *at};
+}
+
+LookupResult::Iterator &LookupResult::Iterator::operator++()
+{
+    at = home->declarations[*at].same_name;
+    return *this;
+}
+
+Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const
+{
+    if (!last)
+        return {begin()};
+    /* a tail of this scope's list: another's would walk the wrong chain */
+    VCHECK(last->scope() == *this);
+    return {Members(home, home->declarations[last->index()].next)};
+}
+
+Optional<Declaration> Scope::last() const
+{
+    return handle<Declaration>(*home, home->scopes[slot].last);
+}
+
+Declaration Scope::Members::operator*() const
+{
+    return {*home, *at};
+}
+
+Scope::Members &Scope::Members::operator++()
+{
+    at = home->declarations[*at].next;
+    return *this;
+}
+
+Scope Namespace::members() const
+{
+    return {*home,
+            home->namespaces[home->declarations[slot].detail.namespace_record()]
+                .members};
+}
+
+bool Namespace::is_inline() const
+{
+    return home->namespaces[home->declarations[slot].detail.namespace_record()]
+        .inline_;
+}
+
+Optional<Template> Declaration::as_template() const
+{
+    if (kind() != DeclarationKind::Template)
+        return none_value;
+    return Template(*home, slot);
+}
+
+static const Storage::TemplateRecord &
+template_record(const Storage &storage, DeclarationIndex declaration)
+{
+    return storage
+        .templates[storage.declarations[declaration].detail.template_record()];
+}
+
+DeclarationKind Template::templated() const
+{
+    return template_record(*home, slot).templated;
+}
+
+uint32_t Template::parameter_count() const
+{
+    return template_record(*home, slot).count;
+}
+
+TemplateParameter Template::parameter(uint32_t i) const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    check_element(i < t.count);
+    return home->template_parameters[t.first.after(i)];
+}
+
+Optional<Class> Declaration::as_class() const
+{
+    if (kind() != DeclarationKind::Class)
+        return none_value;
+    return Class(*home, slot);
+}
+
+Optional<DataMember> Declaration::as_data_member() const
+{
+    if (kind() != DeclarationKind::DataMember)
+        return none_value;
+    return DataMember(*home, slot);
+}
+
+Scope Class::members() const
+{
+    return {
+        *home,
+        home->classes[home->declarations[slot].detail.class_record()].members};
+}
+
+ClassKey Class::key() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()].key;
+}
+
+Type DataMember::type() const
+{
+    return Type::bound(*home, variable_record(*home, slot).type);
+}
+
+Optional<TemplateParameterKind> Declaration::as_template_parameter() const
+{
+    if (kind() != DeclarationKind::TemplateParameter)
+        return none_value;
+    return home->declarations[slot].detail.template_parameter_kind();
+}
+
+Optional<Type> Declaration::as_type_alias() const
+{
+    if (kind() != DeclarationKind::TypeAlias)
+        return none_value;
+    return Type::bound(*home, variable_record(*home, slot).type);
+}
+
+Type Type::of_class(Declaration declared)
+{
+    return bound(*declared.home, {.class_ = declared.index()});
+}
+
+Optional<Class> Type::as_class() const
+{
+    if (!stored_.class_)
+        return none_value;
+    return Declaration(*home, *stored_.class_).as_class();
+}
+
+bool Type::is_complete() const
+{
+    if (auto c = as_class())
+        return c->is_defined();
+    return !is_void();
+}
+
+} // namespace cplusplus::sema2
