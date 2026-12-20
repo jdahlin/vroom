@@ -167,11 +167,13 @@ ExpressionRules::function_call(PostfixOperationCall written)
    associated entities are: the class itself; the class of which it is a
    member, if any; and its direct and indirect base classes.  Its associated
    namespaces are the innermost enclosing namespaces of its associated
-   entities." (a class has no bases yet); "If T is a pointer to U or an
-   array of U, its associated namespaces and entities are those associated
-   with U."; "If T is a function type, its associated namespaces and
-   entities are those associated with the function parameter types and
-   those associated with the return type."; a fundamental type has none */
+   entities." (a class has no bases yet); "If T is an enumeration type, its
+   associated namespace is the innermost enclosing namespace of its
+   declaration"; "If T is a pointer to U or an array of U, its associated
+   namespaces and entities are those associated with U."; "If T is a
+   function type, its associated namespaces and entities are those
+   associated with the function parameter types and those associated with
+   the return type."; a fundamental type has none */
 static void associated_namespaces(Type type, ScratchFrame<Scope> &out)
 {
     if (auto pointer = type.as_pointer()) {
@@ -188,28 +190,17 @@ static void associated_namespaces(Type type, ScratchFrame<Scope> &out)
         associated_namespaces(function->return_type(), out);
         return;
     }
-    auto class_ = type.as_class();
-    if (!class_)
+    Optional<Declaration> declared;
+    if (auto class_ = type.as_class())
+        declared = *class_;
+    else if (auto enumeration = type.as_enumeration())
+        declared = *enumeration;
+    if (!declared)
         return;
-    Scope region = class_->scope();
+    Scope region = declared->scope();
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
-    for (Scope known : out)
-        if (known == region)
-            return;
-    out.append(region);
-    /* "If an associated namespace is an inline namespace ([namespace.def]),
-       its enclosing namespace is also included in the set.  If an
-       associated namespace directly contains inline namespaces, those
-       inline namespaces are also included in the set." */
-    for (Declaration d : region)
-        if (auto inner = d.as_namespace(); inner && inner->is_inline())
-            out.append(inner->members());
-    if (auto owner = region.owner()) {
-        auto namespace_ = owner->as_namespace();
-        if (namespace_ && namespace_->is_inline())
-            out.append(*region.enclosing());
-    }
+    NameLookup::associated_namespace(region, out);
 }
 
 /* [basic.lookup.argdep]/3: "Let X be the lookup set produced by

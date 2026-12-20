@@ -120,11 +120,14 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
         return s;
     s.identity = false;
     s.rank = ConversionRank::Conversion;
-    if (from.is_arithmetic() && to.is_arithmetic()) {
-        /* [conv.prom]: the integral promotions; [conv.fpprom]/1: "A prvalue
-           of type float can be converted to a prvalue of type double."
-           Every other arithmetic conversion is a Conversion
-           ([conv.integral], [conv.double], [conv.fpint], [conv.bool]) */
+    if ((from.is_arithmetic() || from.is_enumeration()) &&
+        (to.is_arithmetic() || to.is_enumeration())) {
+        /* [conv.prom]: the integral promotions (an unscoped enumeration's
+           among them, /3 and /4); [conv.fpprom]/1: "A prvalue of type float
+           can be converted to a prvalue of type double."  Every other
+           arithmetic conversion is a Conversion ([conv.integral],
+           [conv.double], [conv.fpint], [conv.bool]); the conversion rules
+           decide which applies, as initialization asks them */
         auto kind = ConversionRules(context).arithmetic_kind(argument, to);
         if (!kind)
             return kind.failure();
@@ -133,6 +136,11 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
         if (**kind == ConversionKind::IntegralPromotion ||
             **kind == ConversionKind::FloatingPromotion)
             s.rank = ConversionRank::Promotion;
+        if (auto enumeration = from.as_enumeration())
+            s.to_fixed_underlying =
+                s.rank == ConversionRank::Promotion &&
+                enumeration->has_fixed_underlying_type() &&
+                to.fundamental_type() == enumeration->underlying_type();
         return s;
     }
     if (to == Type::fundamental(FundamentalType::Bool)) {
@@ -376,6 +384,12 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        member to bool is better than one that does." */
     if (a.pointer_to_bool != b.pointer_to_bool)
         return prefer(!a.pointer_to_bool, !b.pointer_to_bool);
+    /* /4.2: "A conversion that promotes an enumeration whose underlying
+       type is fixed to its underlying type is better than one that
+       promotes to the promoted underlying type, if the two are
+       different." (both Promotions, by /3.2.2 above) */
+    if (a.to_fixed_underlying != b.to_fixed_underlying)
+        return prefer(a.to_fixed_underlying, b.to_fixed_underlying);
     return 0;
 }
 

@@ -1159,13 +1159,23 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
 Value Lowering::assign(Expression e, FunctionBuilder &b)
 {
     Expression object = e.assigned_object();
-    /* [class.copy.assign]/12: of a class, its trivial copy assignment: the
-       right operand's bytes, made first in a temporary (it is sequenced
-       before the left), then copied to the object */
+    /* [class.copy.assign]/12: of a class, its trivial copy assignment,
+       whose parameter is a reference ([class.copy.assign]/2): the right
+       operand is evaluated first to the object the reference binds to (a
+       glvalue's own, or a prvalue's materialized temporary,
+       [conv.rval]/1), then the left; the bytes are read only by the copy
+       after both (a left operand that changes the right object, as a call
+       may, is seen) */
     if (object.type().as_class()) {
         ObjectLayout layout = *context.layout(object.type());
-        Value right = temporary(object.type(), b);
-        initialize_object(e.assigned_value(), right, b);
+        Expression value = e.assigned_value();
+        Value right;
+        if (value.kind() == ExpressionKind::LvalueToRvalue) {
+            right = address(value.operand(), b);
+        } else {
+            right = temporary(object.type(), b);
+            initialize_object(value, right, b);
+        }
         Value left = address(object, b);
         b.copy(left, layout.alignment, right, layout.alignment, layout.size);
         return left;

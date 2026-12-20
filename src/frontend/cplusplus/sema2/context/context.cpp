@@ -890,6 +890,16 @@ void Context::lay_out(Class c)
     record.alignment = alignment;
 }
 
+void Context::member_accessed(Declaration member, MemberAccess access,
+                              bool written)
+{
+    /* (8: written, the bit beside the access's) */
+    auto bits = static_cast<uint8_t>(access);
+    if (written)
+        bits |= 8;
+    storage.declarations[member.index()].access = bits;
+}
+
 void Context::data_member_accessed(Class c, MemberAccess access)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]

@@ -26,6 +26,11 @@ class NameLookup
     /* [namespace.def]/7: the declarations of this name in `region` and its
        inline namespace set; in more than one of them: not yet, at `at` */
     Analysed<LookupResult> in_scope(Scope region, Name name, SyntaxElement at);
+    /* [basic.lookup.argdep]/2: the namespace `region` added to the
+       associated namespaces `set`, with the inline namespaces around and
+       in it, transitively (each one added is an associated namespace the
+       rule applies to in turn) */
+    static void associated_namespace(Scope region, ScratchFrame<Scope> &set);
 
   private:
     /* the declaration of `name` in `region`'s inline namespace set, into

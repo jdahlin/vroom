@@ -27,6 +27,9 @@ struct ConversionSequence {
     /* the identity conversion: none but lvalue transformations
        ([over.ics.rank]/3.2.1) */
     bool identity = true;
+    /* [conv.prom]/4: a promotion of an enumeration whose underlying type
+       is fixed to that type ([over.ics.rank]/4.2) */
+    bool to_fixed_underlying = false;
     /* [conv.bool] from a pointer ([over.ics.rank]/4.1) */
     bool pointer_to_bool = false;
     /* to cv void* ([conv.ptr]/2), with a qualification adjustment after

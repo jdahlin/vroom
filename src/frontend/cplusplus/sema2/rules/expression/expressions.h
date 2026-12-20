@@ -99,6 +99,8 @@ class ExpressionRules
     argument_dependent_functions(Name name,
                                  const ScratchFrame<Expression> &arguments);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    /* [class.access]: `member` may be named here */
+    Checked accessible(SyntaxElement at, Declaration member);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(SyntaxElement op,
                                                     Type type);
     Analysed<Expression> class_assignment(SyntaxElement op, Expression left,

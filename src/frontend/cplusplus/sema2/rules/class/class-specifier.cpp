@@ -192,9 +192,11 @@ void DeclarationRules::member_specification(
     MemberAccess access = MemberAccess::Public;
     if (defined.key() == ClassKey::Class)
         access = MemberAccess::Private;
+    bool access_written = false;
     for (SyntaxElement e : syntax::member_specification_items(written)) {
         /* (an access-specifier and its colon) */
         if (e.is_token()) {
+            access_written = true;
             switch (e.keyword()) {
             case StandardKeyword::Public:
                 access = MemberAccess::Public;
@@ -234,9 +236,11 @@ void DeclarationRules::member_specification(
                 member_function_definition(d, bodies);
             },
         });
-        for (Declaration member : context.scope().members_after(before))
+        for (Declaration member : context.scope().members_after(before)) {
+            context.member_accessed(member, access, access_written);
             if (member.kind() == DeclarationKind::DataMember)
                 context.data_member_accessed(defined, access);
+        }
     }
 }
 

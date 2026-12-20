@@ -11,13 +11,6 @@
 namespace cplusplus::sema2
 {
 
-/* [class.access]/1: a member's access */
-enum class MemberAccess : uint8_t {
-    Public = 1,
-    Protected = 2,
-    Private = 4,
-};
-
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
     Class,

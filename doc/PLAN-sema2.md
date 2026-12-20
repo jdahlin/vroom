@@ -855,6 +855,38 @@ specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
   rules decide whether they are a third `Failure` or a context of their
   own ("Results of analysis").
 
+### One authority per semantic question (review of #1501, 2026-12-20)
+
+The review of #1501 found the same question answered in several places.
+Before inheritance, constructors, conversion functions or templates, each
+gets one owner:
+
+- **Lookup.**  Namespace traversal, the inline namespace set and the
+  collection of declarations live in `rules/basic/name-lookup`;
+  unqualified, qualified, member and argument-dependent lookup each name
+  the policy they apply.  Done in #1501: ADL's associated namespaces and
+  their inline closure (`NameLookup::associated_namespace`).  Left: member
+  lookup still reads a class's scope directly (`member_lookup`), and
+  qualified lookup's first name (`qualifier_lookup`) does not search
+  inline namespace sets.
+- **Conversions.**  One classification of a standard conversion sequence,
+  which overload resolution ranks, initialization applies and diagnostics
+  explain.  Done in #1501: ranking asks `ConversionRules::arithmetic_kind`
+  for enumerations too.  Left: pointer, qualification and reference
+  conversions are still classified in `implicit-conversion-sequence.cpp`
+  apart from the initialization rules.
+- **Class properties.**  Copyability, triviality and deletion of the
+  special members are computed once, when the class is completed, and
+  stored in the model; `deleted_assignment()` walks the members on each
+  use today.
+- **Temporaries and copies.**  The model says where a reference binds, a
+  temporary is materialized and an object is copied; lowering only
+  follows.  #1501 fixed a class assignment that read its right operand
+  before the left was evaluated, in lowering.
+- **ABI classification.**  `lower/objects.cpp`'s `fields_of` expands every
+  array element before the target decides; it should stop as soon as an
+  aggregate is known to go in memory (not measured).
+
 ## Steps
 
 - **S2-0** (done): `-fsema2`, the driver entry, `Diagnostics` (refusals),

@@ -316,6 +316,9 @@ struct Storage {
         bool internal = false;
         /* [dcl.link]/1: C language linkage (of a function or variable) */
         bool c_language = false;
+        /* [class.access]: a member's MemberAccess, and 8 when an
+           access-specifier gave it (0: public, of no class) */
+        uint8_t access = 0;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;

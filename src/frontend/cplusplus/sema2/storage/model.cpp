@@ -367,6 +367,22 @@ bool Declaration::has_c_language_linkage() const
     return home->declarations[slot].c_language;
 }
 
+/* (the bit beside a MemberAccess's that marks it written) */
+static constexpr uint8_t access_written_bit = 8;
+
+MemberAccess Declaration::member_access() const
+{
+    uint8_t access = home->declarations[slot].access & 7;
+    if (!access)
+        return MemberAccess::Public;
+    return static_cast<MemberAccess>(access);
+}
+
+bool Declaration::access_written() const
+{
+    return (home->declarations[slot].access & access_written_bit) != 0;
+}
+
 bool Declaration::has_internal_linkage() const
 {
     return home->declarations[slot].internal;

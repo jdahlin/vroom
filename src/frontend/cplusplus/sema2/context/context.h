@@ -303,6 +303,9 @@ class Context : public Diagnostics
     Optional<ObjectLayout> layout(Type type) const;
     /* [class.access]: a non-static data member of `c` has `access` */
     void data_member_accessed(Class c, MemberAccess access);
+    /* [class.access]/1: `member` has `access`, given by an
+       access-specifier when `written` */
+    void member_accessed(Declaration member, MemberAccess access, bool written);
     /* [basic.scope.declarative]/4: the declarations of this name in the
        current scope alone, none of an enclosing one: what a new
        declaration redeclares or overloads */

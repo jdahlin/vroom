@@ -43,6 +43,13 @@ enum class DeclarationKind : uint8_t {
     Using,
 };
 
+/* [class.access]/1: a member's access */
+enum class MemberAccess : uint8_t {
+    Public = 1,
+    Protected = 2,
+    Private = 4,
+};
+
 class Declaration : public Handle<DeclarationIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Declaration)
@@ -64,6 +71,11 @@ class Declaration : public Handle<DeclarationIndex>
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;
+    /* [class.access]/1: a class member's access (a member of no class:
+       public), and whether an access-specifier gave it ([class.access]/2:
+       else the class-key's default) */
+    MemberAccess member_access() const;
+    bool access_written() const;
     /* [basic.scope.namespace]/1: the declarative region it is a member
        of */
     Scope scope() const;

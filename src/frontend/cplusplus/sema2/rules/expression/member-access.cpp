@@ -86,6 +86,9 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
                                   "no member named '{}' in '{}'", name,
                                   type.unqualified());
     auto data_member = found->as_data_member();
+    if (data_member)
+        if (Checked checked = accessible(member, *data_member); !checked)
+            return checked.failure();
     if (!data_member)
         return context.not_yet(member, "expr.ref",
                                "a member other than a non-static data "
@@ -105,6 +108,37 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
         category = ValueCategory::Lvalue;
     return context.member_access(context.location(member), *object,
                                  *data_member, result, category, arrow);
+}
+
+/* [class.access]/1: "A member of a class can be private; that is, its
+   name can be used only by members and friends of the class in which it is
+   declared.  protected; that is, its name can be used only by members and
+   friends of the class in which it is declared, by classes derived from
+   that class, and by their friends"; [class.access.nest]/1: "A nested
+   class is a member and as such has the same access rights as any other
+   member."  Used by a member: from within the class's region (a member
+   function's body is in it).  (sema2 has neither friends nor base classes
+   yet: a class that declares either is refused.) */
+Checked ExpressionRules::accessible(SyntaxElement at, Declaration member)
+{
+    MemberAccess access = member.member_access();
+    if (access == MemberAccess::Public)
+        return done;
+    Scope region = member.scope();
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        if (*s == region)
+            return done;
+    const char *spelled = "private";
+    if (access == MemberAccess::Protected)
+        spelled = "protected";
+    Failed failed =
+        context.ill_formed(at, "class.access", "'{}' is a {} member of '{}'",
+                           member.name(), spelled, *region.owner());
+    if (member.access_written())
+        context.note(member.where(), "declared {} here", spelled);
+    else
+        context.note(member.where(), "implicitly declared {} here", spelled);
+    return failed;
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */
