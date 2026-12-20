@@ -23,6 +23,7 @@ enum class ConstexprKind : uint8_t {
 struct Parameter {
     Type type;
     Location where;
+    Optional<Name> name;
 };
 
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of

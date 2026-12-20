@@ -48,9 +48,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             return context.not_yet(s, "except.pre", "a try-block");
         },
         /* [stmt.dcl]: declaration-statement */
-        [&](SimpleDeclaration s) -> Result {
-            return context.not_yet(s, "stmt.dcl", "a declaration-statement");
-        },
+        [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         [&](StaticAssertDeclaration s) -> Result {
             return context.not_yet(s, "dcl.pre", "a static_assert-declaration");
         },

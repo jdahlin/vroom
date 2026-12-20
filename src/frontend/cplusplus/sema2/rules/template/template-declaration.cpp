@@ -389,7 +389,8 @@ void DeclarationRules::templated_function_definition(
         return;
     /* [temp.res]/8: the definition is checked as far as it is not
        dependent; nothing of it is kept until instantiation */
-    function_body(written.function_body(), *return_type);
+    function_body(written.function_body(), *return_type,
+                  context.parameter_list(meaning->parameters));
 }
 
 /* [temp.over.link]/1: "It is possible to overload function templates so

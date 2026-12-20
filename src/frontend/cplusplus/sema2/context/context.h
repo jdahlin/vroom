@@ -65,6 +65,12 @@ class Context
     Expression prvalue_literal(Location at, Type type, uint64_t value);
     /* [stmt.return] */
     Statement return_statement(Location at, Optional<Expression> operand);
+    /* how many declarations were made so far: a later one's index is
+       this or more */
+    uint32_t declarations_made() const;
+    /* [stmt.dcl]: a declaration-statement of these variables */
+    Statement declaration_statement(Location at,
+                                    const OwnedArray<Variable> &declared);
     /* [stmt.block] */
     Statement compound_statement(Location at,
                                  const OwnedArray<Statement> &statements);
@@ -140,13 +146,18 @@ class Context
 
   private:
     friend class FunctionScope;
+    friend class BlockScope;
     friend class EnteredScope;
     /* a new entity's record, a member of the current scope */
     uint32_t declare(DeclarationKind kind, Name name, Location at, bool defined,
                      uint32_t detail);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
-    uint32_t region(Optional<uint32_t> owner);
+    uint32_t region(Optional<uint32_t> owner, ScopeKind kind);
+    /* [basic.scope.param]: a function's parameter scope, entered */
+    void enter_function(Type returns, ParameterList parameters);
+    /* [basic.scope.block]: a new block scope, entered */
+    void enter_block();
     TokenStream &tokens;
     int errfd;
     uint32_t error_count = 0;
@@ -179,18 +190,21 @@ class EnteredScope
 };
 
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
-   in the body of a function returning `return_type` */
+   in the body of a function returning `return_type`, its parameters
+   declared in the function parameter scope */
 class FunctionScope
 {
   public:
-    FunctionScope(Context &context, Type return_type)
-        : context(context), saved(context.return_type)
+    FunctionScope(Context &context, Type return_type, ParameterList parameters)
+        : context(context), saved(context.return_type),
+          saved_scope(context.current)
     {
-        context.return_type = return_type;
+        context.enter_function(return_type, parameters);
     }
     ~FunctionScope()
     {
         context.return_type = saved;
+        context.current = saved_scope;
     }
     FunctionScope(const FunctionScope &) = delete;
     FunctionScope &operator=(const FunctionScope &) = delete;
@@ -198,6 +212,28 @@ class FunctionScope
   private:
     Context &context;
     Optional<Type> saved;
+    Scope saved_scope;
+};
+
+/* [basic.scope.block]/1: while it lives, analysis is in a new block scope */
+class BlockScope
+{
+  public:
+    explicit BlockScope(Context &context)
+        : context(context), saved(context.current)
+    {
+        context.enter_block();
+    }
+    ~BlockScope()
+    {
+        context.current = saved;
+    }
+    BlockScope(const BlockScope &) = delete;
+    BlockScope &operator=(const BlockScope &) = delete;
+
+  private:
+    Context &context;
+    Scope saved;
 };
 
 } // namespace cplusplus::sema2

@@ -45,6 +45,7 @@ struct Storage {
         /* the namespace whose region it is, the scope that is in (none:
            the global namespace's) */
         Optional<uint32_t> owner, enclosing;
+        ScopeKind kind;
         /* its members, a list through DeclarationRecord::next */
         Optional<uint32_t> first, last;
     };

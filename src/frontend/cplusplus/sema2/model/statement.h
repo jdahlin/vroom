@@ -13,6 +13,9 @@ namespace cplusplus::sema2
 enum class StatementKind : uint8_t {
     Compound, /* [stmt.block] */
     Return,   /* [stmt.return] */
+    /* [stmt.dcl]: a declaration-statement of variables (its other
+       declarations are in the block scope alone) */
+    Declaration,
 };
 
 class Statement : public Handle

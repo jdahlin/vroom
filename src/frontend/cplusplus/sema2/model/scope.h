@@ -12,6 +12,15 @@ namespace cplusplus::sema2
 
 class Namespace;
 
+/* [basic.scope]: the kinds of declarative region */
+enum class ScopeKind : uint8_t {
+    Namespace,          /* [basic.scope.namespace] */
+    Class,              /* [basic.scope.class] */
+    TemplateParameters, /* [basic.scope.temp] */
+    FunctionParameters, /* [basic.scope.param] */
+    Block,              /* [basic.scope.block] */
+};
+
 class Scope : public Handle
 {
     SEMA2_HANDLE_OPTIONAL(Scope)
@@ -24,10 +33,14 @@ class Scope : public Handle
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     bool is_template_parameters() const;
+    ScopeKind kind() const;
+    /* [basic.scope.block], [basic.scope.param]: a scope of a function's
+       body, where a declaration declares a local entity ([basic.pre]/7) */
+    bool is_block() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
-    /* the namespace or class whose region it is; none for the global
-       namespace */
+    /* the namespace, class or function whose region it is; none for the
+       global namespace, a template's parameters and a block */
     Optional<Declaration> owner() const;
     /* [basic.scope.declarative]/4: the entity declared here with this
        name, if one is (a list searched in order: a table when it

@@ -25,6 +25,9 @@ class StatementRules
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
+    /* [stmt.dcl] */
+    Analysed<Statement>
+    declaration_statement(syntax::SimpleDeclaration written);
 
     Context &context;
 };

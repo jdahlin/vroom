@@ -7,5 +7,5 @@ static int storage_class() { return 0; }
 int braced() { return {}; }
 int long_literal() { return 0L; }
 long fundamental() { return 0; }
-int declaration() { int x; return x; }
+int declaration() { struct L {}; return 0; }
 namespace {}

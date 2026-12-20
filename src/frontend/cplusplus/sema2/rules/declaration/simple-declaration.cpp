@@ -71,7 +71,7 @@ void DeclarationRules::typedef_name(SyntaxElement written, Type type)
         return;
     }
     auto meaning = declarator(parts.declarator);
-    if (!meaning)
+    if (!meaning || redeclares_parameter(meaning->id))
         return;
     if (meaning->function) {
         context.not_yet(meaning->id, "dcl.typedef",
@@ -141,6 +141,11 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                        ConstexprSpecifier constexpr_)
 {
     SyntaxElement id = meaning.id;
+    /* [basic.link]/6: a block-scope function declaration declares a
+       member of the innermost enclosing namespace */
+    if (context.scope().is_block())
+        return context.not_yet(id, "basic.link",
+                               "a block-scope function declaration");
     ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);
@@ -240,7 +245,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (!type.is_complete())
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
-    if (!constexpr_variable(id, constexpr_, bool(initializer)))
+    if (!constexpr_variable(id, constexpr_, bool(initializer)) ||
+        redeclares_parameter(id))
         return none_value;
     Name name = context.name(id);
     if (auto previous = context.scope().find(name)) {

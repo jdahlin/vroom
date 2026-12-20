@@ -117,6 +117,12 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         for (Statement inner : s.statements())
             statement(inner, b);
         return;
+    /* [stmt.dcl]/2: "Variables with automatic storage duration are
+       initialized each time their declaration-statement is executed":
+       nothing reads one yet (no id-expression), and an initializer is a
+       literal, of no effect */
+    case StatementKind::Declaration:
+        return;
     case StatementKind::Return:
         /* [stmt.return]/2: the operand copy-initializes the result */
         if (auto operand = s.operand())

@@ -60,7 +60,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
 
-    auto body = function_body(written.function_body(), *return_type);
+    auto body = function_body(written.function_body(), *return_type,
+                              function->parameters());
     if (!body)
         return none_value;
     context.define_function(*function, *body);
@@ -83,8 +84,26 @@ bool DeclarationRules::parameters_complete(Function function)
     return true;
 }
 
+/* [basic.scope.block]/2: "A parameter name shall not be redeclared in the
+   outermost block of the function definition" */
+bool DeclarationRules::redeclares_parameter(SyntaxElement id)
+{
+    Scope block = context.scope();
+    if (block.kind() != ScopeKind::Block)
+        return false;
+    Scope around = *block.enclosing();
+    if (around.kind() != ScopeKind::FunctionParameters ||
+        !around.find(context.name(id)))
+        return false;
+    context.ill_formed(id, "basic.scope.block",
+                       "a parameter redeclared in the function's outermost "
+                       "block");
+    return true;
+}
+
 Analysed<Statement>
-DeclarationRules::function_body(syntax::FunctionBody written, Type return_type)
+DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
+                                ParameterList parameters)
 {
     if (written.defaulted())
         return context.not_yet(written, "dcl.fct.def.default",
@@ -102,7 +121,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type)
                                "a ctor-initializer");
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
-    FunctionScope scope(context, return_type);
+    FunctionScope scope(context, return_type, parameters);
     StatementRules statements(context);
     return statements.compound_statement(
         syntax::CompoundStatement(written.compound_statement()));

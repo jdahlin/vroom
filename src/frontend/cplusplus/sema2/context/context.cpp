@@ -131,12 +131,49 @@ Statement Context::compound_statement(Location at,
     return Statement(storage, storage.statements.size() - 1);
 }
 
+Statement Context::declaration_statement(Location at,
+                                         const OwnedArray<Variable> &declared)
+{
+    uint32_t first = storage.statement_lists.size();
+    for (Variable variable : declared)
+        storage.statement_lists.append(variable.index());
+    storage.statements.append({.kind = StatementKind::Declaration,
+                               .where = at,
+                               .operand = none_value,
+                               .first = first,
+                               .count = declared.size()});
+    return Statement(storage, storage.statements.size() - 1);
+}
+
+void Context::enter_function(Type returns, ParameterList parameters)
+{
+    return_type = returns;
+    current = Scope(storage, region(none_value, ScopeKind::FunctionParameters));
+    /* [basic.scope.param]/1: each named parameter is a variable of the
+       function parameter scope */
+    for (Parameter parameter : parameters)
+        if (parameter.name)
+            define_variable(parameter.where, *parameter.name, parameter.type,
+                            none_value, false);
+}
+
+uint32_t Context::declarations_made() const
+{
+    return storage.declarations.size();
+}
+
+void Context::enter_block()
+{
+    current = Scope(storage, region(none_value, ScopeKind::Block));
+}
+
 Context::Context(TokenStream &tokens, int errfd)
-    : tokens(tokens), errfd(errfd), current(storage, region(none_value))
+    : tokens(tokens), errfd(errfd),
+      current(storage, region(none_value, ScopeKind::Namespace))
 {
 }
 
-uint32_t Context::region(Optional<uint32_t> owner)
+uint32_t Context::region(Optional<uint32_t> owner, ScopeKind kind)
 {
     /* (the first region is the global namespace's, in none) */
     Optional<uint32_t> enclosing;
@@ -144,6 +181,7 @@ uint32_t Context::region(Optional<uint32_t> owner)
         enclosing = current.index();
     storage.scopes.append({.owner = owner,
                            .enclosing = enclosing,
+                           .kind = kind,
                            .first = none_value,
                            .last = none_value});
     return storage.scopes.size() - 1;
@@ -241,7 +279,8 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
 Scope Context::template_parameter_scope(
     const OwnedArray<TemplateParameter> &parameters)
 {
-    Scope region(storage, this->region(none_value));
+    Scope region(storage,
+                 this->region(none_value, ScopeKind::TemplateParameters));
     Scope saved = current;
     current = region;
     for (const TemplateParameter &parameter : parameters)
@@ -272,7 +311,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
 {
     uint32_t declared = declare(DeclarationKind::Class, name, at, false,
                                 storage.classes.size());
-    storage.classes.append({.members = region(declared), .key = key});
+    storage.classes.append(
+        {.members = region(declared, ScopeKind::Class), .key = key});
     return Class(storage, declared);
 }
 
@@ -308,7 +348,8 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,
                                 storage.namespaces.size());
     storage.namespaces.append(
-        {.members = region(declared), .inline_ = inline_});
+        {.members = region(declared, ScopeKind::Namespace),
+         .inline_ = inline_});
     return Namespace(storage, declared);
 }
 

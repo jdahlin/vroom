@@ -4,5 +4,5 @@ sema2-not-yet.cpp:6:1: error: -fsema2 does not analyse a storage-class-specifier
 sema2-not-yet.cpp:7:23: error: -fsema2 does not analyse a braced-init-list operand yet [dcl.init.list]
 sema2-not-yet.cpp:8:29: error: -fsema2 does not analyse an integer literal of a type other than int yet [basic.fundamental]
 sema2-not-yet.cpp:9:29: error: -fsema2 does not analyse a standard conversion yet [conv]
-sema2-not-yet.cpp:10:21: error: -fsema2 does not analyse a declaration-statement yet [stmt.dcl]
+sema2-not-yet.cpp:10:28: error: -fsema2 does not analyse a local class yet [class.local]
 sema2-not-yet.cpp:11:1: error: -fsema2 does not analyse an unnamed-namespace-definition yet [namespace.unnamed]

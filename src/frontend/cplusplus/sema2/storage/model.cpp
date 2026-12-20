@@ -195,7 +195,18 @@ bool Scope::is_global() const
 
 bool Scope::is_template_parameters() const
 {
-    return !is_global() && !home->scopes[slot].owner;
+    return kind() == ScopeKind::TemplateParameters;
+}
+
+bool Scope::is_block() const
+{
+    return kind() == ScopeKind::Block ||
+           kind() == ScopeKind::FunctionParameters;
+}
+
+ScopeKind Scope::kind() const
+{
+    return home->scopes[slot].kind;
 }
 
 Optional<Scope> Scope::enclosing() const

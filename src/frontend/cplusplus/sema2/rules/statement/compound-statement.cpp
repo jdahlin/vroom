@@ -9,11 +9,12 @@
 namespace cplusplus::sema2
 {
 
-/* [stmt.block]/1: "A compound statement defines a block scope"
-   ([basic.scope.block]: no declarations in it yet, so no scope object) */
+/* [stmt.block]/1: "A compound statement (also known as a block) groups a
+   sequence of statements"; [basic.scope.block]/1: it is a block scope */
 Analysed<Statement>
 StatementRules::compound_statement(syntax::CompoundStatement written)
 {
+    BlockScope block(context);
     OwnedArray<sema2::Statement> statements;
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);

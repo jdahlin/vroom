@@ -116,7 +116,11 @@ class DeclarationRules
                                            SyntaxElement initializer);
     /* [dcl.fct.def.general]/1: function-body */
     Analysed<Statement> function_body(syntax::FunctionBody written,
-                                      Type return_type);
+                                      Type return_type,
+                                      ParameterList parameters);
+    /* [basic.scope.block]/2: an error when the name redeclares a
+       parameter in the function's outermost block */
+    bool redeclares_parameter(SyntaxElement id);
 
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */

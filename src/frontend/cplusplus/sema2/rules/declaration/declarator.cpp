@@ -212,6 +212,7 @@ bool DeclarationRules::parameter_declaration(
             }
         names.append(name);
         parameter.where = context.location(parts.identifier);
+        parameter.name = name;
     }
     /* [dcl.fct]/5: "After determining the type of each parameter, any
        parameter of type 'array of T' or of function type T is adjusted to

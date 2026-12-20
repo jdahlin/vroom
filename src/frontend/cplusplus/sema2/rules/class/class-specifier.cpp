@@ -70,7 +70,8 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         if (!parameters_complete(deferred.function))
             continue;
         auto analysed = function_body(syntax::FunctionBody(deferred.body),
-                                      deferred.function.return_type());
+                                      deferred.function.return_type(),
+                                      deferred.function.parameters());
         if (analysed)
             context.define_function(deferred.function, *analysed);
     }
@@ -117,6 +118,9 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
                                               SyntaxElement id, ClassKey key,
                                               bool definition)
 {
+    /* [class.local] */
+    if (context.scope().is_block())
+        return context.not_yet(id, "class.local", "a local class");
     Name name = context.name(id);
     auto previous = context.scope().find(name);
     if (!previous)
