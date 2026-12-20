@@ -171,7 +171,7 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
         if (literal.is_token())
             read = append_piece(context, literal, &message);
         else
-            for (SyntaxElement piece : literal.elements())
+            for (SyntaxElement piece : syntax::string_literal_pieces(literal))
                 read = read && append_piece(context, piece, &message);
         if (!read)
             return context.not_yet(literal, "lex.string",

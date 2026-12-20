@@ -30,7 +30,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
-    for (SyntaxElement specifier : written.elements()) {
+    for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Class> {

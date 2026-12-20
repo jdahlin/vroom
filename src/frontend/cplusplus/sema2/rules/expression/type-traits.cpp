@@ -291,19 +291,6 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     return false;
 }
 
-/* the type-id a clang-type-trait-argument is, if it is one */
-static Optional<SyntaxElement> trait_type_id(SyntaxElement argument)
-{
-    if (argument.is_token())
-        return none_value;
-    if (argument.kind() == SyntaxKind::TypeId)
-        return argument;
-    SyntaxElement first = *argument.elements().begin();
-    if (first.is_token() || first.kind() != SyntaxKind::TypeId)
-        return none_value;
-    return first;
-}
-
 Analysed<Expression>
 ExpressionRules::type_trait(ClangTypeTraitExpression written)
 {
@@ -330,15 +317,15 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                                  Type::fundamental(FundamentalType::Void)};
     DeclarationRules declarations(context);
     for (uint32_t i = 0; i < arity; i++) {
-        auto id = trait_type_id(argument[i]);
+        SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id)
             return context.not_yet(argument[i], "ext:clang_type_traits",
                                    "a type trait of an expression");
-        auto type = declarations.type_id(*id);
+        auto type = declarations.type_id(id);
         if (!type)
             return type.failure();
         if (auto array = type->as_array(); array && array->is_variable())
-            return context.not_yet(*id, "ext:clang_vla",
+            return context.not_yet(id, "ext:clang_vla",
                                    "a type trait of a variable length array");
         types[i] = *type;
     }

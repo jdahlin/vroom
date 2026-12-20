@@ -199,7 +199,7 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
-    SyntaxElement op = written[0];
+    SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
     if (op.is(PreprocessingOpOrPunc::Plus))
         return arithmetic_unary(written, UnaryOperator::Plus);
@@ -211,7 +211,7 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return arithmetic_unary(written, UnaryOperator::Complement);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
-    auto operand = expression(written[1]);
+    auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
     Location at = context.location(written);
@@ -225,7 +225,8 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
         if (operand->category() != ValueCategory::Lvalue)
-            return context.ill_formed(written[1], "expr.unary.op",
+            return context.ill_formed(syntax::unary_operand(written),
+                                      "expr.unary.op",
                                       "the address of an rvalue");
         return context.address_of(at, *operand,
                                   context.pointer_to(operand->type()));
@@ -240,11 +241,13 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return pointer.failure();
     auto type = pointer->type().as_pointer();
     if (!type)
-        return context.ill_formed(written[1], "expr.unary.op",
+        return context.ill_formed(syntax::unary_operand(written),
+                                  "expr.unary.op",
                                   "indirection through an operand that is "
                                   "not a pointer");
     if (type->pointee().is_void())
-        return context.ill_formed(written[1], "expr.unary.op",
+        return context.ill_formed(syntax::unary_operand(written),
+                                  "expr.unary.op",
                                   "indirection through a pointer to void");
     return context.indirection(at, *pointer, type->pointee());
 }
@@ -253,7 +256,7 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
                                                        UnaryOperator op)
 {
-    auto operand = expression(written[1]);
+    auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
     if (operand->type().as_class())
@@ -263,7 +266,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     auto value = initialization.pointer_value(*operand);
     if (!value)
         return value.failure();
-    Location at = context.location(written[0]);
+    Location at = context.location(syntax::unary_operator(written));
     Type type = value->type().unqualified();
     ConversionRules conversions(context);
     /* /9: "The operand of the logical negation operator ! is contextually
@@ -306,7 +309,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 Failed ExpressionRules::invalid_argument(UnaryOperation written,
                                          Expression operand)
 {
-    return context.ill_formed(written[0], "expr.unary.op",
+    return context.ill_formed(syntax::unary_operator(written), "expr.unary.op",
                               "invalid argument type '{}' to unary expression",
                               operand.type());
 }

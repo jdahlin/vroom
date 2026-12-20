@@ -27,7 +27,10 @@ changes survive failure and where the first diagnostic belongs.
 - Read grammar views. Use `visit` with `Overloaded` for alternatives and
   refuse unhandled forms at the relevant syntax. Give a missing production
   part a named reader in `syntax/`. Keep child offsets, punctuation searches
-  and token decoding out of semantic decisions.
+  and token decoding out of semantic decisions: `rules/` reads no child by
+  its position and no node's raw `elements()`; a list is a named reader of
+  its items, a child a named reader of it (`vtest --check syntax-audit`,
+  check `vcc-sema2-raw-syntax`, no baseline).
 - Use `Name` for identity and `Location` for where something was written.
   Keep both when a later diagnostic needs the original declaration.
 - Keep sema2 independent of legacy analysis. A proven corner case belongs

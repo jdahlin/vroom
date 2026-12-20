@@ -116,20 +116,16 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
     /* extern string-literal { declaration-seq_opt }, or extern
        string-literal name-declaration: its declaration directly
        contained */
-    bool braced = false;
-    for (SyntaxElement e : written.elements()) {
-        if (e.is(PreprocessingOpOrPunc::LeftBrace))
-            braced = true;
-        if (e.is_token())
-            continue;
-        LinkageSpecified specified(context, c, !braced);
-        if (braced) {
-            for (SyntaxElement d : e.elements())
-                declaration(syntax::Declaration(d));
-            continue;
-        }
-        declaration(syntax::Declaration(e));
+    syntax::LinkageBody body = syntax::linkage_body(written);
+    if (!body.contained)
+        return;
+    LinkageSpecified specified(context, c, !body.braced);
+    if (!body.braced) {
+        declaration(syntax::Declaration(body.contained));
+        return;
     }
+    for (SyntaxElement d : syntax::declaration_seq_items(body.contained))
+        declaration(syntax::Declaration(d));
 }
 
 } // namespace cplusplus::sema2

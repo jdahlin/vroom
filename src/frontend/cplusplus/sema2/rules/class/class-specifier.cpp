@@ -50,11 +50,12 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
                                "an unnamed class or a class-head-name with "
                                "a nested-name-specifier");
     }
-    auto key = class_key(head[0]);
+    auto key = class_key(syntax::class_key(head));
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
     }
-    auto defined = class_named(head[0], head.identifier(), *key, true);
+    auto defined =
+        class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
     EnteredScope body(context, defined->members());
@@ -90,7 +91,7 @@ Analysed<Class>
 DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    bool declaration_alone)
 {
-    auto key = class_key(written[0]);
+    auto key = class_key(syntax::class_key(written));
     if (!key || written.attribute_specifier_seq() ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())
@@ -107,13 +108,15 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             if (auto named = found->as_class()) {
                 if ((*key == ClassKey::Union) !=
                     (named->key() == ClassKey::Union))
-                    return context.ill_formed(written[0], "dcl.type.elab",
+                    return context.ill_formed(syntax::class_key(written),
+                                              "dcl.type.elab",
                                               "a class-key that does not "
                                               "agree with the class's "
                                               "declaration");
                 return *named;
             }
-    return class_named(written[0], written.identifier(), *key, false);
+    return class_named(syntax::class_key(written), written.identifier(), *key,
+                       false);
 }
 
 Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
@@ -185,7 +188,7 @@ void DeclarationRules::member_specification(
     MemberAccess access = MemberAccess::Public;
     if (defined.key() == ClassKey::Class)
         access = MemberAccess::Private;
-    for (SyntaxElement e : written.elements()) {
+    for (SyntaxElement e : syntax::member_specification_items(written)) {
         /* (an access-specifier and its colon) */
         if (e.is_token()) {
             switch (e.keyword()) {

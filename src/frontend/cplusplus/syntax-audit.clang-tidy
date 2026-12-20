@@ -14,6 +14,13 @@ CustomChecks:
       - BindName: root
         Message: "a child read by its position: read it through the node's view (syntax-views.inc, the ALTERNATIVES table of vtest gen syntax-views), which names it and checks the node's shape"
         Level: Warning
+  - Name: vcc-sema2-raw-syntax
+    Query: |
+      match callExpr(isExpansionInFileMatching("frontend/cplusplus/sema2/rules/([a-zA-Z0-9_-]+/)*[^/]+$"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(hasAnyName("::cplusplus::SyntaxRef", "::cplusplus::SyntaxTail"))), hasAnyName("operator[]", "elements", "back", "children")))).bind("root")
+    Diagnostic:
+      - BindName: root
+        Message: "sema2's rules read the syntax through its views and the named readers of sema2/syntax/ (syntax.h), never a child by its position or a node's raw elements"
+        Level: Warning
   - Name: vcc-sema-handle-analysis-param
     Query: |
       match cxxMethodDecl(isConst(), ofClass(cxxRecordDecl(anyOf(hasName("Node"), isDerivedFrom("Node"), hasName("Base"), hasName("Enum")))), hasAnyParameter(hasType(references(qualType(isConstQualified(), hasDeclaration(cxxRecordDecl(hasName("SemanticAnalysis"))))))), isExpansionInFileMatching("include/frontend/cplusplus/sema/")).bind("root")

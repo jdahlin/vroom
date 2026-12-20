@@ -138,21 +138,14 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
                                 .where = context.location(written),
                                 .pack = false,
                                 .default_argument = none_value};
-    bool equal = false;
-    for (SyntaxElement e : written.elements()) {
-        if (equal) {
-            parameter.default_argument = context.location(e);
-            break;
-        }
-        if (e.is(PreprocessingOpOrPunc::Ellipsis))
-            parameter.pack = true;
-        else if (e.is(PreprocessingOpOrPunc::Equal))
-            equal = true;
-        else if (e.is_identifier()) {
-            parameter.name = context.name(e);
-            parameter.where = context.location(e);
-        }
+    syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
+    parameter.pack = parts.pack;
+    if (parts.identifier) {
+        parameter.name = context.name(parts.identifier);
+        parameter.where = context.location(parts.identifier);
     }
+    if (parts.default_argument)
+        parameter.default_argument = context.location(parts.default_argument);
     parameters->append(parameter);
     return done;
 }
@@ -326,8 +319,8 @@ void DeclarationRules::class_template(
     syntax::DeclSpecifierSeq specifiers,
     const ScratchFrame<TemplateParameter> &parameters)
 {
-    SyntaxElement only = specifiers[0];
-    if (specifiers.size() != 1 || only.is_token()) {
+    SyntaxElement only = syntax::only_decl_specifier(specifiers);
+    if (!only || only.is_token()) {
         context.not_yet(specifiers, "dcl.pre",
                         "a template-declaration without declarators");
         return;
