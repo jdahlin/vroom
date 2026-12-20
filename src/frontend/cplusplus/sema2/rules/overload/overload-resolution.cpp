@@ -41,9 +41,10 @@ bool OverloadResolution::exact_match(Function f)
             return false;
         }
         /* (an argument's cv-qualifiers go with the lvalue-to-rvalue
-           conversion, [conv.lval]/1; no parameter type has any yet:
-           [dcl.fct]/5) */
-        if (!(parameter.type == arguments[at_argument++].type().unqualified()))
+           conversion, [conv.lval]/1; a parameter's top-level ones are
+           not the function type's, [dcl.fct]/5) */
+        if (!(parameter.type.unqualified() ==
+              arguments[at_argument++].type().unqualified()))
             return false;
     }
     return true;

@@ -1,4 +1,2 @@
 sema2-abstract-not-yet.cpp:3:15: error: -fsema2 does not analyse an abstract function declarator yet [dcl.fct]
-sema2-abstract-not-yet.cpp:4:8: error: -fsema2 does not analyse a cv-qualified parameter type yet [dcl.fct]
-sema2-abstract-not-yet.cpp:5:8: error: -fsema2 does not analyse a parameter of array type yet [dcl.fct]
-sema2-abstract-not-yet.cpp:6:14: error: -fsema2 does not analyse an attribute yet [dcl.attr.grammar]
+sema2-abstract-not-yet.cpp:4:14: error: -fsema2 does not analyse an attribute yet [dcl.attr.grammar]

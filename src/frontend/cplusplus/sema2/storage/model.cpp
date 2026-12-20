@@ -203,7 +203,8 @@ bool operator==(ParameterList a, ParameterList b)
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
-        if (!(parameter.type == (*other).type))
+        /* [dcl.fct]/5: the parameter-type-list, top-level cv deleted */
+        if (!(parameter.type.unqualified() == (*other).type.unqualified()))
             return false;
         ++other;
     }

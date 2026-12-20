@@ -488,18 +488,14 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         parameter.type = meaning->type;
         id = meaning->id;
     }
-    /* [dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter
-       type are deleted" from the function's type but stay the
-       parameter's in its definition: the two types are kept apart with
-       T8 (doc/PLAN-sema2.md) */
     /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
-       to be 'pointer to T'" (T8) */
-    if (parameter.type.as_array())
-        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
-                               "a parameter of array type");
-    if (parameter.type.qualifiers().any())
-        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
-                               "a cv-qualified parameter type");
+       to be 'pointer to T'" (the element keeps its cv: `const int a[2]`
+       is a `const int *`).  The parameter's top-level cv-qualifiers stay
+       on it, for the function body; the function's parameter-type-list
+       is "after ... deleting any top-level cv-qualifiers", which
+       ParameterList's comparison and the mangling read unqualified */
+    if (auto array = parameter.type.as_array())
+        parameter.type = context.pointer_to(array->element());
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two
