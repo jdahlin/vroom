@@ -388,6 +388,12 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
     if (!type.is_complete())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
+    /* [class.default.ctor]/2.4: a const member without a default member
+       initializer deletes the default constructor, which is not
+       analysed yet */
+    if (type.qualifiers().any())
+        return context.not_yet(id, "class.default.ctor",
+                               "a cv-qualified data member");
     Name name = context.name(id);
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */

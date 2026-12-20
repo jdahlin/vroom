@@ -26,6 +26,8 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                                      Optional<DeclSpecifiers &> specifiers)
 {
     SimpleTypeKeywords keywords;
+    /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
+    CvQualifiers cv;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
@@ -111,9 +113,15 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         case StandardKeyword::Inline:
             return context.not_yet(specifier, "dcl.inline", "inline");
         /* [dcl.type.cv] */
+        /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
+           with any type specifier except itself" (volatile likewise): the
+           parser rejects a repeated one before analysis */
         case StandardKeyword::Const:
+            cv.const_ = true;
+            continue;
         case StandardKeyword::Volatile:
-            return context.not_yet(specifier, "dcl.type.cv", "a cv-qualifier");
+            cv.volatile_ = true;
+            continue;
         default:
             break;
         }
@@ -139,14 +147,17 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
-    /* (the parser gives no keyword beside a class: [dcl.type]/2) */
+    /* (the parser gives no keyword beside a class: [dcl.type]/2);
+       [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
+       specifiers name, those of a typedef-name kept
+       ([dcl.type.cv]/1: redundant ones are ignored) */
     if (named)
-        return *named;
+        return named->qualified(cv);
     auto type = keywords.type();
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
-    return Type::fundamental(*type);
+    return Type::fundamental(*type).qualified(cv);
 }
 
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a

@@ -176,9 +176,18 @@ A rule reads a compound type through its projection, made only from a
 type of that kind: `Type::as_pointer()` is an `Optional<PointerType>`
 whose `pointee()` binds the record's element.  Each kind gets its
 projection with the first rule that reads it ([dcl.ref], [dcl.array],
-[dcl.fct] next).  Qualifiers, spelling and typedef identity are not in
-the record: cv-qualification comes with T2 at the level it qualifies,
-and a typedef's identity stays with the declaration that named it.
+[dcl.fct] next).
+
+cv-qualifiers ([basic.type.qualifier], T2) are in the `StoredType`, in
+what was padding, at the level they qualify: `const int *` interns a
+pointer whose element is `const int`; `int *const` is the record of
+`int *` with const on the outer `StoredType`.  So a qualified type costs
+no record, `Type::unqualified()` and `qualified()` are copies, and the
+interner hashes and compares the element's qualifiers with it.  Spelling
+and a typedef's identity are not in the type: they stay with the
+declaration that named it.  The categories of [basic.fundamental] and
+[basic.types]/9 (`is_integral`, `is_floating_point`, `is_arithmetic`,
+`is_scalar`) answer for every cv-qualification alike.
 
 ## Records of several kinds
 
@@ -483,6 +492,14 @@ pointer); the same 100,000 levels made again cost about 104 each and make
 no record.  100,000 types grew the peak RSS by 2.3 MB: 131,072 records of
 12 bytes and 262,144 slots of 4.
 
+### cv-qualification (T2)
+
+`StoredType` stays 8 bytes and `CompoundTypeRecord` 12.  `vtest
+sema2-model` at N = 8000, one run: declarations 1,686, functions 5,249,
+references 3,243, nesting 3,531, arity 5,923, overloads 7,894
+instructions per N, 0.4-2% above T1's, within what one run on a shared
+machine varies by; the workloads make no qualified type.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -546,7 +563,16 @@ no record.  100,000 types grew the peak RSS by 2.3 MB: 131,072 records of
     T14.  No declarator makes one yet: the model's tests do
     (`sema2-model-test`: identity, projection, another storage's class,
     3000 levels made twice).
-  - T2 fundamental classification and cv-qualification; T3 declarators
+  - **T2** (done): cv-qualifiers in `StoredType` ("Types"); const and
+    volatile in a decl-specifier-seq, through typedef-names too;
+    [dcl.init]/7 (no default-initialized const object), [basic.link]/3.2
+    (a namespace-scope const variable has internal linkage), [conv.lval]/1
+    and [expr.type]/2 (the prvalue drops cv), `main` returning int itself;
+    the categories of [basic.fundamental].  Refused until their rule: a
+    cv-qualified parameter type (T8 keeps it apart from the function's
+    type, [dcl.fct]/5), a cv-qualified data member ([class.default.ctor]),
+    a default-initialized const object of class type.
+  - T3 declarators
     composed through the grammar views, parentheses, pointers; T4 pointer
     qualification and the invalid ones; T5 references and collapsing;
     T6 arrays; T7 abstract declarators and type-ids; T8 function types

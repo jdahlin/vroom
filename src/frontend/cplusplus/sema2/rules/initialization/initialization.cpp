@@ -41,7 +41,9 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        standard conversion sequence ([conv]) will be used, if necessary, to
        convert the initializer expression to the cv-unqualified version of
        the destination type" */
-    if (!(initializer.type() == destination))
+    /* (the initializer's own cv-qualifiers go with [conv.lval]/1 below:
+       the prvalue's type is "the cv-unqualified version of T") */
+    if (!(initializer.type().unqualified() == destination.unqualified()))
         return context.not_yet(initializer.where(), "conv",
                                "a standard conversion");
     if (initializer.is_prvalue())
