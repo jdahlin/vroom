@@ -31,19 +31,17 @@ and need rechecking against VIR.
   clang, the install is no fixture of the smoke tests; docs: AGENTS.md and HOWTO-project-bringup.md vcpkg setup
   directories and `PORT[tests]`.  *Validate:* a case in src/test/cxx/run per constructor point, ctest on a fresh
   build tree for the packages.
-- [x] **T-packages-openttd openttd builds with v++ and passes.**  `packages.openttd.x64-linux-vcc` (debug and release, `openttd -h` and
-  `openttd_test`) and `packages.nlohmann-json-tests.x64-linux-vcc` (88 tests) pass.  Still wrong, found on the way: a member
+- [ ] **T-packages-openttd C++ defects found building openttd with v++.**  openttd builds and passes
+  (`packages.openttd.x64-linux-vcc`, debug and release, and `packages.nlohmann-json-tests.x64-linux-vcc`).  Still wrong: a member
   template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) may mangle the bound types
   (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).  A null glvalue's `typeid` does not throw
   `std::bad_typeid` yet.
-  *Validate:* `vtest --tests --preset packages -R openttd` passes with the vcc triplet.
-- [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
-  clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
-  implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`
-  run over 15 s without finishing.  The Stockfish port uses `-stdlib=libc++` for v++ meanwhile.
+  *Validate:* a cxx-run case per defect (the mangled name against clang's; `typeid` of a null glvalue throws).
+- [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish (as of the review).**  Its headers are found as
+  clang does (db61d8928b).  The stop at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
+  implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish
+  sources were not rechecked since.  The Stockfish port still uses `-stdlib=libc++` (`packages/ports/stockfish/portfile.cmake`).
   *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `ctest -R packages.stockfish`.
-- [x] **T-packages-stockfish Stockfish built by vcc runs.**  The `std::bad_cast` at start is gone:
-  `packages.stockfish.bench` searches the same nodes as clang's build (2026-12-16).
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp
@@ -58,15 +56,13 @@ and need rechecking against VIR.
   src/test/check or the suite's own selftest.
 
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
-  `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
-  the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
-  on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
-  and Windows on hosts of their own; (2) harnesses that need what vtest does not
-  give yet: run arguments and stdin (`vcc-small.py`, `vcc-c90.py`), several
-  programs per test (`vcc-abi.py`: caller and callee compilers differ), libc++
-  and `-pthread` linking (`cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
-  libc-test's make graph (its Python driver was deleted 2026-12-14, doc/PLAN-tests.md T10), the exception harness
-  (`vcc-eh.py`: C++ halves by clang++); C++ exceptions need the unwinder, which
+  `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses: `vcc-ctests.py` still
+  runs the aarch64 modes and the macOS asan/tsan entries; vtest runs arm64 itself (`VTEST_QEMU=1`),
+  and `vcc-abi.py` and `vcc-eh.py` are gone (`vtest abi`, `vtest eh`); (2) what vtest does not give
+  yet: several programs per test (`vcc-abi.py` had caller and callee compilers differ), libc++
+  and `-pthread` linking (the deleted `cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
+  libc-test's make graph (its Python driver was deleted 2026-12-14, doc/PLAN-tests.md T10); the run arguments and
+  stdin of the deleted `vcc-small.py` and `vcc-c90.py` are `vcc-args:` and `vcc-stdin:` in vtest now.  C++ exceptions need the unwinder, which
   vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
   answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
   stays), and runs thread-local storage programs as processes of their own
@@ -79,7 +75,7 @@ and need rechecking against VIR.
   (60% now).  Batching the independent loops of one scan into one editor
   session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
   From review of the harness port: vtest build's per-compile limit (`vcc-timeout`) is checked after the compile, not enforced (a job on the pool cannot be killed);
-  the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
+  the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py (now `OracleTests` in `src/scripts/test-vcc-ctests.py`) checks plan() not vtest_run().
   vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
@@ -97,9 +93,8 @@ and need rechecking against VIR.
   unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
   `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Failing today: `abi/bitfield_layout`,
-  `tcc/{108_constructor (destructors need atexit on Apple), 73_arm64, 85_asm-outside-function}`, `gcc/pr92904`,
-  `inline/ipa-pta-19`, 20 of `cxx-run`, `eh-lsda` (37), `cxx-debug-lines` (6), `cxx-depfile`, `stress/cxx-address-space-25M`.
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named are xfail in the table in `suite.cpp`
+  (d2d4ae8b44, 2026-12-15; the suites that compare against Linux output are xfail on that host as a whole).
   Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
@@ -122,27 +117,26 @@ and need rechecking against VIR.
 - [ ] **T3 `host` suite: native Darwin runs.**  Same `vcc` suite files built with
   `v++ -c --target=arm64-apple-darwin`, linked with ld64 against libSystem,
   run natively.  Needed for threads, TLV, real libm, and Darwin ABI items.
-  `make -C src host-tests`.
+  (`make -C src host-tests` no longer exists: there is no src/Makefile.)
 - [ ] **T4 `reject` suite: must-diagnose tests.**  `test/diag/` already
   diffs stderr exactly with clang; add `test/reject/*.c` where only "vcc
   exits non-zero with an error mentioning X" is required (for cases where an
   exact clang message match is not yet the goal).  `// expect-error: REGEX`
-  lines; runner `src/scripts/vcc-reject.py`.  Promote to `diag/` once messages match.
-- [ ] **T6 `obj` checks: object-level assertions.**  `src/scripts/vcc-objcheck.py`
-  with `test/obj/*.c` carrying `// CHECK-RELOC: R_AARCH64_ADR_GOT_PAGE sym`,
+  lines; runner `src/scripts/vcc-reject.py` is gone and `test/reject/` does not exist: a vtest suite, to be written.  Promote to `diag/` once messages match.
+- [ ] **T6 `obj` checks: object-level assertions.**  To be a vtest suite (`src/scripts/vcc-objcheck.py` is not in the tree),
+  with `src/test/obj/*.c` carrying `// CHECK-RELOC: R_AARCH64_ADR_GOT_PAGE sym`,
   `// CHECK-SECTION: .eh_frame`, `// CHECK-NOT-SYM: x`, checked with
   `llvm-readelf -r -S -s` / `llvm-objdump -d`.  For PIC, TLS, CFI, DWARF,
   section groups, branch ranges — things that are about the object, not
   runtime output.
 - [ ] **T7 `as` corpus: compiler-generated assembly.** (started: `src/scripts/vas-corpus.py`: clang -S -O0/-O2 of every test C file, clang -c vs vasm byte for byte: 3035/3035 identical on 2026-11-09, `-g`, `-O2 -fPIC`, `-O3`, `-O3 -march=armv8.6-a+...` and `-O3 -march=armv9-a+sve2`, `-O3 -mcpu=neoverse-v1` (`.prefalign`) too.)  `test/as/*.c` →
   `clang --target=aarch64-linux-gnu -O2 -S` (and `-g`, `-fPIC`, `-march=armv8.5-a+sve2`)
-  → assemble with `vasm` and with clang, compare objects with
-  `src/scripts/vas-diff.py` (sections, symbols, relocations, bytes).  Plus
+  → assemble with `vasm` and with clang, compare objects (sections, symbols, relocations, bytes; the `vas-diff.py` runner is gone).  Plus
   per-instruction encoding tables generated from llvm-mc
   (`src/scripts/vas-enc.py` extended: every mnemonic × operand form in a list,
   diff `llvm-objdump -d` text).
 - [ ] **T8 `ld` suite: links against lld.**  `test/ld/NAME/` with sources,
-  a command line and an optional script; `src/scripts/vld-cmp.py` links with
+  a command line and an optional script; `src/scripts/vld-cmp.py` (gone; `vtest vlink-opts` and `vlink-dyn` cover part) links with
   `vlink` and `ld.lld`, compares `llvm-readelf -a` (normalised), and where
   runnable, runs both under qemu-user or qemu-system and compares output.
 - [ ] **T9 more fuzz targets** (`src/test/fuzz/`): `fuzz-cc` (front end on pp
@@ -151,7 +145,7 @@ and need rechecking against VIR.
   (assembler text), `fuzz-elf` (ld `parse_obj`/`add_archive`, objcopy
   `elf_open`, nm on raw bytes), `fuzz-ar`.  Each with `regress/<target>/`
   replayed by `cmake --build --preset vcc --target fuzz-regress`.
-- [ ] **T10 random-program differential testing.**  `src/scripts/vcc-csmith.py`:
+- [ ] **T10 random-program differential testing.**  `src/scripts/vcc-csmith.py` (deleted; to be a vtest suite):
   csmith / yarpgen programs (checksum output) built by clang -O0 and vcc,
   run under qemu, compare.  Minutes per run, reduce failures with creduce
   into T1 tests.  Run natively on the Darwin host too (Mach-O backend, no
@@ -167,7 +161,7 @@ and need rechecking against VIR.
   headers: missing `__builtin_ia32_pmovmskb128`,
   `__builtin_elementwise_sub_sat` and `__builtin_elementwise_min`.
   CPython 3.13.2: four of 334 compile jobs reject
-  `__builtin_flt_rounds` (Objects/floatobject.c, Python/dtoa.c) or MMX/SSE
+  `__builtin_flt_rounds` (Objects/floatobject.c, Python/dtoa.c; lowered since 1971172988 and 2fedd3db4c) or MMX/SSE
   packing/saturation builtins (Modules/_blake2/blake2{b,s}_impl.c:
   `__builtin_ia32_emms`, `__builtin_ia32_packsswb128`,
   `__builtin_ia32_packssdw128`, `__builtin_ia32_packuswb128`, elementwise
@@ -181,7 +175,7 @@ and need rechecking against VIR.
   against clang; all original compile commands must pass without compiler
   fallback, then full native project tests. Source versions, raw diagnostics
   and command records: work/vir-x86-corpus/{manifest.json,logs}; corpus runner
-  src/scripts/vcc-vir-corpus.py. Gate/status: PLAN-vir.md V2/V3.
+  `src/scripts/vcc-vir-corpus.py` is deleted. Gate/status: PLAN-vir.md V2/V3.
 - [ ] **T13 real programs with their own test suites.**  Like PostgreSQL
   (42ecfb3, `meson test` as the oracle): build each with clang and with vcc
   and compare test outcomes, not just "green".  Candidates with strong
@@ -194,8 +188,8 @@ and need rechecking against VIR.
   -O2 (329068 tests, only interrupt2.test fails, timing, both compilers)
   after the Apple variadic-slot fix (test/abi/va_int_slot).  speedtest1
   --size 100 --memdb: clang -O2 2.49 s, gcc-16 -O2 2.44 s, vcc -O2 3.92 s;
-  sqlite3.c compiles in 0.13 s (clang -O2 7.9 s, gcc 22 s).  `src/scripts/sqlite/run.py all`.
-  zlib 1.4 on Darwin (2026-11-12, `src/scripts/zlib/run.py all`): vcc and VIR
+  sqlite3.c compiles in 0.13 s (clang -O2 7.9 s, gcc 22 s).  (`src/scripts/sqlite/run.py` is deleted; the runs were one-off.)
+  zlib 1.4 on Darwin (2026-11-12; `src/scripts/zlib/run.py` is deleted): vcc and VIR
   (`-O3`) pass example, infcover and the minigzip round trips, and
   deflate at levels 1/6/9 gives clang's bytes.  All 131 functions VIR sees
   are lowered; only `crc32_z` (inline asm) falls back.  zbench on zlib's own
@@ -220,7 +214,7 @@ and need rechecking against VIR.
   `scoped_guard` double unlock.
 - [ ] **T15 code quality as numbers.**  Ratios against clang `-O0` (floor)
   and `-O2` (target), A/B on a quiet machine.  Static, every commit: text
-  size and instruction count per kernel TU (`vcc-emit-stats.py`), totals
+  size and instruction count per kernel TU (the `vcc-emit-stats.py` runner is deleted), totals
   and the 20 largest differences.  Dynamic: run time natively on Darwin
   (sqlite `speedtest1`, lua benchmarks, zstd, CoreMark, Embench,
   llvm-test-suite SingleSource/Benchmarks); under qemu, executed instruction
@@ -273,7 +267,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **A local struct's volatile bit-field loses its accesses at -O2** in the
   default lowering and in C: `struct { volatile int a:3; int b; } s = {v, 2};
   return s.b;`.  Validate: a case in `src/test/volatile`
-  (`src/scripts/vcc-volatile.py`).
+  (`vtest volatile`; the Python harness is gone).
 - [ ] **-fvir-cxx=on may lose sibling calls**:
   `sibling-calls-references.cpp` was weakened (`set_two`, `as_moved` made
   `always_inline`) when the direct builder inlined only such calls; the VIR
@@ -437,7 +431,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* failing allocations: the pool's size stays flat.
 ## Tier 3: features general C needs
 
-### Codegen (`emit.c`)
+### Codegen (`src/codegen/`)
 - [ ] **`preserve_none`; `preserve_most` and `preserve_all` on Windows x64.**
   `preserve_most` and `preserve_all` are the function definition's (arm64 and
   x86-64 System V save the registers clang does; a call is compiled as any
@@ -446,32 +440,34 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   the other two on Windows x64.  The attribute is not part of
   the function type, so a pointer of one convention to a function of the other
   is not diagnosed, and a caller does not keep values in the kept registers.
-  *Validate:* `src/scripts/vcc-abi.py preserve` (`preserve_most`, done).
+  *Validate:* `vtest abi` (`preserve_most`, done).
 - [ ] **Windows x64: packed boolean vectors at calls** [C].  clang passes an
   `ext_vector_type` `_Bool` vector of N lanes on the Microsoft convention one
   lane per argument position (results through a hidden pointer, the bits
-  packed), as it does for System V; `arch/x64/codegen/abi-win64.c` passes it
+  packed), as it does for System V; `src/arch/x64/codegen/abi-win64.cpp` passes it
   as one by-reference vector.  `src/test/abi/packed_bool`, `packed_bool_4096`
   and `packed_bool_variadic_fixed` are `vcc-xfail-win64`.
-  *Validate:* `src/scripts/vcc-abi.py --target win64 packed_bool` XPASSes; remove the markers.
+  *Validate:* the Windows x64 run of `src/test/abi/packed_bool*` XPASSes
+  (`vcc-abi.py` is gone: `vtest abi`); remove the markers.
 - [ ] **Windows x64: MS bit-field layout of a packed record with `:0`** [C].
   `tcc/95_bitfields_ms` TEST 6 (`__attribute__((packed))`, `int x:12, y:4, :0,
   :4, z:3`): clang starts the unit after `:0` at the byte where the previous
-  unit ends, vcc aligns it to the type (`frontend/c/record-layout.c`); found
-  by `src/scripts/vcc-win64.py`.
-  *Validate:* `src/scripts/vcc-win64.py tcc 95_bitfields_ms` passes (XPASS: remove
-  its `XFAIL` entry in `src/scripts/vcc-win64.py`).
+  unit ends, vcc aligns it to the type (`src/frontend/c/record-layout.cpp`); found
+  by the former `vcc-win64.py` (gone; a vtest suite to be written).
+  *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes (XPASS: remove
+  its `drop` row in `src/test/tcc-tests2/skip.tsv`).
 - [ ] **x86-64: `naked` functions** [C].  `__attribute__((naked))` is not
   implemented for x86-64: the body gets a frame, so the asm's `retq` sits
-  inside it; on Windows the epilogue checker of `vcc-win64.py --seh` flags
+  inside it; on Windows the epilogue checker (`vcc-win64.py --seh`, gone) flags
   `vcc/dead_results` (`XFAIL`, stage seh; the function is never called).
-  *Validate:* `src/scripts/vcc-win64.py --seh vcc dead_results` XPASSes.
+  *Validate:* the Windows epilogue check of `vcc/dead_results` XPASSes.
 - [ ] **Windows x64: `-c` without text for the frame and sections** [P].
   `v++ -c` for the target encodes records directly but hands the `.def`
   records, sections/COMDAT, `.seh_*`, data and strings to the TU's assembler
   as text items (as x86-64 ELF does for its directives); the `coff_section`,
   `elf_reg` + `coff_class`, `coff_seh_*` calls of obj.h could take them
-  directly.  *Validate:* `vcc-win64.py --objcmp` stays 2105/2106; emit time
+  directly.  *Validate:* the Windows object comparison (`vcc-win64.py --objcmp`,
+  gone) stays 2105/2106; emit time
   per TU drops.
 - [ ] **`-g` on `.S` sources: clang's file names and rows** [C].  vasm/vcc
   write MC's assembler debug information for a `.s` byte for byte (but the
@@ -489,18 +485,18 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   for MinGW also writes a CodeView `.debug$S` (S_OBJNAME, S_COMPILE3 with
   its version); vcc writes only DWARF (assembled, it is clang's text either
   way, so objects compare equal).  Nothing reads it for MinGW.
-  *Validate:* decide whether to write it; then a `vcc-dwarf.py` check.
+  *Validate:* decide whether to write it; then a `vtest dwarf` check.
 - [ ] **Windows x64: stack-protector failure path** [T].  The guard and
-  `-lssp` match clang (`src/test/win64/stack_protector.c`, vcc-driver.py
-  rows); a smashed canary reaching `__stack_chk_fail` is not tested (where
+  `-lssp` match clang (`src/test/win64/stack_protector.c`; its driver rows were
+  in the former `vcc-driver.py`, a vtest driver suite to be written); a smashed canary reaching `__stack_chk_fail` is not tested (where
   the canary sits relative to an overflowed buffer differs from clang's
   layout).  *Validate:* a test that overwrites the canary slot itself and
   exits through libssp's message, compared with clang's.
 - [ ] **Windows x64: the x86 SIMD intrinsic headers** [C].  vcc's own
   `src/headers/x86/` has only what MinGW-w64's `windows.h`/`malloc.h` reach
-  (`x86intrin.h`, `emmintrin.h`, `xmmintrin.h`, `mm_malloc.h`: the vector
-  types, fences, pause, clflush, MXCSR, rdtsc); no `immintrin.h`, no SSE/AVX
-  arithmetic intrinsics, no `cpuid.h`, so `<intrin.h>` (which includes
+  (`x86intrin.h`, `emmintrin.h`, `xmmintrin.h`, `mm_malloc.h`, `cpuid.h`: the
+  vector types, fences, pause, clflush, MXCSR, rdtsc, cpuid); no `immintrin.h`,
+  no SSE/AVX arithmetic intrinsics, so `<intrin.h>` (which includes
   `pmmintrin.h` and the rest) does not compile without `-resource-dir`.  The
   WIN8 projects are configured without them (FFmpeg `--disable-asm`).
   *Validate:* `vcc-diff.py --win64` with vcc's headers on the intrinsic TUs
@@ -525,10 +521,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] **Windows x64: FFmpeg with NASM, SQLite's TCL suite** [T].  WIN8 ran
   FFmpeg's C fallbacks only (`--disable-asm`) and SQLite without its TCL
   testrunner (no tclsh for Windows on the host; testfixture.exe needs one).
-  *Validate:* `src/scripts/ffmpeg/run.py --target win64` with x86asm (NASM objects
+  *Validate:* an FFmpeg win64 run (`src/scripts/ffmpeg/run.py` is gone) with x86asm (NASM objects
   linked by vlink) and a Windows Tcl to build testfixture.exe.
 - [ ] **PIC/PIE** [P]: done: `cc_options.pic` from the driver (PIE the hosted
-  default, `-fno-pic`), `sym_needs_got` (arch/a64/codegen/value.c) as clang:
+  default, `-fno-pic`), `sym_needs_got` (`src/arch/a64/vir/calling-convention.cpp`) as clang:
   `-fPIC` every default-visibility non-static symbol, `-fPIE` those not
   defined in the TU, hidden/protected direct, calls direct; checked by
   `vtest pic` (GOT relocations vs clang per mode).  Left: T8 (a
@@ -579,25 +575,26 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   *Validate:* T6 (`llvm-dwarfdump --verify`); `llvm-symbolizer` maps
   addresses to the right lines for `test/vcc`; later a scripted lldb
   session (break at file:line, print local).
-- [ ] **FP vectors** (`float32x4_t`,
-  `emit.c:5886`), **`"w"` asm operands** (`emit.c:7831`), **16-byte atomics**
-  (`emit.c:5205`), **128-bit overflow builtins** (`emit.c:4925`),
-  **`__atomic_fetch_nand`**, **HVA** (`hfa_walk` `emit.c:2526`).
+- [ ] **FP vectors** (`float32x4_t`), **`"w"` asm operands**, **16-byte
+  atomics** (`src/frontend/c/atomic-wide.cpp` is the libatomic fallback for
+  wider objects; the 16-byte native path is unchecked), **128-bit overflow
+  builtins**, **HVA** (`hfa_walk`, now `src/arch/a64/codegen/abi.cpp`).
+  (`__atomic_fetch_nand` is done: `test/vcc/atomic_nand_minmax.c`.)
   *Validate:* one T1 file each (`neon-float.c`, `asm-w.c`,
   `atomic128.c`, `ovf128.c`); T2 for HVA/half HFA.
 - [ ] **Stack protector, BTI/PAC (`-mbranch-protection`), `-pg`,
   `-fpatchable-function-entry`**; `-finstrument-functions` is parsed but
-  unused in emit.
+  unused in codegen.
   *Validate:* T6 (canary load/check, `paciasp`/`bti c`, `__fentry__`
   call, nops + `__patchable_function_entries`); T1 for a canary-smash
   detection under qemu.
-### Front end (`cc.c`)
+### Front end (`src/frontend/c/`)
 - [ ] **Runtime-behavior warnings by reachability** (clang's DiagRuntimeBehavior): in a
   function body clang defers `-Wconstant-conversion`, `-Warray-bounds`, shift and division
   warnings and drops those in code its CFG finds unreachable.  vcc approximates with
   `c->dead` (constant `if`/`?:`), so it still warns after `return`/`break`, in `while (0)`
   bodies and under `v && 0`.  Queue them per function and filter by the flow walk of
-  `-Wreturn-type` (frontend/c/func.c), which would mark reached statements.
+  `-Wreturn-type` (`src/frontend/c/return-path.cpp`), which would mark reached statements.
   *Validate:* test/diag case with each form; `vcc-sema.py warn` stays 879/879.
 - [ ] **C23 / per-TU `-std`** [P] (partly done: per-TU keyword map `kwmap` (C23 spellings ->
   GNU keywords; true/false/nullptr/constexpr), `#if true`, digit separators through a
@@ -605,11 +602,9 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   test/vcc/c23_keywords.c, c99_ids.c; C23 `auto` type inference and strict `-std=c11` without
   `typeof`/`asm` keywords (D5.5, test/diag/c23_auto.c).  Left: `u8'a'` (one token only in C23: the lexer
   cache needs a per-mode entry, which would also give exact separators), nullptr_t,
-  constexpr checks, `_BitInt`, `#embed`): one global keyword table (`kwclass`
-  `cc.c:740-768`), `o->std` never read.  Per-TU keyword set; then `bool`,
-  `true`/`false`, `nullptr`, `constexpr`, `typeof_unqual`, single-argument
-  `static_assert`, digit separators (lexer), `enum : type`, `_BitInt`,
-  `= {}`, `[[...]]` standard attributes, `#embed` (pp).
+  constexpr checks, `typeof_unqual`, `enum : type`, `= {}`, `[[...]]` standard
+  attributes.  (`_BitInt` is done: `src/frontend/c/bitint.cpp`; `#embed` is
+  done: `src/frontend/pp/embed.cpp`.)
   *Validate:* T1 `c23-*.c` with `vcc-flags: -std=c23`; T4 that the same
   keywords are identifiers under `-std=c99` (`int bool = 1;`).
 - [ ] **`_BitInt` remaining operations and targets**: Linux x86-64 and arm64
@@ -673,9 +668,9 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   A sizeless object is a frame slot of the architectural maximum (256 bytes,
   a predicate 32); a copy moves the bytes of this vector length through
   z31/p15 (`ldr`/`str`); an asm operand "w" is loaded into z16+ and "Upa"/
-  "Upl" into p0+ around the template (`arch/a64/codegen/asm.c`).  `?:` on two
+  "Upl" into p0+ around the template (`src/arch/a64/codegen/asm.cpp`).  `?:` on two
   values of one sizeless type is accepted.  VIR leaves such functions to the
-  direct emitter (inline asm).  `src/scripts/pg/speed.py` on a clang-configured
+  direct emitter (inline asm).  `src/scripts/pg/speed.py` (since removed) on a clang-configured
   build: 1574/1574.
   Left: the rest of `arm_sve.h` (tuples, the other element types, `_m`/`_z`
   forms, operators on sizeless vectors, which sema rejects), sizeless
@@ -701,7 +696,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   Do not infer a whole allocation from a known subobject or treat unknown as
   known. Full S4 and non-Linux targets remain separate gates.
   *Validate:* unity and file-by-file builds; own x86/ARM runtime suites;
-  `vcc-gcc-dg.py` on those five sources; strict-flex 0–3, volatile/null-base and
+  `vtest gcc-dg` on those five sources; strict-flex 0–3, volatile/null-base and
   raw allocation probes; kernel `vcc-sema.py run` and `batch` (887 TUs).
 - [ ] **Blocks (`^{}`)** for Darwin headers.
   *Validate:* T3 compile programs including `<dispatch/dispatch.h>` and
@@ -763,18 +758,12 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   is rejected: the first overload resolution as an rvalue is made only for
   a move constructor (`statement/jump-statement.cpp`).  Validate: a cxx-run
   case with `-std=c++98`.
-- **C++: `[dcl.type.decltype]` example 2 lines 16 and 24 turned from refused to wrong.**  `f(42)` (valid: #1 is not viable, its
-  decltype implicitly uses `A<int>::~A()`) is now rejected with "the call is ambiguous: partial ordering does not separate the
-  specializations" instead of "the rules of [...] are not implemented yet": the missing SFINAE-on-implicit-destructor rule
-  now surfaces as a wrong rejection of valid code.  Found by `vtest cxx-spec --bless` (results.tsv); validate: the example
-  turns to pass.
 - **C++: the standard's examples vcc gets wrong.**  `vtest cxx-spec
-  -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
-  error lines accepted (access checks in `[class.access.spec]`,
-  `[class.protected]`; `[dcl.link]`, `[dcl.stc]`, `[temp.local]`,
-  `[temp.names]`, `[temp.res]`, ...) and 5 valid examples rejected
-  (`[class.special]` 1, `[dcl.spec.auto]` 5, `[over.match.funcs]` 2,
-  `[temp.inst]` 11, `[any.nonmembers]` 2); the table with the rules is in
+  -v` records 8 wrong examples of n4861 where vcc's verdict is not the
+  standard's (`src/test/cxx/spec/n4861/results.tsv`: `[class.inhctor.init]` 2,
+  `[basic.namespace]` 1, `[format.formatter.spec]` 1 (two lines), and
+  `[module.interface]` 4 and 6), and 17 refused; the older count of 31 (26
+  accepted error lines, 5 rejected valid examples) and its triage are in
   doc/PLAN-spec-examples.md, "Triage".  *Validate:* the example's lines pass,
   `--check` then `--bless` in the fix's commit.
 - **C++: bound reference binding through converting constructors.**  The first
@@ -801,8 +790,8 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   `cast-expression.cpp:428,592`, `pointer-to-member-conversions.cpp:80`, `pointer-to-member-operator.cpp:99`,
   `iteration-statement.cpp:457`.  Lowering must refuse a used class left undefined.
   *Validate:* the repro above and a pointer/reference to a specialization
-  whose members are invalid accepted as clang does; `cxx-run.py`,
-  `cxx-c-suites.py` unchanged; the libc++ header count.
+  whose members are invalid accepted as clang does; `vtest cxx-run`,
+  `vtest gcc` unchanged; the libc++ header count.
 - [ ] **C++: libc++'s hidden member templates are default in clang** [C].
   Visibility attributes, `-fvisibility=` and `-fvisibility-inlines-hidden`
   follow clang (done 2026-11-28: a declaration's own attribute, the nearest
@@ -818,10 +807,10 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   found yet.  A static executable links the same.
   *Validate:* the file's symbols = clang++'s (a reduced case in `src/test/pic`).
 - [ ] **C++: the compiler builtins libc++ uses that the front end lacks.**
-  `src/scripts/cxx-libcxx-builtins.py` lists them: of 188 libc++ uses, 98 are
+  its lister, `src/scripts/cxx-libcxx-builtins.py`, is gone; the last count: of 188 libc++ uses, 98 are
   had (the 28 traits of one type's category in
   `ext/clang/unary-traits.inc` among them); 21 more answer
-  `__has_builtin` 0 (`ext/clang/feature_checks.cpp`) where libc++ has a
+  `__has_builtin` 0 (`src/frontend/cplusplus/ext/clang/feature-checks.inc`) where libc++ has a
   fallback.  Left (69): the traits that need class properties
   (`__is_constructible`, `__is_assignable`, `__is_convertible`, the
   `trivially`/`nothrow` ones, `__is_empty`, `__is_polymorphic`,
@@ -839,16 +828,16 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   cannot analyse yet); `__GetExceptionInfo` and `__break` are MSVC's, and
   `__builtin_offsetof`/`__builtin_convertvector` are had (the probe calls
   them without their syntax).
-  *Validate:* the script's count; `cxx-run.py`; the libc++ header sweep.
+  *Validate:* a recount of libc++'s builtin uses; `vtest cxx-run`; the libc++ header sweep.
 
-### Preprocessor and lexer (`pp.c`, `frontend/lex/lex.c`)
+### Preprocessor and lexer (`src/frontend/pp/`, `src/frontend/lex/lex.cpp`)
 
 - C preprocessor, found moving C++ onto it (2026-12-18): `-Wcomment`'s
   "multi-line // comment" (a `//` comment ending in a backslash) is not
   diagnosed, and a use of a name `#pragma GCC poison` named is not an error
   ("attempt to use a poisoned identifier"; only "poisoning existing macro" is
   warned).  The old C++ preprocessor did both.  Validated by clang's
-  Lexer/ and Preprocessor/ poison tests through `bench/vcc-verify.py`.
+  Lexer/ and Preprocessor/ poison tests through `bench/vcc-verify.py` (that runner is gone).
 - [ ] **Output modes**: `-CC` (comments in macro definitions and arguments,
   `//` as `/* */`) and `-traditional-cpp` are rejected with an error.
   *Validate:* `src/scripts/vcc-diff.py text` (bytes, not tokens) for `-E` with and
@@ -883,21 +872,22 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   change nothing.  (Done: `-f[no-][un]signed-char` (macro, and `char`'s
   signedness in pp and cc), `-ffast-math`/`-ffinite-math-only`/
   `-f[no-]math-errno`/`-fno-fast-math` with clang's interplay, `-pthread`;
-  checked by `src/scripts/vcc-driver.py` rows.  Left out on purpose until vcc
+  checked by the rows of the former `vcc-driver.py` (a vtest driver suite to be written).  Left out on purpose until vcc
   implements them, so the macros don't promise what isn't there:
   `-fstack-protector*` (`__SSP*__`), `-fsanitize=*`, `-fexceptions`,
   `-fopenmp`, `-fblocks`, `-mbranch-protection`, `+sve`.)  Generate predefines from (target, flags) using a table
-  extracted from clang per flag delta (`gen-ppdata.sh` extended).
-  *Validate:* `src/scripts/vcc-predef.py`: `v++ -dM -E` vs `clang -dM -E` for a
+  extracted from clang per flag delta (`src/tools/gen-ppdata.sh` extended).
+  *Validate:* a vtest suite to be written (`src/scripts/vcc-predef.py` is gone):
+  `v++ -dM -E` vs `clang -dM -E` for a
   matrix of targets × flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
-  (`ppdata-predef.inc:921`), CommandLineTools SDK (`:922`), multiarch dir
-  (`driver/ppdriver.c:582`).  Discover at run time (`xcrun --show-sdk-path` once,
+  (`src/frontend/pp/ppdata-predef.inc`, line numbers moved), CommandLineTools
+  SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving
   the install prefix.
 - [ ] **x86-64 host build** (builds and runs since 2026-11-10, PLAN-x86.md X0):
-  `classify` and the three searches in `frontend/lex/lex.c` have a scalar version
+  `classify` and the three searches in `src/frontend/lex/lex.cpp` have a scalar version
   for hosts without NEON, CRC32C selects SSE4.2 or software at runtime
   (`include/port/crc32c.h`), `pause` for `yield`, baseline `-march=x86-64`,
   the fuzz targets use the host's clang
@@ -909,7 +899,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   x86-64 build and an arm64 cross build under qemu-aarch64 (1903 files x 4).
   Still to do: `vcc-diff.py cmp` once a kernel tree is here.
 
-### Assembler (`as/as.c`, `arch/a64/as/enc.c`)
+### Assembler (`src/as/as.cpp`, `src/arch/a64/as/enc.cpp`)
 - [ ] **AdvSIMD** [P]: done: integer 3-same (mul/mla/mls also by element,
   sshl/ushl, smax/smin, sabd/uabd), compare with #0, neg/abs, FP 3-same and
   by element, FP compare (#0.0 too), FP 2-reg misc (frint*, conversions,
@@ -920,7 +910,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   ldpsw (`src/test/vas/simd-ops.s` vs llvm-mc).  Left: FP16 vectors,
   saturating arithmetic (sqadd, sqdmull, ...), pairwise FP, crypto beyond
   AES/SHA, by-element forms of the long ops, ld1r variants.  *Validate:*
-  `src/scripts/vas-enc.py`, `src/scripts/vas-corpus.py`.
+  `vtest vas-obj` (`src/scripts/vas-enc.py` and `vas-corpus.py` are gone).
 - [ ] **SVE/SVE2/SME** [P].  Done (`arch/a64/as/sve.inc`): `p/z`, `p/m`,
   Z lists, patterns, `mul #n`; the forms clang generates: predicated and
   unpredicated integer arithmetic, shifts, logic and immediates (dup/dupm/
@@ -950,15 +940,15 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   for a Darwin target reads Apple's dialect (`macho_dialect_translate`, the inverse of
   emit's `darwin_text`: sections, `L` labels, `.zerofill`/`.tbss`/`.comm` log2
   alignment, NEON `op.T vA, vB` and `mov d0, v1[1]`) into the Mach-O writer
-  (commons now as Mach-O commons).  *Validated:* `vcc-darwin-s.py`: v++ -c of
+  (commons now as Mach-O commons).  *Validated* (by `vcc-darwin-s.py`, since removed): v++ -c of
   vcc's -S is byte-identical to the direct object (1447 tests; not
   branch_far.c, whose text has no relaxation); `--clang`: clang's -S assembled
   by v++ runs as clang's own assembly (1432 tests); `vasm --target=arm64-apple-*`
   writes the same Mach-O object as v++ -c.  Left:
   `.cfi_*` is dropped: no compact unwind (`__LD,__compact_unwind`) in vcc's
   Mach-O, neither direct nor from text.
-### Linker (`ld/ld.c`) and binutils
-- [ ] **ELF input parsing unchecked** [P]: (done: `obj_valid` in `ld/ld.c`
+### Linker (`src/ld/`) and binutils
+- [ ] **ELF input parsing unchecked** [P]: (done: `obj_valid` in `src/ld/object-validate.cpp`
   checks every header, section, string table, symbol (`st_name`,
   `st_shndx`), relocation (symbol index, `r_offset` + field width) once, as
   lld's messages; `e_shnum == 0` takes the count from `sh[0]`; regular
@@ -1004,11 +994,11 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   locations dropped) and PT_GNU_EH_FRAME: 4 cases.
   Left: `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.
   *Validate:* `vtest vlink-opts` per option; unknown options are errors.
-- [ ] **Dynamic executables (x86-64)** (done 2026-11-14: `ld/dso.c` reads
+- [ ] **Dynamic executables (x86-64)** (done 2026-11-14: `src/ld/dso.cpp` reads
   shared objects (.dynsym, default versions, DT_SONAME) and GNU ld input
   scripts (glibc's libc.so, libgcc_s.so: GROUP/INPUT/AS_NEEDED, relative names
   by the script's directory and -L); their definitions resolve globals no
-  object defines and stop lazy archive extraction.  `ld/dynamic-executable.c`: PLT (lazy,
+  object defines and stop lazy archive extraction.  `src/ld/dynamic-executable.cpp`: PLT (lazy,
   lld's x86-64 PLT0/entries) and .got.plt, GLOB_DAT, symbolic R_X86_64_64 in
   writable data, copy relocations with every alias exported (environ,
   __environ), canonical PLT entries for addresses taken from code, RELATIVE
@@ -1035,14 +1025,14 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   as lld; orphans placed by lld's coarse rank (sections without inputs do not count; nothing with inputs after: at the very end, as lld); `.got` for
   `ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` against globals, 0 for undefined weak,
   RELATIVE under -pie/-shared; `test/vcc/got_pic.c`, `pragma_weak.c`; locals
-  after the globals by file as lld's postScanRelocations (`vlink-opts.py`);
+  after the globals by file as lld's postScanRelocations (`vtest vlink-opts`);
   GLOB_DAT for x86-64 imported symbols (dynamic executables, above); not on arm64),
   TLS in shared objects (executables done: LE, IE and TLSDESC relaxed to LE as
   lld, `PT_TLS`, `.tbss` without address space; text byte-identical to lld
   for `test/vcc/tls_{static,ie,desc}.c`; `PT_GNU_RELRO` as lld: isRelroSection,
   one contiguous run, p_align 1, a new PT_LOAD at relroEnd, `-z norelro`;
   `VCC_LDCMP=1` also compares program headers: 1756/1756), MOVW_*, CONDBR19, TSTBR14,
-  PREL32 to undefined (`ld/ld.c:2560-2570`).
+  PREL32 to undefined (old `ld/ld.c:2560-2570`; the relocation code is now in `src/ld/`).
   *Validate:* T8 (each against lld, run under qemu where runnable).
 - [ ] **Archives**: (done: lazy members extracted as lld: a non-weak
   undefined reference extracts the member defining it, depth first, in lld's
@@ -1053,7 +1043,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   cases, images identical to lld.  COMMON as lld: strong beats common beats
   weak; largest size and alignment, first file with that size; one NOBITS
   `COMMON` section each after all files' sections, in lld's
-  replaceCommonSymbols order; 7 cases in `vlink-opts.py`.  COMDAT groups as lld: the first group of a
+  replaceCommonSymbols order; 7 cases in `vtest vlink-opts`.  COMDAT groups as lld: the first group of a
   signature in file order is kept, later members dropped; their definitions
   still resolve, and a winner in a dropped member is demoted with lld's
   "relocation refers to a symbol in a discarded section"; non-COMDAT groups
@@ -1061,22 +1051,23 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   its own (signature, members renumbered, a member's `.rela` too), members
   are output sections of their own with SHF_GROUP, a dropped COMDAT copy
   goes and its definitions become undefined: 3 `-r` cases in
-  `vlink-opts.py`, groups and the final link of the output as lld -r's.)
+  `vtest vlink-opts`, groups and the final link of the output as lld -r's.)
   *Validate:* T8 static link of a musl `libc.a` hello world (run under
   qemu-user); a C++ template object pair.
 - [ ] **Dynamic linking**: `.dynamic`, `.dynsym`/`.dynstr`, `.gnu.hash`, PLT,
   `DT_NEEDED`, versioning, RELR, `PT_INTERP`, `PT_GNU_RELRO`,
-  `.eh_frame_hdr`, reading `.so` inputs (`ld/ld.c:1678`).
+  `.eh_frame_hdr`, reading `.so` inputs (`src/ld/dso.cpp`).
   *Validate:* T8 (shared lib + PIE executable against glibc's or musl's
   `.so` in a sysroot; run under qemu-user; `llvm-readelf --dynamic` diff vs
   lld); kernel vDSO linked by vlink and boot test.
-- [ ] **Linker script**: MEMORY / `=fill` (`ld/ld.c:1406`), PHDRS (`ld/ld.c:1411`),
-  file patterns (`ld/ld.c:1261`), EXCLUDE_FILE (`ld/ld.c:1277`), mixed SORT
-  (`ld/ld.c:2221`), INSERT/INCLUDE/VERSION (`ld/ld.c:1515`), headers-not-in-segment
-  (`ld/ld.c:3694`).
+- [ ] **Linker script**: MEMORY / `=fill` (`src/ld/script-statements.cpp`),
+  PHDRS, file patterns, EXCLUDE_FILE, mixed SORT, INSERT/INCLUDE/VERSION,
+  headers-not-in-segment (the script code is `src/ld/script-*.cpp`; the old
+  `ld/ld.c` line numbers are gone).
   *Validate:* T8 per construct vs lld.
-- [ ] **`--gc-sections`, `--icf`, `--build-id` modes (`ld/ld.c:4026`), erratum
-  843419, SHT_REL (`ld/ld.c:1735`)**.
+- [ ] **`--icf`, `--build-id` modes (`src/ld/option-parse.cpp`), erratum
+  843419, SHT_REL (`src/ld/input-sections.cpp`)**.
+  (`--gc-sections` is done as lld's MarkLive: `src/ld/section-gc.cpp`.)
   *Validate:* T8.
 - [ ] **Diagnostics**: (done: undefined symbols as lld: every reference
   with its source file and enclosing function (else section+offset), the
@@ -1084,17 +1075,18 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   for the first two, a blank line after a multi-line diagnostic;
   `vtest vlink-opts` compares the whole stderr.)  `-r` output differs from lld.
   *Validate:* T4-style expected-stderr for vlink; T8 `-r` byte diff.
-- [ ] **macho.c**: DWARF dropped (`platform/darwin/macho.c:95`), `.eh_frame` to
+- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`), `.eh_frame` to
   `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
-  `LC_BUILD_VERSION` fixed at 11.0 (`platform/darwin/macho.c:428`).
+  `LC_BUILD_VERSION` fixed at 11.0 (`src/platform/darwin/macho.cpp:885`).
   Without the flag ld64 cannot replace a weak definition of vcc's by a
   strong one ("duplicate symbol").
   *Validate:* T3 (`ld64 -dead_strip` removes an unused function;
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
-  `otool -l`); `src/scripts/vcc-abi.py --host pragma_weak` (its xfail goes).
+  `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).
 
 ### Driver (`driver/`)
-- [ ] **No linking, no crt/sysroot discovery** .
+- [ ] **No macOS link driver, no crt/sysroot discovery there** (`src/driver/`
+  has `link-linux.cpp` and `link-mingw.cpp` only; Linux finds crt and sysroot).
   *Validate:* T11 `vcc hello.c -o hello` on aarch64 Linux (qemu-user) and
   macOS; then an autoconf project (e.g. GNU hello) and a CMake project
   configure and build with `CC=vcc`, tests pass.
@@ -1106,9 +1098,9 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   reason, or an error (`-Wunused-command-line-argument` like clang).
   *Validate:* T11 table generated from clang's option list
   (`clang --help-hidden`): each must be in an explicit table in
-  driver/ppdriver.c; a test fails when an option has no entry.
-- [ ] **Missing**:
-  `-print-*`, `-v`, `-###`, `-save-temps`, `-shared`, `-l`/`-L`, `-Wl,`.
+  `src/driver/cmdline.cpp`; a test fails when an option has no entry.
+- [ ] **Missing**: `-save-temps`.  (`-print-*`, `-v`, `-###`, `-shared`,
+  `-l`/`-L` and `-Wl,` are in `src/driver/link-linux.cpp` and `cmdline.cpp`.)
   *Validate:* T11 rows.
 
 ## Tier 4: quality
@@ -1116,8 +1108,8 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
 - [ ] **musttail's limits** [P].  `musttail` is a jump or an error
   (`codegen/musttail.cpp`).  Refused: arguments on the stack (x86-64: more than
   the argument registers, or a vector wider than the ISA's registers), results
-  returned in memory, arm64 arguments passed by reference to a copy, Windows
-  x64, builtins.  Other calls in tail position are sibling calls
+  returned in memory, arm64 arguments passed by reference to a copy, builtins
+  (Windows x64 jumps too: `src/test/win64/musttail.c`).  Other calls in tail position are sibling calls
   where the frame's address cannot have got out (doc/OPTIMIZATION.md), never at
   `-O0`.  C++ claims `__has_cpp_attribute(clang::musttail)` on x86-64 Linux
   only: there every stage of Skia's raster pipeline (sse2, ml3, ml4) and of
@@ -1132,8 +1124,8 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   gcc's IPA-CP), noinline functions included: `__builtin_constant_p` of it is 1
   and branches on it fold.  VIR inlines once-called statics (walker,
   `fn_once`); calls it keeps see nothing of their arguments.
-  *Validate:* `src/scripts/vcc-ctests.py --suite inline`: `gcc.dg-ipa-pr92497-1`
-  turns from xfail to XPASS (drop it from `INLINE_XFAIL`).
+  *Validate:* `vtest inline`: `gcc/gcc.dg-ipa-pr92497-1` turns from xfail to
+  XPASS (its `xfail` row in `src/test/inline/skip.tsv` goes).
 
 - [ ] **Error recovery**: parse errors recover per block, struct body, for
   header and TU, missing closers as clang (PLAN-diag.md D2.2, D2.3: first
@@ -1144,7 +1136,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   remaining `fatal()` sites one by one; mutants with more follow-on errors
   than clang 4.8 % (goal 5 % reached).
   *Validate:* `test/diag/` cases with several independent errors, exact
-  clang output (`vcc-diag.py`).
+  clang output (`vtest diag`; `vcc-diag.py` is gone).
 - [ ] **Diagnostic details**: columns on `##` and invalid directives,
   `#line` file names ignored, nested macro notes (one level today), the
   "expanded from macro" note only for undeclared identifiers.  (Done: ranges
@@ -1153,9 +1145,6 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   uninitialized notes); `c->paren` holds them as distances, so the decl
   cache and replay copy them without fix-ups: diag `paren_ranges.c`.)
   *Validate:* diag tests.
-- [ ] **Clang warns, vcc errors** (`src/scripts/vcc-mutate.py show spurious`):
-  `-Wreturn-mismatch` is not in the `return-type` group.
-  *Validate:* `vcc-mutate.py` spurious count; diag tests.
 - [ ] **`-Warray-bounds` on a trailing member array**: `p->a[5]` with `a` the last
   member (`int a[3];`) warns; clang does not (`-fstrict-flex-arrays` default: a trailing
   array may be a flexible one).  *Validate:* diag test, both orders of members.
@@ -1170,14 +1159,14 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   the declarator, clang at the attribute.
   *Validate:* diag tests (`test/diag/excess_init.c` style).
 - [ ] **Warnings in lazy bodies**: an unused `static` function outside the main
-  file is never parsed (`frontend/c/lazy.c` `lazy_ok`), so its warnings are missing:
+  file is never parsed (`frontend/c/lazy-body.cpp`), so its warnings are missing:
   clang warns `-Wreturn-type` for `static inline int f(void) { }` in a
   non-system header, vcc only with `VCC_EAGER=1`.  A cheap scan of the kept
   tokens, or parsing the body when a warning group it could hit is on and the
   header is not a system one.  *Validate:* a diag test with the function in a
-  header; `vbench.py gate` (fe, cc).
+  header; `vtest diag`, `vtest vcc`.
 - [ ] **Invalid code accepted**: `void f(static int x)` (clang: invalid storage
-  class specifier in function declarator).  From `src/scripts/vcc-mutate.py` (PLAN-diag D0.2, `show missed`): `main` with wrong
+  class specifier in function declarator).  From the mutation runs of PLAN-diag D0.2 (`src/scripts/vcc-mutate.py`, since removed; `show missed`): `main` with wrong
   parameter types, an array of an incomplete element type, a call to a
   function with an incomplete return type (clang: "calling 'f' with incomplete
   return type"; a definition is an error now), a K&R definition whose
@@ -1208,7 +1197,7 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   same pass set as clang.
 - [ ] **One set of data structures in `common/`** (restructure 2026-11-09).
   Merged so far: `vreserve` (4 copies), `vregion` (as + object writer),
-  `vbuffer` (pp diagnostics + fixdep).  Still side by side in `lib/`: the
+  `vbuffer` (pp diagnostics + fixdep).  Still side by side in `src/common/` and `src/include/common/`: the
   buffers `vbuffer`/`vbuffer`/`vbuffer`/`vbuffer`/`vbuffer` (they differ in OOM
   behaviour: abort, sticky flag, bool) and `tbuf.h`; the arenas `vregion`
   (offsets) and `varena` (pointers); the hashes `vhash_string`/`vhash_string`.
@@ -1218,23 +1207,25 @@ the typed-handle conversion, and each needs its own test (src/test/cxx/run or di
   `.req` hash, objcopy's StrTab and the object writer's symbol table.  One
   OOM policy for code in a long-lived process (fail the request, never abort) decides
   the buffer.  *Validate:* outputs byte-identical (objects, `-S`, `-E`),
-  `src/scripts/vbench.py gate`.
+  `vtest vcc`, `vtest vas-obj` (`vbench.py` is gone).
 - [ ] **Target-OS code out of the generic files** (restructure 2026-11-09).
   `platform/` has whole files only (Mach-O writer, ELF writer); the
   target-Darwin branches (`DARWIN(c)` and `PP_DARWIN` tests, ~25) are still
-  inline in `codegen/tu.c`, `codegen/type.c`, `codegen/data.c`, `arch/a64/codegen/`
-  (call, value, func, builtin, lval, abi), `frontend/c/tu.c`, `frontend/c/layout.c`,
-  `driver/ppdriver.c`.  Give them hooks in `platform/<os>/`
+  inline in `codegen/` (`unit-emit.cpp`, `data-objects.cpp`, `symbol-name.cpp`,
+  `symbol-access.cpp`, `function-output.cpp`, `debug-unit.cpp`, `vir/builder.cpp`,
+  `vir/lower-control.cpp`), `arch/a64/codegen/` (`func.cpp`, `abi.cpp`),
+  `arch/a64/vir/` (calls, function, instructions, returns-and-jumps),
+  `include/frontend/c/cc.h`, `include/frontend/pp/pp.h`.  Give them hooks in `platform/<os>/`
   once the x86-64 backend shows which differences are per OS and which per
   CPU (Apple arm64's ABI is both).  *Validate:* outputs byte-identical,
-  `src/scripts/vcc-abi.py --host`.
+  `vtest abi`.
 - [ ] `-g -O0` with `-fvir-cxx`: a named return object built in the caller's
   storage has no location (CodeRabbit on #1147); validate with
   `vtest debug-values` on an NRVO local.
 - [ ] `-g -O0` with `-fvir-cxx`: locals of a statement expression in a
   variable length array's bound are not described (CodeRabbit on #1147);
   validate with `vtest debug-values`.
-- [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `src/scripts/vas-enc.py` on a rejected-forms list.
+- [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with a `vtest vas-obj` case of the rejected forms (`src/scripts/vas-enc.py` is gone).
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
 ## Inline asm limits (found by vtest asm-random, 2026-12-15)
@@ -1252,7 +1243,7 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
 
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
 
-- [ ] **vcc built by g++ and by clang emit different code for the same input.**  `vpp` built by g++ 15
+- [ ] **vcc built by g++ and by clang emit different code for the same input.**  `v++` built by g++ 15
   (`build/gcc`, `cmake -DCMAKE_CXX_COMPILER=g++`) matches clang's build on `src/test/vcc`, `cxx/run` and
   `cxx/sema` at -O1 except `atomic_nand_minmax.c`, `vec_float_lanes*.c`, `vec_wide_lanes.c` and
   `isfpclass.cpp`: instruction or register order only.  Probably an unspecified evaluation order
@@ -1265,12 +1256,12 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   at C++23 `<queue>`, `<stack>`, `<ranges>`, `<generator>`, `<flat_map>` (a template argument pack expansion
   that cannot be expanded), `<chrono>` and `<condition_variable>` (an `owned.h` bounds failure) and
   `<memory>` (a member class template not declared exactly once).  Validated by: each header alone, with
-  `vpp -x c++ -std=STD -fsyntax-only`.
+  `v++ -x c++ -std=STD -fsyntax-only`.
 - [ ] **gcc's x86 intrinsic headers in C.**  The C++ front end compiles `<immintrin.h>` from gcc's include
   directory (SSE to AVX2 programs run as g++'s do); the C front end does not know gcc's `__builtin_ia32_*`
   builtins (`__builtin_ia32_vec_init_v2si`, `__builtin_ia32_punpck*`, `__builtin_ia32_rdseed_*`, `__builtin_ia32_xbegin`,
   `__builtin_ia32_directstoreu_*`) or the `__m64` vector conversions of `<mmintrin.h>`.  Validated by:
-  `vpp -x c -fsyntax-only -nostdinc -isystem /usr/lib/gcc/x86_64-linux-gnu/15/include ...` on `<immintrin.h>`.
+  `v++ -x c -fsyntax-only -nostdinc -isystem /usr/lib/gcc/x86_64-linux-gnu/15/include ...` on `<immintrin.h>`.
 - [ ] **Edge cases CodeRabbit found on #1392.**  (1) `struct C { using T = char; void f(int (*p)() noexcept(sizeof(T) == 1), int T); };`:
   the noexcept operand is analysed with the later parameter `T` visible (a type name used as an expression; clang
   accepts, a namespace-scope function does too): the parameter scope's visibility in a complete-class context
@@ -1385,14 +1376,6 @@ only those.  Validated: a generated TU (one unparsed declaration, 10 000
 template functions calling an undeclared name) parses in linear time;
 `src/scripts/cxx-fe-bench.py` no worse.
 
-## C++ front end: a typedef aligned below its type (2026-12-11)
-
-- `using U [[gnu::aligned(4)]] = unsigned long;` is refused ([ext.gnu], "a
-  typedef alignment below the type's own"); clang accepts it.  A typedef's
-  alignment is kept only as a raise, so members, arrays and variables of the
-  type need to take a lower one.  Validate: layouts against clang
-  (`vtest cxx-sema`) and a run test under `src/test/cxx/run/`.
-
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 
 `include/vir/build.h`: `emit` with `char` or `bool` flags does not compile
@@ -1416,17 +1399,10 @@ has the out-of-line definition and the calls (git history has the full test).
 ## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
 `-fvir-cxx=only` plus skip-body became the default.
-- (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor); a throwing destructor in other positions is still refused, "destroying_subobjects", array elements.) A complete-object destructor that may throw (`~D() noexcept(false)` with a
-  virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
-  refused (`vir-build/function-body.cpp` `complete_destructor`; six "a destructor
-  that may throw" sites).
+- (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor).  Still refused: a throwing destructor in other positions, `destroying_subobjects` (`vir-build/cleanup.cpp`), array elements.)
 - (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
   to the static; the C initializer refused it, the VIR initializer takes a
   frame slot (wrong lifetime).
-- (Checked 2026-12-09: no type-generic vector builtin of integer vectors is
-  refused on x86-64 any more; the lane builtins are built per lane.)
-- `-g` keeps the C body: its scopes and variables are read from it (U2d).
-- `-Wpsabi` on calls (above).
 - `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
   functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
   `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;
@@ -1438,15 +1414,6 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 
 ## C++ direct builder: -g without the C body (U2d, slice 1)
 
-- Done 2026-12-09: the direct builder notes scopes, variables and statement
-  positions (`NamedBlocks::debug_events`), the back end replays them
-  (`debug_prebuilt_replay`), and `-g` no longer turns `cxx_skip_body` off.
-  Over `src/test/cxx/run` the DWARF subprograms match the C-body path except
-  for thunks and deleting destructors (the direct ones have no unnamed `this`
-  parameter, as clang's thunks) and one static local of a destructor variant
-  (`abi.mangle-local-in-constructor`: listed under another variant).
-- Still the C lowering's: the symbol of each variable (`direct_variable` makes
-  it on demand), which U2c replaces.
 - `unavailable` on a function template is accepted (the flag is kept and
   merged on redeclaration) but a use of a specialization is not diagnosed:
   `unavailable_use` runs only for a one-function overload set
@@ -1454,8 +1421,8 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
   `--base`, so it checks that the 80 programs link and run, not that vld's
-  output equals a reference's: build a base with `src/scripts/vbench.py mkbase`
-  (merge-base) there once the macOS job's checkout has history.
+  output equals a reference's: build a base from the merge-base there once the macOS job's
+  checkout has history (`src/scripts/vbench.py mkbase` is gone).
 
 ## C++ sema: an implicit deduction guide can't see the class's own member alias templates (2026-12-11)
 
@@ -1501,7 +1468,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
 
-- MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `lower/ms-exceptions.cpp`), found by
+- MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `src/frontend/cplusplus/emit/ms-exceptions.cpp`), found by
   CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes
   with the registered copy constructor, where it must bind to the thrown object (the handler cannot
   tell a reference catch from a by-value one: `HandlerType` adjectives carry it, to be read); (2) the
@@ -1512,10 +1479,8 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   is registered directly: the callback needs a thunk taking (to, from).  Validate with
   the Windows job's cxx/run run (`src/scripts/msvc-run-tests.ps1 -Compile`, doc/PLAN-msvc.md) over `except.*` and a test per item.
 
-- diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest diag`.
-
 - [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
-- [ ] **T-gcc-dg-xfail  the 38 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (`_Countof`, digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
+- [ ] **T-gcc-dg-xfail  the 36 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (`_Countof`, digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
@@ -1531,16 +1496,16 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 
-- cxx-lint baseline (found by T8, 2026-12-14): `vtest --tests --preset generic -R cxx-lint` (`vtest --check lint`) reports 196
+- cxx-lint baseline (found by T8, 2026-12-14): `vtest --check lint` reports 196
   entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
   suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
   (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
-  *Validate:* `vtest --tests --preset generic -R cxx-lint`.
+  *Validate:* `vtest --check lint`.
 
 ## CodeRabbit follow-ups of PR #1327 (2026-12-13)
 - Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Map it to a 16-bit unsigned type when it comes back.
-- `pointer_constant` (`sema/expression/constant-evaluation.cpp`, `sema.h`): `evaluate_value` downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
+- Pointer results of `evaluate_value` (`sema/expression/constant-evaluation.cpp`, `sema.h`): it downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
 
 ## Windows x64 direct builder (2026-12-14)
 The C++ to C lowering is gone, so the direct builder must decline nothing of
@@ -1570,9 +1535,10 @@ name on a Microsoft target.  Left: the Microsoft virtual table (`??_7`, with
 the complete object locator in slot -1), type descriptors and locators
 (`??_R0`..`??_R4`), vbtables (`??_8`; no VTT), thread-safe statics' guards
 (`?$TSS0@`, `_Init_thread_epoch`) and vtordisp/`W` thunks: they differ in
-structure, not only in name.  Then the Microsoft exception model
-(`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
-is Itanium-only).  Each is its own PR, checked against clang's output for
+structure, not only in name.  Then the rest of the Microsoft exception model:
+the throw info and catchable types are emitted (`frontend/cplusplus/emit/ms-exceptions.cpp`),
+but `__CxxFrameHandler4` and the `.xdata` unwind and handler tables are not
+(`codegen/eh-table.cpp` is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
 ## Constant evaluation left after long double (2026-12-18)
@@ -1583,26 +1549,19 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
   that call at `-O0` with `-msse4.2`.
 - **`(__int128)` of a long double** (`(__int128)-0x1p127L`) is not folded yet
   (`softfloat.h`'s negation of the minimum no longer overflows).
-- **Wide long double values in variables and objects**: a `constexpr long double
-  third = 1.0L / 3;` (a value no double holds) is usable only inside the
-  evaluation that makes it; a later constant expression that reads the variable
-  is refused, and a class or array of them is initialized at run time.  The
-  value needs a home next to `wide_variables` (read by the evaluator, emitted as
-  data, read by the VIR builder; CodeRabbit's review of the first version of
-  #1453 lists what that must check: static locals, mutable `constinit`).
-  Check: `constexpr long double k = 1.0L / 3; static_assert(k * 3 == 1.0L);`.
-- **Wide long double and `__builtin_bit_cast`**, and NaN payloads converted
-  to or from it, answer unknown; the classification and comparison builtins
-  (`__builtin_isnormal`, `isgreater`, ...) and `fabsl`, `fminl` of a value no
-  double holds likewise (they work on doubles).
+- **Wide long double variables with static storage duration**: file-scope
+  `constexpr` ones and objects of them are read by later constant expressions
+  (`cxx/run/constexpr-long-double-wide-arith.cpp`); still open are static locals
+  and a `constinit` one, which CodeRabbit's review of #1453 asked to check (the
+  value lives in `wide_variables`, read by the evaluator and emitted as data).
+- **NaN payloads of a wide long double**, converted to or from it, answer unknown.
 - **`_Complex long double` arithmetic and conversions**: passing, returning
   (st(0) and st(1) on x86-64, q0 and q1 on arm64), the parts, the conjugate and
   the library's `c*l` functions work (`complex-long-double-abi`); `+ - * /` on
   two of them and a conversion to or from another complex type are refused.
   Check: `_Complex long double a = b + c;` compiles as clang's.
 - **`__builtin_cpu_init` on arm64** is accepted by C++ and refused by C (LLVM 19
-  has it on AArch64); **`__builtin_elementwise_fma` on x86-64** needs `-mfma`, as
-  clang's, so the consistency suite keeps its rows.
+  has it on AArch64).
 - **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
   `__builtin_fabsf128` are refused where clang folds them; the long double code
   (`Kind::LongDouble`, binary128 bits) is the model.
@@ -1618,16 +1577,17 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
   pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two
   tokens folds to false (clang: not constant); and an array-element pointer
   against a member pointer of the same object (`&a[0]` vs `&a[0].i`) falls to
-  Unknown.  Validate: `src/scripts/cxx-sema.py`, clang on both.
+  Unknown.  Validate: `vtest cxx-sema`, clang on both.
 - C++ emitter: asm fixed registers over comma alternatives (`"+a,b"` with an
   rbx clobber) choose the last alternative's register; try the alternatives in
-  order.  Validate: `src/scripts/vcc-vir-x86.py`.
-- x86 `lfence` and `sfence` builtins lower to `mfence` (a stronger barrier, so
-  correct); distinct instructions need VIR fence kinds.  Validate: assembly
-  check in `src/scripts/vcc-vir-x86.py`.
+  order.  Validate: `vtest vir-x86`.
+- x86 `__builtin_ia32_lfence` and `__builtin_ia32_sfence` lower to one full VIR
+  fence (`sync_builtin` in `frontend/cplusplus/vir-build/atomic-builtins.cpp`, a
+  stronger barrier, so correct); distinct instructions need VIR fence kinds.
+  Validate: assembly check in `vtest vir-x86`.
 - `__builtin_object_size`: a nested array's flexibility is decided by its own
   declaration, not the enclosing layout (`flexible_member`).  Validate:
-  `src/scripts/cxx-run.py object-size`.
+  `vtest cxx-run -k object-size`.
 - Windows x64 (MSVC): the registers of small vectors of floating lanes, results
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
 - MSVC run harness: a separate test should exit a worker thread to check
@@ -1635,7 +1595,7 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
 ## C++ sema: valid code the unsupported campaign rejects (2026-12-14, #1328)
 The campaign took C++11's unsupported declarations from 1532 to 964 and allowed
 more rejects while doing it.  Each of these is valid code that clang accepts and
-vcc now rejects; each is checked by `src/scripts/cxx-sema.py` (its row is in
+vcc now rejects; each is checked by `vtest cxx-sema` (its row is in
 `src/test/cxx/sema/clang-failures.txt`) and should move back to analysed:
 - A ref-qualified defaulted assignment beside a user-declared one
   (`X &operator=(const X&) & {..}` with `&& = default`): the defaulted member's
@@ -1683,9 +1643,9 @@ check: SemaCXX/libstdcxx_pair_swap_hack.cpp), a shared backing array for an
 lambda's function-pointer conversion (generated code is wrong today, so it
 stays refused), alias template equivalence, nested-pack deduction.
 
-## macOS self-host build and run (off since vccd was removed)
-`macos.self-host` and `macos.self-host-run` built vcc with vcc through the
-shim and vccd, linked by vld.  Linked by ld64 instead (clang), v++'s objects
+## macOS self-host build and run (off in src/ci-tests.cmake)
+`macos.self-host` and `macos.self-host-run` built vcc with vcc and linked it by
+vld, the Mach-O linker (the vccd server they once went through is gone).  Linked by ld64 instead (clang), v++'s objects
 fail twice: a weak reference to `_ZTH…` (the initialization function of an
 extern thread_local) is undefined, and `vir::opcode_table` (an
 `inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
@@ -1700,7 +1660,7 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   not interoperate with cl or clang (decorated name `f@@48`, xmm0-xmm5 for six floats).  Needs the convention in the
   function type, argument lowering and the symbol name.  *Validate:* a vcc test calling a `__vectorcall` function of
   six float parameters against clang's object.
-- Drive-relative output paths (`C:out.s`) count as absolute in `path_is_absolute` (driver/job.cpp, diag/report.cpp:176):
+- Drive-relative output paths (`C:out.s`) count as absolute in `path_is_absolute` (driver/job.cpp, diag/report.cpp:181):
   with batch `-C` they are written under the process's directory on that drive, not the job's.  *Validate:* a batch
   job with `-C C:\project -S -o C:out.s`.
 - `__va_start(p, n)` with a `char **` variable instead of `&ap` fails in the walker (frontend/c/builtins-call.cpp:
