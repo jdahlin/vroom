@@ -1,0 +1,2 @@
+sema2-overload-ambiguous.cpp:9:12: error: the call is ambiguous [over.match.best]
+sema2-overload-ambiguous.cpp:15:12: error: the call is ambiguous [over.match.best]

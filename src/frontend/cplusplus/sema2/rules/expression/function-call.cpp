@@ -109,18 +109,32 @@ ExpressionRules::function_call(PostfixOperationCall written)
         return context.ill_formed(callee, "over.match.viable",
                                   "no matching function for the call");
     /* [over.match.best]/2: a function whose every argument is an exact
-       match, through no ellipsis, is better than every other; one alone
+       match, through no ellipsis, is not worse than any other for any
+       argument ([over.ics.rank]/2: an ellipsis conversion sequence is the
+       worst), and better than one that needs a conversion or the
+       ellipsis; two such have the same conversion sequences, so neither
+       is better (f(int) and f(int, ...) called with one int).  One alone
        through an ellipsis has no rival */
-    Optional<Function> best;
+    OwnedArray<Function> exact;
     for (Function f : viable)
         if (!uses_ellipsis(f, arguments.size()) && exact_match(f, arguments))
-            best = f;
-    if (!best && viable.size() == 1 && exact_match(viable[0], arguments))
+            exact.append(f);
+    /* [over.match.best]/3: "If there is exactly one viable function that
+       is a better function than all other viable functions, then it is
+       the one selected by overload resolution; otherwise the call is
+       ill-formed" (clang: "call to 'f' is ambiguous") */
+    if (exact.size() > 1)
+        return context.ill_formed(callee, "over.match.best",
+                                  "the call is ambiguous");
+    Optional<Function> best;
+    if (exact.size() == 1)
+        best = exact[0];
+    else if (viable.size() == 1 && exact_match(viable[0], arguments))
         best = viable[0];
     if (!best)
         return context.not_yet(callee, "over.match.best",
-                               "overload resolution that needs a "
-                               "conversion");
+                               "overload resolution that ranks "
+                               "conversion sequences");
     /* [expr.const]/13: "An expression or conversion is an immediate
        invocation if it is a potentially-evaluated explicit or implicit
        invocation of an immediate function" */
