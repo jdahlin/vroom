@@ -61,6 +61,26 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     if (!layout)
         return false;
     out.aggregate = true;
+    /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
+       integer register, any other by the address of a copy (a result
+       through a pointer in rcx), whatever its members (ported from
+       vir-build's passing_of, layout.cpp) */
+    if (back_end.windows()) {
+        uint64_t size = layout->size;
+        if (size == 1 || size == 2 || size == 4 || size == 8) {
+            out.passing = {.kind = Passing::Kind::Registers,
+                           .pieces = 1,
+                           .classes = {vir::VirClassInt},
+                           .size = size,
+                           .align = layout->alignment};
+            return true;
+        }
+        Passing::Kind kind = Passing::Kind::Memory;
+        if (result)
+            kind = Passing::Kind::Result;
+        out.passing = {.kind = kind, .size = size, .align = layout->alignment};
+        return true;
+    }
     /* (an aggregate too large for registers is in memory whatever its
        members: its fields are not expanded, an array member's elements
        each one, nor sorted) */

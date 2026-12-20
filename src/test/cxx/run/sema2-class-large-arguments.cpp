@@ -1,11 +1,12 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
 /* [abi:calls]: a class over 64 bytes is passed and returned in memory on
    every target, decided by its size before its fields are expanded (one
-   of a million bytes is classified in constant time); one of 64 bytes
+   of 100000 bytes is classified in constant time,
+   a few of them on a 1 MB Windows stack); one of 64 bytes
    still by its fields */
 struct Big {
     int first;
-    char bytes[1000000];
+    char bytes[100000];
     int last;
 };
 struct Edge {
