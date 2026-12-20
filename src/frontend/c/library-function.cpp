@@ -321,19 +321,8 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
                 lib = CC_X86_64(c)                 ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
-            /* a long double that is a double (Windows x64): the double function for some (microsoft-long-double.h) */
-            if (c->o->microsoft_abi && strstr(b->sig, "Ld") &&
-                frontend::microsoft_calls_double_function(b->lib)) {
-                std::array<char, 64> plain = {};
-
-                snprintf(plain.data(), plain.size(), "__builtin_%.*s",
-                         static_cast<int>(strlen(b->lib) - 1), b->lib);
-                const struct cc::LibraryBuiltinEntry *shorter =
-                    cc::library_builtin_find(plain.data(),
-                                             strlen(plain.data()));
-                if (shorter)
-                    lib = shorter->lib;
-            }
+            if (c->o->microsoft_abi)
+                lib = frontend::microsoft_library_function(lib);
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
