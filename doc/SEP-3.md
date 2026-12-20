@@ -58,8 +58,11 @@ each expanded case 2000 ms. Unmarked cases have 120 s. An explicit
 `--case-timeout MS` overrides both limits (0 disables them). The parent
 kills a timed-out worker, records TIMEOUT with the effective limit and
 continues with a fresh worker. This also applies to isolated processes.
-Each probe in `src/bin/vtest/tests/outcomes.h` declares its expected
-outcome alongside its code. Only `hang-1` sets `.timeout_ms = 2000`.
+Each C file in `src/test/vtest-outcomes/` declares its expected result
+with a comment such as `/* vtest-outcome: TIMEOUT */`. Only the hang
+probe adds `/* vtest-timeout-ms: 2000 */`. The numeric filename prefix
+sets fail-fast order. The worker calls the compiled C entry point
+directly and reads the directives from source at collection time.
 
 Also built are a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
 does); `vtest --report DIR --summary FILE` (Markdown job summary and `::error` annotations, appended to
@@ -398,7 +401,7 @@ compare totals against known outcomes and executable lines.
 ### S1 acceptance
 
 Extend `vtest-self` through its existing CTest entry with a permanent child
-catalogue under `src/bin/vtest/tests/`. Reuse `src/test/vtest/{bad,segv,hang}.c`
+catalogue under `src/test/vtest-outcomes/`. Reuse `src/test/vtest/{bad,segv,hang}.c`
 for compile failure, program crash and timeout. Give every outcome a case.
 Include state leakage, two failures released from a barrier, wrong output,
 wrong-stage XFAIL, XPASS, blocked setup, fail-fast and corrupt archives.

@@ -1,13 +1,13 @@
 /*
  * The s1-acceptance suite (doc/SEP-3.md, "S1 acceptance"): the real vtest as a child runs the probe-outcomes
  * catalogue at -j 1 and -j 6 under two order seeds, uncached, and the archive, `vtest show` and the JUnit report
- * are checked against the expected outcomes declared alongside the probes in tests/outcomes.h:
+ * are checked against the expected outcomes declared alongside the probes in src/test/vtest-outcomes/:
  * one outcome per selected ID, the exit status, the counts.  Worker numbers, arrival order and times are ignored.
  */
 #include "check.h"
 #include "collector.h"
 #include "run-record.h"
-#include "tests/outcomes.h"
+#include "outcome-probes.h"
 #include <algorithm>
 #include <array>
 #include <unistd.h>
@@ -26,9 +26,10 @@ namespace
 /* the fixture: the checkout and the shared work directory */
 struct Context {
     const Host *host = nullptr;
+    Array<OutcomeProbe> probes;
+    const char *hang_detail = nullptr;
 };
 
-constexpr int probe_count = static_cast<int>(outcome_probes.size());
 Host suite_host;
 FixtureRef<Context> workspace;
 
@@ -42,6 +43,13 @@ const char *workspace_up(FixtureFrame &, Context &c)
             0777) &&
         errno != EEXIST)
         return "cannot make build/vtest-s1-acceptance";
+    if (const char *error = collect_outcome_probes(suite_host, c.probes))
+        return error;
+    for (const OutcomeProbe &probe : c.probes)
+        if (!strcmp(probe.id, "hang-1") && probe.timeout_ms)
+            c.hang_detail = text_format("ran past %d ms", probe.timeout_ms);
+    if (!c.hang_detail)
+        return "hang-1 needs a vtest-timeout-ms directive";
     return nullptr;
 }
 
@@ -347,7 +355,7 @@ char *judge_progress(Context *c)
     if (!dots || !strstr(dots, "...F\nFAIL fail-1") ||
         !strstr(dots, "\nC\nFAIL crash-segv") ||
         !strstr(dots, "\nE\nFAIL exit-3") ||
-        !strstr(dots, "\nT\nFAIL hang-1") || !strstr(dots, "ran past 2000 ms"))
+        !strstr(dots, "\nT\nFAIL hang-1") || !strstr(dots, c->hang_detail))
         return text_format("dots output: %s", text_or_empty(dots));
     if (!verbose || !strstr(verbose, "PASS        pass-1") ||
         !strstr(verbose, "CRASH       crash-segv") ||
@@ -431,7 +439,7 @@ char *judge_compiler_modes(Context *c)
     size_t outcomes_length = 0;
     char *outcomes_text = file_text(outcomes, &outcomes_length);
     if (!outcomes_text || !strstr(outcomes_text, "3 passed, 6 failed") ||
-        !strstr(outcomes_text, "ran past 2000 ms"))
+        !strstr(outcomes_text, c->hang_detail))
         return text_format("probe-outcomes --compiler process: %s",
                            text_or_empty(outcomes_text));
     if (shell(text_format(
@@ -928,22 +936,20 @@ char *judge_fail_fast(Context *c)
     RunSummary s;
     if (!run_record_read(dir, &s) || !s.complete)
         return text_format("the archive: %s", text_or_empty(s.problem));
-    if (s.results_list.n != probe_count)
+    if (s.results_list.n != c->probes.n)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           probe_count);
+                           c->probes.n);
     /* pass-1..3 PASS, fail-1 FAIL, then NOT-RUN: the table's first failure is the fourth row */
-    for (int i = 0; i < probe_count; i++) {
+    for (int i = 0; i < c->probes.n; i++) {
         const char *want = "NOT-RUN";
         if (i < 3)
             want = "PASS";
         else if (i == 3)
             want = "FAIL";
         for (int k = 0; k < s.results_list.n; k++)
-            if (!strcmp(s.results_list[k].id,
-                        outcome_probes[static_cast<size_t>(i)].id) &&
+            if (!strcmp(s.results_list[k].id, c->probes[i].id) &&
                 strcmp(s.results_list[k].outcome, want))
-                return text_format("%s: %s, expected %s",
-                                   outcome_probes[static_cast<size_t>(i)].id,
+                return text_format("%s: %s, expected %s", c->probes[i].id,
                                    s.results_list[k].outcome, want);
     }
     return nullptr;
@@ -1013,10 +1019,10 @@ char *judge(void *, const Instance &instance)
     if (!s.complete)
         return text_format("the archive is incomplete: %s",
                            text_or_empty(s.problem));
-    if (s.results_list.n != probe_count)
+    if (s.results_list.n != c->probes.n)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           probe_count);
-    for (const OutcomeProbe &probe : outcome_probes) {
+                           c->probes.n);
+    for (const OutcomeProbe &probe : c->probes) {
         int found = 0;
         for (int k = 0; k < s.results_list.n; k++) {
             if (strcmp(s.results_list[k].id, probe.id))
@@ -1030,9 +1036,9 @@ char *judge(void *, const Instance &instance)
             return text_format("%s has %d outcomes", probe.id, found);
     }
     /* every case that ran has a start record (the -x run's NOT-RUN cases have none) */
-    if (s.starts != probe_count)
+    if (s.starts != c->probes.n)
         return text_format("%d start records for %d cases", s.starts,
-                           probe_count);
+                           c->probes.n);
     /* each crash or error is explained by an incident record */
     int linked = 0;
     for (int k = 0; k < s.results_list.n; k++)
