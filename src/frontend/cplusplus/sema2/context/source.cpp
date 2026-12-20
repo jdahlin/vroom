@@ -56,6 +56,11 @@ Location SourceReader::location_after(SyntaxRef written) const
     return Location(written.end_token());
 }
 
+Location SourceReader::last_location(SyntaxRef written) const
+{
+    return Location(written.end_token() - 1);
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
     return Name(tokens.identifier(identifier.token()));

@@ -192,6 +192,11 @@ struct Storage {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
         };
+        /* IndirectCall: the function pointer and the arguments */
+        struct CalledThrough {
+            ExpressionIndex callee;
+            Run<ExpressionIndex> arguments;
+        };
         /* Binary: the operands and the operator */
         struct Operands {
             ExpressionIndex left, right;
@@ -227,6 +232,7 @@ struct Storage {
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
+            CalledThrough call_through;
             ConvertedValue conversion;
             /* AddressOf, Indirection: the operand */
             Converted unary;

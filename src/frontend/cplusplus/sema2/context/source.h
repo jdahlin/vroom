@@ -54,6 +54,8 @@ class SourceReader
     Location location(SyntaxRef written) const;
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
+    /* a node's last token (a call's closing parenthesis) */
+    Location last_location(SyntaxRef written) const;
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */

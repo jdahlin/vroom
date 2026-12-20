@@ -630,6 +630,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
         if (prvalue.operand().kind() == ExpressionKind::Call ||
+            prvalue.operand().kind() == ExpressionKind::IndirectCall ||
             prvalue.operand().kind() == ExpressionKind::Assignment)
             return evaluate(prvalue.operand(), report);
         /* /5.8: through a pointer, the object it points to (addresses are
@@ -713,6 +714,10 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         }
         return refuse(report, prvalue.where(), "expr.const",
                       "the constant evaluation of a call");
+    /* (addresses are not modelled yet: no pointer's value is known) */
+    case ExpressionKind::IndirectCall:
+        return refuse(report, prvalue.where(), "expr.const",
+                      "the constant evaluation of a call through a pointer");
     case ExpressionKind::Name:
         return Optional<uint64_t>();
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
@@ -979,6 +984,11 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
             return none_value;
         }
     }
+    case ExpressionKind::IndirectCall:
+        (void)warn_operations(e.callee());
+        for (Expression argument : e.arguments())
+            (void)warn_operations(argument);
+        return none_value;
     case ExpressionKind::Call:
         for (Expression argument : e.arguments())
             (void)warn_operations(argument);

@@ -45,21 +45,26 @@ ExpressionRules::postfix_operation(PostfixOperation written)
     return context.not_yet(written, "expr.post", "a postfix-expression");
 }
 
-/* [expr.call]/1: "A function call is a postfix expression followed by
-   parentheses containing a possibly empty, comma-separated list of
-   initializer-clauses which constitute the arguments to the function."
-   Of a callee that is an unqualified name of functions alone */
+/* [over.call.func]/1: "Of interest in [over.call.func] are only those
+   function calls in which the postfix-expression ultimately contains an
+   id-expression that denotes one or more functions.  Such a
+   postfix-expression, perhaps nested arbitrarily deep in parentheses, has
+   one of the following forms" (of them, a primary-expression that is an
+   unqualified name; [basic.lookup.argdep]/1 looks up no more for one in
+   parentheses).  Any other callee is [expr.call]/1's: a function lvalue or
+   a prvalue of function pointer type, from sema/expression/
+   postfix-expression.cpp's call */
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
     SyntaxElement callee = written.callee();
-    if (!callee.is_identifier())
-        return context.not_yet(callee, "expr.call",
-                               "a call of anything but a name");
+    SyntaxElement name_written = syntax::without_parentheses(callee);
+    bool parenthesized = !(name_written == callee);
 
     ScratchFrame<SyntaxElement> written_arguments(context.scratch);
     syntax::expression_list_items(written.arguments(), &written_arguments);
     ScratchFrame<Expression> arguments(context.scratch);
+    bool class_argument = false;
     for (SyntaxElement argument : written_arguments) {
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
@@ -80,38 +85,58 @@ ExpressionRules::function_call(PostfixOperationCall written)
             analysed = *decayed;
             type = analysed->type();
         }
-        /* [basic.lookup.argdep]/1: an argument of class type adds the
-           functions of its associated namespaces */
-        if (type.as_class())
-            return context.not_yet(callee, "basic.lookup.argdep",
-                                   "a call with an argument of class type");
+        class_argument = class_argument || type.as_class();
         arguments.append(*analysed);
     }
 
-    /* [over.call.func]/3: "the name is looked up in the context of the
-       function call following the normal rules for name lookup": the
-       candidates are the functions it finds, in one scope */
-    Name name = context.name(callee);
-    LookupResult found = context.unqualified_lookup(name);
-    if (found.empty()) {
-        /* [lex.name]/3: a reserved name is the implementation's: a
-           builtin, which sema2 declares none of yet */
-        if (context.is_reserved(name))
-            return context.not_yet(callee, "lex.name",
-                                   "a builtin of the implementation");
-        return undeclared(callee, name);
+    if (name_written.is_identifier()) {
+        /* [over.call.func]/3: "the name is looked up in the context of the
+           function call following the normal rules for name lookup": the
+           candidates are the functions it finds, in one scope */
+        Name name = context.name(name_written);
+        LookupResult found = context.unqualified_lookup(name);
+        if (found.empty()) {
+            /* [lex.name]/3: a reserved name is the implementation's: a
+               builtin, which sema2 declares none of yet */
+            if (context.is_reserved(name))
+                return context.not_yet(name_written, "lex.name",
+                                       "a builtin of the implementation");
+            return undeclared(name_written, name);
+        }
+        /* [over.call.func]/3: "If the name resolves to a non-member
+           function ... the function call is an ordinary unqualified
+           function call": a name of functions; of an object, the call is
+           through its value (below) */
+        bool functions = true;
+        for (Declaration d : found)
+            functions = functions && (d.as_function() || d.as_template());
+        if (functions)
+            return named_call(name_written, name, found,
+                              class_argument && !parenthesized, arguments,
+                              written_arguments);
     }
+    return call_through(written, arguments, written_arguments);
+}
+
+/* [over.call.func]/3: a call of the functions `found` names */
+Analysed<Expression>
+ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
+                            bool class_argument,
+                            const ScratchFrame<Expression> &arguments,
+                            const ScratchFrame<SyntaxElement> &written)
+{
+    /* [basic.lookup.argdep]/1: an argument of class type adds the
+       functions of its associated namespaces */
+    if (class_argument)
+        return context.not_yet(callee, "basic.lookup.argdep",
+                               "a call with an argument of class type");
     OverloadResolution resolution(context, context.location(callee), name,
                                   arguments);
     for (Declaration d : found) {
         if (d.as_template())
             return context.not_yet(callee, "temp.over",
                                    "a call of a function template");
-        auto function = d.as_function();
-        if (!function)
-            return context.not_yet(callee, "expr.call",
-                                   "a call of anything but a function");
-        resolution.consider(*function);
+        resolution.consider(*d.as_function());
     }
     auto best = resolution.best_viable_function();
     if (!best)
@@ -121,24 +146,106 @@ ExpressionRules::function_call(PostfixOperationCall written)
        invocation of an immediate function" */
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(callee, "expr.const", "an immediate invocation");
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : best->parameters())
+        parameters.append(parameter.type);
+    ScratchFrame<Expression> converted(context.scratch);
+    auto passed =
+        pass_arguments(callee, parameters, arguments, written, &converted);
+    if (!passed)
+        return passed.failure();
+    return context.call(context.location(callee), *best, converted);
+}
 
-    /* [expr.call]/7: "When a function is called, each parameter
-       ([dcl.fct]) is initialized ([dcl.init], [class.copy.ctor]) with its
-       corresponding argument"; /12: the rest through the ellipsis: "The
-       lvalue-to-rvalue ([conv.lval]), array-to-pointer ([conv.array]), and
-       function-to-pointer ([conv.func]) standard conversions are performed
-       on the argument expression", then the integral promotion */
+/* [expr.call]/1: "For a call to a non-member function or to a static
+   member function, the postfix expression shall be either an lvalue that
+   refers to a function (in which case the function-to-pointer standard
+   conversion is suppressed on the postfix expression), or a prvalue of
+   function pointer type" */
+Analysed<Expression>
+ExpressionRules::call_through(PostfixOperationCall call,
+                              const ScratchFrame<Expression> &arguments,
+                              const ScratchFrame<SyntaxElement> &written)
+{
+    SyntaxElement callee = call.callee();
+    auto target = expression(callee);
+    if (!target)
+        return target.failure();
+    Type type = target->type();
+    /* [over.call.object]: an object of class type is called by its
+       operator() or a surrogate call function */
+    if (type.as_class())
+        return context.not_yet(callee, "over.call.object",
+                               "a call of an object of class type");
+    auto pointer = InitializationRules(context).pointer_value(*target);
+    if (!pointer)
+        return pointer.failure();
+    auto to = pointer->type().as_pointer();
+    Optional<FunctionType> function;
+    if (to)
+        function = to->pointee().as_function_type();
+    if (!function)
+        return context.ill_formed(
+            call.parenthesis(), "expr.call",
+            "called object type '{}' is not a function or function pointer",
+            type);
+    /* [over.match.viable]/2 of its one function: "enough parameters to
+       agree in number with the arguments in the list" (as clang, too few
+       at the closing parenthesis, too many at the first argument past
+       them) */
+    Location closing = context.last_location(call.node);
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Type parameter : function->parameter_types())
+        parameters.append(parameter);
+    ModelInteger expected{.value = parameters.size(), .is_signed = false};
+    ModelInteger have{.value = arguments.size(), .is_signed = false};
+    if (arguments.size() < parameters.size() && function->is_variadic())
+        return context.ill_formed(closing, "over.match.viable",
+                                  "too few arguments to function call, "
+                                  "expected at least {}, have {}",
+                                  expected, have);
+    if (arguments.size() < parameters.size())
+        return context.ill_formed(closing, "over.match.viable",
+                                  "too few arguments to function call, "
+                                  "expected {}, have {}",
+                                  expected, have);
+    if (arguments.size() > parameters.size() && !function->is_variadic())
+        return context.ill_formed(written[parameters.size()],
+                                  "over.match.viable",
+                                  "too many arguments to function call, "
+                                  "expected {}, have {}",
+                                  expected, have);
+    ScratchFrame<Expression> converted(context.scratch);
+    auto passed =
+        pass_arguments(callee, parameters, arguments, written, &converted);
+    if (!passed)
+        return passed.failure();
+    return context.call_through(context.location(callee), *pointer, converted);
+}
+
+/* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])
+   is initialized ([dcl.init], [class.copy.ctor]) with its corresponding
+   argument"; /12: the rest through the ellipsis: "The lvalue-to-rvalue
+   ([conv.lval]), array-to-pointer ([conv.array]), and function-to-pointer
+   ([conv.func]) standard conversions are performed on the argument
+   expression", then the integral promotion */
+Analysed<bool>
+ExpressionRules::pass_arguments(SyntaxElement callee,
+                                const ScratchFrame<Type> &parameters,
+                                const ScratchFrame<Expression> &arguments,
+                                const ScratchFrame<SyntaxElement> &written,
+                                ScratchFrame<Expression> *converted)
+{
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Argument, .written = callee});
-    ScratchFrame<Expression> converted(context.scratch);
     uint32_t at = 0;
-    for (Parameter parameter : best->parameters()) {
+    for (; at < parameters.size(); at++) {
         auto value =
-            initialization.copy_initialize(parameter.type, arguments[at++]);
+            initialization.copy_initialize(parameters[at], arguments[at]);
         if (!value)
             return value.failure();
-        converted.append(*value);
+        converted->append(*value);
     }
     ConversionRules conversions(context);
     for (; at < arguments.size(); at++) {
@@ -146,7 +253,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         Type type = argument.type();
         if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
             !type.as_function_type())
-            return context.not_yet(written_arguments[at], "expr.call",
+            return context.not_yet(written[at], "expr.call",
                                    "passing this type through an ellipsis");
         auto value = initialization.pointer_value(argument);
         if (!value)
@@ -154,9 +261,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto promoted = conversions.promote(*value);
         if (!promoted)
             return promoted.failure();
-        converted.append(*promoted);
+        converted->append(*promoted);
     }
-    return context.call(context.location(callee), *best, converted);
+    return true;
 }
 
 } // namespace cplusplus::sema2

@@ -194,10 +194,15 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         out.append(name, length);
         return;
     }
-    case ExpressionKind::Call: {
-        size_t length = 0;
-        const char *name = context.spelling(e.called().name(), &length);
-        out.append(name, length);
+    case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall: {
+        if (e.kind() == ExpressionKind::Call) {
+            size_t length = 0;
+            const char *name = context.spelling(e.called().name(), &length);
+            out.append(name, length);
+        } else {
+            print(e.callee());
+        }
         out.append("(");
         bool first = true;
         for (Expression argument : e.arguments()) {

@@ -124,17 +124,36 @@ Function Expression::called() const
             home->expressions[slot].of(ExpressionKind::Call).call.function};
 }
 
+Expression Expression::callee() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::IndirectCall)
+                       .call_through.callee};
+}
+
+FunctionType Expression::callee_type() const
+{
+    return *callee().type().as_pointer()->pointee().as_function_type();
+}
+
+/* a Call's or an IndirectCall's arguments */
+static Run<ExpressionIndex> call_arguments(const Storage &home,
+                                           ExpressionIndex slot)
+{
+    const Storage::ExpressionRecord &record = home.expressions[slot];
+    if (record.kind == ExpressionKind::IndirectCall)
+        return record.payload.call_through.arguments;
+    return record.of(ExpressionKind::Call).call.arguments;
+}
+
 uint32_t Expression::argument_count() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::Call)
-        .call.arguments.count;
+    return call_arguments(*home, slot).count;
 }
 
 Expression Expression::argument(uint32_t i) const
 {
-    Run<ExpressionIndex> arguments =
-        home->expressions[slot].of(ExpressionKind::Call).call.arguments;
+    Run<ExpressionIndex> arguments = call_arguments(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }

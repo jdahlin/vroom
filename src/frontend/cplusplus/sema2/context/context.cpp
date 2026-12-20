@@ -282,7 +282,15 @@ Expression Context::call(Location at, Function function,
        cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T" (a class's cv stays) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
-    Type result = function.return_type();
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::Call, at);
+    record.payload = {.call = {.function = function.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
+}
+
+Storage::ExpressionRecord Context::call_result(Type result, ExpressionKind kind,
+                                               Location at)
+{
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
         category = ValueCategory::Xvalue;
@@ -292,14 +300,25 @@ Expression Context::call(Location at, Function function,
     } else if (!result.as_class()) {
         result = result.unqualified();
     }
-    return Expression(storage,
-                      storage.expressions.append(
-                          {.type = result.stored(),
-                           .category = category,
-                           .kind = ExpressionKind::Call,
-                           .where = at,
-                           .payload = {.call = {.function = function.index(),
-                                                .arguments = run}}}));
+    return {.type = result.stored(),
+            .category = category,
+            .kind = kind,
+            .where = at};
+}
+
+/* [expr.call]/14, as of a call of a named function: of the function type
+   `callee` points to */
+Expression Context::call_through(Location at, Expression callee,
+                                 const ScratchFrame<Expression> &arguments)
+{
+    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
+    FunctionType function =
+        *callee.type().as_pointer()->pointee().as_function_type();
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::IndirectCall, at);
+    record.payload = {
+        .call_through = {.callee = callee.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
 }
 
 /* an operand's index, or none */

@@ -80,6 +80,24 @@ class ExpressionRules
     no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    /* [over.call.func]/3: a call of the functions a name finds */
+    Analysed<Expression> named_call(SyntaxElement callee, Name name,
+                                    LookupResult found, bool class_argument,
+                                    const ScratchFrame<Expression> &arguments,
+                                    const ScratchFrame<SyntaxElement> &written);
+    /* [expr.call]/1: a call of a function lvalue or through a prvalue of
+       function pointer type */
+    Analysed<Expression>
+    call_through(PostfixOperationCall call,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
+    /* [expr.call]/7, /12: each argument passed to its parameter, of
+       `parameters`, or through the ellipsis, appended to `converted` */
+    Analysed<bool> pass_arguments(SyntaxElement callee,
+                                  const ScratchFrame<Type> &parameters,
+                                  const ScratchFrame<Expression> &arguments,
+                                  const ScratchFrame<SyntaxElement> &written,
+                                  ScratchFrame<Expression> *converted);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */

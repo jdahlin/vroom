@@ -1,4 +1,0 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
-/* sema2 T9: function pointers refused until a later step */
-int g(int);
-int call(int (*f)(int)) { return f(1); }   /* [expr.call] */

@@ -47,6 +47,14 @@ static OperandEffects effects(Expression e)
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
+    /* [except.spec]/13: a call through a pointer to a function whose type
+       is not non-throwing is potentially-throwing */
+    case ExpressionKind::IndirectCall:
+        found = effects(e.callee());
+        found.throwing = !e.callee_type().is_noexcept();
+        for (Expression argument : e.arguments())
+            found.add(effects(argument));
+        return found;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:

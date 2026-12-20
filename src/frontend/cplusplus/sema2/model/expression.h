@@ -25,6 +25,8 @@ enum class ExpressionKind : uint8_t {
                        variable or a function, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
     Call,           /* [expr.call]: a call of a named function */
+    IndirectCall,   /* [expr.call]/1: a call through a prvalue of function
+                       pointer type */
     Conversion,     /* [conv]: a prvalue converted to another type, a
                        prvalue */
     AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
@@ -191,6 +193,10 @@ class Expression : public Handle<ExpressionIndex>
     Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
+    /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
+       calls through, and the function type it points to */
+    Expression callee() const;
+    FunctionType callee_type() const;
     /* [expr.call]/7: a Call's arguments, each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
     class Arguments;

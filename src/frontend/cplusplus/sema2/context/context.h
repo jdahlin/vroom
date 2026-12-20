@@ -178,6 +178,10 @@ class Context : public Diagnostics
     /* [expr.call]: a call of function, its arguments converted */
     Expression call(Location at, Function function,
                     const ScratchFrame<Expression> &arguments);
+    /* [expr.call]/1: a call through `callee`, a prvalue of function
+       pointer type, its arguments converted */
+    Expression call_through(Location at, Expression callee,
+                            const ScratchFrame<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
@@ -328,6 +332,11 @@ class Context : public Diagnostics
     }
 
   private:
+    /* [expr.call]/14: the record of a call (of `kind`, at `at`) of a
+       function returning `result`, by its type and value category; the
+       payload is the caller's */
+    static Storage::ExpressionRecord
+    call_result(Type result, ExpressionKind kind, Location at);
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;

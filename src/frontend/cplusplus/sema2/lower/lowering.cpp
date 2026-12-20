@@ -357,6 +357,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     }
     case ExpressionKind::Name:
     case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Assignment:
@@ -522,6 +523,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall:
         call(e, b);
         return;
     /* (a volatile object is read: the analysis converted it for that,
@@ -556,21 +558,38 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     }
 }
 
-/* [expr.call]: a call of a function whose parameters are all int, and
-   whose result is int or void: the result's value, if it has one */
+/* [expr.call]: a call of a function, named or through a pointer, whose
+   parameters and result are scalars: the result's value, if it has one */
 Value Lowering::call(Expression e, FunctionBuilder &b)
 {
-    Function f = e.called();
-    /* (a constexpr function's definition is not emitted yet) */
-    if (f.constexpr_kind() != ConstexprKind::None) {
-        refuse(e.where(), "dcl.constexpr", "a call of a constexpr function");
-        return b.integer(vir::Type::I32, 0);
+    Optional<Function> named;
+    Type returns = Type::fundamental(FundamentalType::Void);
+    bool variadic = false;
+    OwnedArray<Type> parameter_types;
+    if (e.kind() == ExpressionKind::Call) {
+        Function f = e.called();
+        /* (a constexpr function's definition is not emitted yet) */
+        if (f.constexpr_kind() != ConstexprKind::None) {
+            refuse(e.where(), "dcl.constexpr",
+                   "a call of a constexpr function");
+            return b.integer(vir::Type::I32, 0);
+        }
+        named = f;
+        returns = f.return_type();
+        variadic = f.parameters().variadic();
+        for (Parameter parameter : f.parameters())
+            parameter_types.append(parameter.type);
+    } else {
+        FunctionType f = e.callee_type();
+        returns = f.return_type();
+        variadic = f.is_variadic();
+        for (Type parameter : f.parameter_types())
+            parameter_types.append(parameter);
     }
-    Type returns = f.return_type();
     Optional<Scalar> result = scalar_of(returns);
-    bool scalar_parameters = !f.parameters().variadic();
-    for (Parameter parameter : f.parameters())
-        scalar_parameters = scalar_parameters && scalar_of(parameter.type);
+    bool scalar_parameters = !variadic;
+    for (Type parameter : parameter_types)
+        scalar_parameters = scalar_parameters && scalar_of(parameter);
     if (!scalar_parameters || !(result || returns.is_void())) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
@@ -578,20 +597,24 @@ Value Lowering::call(Expression e, FunctionBuilder &b)
     codegen::gen::Signature signature;
     if (result)
         signature.result(*result);
+    /* [expr.call]/7: "The postfix-expression is sequenced before each
+       expression in the expression-list" */
+    Value callee;
+    if (named)
+        callee = b.symbol_address(function_symbol(*named).reference());
+    else
+        callee = expression(e.callee(), b);
     OwnedArray<Value> arguments;
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
        unspecified: left to right here) */
-    ParameterList parameters = f.parameters();
-    auto parameter = parameters.begin();
+    uint32_t at = 0;
     for (Expression argument : e.arguments()) {
-        Type type = (*parameter).type;
+        Type type = parameter_types[at++];
         Scalar scalar = *scalar_of(type);
         signature.parameter(scalar);
         arguments.append(b.to_piece(initial_value(type, argument, b), scalar));
-        ++parameter;
     }
-    Value callee = b.symbol_address(function_symbol(f).reference());
     Scalar returned = Scalar::I32;
     if (result)
         returned = *result;
@@ -682,6 +705,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
     case ExpressionKind::LvalueToRvalue: {
@@ -931,6 +955,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [expr.ass]/1: "their result is an lvalue referring to the left
        operand" */
