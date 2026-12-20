@@ -9,6 +9,7 @@
 #include "../model/class.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
+#include "../model/lookup.h"
 #include "../model/scope.h"
 #include "../model/variable.h"
 #include "../storage/storage.h"
@@ -143,13 +144,11 @@ class Context
     void declare_type_alias(Location at, Name name, Type type);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
-    /* [basic.lookup.unqual]/1: the declaration of this name in the
-       current scope or, outward, the scopes enclosing it */
-    Optional<Declaration> lookup(Name name) const;
-    /* [basic.lookup]/1: the scope where that lookup stops, whose
-       declarations of the name are all it finds (a function's overloads
-       among them, [over.load]) */
-    Optional<Scope> lookup_scope(Name name) const;
+    /* [basic.lookup.unqual]/1: the declarations of this name in the
+       current scope or, outward, the first scope enclosing it that has
+       one ([basic.lookup]/1: lookup stops there), a function's overloads
+       among them ([over.load]) */
+    LookupResult unqualified_lookup(Name name) const;
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

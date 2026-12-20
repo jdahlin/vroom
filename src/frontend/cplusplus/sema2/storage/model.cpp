@@ -2,7 +2,7 @@
  * model.cpp: the model's handles, read from storage.
  */
 #include "storage.h"
-#include "../model/scope.h"
+#include "../model/lookup.h"
 #include "common/fail.h"
 
 namespace cplusplus::sema2
@@ -312,6 +312,31 @@ Scope::Members Scope::begin() const
 Scope::Members Scope::end() const
 {
     return {home, none_value};
+}
+
+LookupResult::Iterator LookupResult::begin() const
+{
+    if (!region)
+        return end();
+    return {region->begin(), region->end(), name};
+}
+
+LookupResult::Iterator LookupResult::end() const
+{
+    /* (nothing found: an empty walk of no storage) */
+    if (!region) {
+        Scope::Members nothing({}, none_value);
+        return {nothing, nothing, name};
+    }
+    return {region->end(), region->end(), name};
+}
+
+Optional<Declaration> LookupResult::first() const
+{
+    Iterator at = begin();
+    if (at == end())
+        return none_value;
+    return *at;
 }
 
 Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const

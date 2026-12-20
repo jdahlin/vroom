@@ -150,7 +150,7 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 {
-    auto found = context.lookup(context.name(identifier));
+    auto found = context.unqualified_lookup(context.name(identifier)).first();
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");

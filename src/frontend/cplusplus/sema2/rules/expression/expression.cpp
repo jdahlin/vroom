@@ -173,7 +173,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    parameter object" */
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
-    auto found = context.lookup(context.name(identifier));
+    auto found = context.unqualified_lookup(context.name(identifier)).first();
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier") */
     if (!found)

@@ -11,6 +11,7 @@ namespace cplusplus::sema2
 {
 
 class Namespace;
+class LookupResult;
 
 /* [basic.scope]: the kinds of declarative region */
 enum class ScopeKind : uint8_t {
@@ -63,6 +64,7 @@ class Scope : public Handle<ScopeIndex>
       private:
         friend class Scope;
         friend struct MembersAfter;
+        friend class LookupResult;
         Members(const Storage *home, Optional<DeclarationIndex> at)
             : home(home), at(at)
         {

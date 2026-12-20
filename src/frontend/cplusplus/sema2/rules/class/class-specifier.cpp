@@ -99,7 +99,9 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
     if (!declaration_alone)
-        if (auto found = context.lookup(context.name(written.identifier())))
+        if (auto found =
+                context.unqualified_lookup(context.name(written.identifier()))
+                    .first())
             if (auto named = found->as_class()) {
                 if ((*key == ClassKey::Union) !=
                     (named->key() == ClassKey::Union))

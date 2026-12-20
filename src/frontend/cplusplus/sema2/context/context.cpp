@@ -441,20 +441,12 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
 }
 
-Optional<Scope> Context::lookup_scope(Name name) const
+LookupResult Context::unqualified_lookup(Name name) const
 {
     for (Optional<Scope> region = current; region; region = region->enclosing())
         if (region->find(name))
-            return region;
-    return none_value;
-}
-
-Optional<Declaration> Context::lookup(Name name) const
-{
-    for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (auto found = region->find(name))
-            return found;
-    return none_value;
+            return {region, name};
+    return {none_value, name};
 }
 
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)

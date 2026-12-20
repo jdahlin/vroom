@@ -161,6 +161,15 @@ there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
 28 -> 16; table bytes 15-29% less in every workload, instructions within
 2%.
 
+## Lookup
+
+`Context::unqualified_lookup(name)` ([basic.lookup.unqual]) answers a
+`LookupResult` (`model/lookup.h`): the declarations of the name in the one
+scope where lookup stopped ([basic.lookup]/1), a range in declaration
+order, with `empty()` and `first()`.  A call walks it for its candidates;
+a name that must denote one entity takes `first()`.  Redeclaration checks
+ask one region (`Scope::find`, [basic.scope.declarative]).
+
 ## Overload resolution
 
 One resolution is an object (`rules/overload/`, `OverloadResolution`,

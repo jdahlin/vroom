@@ -55,14 +55,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
        function call following the normal rules for name lookup": the
        candidates are the functions it finds, in one scope */
     Name name = context.name(callee);
-    auto region = context.lookup_scope(name);
-    if (!region)
+    LookupResult found = context.unqualified_lookup(name);
+    if (found.empty())
         return context.ill_formed(callee, "basic.lookup.unqual",
                                   "a name that is not declared");
     OverloadResolution resolution(context, context.location(callee), arguments);
-    for (Declaration d : *region) {
-        if (!(d.name() == name))
-            continue;
+    for (Declaration d : found) {
         if (d.as_template())
             return context.not_yet(callee, "temp.over",
                                    "a call of a function template");
