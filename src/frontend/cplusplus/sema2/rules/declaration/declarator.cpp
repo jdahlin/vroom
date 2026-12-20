@@ -595,8 +595,12 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
     context.warning(context.location(bound), "vla-cxx-extension",
                     "variable length arrays in C++ are a Clang extension");
     InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
-    Expression size = ConversionRules(context).integral(
-        prvalue, FundamentalType::UnsignedLongInt);
+    /* the bound as std::size_t: unsigned long, or unsigned long long
+       where long is narrower than a pointer (Windows) */
+    FundamentalType size_type = FundamentalType::UnsignedLongInt;
+    if (context.width(FundamentalType::UnsignedLongInt) < 64)
+        size_type = FundamentalType::UnsignedLongLongInt;
+    Expression size = ConversionRules(context).integral(prvalue, size_type);
     return context.variable_array_of(element, size);
 }
 

@@ -182,12 +182,12 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
     if (!source.is_integral() || !destination.is_integral())
         return Optional<Expression>();
     /* [basic.fundamental]/1: a bit-precise integer's width is its own,
-       which the model does not keep ([ext:bit_int]) */
+       which the model does not keep ([ext:clang_bit_int]) */
     if (from == FundamentalType::BitPreciseInt ||
         from == FundamentalType::UnsignedBitPreciseInt ||
         to == FundamentalType::BitPreciseInt ||
         to == FundamentalType::UnsignedBitPreciseInt)
-        return context.not_yet(value.where(), "ext:bit_int",
+        return context.not_yet(value.where(), "ext:clang_bit_int",
                                "a conversion of a bit-precise integer");
     if (from == to)
         return Optional<Expression>(value);
