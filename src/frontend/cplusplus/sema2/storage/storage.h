@@ -178,6 +178,11 @@ struct Storage {
             uint32_t value;
             TypeTraitIndex record;
         };
+        /* Noexcept: the unevaluated operand and the result */
+        struct NoexceptResult {
+            ExpressionIndex operand;
+            bool value;
+        };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
         struct Assigning {
@@ -197,6 +202,7 @@ struct Storage {
             UnaryOperand unary_operation;
             Assigning assignment;
             TypeTraitValue type_trait;
+            NoexceptResult noexcept_;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const

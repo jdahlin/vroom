@@ -66,9 +66,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         /* [expr.compound] */
         [&](PostfixOperation e) -> Result { return postfix_operation(e); },
         [&](UnaryOperation e) -> Result { return unary_operation(e); },
-        [&](NoexceptExpression e) -> Result {
-            return context.not_yet(e, "expr.unary.noexcept", "noexcept");
-        },
+        [&](NoexceptExpression e) -> Result { return noexcept_expression(e); },
         [&](AwaitExpression e) -> Result {
             return context.not_yet(e, "expr.await", "co_await");
         },

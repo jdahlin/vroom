@@ -34,6 +34,9 @@ struct FunctionParameters {
     ParameterIndex first;
     uint32_t count = 0;
     bool variadic = false;
+    /* [except.spec]/1: a non-throwing exception specification (the
+       declarator's noexcept-specifier, [dcl.fct]/8: part of the type) */
+    bool non_throwing = false;
 };
 
 /* [dcl.fct]/3: a function's parameters, in order.  Like every range of
@@ -83,6 +86,11 @@ class ParameterList
     [[nodiscard]] uint32_t size() const
     {
         return list.count;
+    }
+    /* [except.spec]/1: a non-throwing exception specification */
+    [[nodiscard]] bool non_throwing() const
+    {
+        return list.non_throwing;
     }
     /* "... with the ellipsis" */
     [[nodiscard]] bool variadic() const

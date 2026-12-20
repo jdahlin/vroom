@@ -1,0 +1,13 @@
+sema2-noexcept.cpp:10:26: error: noexcept specifier argument evaluates to 2, which cannot be narrowed to type 'bool' [except.spec]
+sema2-noexcept.cpp:11:30: error: noexcept specifier argument is not a constant expression [except.spec]
+sema2-noexcept.cpp:11:30: note: read of non-const variable 'q' is not allowed in a constant expression
+sema2-noexcept.cpp:9:5: note: declared here
+sema2-noexcept.cpp:12:6: error: 'f' is missing exception specification 'noexcept' [except.spec]
+sema2-noexcept.cpp:6:6: note: previous declaration is here
+sema2-noexcept.cpp:13:6: error: exception specification in declaration does not match previous declaration [except.spec]
+sema2-noexcept.cpp:7:6: note: previous declaration is here
+sema2-noexcept.cpp:14:8: error: cannot initialize a variable of type 'void (*)() noexcept' with an lvalue of type 'void ()': different exception specifications [dcl.init]
+sema2-noexcept.cpp:15:27: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+sema2-noexcept.cpp:16:15: error: static assertion failed due to requirement 'noexcept(g())' [dcl.pre]
+sema2-noexcept.cpp:17:15: error: static assertion failed due to requirement 'noexcept((u(1)))' [dcl.pre]
+sema2-noexcept.cpp:18:15: error: static assertion failed due to requirement '!noexcept(f())': f is noexcept [dcl.pre]

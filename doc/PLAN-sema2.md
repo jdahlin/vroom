@@ -766,6 +766,23 @@ and the number of arguments.  Checked against clang's answers for every
 trait of 50 types (2,221 answers; 1,600 checked in as
 sema2-type-trait-answers.cpp).  vtest sema2: 20,797 -> 20,293 refusals.
 
+### noexcept (T26)
+
+[except.spec] and [expr.unary.noexcept]: a function declarator's
+noexcept-specifier (`noexcept`, `noexcept(constant-expression)`, and
+`throw ( )`, which clang still takes as noexcept in C++20) is part of the
+function type ([dcl.fct]/8: two more function kinds in the type interner,
+printed `void () noexcept`, mangled `Do`), so redeclarations must agree
+and a pointer to a noexcept function converts to a pointer to a function
+([conv.fctptr]) but not the reverse.  `noexcept(e)` is a bool constant
+that keeps its operand (for static_assert's message); a call of a
+function that is not noexcept is the only potentially-throwing
+expression the model has ([except.spec]/6).  clang's errors: an argument
+that narrows to bool or is not a constant, a redeclaration that adds or
+drops noexcept, the conversion's "different exception specifications";
+its -Wunevaluated-expression for an operand with an assignment.  vtest
+sema2: 20,293 -> 20,171 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

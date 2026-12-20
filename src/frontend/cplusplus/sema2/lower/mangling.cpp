@@ -433,12 +433,16 @@ void Mangler::compound_type(Type written)
  * [abi:mangle.function-type]:
  *
  *     <function-type> ::= [<CV-qualifiers>] [<exception-spec>] [Dx] F [Y] <bare-function-type> [<ref-qualifier>] E
+ *     <exception-spec> ::= Do
  *
  * "the return type ... is the first <type> of the <bare-function-type>"
- * of a function type; no parameters is v, the ellipsis z
+ * of a function type; no parameters is v, the ellipsis z; Do a
+ * non-throwing exception specification
  */
 void Mangler::function_type(FunctionType function)
 {
+    if (function.is_noexcept())
+        writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     type(function.return_type());
     FunctionType::ParameterTypes parameters = function.parameter_types();

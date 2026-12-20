@@ -42,6 +42,9 @@ class Context : public Diagnostics
     void parenthesized(Expression e);
     /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
        answer is `value`, a prvalue of `type` */
+    /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
+    Expression noexcept_result(Location at, Type type, Expression operand,
+                               bool value);
     Expression type_trait(Location at, Type type, uint32_t value, uint8_t trait,
                           CheckedSpan<const Type> arguments);
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
@@ -158,6 +161,9 @@ class Context : public Diagnostics
        returning `returns`" of these parameters: their types with the
        top-level cv deleted */
     Type function_type(Type returns, FunctionParameters list);
+    /* [conv.fctptr]/1: "pointer to function" of `function` (a noexcept
+       function type) */
+    Type pointer_to_throwing(FunctionType function);
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);

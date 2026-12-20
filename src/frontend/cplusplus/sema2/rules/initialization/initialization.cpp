@@ -249,7 +249,10 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
     if (!(to->return_type() == from->return_type())) {
         context.format(message, ": different return type ('{}' vs '{}')",
                        to->return_type(), from->return_type());
+        return;
     }
+    if (to->is_noexcept() != from->is_noexcept())
+        message.append(": different exception specifications");
 }
 
 /* [impl.clang] -Wconstant-conversion: clang warns when an integral
@@ -507,6 +510,14 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     if (*qualified)
         return context.convert(*value, destination,
                                ConversionKind::Qualification);
+    /* [conv.fctptr]/1: "A prvalue of type 'pointer to noexcept function'
+       can be converted to a prvalue of type 'pointer to function'.  The
+       result is a pointer to the function." */
+    if (auto function = from_pointee.as_function_type();
+        function && function->is_noexcept() &&
+        context.pointer_to_throwing(*function) == destination)
+        return context.convert(*value, destination,
+                               ConversionKind::FunctionPointer);
     /* [conv.ptr]/2: "A prvalue of type 'pointer to cv T', where T is an
        object type, can be converted to a prvalue of type 'pointer to cv
        void'", then [conv.qual] may add cv-qualifiers */
@@ -611,6 +622,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
         return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
@@ -750,6 +762,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         case ConversionKind::PointerToVoid:
         case ConversionKind::Qualification:
         case ConversionKind::Identity:
+        case ConversionKind::FunctionPointer:
             break;
         }
         return evaluate(prvalue.operand(), report);
@@ -906,6 +919,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     switch (e.kind()) {
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {

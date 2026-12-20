@@ -56,6 +56,8 @@ class ExpressionRules
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [expr.unary.noexcept] */
+    Analysed<Expression> noexcept_expression(NoexceptExpression written);
     [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,
                                      uint32_t given);
     [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);

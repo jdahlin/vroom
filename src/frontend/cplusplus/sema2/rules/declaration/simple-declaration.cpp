@@ -305,6 +305,12 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
+        /* [dcl.fct]/8: "the exception specification ... are part of the
+           function type"; [basic.link]/11: "the types specified by all
+           declarations referring to a given variable or function shall be
+           identical" */
+        if (function->parameters().non_throwing() != parameters.non_throwing())
+            return exception_specification_mismatch(id, *function);
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
@@ -319,6 +325,26 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
                                     constexpr_.kind, static_);
+}
+
+/* clang's messages of a redeclaration whose exception specification is
+   not the earlier one's */
+Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
+                                                          Function earlier)
+{
+    Failed failed = Failed();
+    if (earlier.parameters().non_throwing())
+        failed = context.ill_formed(
+            id, "except.spec",
+            "'{}' is missing exception specification 'noexcept'",
+            earlier.name());
+    else
+        failed = context.ill_formed(id, "except.spec",
+                                    "exception specification in declaration "
+                                    "does not match previous {}",
+                                    "declaration");
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
 }
 
 Checked DeclarationRules::constexpr_variable(SyntaxElement id,

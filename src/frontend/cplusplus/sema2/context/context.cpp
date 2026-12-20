@@ -46,6 +46,19 @@ Expression Context::type_trait(Location at, Type type, uint32_t value,
              .payload = {.type_trait = {.value = value, .record = index}}}));
 }
 
+Expression Context::noexcept_result(Location at, Type type, Expression operand,
+                                    bool value)
+{
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = ValueCategory::Prvalue,
+                           .kind = ExpressionKind::Noexcept,
+                           .where = at,
+                           .payload = {.noexcept_ = {.operand = operand.index(),
+                                                     .value = value}}}));
+}
+
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
 static Type referred_type(Type type)
 {
@@ -125,7 +138,7 @@ Type Context::type_of(Function function)
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
     return Type::function_of(storage, function.return_type(), types,
-                             parameters.variadic());
+                             parameters.variadic(), parameters.non_throwing());
 }
 
 Expression Context::function_name(Location at, Function function)
@@ -463,13 +476,20 @@ Type Context::function_type(Type returns, FunctionParameters list)
     OwnedArray<Type> types;
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types, list.variadic);
+    return Type::function_of(storage, returns, types, list.variadic,
+                             list.non_throwing);
+}
+
+Type Context::pointer_to_throwing(FunctionType function)
+{
+    return pointer_to(function.without_noexcept(storage));
 }
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
 {
     FunctionParameters list = parameters_start();
     list.variadic = type.is_variadic();
+    list.non_throwing = type.is_noexcept();
     for (Type parameter : type.parameter_types())
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});

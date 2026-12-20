@@ -424,13 +424,19 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     if (written.cv_qualifier_seq())
         return context.not_yet(written.cv_qualifier_seq(), "class.this",
                                "a cv-qualifier-seq");
-    if (written.noexcept_specifier())
-        return context.not_yet(written.noexcept_specifier(), "except.spec",
-                               "a noexcept-specifier");
+    bool non_throwing = false;
+    if (written.noexcept_specifier()) {
+        auto specified = noexcept_specifier(written.noexcept_specifier());
+        if (!specified)
+            return specified.failure();
+        non_throwing = *specified;
+    }
     /* (the ref-qualifier is a token after the parenthesis) */
-    if (!written.back().is(PreprocessingOpOrPunc::RightParenthesis))
-        return context.not_yet(written.back(), "class.mfct.non.static",
-                               "a ref-qualifier");
+    for (SyntaxElement e : written.elements())
+        if (e.is(PreprocessingOpOrPunc::Ampersand) ||
+            e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            return context.not_yet(e, "class.mfct.non.static",
+                                   "a ref-qualifier");
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
@@ -439,6 +445,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         syntax::parameter_declarations(SyntaxRef(written), &declarations);
     FunctionParameters list = context.parameters_start();
     list.variadic = variadic;
+    list.non_throwing = non_throwing;
     /* [basic.scope.param]: the parameters' names, one region */
     OwnedArray<Name> names;
     for (syntax::ParameterDeclaration declaration : declarations) {

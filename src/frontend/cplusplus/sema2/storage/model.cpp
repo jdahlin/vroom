@@ -39,6 +39,8 @@ Expression Expression::operand() const
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
+    if (record.kind == ExpressionKind::Noexcept)
+        return {*home, record.payload.noexcept_.operand};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }
@@ -355,6 +357,8 @@ uint64_t Expression::value() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::TypeTrait)
         return record.payload.type_trait.value;
+    if (record.kind == ExpressionKind::Noexcept)
+        return record.payload.noexcept_.value;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
@@ -673,7 +677,8 @@ Type Type::array_of_variable_bound(Storage &storage, Type element,
 }
 
 Type Type::function_of(Storage &storage, Type returns,
-                       const OwnedArray<Type> &parameters, bool variadic)
+                       const OwnedArray<Type> &parameters, bool variadic,
+                       bool non_throwing)
 {
     VCHECK(!returns.home || returns.home == &storage);
     /* the links from the last parameter's: each names the next */
@@ -687,8 +692,12 @@ Type Type::function_of(Storage &storage, Type returns,
         next = TypeInterner::link_to(link);
     }
     CompoundKind kind = CompoundKind::Function;
-    if (variadic)
+    if (variadic && non_throwing)
+        kind = CompoundKind::NoexceptVariadicFunction;
+    else if (variadic)
         kind = CompoundKind::VariadicFunction;
+    else if (non_throwing)
+        kind = CompoundKind::NoexceptFunction;
     CompoundTypeIndex made = storage.compound_types.intern(
         {.kind = kind, .element = returns.stored_, .bound = next});
     return Type::bound(storage, StoredType::compound(made));
@@ -701,7 +710,9 @@ Optional<FunctionType> Type::compound_as_function_type() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Function &&
-        kind != CompoundKind::VariadicFunction)
+        kind != CompoundKind::VariadicFunction &&
+        kind != CompoundKind::NoexceptFunction &&
+        kind != CompoundKind::NoexceptVariadicFunction)
         return none_value;
     return FunctionType(*this);
 }
@@ -717,8 +728,31 @@ Type FunctionType::return_type() const
 bool FunctionType::is_variadic() const
 {
     const Storage &storage = *function.home;
-    return storage.compound_types[*function.stored_.compound_record()].kind ==
-           CompoundKind::VariadicFunction;
+    CompoundKind kind =
+        storage.compound_types[*function.stored_.compound_record()].kind;
+    return kind == CompoundKind::VariadicFunction ||
+           kind == CompoundKind::NoexceptVariadicFunction;
+}
+
+bool FunctionType::is_noexcept() const
+{
+    const Storage &storage = *function.home;
+    CompoundKind kind =
+        storage.compound_types[*function.stored_.compound_record()].kind;
+    return kind == CompoundKind::NoexceptFunction ||
+           kind == CompoundKind::NoexceptVariadicFunction;
+}
+
+Type FunctionType::without_noexcept(Storage &storage) const
+{
+    CompoundTypeRecord record =
+        storage.compound_types[*function.stored_.compound_record()];
+    if (record.kind == CompoundKind::NoexceptFunction)
+        record.kind = CompoundKind::Function;
+    if (record.kind == CompoundKind::NoexceptVariadicFunction)
+        record.kind = CompoundKind::VariadicFunction;
+    return Type::bound(
+        storage, StoredType::compound(storage.compound_types.intern(record)));
 }
 
 FunctionType::ParameterTypes FunctionType::parameter_types() const

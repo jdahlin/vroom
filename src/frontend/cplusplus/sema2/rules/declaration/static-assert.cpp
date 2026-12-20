@@ -323,6 +323,12 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         out.append(")");
         return;
+    /* [expr.unary.noexcept] */
+    case ExpressionKind::Noexcept:
+        out.append("noexcept(");
+        print(e.operand());
+        out.append(")");
+        return;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;

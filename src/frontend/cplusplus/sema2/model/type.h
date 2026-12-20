@@ -123,9 +123,13 @@ enum class CompoundKind : uint8_t {
     VariableLengthArray,
     /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
        element T; `bound` the parameter-type-list's first link (below)
-       plus one, 0 for none; variadic when it ends in an ellipsis */
+       plus one, 0 for none; variadic when it ends in an ellipsis;
+       [dcl.fct]/8: a non-throwing exception specification is part of the
+       type */
     Function,
     VariadicFunction,
+    NoexceptFunction,
+    NoexceptVariadicFunction,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -168,7 +172,8 @@ class Type
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
     static Type function_of(Storage &storage, Type returns,
-                            const OwnedArray<Type> &parameters, bool variadic);
+                            const OwnedArray<Type> &parameters, bool variadic,
+                            bool non_throwing = false);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* [ext:clang_vla] an array of `element` whose bound is the value of
@@ -347,6 +352,11 @@ class FunctionType
     Type return_type() const;
     /* [dcl.fct]/3: ends in an ellipsis */
     bool is_variadic() const;
+    /* [except.spec]/1: a non-throwing exception specification */
+    bool is_noexcept() const;
+    /* [conv.fctptr]/1: the same type, "function" for "noexcept
+       function" */
+    Type without_noexcept(Storage &storage) const;
     /* the parameter-type-list's types, in order, for a range-for (read
        from the interned list in place: no copy) */
     class ParameterTypes;

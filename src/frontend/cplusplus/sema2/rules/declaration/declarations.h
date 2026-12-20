@@ -145,6 +145,9 @@ class DeclarationRules
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    /* [except.spec]/2: whether it is non-throwing */
+    Analysed<bool> noexcept_specifier(SyntaxElement written);
+    Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
                                   OwnedArray<Name> &names);

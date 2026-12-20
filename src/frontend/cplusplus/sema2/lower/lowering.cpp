@@ -250,6 +250,7 @@ Optional<int64_t> Lowering::constant(Expression e)
     switch (e.kind()) {
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
         return static_cast<int64_t>(e.value());
     case ExpressionKind::LvalueToRvalue: {
         /* (a call's lvalue, of a function returning a reference, is no
@@ -276,6 +277,7 @@ Optional<int64_t> Lowering::constant(Expression e)
             return 0;
         case ConversionKind::Qualification:
         case ConversionKind::Identity:
+        case ConversionKind::FunctionPointer:
         case ConversionKind::PointerToVoid:
             return constant(e.operand());
         /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
@@ -524,6 +526,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Name:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
         return;
     }
 }
@@ -682,6 +685,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         /* [conv.qual], [conv.ptr]/2: the same address */
         case ConversionKind::Qualification:
         case ConversionKind::Identity:
+        case ConversionKind::FunctionPointer:
         case ConversionKind::PointerToVoid:
             return expression(e.operand(), b);
         /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
@@ -718,6 +722,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Assignment:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -904,6 +909,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         return assign(e, b);
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:

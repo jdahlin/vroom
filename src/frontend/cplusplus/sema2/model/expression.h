@@ -37,6 +37,8 @@ enum class ExpressionKind : uint8_t {
     Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
                        evaluated once, by its Assignment), a prvalue */
     TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
+    Noexcept,       /* [expr.unary.noexcept]: a bool constant, a prvalue,
+                       of an unevaluated operand */
 };
 
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
@@ -84,6 +86,8 @@ enum class ConversionKind : uint8_t {
     Identity,           /* [expr.static.cast]/4, [expr.reinterpret.cast]/2:
                            a cast to the operand's own type, its value (an
                            expression of the cast, never a literal) */
+    FunctionPointer,    /* [conv.fctptr]: "pointer to noexcept function" to
+                           "pointer to function" */
     ArrayToPointer,     /* [conv.array]: an array glvalue to a pointer to its
                        first element */
     FunctionToPointer,  /* [conv.func]: a function lvalue to a pointer to
@@ -137,7 +141,7 @@ class Expression : public Handle<ExpressionIndex>
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
        operand a Conversion converts; [expr.unary.op]: the operand of &, *
-       or a Unary */
+       or a Unary; [expr.unary.noexcept]: noexcept's */
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;

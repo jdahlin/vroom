@@ -149,6 +149,8 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         else if (function->is_variadic())
             next.append("...");
         next.append(")");
+        if (function->is_noexcept())
+            next.append(" noexcept");
         spell(d, out, function->return_type(), next);
         return;
     }
