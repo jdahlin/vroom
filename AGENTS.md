@@ -94,6 +94,9 @@ Major directories have a `README.md`; update it when what it says changes.
 - `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows.
+- `PLAN-sema2.md` (steps S2-0..): the C++ semantic rules rewritten from
+  nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; zero code from
+  the old analysis (`sema/`, `sema.h`), no fallback to it.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of the old `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings

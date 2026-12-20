@@ -17,6 +17,7 @@
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
+#include "../sema2/sema2.h"
 #include "frontend/cplusplus/emit-unit.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
@@ -574,6 +575,20 @@ static int analyse_translation_unit(
         dump_parsing(request, tree, tokens, parse, out);
         return 0;
     }
+    /* -fsema2: the rewritten rules alone (doc/PLAN-sema2.md); they have no
+       lowering yet */
+    if (tokens.files.behavior.sema2) {
+        if (diagnostics.error_count)
+            return 1;
+        if (sema2::analyse_translation_unit(tree, tokens, parse, o->errfd))
+            return 1;
+        if (co->emit || *prefix) {
+            dprintf(o->errfd, "vcc: error: -fsema2 has no code generation "
+                              "or prefix yet: use -fsyntax-only\n");
+            return 1;
+        }
+        return 0;
+    }
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                   diagnostics);
     SemanticAnalysis &analysis = *analysis_object;
@@ -684,6 +699,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
+        else if (!strcmp(a, "-fsema2"))
+            behavior.sema2 = true;
         else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fms-compatibility"))

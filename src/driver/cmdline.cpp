@@ -1411,6 +1411,7 @@ bool is_cxx_argument(const char *a)
         "--pedantic",
         "-pedantic-errors",
         "--pedantic-errors",
+        "-fsema2",
         "-fms-extensions",
         "-fms-compatibility",
         "-fchar8_t",
@@ -1677,7 +1678,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                     calloc(static_cast<size_t>(argc) + 1,
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
-            if (!strncmp(a, "-fcxx-", 6))
+            /* the front end's own developer options: nothing here */
+            if (!strncmp(a, "-fcxx-", 6) || !strcmp(a, "-fsema2"))
                 continue;
         }
 
