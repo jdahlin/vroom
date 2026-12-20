@@ -175,13 +175,14 @@ class Context
     friend class EnteredScope;
     /* a new entity's record, a member of the current scope */
     /* what a new declaration's record says beyond its kind, name and place */
+    /* (no default: a Declared is made with its detail) */
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
     struct Declared {
         DeclarationDetail detail;
         bool defined = false;
         bool internal = false;
     };
-    DeclarationIndex declare(DeclarationKind kind, Name name, Location at,
-                             Declared declared);
+    DeclarationIndex declare(Name name, Location at, Declared declared);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);

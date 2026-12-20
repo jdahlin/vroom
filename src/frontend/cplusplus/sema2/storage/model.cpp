@@ -96,7 +96,7 @@ Statement Statement::statement(uint32_t i) const
 
 DeclarationKind Declaration::kind() const
 {
-    return home->declarations[slot].kind;
+    return home->declarations[slot].detail.kind();
 }
 
 Name Declaration::name() const
@@ -145,14 +145,14 @@ static const Storage::FunctionRecord &
 function_record(const Storage &storage, DeclarationIndex declaration)
 {
     return storage
-        .functions[storage.declarations[declaration].detail.function()];
+        .functions[storage.declarations[declaration].detail.function_record()];
 }
 
 static const Storage::VariableRecord &
 variable_record(const Storage &storage, DeclarationIndex declaration)
 {
     return storage
-        .variables[storage.declarations[declaration].detail.variable()];
+        .variables[storage.declarations[declaration].detail.variable_record()];
 }
 
 Type Function::return_type() const
@@ -325,14 +325,14 @@ Scope::Members &Scope::Members::operator++()
 
 Scope Namespace::members() const
 {
-    return {
-        *home,
-        home->namespaces[home->declarations[slot].detail.namespace_()].members};
+    return {*home,
+            home->namespaces[home->declarations[slot].detail.namespace_record()]
+                .members};
 }
 
 bool Namespace::is_inline() const
 {
-    return home->namespaces[home->declarations[slot].detail.namespace_()]
+    return home->namespaces[home->declarations[slot].detail.namespace_record()]
         .inline_;
 }
 
@@ -347,7 +347,7 @@ static const Storage::TemplateRecord &
 template_record(const Storage &storage, DeclarationIndex declaration)
 {
     return storage
-        .templates[storage.declarations[declaration].detail.template_()];
+        .templates[storage.declarations[declaration].detail.template_record()];
 }
 
 DeclarationKind Template::templated() const
@@ -383,13 +383,14 @@ Optional<DataMember> Declaration::as_data_member() const
 
 Scope Class::members() const
 {
-    return {*home,
-            home->classes[home->declarations[slot].detail.class_()].members};
+    return {
+        *home,
+        home->classes[home->declarations[slot].detail.class_record()].members};
 }
 
 ClassKey Class::key() const
 {
-    return home->classes[home->declarations[slot].detail.class_()].key;
+    return home->classes[home->declarations[slot].detail.class_record()].key;
 }
 
 Type DataMember::type() const
@@ -401,7 +402,7 @@ Optional<TemplateParameterKind> Declaration::as_template_parameter() const
 {
     if (kind() != DeclarationKind::TemplateParameter)
         return none_value;
-    return home->declarations[slot].detail.template_parameter();
+    return home->declarations[slot].detail.template_parameter_kind();
 }
 
 Optional<Type> Declaration::as_type_alias() const

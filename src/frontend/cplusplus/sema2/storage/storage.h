@@ -10,67 +10,106 @@
 #include "../model/template.h"
 #include "../model/variable.h"
 #include "table.h"
+#include "common/fail.h"
 
 namespace cplusplus::sema2
 {
 
-/* a declaration's own record, in the table its kind says: a function's
-   in functions, a variable's, data member's or type alias's in variables,
+/* a declaration's kind and its own record, made together: a function's
+   in functions; a variable's, data member's or type alias's in variables;
    a namespace's, class's or template's in theirs; a template parameter's
-   kind.  The model reads the one its kind has, never another */
+   kind.  Only the named constructors make one, so a kind never comes
+   without the record its kind says; a read names the record it wants
+   and fails a check when the kind has another */
 class DeclarationDetail
 {
   public:
-    DeclarationDetail() = default;
-    DeclarationDetail(FunctionRecordIndex i) : position(i.position())
+    static DeclarationDetail function(FunctionRecordIndex i)
     {
+        return {DeclarationKind::Function, i.position()};
     }
-    DeclarationDetail(VariableRecordIndex i) : position(i.position())
+    static DeclarationDetail variable(VariableRecordIndex i)
     {
+        return {DeclarationKind::Variable, i.position()};
     }
-    DeclarationDetail(NamespaceRecordIndex i) : position(i.position())
+    static DeclarationDetail data_member(VariableRecordIndex i)
     {
+        return {DeclarationKind::DataMember, i.position()};
     }
-    DeclarationDetail(ClassRecordIndex i) : position(i.position())
+    static DeclarationDetail type_alias(VariableRecordIndex i)
     {
-    }
-    DeclarationDetail(TemplateRecordIndex i) : position(i.position())
-    {
-    }
-    explicit DeclarationDetail(TemplateParameterKind kind)
-        : position(static_cast<uint32_t>(kind))
-    {
-    }
-    FunctionRecordIndex function() const
-    {
-        return FunctionRecordIndex::at(position);
-    }
-    VariableRecordIndex variable() const
-    {
-        return VariableRecordIndex::at(position);
+        return {DeclarationKind::TypeAlias, i.position()};
     }
     // NOLINTNEXTLINE(readability-identifier-naming): `namespace` is a keyword
-    NamespaceRecordIndex namespace_() const
+    static DeclarationDetail namespace_(NamespaceRecordIndex i)
     {
-        return NamespaceRecordIndex::at(position);
+        return {DeclarationKind::Namespace, i.position()};
     }
-    // NOLINTNEXTLINE(readability-identifier-naming): `class` is a keyword
-    ClassRecordIndex class_() const
+    static DeclarationDetail class_type(ClassRecordIndex i)
     {
-        return ClassRecordIndex::at(position);
+        return {DeclarationKind::Class, i.position()};
     }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
-    TemplateRecordIndex template_() const
+    static DeclarationDetail template_(TemplateRecordIndex i)
     {
+        return {DeclarationKind::Template, i.position()};
+    }
+    static DeclarationDetail template_parameter(TemplateParameterKind kind)
+    {
+        return {DeclarationKind::TemplateParameter,
+                static_cast<uint32_t>(kind)};
+    }
+
+    DeclarationKind kind() const
+    {
+        return kind_;
+    }
+    FunctionRecordIndex function_record() const
+    {
+        expect(kind_ == DeclarationKind::Function);
+        return FunctionRecordIndex::at(position);
+    }
+    /* a variable's, a data member's or a type alias's */
+    VariableRecordIndex variable_record() const
+    {
+        expect(kind_ == DeclarationKind::Variable ||
+               kind_ == DeclarationKind::DataMember ||
+               kind_ == DeclarationKind::TypeAlias);
+        return VariableRecordIndex::at(position);
+    }
+    NamespaceRecordIndex namespace_record() const
+    {
+        expect(kind_ == DeclarationKind::Namespace);
+        return NamespaceRecordIndex::at(position);
+    }
+    ClassRecordIndex class_record() const
+    {
+        expect(kind_ == DeclarationKind::Class);
+        return ClassRecordIndex::at(position);
+    }
+    TemplateRecordIndex template_record() const
+    {
+        expect(kind_ == DeclarationKind::Template);
         return TemplateRecordIndex::at(position);
     }
-    TemplateParameterKind template_parameter() const
+    TemplateParameterKind template_parameter_kind() const
     {
+        expect(kind_ == DeclarationKind::TemplateParameter);
         return static_cast<TemplateParameterKind>(position);
     }
 
   private:
-    uint32_t position = 0;
+    DeclarationDetail(DeclarationKind kind, uint32_t position)
+        : position(position), kind_(kind)
+    {
+    }
+    static void expect(bool right_kind)
+    {
+        if (!right_kind) [[unlikely]]
+            VBUG("a declaration's record read as another kind's");
+    }
+    uint32_t position;
+    DeclarationKind kind_;
 };
 
 /* [dcl.fct]/3: a parameter as the parameters' table holds it (the model's
@@ -106,8 +145,9 @@ struct Storage {
         /* Declaration: its variables */
         Run<DeclarationIndex> variables;
     };
+    /* (no default: a record is made with its detail) */
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
     struct DeclarationRecord {
-        DeclarationKind kind{};
         Name name;
         Location where;
         bool defined = false;

@@ -113,8 +113,12 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   first index (no records allocated), and `Scope::members_after` given
   another scope's member, which fails a check rather than walk the wrong
   list.
-  A declaration's own record, in the table its kind says, is a
-  `DeclarationDetail` the model reads after checking the kind.  Numbers
+  A declaration's kind and its own record, in the table its kind says,
+  are one `DeclarationDetail`, made only by a named constructor
+  (`DeclarationDetail::function(record)`, `::variable`, `::data_member`,
+  `::type_alias`, ...): no kind comes without its record, and the kind is
+  stored once.  A read names the record it wants (`function_record()`)
+  and fails a check when the kind has another.  Numbers
   left are counts and offsets within a run.
 
 ## Types

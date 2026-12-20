@@ -81,7 +81,8 @@ struct TwoScopes {
            its bytes zero, then the fields the walk reads */
         auto record = std::bit_cast<Storage::DeclarationRecord>(
             std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
-        record.kind = DeclarationKind::Variable;
+        record.detail =
+            DeclarationDetail::variable(storage.variables.append({}));
         record.scope = a;
         declared = storage.declarations.append(record);
         storage.scopes[a].first = declared;
@@ -112,6 +113,22 @@ void members_after_its_own_member()
     VCHECK(after == 0 && all == 1);
 }
 
+/* a declaration's record read as its own kind's, and as another's */
+void detail_read_as_its_kind()
+{
+    TwoScopes two;
+    DeclarationDetail d = two.storage.declarations[two.declared].detail;
+    VCHECK(d.kind() == DeclarationKind::Variable);
+    (void)d.variable_record();
+    VCHECK(Declaration(two.storage, two.declared).as_variable());
+    VCHECK(!Declaration(two.storage, two.declared).as_function());
+}
+void detail_read_as_another_kind()
+{
+    TwoScopes two;
+    (void)two.storage.declarations[two.declared].detail.function_record();
+}
+
 int failures = 0;
 
 void expect(bool failed, bool expected, const char *name)
@@ -139,6 +156,10 @@ int main()
            "members_after(another scope's member)");
     expect(fails(members_after_its_own_member), false,
            "members_after(its own member)");
+    expect(fails(detail_read_as_its_kind), false,
+           "a variable's detail read as a variable's");
+    expect(fails(detail_read_as_another_kind), true,
+           "a variable's detail read as a function's");
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }

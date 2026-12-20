@@ -173,7 +173,8 @@ Statement Context::expression_statement(Location at,
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail.variable()].initializer = initializer.index();
+    storage.variables[d.detail.variable_record()].initializer =
+        initializer.index();
 }
 
 Statement Context::return_statement(Location at, Optional<Expression> operand)
@@ -249,12 +250,10 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
                                   .last = none_value});
 }
 
-DeclarationIndex Context::declare(DeclarationKind kind, Name name, Location at,
-                                  Declared declared)
+DeclarationIndex Context::declare(Name name, Location at, Declared declared)
 {
     DeclarationIndex made =
-        storage.declarations.append({.kind = kind,
-                                     .name = name,
+        storage.declarations.append({.name = name,
                                      .where = at,
                                      .defined = declared.defined,
                                      .internal = declared.internal,
@@ -301,10 +300,11 @@ Function Context::declare_function(Location at, Name name, Type returns,
                                   .constexpr_kind = constexpr_kind,
                                   .body = none_value,
                                   .main = main});
-    return Function(
-        storage,
-        declare(DeclarationKind::Function, name, at,
-                {.detail = record, .defined = false, .internal = internal}));
+    return Function(storage,
+                    declare(name, at,
+                            {.detail = DeclarationDetail::function(record),
+                             .defined = false,
+                             .internal = internal}));
 }
 
 void Context::define_function(Function function, Statement body,
@@ -313,7 +313,7 @@ void Context::define_function(Function function, Statement body,
 {
     Storage::DeclarationRecord &d = storage.declarations[function.index()];
     d.defined = true;
-    Storage::FunctionRecord &f = storage.functions[d.detail.function()];
+    Storage::FunctionRecord &f = storage.functions[d.detail.function_record()];
     f.body = body.index();
     f.definition_parameters = parameters;
     f.parameter_scope = parameter_scope.index();
@@ -327,10 +327,11 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                                   .initializer = none_value,
                                   .constexpr_ = specifics.constexpr_,
                                   .duration = specifics.duration});
-    return Variable(storage, declare(DeclarationKind::Variable, name, at,
-                                     {.detail = record,
-                                      .defined = specifics.defined,
-                                      .internal = specifics.internal}));
+    return Variable(storage,
+                    declare(name, at,
+                            {.detail = DeclarationDetail::variable(record),
+                             .defined = specifics.defined,
+                             .internal = specifics.internal}));
 }
 
 void Context::define_variable(Variable variable)
@@ -350,8 +351,10 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
     Scope parameters_region = current;
     current = *current.enclosing();
     DeclarationIndex declared =
-        declare(DeclarationKind::Template, name, at,
-                {.detail = record, .defined = false, .internal = false});
+        declare(name, at,
+                {.detail = DeclarationDetail::template_(record),
+                 .defined = false,
+                 .internal = false});
     current = parameters_region;
     return {storage, declared};
 }
@@ -365,9 +368,9 @@ Scope Context::template_parameter_scope(
     current = region;
     for (const TemplateParameter &parameter : parameters)
         if (parameter.name)
-            declare(DeclarationKind::TemplateParameter, *parameter.name,
-                    parameter.where,
-                    {.detail = DeclarationDetail(parameter.kind),
+            declare(*parameter.name, parameter.where,
+                    {.detail =
+                         DeclarationDetail::template_parameter(parameter.kind),
                      .defined = true,
                      .internal = false});
     current = saved;
@@ -379,7 +382,8 @@ void Context::redeclare_template(
     bool definition)
 {
     Storage::DeclarationRecord &d = storage.declarations[declared.index()];
-    const Storage::TemplateRecord &t = storage.templates[d.detail.template_()];
+    const Storage::TemplateRecord &t =
+        storage.templates[d.detail.template_record()];
     check_element(parameters.size() == t.count);
     /* (the two lists in step) */
     for (uint32_t i = 0; i < t.count; i++)
@@ -393,10 +397,11 @@ void Context::redeclare_template(
 Class Context::declare_class(Location at, Name name, ClassKey key)
 {
     /* (its region's owner is the class: the record follows) */
-    DeclarationIndex declared = declare(DeclarationKind::Class, name, at,
-                                        {.detail = storage.classes.next(),
-                                         .defined = false,
-                                         .internal = false});
+    DeclarationIndex declared = declare(
+        name, at,
+        {.detail = DeclarationDetail::class_type(storage.classes.next()),
+         .defined = false,
+         .internal = false});
     storage.classes.append(
         {.members = region(declared, ScopeKind::Class), .key = key});
     return {storage, declared};
@@ -406,18 +411,21 @@ DataMember Context::declare_data_member(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    return DataMember(
-        storage,
-        declare(DeclarationKind::DataMember, name, at,
-                {.detail = record, .defined = true, .internal = false}));
+    return DataMember(storage,
+                      declare(name, at,
+                              {.detail = DeclarationDetail::data_member(record),
+                               .defined = true,
+                               .internal = false}));
 }
 
 void Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    declare(DeclarationKind::TypeAlias, name, at,
-            {.detail = record, .defined = true, .internal = false});
+    declare(name, at,
+            {.detail = DeclarationDetail::type_alias(record),
+             .defined = true,
+             .internal = false});
 }
 
 void Context::define_class(Class defined)
@@ -444,10 +452,11 @@ Optional<Declaration> Context::lookup(Name name) const
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
     /* (its region's owner is the namespace: the record follows) */
-    DeclarationIndex declared = declare(DeclarationKind::Namespace, name, at,
-                                        {.detail = storage.namespaces.next(),
-                                         .defined = true,
-                                         .internal = false});
+    DeclarationIndex declared = declare(
+        name, at,
+        {.detail = DeclarationDetail::namespace_(storage.namespaces.next()),
+         .defined = true,
+         .internal = false});
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});

@@ -46,6 +46,16 @@ static_assert(plain<Storage::ExpressionRecord> &&
    fundamental kind and a class's declaration index */
 static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
 
+/* a declaration's kind comes with its record: no detail is made from a
+   kind or a record alone, or without either */
+static_assert(
+    !std::is_default_constructible_v<DeclarationDetail> &&
+    !std::is_constructible_v<DeclarationDetail, FunctionRecordIndex> &&
+    !std::is_constructible_v<DeclarationDetail, VariableRecordIndex> &&
+    !std::is_constructible_v<DeclarationDetail, DeclarationKind> &&
+    !std::is_constructible_v<DeclarationDetail, TemplateParameterKind> &&
+    !std::is_constructible_v<DeclarationDetail, DeclarationKind, uint32_t>);
+
 /* an index or none in four bytes: none is the number 0 */
 static_assert(sizeof(DeclarationIndex) == 4 &&
               sizeof(Optional<DeclarationIndex>) == 4 &&
