@@ -73,9 +73,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
                                "a typedef declarator with an initializer or a "
                                "requires-clause");
     }
-    auto meaning = declarator(parts.declarator);
+    auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    type = meaning->type;
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
     if (meaning->function) {
@@ -122,9 +123,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return context.not_yet(parts.requires_clause, "temp.pre",
                                "a requires-clause");
     }
-    auto meaning = declarator(parts.declarator);
+    auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    type = meaning->type;
     if (meaning->function) {
         /* [dcl.fct]: no initializer is grammatical for a function, but the
            parse may still give one (= 0, = delete, = default) */

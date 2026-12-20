@@ -19,6 +19,7 @@ namespace cplusplus::sema2::syntax
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
 using cplusplus::CompoundStatement;
+using cplusplus::CvQualifierSeq;
 using cplusplus::Declaration;
 using cplusplus::DeclarationSeq;
 using cplusplus::Declarator;
@@ -35,6 +36,7 @@ using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::PtrOperator;
 using cplusplus::SimpleDeclaration;
 using cplusplus::Statement;
 using cplusplus::TemplateDeclaration;
@@ -68,11 +70,43 @@ inline SyntaxElement return_operand(Jump jump)
 }
 
 /* [dcl.decl]/4:
+ *     ptr-operator:
+ *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ * the cv-qualifier-seq's keywords: the parse keeps one cv-qualifier as a
+ * token of the ptr-operator and two in a cv-qualifier-seq node, so these
+ * are the ptr-operator's elements or that node's (the `*` and attributes
+ * among the first, which are no cv-qualifier) */
+inline SyntaxElements ptr_operator_cv(PtrOperator op)
+{
+    if (CvQualifierSeq seq = op.cv_qualifier_seq())
+        return seq.elements();
+    return op.elements();
+}
+
+/* [dcl.decl]/4:
+ *     noptr-declarator:
+ *         ( ptr-declarator )
+ * its ptr-declarator ({} for another noptr-declarator: the view takes
+ * every form).  The parse keeps the parentheses of a noptr-declarator
+ * with a suffix in the suffixed node itself, `( D1 ) suffix`, so the
+ * node is parenthesized alone when it has nothing after the `)` */
+inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
+{
+    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || d.size() != 3)
+        return {};
+    return d[1];
+}
+
+/* [dcl.decl]/4:
  *     noptr-declarator:
  *         noptr-declarator parameters-and-qualifiers
- * its noptr-declarator */
+ * its noptr-declarator, read through parentheses written around it
+ * (kept in this node: see parenthesized_declarator), which
+ * [dcl.meaning]/6 gives the meaning of the declarator they enclose */
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+        return d[1];
     return d[0];
 }
 

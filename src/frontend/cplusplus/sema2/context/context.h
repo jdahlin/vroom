@@ -43,6 +43,12 @@ class Context : public Diagnostics
     Expression name_expression(Location at, Variable variable);
     /* [conv.lval]/1: the prvalue of a glvalue's value */
     Expression lvalue_to_rvalue(Expression glvalue);
+    /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
+       translation unit */
+    Type pointer_to(Type pointee)
+    {
+        return Type::pointer_to(storage, pointee);
+    }
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);
