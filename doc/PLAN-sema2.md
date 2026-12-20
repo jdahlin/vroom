@@ -66,6 +66,26 @@ without knowing the representation.  Rules cite `[label]/paragraph` of
 n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
 `[ext:NAME]`, never mixed into a standard rule.
 
+sema2's directories are layers, each including only those below it;
+`vtest --check cxx-layering` (CI) fails on an include across them, a
+relative one or one from the include root:
+
+| Directory | Includes none of | Because |
+| --- | --- | --- |
+| `syntax/` | `model/`, `storage/`, `context/`, `rules/`, `lower/` | the grammar views know no model |
+| `model/` | `storage/`, `context/`, `rules/`, `lower/` | a handle's header names no record |
+| `storage/` | `context/`, `rules/`, `lower/` | storage is below what builds in it |
+| `context/` | `rules/`, `lower/` | a rule asks the context, not the reverse |
+| `rules/` | `storage/`, `lower/` | a rule sees the context and the model, never storage |
+| `lower/` | `rules/`, `syntax/` | lowering reads the model |
+
+`sema2.cpp`, at the top, is the entry point and the only file that names
+both `rules/` and `lower/`.  The check reads direct includes only: a
+rule includes `context.h`, which includes `storage.h`, so a rule can
+still name a record.  That a rule never does is a rule of review, not of
+the check.  The model's handles are defined in
+`storage/model.cpp`, which may read the records.
+
 ## How it grows (very slowly)
 
 - One piece at a time: the smallest program that needs one more rule.  The
@@ -201,28 +221,6 @@ declaration's result in place of comparing the error count.  Not yet:
 substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
-
-## Layers
-
-sema2's directories are layers, each including only those below it;
-`vtest --check cxx-layering` (CI) fails on an include across them, a
-relative one or one from the include root:
-
-| Directory | Includes none of | Because |
-| --- | --- | --- |
-| `syntax/` | `model/`, `storage/`, `context/`, `rules/`, `lower/` | the grammar views know no model |
-| `model/` | `storage/`, `context/`, `rules/`, `lower/` | a handle's header names no record |
-| `storage/` | `context/`, `rules/`, `lower/` | storage is below what builds in it |
-| `context/` | `rules/`, `lower/` | a rule asks the context, not the reverse |
-| `rules/` | `storage/`, `lower/` | a rule sees the context and the model, never storage |
-| `lower/` | `rules/`, `syntax/` | lowering reads the model |
-
-`sema2.cpp`, at the top, is the entry point and the only file that names
-both `rules/` and `lower/`.  The check reads direct includes only: a
-rule includes `context.h`, which includes `storage.h`, so a rule can
-still name a record.  That a rule never does is a rule of review, not of
-the check.  The model's handles are defined in
-`storage/model.cpp`, which may read the records.
 
 ## Context
 
@@ -409,7 +407,7 @@ persistent growths, instructions per N; one run, CPUs 2-7, release build):
 | | 2000 | 33229 | 2237504 | 52 | 10164 |
 | | 8000 | 132229 | 8922176 | 60 | 10084 |
 
-What they show: records and bytes grow linearly, growths
+What they showed then: records and bytes grow linearly, growths
 logarithmically.  Where a region's names grow with N (declarations,
 functions, references) instructions per N grow about fourfold for each
 fourfold N: analysis is quadratic in a region's size, as the scope code
@@ -419,6 +417,38 @@ flat.  (`65716eb9d7` was quadratic in a block's size as well: a
 declaration statement walked its whole block; `b3649d1e8d` walks only what
 the declaration added, and references at N = 8000 fell from 247,491 to
 115,494 instructions per N.)
+
+At the end of #1489 (the same columns):
+
+| Workload | N | Records | Table bytes | Growths | Instructions / N |
+|---|---:|---:|---:|---:|---:|
+| declarations | 500 | 1510 | 38720 | 22 | 1,689 |
+|  | 2000 | 6010 | 149312 | 28 | 1,667 |
+|  | 8000 | 24010 | 591680 | 34 | 1,652 |
+| functions | 500 | 7010 | 167936 | 58 | 5,330 |
+|  | 2000 | 28010 | 671744 | 76 | 5,274 |
+|  | 8000 | 112010 | 2686976 | 94 | 5,248 |
+| references | 500 | 4202 | 103488 | 46 | 3,453 |
+|  | 2000 | 16202 | 410688 | 60 | 3,268 |
+|  | 8000 | 64202 | 1246272 | 72 | 3,210 |
+| nesting | 500 | 5469 | 99072 | 51 | 3,519 |
+|  | 2000 | 22013 | 393984 | 67 | 3,508 |
+|  | 8000 | 88013 | 1573632 | 83 | 3,498 |
+| arity | 500 | 6976 | 149312 | 44 | 6,067 |
+|  | 2000 | 27250 | 538432 | 50 | 5,906 |
+|  | 8000 | 108250 | 2135872 | 58 | 5,861 |
+| overloads | 500 | 8501 | 272832 | 47 | 8,060 |
+|  | 2000 | 33275 | 1030592 | 53 | 7,876 |
+|  | 8000 | 132275 | 4102592 | 61 | 7,820 |
+
+Every workload is now flat in N: lookup is a probe of the name index
+(`2df8a15b7c`, `49cedfebd1`), not a walk of a region's members.  At
+N = 8000 against `b3649d1e8d`: declarations 57,576 -> 1,652
+instructions per N, functions 225,077 -> 5,248, references 115,494 ->
+3,210, overloads 10,084 -> 7,820, arity 6,985 -> 5,861; nesting 3,356 ->
+3,498 (the index's insertions).  Records: `ExpressionRecord` 28 bytes,
+`StatementRecord` 16, `DeclarationRecord` 32 (its `same_name` link),
+`Context` 440.
 
 Reproduce: `cmake --build --preset vcc && build/linux/src/vtest
 sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
@@ -469,6 +499,18 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
   `Mangler` on the shared Itanium writer ([abi:mangling-structure],
   [abi:mangle.name], [abi:mangle.function-type]); symbols and data through
   `BackEnd`.  Symbols equal clang++'s (`cxx-run` `sema2-*`, -O0 to -O3).
+- **S2-A** (done, #1489): the architecture strengthened before more
+  language: `-fcxx-sema2-statistics` and `vtest sema2-model` as the
+  baseline ("Measurements"); typed indexes that cannot be compared or
+  advanced past their table; compact stored types and records, a
+  declaration's kind and payload made together; constant-time sizes of
+  the model's ranges; overload resolution as one operation that rejects
+  ambiguous exact matches; lookup results as typed ranges over a name
+  index (declarations, references and functions flat in N); results
+  that say why they failed, `[[nodiscard]]`; `Restore` for scoped state;
+  `SourceReader` and `Diagnostics` apart from `Context`; the layers
+  checked.  Each part has its section above; doc/STYLE-sema.md is the
+  style a sema2 change follows.
 - then the rest of `[stmt]`, the architectural prototype, then types;
   variables, aliases, enumerations; lookup and namespaces; expressions and
   conversions; initialization; functions and calls; overload resolution;
