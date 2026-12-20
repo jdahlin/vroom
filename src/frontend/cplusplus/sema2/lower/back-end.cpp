@@ -46,6 +46,17 @@ Symbol BackEnd::defined_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+Symbol BackEnd::declared_function(const char *name, size_t length)
+{
+    cc::AstQualifiedType type = cc::ast_builder_type_function(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    uint32_t s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageExtern,
+        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {

@@ -1,5 +1,5 @@
 sema2-not-yet.cpp:4:20: error: -fsema2 does not analyse an additive operator yet [expr.add]
-sema2-not-yet.cpp:5:31: error: -fsema2 does not analyse a postfix-expression yet [expr.post]
+sema2-not-yet.cpp:5:31: error: -fsema2 does not analyse an additive operator yet [expr.add]
 sema2-not-yet.cpp:6:1: error: -fsema2 does not analyse a storage-class-specifier yet [dcl.stc]
 sema2-not-yet.cpp:7:23: error: -fsema2 does not analyse a braced-init-list operand yet [dcl.init.list]
 sema2-not-yet.cpp:8:29: error: -fsema2 does not analyse an integer literal of a type other than int yet [basic.fundamental]

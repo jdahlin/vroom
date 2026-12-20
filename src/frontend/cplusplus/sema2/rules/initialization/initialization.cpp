@@ -60,7 +60,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
    /5.8: an lvalue-to-rvalue conversion is one only of an object "usable in
    constant expressions" (/4: a constexpr variable).  Of the model's
    prvalues: a literal, and the value of a constexpr variable */
-bool InitializationRules::is_constant(Expression prvalue)
+Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 {
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
@@ -69,6 +69,14 @@ bool InitializationRules::is_constant(Expression prvalue)
         auto variable = prvalue.operand().named().as_variable();
         return variable && variable->is_constexpr();
     }
+    /* /5.2: "an invocation of a non-constexpr function" is not a core
+       constant expression; of a constexpr function, its evaluation
+       decides */
+    case ExpressionKind::Call:
+        if (prvalue.called().constexpr_kind() == ConstexprKind::None)
+            return false;
+        return context.not_yet(prvalue.where(), "expr.const",
+                               "the constant evaluation of a call");
     case ExpressionKind::Name:
         return false;
     }

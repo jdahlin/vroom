@@ -21,8 +21,11 @@ struct Storage {
         ExpressionKind kind{};
         Location where;
         /* Literal: [lex.icon] an integer literal's value; Name: the
-           variable's declaration; LvalueToRvalue: the operand's record */
+           variable's declaration; LvalueToRvalue: the operand's record;
+           Call: the function's declaration */
         uint64_t value = 0;
+        /* Call: its arguments, expression_lists[first, first + count) */
+        uint32_t first = 0, count = 0;
     };
     struct StatementRecord {
         StatementKind kind{};
@@ -80,6 +83,7 @@ struct Storage {
     OwnedArray<ExpressionRecord> expressions;
     OwnedArray<StatementRecord> statements;
     OwnedArray<uint32_t> statement_lists;
+    OwnedArray<uint32_t> expression_lists;
     OwnedArray<DeclarationRecord> declarations;
     OwnedArray<FunctionRecord> functions;
     OwnedArray<Parameter> parameters;

@@ -33,7 +33,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             return context.not_yet(s, "stmt.label", "a labeled-statement");
         },
         [&](ExpressionStatement s) -> Result {
-            return context.not_yet(s, "stmt.expr", "an expression-statement");
+            return expression_statement(s);
         },
         [&](SelectionStatement s) -> Result {
             return context.not_yet(s, "stmt.select", "a selection-statement");

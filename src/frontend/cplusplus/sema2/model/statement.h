@@ -17,6 +17,9 @@ enum class StatementKind : uint8_t {
     /* [stmt.dcl]: a declaration-statement of variables (its other
        declarations are in the block scope alone) */
     Declaration,
+    /* [stmt.expr]: an expression statement, or a null statement (no
+       operand) */
+    Expression,
 };
 
 class Statement : public Handle
@@ -28,7 +31,8 @@ class Statement : public Handle
     StatementKind kind() const;
     /* where it was written */
     Location where() const;
-    /* [stmt.return]/2: a return statement's operand, if it has one */
+    /* [stmt.return]/2: a return statement's operand, if it has one; an
+       expression statement's expression */
     Optional<Expression> operand() const;
     /* [stmt.block]/1: a compound statement's statements, in order */
     class Statements;

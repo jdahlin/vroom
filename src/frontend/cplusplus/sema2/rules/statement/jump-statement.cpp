@@ -62,9 +62,18 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     auto value = expressions.expression(operand);
     if (!value)
         return none_value;
+    /* "A return statement with an operand of type void shall be used only
+       in a function whose return type is cv void." */
+    if (value->type().is_void()) {
+        if (returns.is_void())
+            return context.return_statement(at, *value);
+        return context.ill_formed(operand, "stmt.return",
+                                  "a return statement with an operand of "
+                                  "type void in a function that does not "
+                                  "return void");
+    }
     /* "A return statement with any other operand shall be used only in a
-       function whose return type is not cv void" (no expression of type
-       void is analysed yet) */
+       function whose return type is not cv void" */
     if (returns.is_void())
         return context.ill_formed(at, "stmt.return",
                                   "a return statement with an operand in a "

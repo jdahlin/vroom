@@ -21,7 +21,8 @@ class InitializationRules
        an object of type `destination` from the expression `initializer`;
        the value it is initialized with */
     /* [expr.const]/11: a prvalue that is a constant expression */
-    bool is_constant(Expression prvalue);
+    /* (none: a call, whose constant evaluation is not analysed yet) */
+    Analysed<bool> is_constant(Expression prvalue);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
 

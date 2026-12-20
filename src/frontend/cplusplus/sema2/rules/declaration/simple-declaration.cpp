@@ -281,11 +281,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return none_value;
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
-    if (defined.is_constexpr() && !initialization.is_constant(*value))
-        return context.ill_formed(id, "dcl.constexpr",
-                                  "a constexpr variable initialized by an "
-                                  "expression that is not a constant "
-                                  "expression");
+    if (defined.is_constexpr()) {
+        auto constant = initialization.is_constant(*value);
+        if (!constant)
+            return none_value;
+        if (!*constant)
+            return context.ill_formed(id, "dcl.constexpr",
+                                      "a constexpr variable initialized by an "
+                                      "expression that is not a constant "
+                                      "expression");
+    }
     context.initialize_variable(defined, *value);
     return defined;
 }

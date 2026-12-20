@@ -48,6 +48,9 @@ class BackEnd
     /* [basic.link]/4: a function of external linkage, `int name()`,
        defined in this unit; name is its symbol (Mangler) */
     Symbol defined_function(const char *name, size_t length);
+    /* a function of external linkage defined in another translation unit
+       ([basic.link]/2.1) */
+    Symbol declared_function(const char *name, size_t length);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

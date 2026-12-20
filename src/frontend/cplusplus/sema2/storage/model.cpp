@@ -34,6 +34,24 @@ Expression Expression::operand() const
                       static_cast<uint32_t>(home->expressions[slot].value));
 }
 
+Function Expression::called() const
+{
+    return Function(*home,
+                    static_cast<uint32_t>(home->expressions[slot].value));
+}
+
+uint32_t Expression::argument_count() const
+{
+    return home->expressions[slot].count;
+}
+
+Expression Expression::argument(uint32_t i) const
+{
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    check_element(i < e.count);
+    return Expression(*home, home->expression_lists[e.first + i]);
+}
+
 Location Expression::where() const
 {
     return home->expressions[slot].where;

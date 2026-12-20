@@ -24,6 +24,10 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    /* [expr.post] */
+    Analysed<Expression> postfix_operation(PostfixOperation written);
+    /* [expr.call] */
+    Analysed<Expression> function_call(PostfixOperationCall written);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon] */

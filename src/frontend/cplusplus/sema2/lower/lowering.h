@@ -34,13 +34,16 @@ class Lowering
     codegen::gen::Value local_slot(Variable v,
                                    codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    void discarded(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b);
+    Symbol function_symbol(Function f);
     void refuse(Location at, const char *subclause, const char *what);
 
     Context &context;
     BackEnd &back_end;
-    /* by declaration index: a global variable's symbol, a local variable's
-       slot in the function being lowered */
-    OwnedArray<Optional<uint32_t>> globals;
+    /* by declaration index: a function's or global variable's symbol, a
+       local variable's slot in the function being lowered */
+    OwnedArray<Optional<Symbol>> symbols;
     OwnedArray<Optional<codegen::gen::Value>> locals;
     /* a refusal in the function being lowered */
     bool failed = false;

@@ -53,9 +53,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return context.not_yet(e, "expr.prim.req", "a requires-expression");
         },
         /* [expr.compound] */
-        [&](PostfixOperation e) -> Result {
-            return context.not_yet(e, "expr.post", "a postfix-expression");
-        },
+        [&](PostfixOperation e) -> Result { return postfix_operation(e); },
         [&](UnaryOperation e) -> Result {
             return context.not_yet(e, "expr.unary", "a unary-expression");
         },

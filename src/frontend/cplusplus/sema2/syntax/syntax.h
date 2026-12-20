@@ -190,6 +190,46 @@ inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
 }
 
 /*
+ * [expr.post]/1:
+ *
+ *     expression-list:
+ *         initializer-list
+ *
+ * a call's arguments, in order (a list of one is the argument; none: no
+ * arguments)
+ */
+inline void expression_list_items(SyntaxElement list,
+                                  OwnedArray<SyntaxElement> *out)
+{
+    if (!list)
+        return;
+    if (list.is_token()) {
+        out->append(list);
+        return;
+    }
+    ExpressionList(list).visit(Overloaded{
+        [&](ExpressionList one) { out->append(one); },
+        [&](InitializerClauses many) { list_items(many, out); },
+    });
+}
+
+/*
+ * [stmt.expr]/1:
+ *
+ *     expression-statement:
+ *         expression_opt ;
+ *
+ * its expression; none: a null statement
+ */
+inline SyntaxElement expression_statement_operand(ExpressionStatement written)
+{
+    for (SyntaxElement e : SyntaxRef(written).elements())
+        if (!e.is(PreprocessingOpOrPunc::Semicolon))
+            return e;
+    return {};
+}
+
+/*
  * [dcl.decl]/1:
  *
  *     init-declarator:

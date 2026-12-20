@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class Function;
+
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
    prvalue." */
@@ -21,6 +23,7 @@ enum class ExpressionKind : uint8_t {
     Name,           /* [expr.prim.id.unqual]: an id-expression naming a
                        variable, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
+    Call,           /* [expr.call]: a call of a named function */
 };
 
 class Expression : public Handle
@@ -47,6 +50,69 @@ class Expression : public Handle
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts */
     Expression operand() const;
+    /* [expr.call]/1: the function a Call calls */
+    Function called() const;
+    /* [expr.call]/7: a Call's arguments, each converted to its parameter's
+       type (or passed through the ellipsis, /12), in order */
+    class Arguments;
+    Arguments arguments() const;
+
+  private:
+    uint32_t argument_count() const;
+    Expression argument(uint32_t i) const;
 };
+
+/* a call's arguments, for a range-for */
+class Expression::Arguments
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(Expression call, uint32_t at) : call(call), at(at)
+        {
+        }
+        Expression operator*() const
+        {
+            return call.argument(at);
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.at == b.at;
+        }
+
+      private:
+        Expression call;
+        uint32_t at;
+    };
+    explicit Arguments(Expression call) : call(call)
+    {
+    }
+    Iterator begin() const
+    {
+        return {call, 0};
+    }
+    Iterator end() const
+    {
+        return {call, call.argument_count()};
+    }
+    uint32_t size() const
+    {
+        return call.argument_count();
+    }
+
+  private:
+    Expression call;
+};
+
+inline Expression::Arguments Expression::arguments() const
+{
+    return Arguments(*this);
+}
 
 } // namespace cplusplus::sema2

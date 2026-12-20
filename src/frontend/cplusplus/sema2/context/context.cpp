@@ -125,6 +125,40 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
     return Expression(storage, storage.expressions.size() - 1);
 }
 
+Expression Context::call(Location at, Function function,
+                         const OwnedArray<Expression> &arguments)
+{
+    uint32_t first = storage.expression_lists.size();
+    for (Expression argument : arguments)
+        storage.expression_lists.append(argument.index());
+    /* [expr.call]/14: "A function call is an lvalue if the result type is
+       an lvalue reference type or an rvalue reference to function type,
+       an xvalue if the result type is an rvalue reference to object type,
+       and a prvalue otherwise" (no reference types yet) */
+    storage.expressions.append({.type = function.return_type(),
+                                .category = ValueCategory::Prvalue,
+                                .kind = ExpressionKind::Call,
+                                .where = at,
+                                .value = function.index(),
+                                .first = first,
+                                .count = arguments.size()});
+    return Expression(storage, storage.expressions.size() - 1);
+}
+
+Statement Context::expression_statement(Location at,
+                                        Optional<Expression> operand)
+{
+    Optional<uint32_t> record;
+    if (operand)
+        record = operand->index();
+    storage.statements.append({.kind = StatementKind::Expression,
+                               .where = at,
+                               .operand = record,
+                               .first = 0,
+                               .count = 0});
+    return Statement(storage, storage.statements.size() - 1);
+}
+
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
@@ -367,6 +401,14 @@ void Context::declare_type_alias(Location at, Name name, Type type)
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
+}
+
+Optional<Scope> Context::lookup_scope(Name name) const
+{
+    for (Optional<Scope> region = current; region; region = region->enclosing())
+        if (region->find(name))
+            return region;
+    return none_value;
 }
 
 Optional<Declaration> Context::lookup(Name name) const

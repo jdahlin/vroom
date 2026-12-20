@@ -73,6 +73,11 @@ class Context
     void initialize_variable(Variable variable, Expression initializer);
     /* [stmt.return] */
     Statement return_statement(Location at, Optional<Expression> operand);
+    /* [stmt.expr] */
+    Statement expression_statement(Location at, Optional<Expression> operand);
+    /* [expr.call]: a call of function, its arguments converted */
+    Expression call(Location at, Function function,
+                    const OwnedArray<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     uint32_t declarations_made() const;
@@ -134,6 +139,10 @@ class Context
     /* [basic.lookup.unqual]/1: the declaration of this name in the
        current scope or, outward, the scopes enclosing it */
     Optional<Declaration> lookup(Name name) const;
+    /* [basic.lookup]/1: the scope where that lookup stops, whose
+       declarations of the name are all it finds (a function's overloads
+       among them, [over.load]) */
+    Optional<Scope> lookup_scope(Name name) const;
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

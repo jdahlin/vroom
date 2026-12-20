@@ -49,9 +49,7 @@ void Lowering::function(Function f)
                         "lowering a function of this return type");
         return;
     }
-    OwnedBuffer name;
-    Mangler(context, name.get()).symbol(f);
-    Symbol symbol = back_end.defined_function(name.data(), name.size());
+    Symbol symbol = function_symbol(f);
     codegen::gen::Signature signature;
     if (returns.is_int())
         signature.result(Scalar::I32);
@@ -163,9 +161,9 @@ void Lowering::variable(Variable v)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     Symbol symbol = back_end.defined_int(name.data(), name.size(), value);
-    if (globals.size() < context.declarations_made())
-        globals.resize_zeroed(context.declarations_made());
-    globals[v.index()] = symbol.reference();
+    if (symbols.size() < context.declarations_made())
+        symbols.resize_zeroed(context.declarations_made());
+    symbols[v.index()] = symbol;
 }
 
 /* [expr.const]/11: the value of a constant expression of the model: a
@@ -182,6 +180,7 @@ Optional<int64_t> Lowering::constant(Expression e)
         return constant(*variable->initializer());
     }
     case ExpressionKind::Name:
+    case ExpressionKind::Call:
         return none_value;
     }
     return none_value;
@@ -203,13 +202,30 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         for (Variable v : s.variables())
             local_variable(v, b);
         return;
-    case StatementKind::Return:
-        /* [stmt.return]/2: the operand copy-initializes the result */
+    /* [stmt.expr]/1: the expression is evaluated for its effects */
+    case StatementKind::Expression:
         if (auto operand = s.operand())
-            b.return_value(b.to_piece(expression(*operand, b), Scalar::I32));
-        else
-            b.return_void();
+            discarded(*operand, b);
         return;
+    case StatementKind::Return: {
+        /* [stmt.return]/2: the operand copy-initializes the result; one of
+           type void is evaluated, then the function returns */
+        auto operand = s.operand();
+        if (!operand) {
+            b.return_void();
+            return;
+        }
+        if (operand->type().is_void()) {
+            discarded(*operand, b);
+            if (!failed)
+                b.return_void();
+            return;
+        }
+        Value value = expression(*operand, b);
+        if (!failed)
+            b.return_value(b.to_piece(value, Scalar::I32));
+        return;
+    }
     }
 }
 
@@ -230,18 +246,82 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
                 expression(*initializer, b));
 }
 
+/* [expr.context]/2: a discarded-value expression: a call's effects (a
+   non-volatile glvalue is not read) */
+void Lowering::discarded(Expression e, FunctionBuilder &b)
+{
+    if (e.kind() == ExpressionKind::Call)
+        call(e, b);
+}
+
+/* [expr.call]: a call of a function whose parameters are all int, and
+   whose result is int or void: the result's value, if it has one */
+Value Lowering::call(Expression e, FunctionBuilder &b)
+{
+    Function f = e.called();
+    /* (a constexpr function's definition is not emitted yet) */
+    if (f.constexpr_kind() != ConstexprKind::None) {
+        refuse(e.where(), "dcl.constexpr", "a call of a constexpr function");
+        return b.integer(vir::Type::I32, 0);
+    }
+    Type returns = f.return_type();
+    bool int_parameters = !f.parameters().variadic();
+    for (Parameter parameter : f.parameters())
+        int_parameters = int_parameters && parameter.type.is_int();
+    if (!int_parameters || !(returns.is_int() || returns.is_void())) {
+        refuse(e.where(), "abi:calls", "lowering a call of this signature");
+        return b.integer(vir::Type::I32, 0);
+    }
+    codegen::gen::Signature signature;
+    if (returns.is_int())
+        signature.result(Scalar::I32);
+    OwnedArray<Value> arguments;
+    /* [expr.call]/8: "the initialization and destruction of each parameter
+       occurs within the context of the calling function" (their order is
+       unspecified: left to right here) */
+    for (Expression argument : e.arguments()) {
+        signature.parameter(Scalar::I32);
+        arguments.append(b.to_piece(expression(argument, b), Scalar::I32));
+    }
+    Value callee = b.symbol_address(function_symbol(f).reference());
+    Value result = b.call(callee, signature, arguments.data(), arguments.size(),
+                          Scalar::I32, returns.is_int());
+    if (!returns.is_int())
+        return b.integer(vir::Type::I32, 0);
+    return b.from_piece(result, Scalar::I32);
+}
+
+/* [basic.link]: a function's symbol, made at its first use: defined in
+   this translation unit, or another's */
+Symbol Lowering::function_symbol(Function f)
+{
+    if (symbols.size() < context.declarations_made())
+        symbols.resize_zeroed(context.declarations_made());
+    if (auto made = symbols[f.index()])
+        return *made;
+    OwnedBuffer name;
+    Mangler(context, name.get()).symbol(f);
+    Symbol made = back_end.declared_function(name.data(), name.size());
+    if (f.body())
+        made = back_end.defined_function(name.data(), name.size());
+    symbols[f.index()] = made;
+    return made;
+}
+
 /* a prvalue of type int */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
     if (auto known = constant(e))
         return b.integer(vir::Type::I32, *known);
+    if (e.kind() == ExpressionKind::Call)
+        return call(e, b);
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
     auto variable = e.operand().named().as_variable();
     if (auto slot = locals[variable->index()])
         return b.load({.address = *slot, .scalar = Scalar::I32, .align = 4});
-    if (globals.size() > variable->index())
-        if (auto symbol = globals[variable->index()])
-            return b.load({.address = b.symbol_address(*symbol),
+    if (symbols.size() > variable->index())
+        if (auto symbol = symbols[variable->index()])
+            return b.load({.address = b.symbol_address(symbol->reference()),
                            .scalar = Scalar::I32,
                            .align = 4});
     refuse(e.where(), "abi:calls",
