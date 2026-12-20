@@ -19,85 +19,9 @@
 namespace cplusplus::sema2
 {
 
-/* the keywords: clang's spellings of each trait (the first, the one its
-   printer gives) */
-struct TraitSpelling {
-    const char *name;
-    TypeTraitKind trait;
-};
-static constexpr std::array trait_names = {
-    TraitSpelling{.name = "__is_void", .trait = TypeTraitKind::IsVoid},
-    TraitSpelling{.name = "__is_integral", .trait = TypeTraitKind::IsIntegral},
-    TraitSpelling{.name = "__is_floating_point",
-                  .trait = TypeTraitKind::IsFloatingPoint},
-    TraitSpelling{.name = "__is_arithmetic",
-                  .trait = TypeTraitKind::IsArithmetic},
-    TraitSpelling{.name = "__is_array", .trait = TypeTraitKind::IsArray},
-    TraitSpelling{.name = "__is_bounded_array",
-                  .trait = TypeTraitKind::IsBoundedArray},
-    TraitSpelling{.name = "__is_unbounded_array",
-                  .trait = TypeTraitKind::IsUnboundedArray},
-    TraitSpelling{.name = "__is_pointer", .trait = TypeTraitKind::IsPointer},
-    TraitSpelling{.name = "__is_lvalue_reference",
-                  .trait = TypeTraitKind::IsLvalueReference},
-    TraitSpelling{.name = "__is_rvalue_reference",
-                  .trait = TypeTraitKind::IsRvalueReference},
-    TraitSpelling{.name = "__is_reference",
-                  .trait = TypeTraitKind::IsReference},
-    TraitSpelling{.name = "__is_function", .trait = TypeTraitKind::IsFunction},
-    TraitSpelling{.name = "__is_enum", .trait = TypeTraitKind::IsEnum},
-    TraitSpelling{.name = "__is_scoped_enum",
-                  .trait = TypeTraitKind::IsScopedEnum},
-    TraitSpelling{.name = "__is_class", .trait = TypeTraitKind::IsClass},
-    TraitSpelling{.name = "__is_union", .trait = TypeTraitKind::IsUnion},
-    TraitSpelling{.name = "__is_member_pointer",
-                  .trait = TypeTraitKind::IsMemberPointer},
-    TraitSpelling{.name = "__is_member_function_pointer",
-                  .trait = TypeTraitKind::IsMemberFunctionPointer},
-    TraitSpelling{.name = "__is_member_object_pointer",
-                  .trait = TypeTraitKind::IsMemberObjectPointer},
-    TraitSpelling{.name = "__is_fundamental",
-                  .trait = TypeTraitKind::IsFundamental},
-    TraitSpelling{.name = "__is_scalar", .trait = TypeTraitKind::IsScalar},
-    TraitSpelling{.name = "__is_compound", .trait = TypeTraitKind::IsCompound},
-    TraitSpelling{.name = "__is_object", .trait = TypeTraitKind::IsObject},
-    TraitSpelling{.name = "__is_const", .trait = TypeTraitKind::IsConst},
-    TraitSpelling{.name = "__is_volatile", .trait = TypeTraitKind::IsVolatile},
-    TraitSpelling{.name = "__is_signed", .trait = TypeTraitKind::IsSigned},
-    TraitSpelling{.name = "__is_unsigned", .trait = TypeTraitKind::IsUnsigned},
-    TraitSpelling{.name = "__array_rank", .trait = TypeTraitKind::ArrayRank},
-    TraitSpelling{.name = "__is_trivial", .trait = TypeTraitKind::IsTrivial},
-    TraitSpelling{.name = "__is_trivially_copyable",
-                  .trait = TypeTraitKind::IsTriviallyCopyable},
-    TraitSpelling{.name = "__is_trivially_destructible",
-                  .trait = TypeTraitKind::IsTriviallyDestructible},
-    TraitSpelling{.name = "__is_standard_layout",
-                  .trait = TypeTraitKind::IsStandardLayout},
-    TraitSpelling{.name = "__is_pod", .trait = TypeTraitKind::IsPod},
-    TraitSpelling{.name = "__is_literal", .trait = TypeTraitKind::IsLiteral},
-    /* (clang's other spellings of a trait) */
-    TraitSpelling{.name = "__is_literal_type",
-                  .trait = TypeTraitKind::IsLiteral},
-    TraitSpelling{.name = "__is_aggregate",
-                  .trait = TypeTraitKind::IsAggregate},
-    TraitSpelling{.name = "__is_empty", .trait = TypeTraitKind::IsEmpty},
-    TraitSpelling{.name = "__is_polymorphic",
-                  .trait = TypeTraitKind::IsPolymorphic},
-    TraitSpelling{.name = "__is_abstract", .trait = TypeTraitKind::IsAbstract},
-    TraitSpelling{.name = "__is_final", .trait = TypeTraitKind::IsFinal},
-    TraitSpelling{.name = "__has_virtual_destructor",
-                  .trait = TypeTraitKind::HasVirtualDestructor},
-    TraitSpelling{.name = "__is_destructible",
-                  .trait = TypeTraitKind::IsDestructible},
-    TraitSpelling{.name = "__is_nothrow_destructible",
-                  .trait = TypeTraitKind::IsNothrowDestructible},
-    TraitSpelling{.name = "__is_same", .trait = TypeTraitKind::IsSame},
-    TraitSpelling{.name = "__is_same_as", .trait = TypeTraitKind::IsSame},
-};
-
 static Optional<TypeTraitKind> trait_named(const char *s, size_t n)
 {
-    for (const TraitSpelling &k : trait_names)
+    for (const TraitSpelling &k : type_trait_names)
         if (strlen(k.name) == n && memcmp(k.name, s, n) == 0)
             return k.trait;
     return none_value;
@@ -378,14 +302,6 @@ static Optional<SyntaxElement> trait_type_id(SyntaxElement argument)
     if (first.is_token() || first.kind() != SyntaxKind::TypeId)
         return none_value;
     return first;
-}
-
-const char *type_trait_keyword(TypeTraitKind trait)
-{
-    for (const TraitSpelling &k : trait_names)
-        if (k.trait == trait)
-            return k.name;
-    return "";
 }
 
 Analysed<Expression>

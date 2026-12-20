@@ -15,8 +15,11 @@ reviewing rules, model changes and measurements.
   `Declaration`, `Function`, ...: one class a header, handles on storage.
 - `context/`: what a rule may ask: diagnostics, the lexer's answers, the
   model's constructors, where analysis is (`FunctionScope`).
-  `statistics.cpp`: `-fcxx-sema2-statistics` (sizes, records, growths),
-  which `vtest sema2-model` reads.
+  `statistics.cpp`: `-fcxx-sema2-statistics` (sizes, records, growths,
+  the scratch and the heap calls), which `vtest sema2-model` reads.
+  `expression-printer.cpp`: expressions and values as clang prints them,
+  for a rule's failure (formatting only; the rule keeps the decision).
+  `context.scratch`: the rules' temporary lists (`ScratchFrame<T>`).
 - `storage/`: the model's records; no rule names it, and it names nothing
   of `context/`.  `invariants.cpp`: the handles' and indexes' guarantees
   as compile-time checks.

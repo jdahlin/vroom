@@ -10,7 +10,6 @@ namespace cplusplus::sema2
 {
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
-const char *type_trait_keyword(TypeTraitKind trait);
 
 class ExpressionRules
 {
