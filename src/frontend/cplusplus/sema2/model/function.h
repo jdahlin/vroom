@@ -54,7 +54,7 @@ class ParameterList
         }
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.at == b.at;
+            return a.home == b.home && a.at == b.at;
         }
 
       private:

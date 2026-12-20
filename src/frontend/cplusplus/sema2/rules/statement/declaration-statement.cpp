@@ -18,17 +18,16 @@ Analysed<Statement>
 StatementRules::declaration_statement(syntax::SimpleDeclaration written)
 {
     Scope block = context.scope();
-    DeclarationIndex first = context.next_declaration();
+    Optional<Declaration> before = block.last();
     uint32_t errors = context.errors();
     DeclarationRules declarations(context);
     declarations.simple_declaration(written);
     if (context.errors() != errors)
         return none_value;
     OwnedArray<Variable> declared;
-    for (Declaration member : block)
-        if (!(member.index() < first))
-            if (auto variable = member.as_variable())
-                declared.append(*variable);
+    for (Declaration member : block.members_after(before))
+        if (auto variable = member.as_variable())
+            declared.append(*variable);
     return context.declaration_statement(context.location(written), declared);
 }
 

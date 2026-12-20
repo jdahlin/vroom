@@ -14,14 +14,40 @@
 namespace cplusplus::sema2
 {
 
+/* the tables whose records are made in runs (a list's elements, a
+   function's parameters): only their indexes have `after` */
+template <typename Tag> inline constexpr bool made_in_runs = false;
+
+template <typename I, typename Record> class Table;
+class DeclarationDetail;
+
 template <typename Tag> class Index
 {
   public:
     /* (a field that a record sets before it is read) */
     constexpr Index() = default;
-    /* the record at position of its table: for Table alone */
+    /* the record offset places after it, in a run of records made together
+       (a list's elements, a function's parameters) */
+    constexpr Index after(uint32_t offset) const
+        requires made_in_runs<Tag>
+    {
+        uint32_t from = position();
+        check_element(offset <= UINT32_MAX - 1 - from);
+        return at(from + offset);
+    }
+    friend constexpr bool operator==(Index, Index) = default;
+
+  private:
+    /* a position is made and read by storage alone: its table and a
+       declaration's detail (storage.h) */
+    template <typename I, typename Record> friend class Table;
+    friend class DeclarationDetail;
+    template <typename T> friend class cplusplus::Optional;
+    /* the record at position of its table; the last position is none's
+       (the number would wrap to 0) */
     static constexpr Index at(uint32_t position)
     {
+        check_element(position != UINT32_MAX);
         Index made;
         made.number = position + 1;
         return made;
@@ -31,21 +57,6 @@ template <typename Tag> class Index
         check_element(number != 0);
         return number - 1;
     }
-    /* the record offset places after it, in a run of records made together
-       (a list's elements, a function's parameters) */
-    constexpr Index after(uint32_t offset) const
-    {
-        return at(position() + offset);
-    }
-    friend constexpr bool operator==(Index, Index) = default;
-    /* records are made in order: a later one compares greater */
-    friend constexpr bool operator<(Index a, Index b)
-    {
-        return a.number < b.number;
-    }
-
-  private:
-    template <typename T> friend class cplusplus::Optional;
     /* the position plus one: 0 is none, so an Optional needs no flag */
     uint32_t number = 0;
 };
@@ -55,8 +66,10 @@ using DeclarationIndex = Index<struct DeclarationTag>;
 using ScopeIndex = Index<struct ScopeTag>;
 using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
-using ParameterIndex = Index<struct ParameterTag>;
-using TemplateParameterIndex = Index<struct TemplateParameterTag>;
+struct ParameterTag;
+using ParameterIndex = Index<ParameterTag>;
+struct TemplateParameterTag;
+using TemplateParameterIndex = Index<TemplateParameterTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
@@ -67,6 +80,10 @@ using TemplateRecordIndex = Index<struct TemplateRecordTag>;
    own; a record holds its run of them */
 template <typename Element> struct ListTag;
 template <typename Element> using ListIndex = Index<ListTag<Element>>;
+template <typename Element>
+inline constexpr bool made_in_runs<ListTag<Element>> = true;
+template <> inline constexpr bool made_in_runs<ParameterTag> = true;
+template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;

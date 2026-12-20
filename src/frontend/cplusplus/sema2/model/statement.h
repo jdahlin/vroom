@@ -69,9 +69,10 @@ class Statement::Variables
             at++;
             return *this;
         }
+        /* (iterators of one range: the same declaration) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.at == b.at;
+            return a.declaration == b.declaration && a.at == b.at;
         }
 
       private:
@@ -113,9 +114,10 @@ class Statement::Statements
             at++;
             return *this;
         }
+        /* (iterators of one range: the same compound) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.at == b.at;
+            return a.compound == b.compound && a.at == b.at;
         }
 
       private:

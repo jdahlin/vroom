@@ -24,17 +24,17 @@ ExpressionKind Expression::kind() const
 
 Declaration Expression::named() const
 {
-    return Declaration(*home, *home->expressions[slot].named);
+    return {*home, *home->expressions[slot].named};
 }
 
 Expression Expression::operand() const
 {
-    return Expression(*home, *home->expressions[slot].operand);
+    return {*home, *home->expressions[slot].operand};
 }
 
 Function Expression::called() const
 {
-    return Function(*home, *home->expressions[slot].named);
+    return {*home, *home->expressions[slot].named};
 }
 
 uint32_t Expression::argument_count() const
@@ -46,7 +46,7 @@ Expression Expression::argument(uint32_t i) const
 {
     Run<ExpressionIndex> arguments = home->expressions[slot].arguments;
     check_element(i < arguments.count);
-    return Expression(*home, home->expression_lists[arguments.first.after(i)]);
+    return {*home, home->expression_lists[arguments.first.after(i)]};
 }
 
 Location Expression::where() const
@@ -83,14 +83,14 @@ Variable Statement::variable(uint32_t i) const
 {
     Run<DeclarationIndex> variables = home->statements[slot].variables;
     check_element(i < variables.count);
-    return Variable(*home, home->variable_lists[variables.first.after(i)]);
+    return {*home, home->variable_lists[variables.first.after(i)]};
 }
 
 Statement Statement::statement(uint32_t i) const
 {
     Run<StatementIndex> statements = home->statements[slot].statements;
     check_element(i < statements.count);
-    return Statement(*home, home->statement_lists[statements.first.after(i)]);
+    return {*home, home->statement_lists[statements.first.after(i)]};
 }
 
 DeclarationKind Declaration::kind() const
@@ -122,7 +122,7 @@ Optional<Function> Declaration::as_function() const
 
 Scope Declaration::scope() const
 {
-    return Scope(*home, home->declarations[slot].scope);
+    return {*home, home->declarations[slot].scope};
 }
 
 Optional<Namespace> Declaration::as_namespace() const
@@ -161,13 +161,12 @@ Type Function::return_type() const
 
 ParameterList Function::parameters() const
 {
-    return ParameterList(*home, function_record(*home, slot).parameters);
+    return {*home, function_record(*home, slot).parameters};
 }
 
 ParameterList Function::definition_parameters() const
 {
-    return ParameterList(*home,
-                         function_record(*home, slot).definition_parameters);
+    return {*home, function_record(*home, slot).definition_parameters};
 }
 
 Optional<Scope> Function::parameter_scope() const
@@ -287,17 +286,29 @@ Optional<Declaration> Scope::find(Name name) const
 
 Scope::Members Scope::begin() const
 {
-    return Members(home, home->scopes[slot].first);
+    return {home, home->scopes[slot].first};
 }
 
 Scope::Members Scope::end() const
 {
-    return Members(home, none_value);
+    return {home, none_value};
+}
+
+Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const
+{
+    if (!last)
+        return {begin()};
+    return {Members(home, home->declarations[last->index()].next)};
+}
+
+Optional<Declaration> Scope::last() const
+{
+    return handle<Declaration>(*home, home->scopes[slot].last);
 }
 
 Declaration Scope::Members::operator*() const
 {
-    return Declaration(*home, *at);
+    return {*home, *at};
 }
 
 Scope::Members &Scope::Members::operator++()
@@ -308,9 +319,9 @@ Scope::Members &Scope::Members::operator++()
 
 Scope Namespace::members() const
 {
-    return Scope(
+    return {
         *home,
-        home->namespaces[home->declarations[slot].detail.namespace_()].members);
+        home->namespaces[home->declarations[slot].detail.namespace_()].members};
 }
 
 bool Namespace::is_inline() const
@@ -366,8 +377,8 @@ Optional<DataMember> Declaration::as_data_member() const
 
 Scope Class::members() const
 {
-    return Scope(
-        *home, home->classes[home->declarations[slot].detail.class_()].members);
+    return {*home,
+            home->classes[home->declarations[slot].detail.class_()].members};
 }
 
 ClassKey Class::key() const

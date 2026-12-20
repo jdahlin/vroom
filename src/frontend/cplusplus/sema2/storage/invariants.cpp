@@ -1,0 +1,89 @@
+/*
+ * invariants.cpp: what the model's handles and storage's indexes guarantee,
+ * checked when sema2 compiles (doc/PLAN-sema2.md, "How the code reads").
+ * Each concept asks whether an operation compiles where a rule would write
+ * it; the static_asserts say which must and which must not.
+ */
+#include <stdint.h>
+#include <type_traits>
+
+#include "../context/context.h"
+
+namespace cplusplus::sema2
+{
+
+namespace
+{
+
+template <typename T>
+constexpr bool plain =
+    std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>;
+
+template <typename A, typename B>
+concept Comparable = requires(A a, B b) { a == b; };
+template <typename I>
+concept Ordered = requires(I a, I b) { a < b; };
+template <typename I>
+concept MadeFromPosition = requires(uint32_t p) { I::at(p); };
+template <typename I>
+concept ReadsPosition = requires(I i) { i.position(); };
+template <typename I>
+concept Advances = requires(I i) { i.after(1U); };
+
+/* handles go by value, records move with realloc */
+static_assert(plain<Declaration> && plain<Function> && plain<Variable> &&
+              plain<Class> && plain<DataMember> && plain<Namespace> &&
+              plain<Template> && plain<Scope> && plain<Expression> &&
+              plain<Statement> && plain<Type> && plain<Name> &&
+              plain<Location>);
+static_assert(plain<Storage::ExpressionRecord> &&
+              plain<Storage::StatementRecord> &&
+              plain<Storage::DeclarationRecord> &&
+              plain<Storage::ScopeRecord> && plain<Storage::FunctionRecord> &&
+              plain<Storage::VariableRecord>);
+
+/* an index or none in four bytes: none is the number 0 */
+static_assert(sizeof(DeclarationIndex) == 4 &&
+              sizeof(Optional<DeclarationIndex>) == 4 &&
+              sizeof(Optional<ExpressionIndex>) == 4 &&
+              sizeof(Optional<StatementIndex>) == 4 &&
+              sizeof(Optional<ScopeIndex>) == 4 &&
+              sizeof(Optional<ListIndex<ExpressionIndex>>) == 4);
+
+/* only a table makes an index from a position, and only storage reads one */
+static_assert(!MadeFromPosition<DeclarationIndex> &&
+              !MadeFromPosition<ParameterIndex>);
+static_assert(!ReadsPosition<DeclarationIndex> &&
+              !ReadsPosition<ListIndex<StatementIndex>>);
+static_assert(!std::is_constructible_v<DeclarationIndex, uint32_t> &&
+              !std::is_convertible_v<DeclarationIndex, uint32_t>);
+
+/* arithmetic only within a run of records made together */
+static_assert(Advances<ParameterIndex> && Advances<TemplateParameterIndex> &&
+              Advances<ListIndex<ExpressionIndex>>);
+static_assert(!Advances<DeclarationIndex> && !Advances<ExpressionIndex> &&
+              !Advances<ScopeIndex>);
+/* no order between records: the model says what came first */
+static_assert(!Ordered<DeclarationIndex> && !Ordered<ExpressionIndex>);
+
+/* an index compares with its own table's alone */
+static_assert(Comparable<DeclarationIndex, DeclarationIndex> &&
+              !Comparable<DeclarationIndex, ScopeIndex> &&
+              !Comparable<DeclarationIndex, uint32_t> &&
+              !Comparable<FunctionRecordIndex, VariableRecordIndex>);
+
+/* handles: within the declaration hierarchy, never across families */
+static_assert(Comparable<Declaration, Function> &&
+              Comparable<Function, Declaration> &&
+              Comparable<Declaration, Class>);
+static_assert(!Comparable<Expression, Statement> &&
+              !Comparable<Declaration, Scope> &&
+              !Comparable<Expression, Declaration> &&
+              !Comparable<Statement, Scope>);
+/* nor a handle with an index */
+static_assert(!Comparable<Declaration, DeclarationIndex> &&
+              !Comparable<Expression, ExpressionIndex>);
+
+} // namespace
+
+} // namespace cplusplus::sema2

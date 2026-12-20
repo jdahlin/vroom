@@ -57,11 +57,12 @@ class Scope : public Handle<ScopeIndex>
         Members &operator++();
         friend bool operator==(const Members &a, const Members &b)
         {
-            return a.at == b.at;
+            return a.home == b.home && a.at == b.at;
         }
 
       private:
         friend class Scope;
+        friend struct MembersAfter;
         Members(const Storage *home, Optional<DeclarationIndex> at)
             : home(home), at(at)
         {
@@ -71,6 +72,22 @@ class Scope : public Handle<ScopeIndex>
     };
     Members begin() const;
     Members end() const;
+    /* the entities declared here after `last` (none: all of them), as a
+       range: what a declaration declared that was not here before it */
+    struct MembersAfter {
+        Members first;
+        Members begin() const
+        {
+            return first;
+        }
+        Members end() const
+        {
+            return {first.home, none_value};
+        }
+    };
+    MembersAfter members_after(Optional<Declaration> last) const;
+    /* the entity declared here last, if any */
+    Optional<Declaration> last() const;
 };
 
 } // namespace cplusplus::sema2

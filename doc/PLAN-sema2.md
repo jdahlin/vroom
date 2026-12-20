@@ -95,8 +95,20 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   integer (`model/index.h`: `DeclarationIndex`, `ScopeIndex`,
   `ExpressionIndex`, ...; `storage/table.h`: `Table<Index, Record>`, whose
   subscript takes its own index alone, and `List`/`Run` for a record's run
-  of elements).  Only a table makes an index (`append`, `next`); a handle
-  carries its record's (`Handle<I>`); an `Optional` of one is four bytes.
+  of elements).  Only a table makes an index (`append`, `next`): the
+  position behind one is private to `Table` and `DeclarationDetail`, so
+  no rule makes an index from an integer or reads one back.  `after`, the
+  one arithmetic, exists only for the tables made in runs (list elements,
+  parameters, template parameters: `made_in_runs`); indexes have no order
+  (the model says what came first, as `Scope::members_after` does), and
+  compare only with their own table's.  The last position is none's: a
+  table that would reach it fails a check, as an overflowing `after`
+  does.  A handle carries its record's (`Handle<I>`) and compares only
+  within its family (a `Declaration` with a `Function`, never with a
+  `Scope`); an iterator compares its owner as well as its place.  An
+  `Optional` of an index is four bytes.  `storage/invariants.cpp` checks
+  all of this when sema2 compiles, each operation as a concept that must or
+  must not compile.
   A declaration's own record, in the table its kind says, is a
   `DeclarationDetail` the model reads after checking the kind.  Numbers
   left are counts and offsets within a run.

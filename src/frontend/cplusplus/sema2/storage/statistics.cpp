@@ -3,14 +3,11 @@
  * what the model's handles and storage's records cost, and how many records
  * a translation unit made.  `vtest sema2-model` reads it.
  *
- * Two kinds of fact.  Invariants are static_asserts below: a handle and a
- * record are trivially copyable (records move with realloc, handles are
- * passed by value), an optional index is its index's four bytes.  Sizes are
- * observations: printed, compared across commits by hand, never a test's
- * threshold, since a new rule may rightly grow a record.
+ * Sizes are observations: printed, compared across commits by hand, never
+ * a test's threshold, since a new rule may rightly grow a record.  The
+ * invariants are static_asserts, in invariants.cpp.
  */
 #include <stdio.h>
-#include <type_traits>
 
 #include "../context/context.h"
 
@@ -19,23 +16,6 @@ namespace cplusplus::sema2
 
 namespace
 {
-
-template <typename T>
-constexpr bool plain =
-    std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>;
-
-/* the handles: by value everywhere */
-static_assert(plain<Declaration> && plain<Function> && plain<Variable> &&
-              plain<Class> && plain<DataMember> && plain<Namespace> &&
-              plain<Template> && plain<Scope> && plain<Expression> &&
-              plain<Statement> && plain<Type> && plain<Name> &&
-              plain<Location>);
-/* an index or none in four bytes (index.h) */
-static_assert(sizeof(DeclarationIndex) == 4 &&
-              sizeof(Optional<DeclarationIndex>) == 4 &&
-              sizeof(Optional<ExpressionIndex>) == 4 &&
-              sizeof(Optional<StatementIndex>) == 4 &&
-              sizeof(Optional<ScopeIndex>) == 4);
 
 template <typename T> void representation(int fd, const char *name)
 {

@@ -81,9 +81,10 @@ class Expression::Arguments
             at++;
             return *this;
         }
+        /* (iterators of one range: the same call) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.at == b.at;
+            return a.call == b.call && a.at == b.at;
         }
 
       private:
