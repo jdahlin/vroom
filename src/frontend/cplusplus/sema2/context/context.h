@@ -13,16 +13,12 @@
 #include "../model/scope.h"
 #include "../model/variable.h"
 #include "../storage/storage.h"
+#include "analysed.h"
 #include "measurement.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
 {
-
-/* what a rule returns: the analysed entity, or none after a diagnostic.
-   An interim design: the first rules that speculate or recover decide the
-   real one (doc/PLAN-sema2.md, "Error handling") */
-template <class T> using Analysed = Optional<T>;
 
 class Context
 {
@@ -32,12 +28,12 @@ class Context
     /* ---- diagnostics ---- */
 
     /* sema2 has no rule yet for `what`, of [subclause] */
-    NoneT not_yet(SyntaxRef at, const char *subclause, const char *what);
-    NoneT not_yet(SyntaxElement at, const char *subclause, const char *what);
-    NoneT not_yet(Location at, const char *subclause, const char *what);
+    Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
+    Failed not_yet(SyntaxElement at, const char *subclause, const char *what);
+    Failed not_yet(Location at, const char *subclause, const char *what);
     /* the program violates [rule]: `message` */
-    NoneT ill_formed(SyntaxElement at, const char *rule, const char *message);
-    NoneT ill_formed(Location at, const char *rule, const char *message);
+    Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
+    Failed ill_formed(Location at, const char *rule, const char *message);
     uint32_t errors() const
     {
         return error_count;

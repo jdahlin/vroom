@@ -19,7 +19,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);
         if (!analysed)
-            return none_value;
+            return analysed.failure();
         statements.append(*analysed);
     }
     return context.compound_statement(context.location(written), statements);

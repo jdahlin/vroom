@@ -57,18 +57,18 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
  *         template-parameter
  *         template-parameter-list ',' template-parameter
  */
-bool DeclarationRules::template_head(syntax::TemplateHead written,
-                                     OwnedArray<TemplateParameter> *parameters)
+Checked
+DeclarationRules::template_head(syntax::TemplateHead written,
+                                OwnedArray<TemplateParameter> *parameters)
 {
     if (written.requires_clause()) {
-        context.not_yet(written.requires_clause(), "temp.constr.decl",
-                        "a requires-clause");
-        return false;
+        return context.not_yet(written.requires_clause(), "temp.constr.decl",
+                               "a requires-clause");
     }
     for (syntax::TemplateParameter p :
          written.template_parameter_list().template_parameters())
-        if (!template_parameter(p, parameters))
-            return false;
+        if (Checked checked = template_parameter(p, parameters); !checked)
+            return checked.failure();
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
     for (const TemplateParameter &parameter : *parameters)
@@ -77,12 +77,12 @@ bool DeclarationRules::template_head(syntax::TemplateHead written,
                 break;
             if (parameter.name && earlier.name &&
                 *parameter.name == *earlier.name) {
-                context.ill_formed(parameter.where, "temp.local",
-                                   "redeclaration of a template parameter");
-                return false;
+                return context.ill_formed(
+                    parameter.where, "temp.local",
+                    "redeclaration of a template parameter");
             }
         }
-    return true;
+    return done;
 }
 
 /*
@@ -92,15 +92,14 @@ bool DeclarationRules::template_head(syntax::TemplateHead written,
  *         type-parameter
  *         parameter-declaration
  */
-bool DeclarationRules::template_parameter(
-    syntax::TemplateParameter written,
-    OwnedArray<TemplateParameter> *parameters)
+Checked
+DeclarationRules::template_parameter(syntax::TemplateParameter written,
+                                     OwnedArray<TemplateParameter> *parameters)
 {
     return written.visit(Overloaded{
-        [&](syntax::TemplateParameter p) {
-            context.not_yet(p, syntax_kind_subclause(p.kind()),
-                            syntax_kind_name(p.kind()));
-            return false;
+        [&](syntax::TemplateParameter p) -> Checked {
+            return context.not_yet(p, syntax_kind_subclause(p.kind()),
+                                   syntax_kind_name(p.kind()));
         },
         [&](TypeParameter p) { return type_parameter(p, parameters); },
         [&](ParameterDeclaration p) {
@@ -122,17 +121,17 @@ bool DeclarationRules::template_parameter(
  *
  * the default type-id is not analysed: it may name earlier parameters
  */
-bool DeclarationRules::type_parameter(syntax::TypeParameter written,
-                                      OwnedArray<TemplateParameter> *parameters)
+Checked
+DeclarationRules::type_parameter(syntax::TypeParameter written,
+                                 OwnedArray<TemplateParameter> *parameters)
 {
     if (written.type_constraint()) {
-        context.not_yet(written.type_constraint(), "temp.param",
-                        "a type-constraint");
-        return false;
+        return context.not_yet(written.type_constraint(), "temp.param",
+                               "a type-constraint");
     }
     if (written.template_head()) {
-        context.not_yet(written, "temp.param", "a template template-parameter");
-        return false;
+        return context.not_yet(written, "temp.param",
+                               "a template template-parameter");
     }
     TemplateParameter parameter{.kind = TemplateParameterKind::Type,
                                 .name = none_value,
@@ -155,7 +154,7 @@ bool DeclarationRules::type_parameter(syntax::TypeParameter written,
         }
     }
     parameters->append(parameter);
-    return true;
+    return done;
 }
 
 /*
@@ -170,14 +169,13 @@ bool DeclarationRules::type_parameter(syntax::TypeParameter written,
  * a declarator that is an identifier alone; the default argument is not
  * analysed: it may name earlier parameters
  */
-bool DeclarationRules::non_type_parameter(
-    syntax::ParameterDeclaration written,
-    OwnedArray<TemplateParameter> *parameters)
+Checked
+DeclarationRules::non_type_parameter(syntax::ParameterDeclaration written,
+                                     OwnedArray<TemplateParameter> *parameters)
 {
     if (written.attribute_specifier_seq()) {
-        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
-                        "an attribute");
-        return false;
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
     }
     /* [temp.param]/6: a non-type template-parameter "shall have one of the
        following (possibly cv-qualified) types: a structural type ..."
@@ -185,7 +183,7 @@ bool DeclarationRules::non_type_parameter(
        void */
     auto type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
-        return false;
+        return type.failure();
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
                                 .name = none_value,
                                 .where = context.location(written),
@@ -197,9 +195,8 @@ bool DeclarationRules::non_type_parameter(
     if (parts.ellipsis)
         refused = parts.ellipsis;
     if (refused) {
-        context.not_yet(refused, "dcl.decl",
-                        "this declarator of a template-parameter");
-        return false;
+        return context.not_yet(refused, "dcl.decl",
+                               "this declarator of a template-parameter");
     }
     if (parts.identifier) {
         parameter.name = context.name(parts.identifier);
@@ -208,12 +205,11 @@ bool DeclarationRules::non_type_parameter(
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
     if (type->is_void()) {
-        context.ill_formed(parameter.where, "temp.param",
-                           "a non-type template parameter of type void");
-        return false;
+        return context.ill_formed(parameter.where, "temp.param",
+                                  "a non-type template parameter of type void");
     }
     parameters->append(parameter);
-    return true;
+    return done;
 }
 
 /* [temp.pre]/2: the declaration "shall declare or define a function, a
@@ -298,20 +294,19 @@ void DeclarationRules::templated_simple_declaration(
    template, or alias template has a default template-argument, each
    subsequent template-parameter shall either have a default
    template-argument supplied or be a template parameter pack." */
-bool DeclarationRules::defaults_in_order(
+Checked DeclarationRules::defaults_in_order(
     const OwnedArray<TemplateParameter> &parameters)
 {
     bool defaulted = false;
     for (const TemplateParameter &parameter : parameters) {
         if (defaulted && !parameter.default_argument && !parameter.pack) {
-            context.ill_formed(parameter.where, "temp.param",
-                               "a template parameter missing a default "
-                               "argument after one that has one");
-            return false;
+            return context.ill_formed(parameter.where, "temp.param",
+                                      "a template parameter missing a default "
+                                      "argument after one that has one");
         }
         defaulted = defaulted || parameter.default_argument;
     }
-    return true;
+    return done;
 }
 
 /*
@@ -407,17 +402,17 @@ void DeclarationRules::templated_function_definition(
    that two different function template specializations have the same
    type": until their signatures are compared, a function template with
    parameters is analysed only as the first declaration of its name */
-bool DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
+Checked
+DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
 {
     ParameterList list = context.parameter_list(meaning.parameters);
     if (list.empty() && !list.variadic())
-        return true;
+        return done;
     if (!context.scope().enclosing()->find(context.name(meaning.id)))
-        return true;
-    context.not_yet(meaning.id, "temp.over.link",
-                    "a function template with parameters, redeclared or "
-                    "overloaded");
-    return false;
+        return done;
+    return context.not_yet(meaning.id, "temp.over.link",
+                           "a function template with parameters, redeclared or "
+                           "overloaded");
 }
 
 Analysed<Template> DeclarationRules::template_named(
@@ -469,7 +464,7 @@ Analysed<Template> DeclarationRules::template_named(
                                       "a template parameter given a default "
                                       "argument twice");
     context.redeclare_template(*earlier, parameters, definition);
-    return earlier;
+    return *earlier;
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their

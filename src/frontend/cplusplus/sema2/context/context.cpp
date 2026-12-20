@@ -13,39 +13,39 @@
 namespace cplusplus::sema2
 {
 
-NoneT Context::not_yet(SyntaxRef at, const char *subclause, const char *what)
+Failed Context::not_yet(SyntaxRef at, const char *subclause, const char *what)
 {
     return not_yet(Location(at.first_token()), subclause, what);
 }
 
-NoneT Context::not_yet(SyntaxElement at, const char *subclause,
-                       const char *what)
+Failed Context::not_yet(SyntaxElement at, const char *subclause,
+                        const char *what)
 {
     return not_yet(location(at), subclause, what);
 }
 
-NoneT Context::not_yet(Location at, const char *subclause, const char *what)
+Failed Context::not_yet(Location at, const char *subclause, const char *what)
 {
     SourcePosition p = tokens.position(at.token);
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
             p.file_name, p.line, p.column, what, subclause);
     error_count++;
-    return none_value;
+    return {Failure::Unsupported};
 }
 
-NoneT Context::ill_formed(SyntaxElement at, const char *rule,
-                          const char *message)
+Failed Context::ill_formed(SyntaxElement at, const char *rule,
+                           const char *message)
 {
     return ill_formed(location(at), rule, message);
 }
 
-NoneT Context::ill_formed(Location at, const char *rule, const char *message)
+Failed Context::ill_formed(Location at, const char *rule, const char *message)
 {
     SourcePosition p = tokens.position(at.token);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
     error_count++;
-    return none_value;
+    return {Failure::Diagnosed};
 }
 
 const char *Context::spelling(Name name, size_t *length) const

@@ -44,14 +44,15 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                 },
             });
             if (!specified)
-                return none_value;
+                return specified.failure();
             named = Type::of_class(*specified);
             continue;
         }
         if (specifier.is_identifier()) {
-            named = type_name(specifier);
-            if (!named)
-                return none_value;
+            auto found = type_name(specifier);
+            if (!found)
+                return found.failure();
+            named = *found;
             continue;
         }
         switch (specifier.keyword()) {
@@ -59,8 +60,10 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
         case StandardKeyword::Static:
         case StandardKeyword::Extern:
         case StandardKeyword::Mutable:
-            if (!storage_class_specifier(specifier, specifiers))
-                return none_value;
+            if (Checked checked =
+                    storage_class_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
             continue;
         case StandardKeyword::ThreadLocal:
             return context.not_yet(specifier, "basic.stc.thread",
@@ -138,7 +141,7 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                                   "consteval");
     /* (the parser gives no keyword beside a class: [dcl.type]/2) */
     if (named)
-        return named;
+        return *named;
     auto type = keywords.type();
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
@@ -162,7 +165,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (found->as_class())
         return Type::of_class(*found);
     if (auto aliased = found->as_type_alias())
-        return aliased;
+        return *aliased;
     if (found->as_template())
         return context.not_yet(identifier, "temp.names",
                                "a template-name as a type");
@@ -309,21 +312,21 @@ Optional<FundamentalType> SimpleTypeKeywords::type() const
 
 /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
    given decl-specifier-seq" (one with typedef: a syntax error) */
-bool DeclarationRules::storage_class_specifier(
-    SyntaxElement specifier, Optional<DeclSpecifiers &> specifiers)
+Checked
+DeclarationRules::storage_class_specifier(SyntaxElement specifier,
+                                          Optional<DeclSpecifiers &> specifiers)
 {
     /* [dcl.stc]/4, /5: no static or extern "function parameters" (nor
        mutable: /8) */
     if (!specifiers) {
-        context.ill_formed(specifier, "dcl.stc",
-                           "a storage-class-specifier where no variable or "
-                           "function is declared");
-        return false;
+        return context.ill_formed(
+            specifier, "dcl.stc",
+            "a storage-class-specifier where no variable or "
+            "function is declared");
     }
     if (specifiers->storage.kind != StorageClass::None) {
-        context.ill_formed(specifier, "dcl.stc",
-                           "a second storage-class-specifier");
-        return false;
+        return context.ill_formed(specifier, "dcl.stc",
+                                  "a second storage-class-specifier");
     }
     specifiers->storage.at = specifier;
     specifiers->storage.kind = StorageClass::Static;
@@ -331,7 +334,7 @@ bool DeclarationRules::storage_class_specifier(
         specifiers->storage.kind = StorageClass::Extern;
     if (specifier.is(StandardKeyword::Mutable))
         specifiers->storage.kind = StorageClass::Mutable;
-    return true;
+    return done;
 }
 
 } // namespace cplusplus::sema2

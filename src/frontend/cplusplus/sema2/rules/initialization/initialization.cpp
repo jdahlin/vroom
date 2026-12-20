@@ -21,7 +21,7 @@ Analysed<Expression> InitializationRules::initialize(Type destination,
     ExpressionRules expressions(context);
     auto value = expressions.expression(clause);
     if (!value)
-        return none_value;
+        return value.failure();
     return copy_initialize(destination, *value);
 }
 

@@ -43,7 +43,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
             auto parameters =
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
-                return none_value;
+                return parameters.failure();
             /* D1 is the declarator-id: a function of a name (a pointer
                to function, D1 parenthesized, is another declarator) */
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
@@ -125,9 +125,10 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     /* [basic.scope.param]: the parameters' names, one region */
     OwnedArray<Name> names;
     for (syntax::ParameterDeclaration declaration : declarations) {
-        if (!parameter_declaration(declaration, list, names)) {
+        if (Checked checked = parameter_declaration(declaration, list, names);
+            !checked) {
             context.drop_parameters(list);
-            return none_value;
+            return checked.failure();
         }
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
@@ -164,20 +165,20 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
  *
  * one parameter, added to `list`; its name, if it has one, to `names`
  */
-bool DeclarationRules::parameter_declaration(
-    syntax::ParameterDeclaration written, FunctionParameters &list,
-    OwnedArray<Name> &names)
+Checked
+DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
+                                        FunctionParameters &list,
+                                        OwnedArray<Name> &names)
 {
     if (written.attribute_specifier_seq()) {
-        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
-                        "an attribute");
-        return false;
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
     }
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
     auto type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
-        return false;
+        return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
     Parameter parameter{.type = *type,
                         .where = context.location_after(
@@ -185,20 +186,18 @@ bool DeclarationRules::parameter_declaration(
     syntax::ParameterDeclarationParts parts =
         syntax::parameter_declaration_parts(written);
     if (parts.equal) {
-        context.not_yet(parts.equal, "dcl.fct.default", "a default argument");
-        return false;
+        return context.not_yet(parts.equal, "dcl.fct.default",
+                               "a default argument");
     }
     if (parts.ellipsis) {
-        context.not_yet(parts.ellipsis, "temp.variadic",
-                        "a function parameter pack");
-        return false;
+        return context.not_yet(parts.ellipsis, "temp.variadic",
+                               "a function parameter pack");
     }
     /* a declarator other than the identifier, an abstract-declarator */
     if (parts.declarator) {
-        context.not_yet(parts.declarator,
-                        syntax_kind_subclause(parts.declarator.kind()),
-                        syntax_kind_name(parts.declarator.kind()));
-        return false;
+        return context.not_yet(parts.declarator,
+                               syntax_kind_subclause(parts.declarator.kind()),
+                               syntax_kind_name(parts.declarator.kind()));
     }
     if (parts.identifier) {
         Name name = context.name(parts.identifier);
@@ -206,9 +205,9 @@ bool DeclarationRules::parameter_declaration(
            entities of one name in one region */
         for (Name earlier : names)
             if (earlier == name) {
-                context.ill_formed(parts.identifier, "basic.scope.declarative",
-                                   "two parameters of one name");
-                return false;
+                return context.ill_formed(parts.identifier,
+                                          "basic.scope.declarative",
+                                          "two parameters of one name");
             }
         names.append(name);
         parameter.where = context.location(parts.identifier);
@@ -220,7 +219,7 @@ bool DeclarationRules::parameter_declaration(
        top-level cv-qualifiers modifying a parameter type are deleted":
        none of these types has either */
     context.add_parameter(list, parameter);
-    return true;
+    return done;
 }
 
 } // namespace cplusplus::sema2

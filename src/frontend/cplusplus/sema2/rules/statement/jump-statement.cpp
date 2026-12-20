@@ -61,7 +61,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     ExpressionRules expressions(context);
     auto value = expressions.expression(operand);
     if (!value)
-        return none_value;
+        return value.failure();
     /* "A return statement with an operand of type void shall be used only
        in a function whose return type is cv void." */
     if (value->type().is_void()) {
@@ -81,7 +81,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     InitializationRules initialization(context);
     auto result = initialization.copy_initialize(returns, *value);
     if (!result)
-        return none_value;
+        return result.failure();
     return context.return_statement(at, *result);
 }
 

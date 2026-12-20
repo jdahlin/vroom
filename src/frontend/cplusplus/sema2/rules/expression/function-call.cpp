@@ -41,7 +41,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                    "a pack expansion");
         auto analysed = expression(argument);
         if (!analysed)
-            return none_value;
+            return analysed.failure();
         arguments.append(*analysed);
     }
     /* [basic.lookup.argdep]/1: an argument of class type adds the
@@ -72,7 +72,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
     }
     auto best = resolution.best_viable_function();
     if (!best)
-        return none_value;
+        return best.failure();
     /* [expr.const]/13: "An expression or conversion is an immediate
        invocation if it is a potentially-evaluated explicit or implicit
        invocation of an immediate function" */
@@ -90,7 +90,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto value =
             initialization.copy_initialize(parameter.type, arguments[at++]);
         if (!value)
-            return none_value;
+            return value.failure();
         converted.append(*value);
     }
     for (; at < arguments.size(); at++) {

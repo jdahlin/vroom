@@ -78,7 +78,7 @@ class DeclarationRules
     /* [dcl.pre]/1: a declaration of the translation unit */
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
-    void simple_declaration(syntax::SimpleDeclaration written);
+    Checked simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -100,18 +100,18 @@ class DeclarationRules
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
-    bool parameter_declaration(syntax::ParameterDeclaration written,
-                               FunctionParameters &list,
-                               OwnedArray<Name> &names);
+    Checked parameter_declaration(syntax::ParameterDeclaration written,
+                                  FunctionParameters &list,
+                                  OwnedArray<Name> &names);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
-    bool parameters_complete(Function function);
+    Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
-    void init_declarator(Type type, SyntaxElement written,
-                         const DeclSpecifiers &specifiers);
+    Checked init_declarator(Type type, SyntaxElement written,
+                            const DeclSpecifiers &specifiers);
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
-    void typedef_name(SyntaxElement written, Type type);
+    Checked typedef_name(SyntaxElement written, Type type);
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
     Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
@@ -120,8 +120,8 @@ class DeclarationRules
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
        initialized, never consteval */
-    bool constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
-                            bool initialized);
+    Checked constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
+                               bool initialized);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
@@ -130,10 +130,10 @@ class DeclarationRules
                                               Variable earlier, Type type,
                                               bool static_, bool defines);
     /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
-    bool member_storage(StorageClassSpecifier storage, bool function);
+    Checked member_storage(StorageClassSpecifier storage, bool function);
     /* [dcl.stc]/1 */
-    bool storage_class_specifier(SyntaxElement specifier,
-                                 Optional<DeclSpecifiers &> specifiers);
+    Checked storage_class_specifier(SyntaxElement specifier,
+                                    Optional<DeclSpecifiers &> specifiers);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,
@@ -142,7 +142,7 @@ class DeclarationRules
                                       Optional<Function> defined);
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
-    bool redeclares_parameter(SyntaxElement id);
+    Checked parameter_not_redeclared(SyntaxElement id);
 
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */
@@ -173,7 +173,7 @@ class DeclarationRules
                               OwnedArray<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
                                     OwnedArray<MemberFunctionBody> *bodies);
-    bool function_template_alone(const DeclaratorMeaning &meaning);
+    Checked function_template_alone(const DeclaratorMeaning &meaning);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
                                        ConstexprSpecifier constexpr_);
@@ -182,14 +182,14 @@ class DeclarationRules
                            const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
-    bool template_head(syntax::TemplateHead written,
-                       OwnedArray<TemplateParameter> *parameters);
-    bool template_parameter(syntax::TemplateParameter written,
-                            OwnedArray<TemplateParameter> *parameters);
-    bool type_parameter(syntax::TypeParameter written,
-                        OwnedArray<TemplateParameter> *parameters);
-    bool non_type_parameter(syntax::ParameterDeclaration written,
-                            OwnedArray<TemplateParameter> *parameters);
+    Checked template_head(syntax::TemplateHead written,
+                          OwnedArray<TemplateParameter> *parameters);
+    Checked template_parameter(syntax::TemplateParameter written,
+                               OwnedArray<TemplateParameter> *parameters);
+    Checked type_parameter(syntax::TypeParameter written,
+                           OwnedArray<TemplateParameter> *parameters);
+    Checked non_type_parameter(syntax::ParameterDeclaration written,
+                               OwnedArray<TemplateParameter> *parameters);
     /* [temp.pre]/2: the declaration a template-declaration templates */
     void templated_simple_declaration(
         syntax::SimpleDeclaration written,
@@ -204,7 +204,7 @@ class DeclarationRules
                    const OwnedArray<TemplateParameter> &parameters,
                    bool definition);
     /* [temp.param]/14 */
-    bool defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
+    Checked defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
                         const OwnedArray<TemplateParameter> &parameters);

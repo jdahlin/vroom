@@ -73,9 +73,9 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   as the standard names it, and nothing ahead of its consumer.
 - Each piece comes with tests: inputs sema2 accepts, and the refusal of
   what it does not take yet.
-- Error handling (`Result<T>`: diagnostics, substitution failure,
-  speculation, recovery) is designed by the first rule that can find a
-  program ill-formed, not before.
+- Error handling: a rule's result says why it has no value ("Results of
+  analysis"); substitution failure, speculation and recovery are designed
+  by the first rule that needs them.
 - Code generation: sema2 has none yet (`-fsyntax-only` only).  It gets its
   own path to VIR (the `vir-build/` library, not the old lowering's input)
   when a whole program can be analysed.
@@ -175,6 +175,24 @@ sema2-model at N = 8000: declarations 57,584 -> 1,677 instructions per N,
 references 115,998 -> 3,176).  A call walks it for its candidates;
 a name that must denote one entity takes `first()`.  Redeclaration checks
 ask one region (`Scope::find`, [basic.scope.declarative]).
+
+## Results of analysis
+
+A rule returns `Analysed<T>` (`context/analysed.h`): the value, or a
+`Failure` that says why there is none, after its diagnostic:
+`Diagnosed` (the program is ill-formed, `Context::ill_formed`) or
+`Unsupported` (sema2 has no rule yet, `Context::not_yet`: a refusal,
+never a guess).  Those two make a `Failed`, which converts to an
+`Analysed` of any type; a caller that cannot go on passes it up,
+`return value.failure();`, and the reason reaches the top unchanged
+(asking a value for its failure is an internal error).  A rule that only
+checks returns `Checked` (`Analysed<Done>`): `done`, or the failure.  An
+`Optional` stays for what may be absent without an error (a lookup that
+finds nothing, an omitted operand).  A declaration statement takes its
+declaration's result in place of comparing the error count.  Not yet:
+substitution failure ([temp.deduct]/8, no diagnostic), speculation and
+recovery after an error; their rules decide whether they are a third
+`Failure` or a context of their own.
 
 ## Standard library facilities
 

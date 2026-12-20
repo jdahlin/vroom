@@ -37,8 +37,10 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     auto meaning = declarator(written.declarator());
-    if (!return_type || !meaning)
-        return none_value;
+    if (!return_type)
+        return return_type.failure();
+    if (!meaning)
+        return meaning.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)
@@ -51,51 +53,52 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
 
     /* the function, perhaps declared before */
     auto function = function_declaration(*meaning, *return_type, specifiers);
-    if (!function || !parameters_complete(*function))
-        return none_value;
+    if (!function)
+        return function.failure();
+    if (Checked checked = parameters_complete(*function); !checked)
+        return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
 
-    if (!function_body(written.function_body(), *return_type,
-                       meaning->parameters, function))
-        return none_value;
-    return function;
+    auto body = function_body(written.function_body(), *return_type,
+                              meaning->parameters, *function);
+    if (!body)
+        return body.failure();
+    return *function;
 }
 
 /* [dcl.fct.def.general]/2: "The type of a parameter or the return type for
    a function definition shall not be a (possibly cv-qualified) class type
    that is incomplete or abstract within the function body unless the
    function is deleted" */
-bool DeclarationRules::parameters_complete(Function function)
+Checked DeclarationRules::parameters_complete(Function function)
 {
     for (Parameter parameter : function.parameters()) {
         if (parameter.type.is_complete())
             continue;
-        context.ill_formed(parameter.where, "dcl.fct.def.general",
-                           "a parameter of an incomplete type");
-        return false;
+        return context.ill_formed(parameter.where, "dcl.fct.def.general",
+                                  "a parameter of an incomplete type");
     }
-    return true;
+    return done;
 }
 
 /* [basic.scope.block]/2: "A parameter name shall not be redeclared in the
    outermost block of the function definition" */
-bool DeclarationRules::redeclares_parameter(SyntaxElement id)
+Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
 {
     Scope block = context.scope();
     if (block.kind() != ScopeKind::Block)
-        return false;
+        return done;
     Scope around = *block.enclosing();
     if (around.kind() != ScopeKind::FunctionParameters ||
         !around.find(context.name(id)))
-        return false;
-    context.ill_formed(id, "basic.scope.block",
-                       "a parameter redeclared in the function's outermost "
-                       "block");
-    return true;
+        return done;
+    return context.ill_formed(id, "basic.scope.block",
+                              "a parameter redeclared in the function's "
+                              "outermost block");
 }
 
 Analysed<Statement>

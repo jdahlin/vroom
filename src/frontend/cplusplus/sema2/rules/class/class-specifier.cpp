@@ -56,7 +56,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     }
     auto defined = class_named(head[0], head.identifier(), *key, true);
     if (!defined)
-        return none_value;
+        return defined.failure();
     EnteredScope body(context, defined->members());
     OwnedArray<MemberFunctionBody> bodies;
     if (written.member_specification())
@@ -109,7 +109,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                               "a class-key that does not "
                                               "agree with the class's "
                                               "declaration");
-                return named;
+                return *named;
             }
     return class_named(written[0], written.identifier(), *key, false);
 }
@@ -158,7 +158,7 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
-    return earlier;
+    return *earlier;
 }
 
 /*
@@ -326,31 +326,29 @@ void DeclarationRules::member_function_definition(
 }
 
 /* [dcl.stc]: a member's storage-class-specifier */
-bool DeclarationRules::member_storage(StorageClassSpecifier storage,
-                                      bool function)
+Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
+                                         bool function)
 {
     switch (storage.kind) {
     case StorageClass::None:
-        return true;
+        return done;
     /* [class.static] */
     case StorageClass::Static:
-        context.not_yet(storage.at, "class.static", "a static member");
-        return false;
+        return context.not_yet(storage.at, "class.static", "a static member");
     /* [dcl.stc]/5: "The extern specifier shall not be used in the
        declaration of a class member" */
     case StorageClass::Extern:
-        context.ill_formed(storage.at, "dcl.stc", "an extern member");
-        return false;
+        return context.ill_formed(storage.at, "dcl.stc", "an extern member");
     /* /8: "The mutable specifier shall appear only in the declaration of
        a non-static data member" (const and references are not analysed
        yet) */
     case StorageClass::Mutable:
         if (!function)
-            return true;
-        context.ill_formed(storage.at, "dcl.stc", "a mutable member function");
-        return false;
+            return done;
+        return context.ill_formed(storage.at, "dcl.stc",
+                                  "a mutable member function");
     }
-    return true;
+    return done;
 }
 
 /* [class.mfct]: a member function the member-specification declares */

@@ -24,7 +24,7 @@ StatementRules::expression_statement(ExpressionStatement written)
     ExpressionRules expressions(context);
     auto value = expressions.expression(operand);
     if (!value)
-        return none_value;
+        return value.failure();
     return context.expression_statement(at, *value);
 }
 

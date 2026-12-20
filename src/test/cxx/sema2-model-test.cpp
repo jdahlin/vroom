@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #include "common/fail.h"
+#include "../../frontend/cplusplus/sema2/context/analysed.h"
 #include "../../frontend/cplusplus/sema2/storage/storage.h"
 
 namespace cplusplus::sema2
@@ -171,6 +172,36 @@ void compound_read_as_return()
 
 int failures = 0;
 
+/* [Analysed]: a failure keeps its reason through a pass up to another
+   type; asking a value for its failure is an internal error */
+Analysed<uint32_t> refused()
+{
+    return Failed{Failure::Unsupported};
+}
+
+Analysed<uint64_t> passed_up()
+{
+    auto inner = refused();
+    if (!inner)
+        return inner.failure();
+    return uint64_t{*inner};
+}
+
+void failure_kept_through_types()
+{
+    auto outer = passed_up();
+    VCHECK(!outer && outer.unsupported() && !outer.diagnosed());
+    Checked diagnosed = Failed{Failure::Diagnosed};
+    VCHECK(diagnosed.diagnosed() && !diagnosed.unsupported());
+}
+
+void failure_of_a_value()
+{
+    Analysed<uint32_t> value = uint32_t{7};
+    VCHECK(value && *value == 7 && !value.diagnosed());
+    (void)value.failure();
+}
+
 void expect(bool failed, bool expected, const char *name)
 {
     if (failed == expected)
@@ -201,6 +232,9 @@ int main()
     expect(fails(detail_read_as_another_kind), true,
            "a variable's detail read as a function's");
     expect(fails(literal_value_whole), false, "a literal's value, both halves");
+    expect(fails(failure_kept_through_types), false,
+           "a refusal passed up stays a refusal");
+    expect(fails(failure_of_a_value), true, "the failure of a value");
     expect(fails(literal_read_as_call), true,
            "a literal's payload read as a call's");
     expect(fails(compound_read_as_return), true,

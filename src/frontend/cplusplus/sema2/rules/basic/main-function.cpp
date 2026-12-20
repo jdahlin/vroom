@@ -14,12 +14,12 @@ bool MainFunction::names(SyntaxElement declarator_id)
     return context.scope().is_global() && context.spells(declarator_id, "main");
 }
 
-bool MainFunction::check_return_type(Location at, Type return_type)
+Checked MainFunction::check_return_type(Location at, Type return_type)
 {
     if (return_type.is_int())
-        return true;
-    context.ill_formed(at, "basic.start.main", "'main' must return 'int'");
-    return false;
+        return done;
+    return context.ill_formed(at, "basic.start.main",
+                              "'main' must return 'int'");
 }
 
 } // namespace cplusplus::sema2

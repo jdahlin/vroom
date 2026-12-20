@@ -20,7 +20,7 @@ class MainFunction
     bool names(SyntaxElement declarator_id);
     /* [basic.start.main]/2: main "shall have a declared return type of type
        int" */
-    bool check_return_type(Location at, Type return_type);
+    Checked check_return_type(Location at, Type return_type);
 
   private:
     Context &context;

@@ -19,11 +19,9 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
 {
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
-    uint32_t errors = context.errors();
     DeclarationRules declarations(context);
-    declarations.simple_declaration(written);
-    if (context.errors() != errors)
-        return none_value;
+    if (Checked declared = declarations.simple_declaration(written); !declared)
+        return declared.failure();
     OwnedArray<Variable> declared;
     for (Declaration member : block.members_after(before))
         if (auto variable = member.as_variable())

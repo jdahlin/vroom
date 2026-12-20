@@ -87,7 +87,7 @@ Analysed<Namespace> DeclarationRules::namespace_named(SyntaxElement identifier,
             return context.ill_formed(at, "namespace.def",
                                       "a namespace that is not inline "
                                       "extended as inline");
-        return extended;
+        return *extended;
     }
     /* "Otherwise, the identifier is introduced as a namespace-name into
        the declarative region in which the named-namespace-definition
