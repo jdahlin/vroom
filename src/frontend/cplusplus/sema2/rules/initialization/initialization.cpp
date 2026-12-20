@@ -5,7 +5,10 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 
+#include <array>
 #include <bit>
+#include <math.h>
+#include <stdio.h>
 
 namespace cplusplus::sema2
 {
@@ -16,16 +19,310 @@ namespace cplusplus::sema2
 Analysed<Expression> InitializationRules::initialize(Type destination,
                                                      SyntaxElement written)
 {
-    SyntaxElement clause = syntax::equal_initializer_clause(written);
-    if (!clause)
-        return context.not_yet(written, "dcl.init",
-                               "an initializer other than = expression");
-    /* [dcl.init]/15: the = form is copy-initialization */
+    using Result = Analysed<Expression>;
+    return Initializer(written).visit(Overloaded{
+        [&](Initializer) -> Result {
+            return context.not_yet(written, "dcl.init", "this initializer");
+        },
+        [&](EqualInitializer equal) -> Result {
+            SyntaxElement clause = syntax::equal_initializer_clause(equal);
+            /* [dcl.init.list]/1: "List-initialization in a copy-initialization
+               context is called copy-list-initialization" */
+            if (!clause.is_token() && BracedInitList::accepts(clause.kind()))
+                return list_initialize(destination, BracedInitList(clause));
+            /* [dcl.init]/15: the = form is copy-initialization */
+            ExpressionRules expressions(context);
+            auto value = expressions.expression(clause);
+            if (!value)
+                return value.failure();
+            return copy_initialize(destination, *value);
+        },
+        [&](ParenthesizedInitializer list) -> Result {
+            return direct_initialize(destination, list);
+        },
+        [&](BracedInitList list) -> Result {
+            return list_initialize(destination, list);
+        },
+    });
+}
+
+/* [dcl.init]/16: "The initialization that occurs ... for an initializer
+   that is a parenthesized expression-list or a braced-init-list ... is
+   called direct-initialization"; /14: "If the entity being initialized
+   does not have class type, the expression-list in a parenthesized
+   initializer shall be a single expression."  Of the model's scalar
+   types the value is then /17.9's, as by copy-initialization (/17.8,
+   std::nullptr_t to bool, which only direct-initialization allows, is
+   not analysed yet) */
+Analysed<Expression>
+InitializationRules::direct_initialize(Type destination,
+                                       ParenthesizedInitializer list)
+{
+    if (destination.as_class() || destination.as_array())
+        return context.not_yet(list, "dcl.init",
+                               "a parenthesized initializer of a class or "
+                               "array");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::parenthesized_initializer_items(list, &items);
+    if (items.size() != 1)
+        return excess_elements();
     ExpressionRules expressions(context);
-    auto value = expressions.expression(clause);
+    auto value = expressions.expression(items[0]);
     if (!value)
         return value.failure();
     return copy_initialize(destination, *value);
+}
+
+/* [dcl.init.list]/3: "List-initialization of an object or reference of
+   type T is defined as follows", of the model's types: no class, no
+   aggregate (an array's is [dcl.init.aggr]) */
+Analysed<Expression> InitializationRules::list_initialize(Type destination,
+                                                          BracedInitList list)
+{
+    if (destination.as_class())
+        return context.not_yet(list, "dcl.init.list",
+                               "list-initialization of a class");
+    /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization is
+       performed ([dcl.init.aggr])" */
+    if (destination.as_array())
+        return context.not_yet(list, "dcl.init.aggr",
+                               "aggregate initialization of an array");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    /* /3.1: "If the braced-init-list contains a
+       designated-initializer-list, T shall be an aggregate class" */
+    if (!syntax::braced_init_list_items(list, &items))
+        return context.not_yet(list, "dcl.init.list",
+                               "a designated-initializer-list");
+    /* /3.11: "Otherwise, if the initializer list has no elements, the
+       object is value-initialized." */
+    if (items.empty()) {
+        /* [dcl.init]/9: "A program that calls for default-initialization
+           or value-initialization of an entity of reference type is
+           ill-formed." */
+        if (destination.as_reference())
+            return context.not_yet(list, "dcl.init.list",
+                                   "a reference initialized by {}");
+        return value_initialize(destination, context.location(list));
+    }
+    /* /3.12: "Otherwise, the program is ill-formed." */
+    if (items.size() != 1)
+        return excess_elements();
+    SyntaxElement element = items[0];
+    if (element.is(PreprocessingOpOrPunc::Ellipsis) ||
+        (!element.is_token() && BracedInitList::accepts(element.kind())))
+        return context.not_yet(element, "dcl.init.list",
+                               "a braced-init-list or pack expansion in "
+                               "a braced-init-list");
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(element);
+    if (!value)
+        return value.failure();
+    /* /3.9: "Otherwise, if the initializer list has a single element of
+       type E and either T is not a reference type or its referenced type
+       is reference-related to E, the object or reference is initialized
+       from that element (by copy-initialization for
+       copy-list-initialization, or by direct-initialization for
+       direct-list-initialization); if a narrowing conversion (see below)
+       is required to convert the element to T, the program is
+       ill-formed." */
+    if (destination.as_reference())
+        return copy_initialize(destination, *value);
+    Type source = value->type();
+    if (source.is_arithmetic() || source.as_pointer() || source.as_array() ||
+        source.as_function_type()) {
+        auto converted = pointer_value(*value);
+        if (!converted)
+            return converted.failure();
+        auto checked = check_narrowing(destination, *converted);
+        if (!checked)
+            return checked.failure();
+    }
+    return copy_initialize(destination, *value);
+}
+
+/* [dcl.init]/8: "To value-initialize an object of type T means: ...
+   otherwise, the object is zero-initialized"; /6: "if T is a scalar type
+   ([basic.types]), the object is initialized to the value obtained by
+   converting the integer literal 0 (zero) to T" */
+Analysed<Expression> InitializationRules::value_initialize(Type destination,
+                                                           Location at)
+{
+    Type type = destination.unqualified();
+    if (type.as_pointer()) {
+        Expression zero =
+            context.prvalue_literal(at, Type::fundamental(FundamentalType::Int),
+                                    0, LiteralCategory::Integer);
+        return context.convert(zero, type, ConversionKind::NullPointer);
+    }
+    if (type == Type::fundamental(FundamentalType::StdNullptrT))
+        return context.prvalue_literal(at, type, 0, LiteralCategory::Pointer);
+    if (type == Type::fundamental(FundamentalType::Bool))
+        return context.prvalue_literal(at, type, 0, LiteralCategory::Boolean);
+    if (type.is_floating_point())
+        return context.prvalue_literal(at, type, 0, LiteralCategory::Floating);
+    if (type.is_integral())
+        return context.prvalue_literal(at, type, 0, LiteralCategory::Integer);
+    return context.not_yet(at, "dcl.init", "value-initialization of this type");
+}
+
+/* clang: "excess elements in scalar initializer", at the declarator-id */
+Failed InitializationRules::excess_elements()
+{
+    return context.ill_formed(entity.written, "dcl.init",
+                              "excess elements in scalar initializer");
+}
+
+namespace
+{
+
+/* a 64-bit constant of the model as the mathematical value of `type`'s:
+   sign-extended for a signed type */
+common::Int128 integer_value(const Context &context, uint64_t value,
+                             FundamentalType type)
+{
+    if (context.is_signed(type))
+        return static_cast<int64_t>(value);
+    return value;
+}
+
+} // namespace
+
+/*
+ * [dcl.init.list]/7: "A narrowing conversion is an implicit conversion
+ *   - from a floating-point type to an integer type, or
+ *   - from long double to double or float, or from double to float,
+ *     except where the source is a constant expression and the actual
+ *     value after conversion is within the range of values that can be
+ *     represented (even if it cannot be represented exactly), or
+ *   - from an integer type or unscoped enumeration type to a
+ *     floating-point type, except where the source is a constant
+ *     expression and the actual value after conversion will fit into the
+ *     target type and will produce the original value when converted back
+ *     to the original type, or
+ *   - from an integer type or unscoped enumeration type to an integer type
+ *     that cannot represent all the values of the original type, except
+ *     where the source is a constant expression whose value after integral
+ *     promotions will fit into the target type, or
+ *   - from a pointer type or a pointer-to-member type to bool."
+ * Ported from sema/declaration/initializer.cpp's narrowing; the messages
+ * are clang's (an error of -Wc++11-narrowing, after which it goes on).
+ */
+Checked InitializationRules::check_narrowing(Type destination,
+                                             Expression source)
+{
+    Type from_type = source.type().unqualified();
+    Type to_type = destination.unqualified();
+    Location at = source.where();
+    if (from_type.as_pointer()) {
+        if (to_type == Type::fundamental(FundamentalType::Bool)) {
+            (void)context.ill_formed(at, "dcl.init.list",
+                                     "type '{}' cannot be narrowed to '{}' "
+                                     "in initializer list",
+                                     from_type, to_type);
+            context.note(at, "insert an explicit cast to silence this {}",
+                         "issue");
+        }
+        return done;
+    }
+    if (!from_type.is_arithmetic() || !to_type.is_arithmetic())
+        return done;
+    FundamentalType f = from_type.fundamental_type();
+    FundamentalType t = to_type.fundamental_type();
+    if (from_type.is_floating_point() && to_type.is_integral()) {
+        (void)context.ill_formed(at, "dcl.init.list",
+                                 "type '{}' cannot be narrowed to '{}' in "
+                                 "initializer list",
+                                 from_type, to_type);
+        context.note(at, "insert an explicit cast to silence this {}", "issue");
+        return done;
+    }
+    bool may_narrow = false;
+    if (from_type.is_floating_point()) {
+        may_narrow =
+            (f == FundamentalType::LongDouble &&
+             t != FundamentalType::LongDouble) ||
+            (f == FundamentalType::Double && t == FundamentalType::Float);
+    } else if (to_type.is_floating_point()) {
+        may_narrow = true;
+    } else {
+        unsigned wf = context.width(f);
+        unsigned wt = context.width(t);
+        bool sf = context.is_signed(f);
+        bool st = context.is_signed(t);
+        bool all = false;
+        if (f == FundamentalType::Bool)
+            all = true;
+        else if (t == FundamentalType::Bool)
+            all = false;
+        else if (sf == st)
+            all = wt >= wf;
+        else if (!sf && st)
+            all = wt > wf;
+        may_narrow = !all;
+    }
+    if (!may_narrow)
+        return done;
+    /* (long double's values are not in the model, nor are those of an
+       integer wider than 64 bits) */
+    if (unmodelled_floating(f) || unmodelled_floating(t) ||
+        context.width(f) > 64 || context.width(t) > 64)
+        return context.not_yet(at, "dcl.init.list",
+                               "a narrowing check of this type");
+    refused_quietly = false;
+    auto value = evaluate(source, Report::Nothing);
+    if (!value)
+        return value.failure();
+    if (!*value) {
+        /* (whether a call or an address is a constant expression is not
+           analysed yet: no claim that it is none) */
+        if (refused_quietly)
+            return context.not_yet(at, "dcl.init.list",
+                                   "a narrowing check of a value whose "
+                                   "constancy is not analysed");
+        (void)context.ill_formed(at, "dcl.init.list",
+                                 "non-constant-expression cannot be narrowed "
+                                 "from type '{}' to '{}' in initializer list",
+                                 from_type, to_type);
+        context.note(at, "insert an explicit cast to silence this {}", "issue");
+        return done;
+    }
+    uint64_t v = **value;
+    OperationValue converted = context.converted_value(v, f, t);
+    bool narrows = false;
+    if (from_type.is_floating_point()) {
+        /* within the range: a finite value stays finite */
+        auto before = std::bit_cast<double>(v);
+        auto after = std::bit_cast<double>(converted.value);
+        narrows = isfinite(before) && !isfinite(after);
+    } else if (to_type.is_floating_point()) {
+        OperationValue back = context.converted_value(converted.value, t, f);
+        narrows = back.fault != OperationFault::None || back.value != v;
+    } else {
+        narrows = integer_value(context, v, f) !=
+                  integer_value(context, converted.value, t);
+    }
+    if (!narrows)
+        return done;
+    narrowed = true;
+    if (from_type.is_floating_point()) {
+        std::array<char, 40> printed{};
+        snprintf(printed.data(), printed.size(), "%e",
+                 std::bit_cast<double>(v));
+        (void)context.ill_formed(at, "dcl.init.list",
+                                 "constant expression evaluates to {} which "
+                                 "cannot be narrowed to type '{}'",
+                                 static_cast<const char *>(printed.data()),
+                                 to_type);
+    } else {
+        (void)context.ill_formed(
+            at, "dcl.init.list",
+            "constant expression evaluates to {} which cannot be narrowed "
+            "to type '{}'",
+            ModelInteger{.value = v, .is_signed = context.is_signed(f)},
+            to_type);
+    }
+    context.note(at, "insert an explicit cast to silence this {}", "issue");
+    return done;
 }
 
 /* [dcl.init]/17: "The semantics of initializers are as follows.  The
@@ -273,8 +570,11 @@ void InitializationRules::warn_changed_value(Type destination,
     }
     /* [impl.clang] -Wimplicit-const-int-float-conversion: an integer
        constant the conversion to a floating-point type rounds
-       ([conv.fpint]/2) */
+       ([conv.fpint]/2); not after a narrowing error, which said it
+       (clang says -Wconstant-conversion's after one, not this one) */
     if (converted.conversion() == ConversionKind::FloatingIntegral) {
+        if (narrowed)
+            return;
         auto known = evaluate(converted.operand(), Report::Nothing);
         if (!known || !*known)
             return;

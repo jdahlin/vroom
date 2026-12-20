@@ -18,6 +18,7 @@ namespace cplusplus::sema2::syntax
 /* the syntax views sema2 names as syntax::X */
 using cplusplus::AliasDeclaration;
 using cplusplus::Assignment;
+using cplusplus::BracedInitList;
 using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
@@ -32,6 +33,7 @@ using cplusplus::ElaboratedClassSpecifier;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
+using cplusplus::InitializerList;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
 using cplusplus::MemberSpecification;
@@ -43,6 +45,7 @@ using cplusplus::NoexceptSpecifier;
 using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::ParenthesizedInitializer;
 using cplusplus::ParenthesizedOrThis;
 using cplusplus::PointerAbstractDeclarator;
 using cplusplus::PtrAbstractDeclarator;
@@ -323,6 +326,49 @@ template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
         [&](ExpressionList one) { out->append(one); },
         [&](InitializerClauses many) { list_items(many, out); },
     });
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     initializer:
+ *         brace-or-equal-initializer
+ *         '(' expression-list ')'
+ *
+ * the expressions between the parentheses, in order (a literal is a
+ * token, which the view's typed reader does not give)
+ */
+template <typename Out>
+void parenthesized_initializer_items(ParenthesizedInitializer list, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(list).elements())
+        if (!e.is(PreprocessingOpOrPunc::LeftParenthesis) &&
+            !e.is(PreprocessingOpOrPunc::RightParenthesis))
+            expression_list_items(e, out);
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     braced-init-list:
+ *         '{' initializer-list ','_opt '}'
+ *         '{' designated-initializer-list ','_opt '}'
+ *         '{' '}'
+ *
+ * the initializer-clauses of the first form, in order (none of { });
+ * false for a designated-initializer-list ([ext:gnu_designated_initializers]
+ * a GNU one too), whose items are not appended
+ */
+template <typename Out>
+bool braced_init_list_items(BracedInitList list, Out *out)
+{
+    SyntaxElement elements = list.braced().elements();
+    if (!elements)
+        return true;
+    if (!elements.is_token() && !InitializerList::accepts(elements.kind()))
+        return false;
+    expression_list_items(elements, out);
+    return true;
 }
 
 /*
