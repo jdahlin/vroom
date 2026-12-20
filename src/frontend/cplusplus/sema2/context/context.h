@@ -77,6 +77,15 @@ class Context
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
+    /* [temp.pre]: a new template of the templated kind, a member of the
+       current scope, with these parameters */
+    Template declare_template(Location at, Name name, DeclarationKind templated,
+                              const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.param]/13: a redeclaration's default template-arguments merged
+       into the template's; [basic.def]: a definition of it */
+    void redeclare_template(Template declared,
+                            const OwnedArray<TemplateParameter> &parameters,
+                            bool definition);
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

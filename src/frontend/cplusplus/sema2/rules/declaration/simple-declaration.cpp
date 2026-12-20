@@ -89,6 +89,11 @@ Analysed<Function> DeclarationRules::function_declaration(SyntaxElement id,
        declarative region "shall all refer to the same entity, or all refer
        to functions and function templates" */
     auto function = previous->as_function();
+    if (auto earlier = previous->as_template())
+        if (earlier->templated() == DeclarationKind::Function)
+            return context.not_yet(id, "over.load",
+                                   "a function and a function template of "
+                                   "one name");
     if (!function)
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "

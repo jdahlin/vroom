@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../../model/template.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -31,6 +32,8 @@ class DeclarationRules
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
+    /* [temp.pre] */
+    void template_declaration(syntax::TemplateDeclaration written);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
@@ -65,6 +68,32 @@ class DeclarationRules
     /* [namespace.def]/3: the declarations of a namespace-body */
     void namespace_body(Namespace entered,
                         Optional<syntax::DeclarationSeq> declarations);
+
+    /* [temp.param] */
+    bool template_head(syntax::TemplateHead written,
+                       OwnedArray<TemplateParameter> *parameters);
+    bool template_parameter(SyntaxElement written,
+                            OwnedArray<TemplateParameter> *parameters);
+    bool type_parameter(syntax::TypeParameter written,
+                        OwnedArray<TemplateParameter> *parameters);
+    bool non_type_parameter(syntax::ParameterDeclaration written,
+                            OwnedArray<TemplateParameter> *parameters);
+    /* [temp.pre]/2: the declaration a template-declaration templates */
+    void templated_simple_declaration(
+        syntax::SimpleDeclaration written,
+        const OwnedArray<TemplateParameter> &parameters);
+    void templated_function_definition(
+        syntax::FunctionDefinition written,
+        const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.pre]: the template a declaration of this name declares, new
+       or redeclared */
+    Analysed<Template>
+    template_named(SyntaxElement id, DeclarationKind templated,
+                   const OwnedArray<TemplateParameter> &parameters,
+                   bool definition);
+    /* [temp.over.link]/6 */
+    bool same_template_head(Template earlier,
+                            const OwnedArray<TemplateParameter> &parameters);
 
     Context &context;
 };

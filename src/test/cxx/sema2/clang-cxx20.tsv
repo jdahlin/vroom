@@ -1,7 +1,7 @@
 # RUN	outcome [subclause]: the C++20 runs of clang/test/CXX under -fsema2; vtest sema2 --bless
 CXX/basic/basic.def.odr/p2-typeid.cpp	not-yet	dcl.type.elab
 CXX/basic/basic.def.odr/p2.cpp	not-yet	basic.fundamental
-CXX/basic/basic.link/p8.cpp	not-yet	temp.pre
+CXX/basic/basic.link/p8.cpp	not-yet	class.pre
 CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	dcl.typedef
 CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	class.pre
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
@@ -20,7 +20,7 @@ CXX/class/class.compare/class.rel/p2.cpp	not-yet	class.pre
 CXX/class/class.compare/class.spaceship/p1.cpp	not-yet	class.pre
 CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	class.pre
 CXX/class/class.compare/class.spaceship/p3.cpp	not-yet	class.pre
-CXX/class/class.dtor/p4.cpp	not-yet	temp.pre
+CXX/class/class.dtor/p4.cpp	not-yet	class.pre
 CXX/class/class.init/class.copy.elision/p1.cpp	not-yet	class.pre
 CXX/class/class.init/class.copy.elision/p3.cpp	not-yet	class.pre
 CXX/dcl.dcl/basic.namespace/namespace.def/p7.cpp	not-parsed
@@ -36,17 +36,17 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p9.cpp	not-yet	dcl.constexpr
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	not-yet	dcl.constinit
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	not-yet	dcl.type.cv
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	temp.pre
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	class.pre
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	not-yet	basic.fundamental
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	not-yet	temp.pre
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	not-yet	temp.pre
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	not-yet	class.pre
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	not-yet	dcl.spec.auto
 CXX/dcl.decl/dcl.decl.general/p4-20.cpp	not-parsed
 CXX/dcl.decl/dcl.fct.def/dcl.fct.def.default/p1.cpp	not-parsed
 CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp	not-yet	class.pre
 CXX/dcl.decl/dcl.meaning/dcl.fct/p23.cpp	not-yet	temp.expl.spec
 CXX/dcl/dcl.decl/p3.cpp	not-parsed
 CXX/dcl/dcl.fct/p17.cpp	not-parsed
-CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	not-yet	temp.pre
+CXX/dcl/dcl.spec/dcl.type/dcl.spec.auto/p6.cpp	not-yet	dcl.constexpr
 CXX/drs/cwg0xx.cpp	not-parsed
 CXX/drs/cwg10xx.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg118.cpp	not-yet	class.pre
@@ -54,14 +54,14 @@ CXX/drs/cwg11xx.cpp	not-parsed
 CXX/drs/cwg124.cpp	not-yet	dcl.stc
 CXX/drs/cwg12xx.cpp	not-yet	dcl.typedef
 CXX/drs/cwg13xx.cpp	not-yet	ext:gnu_extension_keyword
-CXX/drs/cwg14xx.cpp	not-yet	temp.pre
+CXX/drs/cwg14xx.cpp	not-yet	class.pre
 CXX/drs/cwg158.cpp	not-yet	dcl.type.cv
 CXX/drs/cwg15xx.cpp	not-yet	basic.fundamental
 CXX/drs/cwg16xx.cpp	not-yet	dcl.typedef
 CXX/drs/cwg1736.cpp	not-yet	class.pre
 CXX/drs/cwg1748.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg177x.cpp	not-yet	dcl.spec.auto
-CXX/drs/cwg17xx.cpp	not-yet	temp.pre
+CXX/drs/cwg17xx.cpp	not-yet	class.pre
 CXX/drs/cwg1807.cpp	not-yet	class.pre
 CXX/drs/cwg1818.cpp	not-yet	dcl.link
 CXX/drs/cwg185.cpp	not-yet	class.pre
@@ -71,17 +71,17 @@ CXX/drs/cwg199.cpp	not-yet	class.pre
 CXX/drs/cwg19xx.cpp	not-parsed
 CXX/drs/cwg1xx.cpp	not-parsed
 CXX/drs/cwg201.cpp	not-yet	dcl.stc
-CXX/drs/cwg2026.cpp	not-yet	temp.pre
+CXX/drs/cwg2026.cpp	not-yet	class.pre
 CXX/drs/cwg20xx.cpp	not-parsed
 CXX/drs/cwg210.cpp	not-yet	class.pre
 CXX/drs/cwg2149.cpp	not-yet	class.pre
 CXX/drs/cwg21xx.cpp	not-parsed
 CXX/drs/cwg22xx.cpp	not-yet	ext:gnu_extension_keyword
-CXX/drs/cwg2335.cpp	not-yet	temp.pre
+CXX/drs/cwg2335.cpp	not-yet	class.pre
 CXX/drs/cwg2353.cpp	not-yet	class.pre
 CXX/drs/cwg23xx.cpp	not-parsed
 CXX/drs/cwg2406.cpp	not-yet	basic.fundamental
-CXX/drs/cwg24xx.cpp	not-yet	temp.pre
+CXX/drs/cwg24xx.cpp	not-yet	class.pre
 CXX/drs/cwg2504.cpp	not-yet	class.pre
 CXX/drs/cwg25xx.cpp	not-yet	class.pre
 CXX/drs/cwg26xx.cpp	not-parsed
@@ -91,13 +91,13 @@ CXX/drs/cwg27xx.cpp	not-yet	dcl.typedef
 CXX/drs/cwg2881.cpp	agree
 CXX/drs/cwg28xx.cpp	not-yet	class.pre
 CXX/drs/cwg292.cpp	not-yet	dcl.stc
-CXX/drs/cwg29xx.cpp	not-yet	temp.pre
+CXX/drs/cwg29xx.cpp	not-yet	dcl.decl
 CXX/drs/cwg2xx.cpp	not-yet	dcl.typedef
 CXX/drs/cwg3088.cpp	not-parsed
 CXX/drs/cwg30xx.cpp	not-yet	basic.fundamental
 CXX/drs/cwg31xx.cpp	not-yet	dcl.type.cv
 CXX/drs/cwg329.cpp	not-yet	class.pre
-CXX/drs/cwg390.cpp	not-yet	temp.pre
+CXX/drs/cwg390.cpp	not-yet	class.pre
 CXX/drs/cwg392.cpp	not-yet	class.pre
 CXX/drs/cwg3xx.cpp	not-parsed
 CXX/drs/cwg412.cpp	not-yet	ext:gnu_extension_keyword
@@ -113,7 +113,7 @@ CXX/drs/cwg571.cpp	not-yet	dcl.typedef
 CXX/drs/cwg593.cpp	not-yet	basic.fundamental
 CXX/drs/cwg5xx.cpp	not-parsed
 CXX/drs/cwg6.cpp	not-yet	class.pre
-CXX/drs/cwg605.cpp	not-yet	temp.pre
+CXX/drs/cwg605.cpp	not-yet	dcl.stc
 CXX/drs/cwg650.cpp	not-yet	class.pre
 CXX/drs/cwg653.cpp	not-yet	class.pre
 CXX/drs/cwg658.cpp	not-yet	basic.fundamental
@@ -132,19 +132,19 @@ CXX/expr/expr.arith.conv/p2.cpp	not-yet	dcl.stc
 CXX/expr/expr.const/p2-0x.cpp	not-yet	class.pre
 CXX/expr/expr.const/p6-2a.cpp	not-yet	dcl.constexpr
 CXX/expr/expr.const/p8-2a.cpp	not-yet	class.pre
-CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	not-yet	temp.pre
-CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	not-yet	temp.pre
-CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	temp.pre
-CXX/expr/expr.prim/expr.prim.id/p4.cpp	not-yet	temp.pre
-CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	not-yet	temp.pre
+CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	not-yet	basic.fundamental
+CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	not-yet	temp.constr.decl
+CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	temp.concept
+CXX/expr/expr.prim/expr.prim.id/p4.cpp	not-yet	class.pre
+CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	not-yet	dcl.type.simple
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	not-yet	basic.fundamental
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	not-yet	dcl.spec.auto
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	not-yet	dcl.ptr
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	dcl.pre
-CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.pre
+CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	dcl.constexpr
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
-CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	temp.pre
+CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	temp.concept
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	dcl.typedef
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.type.elab
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	dcl.typedef
@@ -165,59 +165,59 @@ CXX/over/over.built/ast-20.cpp	not-yet	class.pre
 CXX/over/over.built/spaceship.cpp	not-yet	class.pre
 CXX/over/over.load/p2-0x.cpp	not-yet	class.pre
 CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	not-yet	class.pre
-CXX/over/over.match/over.match.best/p1-2a.cpp	not-yet	temp.pre
-CXX/over/over.match/over.match.best/p2.cpp	not-yet	temp.pre
+CXX/over/over.match/over.match.best/p1-2a.cpp	not-yet	dcl.constexpr
+CXX/over/over.match/over.match.best/p2.cpp	not-yet	temp.concept
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	not-yet	dcl.enum
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp#2	not-yet	dcl.type.elab
-CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	not-yet	temp.pre
+CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	not-yet	class.pre
 CXX/over/over.match/over.match.funcs/over.match.oper/p9-2a.cpp	not-yet	class.pre
 CXX/over/over.match/over.match.viable/p3.cpp	not-yet	class.pre
-CXX/over/over.oper/over.oper.general/p1.cpp	not-yet	temp.pre
-CXX/over/over.over/p4-2a.cpp	not-yet	temp.pre
+CXX/over/over.oper/over.oper.general/p1.cpp	not-yet	basic.fundamental
+CXX/over/over.over/p4-2a.cpp	not-yet	dcl.constexpr
 CXX/special/class.copy/p3-cxx11.cpp	not-yet	class.pre
-CXX/temp/concept/p4.cpp	not-yet	temp.pre
+CXX/temp/concept/p4.cpp	not-yet	temp.concept
 CXX/temp/temp.arg/temp.arg.nontype/p1-cxx20.cpp	not-yet	dcl.typedef
-CXX/temp/temp.arg/temp.arg.template/p3-2a.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.atomic/constrant-satisfaction-conversions.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.decl/p3.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.pre
+CXX/temp/temp.arg/temp.arg.template/p3-2a.cpp	not-yet	temp.concept
+CXX/temp/temp.constr/temp.constr.atomic/constrant-satisfaction-conversions.cpp	not-yet	temp.concept
+CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	not-yet	dcl.constexpr
+CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.decl/p3.cpp	not-yet	class.pre
+CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.concept
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	not-yet	class.pre
-CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	not-yet	temp.pre
-CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	not-yet	temp.pre
-CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	not-yet	temp.pre
-CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	not-yet	temp.pre
-CXX/temp/temp.decls/temp.friend/p5.cpp	not-yet	temp.pre
-CXX/temp/temp.decls/temp.mem/p1.cpp	not-yet	temp.pre
+CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	temp.concept
+CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	not-yet	dcl.constexpr
+CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	not-yet	temp.constr.decl
+CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	not-yet	temp.concept
+CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	not-yet	dcl.constexpr
+CXX/temp/temp.decls/temp.friend/p5.cpp	not-yet	class.pre
+CXX/temp/temp.decls/temp.mem/p1.cpp	not-yet	class.pre
 CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	class.pre
-CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	not-yet	temp.pre
+CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	not-yet	class.pre
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-yet	basic.fundamental
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
-CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	not-yet	temp.pre
+CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	not-yet	basic.fundamental
 CXX/temp/temp.deduct/p5.cpp	not-parsed
-CXX/temp/temp.deduct/p9.cpp	not-yet	temp.pre
-CXX/temp/temp.explicit/p8.cpp	not-yet	temp.pre
+CXX/temp/temp.deduct/p9.cpp	not-yet	dcl.spec.auto
+CXX/temp/temp.explicit/p8.cpp	not-yet	temp.constr.decl
 CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	not-yet	class.pre
-CXX/temp/temp.param/p10-2a.cpp	not-yet	temp.pre
+CXX/temp/temp.param/p10-2a.cpp	not-yet	temp.concept
 CXX/temp/temp.param/p7.cpp	not-yet	dcl.type.elab
 CXX/temp/temp.param/p8-cxx20.cpp	not-yet	class.pre
 CXX/temp/temp.pre/p6.cpp	not-yet	dcl.link
 CXX/temp/temp.res/p4.cpp	not-parsed
 CXX/temp/temp.res/temp.local/p8.cpp	not-yet	dcl.enum
-CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	not-yet	temp.pre
-CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	temp.pre
-CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	temp.pre
-CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.pre
+CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	not-yet	temp.concept
+CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	dcl.stc
+CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	class.pre
+CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.concept
 SemaCXX/GH156458.cpp	not-parsed
-SemaCXX/GH161671.cpp	not-yet	temp.pre
-SemaCXX/GH190333.cpp	not-yet	temp.pre
+SemaCXX/GH161671.cpp	not-yet	dcl.type.simple
+SemaCXX/GH190333.cpp	not-yet	temp.constr.decl
 SemaCXX/GH195416.cpp	not-yet	dcl.constexpr
 SemaCXX/GH222605.cpp	not-yet	class.pre
 SemaCXX/GH62596.cpp	not-yet	class.pre
@@ -226,30 +226,30 @@ SemaCXX/P1155.cpp	not-yet	class.pre
 SemaCXX/PR172001.cpp	not-yet	class.pre
 SemaCXX/PR172001.cpp#2	not-yet	dcl.typedef
 SemaCXX/PR172001.cpp#3	not-yet	dcl.type.elab
-SemaCXX/PR172001.cpp#4	not-yet	temp.pre
+SemaCXX/PR172001.cpp#4	not-yet	class.pre
 SemaCXX/PR172001.cpp#5	not-yet	dcl.typedef
 SemaCXX/PR57778.cpp	agree
 SemaCXX/PR68542.cpp	not-yet	class.pre
-SemaCXX/PR68605.cpp	not-yet	temp.pre
-SemaCXX/PR68605.cpp#2	not-yet	temp.pre
-SemaCXX/PR68885.cpp	not-yet	temp.pre
+SemaCXX/PR68605.cpp	not-yet	dcl.type.simple
+SemaCXX/PR68605.cpp#2	not-yet	dcl.type.simple
+SemaCXX/PR68885.cpp	not-yet	dcl.spec.auto
 SemaCXX/PR86790.cpp	not-yet	dcl.enum
 SemaCXX/PR98671.cpp	not-yet	class.pre
-SemaCXX/addr-label-in-coroutines.cpp	not-yet	temp.pre
+SemaCXX/addr-label-in-coroutines.cpp	not-yet	class.pre
 SemaCXX/aggregate-default-member-initializers.cpp	not-yet	class.pre
 SemaCXX/aggregate-initialization.cpp	not-yet	class.pre
 SemaCXX/anonymous-struct.cpp	not-yet	class.pre
-SemaCXX/array-type-trait-with-template.cpp	not-yet	temp.pre
-SemaCXX/atomic-auto.cpp	not-yet	temp.pre
+SemaCXX/array-type-trait-with-template.cpp	not-yet	temp.alias
+SemaCXX/atomic-auto.cpp	not-yet	temp.concept
 SemaCXX/atomic-constexpr.cpp	not-yet	class.pre
 SemaCXX/attr-annotate-ast.cpp	not-yet	basic.fundamental
-SemaCXX/attr-annotate.cpp	not-yet	temp.pre
-SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	temp.pre
+SemaCXX/attr-annotate.cpp	not-yet	basic.fundamental
+SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	basic.fundamental
 SemaCXX/attr-malloc_span.cpp	not-yet	class.pre
-SemaCXX/attribute-pack-expansion.cpp	not-yet	temp.pre
+SemaCXX/attribute-pack-expansion.cpp	not-yet	basic.fundamental
 SemaCXX/bug149071318.cpp	not-yet	dcl.fct
 SemaCXX/builtin-assume-separate-storage.cpp	not-yet	dcl.constexpr
-SemaCXX/builtin-bit-cast.cpp	not-yet	temp.pre
+SemaCXX/builtin-bit-cast.cpp	not-yet	dcl.type.simple
 SemaCXX/builtin-constant-p.cpp	not-yet	dcl.typedef
 SemaCXX/builtin-dump-struct.cpp	not-yet	dcl.typedef
 SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	dcl.type.elab
@@ -257,21 +257,21 @@ SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	dcl.typedef
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	dcl.inline
 SemaCXX/builtin-object-size-cxx14.cpp	not-yet	dcl.typedef
 SemaCXX/builtin-overload-resolution.cpp	not-yet	dcl.type.cv
-SemaCXX/builtin-std-move-nobuiltin.cpp	not-yet	temp.pre
-SemaCXX/builtin-std-move-nobuiltin.cpp#2	not-yet	temp.pre
-SemaCXX/builtin-std-move.cpp	not-yet	temp.pre
-SemaCXX/builtin-std-move.cpp#2	not-yet	temp.pre
-SemaCXX/builtin-type-order.cpp	not-yet	class.pre
-SemaCXX/builtin-type-order.cpp#2	not-yet	class.pre
-SemaCXX/builtin_vectorelements.cpp	not-yet	temp.pre
+SemaCXX/builtin-std-move-nobuiltin.cpp	not-yet	dcl.constexpr
+SemaCXX/builtin-std-move-nobuiltin.cpp#2	not-yet	dcl.constexpr
+SemaCXX/builtin-std-move.cpp	not-yet	dcl.constexpr
+SemaCXX/builtin-std-move.cpp#2	not-yet	dcl.constexpr
+SemaCXX/builtin-type-order.cpp	not-yet	dcl.pre
+SemaCXX/builtin-type-order.cpp#2	not-yet	dcl.pre
+SemaCXX/builtin_vectorelements.cpp	not-yet	temp.alias
 SemaCXX/c99.cpp	not-parsed
 SemaCXX/char8_t.cpp	not-yet	basic.fundamental
-SemaCXX/co_await-ast.cpp	not-yet	temp.pre
+SemaCXX/co_await-ast.cpp	not-yet	dcl.type.elab
 SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	not-yet	dcl.typedef
-SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	temp.pre
+SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	class.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
-SemaCXX/concepts-subsumption.cpp	not-yet	temp.pre
+SemaCXX/concepts-subsumption.cpp	not-yet	temp.concept
 SemaCXX/constant-expression-cxx11.cpp	not-parsed
 SemaCXX/constant-expression-cxx14.cpp	not-parsed
 SemaCXX/constant-expression-cxx2a.cpp	not-parsed
@@ -282,14 +282,14 @@ SemaCXX/consteval-operators.cpp	not-yet	class.pre
 SemaCXX/consteval-return-void.cpp	not-yet	dcl.constexpr
 SemaCXX/constexpr-array-init.cpp	not-yet	class.pre
 SemaCXX/constexpr-builtin-bit-cast-fp80.cpp	not-yet	dcl.typedef
-SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	temp.pre
-SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	temp.pre
+SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	class.pre
+SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	class.pre
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp	not-yet	dcl.constexpr
 SemaCXX/constexpr-default-init-value-crash.cpp	not-yet	dcl.type.elab
 SemaCXX/constexpr-frame-describe.cpp	not-yet	class.pre
 SemaCXX/constexpr-function-recovery-crash.cpp	not-parsed
 SemaCXX/constexpr-if.cpp	not-yet	dcl.constexpr
-SemaCXX/constexpr-late-instantiation.cpp	not-yet	temp.pre
+SemaCXX/constexpr-late-instantiation.cpp	not-yet	dcl.constexpr
 SemaCXX/constexpr-never-constant.cpp	not-yet	dcl.constexpr
 SemaCXX/constexpr-single-element-array.cpp	not-yet	class.pre
 SemaCXX/constexpr-string.cpp	not-yet	dcl.link
@@ -302,46 +302,46 @@ SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	dcl.stc
 SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	dcl.stc
 SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	dcl.stc
 SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	dcl.stc
-SemaCXX/constrained-special-member-functions.cpp	not-yet	temp.pre
+SemaCXX/constrained-special-member-functions.cpp	not-yet	temp.concept
 SemaCXX/conversion-function.cpp	not-parsed
 SemaCXX/copy-initialization.cpp	not-yet	class.pre
-SemaCXX/coreturn-eh.cpp	not-yet	temp.pre
-SemaCXX/coreturn.cpp	not-yet	temp.pre
-SemaCXX/coro-lifetimebound.cpp	not-yet	temp.pre
-SemaCXX/coro-return-type-and-wrapper.cpp	not-yet	temp.pre
-SemaCXX/coroutine-alloc-2.cpp	not-yet	temp.pre
-SemaCXX/coroutine-alloc-3.cpp	not-yet	temp.pre
-SemaCXX/coroutine-alloc-4.cpp	not-yet	temp.pre
-SemaCXX/coroutine-allocs.cpp	not-yet	temp.pre
+SemaCXX/coreturn-eh.cpp	not-yet	class.pre
+SemaCXX/coreturn.cpp	not-yet	class.pre
+SemaCXX/coro-lifetimebound.cpp	not-yet	class.pre
+SemaCXX/coro-return-type-and-wrapper.cpp	not-yet	class.pre
+SemaCXX/coroutine-alloc-2.cpp	not-yet	dcl.type.elab
+SemaCXX/coroutine-alloc-3.cpp	not-yet	dcl.type.elab
+SemaCXX/coroutine-alloc-4.cpp	not-yet	class.pre
+SemaCXX/coroutine-allocs.cpp	not-yet	class.pre
 SemaCXX/coroutine-builtins.cpp	not-yet	stmt.dcl
-SemaCXX/coroutine-dealloc.cpp	not-yet	temp.pre
-SemaCXX/coroutine-final-suspend-noexcept.cpp	not-yet	temp.pre
-SemaCXX/coroutine-inherited-allocator.cpp	not-yet	temp.pre
-SemaCXX/coroutine-new-operator.cpp	not-yet	temp.pre
-SemaCXX/coroutine-no-move-ctor.cpp	not-yet	temp.pre
-SemaCXX/coroutine-no-valid-dealloc.cpp	not-yet	temp.pre
-SemaCXX/coroutine-noreturn.cpp	not-yet	temp.pre
-SemaCXX/coroutine-promise-ctor.cpp	not-yet	temp.pre
-SemaCXX/coroutine-rvo.cpp	not-yet	temp.pre
-SemaCXX/coroutine-seh.cpp	not-yet	temp.pre
-SemaCXX/coroutine-traits-undefined-template.cpp	not-yet	temp.pre
-SemaCXX/coroutine-unevaluate.cpp	not-yet	temp.pre
-SemaCXX/coroutine-unhandled_exception-warning.cpp	not-yet	temp.pre
-SemaCXX/coroutine-unhandled_exception-warning.cpp#2	not-yet	temp.pre
-SemaCXX/coroutine-uninitialized-warning-crash.cpp	not-yet	temp.pre
-SemaCXX/coroutine-unreachable-warning.cpp	not-yet	temp.pre
-SemaCXX/coroutine-vla.cpp	not-yet	temp.pre
-SemaCXX/coroutine-win32x86.cpp	not-yet	temp.pre
-SemaCXX/coroutine_handle-address-return-type.cpp	not-yet	temp.pre
+SemaCXX/coroutine-dealloc.cpp	not-yet	class.pre
+SemaCXX/coroutine-final-suspend-noexcept.cpp	not-yet	class.pre
+SemaCXX/coroutine-inherited-allocator.cpp	not-yet	class.pre
+SemaCXX/coroutine-new-operator.cpp	not-yet	class.pre
+SemaCXX/coroutine-no-move-ctor.cpp	not-yet	class.pre
+SemaCXX/coroutine-no-valid-dealloc.cpp	not-yet	class.pre
+SemaCXX/coroutine-noreturn.cpp	not-yet	class.pre
+SemaCXX/coroutine-promise-ctor.cpp	not-yet	class.pre
+SemaCXX/coroutine-rvo.cpp	not-yet	class.pre
+SemaCXX/coroutine-seh.cpp	not-yet	dcl.type.elab
+SemaCXX/coroutine-traits-undefined-template.cpp	not-yet	class.pre
+SemaCXX/coroutine-unevaluate.cpp	not-yet	class.pre
+SemaCXX/coroutine-unhandled_exception-warning.cpp	not-yet	class.pre
+SemaCXX/coroutine-unhandled_exception-warning.cpp#2	not-yet	class.pre
+SemaCXX/coroutine-uninitialized-warning-crash.cpp	not-yet	class.pre
+SemaCXX/coroutine-unreachable-warning.cpp	not-yet	class.pre
+SemaCXX/coroutine-vla.cpp	not-yet	class.pre
+SemaCXX/coroutine-win32x86.cpp	not-yet	dcl.type.elab
+SemaCXX/coroutine_handle-address-return-type.cpp	not-yet	dcl.type.elab
 SemaCXX/coroutines.cpp	not-parsed
 SemaCXX/coroutines.cpp#2	not-parsed
-SemaCXX/crash-GH10518.cpp	not-yet	temp.pre
-SemaCXX/crash-GH49103-2.cpp	not-yet	temp.pre
+SemaCXX/crash-GH10518.cpp	not-yet	class.pre
+SemaCXX/crash-GH49103-2.cpp	not-yet	dcl.type.elab
 SemaCXX/crash-GH67914.cpp	not-parsed
 SemaCXX/crash-GH76228.cpp	not-yet	dcl.type.elab
 SemaCXX/crash-GH78388.cpp	not-parsed
 SemaCXX/ctad-copy-init-list-narrowing.cpp	not-yet	dcl.typedef
-SemaCXX/ctad.cpp	not-yet	temp.pre
+SemaCXX/ctad.cpp	not-yet	class.pre
 SemaCXX/cxx-deprecated.cpp	not-yet	namespace.unnamed
 SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	dcl.type.elab
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
@@ -355,17 +355,17 @@ SemaCXX/cxx20-c99-designator.cpp	not-yet	class.pre
 SemaCXX/cxx20-c99-designator.cpp#2	not-yet	class.pre
 SemaCXX/cxx20-c99-designator.cpp#3	not-yet	class.pre
 SemaCXX/cxx20-c99-designator.cpp#4	not-yet	class.pre
-SemaCXX/cxx20-check-fptr-constraints.cpp	not-yet	temp.pre
+SemaCXX/cxx20-check-fptr-constraints.cpp	not-yet	class.pre
 SemaCXX/cxx20-constinit.cpp	not-yet	dcl.constinit
-SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.pre
-SemaCXX/cxx20-decomposition.cpp	not-yet	temp.pre
-SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	not-yet	temp.pre
+SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	class.pre
+SemaCXX/cxx20-decomposition.cpp	not-yet	dcl.constexpr
+SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	not-yet	class.pre
 SemaCXX/cxx20-designated-initializer-fixits.cpp	not-yet	class.pre
 SemaCXX/cxx20-lambda-decltype-this.cpp	not-yet	class.pre
 SemaCXX/cxx20-lambda-decltype-this.cpp#2	not-yet	class.pre
 SemaCXX/cxx20-p0388-unbound-ary.cpp	not-yet	dcl.array
 SemaCXX/cxx20-using-enum.cpp	not-parsed
-SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	not-yet	temp.pre
+SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	not-yet	class.pre
 SemaCXX/cxx23-assume.cpp	not-yet	class.pre
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
 SemaCXX/cxx2a-compat.cpp	not-parsed
@@ -375,7 +375,7 @@ SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	not-yet	dcl.typedef
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	dcl.constexpr
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	dcl.constexpr
 SemaCXX/cxx2a-destroying-delete.cpp	not-yet	dcl.typedef
-SemaCXX/cxx2a-explicit-bool-deferred.cpp	not-yet	temp.pre
+SemaCXX/cxx2a-explicit-bool-deferred.cpp	not-yet	class.pre
 SemaCXX/cxx2a-explicit-bool.cpp	not-parsed
 SemaCXX/cxx2a-initializer-aggregates.cpp	not-yet	class.pre
 SemaCXX/cxx2a-initializer-aggregates.cpp#2	not-yet	class.pre
@@ -389,10 +389,10 @@ SemaCXX/cxx2a-lambda-equals-this.cpp	not-yet	class.pre
 SemaCXX/cxx2a-ms-no-unique-address.cpp	not-yet	basic.fundamental
 SemaCXX/cxx2a-ms-no-unique-address.cpp#2	not-yet	basic.fundamental
 SemaCXX/cxx2a-no-unique-address.cpp	not-parsed
-SemaCXX/cxx2a-nttp-printing.cpp	not-yet	temp.pre
+SemaCXX/cxx2a-nttp-printing.cpp	not-yet	class.pre
 SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	not-yet	class.pre
-SemaCXX/cxx2a-template-lambdas.cpp	not-yet	temp.pre
-SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	temp.pre
+SemaCXX/cxx2a-template-lambdas.cpp	not-yet	dcl.inline
+SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	basic.fundamental
 SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	class.pre
 SemaCXX/cxx2a-virtual-base-used.cpp	not-yet	class.pre
 SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	dcl.constexpr
@@ -409,27 +409,27 @@ SemaCXX/deprecated.cpp#2	not-yet	dcl.inline
 SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	class.pre
 SemaCXX/diagnose_if.cpp	not-yet	dcl.typedef
 SemaCXX/disallow_void_deref.cpp	not-yet	basic.fundamental
-SemaCXX/dllexport-constrained-inherited-ctor.cpp	not-yet	temp.pre
+SemaCXX/dllexport-constrained-inherited-ctor.cpp	not-yet	basic.fundamental
 SemaCXX/enable_if.cpp	not-yet	dcl.typedef
 SemaCXX/enum-scoped.cpp	not-parsed
 SemaCXX/explicit.cpp	not-yet	class.pre
 SemaCXX/extended-usual-deallocation-functions.cpp	not-yet	dcl.typedef
 SemaCXX/extra-semi.cpp	not-yet	basic.fundamental
-SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.pre
-SemaCXX/friend-default-parameters.cpp	not-yet	temp.pre
+SemaCXX/fold_lambda_with_variadics.cpp	not-yet	class.pre
+SemaCXX/friend-default-parameters.cpp	not-yet	basic.fundamental
 SemaCXX/gh113468.cpp	not-yet	dcl.constexpr
 SemaCXX/gh134265.cpp	not-yet	class.pre
 SemaCXX/gh135694.cpp	not-yet	basic.fundamental
-SemaCXX/gh138098.cpp	not-yet	temp.pre
-SemaCXX/gh138775.cpp	not-yet	temp.pre
-SemaCXX/gh138775.cpp#2	not-yet	temp.pre
+SemaCXX/gh138098.cpp	not-yet	class.pre
+SemaCXX/gh138775.cpp	not-yet	dcl.constexpr
+SemaCXX/gh138775.cpp#2	not-yet	dcl.constexpr
 SemaCXX/gh183887.cpp	not-yet	dcl.type.elab
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	class.pre
-SemaCXX/gh53815.cpp	not-yet	temp.pre
+SemaCXX/gh53815.cpp	not-yet	dcl.stc
 SemaCXX/gh65522.cpp	not-yet	class.pre
 SemaCXX/gnu-constexpr-computed-goto.cpp	not-yet	dcl.constexpr
 SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	class.pre
-SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	temp.pre
+SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	dcl.spec.auto
 SemaCXX/implicit-special-member-deprecated.cpp	not-yet	dcl.enum
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	dcl.constexpr
 SemaCXX/instantiate-template-broken-nontype-default.cpp	not-parsed
@@ -437,20 +437,20 @@ SemaCXX/integer-overflow.cpp	not-yet	dcl.typedef
 SemaCXX/invalid-base-inheritance.cpp	not-parsed
 SemaCXX/invalid-if-constexpr.cpp	not-yet	basic.fundamental
 SemaCXX/invalid-member-expr.cpp	not-parsed
-SemaCXX/invalid-std-initializer-list.cpp	not-yet	temp.pre
+SemaCXX/invalid-std-initializer-list.cpp	not-yet	dcl.type.elab
 SemaCXX/labeled-break-continue.cpp	not-parsed
 SemaCXX/lambda-implicit-this-capture.cpp	not-yet	class.pre
 SemaCXX/lambda-implicit-this-capture.cpp#2	not-yet	class.pre
 SemaCXX/lambda-pack-expansion.cpp	not-yet	class.pre
-SemaCXX/lambda-unevaluated.cpp	not-yet	temp.pre
-SemaCXX/lambdas-implicit-explicit-template.cpp	not-yet	temp.pre
-SemaCXX/libcxx_is_trivially_equality_comparable_hack.cpp	not-yet	temp.pre
-SemaCXX/libstdcxx_is_nothrow_convertible_hack.cpp	not-yet	temp.pre
+SemaCXX/lambda-unevaluated.cpp	not-yet	dcl.spec.auto
+SemaCXX/lambdas-implicit-explicit-template.cpp	not-yet	basic.fundamental
+SemaCXX/libcxx_is_trivially_equality_comparable_hack.cpp	not-yet	class.pre
+SemaCXX/libstdcxx_is_nothrow_convertible_hack.cpp	not-yet	class.pre
 SemaCXX/literal-type.cpp	not-yet	dcl.pre
 SemaCXX/lookup-template-name-extern-CXX.cpp	not-yet	dcl.link
 SemaCXX/lookup-through-export.cpp	not-parsed
 SemaCXX/member-class-11.cpp	not-yet	class.pre
-SemaCXX/member-enum-declarations.cpp	not-yet	temp.pre
+SemaCXX/member-enum-declarations.cpp	not-yet	class.pre
 SemaCXX/microsoft-constexpr.cpp	not-parsed
 SemaCXX/microsoft-constexpr3.cpp	not-yet	class.pre
 SemaCXX/ms-constexpr-invalid.cpp	not-yet	basic.fundamental
@@ -461,7 +461,7 @@ SemaCXX/new-delete.cpp	not-parsed
 SemaCXX/new-delete.cpp#2	not-parsed
 SemaCXX/no-exceptions.cpp	not-yet	dcl.typedef
 SemaCXX/noexcept-destroying-delete.cpp	not-yet	class.pre
-SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	temp.pre
+SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	class.pre
 SemaCXX/os_log.cpp	not-yet	class.pre
 SemaCXX/overload-ary-bind.cpp	not-yet	basic.fundamental
 SemaCXX/overload-bitint.cpp	not-yet	dcl.enum
@@ -471,9 +471,9 @@ SemaCXX/overloaded-operator-decl.cpp	not-yet	class.pre
 SemaCXX/paren-list-agg-init.cpp	not-yet	class.pre
 SemaCXX/paren-list-agg-init.cpp#2	not-yet	class.pre
 SemaCXX/paren-list-init-expr.cpp	not-yet	class.pre
-SemaCXX/pr62174.cpp	not-yet	temp.pre
+SemaCXX/pr62174.cpp	not-yet	dcl.inline
 SemaCXX/pr64462.cpp	not-yet	dcl.spec.auto
-SemaCXX/pr98102.cpp	not-yet	temp.pre
+SemaCXX/pr98102.cpp	not-yet	basic.fundamental
 SemaCXX/ptrauth-qualifier.cpp	not-yet	class.pre
 SemaCXX/recovery-expr-type.cpp	not-yet	class.pre
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
@@ -482,24 +482,24 @@ SemaCXX/return-stack-addr.cpp	not-yet	dcl.ptr
 SemaCXX/self-comparison.cpp	not-yet	dcl.fct
 SemaCXX/shift.cpp	not-yet	dcl.link
 SemaCXX/size_t-literal.cpp	not-yet	dcl.typedef
-SemaCXX/source_location.cpp	not-yet	temp.pre
-SemaCXX/source_location.cpp#2	not-yet	temp.pre
+SemaCXX/source_location.cpp	not-yet	basic.fundamental
+SemaCXX/source_location.cpp#2	not-yet	basic.fundamental
 SemaCXX/std-compare-cxx2a.cpp	not-yet	basic.fundamental
 SemaCXX/std-compare-cxx2a.cpp#2	not-yet	class.pre
-SemaCXX/thread-safety-coro.cpp	not-yet	temp.pre
+SemaCXX/thread-safety-coro.cpp	not-yet	class.pre
 SemaCXX/try-print-as-string-literal-type-check.cpp	not-yet	class.pre
 SemaCXX/type-trait-common-type.cpp	not-yet	basic.fundamental
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	not-yet	dcl.pre
 SemaCXX/type-traits-nonobject.cpp	not-yet	dcl.pre
-SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	temp.pre
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	temp.pre
-SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	temp.pre
+SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	class.pre
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	class.pre
+SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	dcl.type.simple
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-parsed
 SemaCXX/type-traits.cpp	not-parsed
 SemaCXX/typeid-requires-typeinfo.cpp	not-yet	class.pre
 SemaCXX/typo-correction.cpp	not-parsed
-SemaCXX/undefined-partial-specialization.cpp	not-yet	temp.pre
-SemaCXX/uninitialized.cpp	not-yet	temp.pre
+SemaCXX/undefined-partial-specialization.cpp	not-yet	basic.fundamental
+SemaCXX/uninitialized.cpp	not-yet	dcl.constexpr
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	not-yet	basic.fundamental
 SemaCXX/using-if-exists.cpp	not-parsed
 SemaCXX/vector.cpp	not-yet	dcl.typedef
@@ -520,7 +520,7 @@ SemaCXX/warn-thread-safety-analysis.cpp	not-yet	class.pre
 SemaCXX/warn-thread-safety-analysis.cpp#2	not-yet	class.pre
 SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	not-yet	class.pre
 SemaCXX/warn-thread-safety-late-parsing.cpp	not-yet	class.pre
-SemaCXX/warn-throw-out-noexcept-coro.cpp	not-yet	temp.pre
+SemaCXX/warn-throw-out-noexcept-coro.cpp	not-yet	class.pre
 SemaCXX/warn-unsafe-buffer-usage-array.cpp	not-yet	basic.fundamental
 SemaCXX/warn-unsafe-buffer-usage-c-linkage.cpp	not-yet	dcl.link
 SemaCXX/warn-unsafe-buffer-usage-debug-unclaimed/warn-unsafe-buffer-usage-debug-unclaimed.cpp	not-yet	basic.fundamental
@@ -565,7 +565,7 @@ SemaCXX/warn-unsafe-buffer-usage-in-libc-call-subgroups.cpp#4	not-yet	dcl.typede
 SemaCXX/warn-unsafe-buffer-usage-in-libc-call-subgroups.cpp#5	not-yet	dcl.typedef
 SemaCXX/warn-unsafe-buffer-usage-in-static-sized-array-unsafe.cpp	not-yet	basic.fundamental
 SemaCXX/warn-unsafe-buffer-usage-in-static-sized-array.cpp	not-yet	basic.fundamental
-SemaCXX/warn-unsafe-buffer-usage-libc-functions-inline-namespace.cpp	not-yet	temp.pre
+SemaCXX/warn-unsafe-buffer-usage-libc-functions-inline-namespace.cpp	not-yet	dcl.type.simple
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp	not-yet	dcl.typedef
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#2	not-yet	dcl.typedef
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#3	not-yet	dcl.typedef
@@ -586,89 +586,89 @@ SemaCXX/warn-unsafe-buffer-usage-suggestions-crashes.cpp	not-yet	basic.fundament
 SemaCXX/warn-unsafe-buffer-usage-suggestions-flag.cpp	not-yet	basic.fundamental
 SemaCXX/warn-unsafe-buffer-usage-template-instantiation-notes.cpp	not-yet	basic.fundamental
 SemaCXX/warn-unsafe-buffer-usage-test-unreachable.cpp	not-yet	dcl.typedef
-SemaCXX/warn-unsafe-buffer-usage-unique-ptr.cpp	not-yet	temp.pre
+SemaCXX/warn-unsafe-buffer-usage-unique-ptr.cpp	not-yet	class.pre
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp	not-yet	dcl.type.elab
 SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp#2	not-yet	dcl.type.elab
 SemaCXX/warn-unsafe-buffer-usage.cpp	not-yet	basic.fundamental
 SemaCXX/warn-unsafe-buffer-usage.cpp#2	not-yet	basic.fundamental
-SemaCXX/warn-unsequenced-coro.cpp	not-yet	temp.pre
+SemaCXX/warn-unsequenced-coro.cpp	not-yet	class.pre
 SemaCXX/warn-unsequenced-paren-list-init.cpp	not-yet	class.pre
-SemaCXX/warn-unused-parameters-coroutine.cpp	not-yet	temp.pre
+SemaCXX/warn-unused-parameters-coroutine.cpp	not-yet	class.pre
 SemaCXX/warn-unused-private-field.cpp	not-yet	class.pre
 SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	dcl.type.elab
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
 SemaCXX/zero-length-arrays.cpp	not-yet	class.pre
-SemaTemplate/GH161657.cpp	not-yet	temp.pre
-SemaTemplate/GH164330.cpp	not-yet	temp.pre
-SemaTemplate/GH176155.cpp	not-yet	temp.pre
-SemaTemplate/GH71595.cpp	not-yet	temp.pre
-SemaTemplate/GH75426.cpp	not-yet	temp.pre
+SemaTemplate/GH161657.cpp	not-yet	class.pre
+SemaTemplate/GH164330.cpp	not-yet	class.pre
+SemaTemplate/GH176155.cpp	not-yet	class.pre
+SemaTemplate/GH71595.cpp	not-yet	temp.concept
+SemaTemplate/GH75426.cpp	not-yet	temp.concept
 SemaTemplate/PR77189.cpp	not-yet	class.pre
-SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	temp.pre
-SemaTemplate/alias-template-nondependent.cpp	not-yet	temp.pre
-SemaTemplate/concepts-GH53354.cpp	not-yet	temp.pre
+SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	class.pre
+SemaTemplate/alias-template-nondependent.cpp	not-yet	temp.alias
+SemaTemplate/concepts-GH53354.cpp	not-yet	temp.param
 SemaTemplate/concepts-GH86757.cpp	not-parsed
-SemaTemplate/concepts-PR54629.cpp	not-yet	temp.pre
-SemaTemplate/concepts-friends.cpp	not-yet	temp.pre
-SemaTemplate/concepts-inherited-ctor.cpp	not-yet	temp.pre
-SemaTemplate/concepts-lambda.cpp	not-yet	temp.pre
-SemaTemplate/concepts-no-early-substitution.cpp	not-yet	temp.pre
+SemaTemplate/concepts-PR54629.cpp	not-yet	class.pre
+SemaTemplate/concepts-friends.cpp	not-yet	temp.concept
+SemaTemplate/concepts-inherited-ctor.cpp	not-yet	class.pre
+SemaTemplate/concepts-lambda.cpp	not-yet	temp.concept
+SemaTemplate/concepts-no-early-substitution.cpp	not-yet	temp.concept
 SemaTemplate/concepts-out-of-line-def.cpp	not-yet	dcl.stc
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	dcl.constexpr
-SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.pre
-SemaTemplate/concepts-using-decl.cpp	not-yet	temp.pre
+SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.concept
+SemaTemplate/concepts-using-decl.cpp	not-yet	temp.concept
 SemaTemplate/concepts.cpp	not-parsed
-SemaTemplate/constraints.cpp	not-yet	temp.pre
+SemaTemplate/constraints.cpp	not-yet	class.pre
 SemaTemplate/constraints.cpp#2	not-yet	class.pre
-SemaTemplate/ctad.cpp	not-yet	temp.pre
+SemaTemplate/ctad.cpp	not-yet	class.pre
 SemaTemplate/cxx1z-fold-expressions.cpp	not-parsed
-SemaTemplate/cxx2a-constraint-caching.cpp	not-yet	temp.pre
-SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	temp.pre
-SemaTemplate/deduction-guide-partial-ordering.cpp	not-yet	temp.pre
-SemaTemplate/deduction-guide.cpp	not-yet	temp.pre
-SemaTemplate/default-arguments-cxx0x.cpp	not-yet	temp.pre
+SemaTemplate/cxx2a-constraint-caching.cpp	not-yet	temp.concept
+SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	dcl.constexpr
+SemaTemplate/deduction-guide-partial-ordering.cpp	not-yet	class.pre
+SemaTemplate/deduction-guide.cpp	not-yet	dcl.spec.auto
+SemaTemplate/default-arguments-cxx0x.cpp	not-yet	basic.fundamental
 SemaTemplate/default-member-init.cpp	not-yet	class.pre
-SemaTemplate/defaulted.cpp	not-yet	temp.pre
-SemaTemplate/deferred-concept-inst.cpp	not-yet	temp.pre
-SemaTemplate/dependent-expr.cpp	not-yet	temp.pre
+SemaTemplate/defaulted.cpp	not-yet	class.pre
+SemaTemplate/deferred-concept-inst.cpp	not-yet	class.pre
+SemaTemplate/dependent-expr.cpp	not-yet	basic.fundamental
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	dcl.type.elab
-SemaTemplate/diagnose-enable-if-t.cpp	not-yet	temp.pre
-SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	temp.pre
+SemaTemplate/diagnose-enable-if-t.cpp	not-yet	basic.fundamental
+SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	temp.concept
 SemaTemplate/fun-template-def.cpp	not-yet	dcl.typedef
-SemaTemplate/generic-lambda.cpp	not-yet	temp.pre
-SemaTemplate/gh57362.cpp	not-yet	temp.pre
+SemaTemplate/generic-lambda.cpp	not-yet	dcl.constexpr
+SemaTemplate/gh57362.cpp	not-yet	class.pre
 SemaTemplate/gh57943.cpp	not-yet	class.pre
-SemaTemplate/gh61159.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-abbreviated-template.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-expanded-type-constraint.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-local-class.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-member-specialization.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-requires-clause.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-static-local.cpp	not-yet	temp.pre
-SemaTemplate/instantiate-template-argument.cpp	not-yet	temp.pre
-SemaTemplate/lambda-capture-pack.cpp	not-yet	temp.pre
+SemaTemplate/gh61159.cpp	not-yet	class.pre
+SemaTemplate/instantiate-abbreviated-template.cpp	not-yet	temp.concept
+SemaTemplate/instantiate-expanded-type-constraint.cpp	not-yet	dcl.constexpr
+SemaTemplate/instantiate-local-class.cpp	not-yet	basic.fundamental
+SemaTemplate/instantiate-member-specialization.cpp	not-yet	class.pre
+SemaTemplate/instantiate-requires-clause.cpp	not-yet	temp.constr.decl
+SemaTemplate/instantiate-requires-expr.cpp	not-yet	dcl.constexpr
+SemaTemplate/instantiate-static-local.cpp	not-yet	dcl.decl
+SemaTemplate/instantiate-template-argument.cpp	not-yet	temp.concept
+SemaTemplate/lambda-capture-pack.cpp	not-yet	basic.fundamental
 SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
-SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.pre
-SemaTemplate/nested-implicit-deduction-guides.cpp	not-yet	temp.pre
-SemaTemplate/operator-template.cpp	not-yet	temp.pre
-SemaTemplate/pr52909.cpp	not-yet	temp.pre
+SemaTemplate/ms-unqualified-base-class.cpp	not-yet	class.pre
+SemaTemplate/nested-implicit-deduction-guides.cpp	not-yet	class.pre
+SemaTemplate/operator-template.cpp	not-yet	class.pre
+SemaTemplate/pr52909.cpp	not-yet	temp.concept
 SemaTemplate/pr52970.cpp	not-yet	dcl.type.elab
 SemaTemplate/recovery-crash-cxx20.cpp	not-yet	class.pre
 SemaTemplate/sort-types-builtin.cpp	not-parsed
 SemaTemplate/sort-types-builtin.cpp#2	not-parsed
-SemaTemplate/subst-into-subst.cpp	not-yet	temp.pre
-SemaTemplate/temp_arg_nontype_arg_type.cpp	not-yet	temp.pre
+SemaTemplate/subst-into-subst.cpp	not-yet	class.pre
+SemaTemplate/temp_arg_nontype_arg_type.cpp	not-yet	class.pre
 SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	dcl.typedef
-SemaTemplate/temp_arg_nontype_ref.cpp	not-yet	temp.pre
+SemaTemplate/temp_arg_nontype_ref.cpp	not-yet	dcl.type.simple
 SemaTemplate/temp_arg_string_printing.cpp	not-yet	dcl.typedef
-SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.pre
-SemaTemplate/temp_explicit.cpp	not-yet	temp.pre
-SemaTemplate/template-args-deduction-aggregates.cpp	not-yet	temp.pre
-SemaTemplate/trailing-return-short-circuit.cpp	not-yet	temp.pre
-SemaTemplate/undeclared-template.cpp	not-yet	temp.pre
+SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.param
+SemaTemplate/temp_explicit.cpp	not-yet	class.pre
+SemaTemplate/template-args-deduction-aggregates.cpp	not-yet	class.pre
+SemaTemplate/trailing-return-short-circuit.cpp	not-yet	temp.constr.decl
+SemaTemplate/undeclared-template.cpp	not-yet	temp.names
 SemaTemplate/using-decl.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/abi.symbols.cpp	not-yet	dcl.stc
 src/test/cxx/sema/gram/basic.def.odr-local-unevaluated.cpp	not-yet	basic.fundamental
@@ -676,7 +676,7 @@ src/test/cxx/sema/gram/basic.lookup.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/basic.lookup.ill-formed.cpp	not-parsed
 src/test/cxx/sema/gram/basic.lookup.qual.destructor-namespace.ill-formed.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	not-yet	basic.fundamental
-src/test/cxx/sema/gram/basic.scope.param-later-parameter.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/basic.scope.param-later-parameter.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/basic.scope.redeclaration-ill-formed-keeps-function.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/basic.stc.dynamic.allocation.ill-formed-held.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/basic.stc.dynamic.deallocation-destroying.cpp	not-yet	class.pre
@@ -684,7 +684,7 @@ src/test/cxx/sema/gram/clang-aggregate-bases.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/clang-array-extent.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/clang-assignable-traits.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/clang-base-of.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/clang-builtin-align.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/clang-builtin-align.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/clang-builtin-get-vtable-pointer.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/clang-class-traits.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/clang-complete-type.cpp	not-yet	dcl.type.elab
@@ -726,8 +726,8 @@ src/test/cxx/sema/gram/class.mem.body-error-keeps-class.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.mem.incomplete-member-keeps-class.cpp	not-yet	dcl.type.elab
 src/test/cxx/sema/gram/class.mem.nested-default-argument-names-outer.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.static.data-constexpr-redeclaration.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/class.static.data.template-static-definition.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/class.temporary-conv-fn-template.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/class.static.data.template-static-definition.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/class.temporary-conv-fn-template.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.temporary-deleted-destructor.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.temporary-member-access.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.temporary-static-assert-conversion.cpp	not-yet	class.pre
@@ -747,7 +747,7 @@ src/test/cxx/sema/gram/dcl.attr.statement.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/dcl.constexpr-default-initialized-class.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/dcl.enum-qualified-enum-head-name.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	not-yet	dcl.typedef
@@ -762,15 +762,15 @@ src/test/cxx/sema/gram/dcl.init.list.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/dcl.link.cpp	not-yet	dcl.link
 src/test/cxx/sema/gram/dcl.meaning.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	not-yet	dcl.type.elab
-src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	not-yet	temp.concept
+src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/dcl.stc.register.cpp	not-parsed
-src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	temp.concept
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	not-yet	dcl.type.cv
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/deleted-move.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	not-yet	dcl.enum
@@ -842,7 +842,7 @@ src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-opaque-array-bounds.ill-formed.cpp	not-yet	dcl.array
-src/test/cxx/sema/gram/expr.const-opaque-element-reference.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/expr.const-opaque-element-reference.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-ordering-equivalent.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/expr.const-placement-void-ptr.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/expr.const-pointer-arithmetic-bounds.ill-formed.cpp	not-yet	dcl.constexpr
@@ -874,14 +874,14 @@ src/test/cxx/sema/gram/expr.eq-string-literals-differ.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/expr.ill-formed.cpp	not-yet	dcl.type.cv
 src/test/cxx/sema/gram/expr.new-aligned-allocation.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/expr.new.placeholder.cpp	not-yet	dcl.ptr
-src/test/cxx/sema/gram/expr.prim.id.qual-pseudo-destructor-alias-template.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/expr.prim.id.qual-pseudo-destructor-alias-template.cpp	not-yet	temp.alias
 src/test/cxx/sema/gram/expr.ref-static-member-inactive-union.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/expr.sizeof.ill-formed.cpp	not-parsed
 src/test/cxx/sema/gram/expr.static.cast-enum-range.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/expr.typeid-incomplete-type-info.cpp	not-yet	dcl.type.elab
 src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	not-yet	dcl.type.elab
 src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	basic.fundamental
-src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/ext.gnu-asm.cpp	not-yet	dcl.type.cv
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	not-yet	basic.fundamental
@@ -894,86 +894,86 @@ src/test/cxx/sema/gram/ext.gnu-typeof.cpp	not-yet	dcl.ptr
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	not-yet	dcl.typedef
-src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	not-yet	dcl.type.elab
 src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/friend-template-hidden.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/held-class-template-base.cpp	not-yet	dcl.typedef
-src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/int128-constant-table.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/intro.object.repeated-empty-bases.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/lambda-capture.ill-formed.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/over.call.object-surrogate-conversion.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/over.match.oper-assignment-conversion.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/over.match.viable.constraints.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/over.match.viable.constraints.cpp	not-yet	temp.concept
+src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/placeholder-member.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/stmt.ill-formed.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/stmt.label.attributes.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/stmt.well-formed.cpp	not-yet	dcl.fct
-src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/temp.arg.nontype.pointer-to-member.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/temp.class.attribute-declaration.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.order-template-template-ambiguous.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.spec.default-argument.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.spec.member-template-outside.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.class.attribute-declaration.cpp	not-yet	dcl.type.elab
+src/test/cxx/sema/gram/temp.class.order-template-template-ambiguous.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.class.spec.default-argument.cpp	not-yet	dcl.type.elab
+src/test/cxx/sema/gram/temp.class.spec.member-template-outside.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	not-yet	dcl.type.elab
+src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	not-yet	dcl.type.elab
+src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	not-yet	temp.names
+src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-class-template-of-specialization.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-of-specialized-class.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-partial-of-specialization.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-template-declaration.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.member-variable-template-of-specialization.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.overloaded-unique.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.placeholder-declarator.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.expl.spec.qualified-variable-declaration.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-class-template-of-specialization.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-of-specialized-class.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-partial-of-specialization.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-template-declaration.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.member-variable-template-of-specialization.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.overloaded-unique.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.expl.spec.placeholder-declarator.cpp	not-yet	dcl.spec.auto
+src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.expl.spec.qualified-variable-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.static-member-declaration.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.explicit.after-specialization.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.explicit.member-class.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.explicit.qualified-class.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.friend.dependent-member-class-access.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.func.order.reversed-candidate.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.inst-late-member-definition.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.inst.member-specialized-later.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.inst.member-unused.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.inst.member-use.ill-formed.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.explicit.after-specialization.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.explicit.member-class.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.explicit.qualified-class.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.friend.dependent-member-class-access.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.func.order.reversed-candidate.cpp	not-yet	dcl.constexpr
+src/test/cxx/sema/gram/temp.inst-late-member-definition.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.inst.member-specialized-later.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.inst.member-unused.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.inst.member-use.ill-formed.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/temp.mem-allocation-function-template.cpp	not-yet	dcl.typedef
-src/test/cxx/sema/gram/temp.mem.class-outside-then-member.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.mem.class-outside-then-member.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	not-yet	basic.fundamental
-src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.res.non-dependent-error.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.res.non-dependent-error.cpp	not-yet	basic.fundamental
 src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	not-yet	basic.fundamental
+src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	not-yet	dcl.decl
 src/test/cxx/sema/gram/type-traits-arrays.cpp	not-yet	dcl.typedef
-src/test/cxx/sema/gram/using-overload-set-unusable.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/variable-template-no-init.cpp	not-yet	temp.pre
-src/test/cxx/sema/gram/variable-template-placeholder.cpp	not-yet	temp.pre
+src/test/cxx/sema/gram/using-overload-set-unusable.cpp	not-yet	class.pre
+src/test/cxx/sema/gram/variable-template-no-init.cpp	not-yet	dcl.constexpr
+src/test/cxx/sema/gram/variable-template-placeholder.cpp	not-yet	dcl.spec.auto

@@ -6,6 +6,7 @@
 
 #include "../model/function.h"
 #include "../model/namespace.h"
+#include "../model/template.h"
 #include "../model/variable.h"
 #include "frontend/cplusplus/owned.h"
 
@@ -52,6 +53,11 @@ class Storage
         uint32_t members;
         bool inline_;
     };
+    struct TemplateRecord {
+        DeclarationKind templated;
+        /* its parameters, template_parameters[first, first + count) */
+        uint32_t first, count;
+    };
     struct FunctionRecord {
         Type return_type;
         Optional<uint32_t> body;
@@ -69,6 +75,8 @@ class Storage
     OwnedArray<VariableRecord> variables;
     OwnedArray<ScopeRecord> scopes;
     OwnedArray<NamespaceRecord> namespaces;
+    OwnedArray<TemplateRecord> templates;
+    OwnedArray<TemplateParameter> template_parameters;
 };
 
 } // namespace cplusplus::sema2

@@ -28,7 +28,12 @@ void DeclarationRules::declaration(syntax::Declaration written)
 {
     using namespace syntax;
     written.visit(Overloaded{
-        [&](syntax::Declaration) {},
+        /* what the parser kept as tokens: its reason is in its note */
+        [&](syntax::Declaration d) {
+            context.not_yet(d, "dcl.pre",
+                            "a declaration the parser kept as "
+                            "tokens");
+        },
         /* [dcl.pre]/7: "An empty-declaration has no effect." */
         [&](EmptyDeclaration) {},
         [&](FunctionDefinition d) { function_definition(d); },
@@ -70,9 +75,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](UsingDeclaration d) {
             context.not_yet(d, "namespace.udecl", "a using-declaration");
         },
-        [&](TemplateDeclaration d) {
-            context.not_yet(d, "temp.pre", "a template-declaration");
-        },
+        [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) {
             context.not_yet(d, "temp.explicit", "an explicit-instantiation");
         },

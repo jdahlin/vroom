@@ -190,6 +190,34 @@ Variable Context::define_variable(Location at, Name name, Type type,
                                      storage.variables.size() - 1));
 }
 
+Template
+Context::declare_template(Location at, Name name, DeclarationKind templated,
+                          const OwnedArray<TemplateParameter> &parameters)
+{
+    uint32_t first = storage.template_parameters.size();
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        storage.template_parameters.append(parameters[i]);
+    storage.templates.append(
+        {.templated = templated, .first = first, .count = parameters.size()});
+    return Template(storage, declare(DeclarationKind::Template, name, at, false,
+                                     storage.templates.size() - 1));
+}
+
+void Context::redeclare_template(
+    Template declared, const OwnedArray<TemplateParameter> &parameters,
+    bool definition)
+{
+    Storage::DeclarationRecord &d = storage.declarations[declared.index()];
+    const Storage::TemplateRecord &t = storage.templates[d.detail];
+    check_element(parameters.size() == t.count);
+    for (uint32_t i = 0; i < t.count; i++)
+        if (parameters[i].default_argument)
+            storage.template_parameters[t.first + i].default_argument =
+                parameters[i].default_argument;
+    if (definition)
+        d.defined = true;
+}
+
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
     uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,

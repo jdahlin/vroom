@@ -208,4 +208,34 @@ bool Namespace::is_inline() const
     return home->namespaces[home->declarations[slot].detail].inline_;
 }
 
+Optional<Template> Declaration::as_template() const
+{
+    if (kind() != DeclarationKind::Template)
+        return none_value;
+    return Template(*home, slot);
+}
+
+static const Storage::TemplateRecord &template_record(const Storage &storage,
+                                                      uint32_t declaration)
+{
+    return storage.templates[storage.declarations[declaration].detail];
+}
+
+DeclarationKind Template::templated() const
+{
+    return template_record(*home, slot).templated;
+}
+
+uint32_t Template::parameter_count() const
+{
+    return template_record(*home, slot).count;
+}
+
+TemplateParameter Template::parameter(uint32_t i) const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    check_element(i < t.count);
+    return home->template_parameters[t.first + i];
+}
+
 } // namespace cplusplus::sema2
