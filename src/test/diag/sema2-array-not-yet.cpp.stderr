@@ -4,7 +4,6 @@ sema2-array-not-yet.cpp:7:29: error: -fsema2 does not analyse a variable length 
 sema2-array-not-yet.cpp:9:11: error: -fsema2 does not analyse an array-to-pointer conversion yet [conv.array]
 sema2-array-not-yet.cpp:10:15: error: -fsema2 does not analyse binding a reference to an array yet [dcl.init.ref]
 sema2-array-not-yet.cpp:13:9: error: -fsema2 does not analyse a flexible array member yet [ext:gnu_zero_length_array]
-sema2-array-not-yet.cpp:15:7: error: -fsema2 does not analyse an integer literal of a type other than int yet [basic.fundamental]
 sema2-array-not-yet.cpp:16:7: error: -fsema2 does not analyse an attribute in a declarator yet [dcl.attr.grammar]
 sema2-array-not-yet.cpp:17:8: error: -fsema2 does not analyse an attribute in a declarator yet [dcl.attr.grammar]
 sema2-array-not-yet.cpp:18:17: error: -fsema2 does not analyse an attribute in a declarator yet [dcl.attr.grammar]

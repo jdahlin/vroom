@@ -81,4 +81,29 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
     return tokens.files.value_of(tokens[literal.token()]).value;
 }
 
+unsigned SourceReader::width(FundamentalType type) const
+{
+    return fundamental_type_width(tokens.files.behavior, type);
+}
+
+bool SourceReader::is_signed(FundamentalType type) const
+{
+    return fundamental_type_is_signed(tokens.files.behavior, type);
+}
+
+uint64_t SourceReader::integral_value(uint64_t value, FundamentalType to) const
+{
+    if (to == FundamentalType::Bool)
+        return value != 0;
+    unsigned bits = width(to);
+    if (bits >= 64)
+        return value;
+    uint64_t mask = (uint64_t{1} << bits) - 1;
+    value &= mask;
+    /* (a negative value of a signed type: its sign bit extended) */
+    if (is_signed(to) && (value >> (bits - 1)) != 0)
+        value |= ~mask;
+    return value;
+}
+
 } // namespace cplusplus::sema2

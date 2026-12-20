@@ -597,6 +597,19 @@ lowers a compound type).
 `vtest sema2-model` at N = 8000: unchanged from T14 (the workloads
 measure the analysis).
 
+### Integral conversions (T17)
+
+`rules/conversion/`: [conv.rank], [conv.prom], [conv.integral] and
+[conv.bool], ported from the old analysis's algorithm
+(`sema/expression/standard-conversions.cpp`) onto the model; integer
+literals of every type, every integer width lowered.  The floating-point
+conversions, enumerations and bit-fields are refused until the model has
+them; the usual arithmetic conversions come with the first operator.
+`vtest sema2`: 21,523 -> 21,470 refusals, 6 agree, 0 wrong.
+`vtest sema2-model` at N = 8000: declarations 1,720, functions 5,541,
+references 3,309, nesting 3,597, arity 6,118, overloads 8,140 (T13:
+1,717, 5,541, 3,305, 3,593, 6,105, 8,129; at most +0.2%).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

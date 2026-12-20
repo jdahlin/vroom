@@ -41,6 +41,8 @@ class InitializationRules
 
   private:
     Analysed<Expression> prvalue(Expression e);
+    Analysed<Expression> converted_value(Type destination,
+                                         Expression initializer);
     Analysed<Expression> pointer_conversion(PointerType pointer,
                                             Expression initializer);
     Context &context;

@@ -1,0 +1,4 @@
+sema2-conversions-ill-formed.cpp:5:10: error: no standard conversion to this type [conv]
+sema2-conversions-ill-formed.cpp:6:11: error: no standard conversion to this type [conv]
+sema2-conversions-ill-formed.cpp:7:11: error: no standard conversion to this type [conv]
+sema2-conversions-ill-formed.cpp:9:8: error: an array bound that is negative [dcl.array]

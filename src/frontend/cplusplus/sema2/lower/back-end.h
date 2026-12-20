@@ -63,12 +63,12 @@ class BackEnd
        value `value` ([dcl.init]/12, [basic.start.static]/2: zero when it
        has no initializer) */
     Symbol defined_object(const char *name, size_t length,
-                          codegen::gen::Scalar scalar, int32_t value,
+                          codegen::gen::Scalar scalar, int64_t value,
                           bool internal);
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     Symbol static_local(const char *name, size_t length,
-                        codegen::gen::Scalar scalar, int32_t value);
+                        codegen::gen::Scalar scalar, int64_t value);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

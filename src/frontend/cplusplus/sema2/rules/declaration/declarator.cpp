@@ -294,10 +294,11 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     auto value = expressions.expression(bound);
     if (!value)
         return value.failure();
-    /* (int is the model's one integral type of a value: no conversion of
-       another type to std::size_t is analysed, nor a negative value,
-       which the model has no expression for) */
-    if (!value->type().is_int())
+    /* [expr.const]/10: of an integral type, converted by integral
+       promotions and conversions "other than narrowing conversions"
+       ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
+       an enumeration's or a class's conversion is not in the model yet */
+    if (!value->type().is_integral())
         return context.not_yet(bound, "conv", "an array bound of this type");
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
@@ -310,6 +311,11 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return context.not_yet(bound, "ext:clang_vla",
                                "a variable length array");
     uint64_t n = **constant;
+    /* (the model keeps a signed value sign-extended) */
+    if (context.is_signed(prvalue.type().fundamental_type()) &&
+        static_cast<int64_t>(n) < 0)
+        return context.ill_formed(bound, "dcl.array",
+                                  "an array bound that is negative");
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",
                                "an array of no elements");

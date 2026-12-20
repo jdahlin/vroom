@@ -11,16 +11,41 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* [basic.types]: the scalar an object of `type` is held in: int, a
-   pointer, and a reference (its object's address,
-   [abi:calls]); none for another type, not lowered yet */
-static Optional<Scalar> scalar_of(Type type)
+/* [basic.types]: the scalar an object of `type` is held in: an integral
+   type's by its width and signedness ([basic.fundamental]), a pointer,
+   and a reference (its object's address, [abi:calls]); none for another
+   type, not lowered yet */
+Optional<Scalar> Lowering::scalar_of(Type type) const
 {
-    if (type.is_int())
-        return Scalar::I32;
     if (type.as_pointer() || type.as_reference())
         return Scalar::Ptr;
-    return none_value;
+    if (!type.is_integral())
+        return none_value;
+    FundamentalType which = type.fundamental_type();
+    if (which == FundamentalType::Bool)
+        return Scalar::Bool;
+    bool is_signed = context.is_signed(which);
+    switch (context.width(which)) {
+    case 8:
+        if (is_signed)
+            return Scalar::I8;
+        return Scalar::U8;
+    case 16:
+        if (is_signed)
+            return Scalar::I16;
+        return Scalar::U16;
+    case 32:
+        if (is_signed)
+            return Scalar::I32;
+        return Scalar::U32;
+    case 64:
+        if (is_signed)
+            return Scalar::I64;
+        return Scalar::U64;
+    default:
+        /* (__int128 and _BitInt: two registers or more, not lowered yet) */
+        return none_value;
+    }
 }
 
 /* a scalar's size and alignment in memory: an int's 4, a pointer's 8 (the
@@ -180,7 +205,7 @@ void Lowering::variable(Variable v)
                         "lowering a variable of this type");
         return;
     }
-    int32_t value = 0;
+    int64_t value = 0;
     if (auto initializer = v.initializer()) {
         auto known = constant(*initializer);
         if (!known) {
@@ -188,7 +213,7 @@ void Lowering::variable(Variable v)
                             "a dynamic initialization");
             return;
         }
-        value = static_cast<int32_t>(*known);
+        value = *known;
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
@@ -219,11 +244,27 @@ Optional<int64_t> Lowering::constant(Expression e)
     }
     /* [conv.ptr]/1: a null pointer's value is zero (on the targets) */
     case ExpressionKind::Conversion:
-        if (e.conversion() == ConversionKind::NullPointer)
+        switch (e.conversion()) {
+        case ConversionKind::NullPointer:
             return 0;
-        if (e.conversion() == ConversionKind::Qualification ||
-            e.conversion() == ConversionKind::PointerToVoid)
+        case ConversionKind::Qualification:
+        case ConversionKind::PointerToVoid:
             return constant(e.operand());
+        /* [conv.prom], [conv.integral]/3, [conv.bool]/1: the destination
+           type's value of the operand's */
+        case ConversionKind::IntegralPromotion:
+        case ConversionKind::Integral:
+        case ConversionKind::Boolean: {
+            auto operand = constant(e.operand());
+            if (!operand)
+                return none_value;
+            return static_cast<int64_t>(context.integral_value(
+                static_cast<uint64_t>(*operand), e.type().fundamental_type()));
+        }
+        case ConversionKind::ArrayToPointer:
+        case ConversionKind::FunctionToPointer:
+            break;
+        }
         return none_value;
     case ExpressionKind::Name:
     case ExpressionKind::Call:
@@ -434,7 +475,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
    [basic.link]/2.3) */
 void Lowering::static_local(Variable v)
 {
-    int32_t value = 0;
+    int64_t value = 0;
     if (auto initializer = v.initializer()) {
         auto known = constant(*initializer);
         if (!known) {
@@ -442,7 +483,7 @@ void Lowering::static_local(Variable v)
                    "a static local's dynamic initialization");
             return;
         }
-        value = static_cast<int32_t>(*known);
+        value = *known;
     }
     /* [abi:mangling-scope]: the static locals of its name before it in
        the function */
@@ -461,9 +502,10 @@ void Lowering::static_local(Variable v)
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
     if (auto known = constant(e)) {
-        if (e.type().as_pointer())
-            return b.integer(vir::Type::Ptr, *known);
-        return b.integer(vir::Type::I32, *known);
+        if (auto scalar = scalar_of(e.type()))
+            return b.integer(codegen::gen::scalar_type(*scalar), *known);
+        refuse(e.where(), "basic.fundamental", "a value of this type");
+        return b.integer(vir::Type::I32, 0);
     }
     switch (e.kind()) {
     case ExpressionKind::Call:
@@ -504,6 +546,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
             return address(e.operand(), b);
+        case ConversionKind::IntegralPromotion:
+        case ConversionKind::Integral:
+        case ConversionKind::Boolean:
+            return arithmetic_conversion(e, b);
         }
         break;
     /* [expr.unary.op]/3: the operand's address */
@@ -516,6 +562,26 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     refuse(e.where(), "expr", "lowering this prvalue");
     return b.integer(vir::Type::I32, 0);
+}
+
+/* [conv.prom], [conv.integral]: the operand's value extended or
+   truncated to the destination's scalar; [conv.bool]/1: "A zero value,
+   null pointer value, or null member pointer value is converted to
+   false; any other value is converted to true" */
+Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
+{
+    Optional<Scalar> from = scalar_of(e.operand().type());
+    Optional<Scalar> to = scalar_of(e.type());
+    if (!from || !to) {
+        refuse(e.where(), "conv", "lowering a conversion of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    Value value = expression(e.operand(), b);
+    if (e.conversion() == ConversionKind::Boolean) {
+        Value zero = b.integer(codegen::gen::scalar_type(*from), 0);
+        return b.compare(codegen::gen::Compare::Ne, value, zero, false);
+    }
+    return b.convert(value, *from, *to);
 }
 
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */

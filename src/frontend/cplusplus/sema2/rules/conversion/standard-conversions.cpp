@@ -1,0 +1,178 @@
+/*
+ * standard-conversions.cpp: [conv] Standard conversions: [conv.rank],
+ * [conv.prom], [conv.integral], [conv.bool].
+ */
+#include "standard-conversions.h"
+
+#include <array>
+
+namespace cplusplus::sema2
+{
+
+/* [conv.rank]/1: "Every integer type has an integer conversion rank":
+   /1.3 "The rank of long long int shall be greater than the rank of long
+   int, which shall be greater than the rank of int, which shall be
+   greater than the rank of short int, which shall be greater than the
+   rank of signed char"; /1.4 an unsigned type's rank is its signed
+   type's; /1.6 char, signed char and unsigned char (and char8_t, whose
+   underlying type is unsigned char, /1.8) share one; /1.9 bool's is the
+   lowest.  /1.7 an extended type's rank relative to a standard one of
+   the same width is implementation-defined, and wider is greater (/1.1):
+   __int128 above long long ([impl.clang]).  char16_t, char32_t and
+   wchar_t have their underlying types' (/1.8): their promotions are
+   decided by width, /2, so their rank is asked only against int's */
+unsigned integer_rank(FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::Bool:
+        return 0;
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+        return 1;
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
+        return 2;
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
+        return 3;
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
+        return 4;
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+        return 5;
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+        return 6;
+    default:
+        return 3;
+    }
+}
+
+FundamentalType ConversionRules::promoted(FundamentalType type) const
+{
+    switch (type) {
+    /* [conv.prom]/6: "A prvalue of type bool can be converted to a
+       prvalue of type int, with false becoming zero and true becoming
+       one" */
+    case FundamentalType::Bool:
+        return FundamentalType::Int;
+    /* [conv.prom]/2: "A prvalue of type char16_t, char32_t, or wchar_t
+       ([basic.fundamental]) can be converted to a prvalue of the first of
+       the following types that can represent all the values of its
+       underlying type: int, unsigned int, long int, unsigned long int,
+       long long int, or unsigned long long int" */
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT: {
+        static constexpr std::array order = {
+            FundamentalType::Int,         FundamentalType::UnsignedInt,
+            FundamentalType::LongInt,     FundamentalType::UnsignedLongInt,
+            FundamentalType::LongLongInt, FundamentalType::UnsignedLongLongInt,
+        };
+        unsigned width = context.width(type);
+        bool is_signed = context.is_signed(type);
+        for (FundamentalType candidate : order) {
+            unsigned w = context.width(candidate);
+            bool s = context.is_signed(candidate);
+            /* (a signed type holds a type of its width and signedness, an
+               unsigned one only of fewer bits; an unsigned type holds an
+               unsigned one of its width, never a signed one) */
+            if ((s && is_signed && w >= width) ||
+                (s && !is_signed && w > width) ||
+                (!s && !is_signed && w >= width))
+                return candidate;
+        }
+        return type;
+    }
+    default:
+        break;
+    }
+    /* [conv.prom]/1: "A prvalue of an integer type other than bool,
+       char16_t, char32_t, or wchar_t whose integer conversion rank is less
+       than the rank of int can be converted to a prvalue of type int if
+       int can represent all the values of the source type; otherwise, the
+       source prvalue can be converted to a prvalue of type unsigned int"
+       (a bit-field's, /5, and an enumeration's, /3-/4: neither is in the
+       model yet) */
+    if (integer_rank(type) >= integer_rank(FundamentalType::Int))
+        return type;
+    unsigned width = context.width(type);
+    unsigned int_width = context.width(FundamentalType::Int);
+    if (width < int_width || (context.is_signed(type) && width == int_width))
+        return FundamentalType::Int;
+    return FundamentalType::UnsignedInt;
+}
+
+Analysed<Expression> ConversionRules::arithmetic(Expression value,
+                                                 Type destination)
+{
+    Type source = value.type().unqualified();
+    destination = destination.unqualified();
+    FundamentalType to = destination.fundamental_type();
+    /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
+       pointer, or pointer-to-member type can be converted to a prvalue of
+       type bool.  A zero value, null pointer value, or null member pointer
+       value is converted to false; any other value is converted to true"
+       (std::nullptr_t's only by direct-initialization, which is not
+       analysed yet) */
+    if (to == FundamentalType::Bool &&
+        (source.is_integral() || source.as_pointer()) &&
+        !(source == destination))
+        return context.convert(value, destination, ConversionKind::Boolean);
+    /* [conv.fpprom], [conv.fpconv]: of two floating-point types;
+       [conv.fpint]: between one and an integer type */
+    if (source.fundamental_type() == FundamentalType::Float &&
+        destination.fundamental_type() == FundamentalType::Double)
+        return context.not_yet(value.where(), "conv.fpprom",
+                               "a floating-point promotion");
+    if (source.is_floating_point() && destination.is_floating_point())
+        return context.not_yet(value.where(), "conv.fpconv",
+                               "a conversion of a floating-point type");
+    if (source.is_floating_point() || destination.is_floating_point())
+        return context.not_yet(value.where(), "conv.fpint",
+                               "a floating-integral conversion");
+    if (!source.is_integral() || !destination.is_integral())
+        return context.ill_formed(value.where(), "conv",
+                                  "no standard conversion to this type");
+    FundamentalType from = source.fundamental_type();
+    /* [basic.fundamental]/1: a bit-precise integer's width is its own,
+       which the model does not keep ([ext:bit_int]) */
+    if (from == FundamentalType::BitPreciseInt ||
+        from == FundamentalType::UnsignedBitPreciseInt ||
+        to == FundamentalType::BitPreciseInt ||
+        to == FundamentalType::UnsignedBitPreciseInt)
+        return context.not_yet(value.where(), "ext:bit_int",
+                               "a conversion of a bit-precise integer");
+    if (from == to)
+        return value;
+    /* [conv.prom]: the conversion to the type the source promotes to is
+       a promotion ([over.ics.scs]/3 ranks it apart); [conv.integral]/1:
+       "A prvalue of an integer type can be converted to a prvalue of
+       another integer type"; /2: "The conversions allowed as integral
+       promotions are excluded from the set of integral conversions" */
+    if (promoted(from) == to)
+        return context.convert(value, destination,
+                               ConversionKind::IntegralPromotion);
+    return context.convert(value, destination, ConversionKind::Integral);
+}
+
+Analysed<Expression> ConversionRules::promote(Expression prvalue)
+{
+    Type source = prvalue.type().unqualified();
+    if (source.is_floating_point())
+        return context.not_yet(prvalue.where(), "conv.fpprom",
+                               "a floating-point argument through an "
+                               "ellipsis");
+    if (!source.is_integral())
+        return prvalue;
+    FundamentalType to = promoted(source.fundamental_type());
+    if (to == source.fundamental_type())
+        return prvalue;
+    return context.convert(prvalue, Type::fundamental(to),
+                           ConversionKind::IntegralPromotion);
+}
+
+} // namespace cplusplus::sema2

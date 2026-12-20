@@ -1,0 +1,42 @@
+/*
+ * standard-conversions.h: the rules of [conv] Standard conversions
+ * (doc/PLAN-sema2.md): the integral promotions and conversions, the
+ * boolean conversion, and the ranks they are decided by.
+ */
+#pragma once
+
+#include "../../context/context.h"
+
+namespace cplusplus::sema2
+{
+
+/* [conv.rank]/1: the integer conversion rank of an integral type: a
+   higher rank is a greater number; the signed and unsigned types of one
+   width share theirs (/1.6) */
+unsigned integer_rank(FundamentalType type);
+
+class ConversionRules
+{
+  public:
+    explicit ConversionRules(Context &context) : context(context)
+    {
+    }
+    /* [conv.prom]/1-/6: the type an integral type promotes to: itself
+       when no integral promotion applies */
+    FundamentalType promoted(FundamentalType type) const;
+    /* [conv]/1: the prvalue `value` of an arithmetic type converted to
+       the arithmetic type `destination` (cv-unqualified) by the one
+       standard conversion of the third group that applies; a pointer
+       prvalue to bool too ([conv.bool]) */
+    Analysed<Expression> arithmetic(Expression value, Type destination);
+    /* [expr.call]/12: an argument passed through an ellipsis after the
+       lvalue-to-rvalue, array-to-pointer and function-to-pointer
+       conversions: "An argument that has type ... int ... is promoted ...
+       float ... is converted to double" (the integral promotion here) */
+    Analysed<Expression> promote(Expression prvalue);
+
+  private:
+    Context &context;
+};
+
+} // namespace cplusplus::sema2

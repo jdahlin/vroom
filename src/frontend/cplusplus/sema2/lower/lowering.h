@@ -39,6 +39,9 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    Optional<codegen::gen::Scalar> scalar_of(Type type) const;
+    codegen::gen::Value arithmetic_conversion(Expression e,
+                                              codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol function_symbol(Function f);

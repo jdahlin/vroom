@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 
 namespace cplusplus::sema2
@@ -59,8 +60,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (source.as_array() || source.as_function_type()) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(*pointer, initializer);
-        return context.not_yet(initializer.where(), "conv",
-                               "a standard conversion");
+        return converted_value(destination, initializer);
     }
     /* [over.ics.scs]: the identity conversion; [conv.lval]/1: "A glvalue
        of a non-function, non-array type T can be converted to a prvalue"
@@ -69,8 +69,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(*pointer, initializer);
-        return context.not_yet(initializer.where(), "conv",
-                               "a standard conversion");
+        return converted_value(destination, initializer);
     }
     if (initializer.is_prvalue())
         return initializer;
@@ -78,6 +77,25 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return context.not_yet(initializer.where(), "class.copy.ctor",
                                "copying an object of class type");
     return context.lvalue_to_rvalue(initializer);
+}
+
+/* [dcl.init]/17.9: an object of a type other than a pointer's from an
+   initializer of another type: the initializer's prvalue ([conv.lval],
+   [conv.array], [conv.func]: the first group of [conv]/1) converted by
+   the third group's conversion ([conv.prom], [conv.integral],
+   [conv.bool]), then "the cv-unqualified version of the destination
+   type" is the value's (the second group, [conv.qual], is a pointer's
+   alone) */
+Analysed<Expression>
+InitializationRules::converted_value(Type destination, Expression initializer)
+{
+    if (destination.as_class() || initializer.type().as_class())
+        return context.not_yet(initializer.where(), "dcl.init",
+                               "a conversion to or from a class type");
+    auto value = pointer_value(initializer);
+    if (!value)
+        return value.failure();
+    return ConversionRules(context).arithmetic(*value, destination);
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
@@ -336,10 +354,27 @@ InitializationRules::constant_value(Expression prvalue)
     /* a null pointer's value is the constant's; a qualification or void
        conversion keeps its operand's */
     case ExpressionKind::Conversion:
-        if (prvalue.conversion() == ConversionKind::ArrayToPointer ||
-            prvalue.conversion() == ConversionKind::FunctionToPointer)
+        switch (prvalue.conversion()) {
+        case ConversionKind::ArrayToPointer:
+        case ConversionKind::FunctionToPointer:
             return context.not_yet(prvalue.where(), "expr.const",
                                    "an address constant");
+        /* [conv.prom], [conv.integral]/3, [conv.bool]/1: the value of the
+           destination type */
+        case ConversionKind::IntegralPromotion:
+        case ConversionKind::Integral:
+        case ConversionKind::Boolean: {
+            auto operand = constant_value(prvalue.operand());
+            if (!operand || !*operand)
+                return operand;
+            return Optional<uint64_t>(context.integral_value(
+                **operand, prvalue.type().fundamental_type()));
+        }
+        case ConversionKind::NullPointer:
+        case ConversionKind::PointerToVoid:
+        case ConversionKind::Qualification:
+            break;
+        }
         return constant_value(prvalue.operand());
     /* /11: an address of an object of static storage duration or of a
        function is a constant (addresses are not modelled yet) */

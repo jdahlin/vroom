@@ -44,6 +44,17 @@ class SourceReader
     LiteralKind literal_kind(SyntaxElement literal);
     Type integer_literal_type(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* [basic.fundamental]/1-/3: the target's width in bits of an integral
+       type, and whether it is signed ([impl.defined]: char's signedness,
+       wchar_t's and long's widths) */
+    unsigned width(FundamentalType type) const;
+    bool is_signed(FundamentalType type) const;
+    /* [conv.integral]/3: "the result is the unique value of the
+       destination type that is congruent to the source integer modulo 2^N,
+       where N is the width of the destination type"; [conv.bool]/1: zero
+       is false, any other value true.  A value of the model is kept in 64
+       bits, sign-extended for a signed type */
+    uint64_t integral_value(uint64_t value, FundamentalType to) const;
 
   private:
     TokenStream &tokens;

@@ -41,9 +41,6 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 Analysed<Expression> ExpressionRules::integer_literal(SyntaxElement token)
 {
     Type type = context.integer_literal_type(token);
-    if (!type.is_int())
-        return context.not_yet(token, "basic.fundamental",
-                               "an integer literal of a type other than int");
     return context.prvalue_literal(context.location(token), type,
                                    context.integer_literal_value(token));
 }

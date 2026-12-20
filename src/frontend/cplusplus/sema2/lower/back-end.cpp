@@ -77,19 +77,57 @@ void BackEnd::function_body(Symbol function, const vir::Function &body,
         ->add(function.reference(), &body, named);
 }
 
-/* the C AST's type of an object held in `scalar`: int, or a pointer (to
-   void: only its size and alignment are read) */
+/* the C AST's type of an object held in `scalar`: an integer type of its
+   size and signedness, or a pointer (to void: only its size and
+   alignment are read) */
 static cc::AstQualifiedType object_type(cc::Context &unit,
                                         codegen::gen::Scalar scalar)
 {
-    if (scalar == codegen::gen::Scalar::Ptr)
+    using codegen::gen::Scalar;
+    int basic = cc::AstTypeInt;
+    switch (scalar) {
+    case Scalar::Ptr:
         return cc::ast_builder_type_pointer(
             &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
-    return cc::ast_builder_type_basic(cc::AstTypeInt);
+    case Scalar::Bool:
+        basic = cc::AstTypeBool;
+        break;
+    case Scalar::I8:
+        basic = cc::AstTypeSignedChar;
+        break;
+    case Scalar::U8:
+        basic = cc::AstTypeUnsignedChar;
+        break;
+    case Scalar::I16:
+        basic = cc::AstTypeShort;
+        break;
+    case Scalar::U16:
+        basic = cc::AstTypeUnsignedShort;
+        break;
+    case Scalar::I32:
+        basic = cc::AstTypeInt;
+        break;
+    case Scalar::U32:
+        basic = cc::AstTypeUnsignedInt;
+        break;
+    case Scalar::I64:
+        basic = cc::AstTypeLongLong;
+        break;
+    case Scalar::U64:
+        basic = cc::AstTypeUnsignedLongLong;
+        break;
+    case Scalar::F32:
+        basic = cc::AstTypeFloat;
+        break;
+    case Scalar::F64:
+        basic = cc::AstTypeDouble;
+        break;
+    }
+    return cc::ast_builder_type_basic(basic);
 }
 
 Symbol BackEnd::static_local(const char *name, size_t length,
-                             codegen::gen::Scalar scalar, int32_t value)
+                             codegen::gen::Scalar scalar, int64_t value)
 {
     Symbol s = defined_object(name, length, scalar, value, true);
     cc::ast_builder_symbol_keep(&unit, s.reference());
@@ -108,7 +146,7 @@ Symbol BackEnd::declared_object(const char *name, size_t length,
 }
 
 Symbol BackEnd::defined_object(const char *name, size_t length,
-                               codegen::gen::Scalar scalar, int32_t value,
+                               codegen::gen::Scalar scalar, int64_t value,
                                bool internal)
 {
     int storage = 0;
@@ -119,10 +157,12 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
                                object_type(unit, scalar), storage, flags, 0);
     /* (zero: no bytes, the object goes to .bss) */
     if (value) {
-        /* the targets are little-endian */
-        std::array<uint8_t, 4> bytes{};
-        vbytes_store_u32(bytes.data(), std::bit_cast<uint32_t>(value));
-        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), bytes.size());
+        /* the targets are little-endian: the value's low bytes, as many
+           as the scalar has */
+        std::array<uint8_t, 8> bytes{};
+        vbytes_store_u64(bytes.data(), std::bit_cast<uint64_t>(value));
+        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(),
+                                        codegen::gen::scalar_size(scalar));
     }
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);

@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
 
@@ -94,7 +95,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
     /* [expr.call]/7: "each parameter shall be initialized with its
        corresponding argument"; /12: the rest through the ellipsis, after
        "the lvalue-to-rvalue, array-to-pointer, and function-to-pointer
-       standard conversions" (int is not promoted further) */
+       standard conversions", then the integral promotion */
     InitializationRules initialization(context);
     OwnedArray<Expression> converted;
     uint32_t at = 0;
@@ -105,15 +106,21 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return value.failure();
         converted.append(*value);
     }
+    ConversionRules conversions(context);
     for (; at < arguments.size(); at++) {
         Expression argument = arguments[at];
-        if (!argument.type().is_int())
+        Type type = argument.type();
+        if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
+            !type.as_function_type())
             return context.not_yet(written_arguments[at], "expr.call",
                                    "passing this type through an ellipsis");
-        if (argument.is_prvalue())
-            converted.append(argument);
-        else
-            converted.append(context.lvalue_to_rvalue(argument));
+        auto value = initialization.pointer_value(argument);
+        if (!value)
+            return value.failure();
+        auto promoted = conversions.promote(*value);
+        if (!promoted)
+            return promoted.failure();
+        converted.append(*promoted);
     }
     return context.call(context.location(callee), *best, converted);
 }

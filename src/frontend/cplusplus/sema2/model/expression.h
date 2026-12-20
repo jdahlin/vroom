@@ -40,6 +40,11 @@ enum class ConversionKind : uint8_t {
                        first element */
     FunctionToPointer, /* [conv.func]: a function lvalue to a pointer to
                           it */
+    IntegralPromotion, /* [conv.prom]: an integer type of lower rank to the
+                          type it promotes to */
+    Integral,          /* [conv.integral]: an integer type to another */
+    Boolean,           /* [conv.bool]: an integer or pointer to bool, zero
+                          false */
 };
 
 class Expression : public Handle<ExpressionIndex>
