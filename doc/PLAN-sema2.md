@@ -161,6 +161,17 @@ there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
 28 -> 16; table bytes 15-29% less in every workload, instructions within
 2%.
 
+## Overload resolution
+
+One resolution is an object (`rules/overload/`, `OverloadResolution`,
+[over.match]): the rule that finds the candidates ([over.call.func] in
+`function-call.cpp`) passes each to `consider` ([over.match.viable]), then
+asks `best_viable_function` ([over.match.best]), which ranks, finds an
+ambiguity and reports it; the caller initializes the parameters from the
+arguments after.  It ranks what the subset has (identity and the
+ellipsis); a resolution needing more is refused.  Templates, constraints,
+user-defined conversions and deduction guides come with their rules.
+
 ## Names and locations
 
 The model never holds a token.  An entity's name is a `Name`
