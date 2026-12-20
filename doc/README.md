@@ -2,8 +2,9 @@
 
 Plans, specifications, research notes and reviews. `TODO.md` is at the repository root.
 
-## Building
+## Building and testing
 
+- [TESTING.md](TESTING.md): how to run, select and write tests (vtest, CTest, expectations, directives)
 - [BUILDING.md](BUILDING.md): CMake presets, options, tests and CI workflows
 
 ## Plans

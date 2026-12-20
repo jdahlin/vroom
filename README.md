@@ -17,6 +17,7 @@
   <a href="#-build-and-try-it">Build</a> ·
   <a href="#compiler-status">Status</a> ·
   <a href="#continuous-integration">CI</a> ·
+  <a href="doc/TESTING.md">Testing</a> ·
   <a href="doc/README.md">Docs</a> ·
   <a href="doc/PLAN-release.md">Road to 1.0</a>
 </p>
@@ -97,6 +98,8 @@ The targets are arm64 and x86-64 Linux (ELF), macOS arm64 (Mach-O) and Windows x
 - **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
 
 ## Tests
+
+How to run, select and write tests: **[doc/TESTING.md](doc/TESTING.md)**.
 
 ```sh
 build/linux/src/vtest vcc -j 6     # our own regression programs (expected output checked in)

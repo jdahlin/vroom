@@ -348,6 +348,7 @@ Major directories have a `README.md`; update it when what it says changes.
   `**/.*.o.cmd`), clang reference outputs in `work/ppref/`.
 
 ## Build and test
+How to run, select and write tests: doc/TESTING.md.
 ```
 cd src && cmake --preset vcc && cmake --build --preset vcc && ../build/linux/src/vtest --tests   # the tests of src/tests.cmake are the entry point: configuring writes them to build/linux/src/vtest-tests.list (src/cmake/test-list.cmake: vcc_add_test, vcc_test_properties; no CTest) and `vtest --tests` runs them (--preset x86|vtest|vir for a label, -R REGEX for one, -N lists; CI's x86 job is --preset x86; `cmake --build --preset tests-vcc` is the same from src/); a new harness is a vcc_test() line there, not a script that runs the others
                                     # the same three commands on Windows (cl, from any prompt: src/msvc-environment.cmake loads cl's environment; cmake and ninja on PATH): the same tests.cmake runs there: the unit tests, vtest (built with cl; the suites that read ELF or need fork/poll are not built, the suites of Linux programs skip for want of a Linux C runtime), 143 of 153 registered tests pass or skip on the VM (doc/PLAN-msvc.md)
