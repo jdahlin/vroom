@@ -1,0 +1,5 @@
+sema2-namespace-redefinition.cpp:4:11: error: redefinition as a different kind of entity [basic.scope.declarative]
+sema2-namespace-redefinition.cpp:8:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+sema2-namespace-redefinition.cpp:10:11: error: redefinition as a different kind of entity [basic.scope.declarative]
+sema2-namespace-redefinition.cpp:14:18: error: a namespace that is not inline extended as inline [namespace.def]
+sema2-namespace-redefinition.cpp:18:5: error: redefinition of a variable [basic.def.odr]

@@ -26,7 +26,8 @@ void Lowering::scope(Scope region)
         else if (auto v = d.as_variable())
             variable(*v);
         else if (auto n = d.as_namespace())
-            scope(n->members());
+            context.not_yet(n->where(), "abi:mangle.name",
+                            "the symbols of a namespace's members");
     }
 }
 

@@ -54,17 +54,12 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](LinkageSpecification d) {
             context.not_yet(d, "dcl.link", "a linkage-specification");
         },
-        [&](NamedNamespaceDefinition d) {
-            context.not_yet(d, "namespace.def", "a namespace-definition");
-        },
+        [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
         [&](UnnamedNamespaceDefinition d) {
             context.not_yet(d, "namespace.unnamed",
                             "an unnamed-namespace-definition");
         },
-        [&](NestedNamespaceDefinition d) {
-            context.not_yet(d, "namespace.def",
-                            "a nested-namespace-definition");
-        },
+        [&](NestedNamespaceDefinition d) { nested_namespace_definition(d); },
         [&](NamespaceAliasDefinition d) {
             context.not_yet(d, "namespace.alias",
                             "a namespace-alias-definition");

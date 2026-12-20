@@ -131,4 +131,70 @@ inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
     return {};
 }
 
+/*
+ * [namespace.def]/1:
+ *
+ *     named-namespace-definition:
+ *         'inline'_opt 'namespace' attribute-specifier-seq_opt identifier '{' namespace-body '}'
+ *     namespace-body:
+ *         declaration-seq_opt
+ *
+ * the leading inline, the attribute-specifier-seq ({} without one), and
+ * the declarations of the namespace-body (none for an empty one)
+ */
+inline bool namespace_is_inline(SyntaxRef definition)
+{
+    return definition[0].is(StandardKeyword::Inline);
+}
+inline SyntaxElement namespace_attributes(SyntaxRef definition)
+{
+    for (SyntaxElement e : definition.elements())
+        if (e.is(SyntaxKind::AttributeSpecifierSeq))
+            return e;
+    return {};
+}
+inline Optional<DeclarationSeq> namespace_declarations(SyntaxRef definition)
+{
+    for (SyntaxElement e : definition.elements())
+        if (e.is(SyntaxKind::DeclarationSeq))
+            return DeclarationSeq(e);
+    return none_value;
+}
+
+/*
+ * [namespace.def]/1:
+ *
+ *     nested-namespace-definition:
+ *         'namespace' enclosing-namespace-specifier '::' 'inline'_opt identifier '{' namespace-body '}'
+ *     enclosing-namespace-specifier:
+ *         identifier
+ *         enclosing-namespace-specifier '::' 'inline'_opt identifier
+ *
+ * its namespaces, outermost first: each identifier and whether inline
+ * precedes it
+ */
+struct NestedNamespace {
+    SyntaxElement identifier;
+    bool inline_;
+};
+inline void nested_namespaces(SyntaxRef written,
+                              OwnedArray<NestedNamespace> *out)
+{
+    bool inline_ = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace))
+            return;
+        if (e.is(SyntaxKind::EnclosingNamespaceSpecifier)) {
+            nested_namespaces(SyntaxRef(e), out);
+            continue;
+        }
+        if (e.is(StandardKeyword::Inline))
+            inline_ = true;
+        if (e.is_identifier()) {
+            out->append({.identifier = e, .inline_ = inline_});
+            inline_ = false;
+        }
+    }
+}
+
 } // namespace cplusplus::sema2::syntax

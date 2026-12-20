@@ -6,9 +6,12 @@
 namespace cplusplus::sema2
 {
 
+/* [basic.start.main]/1: "A program shall contain a global function called
+   main"; /3: "A program that declares a variable main at global scope ...
+   is ill-formed": a main in a namespace is neither */
 bool MainFunction::names(SyntaxElement declarator_id)
 {
-    return context.spells(declarator_id, "main");
+    return context.scope().is_global() && context.spells(declarator_id, "main");
 }
 
 bool MainFunction::check_return_type(Location at, Type return_type)

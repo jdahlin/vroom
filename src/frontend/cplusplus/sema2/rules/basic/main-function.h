@@ -15,8 +15,8 @@ class MainFunction
     {
     }
     /* [basic.start.main]/1: "A program shall contain a global function
-       called main": the declarator-id names it (every function is global
-       so far: namespaces and classes are not analysed yet) */
+       called main": the declarator-id names main and analysis is in the
+       global namespace */
     bool names(SyntaxElement declarator_id);
     /* [basic.start.main]/2: main "shall have a declared return type of type
        int" */
