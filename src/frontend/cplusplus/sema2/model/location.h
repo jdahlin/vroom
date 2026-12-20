@@ -14,7 +14,7 @@ namespace cplusplus::sema2
 class Location
 {
   private:
-    friend class Context;
+    friend class SourceReader;
     template <typename T> friend class cplusplus::Optional;
     Location() = default;
     explicit Location(TokenIndex token) : token(token)

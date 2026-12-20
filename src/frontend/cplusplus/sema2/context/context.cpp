@@ -1,100 +1,11 @@
 /*
- * context.cpp: sema2's context: diagnostics as clang prints an error, the
- * lexer's answers, the model's records.
+ * context.cpp: sema2's context: the model's records, and where analysis
+ * is.
  */
 #include "context.h"
 
-#include <array>
-#include <stdio.h>
-#include <string.h>
-
-#include "common/buffer.h"
-
 namespace cplusplus::sema2
 {
-
-Failed Context::not_yet(SyntaxRef at, const char *subclause, const char *what)
-{
-    return not_yet(Location(at.first_token()), subclause, what);
-}
-
-Failed Context::not_yet(SyntaxElement at, const char *subclause,
-                        const char *what)
-{
-    return not_yet(location(at), subclause, what);
-}
-
-Failed Context::not_yet(Location at, const char *subclause, const char *what)
-{
-    SourcePosition p = tokens.position(at.token);
-    dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
-            p.file_name, p.line, p.column, what, subclause);
-    error_count++;
-    return {Failure::Unsupported};
-}
-
-Failed Context::ill_formed(SyntaxElement at, const char *rule,
-                           const char *message)
-{
-    return ill_formed(location(at), rule, message);
-}
-
-Failed Context::ill_formed(Location at, const char *rule, const char *message)
-{
-    SourcePosition p = tokens.position(at.token);
-    dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
-            message, rule);
-    error_count++;
-    return {Failure::Diagnosed};
-}
-
-const char *Context::spelling(Name name, size_t *length) const
-{
-    /* (the table's number is one less than the token's, 0 being none) */
-    return tokens.files.identifiers.spelling(name.identifier - 1, length);
-}
-
-Location Context::location(SyntaxElement written)
-{
-    if (written.is_token())
-        return Location(written.token());
-    return Location(written.first_token());
-}
-
-Location Context::location_after(SyntaxRef written)
-{
-    return Location(written.end_token());
-}
-
-Name Context::name(SyntaxElement identifier)
-{
-    return Name(tokens.identifier(identifier.token()));
-}
-
-bool Context::spells(SyntaxElement identifier, const char *text)
-{
-    std::array<char, 256> storage_text{};
-    common::Buffer spelling{};
-    buffer_fixed(&spelling, storage_text.data(), storage_text.size());
-    size_t n = tokens.spelling(identifier.token(), &spelling);
-    return !spelling.failed && n == strlen(text) &&
-           !memcmp(spelling.p, text, n);
-}
-
-LiteralKind Context::literal_kind(SyntaxElement literal)
-{
-    return tokens[literal.token()].literal;
-}
-
-Type Context::integer_literal_type(SyntaxElement literal)
-{
-    return Type::fundamental(tokens[literal.token()].type);
-}
-
-uint64_t Context::integer_literal_value(SyntaxElement literal)
-{
-    return tokens.files.value_of(tokens[literal.token()]).value;
-}
 
 Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 {
@@ -239,7 +150,7 @@ void Context::enter_block()
 }
 
 Context::Context(TokenStream &tokens, int errfd)
-    : tokens(tokens), errfd(errfd),
+    : Diagnostics(tokens, errfd),
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {

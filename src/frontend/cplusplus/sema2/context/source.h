@@ -1,0 +1,48 @@
+/*
+ * source.h: the translation unit as written, read for analysis
+ * (doc/PLAN-sema2.md, "Context"): where syntax was written, the names its
+ * identifiers are uses of, its literals as the lexer classified them.
+ * The only place sema2 reads tokens.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../model/name.h"
+#include "../model/type.h"
+#include "frontend/cplusplus/syntax.h"
+
+namespace cplusplus::sema2
+{
+
+class SourceReader
+{
+  public:
+    explicit SourceReader(TokenStream &tokens) : tokens(tokens)
+    {
+    }
+    /* where the syntax was written (a node: its first token) */
+    Location location(SyntaxElement written) const;
+    Location location(SyntaxRef written) const;
+    /* the token after a node: where an omitted part after it would be */
+    Location location_after(SyntaxRef written) const;
+    /* the file, line and column of a place */
+    SourcePosition position(Location at) const;
+    /* [basic.pre]/4: the name an identifier is a use of */
+    Name name(SyntaxElement identifier);
+    /* the name's identifier as written, NUL terminated, and its length */
+    const char *spelling(Name name, size_t *length) const;
+    /* the identifier is spelled `text` */
+    bool spells(SyntaxElement identifier, const char *text);
+    /* [lex.literal.kinds]: the literal token's kind, and of an integer
+       literal its type ([lex.icon]/3) and value, as the lexer found them */
+    LiteralKind literal_kind(SyntaxElement literal);
+    Type integer_literal_type(SyntaxElement literal);
+    uint64_t integer_literal_value(SyntaxElement literal);
+
+  private:
+    TokenStream &tokens;
+};
+
+} // namespace cplusplus::sema2

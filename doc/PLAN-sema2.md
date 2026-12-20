@@ -194,6 +194,25 @@ substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
 
+## Context
+
+A rule asks one `Context` (`context/context.h`), made of parts that each
+own their data:
+- `SourceReader` (`source.h`): the tokens; where syntax was written, the
+  name an identifier is a use of, a literal's kind, type and value.  The
+  only reader of tokens, and the only maker of a `Location` or a `Name`.
+- `Diagnostics` (`diagnostics.h`): the error output and count;
+  `ill_formed` and `not_yet`, each making the `Failed` a rule returns.
+- `Context` itself: the storage and the model built in it (declarations,
+  expressions, statements), and where analysis is: the current scope, the
+  enclosing function's return type, unqualified lookup from there.
+The parts are a chain of bases (`Context` is a `Diagnostics`, a
+`Diagnostics` a `SourceReader`: a diagnostic is at a place in the
+source), so a rule still writes `context.name(id)` and
+`context.ill_formed(...)`; none is virtual.  Building the model and
+tracking the position share the current scope and stay one class until
+a rule needs them apart.
+
 ## Scoped state
 
 What analysis sets for a while (the current scope, the enclosing

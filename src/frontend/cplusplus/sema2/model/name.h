@@ -26,7 +26,7 @@ class Name
     }
 
   private:
-    friend class Context;
+    friend class SourceReader;
     friend class NameIndex;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;

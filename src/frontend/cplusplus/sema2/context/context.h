@@ -1,8 +1,8 @@
 /*
- * context.h: what a rule of sema2 may ask (doc/PLAN-sema2.md): the
- * translation unit's diagnostics, its tokens as the lexer classified them,
- * the model it builds, and where in the program analysis is.  A rule sees
- * this and the syntax, never storage.
+ * context.h: what a rule of sema2 may ask (doc/PLAN-sema2.md, "Context"):
+ * the source as written (source.h) and the diagnostics (diagnostics.h),
+ * its bases; the model it builds; where in the program analysis is.  A
+ * rule sees this and the syntax, never storage.
  */
 #pragma once
 
@@ -14,52 +14,25 @@
 #include "../model/variable.h"
 #include "../storage/storage.h"
 #include "analysed.h"
+#include "diagnostics.h"
 #include "measurement.h"
 #include "restore.h"
+#include "source.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
 {
 
-class Context
+/* analysis's state: the translation unit's source and diagnostics (its
+   bases, diagnostics.h), the model it builds, and where analysis is */
+class Context : public Diagnostics
 {
   public:
     Context(TokenStream &tokens, int errfd);
 
-    /* ---- diagnostics ---- */
-
-    /* sema2 has no rule yet for `what`, of [subclause] */
-    Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
-    Failed not_yet(SyntaxElement at, const char *subclause, const char *what);
-    Failed not_yet(Location at, const char *subclause, const char *what);
-    /* the program violates [rule]: `message` */
-    Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
-    Failed ill_formed(Location at, const char *rule, const char *message);
-    uint32_t errors() const
-    {
-        return error_count;
-    }
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
        analysis's interval, to fd (storage/statistics.cpp) */
     void print_statistics(int fd, const Measurement &analysis) const;
-
-    /* ---- from syntax to the model: the only place tokens are read ---- */
-
-    /* where the syntax was written (a node: its first token) */
-    Location location(SyntaxElement written);
-    /* the token after a node: where an omitted part after it would be */
-    Location location_after(SyntaxRef written);
-    /* [basic.pre]/4: the name an identifier is a use of */
-    Name name(SyntaxElement identifier);
-    /* the name's identifier as written, NUL terminated, and its length */
-    const char *spelling(Name name, size_t *length) const;
-    /* the identifier is spelled `text` */
-    bool spells(SyntaxElement identifier, const char *text);
-    /* [lex.literal.kinds]: the literal token's kind, and of an integer
-       literal its type ([lex.icon]/3) and value, as the lexer found them */
-    LiteralKind literal_kind(SyntaxElement literal);
-    Type integer_literal_type(SyntaxElement literal);
-    uint64_t integer_literal_value(SyntaxElement literal);
 
     /* ---- the model ---- */
 
@@ -186,9 +159,6 @@ class Context
     void enter_function(Type returns, ParameterList parameters);
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
-    TokenStream &tokens;
-    int errfd;
-    uint32_t error_count = 0;
     Storage storage;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
