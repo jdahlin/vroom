@@ -31,7 +31,8 @@ struct Parameter {
    parameters, and whether the parameter-declaration-clause ends in an
    ellipsis */
 struct FunctionParameters {
-    uint32_t first = 0, count = 0;
+    ParameterIndex first;
+    uint32_t count = 0;
     bool variadic = false;
 };
 
@@ -42,13 +43,13 @@ class ParameterList
     class Iterator
     {
       public:
-        Iterator(const Storage *home, uint32_t at) : home(home), at(at)
+        Iterator(const Storage *home, ParameterIndex at) : home(home), at(at)
         {
         }
         Parameter operator*() const;
         Iterator &operator++()
         {
-            ++at;
+            at = at.after(1);
             return *this;
         }
         friend bool operator==(Iterator a, Iterator b)
@@ -58,7 +59,7 @@ class ParameterList
 
       private:
         const Storage *home;
-        uint32_t at;
+        ParameterIndex at;
     };
     ParameterList(const Storage &home, FunctionParameters list)
         : home(&home), list(list)
@@ -70,7 +71,7 @@ class ParameterList
     }
     Iterator end() const
     {
-        return Iterator(home, list.first + list.count);
+        return Iterator(home, list.first.after(list.count));
     }
     bool empty() const
     {
@@ -94,7 +95,7 @@ class ParameterList
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
-    Function(const Storage &storage, uint32_t record)
+    Function(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }

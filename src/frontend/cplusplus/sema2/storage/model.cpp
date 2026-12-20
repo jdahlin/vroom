@@ -24,32 +24,29 @@ ExpressionKind Expression::kind() const
 
 Declaration Expression::named() const
 {
-    return Declaration(*home,
-                       static_cast<uint32_t>(home->expressions[slot].value));
+    return Declaration(*home, *home->expressions[slot].named);
 }
 
 Expression Expression::operand() const
 {
-    return Expression(*home,
-                      static_cast<uint32_t>(home->expressions[slot].value));
+    return Expression(*home, *home->expressions[slot].operand);
 }
 
 Function Expression::called() const
 {
-    return Function(*home,
-                    static_cast<uint32_t>(home->expressions[slot].value));
+    return Function(*home, *home->expressions[slot].named);
 }
 
 uint32_t Expression::argument_count() const
 {
-    return home->expressions[slot].count;
+    return home->expressions[slot].arguments.count;
 }
 
 Expression Expression::argument(uint32_t i) const
 {
-    const Storage::ExpressionRecord &e = home->expressions[slot];
-    check_element(i < e.count);
-    return Expression(*home, home->expression_lists[e.first + i]);
+    Run<ExpressionIndex> arguments = home->expressions[slot].arguments;
+    check_element(i < arguments.count);
+    return Expression(*home, home->expression_lists[arguments.first.after(i)]);
 }
 
 Location Expression::where() const
@@ -69,29 +66,31 @@ Location Statement::where() const
 
 Optional<Expression> Statement::operand() const
 {
-    Optional<uint32_t> operand = home->statements[slot].operand;
-    if (!operand)
-        return none_value;
-    return Expression(*home, *operand);
+    return handle<Expression>(*home, home->statements[slot].operand);
 }
 
 uint32_t Statement::statement_count() const
 {
-    return home->statements[slot].count;
+    return home->statements[slot].statements.count;
+}
+
+uint32_t Statement::variable_count() const
+{
+    return home->statements[slot].variables.count;
 }
 
 Variable Statement::variable(uint32_t i) const
 {
-    const Storage::StatementRecord &s = home->statements[slot];
-    check_element(i < s.count);
-    return Variable(*home, home->statement_lists[s.first + i]);
+    Run<DeclarationIndex> variables = home->statements[slot].variables;
+    check_element(i < variables.count);
+    return Variable(*home, home->variable_lists[variables.first.after(i)]);
 }
 
 Statement Statement::statement(uint32_t i) const
 {
-    const Storage::StatementRecord &s = home->statements[slot];
-    check_element(i < s.count);
-    return Statement(*home, home->statement_lists[s.first + i]);
+    Run<StatementIndex> statements = home->statements[slot].statements;
+    check_element(i < statements.count);
+    return Statement(*home, home->statement_lists[statements.first.after(i)]);
 }
 
 DeclarationKind Declaration::kind() const
@@ -141,16 +140,18 @@ Optional<Variable> Declaration::as_variable() const
 }
 
 /* an entity's own record */
-static const Storage::FunctionRecord &function_record(const Storage &storage,
-                                                      uint32_t declaration)
+static const Storage::FunctionRecord &
+function_record(const Storage &storage, DeclarationIndex declaration)
 {
-    return storage.functions[storage.declarations[declaration].detail];
+    return storage
+        .functions[storage.declarations[declaration].detail.function()];
 }
 
-static const Storage::VariableRecord &variable_record(const Storage &storage,
-                                                      uint32_t declaration)
+static const Storage::VariableRecord &
+variable_record(const Storage &storage, DeclarationIndex declaration)
 {
-    return storage.variables[storage.declarations[declaration].detail];
+    return storage
+        .variables[storage.declarations[declaration].detail.variable()];
 }
 
 Type Function::return_type() const
@@ -171,10 +172,7 @@ ParameterList Function::definition_parameters() const
 
 Optional<Scope> Function::parameter_scope() const
 {
-    Optional<uint32_t> scope = function_record(*home, slot).parameter_scope;
-    if (!scope)
-        return none_value;
-    return Scope(*home, *scope);
+    return handle<Scope>(*home, function_record(*home, slot).parameter_scope);
 }
 
 Parameter ParameterList::Iterator::operator*() const
@@ -197,10 +195,7 @@ bool operator==(ParameterList a, ParameterList b)
 
 Optional<Statement> Function::body() const
 {
-    Optional<uint32_t> body = function_record(*home, slot).body;
-    if (!body)
-        return none_value;
-    return Statement(*home, *body);
+    return handle<Statement>(*home, function_record(*home, slot).body);
 }
 
 Optional<Class> Function::member_of() const
@@ -243,10 +238,7 @@ Type Variable::type() const
 
 Optional<Expression> Variable::initializer() const
 {
-    Optional<uint32_t> initializer = variable_record(*home, slot).initializer;
-    if (!initializer)
-        return none_value;
-    return Expression(*home, *initializer);
+    return handle<Expression>(*home, variable_record(*home, slot).initializer);
 }
 
 uint64_t Expression::value() const
@@ -277,18 +269,12 @@ ScopeKind Scope::kind() const
 
 Optional<Scope> Scope::enclosing() const
 {
-    Optional<uint32_t> e = home->scopes[slot].enclosing;
-    if (!e)
-        return none_value;
-    return Scope(*home, *e);
+    return handle<Scope>(*home, home->scopes[slot].enclosing);
 }
 
 Optional<Declaration> Scope::owner() const
 {
-    Optional<uint32_t> o = home->scopes[slot].owner;
-    if (!o)
-        return none_value;
-    return Declaration(*home, *o);
+    return handle<Declaration>(*home, home->scopes[slot].owner);
 }
 
 Optional<Declaration> Scope::find(Name name) const
@@ -322,13 +308,15 @@ Scope::Members &Scope::Members::operator++()
 
 Scope Namespace::members() const
 {
-    return Scope(*home,
-                 home->namespaces[home->declarations[slot].detail].members);
+    return Scope(
+        *home,
+        home->namespaces[home->declarations[slot].detail.namespace_()].members);
 }
 
 bool Namespace::is_inline() const
 {
-    return home->namespaces[home->declarations[slot].detail].inline_;
+    return home->namespaces[home->declarations[slot].detail.namespace_()]
+        .inline_;
 }
 
 Optional<Template> Declaration::as_template() const
@@ -338,10 +326,11 @@ Optional<Template> Declaration::as_template() const
     return Template(*home, slot);
 }
 
-static const Storage::TemplateRecord &template_record(const Storage &storage,
-                                                      uint32_t declaration)
+static const Storage::TemplateRecord &
+template_record(const Storage &storage, DeclarationIndex declaration)
 {
-    return storage.templates[storage.declarations[declaration].detail];
+    return storage
+        .templates[storage.declarations[declaration].detail.template_()];
 }
 
 DeclarationKind Template::templated() const
@@ -358,7 +347,7 @@ TemplateParameter Template::parameter(uint32_t i) const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
     check_element(i < t.count);
-    return home->template_parameters[t.first + i];
+    return home->template_parameters[t.first.after(i)];
 }
 
 Optional<Class> Declaration::as_class() const
@@ -377,12 +366,13 @@ Optional<DataMember> Declaration::as_data_member() const
 
 Scope Class::members() const
 {
-    return Scope(*home, home->classes[home->declarations[slot].detail].members);
+    return Scope(
+        *home, home->classes[home->declarations[slot].detail.class_()].members);
 }
 
 ClassKey Class::key() const
 {
-    return home->classes[home->declarations[slot].detail].key;
+    return home->classes[home->declarations[slot].detail.class_()].key;
 }
 
 Type DataMember::type() const
@@ -394,7 +384,7 @@ Optional<TemplateParameterKind> Declaration::as_template_parameter() const
 {
     if (kind() != DeclarationKind::TemplateParameter)
         return none_value;
-    return static_cast<TemplateParameterKind>(home->declarations[slot].detail);
+    return home->declarations[slot].detail.template_parameter();
 }
 
 Optional<Type> Declaration::as_type_alias() const

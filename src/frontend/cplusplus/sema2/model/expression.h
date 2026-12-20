@@ -26,11 +26,11 @@ enum class ExpressionKind : uint8_t {
     Call,           /* [expr.call]: a call of a named function */
 };
 
-class Expression : public Handle
+class Expression : public Handle<ExpressionIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Expression)
-    Expression(const Storage &storage, uint32_t record)
-        : Handle(storage, record)
+    Expression(const Storage &storage, ExpressionIndex record)
+        : Handle<ExpressionIndex>(storage, record)
     {
     }
     /* [expr.type]: the expression's type */

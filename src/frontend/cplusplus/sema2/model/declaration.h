@@ -34,11 +34,11 @@ enum class DeclarationKind : uint8_t {
     TypeAlias,         /* [dcl.typedef]: a typedef-name */
 };
 
-class Declaration : public Handle
+class Declaration : public Handle<DeclarationIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Declaration)
-    Declaration(const Storage &storage, uint32_t record)
-        : Handle(storage, record)
+    Declaration(const Storage &storage, DeclarationIndex record)
+        : Handle<DeclarationIndex>(storage, record)
     {
     }
     DeclarationKind kind() const;

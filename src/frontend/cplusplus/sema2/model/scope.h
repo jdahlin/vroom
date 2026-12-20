@@ -21,10 +21,11 @@ enum class ScopeKind : uint8_t {
     Block,              /* [basic.scope.block] */
 };
 
-class Scope : public Handle
+class Scope : public Handle<ScopeIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Scope)
-    Scope(const Storage &storage, uint32_t record) : Handle(storage, record)
+    Scope(const Storage &storage, ScopeIndex record)
+        : Handle<ScopeIndex>(storage, record)
     {
     }
     /* [basic.scope.namespace]/4: the outermost declarative region, the
@@ -61,11 +62,12 @@ class Scope : public Handle
 
       private:
         friend class Scope;
-        Members(const Storage *home, Optional<uint32_t> at) : home(home), at(at)
+        Members(const Storage *home, Optional<DeclarationIndex> at)
+            : home(home), at(at)
         {
         }
         const Storage *home;
-        Optional<uint32_t> at;
+        Optional<DeclarationIndex> at;
     };
     Members begin() const;
     Members end() const;

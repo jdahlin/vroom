@@ -9,10 +9,66 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
-#include "frontend/cplusplus/owned.h"
+#include "table.h"
 
 namespace cplusplus::sema2
 {
+
+/* a declaration's own record, in the table its kind says: a function's
+   in functions, a variable's, data member's or type alias's in variables,
+   a namespace's, class's or template's in theirs; a template parameter's
+   kind.  The model reads the one its kind has, never another */
+class DeclarationDetail
+{
+  public:
+    DeclarationDetail() = default;
+    DeclarationDetail(FunctionRecordIndex i) : position(i.position())
+    {
+    }
+    DeclarationDetail(VariableRecordIndex i) : position(i.position())
+    {
+    }
+    DeclarationDetail(NamespaceRecordIndex i) : position(i.position())
+    {
+    }
+    DeclarationDetail(ClassRecordIndex i) : position(i.position())
+    {
+    }
+    DeclarationDetail(TemplateRecordIndex i) : position(i.position())
+    {
+    }
+    explicit DeclarationDetail(TemplateParameterKind kind)
+        : position(static_cast<uint32_t>(kind))
+    {
+    }
+    FunctionRecordIndex function() const
+    {
+        return FunctionRecordIndex::at(position);
+    }
+    VariableRecordIndex variable() const
+    {
+        return VariableRecordIndex::at(position);
+    }
+    NamespaceRecordIndex namespace_() const
+    {
+        return NamespaceRecordIndex::at(position);
+    }
+    ClassRecordIndex class_() const
+    {
+        return ClassRecordIndex::at(position);
+    }
+    TemplateRecordIndex template_() const
+    {
+        return TemplateRecordIndex::at(position);
+    }
+    TemplateParameterKind template_parameter() const
+    {
+        return static_cast<TemplateParameterKind>(position);
+    }
+
+  private:
+    uint32_t position = 0;
+};
 
 struct Storage {
     struct ExpressionRecord {
@@ -20,20 +76,24 @@ struct Storage {
         ValueCategory category{};
         ExpressionKind kind{};
         Location where;
-        /* Literal: [lex.icon] an integer literal's value; Name: the
-           variable's declaration; LvalueToRvalue: the operand's record;
-           Call: the function's declaration */
+        /* Literal: [lex.icon] an integer literal's value */
         uint64_t value = 0;
-        /* Call: its arguments, expression_lists[first, first + count) */
-        uint32_t first = 0, count = 0;
+        /* Name: the variable; Call: the function */
+        Optional<DeclarationIndex> named;
+        /* LvalueToRvalue: the glvalue */
+        Optional<ExpressionIndex> operand;
+        /* Call: its arguments */
+        Run<ExpressionIndex> arguments;
     };
     struct StatementRecord {
         StatementKind kind{};
         Location where;
-        /* Return */
-        Optional<uint32_t> operand;
-        /* Compound: its statements, statement_lists[first, first + count) */
-        uint32_t first = 0, count = 0;
+        /* Return, Expression */
+        Optional<ExpressionIndex> operand;
+        /* Compound: its statements */
+        Run<StatementIndex> statements;
+        /* Declaration: its variables */
+        Run<DeclarationIndex> variables;
     };
     struct DeclarationRecord {
         DeclarationKind kind{};
@@ -42,60 +102,71 @@ struct Storage {
         bool defined = false;
         /* [basic.link]/3: internal linkage (a function or variable) */
         bool internal = false;
-        /* its record in functions, variables or namespaces */
-        uint32_t detail = 0;
+        DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
-        uint32_t scope = 0;
-        Optional<uint32_t> next;
+        ScopeIndex scope;
+        Optional<DeclarationIndex> next;
     };
     struct ScopeRecord {
-        /* the namespace whose region it is, the scope that is in (none:
-           the global namespace's) */
-        Optional<uint32_t> owner, enclosing;
+        /* the namespace, class or function whose region it is, the scope
+           that is in (none: the global namespace's) */
+        Optional<DeclarationIndex> owner;
+        Optional<ScopeIndex> enclosing;
         ScopeKind kind;
         /* its members, a list through DeclarationRecord::next */
-        Optional<uint32_t> first, last;
+        Optional<DeclarationIndex> first, last;
     };
     struct NamespaceRecord {
-        uint32_t members;
+        ScopeIndex members;
         bool inline_;
     };
     struct ClassRecord {
-        uint32_t members;
+        ScopeIndex members;
         ClassKey key;
     };
     struct TemplateRecord {
         DeclarationKind templated;
-        /* its parameters, template_parameters[first, first + count) */
-        uint32_t first, count;
+        /* its parameters, from first on */
+        TemplateParameterIndex first;
+        uint32_t count;
     };
     struct FunctionRecord {
         Type return_type;
         FunctionParameters parameters, definition_parameters;
-        Optional<uint32_t> parameter_scope;
+        Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind;
-        Optional<uint32_t> body;
+        Optional<StatementIndex> body;
         bool main = false;
     };
     struct VariableRecord {
         Type type;
-        Optional<uint32_t> initializer;
+        Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
         StorageDuration duration{};
     };
-    OwnedArray<ExpressionRecord> expressions;
-    OwnedArray<StatementRecord> statements;
-    OwnedArray<uint32_t> statement_lists;
-    OwnedArray<uint32_t> expression_lists;
-    OwnedArray<DeclarationRecord> declarations;
-    OwnedArray<FunctionRecord> functions;
-    OwnedArray<Parameter> parameters;
-    OwnedArray<VariableRecord> variables;
-    OwnedArray<ScopeRecord> scopes;
-    OwnedArray<NamespaceRecord> namespaces;
-    OwnedArray<TemplateRecord> templates;
-    OwnedArray<ClassRecord> classes;
-    OwnedArray<TemplateParameter> template_parameters;
+    Table<ExpressionIndex, ExpressionRecord> expressions;
+    Table<StatementIndex, StatementRecord> statements;
+    List<StatementIndex> statement_lists;
+    List<DeclarationIndex> variable_lists;
+    List<ExpressionIndex> expression_lists;
+    Table<DeclarationIndex, DeclarationRecord> declarations;
+    Table<FunctionRecordIndex, FunctionRecord> functions;
+    Table<ParameterIndex, Parameter> parameters;
+    Table<VariableRecordIndex, VariableRecord> variables;
+    Table<ScopeIndex, ScopeRecord> scopes;
+    Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
+    Table<TemplateRecordIndex, TemplateRecord> templates;
+    Table<ClassRecordIndex, ClassRecord> classes;
+    Table<TemplateParameterIndex, TemplateParameter> template_parameters;
 };
+
+/* the handle of an optional index */
+template <typename H, typename I>
+Optional<H> handle(const Storage &storage, Optional<I> index)
+{
+    if (!index)
+        return none_value;
+    return H(storage, *index);
+}
 
 } // namespace cplusplus::sema2

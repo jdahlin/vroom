@@ -18,7 +18,7 @@ Analysed<Statement>
 StatementRules::declaration_statement(syntax::SimpleDeclaration written)
 {
     Scope block = context.scope();
-    uint32_t first = context.declarations_made();
+    DeclarationIndex first = context.next_declaration();
     uint32_t errors = context.errors();
     DeclarationRules declarations(context);
     declarations.simple_declaration(written);
@@ -26,7 +26,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         return none_value;
     OwnedArray<Variable> declared;
     for (Declaration member : block)
-        if (member.index() >= first)
+        if (!(member.index() < first))
             if (auto variable = member.as_variable())
                 declared.append(*variable);
     return context.declaration_statement(context.location(written), declared);

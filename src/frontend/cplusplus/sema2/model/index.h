@@ -1,0 +1,116 @@
+/*
+ * index.h: the position of a record in one of sema2's tables, a type of its
+ * own for each table (doc/PLAN-sema2.md, "How the code reads"): a
+ * declaration's index is no scope's, and no integer is either.  Only a table
+ * makes one (Table::append); the model's handles carry them.
+ */
+#pragma once
+
+#include <stdint.h>
+
+#include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/owned.h"
+
+namespace cplusplus::sema2
+{
+
+template <typename Tag> class Index
+{
+  public:
+    /* (a field that a record sets before it is read) */
+    constexpr Index() = default;
+    /* the record at position of its table: for Table alone */
+    static constexpr Index at(uint32_t position)
+    {
+        Index made;
+        made.number = position + 1;
+        return made;
+    }
+    constexpr uint32_t position() const
+    {
+        check_element(number != 0);
+        return number - 1;
+    }
+    /* the record offset places after it, in a run of records made together
+       (a list's elements, a function's parameters) */
+    constexpr Index after(uint32_t offset) const
+    {
+        return at(position() + offset);
+    }
+    friend constexpr bool operator==(Index, Index) = default;
+    /* records are made in order: a later one compares greater */
+    friend constexpr bool operator<(Index a, Index b)
+    {
+        return a.number < b.number;
+    }
+
+  private:
+    template <typename T> friend class cplusplus::Optional;
+    /* the position plus one: 0 is none, so an Optional needs no flag */
+    uint32_t number = 0;
+};
+
+/* the tables the model's handles and records point into */
+using DeclarationIndex = Index<struct DeclarationTag>;
+using ScopeIndex = Index<struct ScopeTag>;
+using ExpressionIndex = Index<struct ExpressionTag>;
+using StatementIndex = Index<struct StatementTag>;
+using ParameterIndex = Index<struct ParameterTag>;
+using TemplateParameterIndex = Index<struct TemplateParameterTag>;
+using FunctionRecordIndex = Index<struct FunctionRecordTag>;
+using VariableRecordIndex = Index<struct VariableRecordTag>;
+using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
+using ClassRecordIndex = Index<struct ClassRecordTag>;
+using TemplateRecordIndex = Index<struct TemplateRecordTag>;
+
+/* a list's elements, indexes of Element's table, kept in a table of their
+   own; a record holds its run of them */
+template <typename Element> struct ListTag;
+template <typename Element> using ListIndex = Index<ListTag<Element>>;
+template <typename Element> struct Run {
+    ListIndex<Element> first;
+    uint32_t count = 0;
+};
+
+} // namespace cplusplus::sema2
+
+namespace cplusplus
+{
+
+/* an index or none, in its own four bytes */
+template <typename Tag> class Optional<sema2::Index<Tag>>
+{
+    using IndexType = sema2::Index<Tag>;
+
+  public:
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
+    {
+    }
+    constexpr Optional(IndexType v) : stored(v)
+    {
+    }
+    explicit constexpr operator bool() const
+    {
+        return stored.number != 0;
+    }
+    constexpr bool has_value() const
+    {
+        return stored.number != 0;
+    }
+    constexpr IndexType value() const
+    {
+        check_present(has_value());
+        return stored;
+    }
+    constexpr IndexType operator*() const
+    {
+        return value();
+    }
+    friend constexpr bool operator==(Optional, Optional) = default;
+
+  private:
+    IndexType stored;
+};
+
+} // namespace cplusplus

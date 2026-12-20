@@ -171,7 +171,7 @@ bool Mangler::substitution(Declaration entity)
 {
     /* (its number: the candidates before it) */
     size_t number = 0;
-    for (uint32_t candidate : candidates) {
+    for (DeclarationIndex candidate : candidates) {
         if (candidate == entity.index()) {
             writer.substitution(number);
             return true;

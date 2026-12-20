@@ -21,7 +21,7 @@ enum class ClassKey : uint8_t {
 class Class : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Class)
-    Class(const Storage &storage, uint32_t record)
+    Class(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }
@@ -35,7 +35,7 @@ class Class : public Declaration
 class DataMember : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(DataMember)
-    DataMember(const Storage &storage, uint32_t record)
+    DataMember(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }

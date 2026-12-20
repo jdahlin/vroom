@@ -13,6 +13,8 @@ using codegen::gen::Value;
 
 void Lowering::translation_unit()
 {
+    /* (the analysis is done: every declaration is made) */
+    symbols.resize_zeroed(context.next_declaration());
     scope(context.global_scope());
 }
 
@@ -67,8 +69,8 @@ void Lowering::function(Function f)
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
-    locals.resize(0);
-    locals.resize_zeroed(context.declarations_made());
+    locals.clear();
+    locals.resize_zeroed(context.next_declaration());
     lowered = f;
     static_locals.resize(0);
     failed = false;
@@ -168,8 +170,6 @@ void Lowering::variable(Variable v)
     Mangler(context, name.get()).symbol(v);
     Symbol symbol = back_end.defined_int(name.data(), name.size(), value,
                                          v.has_internal_linkage());
-    if (symbols.size() < context.declarations_made())
-        symbols.resize_zeroed(context.declarations_made());
     symbols[v.index()] = symbol;
 }
 
@@ -306,8 +306,6 @@ Value Lowering::call(Expression e, FunctionBuilder &b)
    this translation unit, or another's */
 Symbol Lowering::function_symbol(Function f)
 {
-    if (symbols.size() < context.declarations_made())
-        symbols.resize_zeroed(context.declarations_made());
     if (auto made = symbols[f.index()])
         return *made;
     OwnedBuffer name;
@@ -325,8 +323,6 @@ Symbol Lowering::function_symbol(Function f)
    for another variable */
 Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
-    if (symbols.size() < context.declarations_made())
-        symbols.resize_zeroed(context.declarations_made());
     if (auto made = symbols[v.index()])
         return made;
     if (v.storage_duration() != StorageDuration::Static || v.is_defined())
@@ -364,8 +360,6 @@ void Lowering::static_local(Variable v)
     static_locals.append(v.name());
     OwnedBuffer name;
     Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    if (symbols.size() < context.declarations_made())
-        symbols.resize_zeroed(context.declarations_made());
     symbols[v.index()] =
         back_end.static_local_int(name.data(), name.size(), value);
 }

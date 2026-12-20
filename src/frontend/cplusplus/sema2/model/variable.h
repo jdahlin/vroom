@@ -30,7 +30,7 @@ struct VariableSpecifics {
 class Variable : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Variable)
-    Variable(const Storage &storage, uint32_t record)
+    Variable(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }

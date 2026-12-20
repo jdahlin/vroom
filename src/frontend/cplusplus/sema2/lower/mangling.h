@@ -54,7 +54,7 @@ class Mangler
     itanium::Writer writer;
     /* [abi:mangling-compression]: the substitution candidates, in the order
        they were written: the prefixes and class types, as declarations */
-    OwnedArray<uint32_t> candidates;
+    OwnedArray<DeclarationIndex> candidates;
 };
 
 } // namespace cplusplus::sema2

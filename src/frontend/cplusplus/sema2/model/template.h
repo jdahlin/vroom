@@ -34,7 +34,7 @@ struct TemplateParameter {
 class Template : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Template)
-    Template(const Storage &storage, uint32_t record)
+    Template(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }

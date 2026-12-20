@@ -91,6 +91,15 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   base view refusing the rest, never by a chain of `is(SyntaxKind::X)`
   tests and casts.  (Lambdas here are the visit's cases, not helpers to
   save lines: plain loops stay plain.)
+- A record is reached by the typed index of its table, never by an
+  integer (`model/index.h`: `DeclarationIndex`, `ScopeIndex`,
+  `ExpressionIndex`, ...; `storage/table.h`: `Table<Index, Record>`, whose
+  subscript takes its own index alone, and `List`/`Run` for a record's run
+  of elements).  Only a table makes an index (`append`, `next`); a handle
+  carries its record's (`Handle<I>`); an `Optional` of one is four bytes.
+  A declaration's own record, in the table its kind says, is a
+  `DeclarationDetail` the model reads after checking the kind.  Numbers
+  left are counts and offsets within a run.
 
 ## Names and locations
 

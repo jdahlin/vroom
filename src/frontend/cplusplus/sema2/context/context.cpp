@@ -97,113 +97,110 @@ uint64_t Context::integer_literal_value(SyntaxElement literal)
 
 Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 {
-    storage.expressions.append({.type = type,
-                                .category = ValueCategory::Prvalue,
-                                .kind = ExpressionKind::Literal,
-                                .where = at,
-                                .value = value});
-    return Expression(storage, storage.expressions.size() - 1);
+    return Expression(
+        storage, storage.expressions.append({.type = type,
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::Literal,
+                                             .where = at,
+                                             .value = value}));
 }
 
 Expression Context::name_expression(Location at, Variable variable)
 {
-    storage.expressions.append({.type = variable.type(),
-                                .category = ValueCategory::Lvalue,
-                                .kind = ExpressionKind::Name,
-                                .where = at,
-                                .value = variable.index()});
-    return Expression(storage, storage.expressions.size() - 1);
+    return Expression(
+        storage, storage.expressions.append({.type = variable.type(),
+                                             .category = ValueCategory::Lvalue,
+                                             .kind = ExpressionKind::Name,
+                                             .where = at,
+                                             .named = variable.index()}));
 }
 
 Expression Context::lvalue_to_rvalue(Expression glvalue)
 {
-    storage.expressions.append({.type = glvalue.type(),
-                                .category = ValueCategory::Prvalue,
-                                .kind = ExpressionKind::LvalueToRvalue,
-                                .where = glvalue.where(),
-                                .value = glvalue.index()});
-    return Expression(storage, storage.expressions.size() - 1);
+    return Expression(storage, storage.expressions.append(
+                                   {.type = glvalue.type(),
+                                    .category = ValueCategory::Prvalue,
+                                    .kind = ExpressionKind::LvalueToRvalue,
+                                    .where = glvalue.where(),
+                                    .operand = glvalue.index()}));
+}
+
+/* a run of a list: the elements' indexes, appended together */
+template <typename Element, typename H>
+static Run<Element> list(List<Element> &elements, const OwnedArray<H> &handles)
+{
+    Run<Element> run{.first = elements.next(), .count = handles.size()};
+    for (H handle : handles)
+        elements.append(handle.index());
+    return run;
 }
 
 Expression Context::call(Location at, Function function,
                          const OwnedArray<Expression> &arguments)
 {
-    uint32_t first = storage.expression_lists.size();
-    for (Expression argument : arguments)
-        storage.expression_lists.append(argument.index());
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
        an xvalue if the result type is an rvalue reference to object type,
        and a prvalue otherwise" (no reference types yet) */
-    storage.expressions.append({.type = function.return_type(),
-                                .category = ValueCategory::Prvalue,
-                                .kind = ExpressionKind::Call,
-                                .where = at,
-                                .value = function.index(),
-                                .first = first,
-                                .count = arguments.size()});
-    return Expression(storage, storage.expressions.size() - 1);
+    Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
+    return Expression(
+        storage, storage.expressions.append({.type = function.return_type(),
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::Call,
+                                             .where = at,
+                                             .named = function.index(),
+                                             .arguments = run}));
+}
+
+/* an operand's index, or none */
+static Optional<ExpressionIndex> index_of(Optional<Expression> e)
+{
+    if (!e)
+        return none_value;
+    return e->index();
 }
 
 Statement Context::expression_statement(Location at,
                                         Optional<Expression> operand)
 {
-    Optional<uint32_t> record;
-    if (operand)
-        record = operand->index();
-    storage.statements.append({.kind = StatementKind::Expression,
-                               .where = at,
-                               .operand = record,
-                               .first = 0,
-                               .count = 0});
-    return Statement(storage, storage.statements.size() - 1);
+    return Statement(
+        storage, storage.statements.append({.kind = StatementKind::Expression,
+                                            .where = at,
+                                            .operand = index_of(operand)}));
 }
 
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail].initializer = initializer.index();
+    storage.variables[d.detail.variable()].initializer = initializer.index();
 }
 
 Statement Context::return_statement(Location at, Optional<Expression> operand)
 {
-    Optional<uint32_t> record;
-    if (operand)
-        record = operand->index();
-    storage.statements.append({.kind = StatementKind::Return,
-                               .where = at,
-                               .operand = record,
-                               .first = 0,
-                               .count = 0});
-    return Statement(storage, storage.statements.size() - 1);
+    return Statement(storage,
+                     storage.statements.append({.kind = StatementKind::Return,
+                                                .where = at,
+                                                .operand = index_of(operand)}));
 }
 
 Statement Context::compound_statement(Location at,
                                       const OwnedArray<Statement> &statements)
 {
-    uint32_t first = storage.statement_lists.size();
-    for (Statement statement : statements)
-        storage.statement_lists.append(statement.index());
-    storage.statements.append({.kind = StatementKind::Compound,
-                               .where = at,
-                               .operand = none_value,
-                               .first = first,
-                               .count = statements.size()});
-    return Statement(storage, storage.statements.size() - 1);
+    Run<StatementIndex> run = list(storage.statement_lists, statements);
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = StatementKind::Compound, .where = at, .statements = run}));
 }
 
 Statement Context::declaration_statement(Location at,
                                          const OwnedArray<Variable> &declared)
 {
-    uint32_t first = storage.statement_lists.size();
-    for (Variable variable : declared)
-        storage.statement_lists.append(variable.index());
-    storage.statements.append({.kind = StatementKind::Declaration,
-                               .where = at,
-                               .operand = none_value,
-                               .first = first,
-                               .count = declared.size()});
-    return Statement(storage, storage.statements.size() - 1);
+    Run<DeclarationIndex> run = list(storage.variable_lists, declared);
+    return Statement(
+        storage, storage.statements.append({.kind = StatementKind::Declaration,
+                                            .where = at,
+                                            .variables = run}));
 }
 
 void Context::enter_function(Type returns, ParameterList parameters)
@@ -221,9 +218,9 @@ void Context::enter_function(Type returns, ParameterList parameters)
                               .defined = true});
 }
 
-uint32_t Context::declarations_made() const
+DeclarationIndex Context::next_declaration() const
 {
-    return storage.declarations.size();
+    return storage.declarations.next();
 }
 
 void Context::enter_block()
@@ -233,49 +230,48 @@ void Context::enter_block()
 
 Context::Context(TokenStream &tokens, int errfd)
     : tokens(tokens), errfd(errfd),
-      current(storage, region(none_value, ScopeKind::Namespace))
+      current(storage, region(none_value, ScopeKind::Namespace)),
+      global(current)
 {
 }
 
-uint32_t Context::region(Optional<uint32_t> owner, ScopeKind kind)
+ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
 {
     /* (the first region is the global namespace's, in none) */
-    Optional<uint32_t> enclosing;
+    Optional<ScopeIndex> enclosing;
     if (storage.scopes.size())
         enclosing = current.index();
-    storage.scopes.append({.owner = owner,
-                           .enclosing = enclosing,
-                           .kind = kind,
-                           .first = none_value,
-                           .last = none_value});
-    return storage.scopes.size() - 1;
+    return storage.scopes.append({.owner = owner,
+                                  .enclosing = enclosing,
+                                  .kind = kind,
+                                  .first = none_value,
+                                  .last = none_value});
 }
 
-uint32_t Context::declare(DeclarationKind kind, Name name, Location at,
-                          bool defined, uint32_t detail)
+DeclarationIndex Context::declare(DeclarationKind kind, Name name, Location at,
+                                  Declared declared)
 {
-    uint32_t declared = storage.declarations.size();
-    storage.declarations.append({.kind = kind,
-                                 .name = name,
-                                 .where = at,
-                                 .defined = defined,
-                                 .detail = detail,
-                                 .scope = current.index(),
-                                 .next = none_value});
+    DeclarationIndex made =
+        storage.declarations.append({.kind = kind,
+                                     .name = name,
+                                     .where = at,
+                                     .defined = declared.defined,
+                                     .internal = declared.internal,
+                                     .detail = declared.detail,
+                                     .scope = current.index(),
+                                     .next = none_value});
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     if (here.last)
-        storage.declarations[*here.last].next = declared;
+        storage.declarations[*here.last].next = made;
     else
-        here.first = declared;
-    here.last = declared;
-    return declared;
+        here.first = made;
+    here.last = made;
+    return made;
 }
 
 FunctionParameters Context::parameters_start() const
 {
-    return {.first = static_cast<uint32_t>(storage.parameters.size()),
-            .count = 0,
-            .variadic = false};
+    return {.first = storage.parameters.next(), .count = 0, .variadic = false};
 }
 
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
@@ -286,25 +282,26 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 
 void Context::drop_parameters(FunctionParameters list)
 {
-    if (list.first + list.count == storage.parameters.size())
-        storage.parameters.resize(list.first);
+    if (list.first.after(list.count) == storage.parameters.next())
+        storage.parameters.truncate(list.first);
 }
 
 Function Context::declare_function(Location at, Name name, Type returns,
                                    FunctionParameters parameters, bool main,
                                    ConstexprKind constexpr_kind, bool internal)
 {
-    storage.functions.append({.return_type = returns,
-                              .parameters = parameters,
-                              .definition_parameters = parameters,
-                              .parameter_scope = none_value,
-                              .constexpr_kind = constexpr_kind,
-                              .body = none_value,
-                              .main = main});
-    uint32_t declared = declare(DeclarationKind::Function, name, at, false,
-                                storage.functions.size() - 1);
-    storage.declarations[declared].internal = internal;
-    return Function(storage, declared);
+    FunctionRecordIndex record =
+        storage.functions.append({.return_type = returns,
+                                  .parameters = parameters,
+                                  .definition_parameters = parameters,
+                                  .parameter_scope = none_value,
+                                  .constexpr_kind = constexpr_kind,
+                                  .body = none_value,
+                                  .main = main});
+    return Function(
+        storage,
+        declare(DeclarationKind::Function, name, at,
+                {.detail = record, .defined = false, .internal = internal}));
 }
 
 void Context::define_function(Function function, Statement body,
@@ -313,7 +310,7 @@ void Context::define_function(Function function, Statement body,
 {
     Storage::DeclarationRecord &d = storage.declarations[function.index()];
     d.defined = true;
-    Storage::FunctionRecord &f = storage.functions[d.detail];
+    Storage::FunctionRecord &f = storage.functions[d.detail.function()];
     f.body = body.index();
     f.definition_parameters = parameters;
     f.parameter_scope = parameter_scope.index();
@@ -322,15 +319,15 @@ void Context::define_function(Function function, Statement body,
 Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {
-    storage.variables.append({.type = type,
-                              .initializer = none_value,
-                              .constexpr_ = specifics.constexpr_,
-                              .duration = specifics.duration});
-    uint32_t declared =
-        declare(DeclarationKind::Variable, name, at, specifics.defined,
-                storage.variables.size() - 1);
-    storage.declarations[declared].internal = specifics.internal;
-    return Variable(storage, declared);
+    VariableRecordIndex record =
+        storage.variables.append({.type = type,
+                                  .initializer = none_value,
+                                  .constexpr_ = specifics.constexpr_,
+                                  .duration = specifics.duration});
+    return Variable(storage, declare(DeclarationKind::Variable, name, at,
+                                     {.detail = record,
+                                      .defined = specifics.defined,
+                                      .internal = specifics.internal}));
 }
 
 void Context::define_variable(Variable variable)
@@ -342,15 +339,16 @@ Template
 Context::declare_template(Location at, Name name, DeclarationKind templated,
                           const OwnedArray<TemplateParameter> &parameters)
 {
-    uint32_t first = storage.template_parameters.size();
+    TemplateParameterIndex first = storage.template_parameters.next();
     for (const TemplateParameter &parameter : parameters)
         storage.template_parameters.append(parameter);
-    storage.templates.append(
+    TemplateRecordIndex record = storage.templates.append(
         {.templated = templated, .first = first, .count = parameters.size()});
     Scope parameters_region = current;
     current = *current.enclosing();
-    uint32_t declared = declare(DeclarationKind::Template, name, at, false,
-                                storage.templates.size() - 1);
+    DeclarationIndex declared =
+        declare(DeclarationKind::Template, name, at,
+                {.detail = record, .defined = false, .internal = false});
     current = parameters_region;
     return Template(storage, declared);
 }
@@ -365,8 +363,10 @@ Scope Context::template_parameter_scope(
     for (const TemplateParameter &parameter : parameters)
         if (parameter.name)
             declare(DeclarationKind::TemplateParameter, *parameter.name,
-                    parameter.where, true,
-                    static_cast<uint32_t>(parameter.kind));
+                    parameter.where,
+                    {.detail = DeclarationDetail(parameter.kind),
+                     .defined = true,
+                     .internal = false});
     current = saved;
     return region;
 }
@@ -376,11 +376,12 @@ void Context::redeclare_template(
     bool definition)
 {
     Storage::DeclarationRecord &d = storage.declarations[declared.index()];
-    const Storage::TemplateRecord &t = storage.templates[d.detail];
+    const Storage::TemplateRecord &t = storage.templates[d.detail.template_()];
     check_element(parameters.size() == t.count);
+    /* (the two lists in step) */
     for (uint32_t i = 0; i < t.count; i++)
         if (parameters[i].default_argument)
-            storage.template_parameters[t.first + i].default_argument =
+            storage.template_parameters[t.first.after(i)].default_argument =
                 parameters[i].default_argument;
     if (definition)
         d.defined = true;
@@ -388,8 +389,11 @@ void Context::redeclare_template(
 
 Class Context::declare_class(Location at, Name name, ClassKey key)
 {
-    uint32_t declared = declare(DeclarationKind::Class, name, at, false,
-                                storage.classes.size());
+    /* (its region's owner is the class: the record follows) */
+    DeclarationIndex declared = declare(DeclarationKind::Class, name, at,
+                                        {.detail = storage.classes.next(),
+                                         .defined = false,
+                                         .internal = false});
     storage.classes.append(
         {.members = region(declared, ScopeKind::Class), .key = key});
     return Class(storage, declared);
@@ -397,16 +401,20 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
 
 DataMember Context::declare_data_member(Location at, Name name, Type type)
 {
-    storage.variables.append({.type = type, .initializer = none_value});
-    return DataMember(storage, declare(DeclarationKind::DataMember, name, at,
-                                       true, storage.variables.size() - 1));
+    VariableRecordIndex record =
+        storage.variables.append({.type = type, .initializer = none_value});
+    return DataMember(
+        storage,
+        declare(DeclarationKind::DataMember, name, at,
+                {.detail = record, .defined = true, .internal = false}));
 }
 
 void Context::declare_type_alias(Location at, Name name, Type type)
 {
-    storage.variables.append({.type = type, .initializer = none_value});
-    declare(DeclarationKind::TypeAlias, name, at, true,
-            storage.variables.size() - 1);
+    VariableRecordIndex record =
+        storage.variables.append({.type = type, .initializer = none_value});
+    declare(DeclarationKind::TypeAlias, name, at,
+            {.detail = record, .defined = true, .internal = false});
 }
 
 void Context::define_class(Class defined)
@@ -432,8 +440,11 @@ Optional<Declaration> Context::lookup(Name name) const
 
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
-    uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,
-                                storage.namespaces.size());
+    /* (its region's owner is the namespace: the record follows) */
+    DeclarationIndex declared = declare(DeclarationKind::Namespace, name, at,
+                                        {.detail = storage.namespaces.next(),
+                                         .defined = true,
+                                         .internal = false});
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});

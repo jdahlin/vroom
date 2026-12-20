@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#include "frontend/cplusplus/optional.h"
+#include "index.h"
 
 namespace cplusplus::sema2
 {
@@ -25,11 +25,11 @@ struct Storage;
                                                                                \
   public:
 
-class Handle
+template <typename I> class Handle
 {
   public:
     /* the storage record: for storage and the context, never a rule */
-    uint32_t index() const
+    I index() const
     {
         return slot;
     }
@@ -41,13 +41,12 @@ class Handle
   protected:
     /* (Optional's empty state alone: see SEMA2_HANDLE_OPTIONAL) */
     Handle() = default;
-    Handle(const Storage &storage, uint32_t record)
-        : home(&storage), slot(record)
+    Handle(const Storage &storage, I record) : home(&storage), slot(record)
     {
     }
     /* the storage the record is in, and the record */
     const Storage *home{};
-    uint32_t slot = 0;
+    I slot;
 };
 
 } // namespace cplusplus::sema2

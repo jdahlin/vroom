@@ -45,8 +45,8 @@ class Lowering
     BackEnd &back_end;
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
-    OwnedArray<Optional<Symbol>> symbols;
-    OwnedArray<Optional<codegen::gen::Value>> locals;
+    Table<DeclarationIndex, Optional<Symbol>> symbols;
+    Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

@@ -14,7 +14,7 @@ namespace cplusplus::sema2
 class Namespace : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Namespace)
-    Namespace(const Storage &storage, uint32_t record)
+    Namespace(const Storage &storage, DeclarationIndex record)
         : Declaration(storage, record)
     {
     }

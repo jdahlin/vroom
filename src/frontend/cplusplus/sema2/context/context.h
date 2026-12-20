@@ -80,7 +80,9 @@ class Context
                     const OwnedArray<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
-    uint32_t declarations_made() const;
+    /* the index the next declaration will have: those made from here on
+       compare greater or equal */
+    DeclarationIndex next_declaration() const;
     /* [stmt.dcl]: a declaration-statement of these variables */
     Statement declaration_statement(Location at,
                                     const OwnedArray<Variable> &declared);
@@ -147,7 +149,7 @@ class Context
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {
-        return {storage, 0};
+        return global;
     }
     /* [basic.scope.declarative]: the declarative region analysis is in */
     Scope scope() const
@@ -168,11 +170,17 @@ class Context
     friend class BlockScope;
     friend class EnteredScope;
     /* a new entity's record, a member of the current scope */
-    uint32_t declare(DeclarationKind kind, Name name, Location at, bool defined,
-                     uint32_t detail);
+    /* what a new declaration's record says beyond its kind, name and place */
+    struct Declared {
+        DeclarationDetail detail;
+        bool defined;
+        bool internal;
+    };
+    DeclarationIndex declare(DeclarationKind kind, Name name, Location at,
+                             Declared declared);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
-    uint32_t region(Optional<uint32_t> owner, ScopeKind kind);
+    ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);
     /* [basic.scope.param]: a function's parameter scope, entered */
     void enter_function(Type returns, ParameterList parameters);
     /* [basic.scope.block]: a new block scope, entered */
@@ -182,6 +190,8 @@ class Context
     uint32_t error_count = 0;
     Storage storage;
     Scope current;
+    /* [basic.scope.namespace]/4: the first region made */
+    Scope global;
     Optional<Type> return_type;
 };
 

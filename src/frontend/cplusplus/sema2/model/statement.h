@@ -22,10 +22,11 @@ enum class StatementKind : uint8_t {
     Expression,
 };
 
-class Statement : public Handle
+class Statement : public Handle<StatementIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Statement)
-    Statement(const Storage &storage, uint32_t record) : Handle(storage, record)
+    Statement(const Storage &storage, StatementIndex record)
+        : Handle<StatementIndex>(storage, record)
     {
     }
     StatementKind kind() const;
@@ -43,6 +44,7 @@ class Statement : public Handle
 
   private:
     uint32_t statement_count() const;
+    uint32_t variable_count() const;
     Statement statement(uint32_t i) const;
     Variable variable(uint32_t i) const;
 };
@@ -85,7 +87,7 @@ class Statement::Variables
     }
     Iterator end() const
     {
-        return {declaration, declaration.statement_count()};
+        return {declaration, declaration.variable_count()};
     }
 
   private:
