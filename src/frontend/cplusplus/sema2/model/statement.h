@@ -4,6 +4,7 @@
 #pragma once
 
 #include "expression.h"
+#include "variable.h"
 #include "frontend/cplusplus/optional.h"
 
 namespace cplusplus::sema2
@@ -32,10 +33,59 @@ class Statement : public Handle
     /* [stmt.block]/1: a compound statement's statements, in order */
     class Statements;
     Statements statements() const;
+    /* [stmt.dcl]: the variables a declaration statement declares */
+    class Variables;
+    Variables variables() const;
 
   private:
     uint32_t statement_count() const;
     Statement statement(uint32_t i) const;
+    Variable variable(uint32_t i) const;
+};
+
+/* a declaration statement's variables, for a range-for */
+class Statement::Variables
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(Statement declaration, uint32_t at)
+            : declaration(declaration), at(at)
+        {
+        }
+        Variable operator*() const
+        {
+            return declaration.variable(at);
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.at == b.at;
+        }
+
+      private:
+        Statement declaration;
+        uint32_t at;
+    };
+    explicit Variables(Statement declaration) : declaration(declaration)
+    {
+    }
+    Iterator begin() const
+    {
+        return {declaration, 0};
+    }
+    Iterator end() const
+    {
+        return {declaration, declaration.statement_count()};
+    }
+
+  private:
+    Statement declaration;
 };
 
 /* a compound statement's statements, for a range-for */
@@ -85,6 +135,11 @@ class Statement::Statements
 inline Statement::Statements Statement::statements() const
 {
     return Statements(*this);
+}
+
+inline Statement::Variables Statement::variables() const
+{
+    return Variables(*this);
 }
 
 } // namespace cplusplus::sema2

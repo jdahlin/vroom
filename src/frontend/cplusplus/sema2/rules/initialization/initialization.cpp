@@ -41,13 +41,38 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        standard conversion sequence ([conv]) will be used, if necessary, to
        convert the initializer expression to the cv-unqualified version of
        the destination type" */
-    if (!initializer.is_prvalue())
-        return context.not_yet(initializer.where(), "conv.lval",
-                               "the lvalue-to-rvalue conversion");
-    if (initializer.type() == destination)
+    if (!(initializer.type() == destination))
+        return context.not_yet(initializer.where(), "conv",
+                               "a standard conversion");
+    if (initializer.is_prvalue())
         return initializer; /* [over.ics.scs]: the identity conversion */
-    return context.not_yet(initializer.where(), "conv",
-                           "a standard conversion");
+    /* [conv.lval]/1: "A glvalue of a non-function, non-array type T can be
+       converted to a prvalue"; a class type's is a copy ([class.copy.ctor]) */
+    if (initializer.type().as_class())
+        return context.not_yet(initializer.where(), "class.copy.ctor",
+                               "copying an object of class type");
+    return context.lvalue_to_rvalue(initializer);
+}
+
+/* [expr.const]/11: "A constant expression is either a glvalue core
+   constant expression that refers to an entity that is a permitted result
+   of a constant expression ..., or a prvalue core constant expression";
+   /5.8: an lvalue-to-rvalue conversion is one only of an object "usable in
+   constant expressions" (/4: a constexpr variable).  Of the model's
+   prvalues: a literal, and the value of a constexpr variable */
+bool InitializationRules::is_constant(Expression prvalue)
+{
+    switch (prvalue.kind()) {
+    case ExpressionKind::Literal:
+        return true;
+    case ExpressionKind::LvalueToRvalue: {
+        auto variable = prvalue.operand().named().as_variable();
+        return variable && variable->is_constexpr();
+    }
+    case ExpressionKind::Name:
+        return false;
+    }
+    return false;
 }
 
 } // namespace cplusplus::sema2

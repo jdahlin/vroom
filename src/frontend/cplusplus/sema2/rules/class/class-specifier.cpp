@@ -69,11 +69,9 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     for (const MemberFunctionBody &deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
-        auto analysed = function_body(syntax::FunctionBody(deferred.body),
-                                      deferred.function.return_type(),
-                                      deferred.function.parameters());
-        if (analysed)
-            context.define_function(deferred.function, *analysed);
+        function_body(syntax::FunctionBody(deferred.body),
+                      deferred.function.return_type(), deferred.parameters,
+                      deferred.function);
     }
     return defined;
 }
@@ -318,8 +316,9 @@ void DeclarationRules::member_function_definition(
     auto declared =
         member_function(*meaning, *return_type, specifiers.constexpr_);
     if (declared)
-        bodies->append(
-            {.function = *declared, .body = written.function_body()});
+        bodies->append({.function = *declared,
+                        .parameters = meaning->parameters,
+                        .body = written.function_body()});
 }
 
 /* [class.mfct]: a member function the member-specification declares */

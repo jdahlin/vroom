@@ -18,8 +18,10 @@ struct Storage {
     struct ExpressionRecord {
         Type type;
         ValueCategory category{};
+        ExpressionKind kind{};
         Location where;
-        /* [lex.icon]: an integer literal's value */
+        /* Literal: [lex.icon] an integer literal's value; Name: the
+           variable's declaration; LvalueToRvalue: the operand's record */
         uint64_t value = 0;
     };
     struct StatementRecord {
@@ -64,7 +66,8 @@ struct Storage {
     };
     struct FunctionRecord {
         Type return_type;
-        FunctionParameters parameters;
+        FunctionParameters parameters, definition_parameters;
+        Optional<uint32_t> parameter_scope;
         ConstexprKind constexpr_kind;
         Optional<uint32_t> body;
         bool main = false;

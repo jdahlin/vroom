@@ -169,10 +169,29 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 }
 
 /* [expr.prim]: the primary-expressions the parser leaves as one token */
+/* [expr.prim.id.unqual]/2: "The result is the entity denoted by the
+   unqualified-id ([basic.lookup.unqual])", "an lvalue if the entity is a
+   function, variable, structured binding, data member, or template
+   parameter object" */
+Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
+{
+    auto found = context.lookup(context.name(identifier));
+    /* [basic.lookup]/1: the name is declared before its use (clang:
+       "use of undeclared identifier") */
+    if (!found)
+        return context.ill_formed(identifier, "basic.lookup.unqual",
+                                  "a name that is not declared");
+    auto variable = found->as_variable();
+    if (!variable)
+        return context.not_yet(identifier, "expr.prim.id.unqual",
+                               "a name of anything but a variable");
+    return context.name_expression(context.location(identifier), *variable);
+}
+
 Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
-        return context.not_yet(token, "expr.prim.id", "an id-expression");
+        return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
         return context.not_yet(token, "expr.prim.this", "this");

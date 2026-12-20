@@ -29,9 +29,21 @@ class Lowering
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
+    void parameter_slots(Function f, codegen::gen::FunctionBuilder &b);
+    void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value local_slot(Variable v,
+                                   codegen::gen::FunctionBuilder &b);
+    Optional<int64_t> constant(Expression e);
+    void refuse(Location at, const char *subclause, const char *what);
 
     Context &context;
     BackEnd &back_end;
+    /* by declaration index: a global variable's symbol, a local variable's
+       slot in the function being lowered */
+    OwnedArray<Optional<uint32_t>> globals;
+    OwnedArray<Optional<codegen::gen::Value>> locals;
+    /* a refusal in the function being lowered */
+    bool failed = false;
 };
 
 } // namespace cplusplus::sema2

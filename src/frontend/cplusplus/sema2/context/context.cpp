@@ -99,9 +99,36 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 {
     storage.expressions.append({.type = type,
                                 .category = ValueCategory::Prvalue,
+                                .kind = ExpressionKind::Literal,
                                 .where = at,
                                 .value = value});
     return Expression(storage, storage.expressions.size() - 1);
+}
+
+Expression Context::name_expression(Location at, Variable variable)
+{
+    storage.expressions.append({.type = variable.type(),
+                                .category = ValueCategory::Lvalue,
+                                .kind = ExpressionKind::Name,
+                                .where = at,
+                                .value = variable.index()});
+    return Expression(storage, storage.expressions.size() - 1);
+}
+
+Expression Context::lvalue_to_rvalue(Expression glvalue)
+{
+    storage.expressions.append({.type = glvalue.type(),
+                                .category = ValueCategory::Prvalue,
+                                .kind = ExpressionKind::LvalueToRvalue,
+                                .where = glvalue.where(),
+                                .value = glvalue.index()});
+    return Expression(storage, storage.expressions.size() - 1);
+}
+
+void Context::initialize_variable(Variable variable, Expression initializer)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    storage.variables[d.detail].initializer = initializer.index();
 }
 
 Statement Context::return_statement(Location at, Optional<Expression> operand)
@@ -232,6 +259,8 @@ Function Context::declare_function(Location at, Name name, Type returns,
 {
     storage.functions.append({.return_type = returns,
                               .parameters = parameters,
+                              .definition_parameters = parameters,
+                              .parameter_scope = none_value,
                               .constexpr_kind = constexpr_kind,
                               .body = none_value,
                               .main = main});
@@ -239,11 +268,16 @@ Function Context::declare_function(Location at, Name name, Type returns,
                                      storage.functions.size() - 1));
 }
 
-void Context::define_function(Function function, Statement body)
+void Context::define_function(Function function, Statement body,
+                              FunctionParameters parameters,
+                              Scope parameter_scope)
 {
     Storage::DeclarationRecord &d = storage.declarations[function.index()];
     d.defined = true;
-    storage.functions[d.detail].body = body.index();
+    Storage::FunctionRecord &f = storage.functions[d.detail];
+    f.body = body.index();
+    f.definition_parameters = parameters;
+    f.parameter_scope = parameter_scope.index();
 }
 
 Variable Context::define_variable(Location at, Name name, Type type,

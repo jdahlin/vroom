@@ -55,6 +55,7 @@ struct DeclSpecifiers {
    complete */
 struct MemberFunctionBody {
     Function function;
+    FunctionParameters parameters;
     SyntaxElement body;
 };
 
@@ -115,9 +116,11 @@ class DeclarationRules
                                            ConstexprSpecifier constexpr_,
                                            SyntaxElement initializer);
     /* [dcl.fct.def.general]/1: function-body */
+    /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,
                                       Type return_type,
-                                      ParameterList parameters);
+                                      FunctionParameters parameters,
+                                      Optional<Function> defined);
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     bool redeclares_parameter(SyntaxElement id);

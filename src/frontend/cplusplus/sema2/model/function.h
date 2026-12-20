@@ -5,6 +5,7 @@
 #pragma once
 
 #include "declaration.h"
+#include "scope.h"
 #include "statement.h"
 
 namespace cplusplus::sema2
@@ -102,6 +103,11 @@ class Function : public Declaration
     Type return_type() const;
     /* [dcl.fct]/3: its parameter-type-list */
     ParameterList parameters() const;
+    /* [dcl.fct.def.general]: its definition's parameters (their names are
+       the definition's) and their variables, the function parameter scope
+       ([basic.scope.param]/1), once it is defined */
+    ParameterList definition_parameters() const;
+    Optional<Scope> parameter_scope() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;

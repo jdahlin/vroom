@@ -395,7 +395,7 @@ SemaCXX/cxx2a-template-lambdas.cpp	not-yet	dcl.inline
 SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	dcl.type.decltype
 SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	dcl.type.simple
 SemaCXX/cxx2a-virtual-base-used.cpp	not-yet	class.derived
-SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	expr.prim.id
+SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	temp.dep.type
 SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	dcl.spec.auto
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	not-yet	class.mem
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
@@ -735,7 +735,7 @@ src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	not-yet	dcl.stc
 src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp	not-yet	class.pre
 src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	not-yet	class.local
 src/test/cxx/sema/gram/constant-parameter-read.cpp	not-yet	dcl.ptr
-src/test/cxx/sema/gram/constexpr-declaration-paths.cpp	not-yet	expr.prim.id
+src/test/cxx/sema/gram/constexpr-declaration-paths.cpp	not-yet	basic.link
 src/test/cxx/sema/gram/dcl.align.declarator.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/dcl.align.too-large.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/dcl.array-non-constant-bounds.cpp	not-yet	class.mfct.non.static
@@ -777,7 +777,7 @@ src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	not-yet	dcl.enum
 src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	not-yet	dcl.array
 src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	dcl.type.decltype
-src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	not-yet	expr.prim.id
+src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	not-yet	dcl.array
 src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	not-yet	dcl.decl
 src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	not-yet	dcl.ptr
 src/test/cxx/sema/gram/expr.const-array-new-init.cpp	not-yet	class.mem
@@ -807,7 +807,7 @@ src/test/cxx/sema/gram/expr.const-cxx20-virtual-call.cpp	not-yet	dcl.fct.spec
 src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	not-yet	class.mfct.non.static
 src/test/cxx/sema/gram/expr.const-delete-past-the-end.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/expr.const-delete-scalar-temporary.cpp	not-yet	dcl.pre
-src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	not-yet	expr.prim.id
+src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/expr.const-dmi-consteval.cpp	not-yet	dcl.stc
 src/test/cxx/sema/gram/expr.const-dmi-self-construct.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/expr.const-downcast-complete-object.ill-formed.cpp	not-yet	class.derived
@@ -828,7 +828,7 @@ src/test/cxx/sema/gram/expr.const-inactive-union-member-address.cpp	not-yet	expr
 src/test/cxx/sema/gram/expr.const-inactive-union-member.ill-formed.cpp	not-yet	expr.pre
 src/test/cxx/sema/gram/expr.const-indeterminate-read.ill-formed.cpp	not-yet	stmt.select
 src/test/cxx/sema/gram/expr.const-indirection-no-object.ill-formed.cpp	not-yet	dcl.array
-src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	not-yet	expr.prim.id
+src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	not-yet	dcl.ptr
 src/test/cxx/sema/gram/expr.const-lifetime-extended-dtor.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-member-access-after-destroy.cpp	not-yet	class.mem
@@ -836,7 +836,7 @@ src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	not-yet	d
 src/test/cxx/sema/gram/expr.const-modify-outside-member.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	not-yet	dcl.stc
 src/test/cxx/sema/gram/expr.const-narrowing-to-float.cpp	not-yet	expr.cast
-src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	not-yet	expr.prim.id
+src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	dcl.typedef
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	dcl.ptr

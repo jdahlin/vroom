@@ -15,6 +15,14 @@ namespace cplusplus::sema2
    prvalue." */
 enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 
+/* the expressions the model has, by their form */
+enum class ExpressionKind : uint8_t {
+    Literal,        /* [expr.prim.literal] */
+    Name,           /* [expr.prim.id.unqual]: an id-expression naming a
+                       variable, an lvalue */
+    LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
+};
+
 class Expression : public Handle
 {
     SEMA2_HANDLE_OPTIONAL(Expression)
@@ -30,11 +38,15 @@ class Expression : public Handle
     {
         return category() == ValueCategory::Prvalue;
     }
+    ExpressionKind kind() const;
     /* where it was written */
     Location where() const;
-    /* [expr.prim.literal]: an integer literal's value (the only
-       expressions so far) */
+    /* [expr.prim.literal]: an integer literal's value */
     uint64_t value() const;
+    /* [expr.prim.id.unqual]/2: the variable a Name designates */
+    Declaration named() const;
+    /* [conv.lval]: the glvalue an LvalueToRvalue converts */
+    Expression operand() const;
 };
 
 } // namespace cplusplus::sema2

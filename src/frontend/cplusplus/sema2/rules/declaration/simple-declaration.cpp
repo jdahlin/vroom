@@ -197,9 +197,8 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
-        /* [basic.def]/1: a redeclaration of the function: its first
-           declaration's parameters stand */
-        context.drop_parameters(meaning.parameters);
+        /* [basic.def]/1: a redeclaration of the function (its parameters
+           are kept: a definition's names are its own) */
         return function;
     }
     return context.declare_function(context.location(id), name, returns,
@@ -264,22 +263,31 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                   "redefinition as a different kind of "
                                   "entity");
     }
-    /* [dcl.init]/12: "If no initializer is specified for an object, the
-       object is default-initialized." */
-    Optional<Expression> value;
-    if (initializer) {
-        InitializationRules initialization(context);
-        value = initialization.initialize(type, initializer);
-        if (!value)
-            return none_value;
-    }
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer"
-       (extern is not analysed yet); [dcl.constexpr]/10: the
-       initialization of a constexpr variable is a constant expression
-       (an int literal: [expr.const]/11) */
-    return context.define_variable(context.location(id), name, type, value,
-                                   constexpr_.kind == ConstexprKind::Constexpr);
+       (extern is not analysed yet).  [basic.scope.pdecl]/1: "The point of
+       declaration for a name is immediately after its complete declarator
+       and before its initializer": the initializer may name it */
+    Variable defined =
+        context.define_variable(context.location(id), name, type, none_value,
+                                constexpr_.kind == ConstexprKind::Constexpr);
+    /* [dcl.init]/12: "If no initializer is specified for an object, the
+       object is default-initialized." */
+    if (!initializer)
+        return defined;
+    InitializationRules initialization(context);
+    auto value = initialization.initialize(type, initializer);
+    if (!value)
+        return none_value;
+    /* [dcl.constexpr]/10: "the full-expression of the initialization shall
+       be a constant expression" */
+    if (defined.is_constexpr() && !initialization.is_constant(*value))
+        return context.ill_formed(id, "dcl.constexpr",
+                                  "a constexpr variable initialized by an "
+                                  "expression that is not a constant "
+                                  "expression");
+    context.initialize_variable(defined, *value);
+    return defined;
 }
 
 } // namespace cplusplus::sema2

@@ -17,6 +17,23 @@ ValueCategory Expression::category() const
     return home->expressions[slot].category;
 }
 
+ExpressionKind Expression::kind() const
+{
+    return home->expressions[slot].kind;
+}
+
+Declaration Expression::named() const
+{
+    return Declaration(*home,
+                       static_cast<uint32_t>(home->expressions[slot].value));
+}
+
+Expression Expression::operand() const
+{
+    return Expression(*home,
+                      static_cast<uint32_t>(home->expressions[slot].value));
+}
+
 Location Expression::where() const
 {
     return home->expressions[slot].where;
@@ -43,6 +60,13 @@ Optional<Expression> Statement::operand() const
 uint32_t Statement::statement_count() const
 {
     return home->statements[slot].count;
+}
+
+Variable Statement::variable(uint32_t i) const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    check_element(i < s.count);
+    return Variable(*home, home->statement_lists[s.first + i]);
 }
 
 Statement Statement::statement(uint32_t i) const
@@ -119,6 +143,20 @@ Type Function::return_type() const
 ParameterList Function::parameters() const
 {
     return ParameterList(*home, function_record(*home, slot).parameters);
+}
+
+ParameterList Function::definition_parameters() const
+{
+    return ParameterList(*home,
+                         function_record(*home, slot).definition_parameters);
+}
+
+Optional<Scope> Function::parameter_scope() const
+{
+    Optional<uint32_t> scope = function_record(*home, slot).parameter_scope;
+    if (!scope)
+        return none_value;
+    return Scope(*home, *scope);
 }
 
 Parameter ParameterList::Iterator::operator*() const

@@ -20,6 +20,8 @@ class InitializationRules
        passing, function return, ... is called copy-initialization":
        an object of type `destination` from the expression `initializer`;
        the value it is initialized with */
+    /* [expr.const]/11: a prvalue that is a constant expression */
+    bool is_constant(Expression prvalue);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
 

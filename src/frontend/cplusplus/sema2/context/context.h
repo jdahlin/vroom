@@ -63,6 +63,14 @@ class Context
 
     /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
     Expression prvalue_literal(Location at, Type type, uint64_t value);
+    /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
+       lvalue of its type */
+    Expression name_expression(Location at, Variable variable);
+    /* [conv.lval]/1: the prvalue of a glvalue's value */
+    Expression lvalue_to_rvalue(Expression glvalue);
+    /* [dcl.init]: the variable's initializer, analysed after its point of
+       declaration */
+    void initialize_variable(Variable variable, Expression initializer);
     /* [stmt.return] */
     Statement return_statement(Location at, Optional<Expression> operand);
     /* how many declarations were made so far: a later one's index is
@@ -90,7 +98,8 @@ class Context
         return ParameterList(storage, list);
     }
     /* [dcl.fct.def.general]: the function's definition gives it its body */
-    void define_function(Function function, Statement body);
+    void define_function(Function function, Statement body,
+                         FunctionParameters parameters, Scope parameter_scope);
     /* [basic.pre]/6: a new variable, declared in the current scope; a
        definition ([dcl.pre]/11) */
     Variable define_variable(Location at, Name name, Type type,

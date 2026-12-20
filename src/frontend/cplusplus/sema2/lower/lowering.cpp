@@ -42,7 +42,7 @@ void Lowering::function(Function f)
        calls one yet */
     if (f.constexpr_kind() != ConstexprKind::None)
         return;
-    /* [dcl.fct]: int() or void() (the function types lowered so far) */
+    /* [dcl.fct]: int or void results (the function types lowered so far) */
     Type returns = f.return_type();
     if (!returns.is_int() && !returns.is_void()) {
         context.not_yet(f.where(), "abi:calls",
@@ -55,10 +55,28 @@ void Lowering::function(Function f)
     codegen::gen::Signature signature;
     if (returns.is_int())
         signature.result(Scalar::I32);
+    /* the parameters are passed as the signature says when all are int;
+       of another function, a body may not read one (refused there) */
+    ParameterList parameters = f.definition_parameters();
+    bool int_parameters = !parameters.variadic();
+    for (Parameter parameter : parameters)
+        int_parameters = int_parameters && parameter.type.is_int();
+    if (int_parameters)
+        for (Parameter parameter : parameters) {
+            (void)parameter;
+            signature.parameter(Scalar::I32);
+        }
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
+    locals.resize(0);
+    locals.resize_zeroed(context.declarations_made());
+    failed = false;
+    if (int_parameters)
+        parameter_slots(f, b);
     statement(*body, b);
+    if (failed)
+        return;
     /* [basic.start.main]/5: "If control flows off the end of the
        compound-statement of main, the effect is equivalent to a return with
        operand 0"; [stmt.return]/2: "Otherwise, flowing off the end of a
@@ -85,13 +103,46 @@ void Lowering::function(Function f)
     back_end.function_body(symbol, built, named);
 }
 
+/* [basic.scope.param]/1: each named parameter is a variable of the
+   function parameter scope, in order: its incoming value stored in its
+   own slot (every parameter is read before any other instruction) */
+void Lowering::parameter_slots(Function f, FunctionBuilder &b)
+{
+    OwnedArray<Value> incoming;
+    uint32_t group = 0;
+    for (Parameter parameter : f.definition_parameters()) {
+        (void)parameter;
+        incoming.append(b.parameter(group++, Scalar::I32));
+    }
+    /* (the named parameters' variables, in the order of the list) */
+    Scope::Members variable = f.parameter_scope()->begin();
+    uint32_t at = 0;
+    for (Parameter parameter : f.definition_parameters()) {
+        Value piece = incoming[at++];
+        if (!parameter.name)
+            continue;
+        Value slot = local_slot(*(*variable).as_variable(), b);
+        b.store({.address = slot, .scalar = Scalar::I32, .align = 4},
+                b.from_piece(piece, Scalar::I32));
+        ++variable;
+    }
+}
+
+/* a slot of the frame for a local int variable */
+Value Lowering::local_slot(Variable v, FunctionBuilder &b)
+{
+    Value slot = b.slot(4, 4);
+    locals[v.index()] = slot;
+    return slot;
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
 {
     /* [dcl.constexpr]/10: a constexpr variable is const, so of internal
-       linkage ([basic.link]/3.2): emitted only where it is used, and
-       nothing uses one yet */
+       linkage ([basic.link]/3.2): its uses are its value (constant()), it
+       needs no object */
     if (v.is_constexpr())
         return;
     if (!v.type().is_int()) {
@@ -100,17 +151,46 @@ void Lowering::variable(Variable v)
         return;
     }
     int32_t value = 0;
-    if (auto initializer = v.initializer())
-        value = static_cast<int32_t>(initializer->value());
+    if (auto initializer = v.initializer()) {
+        auto known = constant(*initializer);
+        if (!known) {
+            context.not_yet(v.where(), "basic.start.dynamic",
+                            "a dynamic initialization");
+            return;
+        }
+        value = static_cast<int32_t>(*known);
+    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    back_end.defined_int(name.data(), name.size(), value);
+    Symbol symbol = back_end.defined_int(name.data(), name.size(), value);
+    if (globals.size() < context.declarations_made())
+        globals.resize_zeroed(context.declarations_made());
+    globals[v.index()] = symbol.reference();
+}
+
+/* [expr.const]/11: the value of a constant expression of the model: a
+   literal, or a constexpr variable's value (none for another) */
+Optional<int64_t> Lowering::constant(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+        return static_cast<int64_t>(e.value());
+    case ExpressionKind::LvalueToRvalue: {
+        auto variable = e.operand().named().as_variable();
+        if (!variable->is_constexpr())
+            return none_value;
+        return constant(*variable->initializer());
+    }
+    case ExpressionKind::Name:
+        return none_value;
+    }
+    return none_value;
 }
 
 void Lowering::statement(Statement s, FunctionBuilder &b)
 {
     /* (what follows a jump is not reached: not built) */
-    if (b.is_terminated())
+    if (b.is_terminated() || failed)
         return;
     switch (s.kind()) {
     case StatementKind::Compound:
@@ -118,10 +198,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             statement(inner, b);
         return;
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
-       initialized each time their declaration-statement is executed":
-       nothing reads one yet (no id-expression), and an initializer is a
-       literal, of no effect */
+       initialized each time their declaration-statement is executed" */
     case StatementKind::Declaration:
+        for (Variable v : s.variables())
+            local_variable(v, b);
         return;
     case StatementKind::Return:
         /* [stmt.return]/2: the operand copy-initializes the result */
@@ -133,10 +213,48 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     }
 }
 
+/* [basic.stc.auto]: a local variable's object, a slot; an int alone so
+   far (an object of class type is not read: no copy yet) */
+void Lowering::local_variable(Variable v, FunctionBuilder &b)
+{
+    if (v.type().as_class())
+        return;
+    if (!v.type().is_int()) {
+        refuse(v.where(), "basic.stc.auto", "lowering a local of this type");
+        return;
+    }
+    Value slot = local_slot(v, b);
+    /* [dcl.init]/12: no initializer, an indeterminate value */
+    if (auto initializer = v.initializer())
+        b.store({.address = slot, .scalar = Scalar::I32, .align = 4},
+                expression(*initializer, b));
+}
+
+/* a prvalue of type int */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
-    /* [expr.prim.literal]: an int literal, a prvalue */
-    return b.integer(vir::Type::I32, static_cast<int64_t>(e.value()));
+    if (auto known = constant(e))
+        return b.integer(vir::Type::I32, *known);
+    /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
+    auto variable = e.operand().named().as_variable();
+    if (auto slot = locals[variable->index()])
+        return b.load({.address = *slot, .scalar = Scalar::I32, .align = 4});
+    if (globals.size() > variable->index())
+        if (auto symbol = globals[variable->index()])
+            return b.load({.address = b.symbol_address(*symbol),
+                           .scalar = Scalar::I32,
+                           .align = 4});
+    refuse(e.where(), "abi:calls",
+           "reading a parameter of a function whose parameters are not all "
+           "int");
+    return b.integer(vir::Type::I32, 0);
+}
+
+/* a refusal in a function's body: the function is not emitted */
+void Lowering::refuse(Location at, const char *subclause, const char *what)
+{
+    context.not_yet(at, subclause, what);
+    failed = true;
 }
 
 } // namespace cplusplus::sema2

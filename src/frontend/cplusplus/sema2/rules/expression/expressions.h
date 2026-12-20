@@ -22,6 +22,8 @@ class ExpressionRules
   private:
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
+    /* [expr.prim.id.unqual] */
+    Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon] */

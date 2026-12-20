@@ -60,11 +60,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
 
-    auto body = function_body(written.function_body(), *return_type,
-                              function->parameters());
-    if (!body)
+    if (!function_body(written.function_body(), *return_type,
+                       meaning->parameters, function))
         return none_value;
-    context.define_function(*function, *body);
     return function;
 }
 
@@ -103,7 +101,8 @@ bool DeclarationRules::redeclares_parameter(SyntaxElement id)
 
 Analysed<Statement>
 DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
-                                ParameterList parameters)
+                                FunctionParameters parameters,
+                                Optional<Function> defined)
 {
     if (written.defaulted())
         return context.not_yet(written, "dcl.fct.def.default",
@@ -121,10 +120,17 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                "a ctor-initializer");
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
-    FunctionScope scope(context, return_type, parameters);
+    FunctionScope scope(context, return_type,
+                        context.parameter_list(parameters));
+    Scope parameter_scope = context.scope();
     StatementRules statements(context);
-    return statements.compound_statement(
+    auto body = statements.compound_statement(
         syntax::CompoundStatement(written.compound_statement()));
+    /* [dcl.fct.def.general]: the definition gives the function its body,
+       and its parameters' names */
+    if (body && defined)
+        context.define_function(*defined, *body, parameters, parameter_scope);
+    return body;
 }
 
 } // namespace cplusplus::sema2
