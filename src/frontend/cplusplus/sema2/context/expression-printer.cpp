@@ -214,6 +214,34 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         out.append(")");
         return;
     }
+    /* [expr.prim.this] */
+    case ExpressionKind::This:
+        out.append("this");
+        return;
+    /* [expr.call]/2: obj.f(args), or this->f(args) of an implicit object */
+    case ExpressionKind::MemberCall: {
+        Expression object = e.object_pointer().operand();
+        if (object.kind() == ExpressionKind::Indirection) {
+            print(object.operand());
+            out.append("->");
+        } else {
+            print(object);
+            out.append(".");
+        }
+        size_t length = 0;
+        const char *name = context.spelling(e.called().name(), &length);
+        out.append(name, length);
+        out.append("(");
+        bool first = true;
+        for (Expression argument : e.arguments()) {
+            if (!first)
+                out.append(", ");
+            first = false;
+            print(argument);
+        }
+        out.append(")");
+        return;
+    }
     case ExpressionKind::Conversion:
         switch (e.written_cast()) {
         case WrittenCast::Static:

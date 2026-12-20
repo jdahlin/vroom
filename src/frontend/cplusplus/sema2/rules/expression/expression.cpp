@@ -182,6 +182,15 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    LookupResult found)
 {
+    /* [class.mfct.non-static]/3: a non-static data member's name is
+       (*this).name */
+    if (auto data_member = found.first()->as_data_member()) {
+        auto object = implicit_object(identifier, *data_member);
+        if (!object)
+            return object.failure();
+        return data_member_access(context.location(identifier), *object,
+                                  *data_member, false);
+    }
     auto variable = found.first()->as_variable();
     if (variable)
         return context.name_expression(context.location(identifier), *variable);
@@ -381,7 +390,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return context.not_yet(token, "expr.prim.this", "this");
+        return this_expression(token);
     /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
        a prvalue of type std::nullptr_t" */
     case StandardKeyword::Nullptr:

@@ -89,6 +89,11 @@ void Lowering::translation_unit()
        out-of-line definition) */
     scope(context.global_scope(), false);
     scope(context.global_scope(), true);
+    /* (a function lowered may use another inline one: the list grows as
+       it is walked) */
+    uint32_t next = 0;
+    while (next < inline_used.size())
+        function(inline_used[next++]);
 }
 
 /* the variables, or the functions, of a namespace's region, those of the
@@ -135,6 +140,10 @@ void Lowering::function(Function f)
         signature.result(result.passing);
     else if (!returns.is_void())
         signature.result(result.scalar);
+    /* [class.this]/1: a member function's object pointer first */
+    bool member = static_cast<bool>(f.member_of());
+    if (member)
+        signature.parameter(Scalar::Ptr);
     /* the parameters are passed as the signature says when each is a
        scalar or an object of class type the target classifies; of another
        function, a body may not read one (refused there) */
@@ -165,9 +174,12 @@ void Lowering::function(Function f)
     result_object = none_value;
     static_locals.resize(0);
     failed = false;
+    this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     if (result.aggregate && result.passing.kind == Passing::Kind::Result)
         result_object = b.result_pointer();
+    if (member)
+        this_value = b.parameter(0, Scalar::Ptr);
     if (passed_parameters)
         parameter_slots(f, passed, b);
     statement(*body, b);
@@ -212,14 +224,18 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
     for (uint32_t group = 0; group < passed.size(); group++) {
         const Passed &p = passed[group];
         first.append(incoming.size());
+        /* (a member function's object pointer is group 0) */
+        uint32_t slot = group;
+        if (f.member_of())
+            slot++;
         if (!p.aggregate) {
-            incoming.append(b.parameter(group, p.scalar));
+            incoming.append(b.parameter(slot, p.scalar));
         } else if (p.passing.kind == Passing::Kind::Registers) {
             for (uint32_t k = 0; k < p.passing.pieces; k++)
                 incoming.append(
-                    b.parameter_piece(group, k, p.passing.classes[k]));
+                    b.parameter_piece(slot, k, p.passing.classes[k]));
         } else {
-            incoming.append(b.parameter(group, Scalar::Ptr));
+            incoming.append(b.parameter(slot, Scalar::Ptr));
         }
     }
     /* (the named parameters' variables, in the order of the list) */
@@ -430,7 +446,9 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
         return static_cast<int64_t>(value.value);
     }
     case ExpressionKind::Name:
+    case ExpressionKind::This:
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
@@ -626,6 +644,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         call(e, b);
         return;
@@ -658,6 +677,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         return;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::This:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -675,7 +695,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     Type returns = Type::fundamental(FundamentalType::Void);
     bool variadic = false;
     OwnedArray<Type> parameter_types;
-    if (e.kind() == ExpressionKind::Call) {
+    if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
         /* (a constexpr function's definition is not emitted yet) */
         if (f.constexpr_kind() != ConstexprKind::None) {
@@ -723,6 +743,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         callee = b.symbol_address(function_symbol(*named).reference());
     else
         callee = expression(e.callee(), b);
+    /* [class.this]/1: a member function's object pointer, `this`, comes
+       before the parameters ([abi:calls]: an sret pointer is apart from
+       them, SPEC-vir.md 9.2) */
+    Optional<Value> object_pointer;
+    if (e.kind() == ExpressionKind::MemberCall)
+        object_pointer = expression(e.object_pointer(), b);
     /* [stmt.return]: a result of class type is made in `into` or a
        temporary, whose address an sret result is passed first
        (SPEC-vir.md 9.2) */
@@ -734,6 +760,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
             destination = temporary(returns, b);
         if (result.passing.kind == Passing::Kind::Result)
             arguments.append(destination);
+    }
+    if (object_pointer) {
+        signature.parameter(Scalar::Ptr);
+        arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
     }
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
@@ -791,9 +821,15 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
-    if (f.body())
+    /* [class.mfct]/1: a member function defined in its class is inline,
+       emitted where it is used ([dcl.inline]/6) */
+    if (f.body() && f.member_of()) {
+        made = back_end.inline_function(name.data(), name.size());
+        inline_used.append(f);
+    } else if (f.body()) {
         made = back_end.defined_function(name.data(), name.size(),
                                          f.has_internal_linkage());
+    }
     symbols[f.index()] = made;
     return made;
 }
@@ -869,6 +905,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
@@ -928,6 +965,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return binary(e, b);
     case ExpressionKind::Unary:
         return unary(e, b);
+    /* [class.this]/1: the object pointer the function was called with */
+    case ExpressionKind::This:
+        return *this_value;
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1130,6 +1170,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [expr.ass]/1: "their result is an lvalue referring to the left
@@ -1137,6 +1178,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         return assign(e, b);
     case ExpressionKind::Assigned:
+    case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:

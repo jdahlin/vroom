@@ -13,6 +13,16 @@ namespace cplusplus::sema2
 
 class OverloadResolution;
 
+/* [expr.ref]: E1.E2 or E1->E2 looked up: the object glvalue (of E1->E2,
+   *E1), the member as written, and what its name finds in the class */
+struct MemberLookup {
+    Expression object;
+    SyntaxElement member;
+    Name name;
+    LookupResult found;
+    bool arrow = false;
+};
+
 class ExpressionRules
 {
   public:
@@ -98,9 +108,26 @@ class ExpressionRules
     bool
     argument_dependent_functions(Name name,
                                  const ScratchFrame<Expression> &arguments);
+    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     /* [class.access]: `member` may be named here */
     Checked accessible(SyntaxElement at, Declaration member);
+    Expression data_member_access(Location at, Expression object,
+                                  DataMember member, bool arrow);
+    /* [expr.prim.this] */
+    Analysed<Expression> this_expression(SyntaxElement at);
+    /* [class.mfct.non-static]/3: the object *this a member's name in a
+       member function implies */
+    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    /* [over.call.func]/2: a call of the member functions `found` for
+       `object` (a glvalue of class type) */
+    Analysed<Expression> member_function_call(
+        SyntaxElement callee, Name name, Expression object, LookupResult found,
+        const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<SyntaxElement> &written, Location closing);
+    /* [expr.call]/7: the arguments as written, analysed into `out` */
+    Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
+                           ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(SyntaxElement op,
                                                     Type type);
     Analysed<Expression> class_assignment(SyntaxElement op, Expression left,

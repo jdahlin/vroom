@@ -140,7 +140,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
     FunctionScope scope(context, return_type,
-                        context.parameter_list(parameters));
+                        context.parameter_list(parameters), defined);
     Scope parameter_scope = context.scope();
     StatementRules statements(context);
     auto body = statements.compound_statement(

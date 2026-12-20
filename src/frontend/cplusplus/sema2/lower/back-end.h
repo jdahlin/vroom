@@ -55,6 +55,10 @@ class BackEnd
     /* a function of external linkage defined in another translation unit
        ([basic.link]/2.1) */
     Symbol declared_function(const char *name, size_t length);
+    /* [dcl.inline]/6: an inline function of external linkage defined in
+       this unit, as in every unit that uses it: weak, in a COMDAT group of
+       its own ([abi:vague]) */
+    Symbol inline_function(const char *name, size_t length);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

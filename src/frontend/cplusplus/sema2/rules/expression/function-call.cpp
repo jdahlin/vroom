@@ -70,28 +70,37 @@ ExpressionRules::function_call(PostfixOperationCall written)
 
     ScratchFrame<SyntaxElement> written_arguments(context.scratch);
     syntax::expression_list_items(written.arguments(), &written_arguments);
-    ScratchFrame<Expression> arguments(context.scratch);
-    for (SyntaxElement argument : written_arguments) {
-        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
-            return context.not_yet(argument, "temp.variadic",
-                                   "a pack expansion");
-        auto analysed = expression(argument);
-        if (!analysed)
-            return analysed.failure();
-        /* [expr.call]/7, [conv.array]/1: an array argument is converted
-           to a pointer (overload resolution compares the arguments'
-           types as values; [over.ics.scs]/3: the array-to-pointer
-           conversion is an Exact Match) */
-        Type type = analysed->type();
-        if (type.as_array()) {
-            auto decayed =
-                InitializationRules(context).pointer_value(*analysed);
-            if (!decayed)
-                return decayed.failure();
-            analysed = *decayed;
-            type = analysed->type();
+    /* [over.call.func]/2: "In qualified function calls, the name to be
+       resolved is an id-expression and is preceded by an -> or .
+       operator.": the object and the member's lookup first (clang reports
+       them before the arguments) */
+    Optional<MemberLookup> member;
+    if (!name_written.is_token() &&
+        PostfixOperation::accepts(name_written.kind()))
+        if (auto access = PostfixOperation(name_written).member_access()) {
+            auto looked_up = member_lookup(access);
+            if (!looked_up)
+                return looked_up.failure();
+            member = *looked_up;
         }
-        arguments.append(*analysed);
+    ScratchFrame<Expression> arguments(context.scratch);
+    if (Checked analysed = call_arguments(written_arguments, &arguments);
+        !analysed)
+        return analysed.failure();
+    if (member) {
+        bool functions = true;
+        for (Declaration d : member->found)
+            functions = functions && d.as_function();
+        if (functions)
+            return member_function_call(member->member, member->name,
+                                        member->object, member->found,
+                                        arguments, written_arguments,
+                                        context.last_location(written.node));
+        /* (a data member's value is called through: [expr.call]/1) */
+        if (!member->found.first()->as_data_member())
+            return context.not_yet(member->member, "class.mem",
+                                   "a call of a member other than a "
+                                   "function or data member");
     }
 
     if (name_written.is_identifier()) {
@@ -125,6 +134,18 @@ ExpressionRules::function_call(PostfixOperationCall written)
         bool functions = true;
         for (Declaration d : found)
             functions = functions && (d.as_function() || d.as_template());
+        /* [over.call.func]/3: "If the keyword this is in scope and refers
+           to class T, or a derived class of T, then the implied object
+           argument is (*this)" */
+        if (functions && found.first()->as_function() &&
+            found.first()->as_function()->member_of()) {
+            auto object = implicit_object(name_written, *found.first());
+            if (!object)
+                return object.failure();
+            return member_function_call(name_written, name, *object, found,
+                                        arguments, written_arguments,
+                                        context.last_location(written.node));
+        }
         if (functions)
             return named_call(name_written, name, found, !parenthesized,
                               arguments, written_arguments);
@@ -152,6 +173,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return found.failure();
             if (found->empty())
                 return not_found_in(context, identifier, *region, "member");
+            if (region->kind() == QualifiedRegion::Kind::Class)
+                return context.not_yet(identifier, "class.qual",
+                                       "a qualified call of a member of a "
+                                       "class");
             bool functions = true;
             for (Declaration d : *found)
                 functions = functions && (d.as_function() || d.as_template());
@@ -161,6 +186,39 @@ ExpressionRules::function_call(PostfixOperationCall written)
         }
     }
     return call_through(written, arguments, written_arguments);
+}
+
+/* [expr.call]/7: "When a function is called, each parameter shall be
+   initialized with its corresponding argument": the arguments analysed,
+   in order */
+Checked ExpressionRules::call_arguments(
+    const ScratchFrame<SyntaxElement> &written_arguments,
+    ScratchFrame<Expression> *out)
+{
+    for (SyntaxElement argument : written_arguments) {
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
+            return context.not_yet(argument, "temp.variadic",
+                                   "a pack expansion");
+        auto analysed = expression(argument);
+        if (!analysed)
+            return analysed.failure();
+        /* [expr.call]/7, [conv.array]/1: an array argument is converted
+           to a pointer (overload resolution compares the arguments'
+           types as values; [over.ics.scs]/3: the array-to-pointer
+           conversion is an Exact Match) */
+        Type type = analysed->type();
+        if (type.as_array()) {
+            auto decayed =
+                InitializationRules(context).pointer_value(*analysed);
+            if (!decayed)
+                return decayed.failure();
+            analysed = *decayed;
+            type = analysed->type();
+        }
+        out->append(*analysed);
+    }
+
+    return done;
 }
 
 /* [basic.lookup.argdep]/2: "If T is a class type (including unions), its
@@ -303,6 +361,52 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
     return context.call(context.location(callee), *best, converted);
 }
 
+/* [expr.call]/2: "For a call to a non-static member function, the postfix
+   expression shall be an implicit ([class.mfct.non-static],
+   [class.static]) or explicit class member access ([expr.ref]) whose
+   id-expression is a function member name, or a pointer-to-member
+   expression ([expr.mptr.oper]) selecting a function member; the call is
+   as a member of the class object referred to by the object expression."
+   The candidates are the member functions `found`, the
+   implied object argument `object` ([over.call.func]/2); the call passes
+   the object's address as `this` ([class.this]/1) */
+Analysed<Expression> ExpressionRules::member_function_call(
+    SyntaxElement callee, Name name, Expression object, LookupResult found,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written, Location closing)
+{
+    /* (a prvalue object is materialized first, [conv.rval]/1: not lowered
+       yet) */
+    if (object.category() == ValueCategory::Prvalue)
+        return context.not_yet(callee, "class.temporary",
+                               "a member function called for a prvalue");
+    OverloadResolution resolution(context, context.location(callee), name,
+                                  arguments);
+    resolution.implied_object(object);
+    resolution.written(closing, written);
+    for (Declaration d : found)
+        resolution.consider(*d.as_function());
+    auto best = resolution.best_viable_function();
+    if (!best)
+        return best.failure();
+    if (Checked checked = accessible(callee, *best); !checked)
+        return checked.failure();
+    if (best->constexpr_kind() == ConstexprKind::Consteval)
+        return context.not_yet(callee, "expr.const", "an immediate invocation");
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : best->parameters())
+        parameters.append(parameter.type);
+    ScratchFrame<Expression> converted(context.scratch);
+    auto passed =
+        pass_arguments(callee, parameters, arguments, written, &converted);
+    if (!passed)
+        return passed.failure();
+    Expression pointer = context.address_of(object.where(), object,
+                                            context.pointer_to(object.type()));
+    return context.member_call(context.location(callee), *best, pointer,
+                               converted);
+}
+
 /* [expr.call]/1: "For a call to a non-member function or to a static
    member function, the postfix expression shall be either an lvalue that
    refers to a function (in which case the function-to-pointer standard
@@ -336,31 +440,15 @@ ExpressionRules::call_through(PostfixOperationCall call,
             "called object type '{}' is not a function or function pointer",
             type);
     /* [over.match.viable]/2 of its one function: "enough parameters to
-       agree in number with the arguments in the list" (as clang, too few
-       at the closing parenthesis, too many at the first argument past
-       them) */
-    Location closing = context.last_location(call.node);
+       agree in number with the arguments in the list" */
     ScratchFrame<Type> parameters(context.scratch);
     for (Type parameter : function->parameter_types())
         parameters.append(parameter);
-    ModelInteger expected{.value = parameters.size(), .is_signed = false};
-    ModelInteger have{.value = arguments.size(), .is_signed = false};
-    if (arguments.size() < parameters.size() && function->is_variadic())
-        return context.ill_formed(closing, "over.match.viable",
-                                  "too few arguments to function call, "
-                                  "expected at least {}, have {}",
-                                  expected, have);
-    if (arguments.size() < parameters.size())
-        return context.ill_formed(closing, "over.match.viable",
-                                  "too few arguments to function call, "
-                                  "expected {}, have {}",
-                                  expected, have);
-    if (arguments.size() > parameters.size() && !function->is_variadic())
-        return context.ill_formed(written[parameters.size()],
-                                  "over.match.viable",
-                                  "too many arguments to function call, "
-                                  "expected {}, have {}",
-                                  expected, have);
+    if (Checked counted = OverloadResolution::count_matches(
+            context, context.last_location(call.node), written,
+            parameters.size(), function->is_variadic(), none_value);
+        !counted)
+        return counted.failure();
     ScratchFrame<Expression> converted(context.scratch);
     auto passed =
         pass_arguments(callee, parameters, arguments, written, &converted);

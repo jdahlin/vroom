@@ -3,9 +3,10 @@
  * (doc/PLAN-sema2.md).  Ported from the old analysis's member_access and
  * member_reference (sema/expression/member-access.cpp): the object
  * expression, the member found in its class ([class.member.lookup], a
- * class without bases yet), and the type and value category of /6.2.
- * Member functions, static members and member types come with the rest
- * of [class.mfct] and [class.static].
+ * class without bases yet), and the type and value category of /6.2;
+ * `this` ([expr.prim.this]) and the implicit (*this). of a member's name
+ * in a member function ([class.mfct.non-static]/2).  Static members and
+ * member types come with the rest of [class.static].
  */
 #include "expressions.h"
 #include "../initialization/initialization.h"
@@ -18,8 +19,8 @@ namespace cplusplus::sema2
    a glvalue.  For the second option (arrow) the first expression shall be
    a prvalue having pointer type.  The expression E1->E2 is converted to
    the equivalent form (*(E1)).E2" */
-Analysed<Expression>
-ExpressionRules::member_access(PostfixOperationMemberAccess written)
+Analysed<MemberLookup>
+ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
 {
     bool arrow = written.op().is(PreprocessingOpOrPunc::Arrow);
     if (written.template_keyword())
@@ -80,34 +81,113 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
        members named f; and the subobject set" (a class without bases:
        its own members named f) */
     Name name = context.name(member);
-    Optional<Declaration> found = class_->members().find(name);
-    if (!found)
+    LookupResult found = context.lookup_in(class_->members(), name);
+    if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
                                   type.unqualified());
-    auto data_member = found->as_data_member();
+    return MemberLookup{.object = *object,
+                        .member = member,
+                        .name = name,
+                        .found = found,
+                        .arrow = arrow};
+}
+
+Analysed<Expression>
+ExpressionRules::member_access(PostfixOperationMemberAccess written)
+{
+    auto looked_up = member_lookup(written);
+    if (!looked_up)
+        return looked_up.failure();
+    auto data_member = looked_up->found.first()->as_data_member();
     if (data_member)
-        if (Checked checked = accessible(member, *data_member); !checked)
+        if (Checked checked = accessible(looked_up->member, *data_member);
+            !checked)
             return checked.failure();
     if (!data_member)
-        return context.not_yet(member, "expr.ref",
+        return context.not_yet(looked_up->member, "expr.ref",
                                "a member other than a non-static data "
                                "member");
-    /* [expr.ref]/6.2: "If E2 is a non-static data member and the type of
-       E1 is "cq1 vq1 X", and the type of E2 is "cq2 vq2 T", the expression
-       designates the corresponding member subobject of the object
-       designated by the first expression.  If E1 is an lvalue, then E1.E2
-       is an lvalue; otherwise E1.E2 is an xvalue. ... If E2 is declared to
-       be a mutable member, then the type of E1.E2 is "vq12 T"." */
-    CvQualifiers object_cv = type.qualifiers();
-    if (data_member->is_mutable())
+    return data_member_access(context.location(looked_up->member),
+                              looked_up->object, *data_member,
+                              looked_up->arrow);
+}
+
+/* [expr.ref]/6.2: "If E2 is a non-static data member and the type of E1
+   is "cq1 vq1 X", and the type of E2 is "cq2 vq2 T", the expression
+   designates the corresponding member subobject of the object designated
+   by the first expression.  If E1 is an lvalue, then E1.E2 is an lvalue;
+   otherwise E1.E2 is an xvalue. ... If E2 is declared to be a mutable
+   member, then the type of E1.E2 is "vq12 T"." */
+Expression ExpressionRules::data_member_access(Location at, Expression object,
+                                               DataMember member, bool arrow)
+{
+    CvQualifiers object_cv = object.type().qualifiers();
+    if (member.is_mutable())
         object_cv.const_ = false;
-    Type result = context.qualified(data_member->type(), object_cv);
+    Type result = context.qualified(member.type(), object_cv);
     ValueCategory category = ValueCategory::Xvalue;
-    if (object->is_lvalue())
+    if (object.is_lvalue())
         category = ValueCategory::Lvalue;
-    return context.member_access(context.location(member), *object,
-                                 *data_member, result, category, arrow);
+    return context.member_access(at, object, member, result, category, arrow);
+}
+
+/* [expr.prim.this]/1: "The keyword this names a pointer to the object for
+   which a non-static member function ([class.this]) is invoked"; /2: "If
+   a declaration declares a member function or member function template of
+   a class X, the expression this is a prvalue of type "pointer to
+   cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
+   of the function-definition, member-declarator, or declarator." */
+Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+{
+    Optional<Function> function = context.enclosing_function();
+    Optional<Class> class_;
+    if (function)
+        class_ = function->member_of();
+    if (!class_)
+        return context.ill_formed(at, "expr.prim.this",
+                                  "invalid use of 'this' outside of a "
+                                  "non-static member function");
+    Type object =
+        Type::of_class(*class_).qualified(function->object_qualifiers());
+    return context.this_pointer(context.location(at),
+                                context.pointer_to(object));
+}
+
+/* [class.mfct.non-static]/3: "When an id-expression ([expr.prim.id]) that
+   is not part of a class member access syntax ([expr.ref]) and not used
+   to form a pointer to member ([expr.unary.op]) is used in a member of
+   class X in a context where this can be used ([expr.prim.this]), if name
+   lookup ([basic.lookup]) resolves the name in the id-expression to a
+   non-static non-type member of some class C, and if either the
+   id-expression is potentially evaluated or C is X or a base class of X,
+   the id-expression is transformed into a class member access expression
+   ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
+   the left of the . operator."  The object `*this`, or clang's error
+   where there is no `this` */
+Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+                                                      Declaration member)
+{
+    Optional<Function> function = context.enclosing_function();
+    Optional<Class> class_;
+    if (function)
+        class_ = function->member_of();
+    Declaration owner = *member.scope().owner();
+    if (!class_ || !(Declaration(*class_) == owner)) {
+        if (member.as_function())
+            return context.ill_formed(at, "class.mfct.non-static",
+                                      "call to non-static member function "
+                                      "without an object argument");
+        return context.ill_formed(at, "class.mfct.non-static",
+                                  "invalid use of non-static data member "
+                                  "'{}'",
+                                  member.name());
+    }
+    auto pointer = this_expression(at);
+    if (!pointer)
+        return pointer.failure();
+    return context.indirection(context.location(at), *pointer,
+                               pointer->type().as_pointer()->pointee());
 }
 
 /* [class.access]/1: "A member of a class can be private; that is, its

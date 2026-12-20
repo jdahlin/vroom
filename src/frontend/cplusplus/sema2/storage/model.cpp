@@ -120,8 +120,10 @@ WrittenCast Expression::written_cast() const
 
 Function Expression::called() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Call).call.function};
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::MemberCall)
+        return {*home, record.payload.call.function};
+    return {*home, record.of(ExpressionKind::Call).call.function};
 }
 
 Expression Expression::callee() const
@@ -143,19 +145,39 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     const Storage::ExpressionRecord &record = home.expressions[slot];
     if (record.kind == ExpressionKind::IndirectCall)
         return record.payload.call_through.arguments;
+    if (record.kind == ExpressionKind::MemberCall)
+        return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
+}
+
+/* a MemberCall's object pointer comes first in its run */
+static uint32_t arguments_after_object(const Storage &home,
+                                       ExpressionIndex slot)
+{
+    if (home.expressions[slot].kind == ExpressionKind::MemberCall)
+        return 1;
+    return 0;
 }
 
 uint32_t Expression::argument_count() const
 {
-    return call_arguments(*home, slot).count;
+    return call_arguments(*home, slot).count -
+           arguments_after_object(*home, slot);
 }
 
 Expression Expression::argument(uint32_t i) const
 {
     Run<ExpressionIndex> arguments = call_arguments(*home, slot);
+    i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+Expression Expression::object_pointer() const
+{
+    Run<ExpressionIndex> arguments =
+        home->expressions[slot].of(ExpressionKind::MemberCall).call.arguments;
+    return {*home, home->expression_lists[arguments.first]};
 }
 
 Location Expression::where() const
@@ -300,7 +322,8 @@ Parameter ParameterList::Iterator::operator*() const
 
 bool operator==(ParameterList a, ParameterList b)
 {
-    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic ||
+        !(a.list.object_cv == b.list.object_cv))
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
@@ -323,6 +346,11 @@ Optional<Class> Function::member_of() const
     if (!owner)
         return none_value;
     return owner->as_class();
+}
+
+CvQualifiers Function::object_qualifiers() const
+{
+    return function_record(*home, slot).parameters.object_cv;
 }
 
 ConstexprKind Function::constexpr_kind() const

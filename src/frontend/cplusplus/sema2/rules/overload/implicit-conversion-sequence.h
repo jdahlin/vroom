@@ -57,6 +57,10 @@ class ConversionSequenceRules
        required to convert the argument expression to the type of the
        parameter" */
     Analysed<ConversionSequence> implicit(Expression argument, Type parameter);
+    /* [over.match.funcs]/4: the implied object argument `object` (a
+       glvalue of class type) to the implicit object parameter of the
+       non-static member function `function`, "lvalue reference to cv X" */
+    ConversionSequence implicit_object(Expression object, Function function);
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */
     int compare(const ConversionSequence &a, const ConversionSequence &b);

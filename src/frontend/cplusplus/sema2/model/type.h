@@ -54,6 +54,18 @@ struct CvQualifiers {
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
 
+/* the qualifiers as clang names them in a message ("const volatile") */
+constexpr const char *cv_spelling(CvQualifiers cv)
+{
+    if (cv.const_ && cv.volatile_)
+        return "const volatile";
+    if (cv.const_)
+        return "const";
+    if (cv.volatile_)
+        return "volatile";
+    return "";
+}
+
 /* a type as storage's records hold it, without the storage a Type
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {

@@ -324,6 +324,31 @@ Expression Context::call(Location at, Function function,
     return {storage, storage.expressions.append(record)};
 }
 
+Expression Context::member_call(Location at, Function function,
+                                Expression object_pointer,
+                                const ScratchFrame<Expression> &arguments)
+{
+    /* (the object's pointer first, then the arguments: one run) */
+    ScratchFrame<Expression> all(scratch);
+    all.append(object_pointer);
+    for (Expression argument : arguments)
+        all.append(argument);
+    Run<ExpressionIndex> run = list(storage.expression_lists, all.span());
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::MemberCall, at);
+    record.payload = {.call = {.function = function.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
+}
+
+Expression Context::this_pointer(Location at, Type pointer)
+{
+    return Expression(
+        storage, storage.expressions.append({.type = pointer.stored(),
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::This,
+                                             .where = at}));
+}
+
 Storage::ExpressionRecord Context::call_result(Type result, ExpressionKind kind,
                                                Location at)
 {

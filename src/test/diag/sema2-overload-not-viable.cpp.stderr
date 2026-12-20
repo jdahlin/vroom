@@ -1,0 +1,9 @@
+sema2-overload-not-viable.cpp:5:30: error: no matching member function for call to 'g' [over.match.viable]
+sema2-overload-not-viable.cpp:4:16: note: candidate function not viable: 'this' argument has type 'const U', but method is not marked const
+sema2-overload-not-viable.cpp:4:25: note: candidate function not viable: requires 1 argument, but 0 were provided
+sema2-overload-not-viable.cpp:8:18: error: no matching function for call to 'f4' [over.match.viable]
+sema2-overload-not-viable.cpp:6:5: note: candidate function not viable: no known conversion from 'double' to 'int *' for 1st argument
+sema2-overload-not-viable.cpp:7:5: note: candidate function not viable: no known conversion from 'double' to 'double *' for 1st argument
+sema2-overload-not-viable.cpp:11:26: error: no matching function for call to 'k4' [over.match.viable]
+sema2-overload-not-viable.cpp:9:5: note: candidate function not viable: no known conversion from 'float *' to 'int *' for 2nd argument
+sema2-overload-not-viable.cpp:10:5: note: candidate function not viable: no known conversion from 'float *' to 'double *' for 2nd argument

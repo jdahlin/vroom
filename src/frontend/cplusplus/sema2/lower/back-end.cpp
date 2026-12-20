@@ -59,6 +59,21 @@ Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
     return Symbol(s);
 }
 
+Symbol BackEnd::inline_function(const char *name, size_t length)
+{
+    cc::AstQualifiedType type = cc::ast_builder_type_function(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    uint32_t s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageNone,
+        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined |
+            cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+            cc::AstSymbolFlagComdat,
+        0);
+    cc::ast_builder_symbol_define(&unit, s);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
 Symbol BackEnd::declared_function(const char *name, size_t length)
 {
     cc::AstQualifiedType type = cc::ast_builder_type_function(

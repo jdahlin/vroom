@@ -784,6 +784,44 @@ inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
 }
 
 /*
+ * [dcl.fct]/1: parameters-and-qualifiers' cv-qualifier-seq: a
+ * cv-qualifier-seq node, or its one cv-qualifier, which the parse keeps as
+ * a token of parameters-and-qualifiers (none without one)
+ */
+inline SyntaxElement cv_qualifier_seq(ParametersAndQualifiers written)
+{
+    bool closed = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis)) {
+            closed = true;
+            continue;
+        }
+        if (closed && e.kind() == SyntaxKind::CvQualifierSeq)
+            return e;
+        if (closed && e.is_token() &&
+            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile)))
+            return e;
+    }
+    return {};
+}
+
+/* the cv-qualifiers of parameters-and-qualifiers' cv-qualifier-seq, in
+   order, into `out` */
+inline void cv_qualifiers(ParametersAndQualifiers written,
+                          ScratchFrame<SyntaxElement> *out)
+{
+    SyntaxElement seq = cv_qualifier_seq(written);
+    if (!seq)
+        return;
+    if (seq.is_token()) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement qualifier : SyntaxRef(seq).elements())
+        out->append(qualifier);
+}
+
+/*
  * [dcl.decl]/4, [dcl.name]/1: a suffix after a noptr-declarator or a
  * noptr-abstract-declarator: an array's `[ constant-expression_opt ]`,
  * parameters-and-qualifiers, or what the parse keeps there that is

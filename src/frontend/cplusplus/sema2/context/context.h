@@ -186,6 +186,14 @@ class Context : public Diagnostics
     /* [expr.call]: a call of function, its arguments converted */
     Expression call(Location at, Function function,
                     const ScratchFrame<Expression> &arguments);
+    /* [expr.call]/2: a call of the non-static member function `function`
+       for the object `object_pointer` points to, its arguments
+       converted */
+    Expression member_call(Location at, Function function,
+                           Expression object_pointer,
+                           const ScratchFrame<Expression> &arguments);
+    /* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
+    Expression this_pointer(Location at, Type pointer);
     /* [expr.call]/1: a call through `callee`, a prvalue of function
        pointer type, its arguments converted */
     Expression call_through(Location at, Expression callee,
@@ -349,6 +357,11 @@ class Context : public Diagnostics
     {
         return return_type;
     }
+    /* ... the function itself, when the body is a declared one's */
+    Optional<Function> enclosing_function() const
+    {
+        return function_;
+    }
 
   private:
     /* [expr.call]/14: the record of a call (of `kind`, at `at`) of a
@@ -385,6 +398,7 @@ class Context : public Diagnostics
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
+    Optional<Function> function_;
     uint32_t binaries = 0;
     bool c_language = false;
     bool linkage_direct = false;
@@ -426,14 +440,18 @@ class EnteredScope
 class FunctionScope
 {
   public:
-    FunctionScope(Context &context, Type return_type, ParameterList parameters)
-        : returns(context.return_type), current(context.current)
+    FunctionScope(Context &context, Type return_type, ParameterList parameters,
+                  Optional<Function> function)
+        : returns(context.return_type), function_(context.function_),
+          current(context.current)
     {
         context.enter_function(return_type, parameters);
+        context.function_ = function;
     }
 
   private:
     Restore<Optional<Type>> returns;
+    Restore<Optional<Function>> function_;
     Restore<Scope> current;
 };
 

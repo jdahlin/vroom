@@ -102,6 +102,11 @@ class Lowering
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
+    /* [class.this]/1: of a member function, its object pointer */
+    Optional<codegen::gen::Value> this_value;
+    /* [dcl.inline]/6: inline functions used and not lowered yet (each is
+       emitted where it is used, after the unit's own functions) */
+    OwnedArray<Function> inline_used;
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;

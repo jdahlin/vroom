@@ -1,4 +1,5 @@
 sema2-call-ill-formed.cpp:8:12: error: no matching function for call to 'f' [over.match.viable]
+sema2-call-ill-formed.cpp:4:5: note: candidate function not viable: requires 2 arguments, but 1 was provided
 sema2-call-ill-formed.cpp:12:12: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
 sema2-call-ill-formed.cpp:16:12: error: a return statement with an operand of type void in a function that does not return void [stmt.return]
 sema2-call-ill-formed.cpp:18:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]

@@ -1022,6 +1022,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
        constant expression; of a constexpr function, its evaluation
        decides */
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
         /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
         if (prvalue.called().constexpr_kind() == ConstexprKind::None) {
             if (report == Report::Notes) {
@@ -1039,7 +1040,11 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::IndirectCall:
         return refuse(report, prvalue.where(), "expr.const",
                       "the constant evaluation of a call through a pointer");
+    /* /5.1: "this ([expr.prim.this]), except in a constexpr function
+       ([dcl.constexpr]) that is being evaluated as part of E" (no constexpr
+       function's body is evaluated yet) */
     case ExpressionKind::Name:
+    case ExpressionKind::This:
         return Optional<uint64_t>();
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
@@ -1313,6 +1318,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
             (void)warn_operations(argument);
         return none_value;
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+        if (e.kind() == ExpressionKind::MemberCall)
+            (void)warn_operations(e.object_pointer());
         for (Expression argument : e.arguments())
             (void)warn_operations(argument);
         return none_value;
@@ -1324,6 +1332,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         (void)warn_operations(e.object());
         return none_value;
     case ExpressionKind::Name:
+    case ExpressionKind::This:
     case ExpressionKind::Assigned:
         return none_value;
     case ExpressionKind::Assignment:

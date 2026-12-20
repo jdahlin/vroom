@@ -278,6 +278,15 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (context.scope().is_block())
         return context.not_yet(id, "basic.link",
                                "a block-scope function declaration");
+    /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a
+       ref-qualifier (including a type named by typedef-name ([dcl.typedef],
+       [temp.param])) shall appear only as: the function type for a
+       non-static member function, ..." */
+    if (meaning.parameters.object_cv.any())
+        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
+                                  "non-member function cannot have '{}' "
+                                  "qualifier",
+                                  cv_spelling(meaning.parameters.object_cv));
     ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);

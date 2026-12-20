@@ -37,6 +37,10 @@ struct FunctionParameters {
     /* [except.spec]/1: a non-throwing exception specification (the
        declarator's noexcept-specifier, [dcl.fct]/8: part of the type) */
     bool non_throwing = false;
+    /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
+       its implicit object parameter's ([over.match.funcs]/4) and `this`'s
+       pointee's cv ([class.this]/1) */
+    CvQualifiers object_cv;
 };
 
 /* [dcl.fct]/3: a function's parameters, in order.  Like every range of
@@ -133,6 +137,9 @@ class Function : public Declaration
     bool is_main() const;
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
+    /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
+       function is declared with */
+    CvQualifiers object_qualifiers() const;
 };
 
 } // namespace cplusplus::sema2

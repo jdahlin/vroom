@@ -26,6 +26,11 @@ enum class ExpressionKind : uint8_t {
                        variable or a function, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
     Call,           /* [expr.call]: a call of a named function */
+    MemberCall,     /* [expr.call]/2: a call of a non-static member function
+                       for an object, its address the first of the
+                       arguments ([class.this]/1) */
+    This,           /* [expr.prim.this]/2: the object a non-static member
+                       function is called for, a prvalue pointer */
     IndirectCall,   /* [expr.call]/1: a call through a prvalue of function
                        pointer type */
     Conversion,     /* [conv]: a prvalue converted to another type, a
@@ -207,13 +212,17 @@ class Expression : public Handle<ExpressionIndex>
        operand" */
     Expression assigned_operand() const;
     Optional<BinaryOperator> compound_operator() const;
-    /* [expr.call]/1: the function a Call calls */
+    /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
+    /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
+       of `this` in the call, [class.this]/1) */
+    Expression object_pointer() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
        calls through, and the function type it points to */
     Expression callee() const;
     FunctionType callee_type() const;
-    /* [expr.call]/7: a Call's arguments, each converted to its parameter's
+    /* [expr.call]/7: a call's arguments (of a MemberCall, after its
+       object), each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
     class Arguments;
     Arguments arguments() const;

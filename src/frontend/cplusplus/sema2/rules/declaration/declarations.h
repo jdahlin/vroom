@@ -22,6 +22,8 @@ struct DeclaratorMeaning {
     bool function = false; /* [dcl.fct]/1 */
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
+    /* [dcl.fct]/1: its cv-qualifier-seq as written, when it has one */
+    SyntaxElement object_cv_written;
 };
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a

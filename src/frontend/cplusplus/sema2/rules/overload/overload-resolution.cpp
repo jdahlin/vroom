@@ -22,14 +22,139 @@ bool OverloadResolution::viable_by_count(Function f) const
 
 void OverloadResolution::consider(Function candidate)
 {
-    if (viable_by_count(candidate))
-        viable.append(candidate);
+    candidates.append(candidate);
+}
+
+Checked
+OverloadResolution::count_matches(Context &context, Location closing,
+                                  const ScratchFrame<SyntaxElement> &written,
+                                  uint32_t parameters, bool variadic,
+                                  Optional<Function> declared)
+{
+    ModelInteger expected{.value = parameters, .is_signed = false};
+    ModelInteger have{.value = written.size(), .is_signed = false};
+    Optional<Failed> failed;
+    if (written.size() < parameters && variadic)
+        failed = context.ill_formed(closing, "over.match.viable",
+                                    "too few arguments to function call, "
+                                    "expected at least {}, have {}",
+                                    expected, have);
+    else if (written.size() < parameters)
+        failed = context.ill_formed(closing, "over.match.viable",
+                                    "too few arguments to function call, "
+                                    "expected {}, have {}",
+                                    expected, have);
+    else if (written.size() > parameters && !variadic)
+        failed = context.ill_formed(written[parameters], "over.match.viable",
+                                    "too many arguments to function call, "
+                                    "expected {}, have {}",
+                                    expected, have);
+    if (!failed)
+        return done;
+    if (declared)
+        context.note(declared->where(), "'{}' declared here", declared->name());
+    return *failed;
+}
+
+void OverloadResolution::count_note(Function f)
+{
+    ParameterList parameters = f.parameters();
+    ModelInteger have{.value = arguments.size(), .is_signed = false};
+    const char *were = "were";
+    if (arguments.size() == 1)
+        were = "was";
+    /* (one named parameter is named) */
+    if (parameters.size() == 1 && !parameters.variadic()) {
+        Parameter only = *parameters.begin();
+        if (only.name && arguments.empty()) {
+            context.note(f.where(),
+                         "candidate function not viable: requires single "
+                         "argument '{}', but no arguments were provided",
+                         *only.name);
+            return;
+        }
+        if (only.name) {
+            context.note(f.where(),
+                         "candidate function not viable: requires single "
+                         "argument '{}', but {} arguments were provided",
+                         *only.name, have);
+            return;
+        }
+    }
+    ModelInteger required{.value = parameters.size(), .is_signed = false};
+    const char *at_least = "";
+    if (parameters.variadic())
+        at_least = "at least ";
+    const char *noun = "arguments";
+    if (parameters.size() == 1)
+        noun = "argument";
+    context.note(f.where(),
+                 "candidate function not viable: requires {}{} {}, but {} {} "
+                 "provided",
+                 at_least, required, noun, have, were);
+}
+
+void OverloadResolution::conversion_note(
+    Function f, const ScratchFrame<ConversionSequence> &sequences, uint32_t row)
+{
+    uint32_t width = this->width();
+    uint32_t i = 0;
+    while (sequences[row * width + i].form != ConversionSequence::Form::Bad)
+        i++;
+    if (object && i == 0) {
+        CvQualifiers missing = object->type().qualifiers();
+        CvQualifiers declared = f.object_qualifiers();
+        missing.const_ = missing.const_ && !declared.const_;
+        missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        context.note(f.where(),
+                     "candidate function not viable: 'this' argument has "
+                     "type '{}', but method is not marked {}",
+                     object->type(), cv_spelling(missing));
+        return;
+    }
+    uint32_t argument = i;
+    if (object)
+        argument--;
+    ParameterList::Iterator parameter = f.parameters().begin();
+    for (uint32_t k = 0; k < argument; k++)
+        ++parameter;
+    /* (an English ordinal, as clang's %ordinal) */
+    uint32_t n = argument + 1;
+    const char *suffix = "th";
+    if (n % 100 < 11 || n % 100 > 13) {
+        if (n % 10 == 1)
+            suffix = "st";
+        else if (n % 10 == 2)
+            suffix = "nd";
+        else if (n % 10 == 3)
+            suffix = "rd";
+    }
+    ModelInteger ordinal{.value = n, .is_signed = false};
+    context.note(f.where(),
+                 "candidate function not viable: no known conversion from "
+                 "'{}' to '{}' for {}{} argument",
+                 arguments[argument].type(), (*parameter).type, ordinal,
+                 suffix);
+}
+
+Failed OverloadResolution::none_viable(
+    const char *message, const ScratchFrame<ConversionSequence> &sequences)
+{
+    Failed failed = context.ill_formed(at, "over.match.viable", message, name);
+    uint32_t row = 0;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            count_note(f);
+        else if (!sequences.empty())
+            conversion_note(f, sequences, row++);
+    }
+    return failed;
 }
 
 bool OverloadResolution::has_sequences(
     const ScratchFrame<ConversionSequence> &sequences, uint32_t f) const
 {
-    uint32_t width = arguments.size();
+    uint32_t width = this->width();
     for (uint32_t i = 0; i < width; i++)
         if (sequences[f * width + i].form == ConversionSequence::Form::Bad)
             return false;
@@ -46,7 +171,7 @@ bool OverloadResolution::has_sequences(
 bool OverloadResolution::better(
     const ScratchFrame<ConversionSequence> &sequences, uint32_t f1, uint32_t f2)
 {
-    uint32_t width = arguments.size();
+    uint32_t width = this->width();
     bool some = false;
     for (uint32_t i = 0; i < width; i++) {
         int c = ranking.compare(sequences[f1 * width + i],
@@ -59,20 +184,68 @@ bool OverloadResolution::better(
     return some;
 }
 
+uint32_t OverloadResolution::width() const
+{
+    if (object)
+        return arguments.size() + 1;
+    return arguments.size();
+}
+
+Failed OverloadResolution::object_not_bound(Function f)
+{
+    CvQualifiers missing = object->type().qualifiers();
+    CvQualifiers declared = f.object_qualifiers();
+    missing.const_ = missing.const_ && !declared.const_;
+    missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    Failed failed = context.ill_formed(
+        object->where(), "over.match.funcs",
+        "'this' argument to member function '{}' has type '{}', but "
+        "function is not marked {}",
+        f.name(), object->type(), cv_spelling(missing));
+    context.note(f.where(), "'{}' declared here", f.name());
+    return failed;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function()
 {
-    /* [over.match]/3: with no viable function the call is ill-formed */
+    /* [over.match]/3: with no viable function the call is ill-formed
+       (clang: of member functions, "no matching member function ...") */
+    const char *none_viable = "no matching function for call to '{}'";
+    const char *ambiguous = "call to '{}' is ambiguous";
+    if (object) {
+        none_viable = "no matching member function for call to '{}'";
+        ambiguous = "call to member function '{}' is ambiguous";
+    }
+    ScratchFrame<Function> viable(context.scratch);
+    for (Function f : candidates)
+        if (viable_by_count(f))
+            viable.append(f);
+    /* (clang: a lone member function, by its argument count) */
+    if (viable.empty() && object && candidates.size() == 1 && closing &&
+        written_arguments) {
+        ParameterList parameters = candidates[0].parameters();
+        if (Checked counted = count_matches(
+                context, *closing, *written_arguments, parameters.size(),
+                parameters.variadic(), candidates[0]);
+            !counted)
+            return counted.failure();
+    }
     if (viable.empty())
-        return context.ill_formed(at, "over.match.viable",
-                                  "no matching function for call to '{}'",
-                                  name);
+        return this->none_viable(
+            none_viable, ScratchFrame<ConversionSequence>(context.scratch));
     /* [over.match.best]/3: one viable function alone has no rival, by
        whatever conversions or ellipsis (initializing its parameters
        converts the arguments, [expr.call]/7, or finds there is no
        implicit conversion sequence, [over.match.viable]/3, and says
        why) */
-    if (viable.size() == 1)
+    /* (of member functions, clang ranks a lone viable one among others,
+       and reports why none is viable) */
+    if (viable.size() == 1 && (!object || candidates.size() == 1)) {
+        if (object && ranking.implicit_object(*object, viable[0]).form ==
+                          ConversionSequence::Form::Bad)
+            return object_not_bound(viable[0]);
         return viable[0];
+    }
     /* [over.match.viable]/3: "for F to be a viable function, there shall
        exist for each argument an implicit conversion sequence
        ([over.best.ics]) that converts that argument to the corresponding
@@ -81,6 +254,8 @@ Analysed<Function> OverloadResolution::best_viable_function()
        candidate */
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     for (Function f : viable) {
+        if (object)
+            sequences.append(ranking.implicit_object(*object, f));
         uint32_t i = 0;
         for (Parameter parameter : f.parameters()) {
             auto sequence = ranking.implicit(arguments[i++], parameter.type);
@@ -105,15 +280,22 @@ Analysed<Function> OverloadResolution::best_viable_function()
             (!best || better(sequences, f, *best)))
             best = f;
     if (!best)
-        return context.ill_formed(at, "over.match.viable",
-                                  "no matching function for call to '{}'",
-                                  name);
+        return this->none_viable(none_viable, sequences);
+    bool unique = true;
     for (uint32_t f = 0; f < viable.size(); f++)
         if (f != *best && has_sequences(sequences, f) &&
             !better(sequences, *best, f))
-            return context.ill_formed(at, "over.match.best",
-                                      "call to '{}' is ambiguous", name);
-    return viable[*best];
+            unique = false;
+    if (unique)
+        return viable[*best];
+    /* (clang notes the candidates the best is not better than, itself
+       among them) */
+    Failed failed = context.ill_formed(at, "over.match.best", ambiguous, name);
+    for (uint32_t f = 0; f < viable.size(); f++)
+        if (f == *best ||
+            (has_sequences(sequences, f) && !better(sequences, *best, f)))
+            context.note(viable[f].where(), "candidate function");
+    return failed;
 }
 
 } // namespace cplusplus::sema2

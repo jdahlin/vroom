@@ -190,14 +190,23 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 QualifiedId::accepts(d1.kind()))
                 id = QualifiedId(d1).identifier();
             if (!id || !id.is_identifier()) {
+                if (parameters->object_cv.any()) {
+                    context.drop_parameters(*parameters);
+                    return context.not_yet(d, "dcl.fct",
+                                           "a function type with a "
+                                           "cv-qualifier-seq");
+                }
                 Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
                 return declarator(d1, function, true);
             }
-            return DeclaratorMeaning{.id = id,
-                                     .type = specified,
-                                     .function = true,
-                                     .parameters = *parameters};
+            return DeclaratorMeaning{
+                .id = id,
+                .type = specified,
+                .function = true,
+                .parameters = *parameters,
+                .object_cv_written =
+                    syntax::cv_qualifier_seq(d.parameters_and_qualifiers())};
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
@@ -340,6 +349,12 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                     parameters_and_qualifiers(d.parameters_and_qualifiers());
                 if (!parameters)
                     return parameters.failure();
+                if (parameters->object_cv.any()) {
+                    context.drop_parameters(*parameters);
+                    return context.not_yet(d, "dcl.fct",
+                                           "a function type with a "
+                                           "cv-qualifier-seq");
+                }
                 Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
                 /* `int (*)(int)`: the inner one's type made of it */
@@ -510,9 +525,23 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
 Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     syntax::ParametersAndQualifiers written)
 {
-    if (written.cv_qualifier_seq())
-        return context.not_yet(written.cv_qualifier_seq(), "class.this",
-                               "a cv-qualifier-seq");
+    /* [dcl.fct]/1: the cv-qualifier-seq is part of the function type;
+       whether a function may have one is the declaration's ([dcl.fct]/6) */
+    CvQualifiers object_cv;
+    {
+        ScratchFrame<SyntaxElement> qualifiers(context.scratch);
+        syntax::cv_qualifiers(written, &qualifiers);
+        for (SyntaxElement qualifier : qualifiers) {
+            if (qualifier.is(StandardKeyword::Const))
+                object_cv.const_ = true;
+            else if (qualifier.is(StandardKeyword::Volatile))
+                object_cv.volatile_ = true;
+            else
+                return context.not_yet(qualifier, "dcl.fct",
+                                       "a qualifier of a function other "
+                                       "than const and volatile");
+        }
+    }
     bool non_throwing = false;
     if (written.noexcept_specifier()) {
         auto specified = noexcept_specifier(written.noexcept_specifier());
@@ -521,7 +550,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         non_throwing = *specified;
     }
     if (SyntaxElement ref = syntax::ref_qualifier(written))
-        return context.not_yet(ref, "class.mfct.non.static", "a ref-qualifier");
+        return context.not_yet(ref, "class.mfct.non-static", "a ref-qualifier");
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
@@ -531,6 +560,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     FunctionParameters list = context.parameters_start();
     list.variadic = variadic;
     list.non_throwing = non_throwing;
+    list.object_cv = object_cv;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
     for (syntax::ParameterDeclaration declaration : declarations) {
@@ -625,6 +655,11 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
            type, its parameters' names gone with it ([basic.scope.param]:
            their region is the declarator's) */
         parameter.type = meaning->type;
+        if (meaning->function && meaning->parameters.object_cv.any()) {
+            context.drop_parameters(meaning->parameters);
+            return context.not_yet(meaning->object_cv_written, "dcl.fct",
+                                   "a function type with a cv-qualifier-seq");
+        }
         if (meaning->function) {
             parameter.type =
                 context.function_type(meaning->type, meaning->parameters);

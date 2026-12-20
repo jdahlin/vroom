@@ -279,6 +279,28 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     return s;
 }
 
+/* [over.match.funcs]/5: "For non-static member functions declared without
+   a ref-qualifier, even if the implicit object parameter is not
+   const-qualified, an rvalue can be bound to the parameter as long as in
+   all other respects the argument can be converted to the type of the
+   implicit object parameter."  Of the same class (none has a base yet), the
+   binding is direct when the parameter is at least as cv-qualified
+   ([dcl.init.ref]/4), and an identity ([over.ics.ref]/1) */
+Sequence ConversionSequenceRules::implicit_object(Expression object,
+                                                  Function function)
+{
+    CvQualifiers cv1 = function.object_qualifiers();
+    CvQualifiers cv2 = object.type().qualifiers();
+    if (!within(cv2, cv1))
+        return {};
+    Sequence s;
+    s.form = Sequence::Form::Standard;
+    s.reference = true;
+    s.binds_rvalue = object.category() == ValueCategory::Prvalue;
+    s.target = object.type().unqualified().qualified(cv1);
+    return s;
+}
+
 /* [over.ics.rank]/1: "If conversion sequence S1 is neither better than nor
    worse than conversion sequence S2, S1 and S2 are said to be
    indistinguishable conversion sequences." */
