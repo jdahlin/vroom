@@ -549,6 +549,13 @@ within 0.1%).
 instructions per N (T8a: functions 5,533, +0.3%; the others
 unchanged): the workloads declare no function type.
 
+### Function pointers (T9)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,572, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T8b: functions 5,551, +0.4%; the others
+unchanged).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -688,9 +695,15 @@ unchanged): the workloads declare no function type.
     tails intern once and need no interner of their own.  A parameter
     declared as a function (`int g(int)`, abstract `int (int)`) has
     the function type, its parameters' cv deleted ([dcl.fct]/5), and
-    is adjusted to a pointer to it.  That adjustment has no test that
-    fails without it until a pointer to function can be written (T9),
-    which must add one.  Refused: `int (*)(int)` (T9).
+    is adjusted to a pointer to it (its test came with T9).
+  - **T9** (done): a function declarator around another declarator,
+    named or abstract ([dcl.fct]/1): D1's type is the function type,
+    so `int (*p)(int)`, arrays of and functions returning pointers to
+    functions compose as before; functions returning functions and
+    arrays of functions are ill-formed ([dcl.fct]/11, [dcl.array]/1)
+    however they are composed.  Refused: initializing one from a null
+    pointer constant (T12) or a function's name (T13), calls through
+    one ([expr.call]), binding a reference to a function.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

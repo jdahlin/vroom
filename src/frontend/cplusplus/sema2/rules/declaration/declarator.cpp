@@ -59,8 +59,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 if (d[first].is(PreprocessingOpOrPunc::LeftBracket))
                     return context.ill_formed(d[first], "dcl.array",
                                               "an array of functions");
+                if (d[first + 1].is(PreprocessingOpOrPunc::LeftBracket))
+                    return context.ill_formed(d[first + 1], "dcl.fct",
+                                              "a function returning an array");
                 return context.ill_formed(d[first + 1], "dcl.fct",
-                                          "a function returning an array");
+                                          "a function returning a function");
             }
             if (!d.parameters_and_qualifiers()) {
                 auto array = array_suffixes(d, first, specified);
@@ -69,23 +72,29 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 return declarator(syntax::declarator_before_parameters(d),
                                   *array, true);
             }
-            /* D1 is the declarator-id: a function of a name (a function
-               returned, pointed to or in an array, D1 another declarator,
-               comes with T9) */
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
-            if (!d1.is_identifier())
-                return context.not_yet(d1, "dcl.fct",
-                                       "a function declarator around another "
-                                       "declarator");
             /* [dcl.fct]/11: "Functions shall not have a return type of
-               type array or function" (an array a typedef-name names) */
+               type array or function" (one a typedef-name names, or an
+               enclosing declarator made: `int (f())(int)`) */
             if (specified.as_array())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning an array");
+            if (specified.as_function_type())
+                return context.ill_formed(d1, "dcl.fct",
+                                          "a function returning a function");
             auto parameters =
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
                 return parameters.failure();
+            /* [dcl.fct]/1: D1 another declarator, `(*p)(int)`: its type is
+               "function of (parameter-type-list) returning T", the names
+               of the parameters gone with the declarator's scope
+               ([basic.scope.param]) */
+            if (!d1.is_identifier()) {
+                Type function = context.function_type(specified, *parameters);
+                context.drop_parameters(*parameters);
+                return declarator(d1, function, true);
+            }
             return DeclaratorMeaning{.id = d1,
                                      .type = specified,
                                      .function = true,
@@ -224,14 +233,9 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
             if (Checked known = declarator_suffixes(d, first); !known)
                 return known.failure();
             if (d.parameters_and_qualifiers()) {
-                /* [dcl.fct]/1 as a type-id, `int (int)`; around another
-                   abstract-declarator, `int (*)(int)`, with T9; with
-                   array suffixes, ill-formed as in a declarator */
-                if (inner)
-                    return context.not_yet(d.parameters_and_qualifiers(),
-                                           "dcl.fct",
-                                           "an abstract function declarator "
-                                           "around another");
+                /* [dcl.fct]/1 as a type-id, `int (int)`, or around another
+                   abstract-declarator, `int (*)(int)`; with array
+                   suffixes, refused */
                 if (d.size() != first + 1)
                     return context.not_yet(d, "dcl.fct",
                                            "an abstract declarator of a "
@@ -240,12 +244,18 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                 if (specified.as_array())
                     return context.ill_formed(d, "dcl.fct",
                                               "a function returning an array");
+                if (specified.as_function_type())
+                    return context.ill_formed(
+                        d, "dcl.fct", "a function returning a function");
                 auto parameters =
                     parameters_and_qualifiers(d.parameters_and_qualifiers());
                 if (!parameters)
                     return parameters.failure();
                 Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
+                /* `int (*)(int)`: the inner one's type made of it */
+                if (inner)
+                    return abstract_declarator(inner, function, true);
                 return function;
             }
             auto array = array_suffixes(d, first, specified);
@@ -270,6 +280,9 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "an array of references");
     if (element.is_void())
         return context.ill_formed(bracket, "dcl.array", "an array of void");
+    if (element.as_function_type())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of functions");
     if (auto inner = element.as_array(); inner && !inner->has_bound())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
