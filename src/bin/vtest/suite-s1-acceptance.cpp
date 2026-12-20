@@ -135,8 +135,10 @@ char *judge_matrix_suite(Context *c, const char *suite)
         char *dir = text_format("%s/build/vtest-s1-acceptance/matrix-%s-%d",
                                 c->host->source_root, suite, run);
         shell(text_format("rm -rf '%s'", dir));
+        /* (a case timeout far above any case's time: the runs compare
+           outcomes, and a loaded machine must not turn one into TIMEOUT) */
         shell(text_format("cd '%s' && '%s' %s -j %d "
-                          "--case-timeout 2000 --order seed:%d "
+                          "--case-timeout 20000 --order seed:%d "
                           "--record '%s' -d '%s/work' >/dev/null 2>&1",
                           c->host->source_root, self, suite, 1 + 5 * (run % 2),
                           1 + run / 2, dir, dir));
