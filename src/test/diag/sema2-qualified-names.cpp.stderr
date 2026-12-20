@@ -1,0 +1,8 @@
+sema2-qualified-names.cpp:8:13: error: no member named 'nope' in namespace 'N' [basic.lookup.qual]
+sema2-qualified-names.cpp:9:12: error: no member named 'nope' in the global namespace [basic.lookup.qual]
+sema2-qualified-names.cpp:10:8: error: no member named 'q' in namespace 'N' [basic.lookup.qual]
+sema2-qualified-names.cpp:11:8: error: out-of-line definition of 'g' does not match any declaration in namespace 'N' [dcl.meaning]
+sema2-qualified-names.cpp:12:22: error: cannot define or redeclare 'v' here because namespace 'M' does not enclose namespace 'N' [namespace.memdef]
+sema2-qualified-names.cpp:13:4: error: no type named 'Q' in namespace 'N' [basic.lookup.qual]
+sema2-qualified-names.cpp:15:10: error: 'T' (aka 'int') is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-qualified-names.cpp:17:16: error: no member named 'nope' in namespace 'N::J' [basic.lookup.qual]

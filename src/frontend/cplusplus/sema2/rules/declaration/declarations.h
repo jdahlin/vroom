@@ -301,7 +301,21 @@ class DeclarationRules
     bool same_template_head(Template earlier,
                             const ScratchFrame<TemplateParameter> &parameters);
 
+    /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
+       qualified declarator-id's nested-name-specifier nominates, which
+       the declaration is analysed in */
+    Analysed<Scope> declarator_qualifier(QualifiedId written);
+    /* [dcl.meaning]/1: "When the declarator-id is qualified, the
+       declaration shall refer to a previously declared member of the
+       class or namespace to which the qualifier refers": clang's errors
+       when it does not, `declared` a new declaration of `id` */
+    [[gnu::cold, gnu::noinline]] Failed
+    no_previous_declaration(SyntaxElement id, bool function, bool definition);
+
     Context &context;
+    /* the declaration being analysed has a qualified declarator-id, whose
+       namespace analysis is in ([dcl.meaning]/1) */
+    bool qualified_declarator = false;
 };
 
 } // namespace cplusplus::sema2

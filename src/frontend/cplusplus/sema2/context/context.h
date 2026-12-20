@@ -300,6 +300,12 @@ class Context : public Diagnostics
     {
         return LookupResult(current.introduction(name));
     }
+    /* [namespace.qual]/2: "the set of all declarations of m in X", the
+       declarations of this name in `region` alone */
+    LookupResult lookup_in(Scope region, Name name) const
+    {
+        return LookupResult(region.find(name));
+    }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

@@ -17,11 +17,100 @@
  */
 #include "declarations.h"
 #include "../expression/expressions.h"
+#include "../basic/qualified-lookup.h"
+#include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
+
+/* [dcl.meaning]/1: "When the declarator-id is qualified, the declaration
+   shall refer to a previously declared member of the class or namespace
+   to which the qualifier refers (or, in the case of a namespace, of an
+   element of the inline namespace set of that namespace ([namespace.def]))
+   or to a specialization thereof"; [namespace.memdef]/2: "Members of a
+   named namespace can also be defined outside that namespace by explicit
+   qualification ([namespace.qual]) of the name being defined, provided
+   that the entity being defined was already declared in the namespace and
+   the definition appears after the point of declaration in a namespace
+   that encloses the declaration's namespace."  [basic.scope.namespace]:
+   the names after the declarator-id are looked up from the namespace, so
+   the caller analyses the declaration in it.  (A member of a class, and
+   one declared in an inline namespace of the one named, wait.) */
+Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
+{
+    SyntaxElement identifier = written.identifier();
+    if (!identifier)
+        return context.not_yet(written, "dcl.meaning",
+                               "a qualified declarator-id of another "
+                               "unqualified-id");
+    auto region =
+        nested_name_specifier(context, written.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    if (region->kind() == QualifiedRegion::Kind::Class)
+        return context.not_yet(written, "class.mfct",
+                               "a member of a class declared out of it");
+    if (region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.not_yet(written, "dcl.meaning",
+                               "a qualified declarator-id naming an "
+                               "enumerator");
+    Scope nominated = region->members();
+    Scope here = context.scope();
+    if (here.kind() != ScopeKind::Namespace)
+        return context.not_yet(written, "dcl.meaning",
+                               "a qualified declarator-id outside namespace "
+                               "scope");
+    Name name = context.name(identifier);
+    auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
+    if (!found)
+        return found.failure();
+    if (found->scope() && !(*found->scope() == nominated))
+        return context.not_yet(identifier, "dcl.meaning",
+                               "a member of an inline namespace declared "
+                               "through the enclosing one");
+    for (Optional<Scope> s = nominated; s; s = s->enclosing())
+        if (*s == here)
+            return nominated;
+    /* clang: "cannot define or redeclare 'v' here because namespace 'M'
+       does not enclose namespace 'N'" (the global namespace encloses
+       every one) */
+    return context.ill_formed(identifier, "namespace.memdef",
+                              "cannot define or redeclare '{}' here because "
+                              "namespace '{}' does not enclose namespace '{}'",
+                              name, *here.owner(), *nominated.owner());
+}
+
+/* clang: "no member named 'q' in namespace 'N'" for a variable, "out-of-line
+   definition of 'g' does not match any declaration in namespace 'N'" for
+   a function */
+Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
+                                                 bool function, bool definition)
+{
+    Scope here = context.scope();
+    Name name = context.name(id);
+    if (!function) {
+        Optional<QualifiedRegion> region;
+        if (auto owner = here.owner())
+            region = QualifiedRegion::of_namespace(*owner->as_namespace());
+        else
+            region = QualifiedRegion::global(here);
+        return not_found_in(context, id, *region, "member");
+    }
+    const char *what = "declaration";
+    if (definition)
+        what = "definition";
+    if (auto owner = here.owner())
+        return context.ill_formed(id, "dcl.meaning",
+                                  "out-of-line {} of '{}' does not match any "
+                                  "declaration in namespace '{}'",
+                                  what, name, *owner);
+    return context.ill_formed(id, "dcl.meaning",
+                              "out-of-line {} of '{}' does not match any "
+                              "declaration in the global namespace",
+                              what, name);
+}
 
 /* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
    names the identifier that is declared."  [dcl.meaning]/4: in a
@@ -94,12 +183,18 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                "function of (parameter-type-list) returning T", the names
                of the parameters gone with the declarator's scope
                ([basic.scope.param]) */
-            if (!d1.is_identifier()) {
+            SyntaxElement id = d1;
+            /* (a qualified declarator-id names the function too: its
+               nested-name-specifier is declarator_qualifier's) */
+            if (qualified_declarator && !d1.is_token() &&
+                QualifiedId::accepts(d1.kind()))
+                id = QualifiedId(d1).identifier();
+            if (!id || !id.is_identifier()) {
                 Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
                 return declarator(d1, function, true);
             }
-            return DeclaratorMeaning{.id = d1,
+            return DeclaratorMeaning{.id = id,
                                      .type = specified,
                                      .function = true,
                                      .parameters = *parameters};
@@ -120,7 +215,14 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return context.not_yet(d, "temp.variadic", "a pack declarator");
         },
         [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "dcl.meaning", "a qualified name");
+            /* (its nested-name-specifier is declarator_qualifier's, read
+               before the declarator) */
+            if (!qualified_declarator)
+                return context.not_yet(d, "dcl.meaning", "a qualified name");
+            return DeclaratorMeaning{.id = d.identifier(),
+                                     .type = specified,
+                                     .function = false,
+                                     .parameters = {}};
         },
         [&](DestructorTypeId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "class.dtor", "a destructor");

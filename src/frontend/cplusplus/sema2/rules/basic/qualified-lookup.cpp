@@ -28,6 +28,64 @@ Optional<Declaration> QualifiedRegion::lookup(Name name) const
     return scope->find(name);
 }
 
+/* [namespace.qual]/2: "Let S'(X, m) be the set of all declarations of m in
+   X and the inline namespace set of X ([namespace.def]) ... If S'(X, m) is
+   not empty, S(X, m) is S'(X, m); otherwise, S(X, m) is the union of
+   S(Ni, m) for all namespaces Ni nominated by using-directives in X and its
+   inline namespace set" (sema2 has no using-directive yet) */
+Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
+                                                  Name name, SyntaxElement at)
+{
+    /* [class.qual], [dcl.enum]/11: a class's members, an enumeration's
+       enumerators (no inline namespaces) */
+    if (region.kind() == QualifiedRegion::Kind::Class)
+        return context.lookup_in(region.members(), name);
+    if (region.kind() == QualifiedRegion::Kind::Enumeration) {
+        auto enumerator = region.lookup(name);
+        if (!enumerator)
+            return LookupResult();
+        return context.lookup_in(enumerator->scope(), name);
+    }
+    Scope x = region.members();
+    LookupResult here = context.lookup_in(x, name);
+    Optional<Declaration> found = here.first();
+    if (Checked inline_set = inline_namespace_set(x, name, at, found);
+        !inline_set)
+        return inline_set.failure();
+    if (!found || (here.first() && *found == *here.first()))
+        return here;
+    return context.lookup_in(found->scope(), name);
+}
+
+/* [namespace.def]/7: "The inline namespace set of N is the transitive
+   closure of all inline namespaces in N."  Declarations of the name in
+   more than one of N and the namespaces of its set (an overload set
+   across namespaces, or [namespace.qual]/3's ambiguity) are not
+   analysed yet */
+Checked QualifiedNameRules::inline_namespace_set(Scope x, Name name,
+                                                 SyntaxElement at,
+                                                 Optional<Declaration> &found)
+{
+    for (Declaration member : x) {
+        auto inner = member.as_namespace();
+        if (!inner || !inner->is_inline())
+            continue;
+        Scope members = inner->members();
+        if (auto here = members.find(name)) {
+            if (found)
+                return context.not_yet(at, "namespace.qual",
+                                       "a name declared in more than one "
+                                       "namespace of an inline namespace "
+                                       "set");
+            found = here;
+        }
+        if (Checked deeper = inline_namespace_set(members, name, at, found);
+            !deeper)
+            return deeper;
+    }
+    return done;
+}
+
 /* the region a declaration found before a :: nominates */
 static Optional<QualifiedRegion> region_of(Declaration found)
 {
@@ -95,8 +153,12 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                       "'{}' is not a class, namespace, or "
                                       "enumeration",
                                       name);
-        else
-            found = region->lookup(name);
+        else {
+            auto in = QualifiedNameRules(context).lookup(*region, name, id);
+            if (!in)
+                return in.failure();
+            found = in->first();
+        }
         if (!found && region)
             return not_found_in(context, id, *region, "member");
         if (!found)
@@ -109,11 +171,22 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                    "a nested-name-specifier naming a "
                                    "template");
         auto next = region_of(*found);
-        if (!next)
+        /* clang: "'x' is not a class, namespace, or enumeration", a
+           typedef-name's type after it, and where a variable or function
+           was declared */
+        if (!next && found->as_type_alias())
             return context.ill_formed(id, "basic.lookup.qual",
-                                      "'{}' is not a class, namespace, or "
-                                      "enumeration",
-                                      name);
+                                      "'{}' (aka '{}') is not a class, "
+                                      "namespace, or enumeration",
+                                      name, *found->as_type_alias());
+        if (!next) {
+            Failed failed = context.ill_formed(id, "basic.lookup.qual",
+                                               "'{}' is not a class, "
+                                               "namespace, or enumeration",
+                                               name);
+            context.note(found->where(), "'{}' declared here", name);
+            return failed;
+        }
         region = *next;
     }
     /* (a nested-name-specifier is :: or names one at least) */
@@ -132,12 +205,11 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
     if (region.kind() == QualifiedRegion::Kind::Namespace)
         return context.ill_formed(id, "basic.lookup.qual",
                                   "no {} named '{}' in namespace '{}'", what,
-                                  name, owner->name());
-    /* (by name: an enumeration is named in its own enumerator-list,
-       before it has a type) */
+                                  name, *owner);
+    /* (by its declaration: an enumeration is named in its own
+       enumerator-list, before it has a type) */
     return context.ill_formed(id, "basic.lookup.qual",
-                              "no {} named '{}' in '{}'", what, name,
-                              owner->name());
+                              "no {} named '{}' in '{}'", what, name, *owner);
 }
 
 } // namespace cplusplus::sema2

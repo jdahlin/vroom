@@ -3,6 +3,7 @@
  */
 #include "expressions.h"
 #include "../basic/qualified-lookup.h"
+#include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
@@ -169,19 +170,27 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
-    auto variable = found->as_variable();
+    return named_entity(identifier, context.unqualified_lookup(name));
+}
+
+/* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
+   found for the name `identifier` */
+Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
+                                                   LookupResult found)
+{
+    auto variable = found.first()->as_variable();
     if (variable)
         return context.name_expression(context.location(identifier), *variable);
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
-    if (auto enumerator = found->as_enumerator())
+    if (auto enumerator = found.first()->as_enumerator())
         return context.enumerator_expression(context.location(identifier),
                                              *enumerator);
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
-    auto function = found->as_function();
+    auto function = found.first()->as_function();
     uint32_t declarations = 0;
-    for (Declaration d : context.unqualified_lookup(name)) {
+    for (Declaration d : found) {
         (void)d;
         declarations++;
     }
@@ -214,19 +223,18 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = region->lookup(name);
+    auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
+        return found.failure();
+    if (found->empty())
         return not_found_in(context, identifier, *region, "member");
-    Location at = context.location(written);
-    if (auto enumerator = found->as_enumerator())
-        return context.enumerator_expression(at, *enumerator);
-    if (auto variable = found->as_variable();
-        variable && (region->kind() == QualifiedRegion::Kind::Global ||
-                     region->kind() == QualifiedRegion::Kind::Namespace))
-        return context.name_expression(at, *variable);
-    return context.not_yet(written, "expr.prim.id.qual",
-                           "a qualified-id naming other than a variable of "
-                           "a namespace or an enumerator");
+    /* [class.qual]: a class's member named so waits for C3's static
+       members */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !found->first()->as_enumerator())
+        return context.not_yet(written, "expr.prim.id.qual",
+                               "a qualified-id naming a member of a class");
+    return named_entity(identifier, *found);
 }
 
 /* clang: "use of undeclared identifier 'x'" */

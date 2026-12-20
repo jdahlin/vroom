@@ -29,7 +29,7 @@ class Lowering
     void translation_unit();
 
   private:
-    void scope(Scope region);
+    void scope(Scope region, bool functions);
     void function(Function f);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);

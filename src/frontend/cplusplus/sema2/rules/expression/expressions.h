@@ -25,8 +25,10 @@ class ExpressionRules
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
-    Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> qualified_id(QualifiedId written);
+    Analysed<Expression> named_entity(SyntaxElement identifier,
+                                      LookupResult found);
+    Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);

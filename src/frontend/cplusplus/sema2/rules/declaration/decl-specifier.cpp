@@ -272,8 +272,14 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = region->lookup(name);
-    if (!found)
+    auto in = QualifiedNameRules(context).lookup(*region, name, identifier);
+    if (!in)
+        return in.failure();
+    /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
+       or no type */
+    Optional<Declaration> found = in->first();
+    if (!found || found->as_variable() || found->as_function() ||
+        found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",

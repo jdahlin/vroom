@@ -82,20 +82,27 @@ void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
-    scope(context.global_scope());
+    /* (every variable's object first: a function's body may name one of
+       a namespace declared after the function, [dcl.meaning]/1's
+       out-of-line definition) */
+    scope(context.global_scope(), false);
+    scope(context.global_scope(), true);
 }
 
-/* the members of a namespace's region, those of the namespaces among them
-   in turn */
-void Lowering::scope(Scope region)
+/* the variables, or the functions, of a namespace's region, those of the
+   namespaces among them in turn */
+void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
-        if (auto f = d.as_function())
-            function(*f);
-        else if (auto v = d.as_variable())
-            variable(*v);
-        else if (auto n = d.as_namespace())
-            scope(n->members());
+        if (auto f = d.as_function()) {
+            if (functions)
+                function(*f);
+        } else if (auto v = d.as_variable()) {
+            if (!functions)
+                variable(*v);
+        } else if (auto n = d.as_namespace()) {
+            scope(n->members(), functions);
+        }
     }
 }
 

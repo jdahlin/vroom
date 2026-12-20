@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../basic/qualified-lookup.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
@@ -114,6 +115,37 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return named_call(name_written, name, found,
                               class_argument && !parenthesized, arguments,
                               written_arguments);
+    }
+    /* [over.call.func]/3: "In unqualified function calls, the name is not
+       qualified by an -> or . operator and has the more general form of a
+       primary-expression.  The name is looked up in the context of the
+       function call following the normal rules for name lookup in
+       expressions ([basic.lookup])": a qualified-id's in the namespace it
+       names ([namespace.qual]); no argument-dependent lookup follows
+       ([basic.lookup.argdep]/1: "When the postfix-expression in a function
+       call ([expr.call]) is an unqualified-id") */
+    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
+        QualifiedId qualified_id(name_written);
+        SyntaxElement identifier = qualified_id.identifier();
+        if (identifier) {
+            auto region = nested_name_specifier(
+                context, qualified_id.nested_name_specifier());
+            if (!region)
+                return region.failure();
+            Name name = context.name(identifier);
+            auto found =
+                QualifiedNameRules(context).lookup(*region, name, identifier);
+            if (!found)
+                return found.failure();
+            if (found->empty())
+                return not_found_in(context, identifier, *region, "member");
+            bool functions = true;
+            for (Declaration d : *found)
+                functions = functions && (d.as_function() || d.as_template());
+            if (functions)
+                return named_call(identifier, name, *found, false, arguments,
+                                  written_arguments);
+        }
     }
     return call_through(written, arguments, written_arguments);
 }

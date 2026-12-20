@@ -40,6 +40,7 @@ using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NestedNameSpecifier;
 using cplusplus::NoexceptExpression;
 using cplusplus::NoexceptSpecifier;
 using cplusplus::NoptrAbstractDeclarator;
@@ -50,7 +51,9 @@ using cplusplus::ParenthesizedOrThis;
 using cplusplus::PointerAbstractDeclarator;
 using cplusplus::PtrAbstractDeclarator;
 using cplusplus::PtrOperator;
+using cplusplus::QualifiedId;
 using cplusplus::SimpleDeclaration;
+using cplusplus::SimpleTypeName;
 using cplusplus::Statement;
 using cplusplus::StaticAssertDeclaration;
 using cplusplus::TemplateDeclaration;
@@ -190,6 +193,28 @@ inline SyntaxElement declarator_id(SyntaxElement d)
         }
     }
     return d;
+}
+
+/* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
+   ({} for another declarator-id) */
+inline QualifiedId qualified_declarator_id(SyntaxElement d)
+{
+    while (d && !d.is_token()) {
+        if (QualifiedId::accepts(d.kind()))
+            return {d};
+        if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            d = inner;
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            d = PointerDeclarator(d).ptr_declarator();
+        } else {
+            return {};
+        }
+    }
+    return {};
 }
 
 /*

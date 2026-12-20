@@ -5,6 +5,7 @@
 
 #include "../model/class.h"
 #include "../model/enumeration.h"
+#include "../model/namespace.h"
 
 #include <array>
 #include <math.h>
@@ -160,13 +161,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append(" ");
     }
     if (auto class_ = type.as_class()) {
-        size_t length = 0;
-        const char *name = d.spelling(class_->name(), &length);
-        out.append(name, length);
+        d.append_qualified_name(out, *class_);
     } else if (auto enumeration = type.as_enumeration()) {
-        size_t length = 0;
-        const char *name = d.spelling(enumeration->name(), &length);
-        out.append(name, length);
+        d.append_qualified_name(out, *enumeration);
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {
@@ -176,6 +173,20 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     if (!decl.empty() && decl.first() != '[')
         out.append(" ");
     out.append(decl);
+}
+
+void Diagnostics::append_qualified_name(DiagnosticText &out,
+                                        Declaration d) const
+{
+    if (auto owner = d.scope().owner()) {
+        if (owner->as_namespace() || owner->as_class()) {
+            append_qualified_name(out, *owner);
+            out.append("::");
+        }
+    }
+    size_t length = 0;
+    const char *name = spelling(d.name(), &length);
+    out.append(name, length);
 }
 
 void Diagnostics::append_type(DiagnosticText &out, Type type) const
