@@ -60,6 +60,8 @@ class SourceReader
     Name name(SyntaxElement identifier);
     /* the name's identifier as written, NUL terminated, and its length */
     const char *spelling(Name name, size_t *length) const;
+    /* a token as written, into `out`; its length */
+    size_t spelling(SyntaxElement token, common::Buffer *out) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a

@@ -39,9 +39,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
            the next declaration is analysed) */
         [&](FunctionDefinition d) { (void)function_definition(d); },
         [&](SimpleDeclaration d) { (void)simple_declaration(d); },
-        [&](StaticAssertDeclaration d) {
-            context.not_yet(d, "dcl.pre", "a static_assert-declaration");
-        },
+        [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
         [&](AttributeDeclaration d) {
             context.not_yet(d, "dcl.pre", "an attribute-declaration");
         },
@@ -55,9 +53,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](AsmDeclaration d) {
             context.not_yet(d, "dcl.asm", "an asm-declaration");
         },
-        [&](LinkageSpecification d) {
-            context.not_yet(d, "dcl.link", "a linkage-specification");
-        },
+        [&](LinkageSpecification d) { linkage_specification(d); },
         [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
         [&](UnnamedNamespaceDefinition d) {
             context.not_yet(d, "namespace.unnamed",
@@ -94,6 +90,46 @@ void DeclarationRules::declaration(syntax::Declaration written)
             context.not_yet(d, "ext:gnu_extension_keyword", "__extension__");
         },
     });
+}
+
+} // namespace cplusplus::sema2
+
+namespace cplusplus::sema2
+{
+
+/* [dcl.link]/3: "Every implementation shall provide for linkage to
+   functions written in the C programming language, "C", and linkage to
+   C++ functions, "C++"" (another language is clang's error) */
+void DeclarationRules::linkage_specification(LinkageSpecification written)
+{
+    SyntaxElement language = written.string_literal();
+    std::array<char, 16> text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, text.data(), text.size() - 1);
+    size_t n = context.spelling(language, &spelled);
+    bool c = !spelled.failed && n == 3 && !memcmp(spelled.p, "\"C\"", 3);
+    bool cxx = !spelled.failed && n == 5 && !memcmp(spelled.p, "\"C++\"", 5);
+    if (!c && !cxx) {
+        context.ill_formed(language, "dcl.link", "unknown linkage language");
+        return;
+    }
+    /* extern string-literal { declaration-seq_opt }, or extern
+       string-literal name-declaration: its declaration directly
+       contained */
+    bool braced = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace))
+            braced = true;
+        if (e.is_token())
+            continue;
+        LinkageSpecified specified(context, c, !braced);
+        if (braced) {
+            for (SyntaxElement d : e.elements())
+                declaration(syntax::Declaration(d));
+            continue;
+        }
+        declaration(syntax::Declaration(e));
+    }
 }
 
 } // namespace cplusplus::sema2

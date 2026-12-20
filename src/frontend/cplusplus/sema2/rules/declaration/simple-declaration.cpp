@@ -348,7 +348,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
 {
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
-    bool extern_ = specifiers.storage.kind == StorageClass::Extern;
+    /* [dcl.link]/8: "A declaration directly contained in a
+       linkage-specification is treated as if it contains the extern
+       specifier" */
+    bool extern_ = specifiers.storage.kind == StorageClass::Extern ||
+                   (context.linkage_directly() &&
+                    context.scope().kind() == ScopeKind::Namespace);
     bool block = context.scope().is_block();
     /* [basic.link]/6: a block-scope extern declaration names a member of
        the innermost enclosing namespace */

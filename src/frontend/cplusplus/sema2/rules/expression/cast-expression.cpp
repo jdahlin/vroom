@@ -21,15 +21,15 @@ namespace cplusplus::sema2
 /* the rule a conversion none of the casts in `kinds` performs breaks, in
    clang's words: a named cast's "No other conversion" sentence
    ([expr.static.cast]/5, [expr.reinterpret.cast]/1) */
-Failed ExpressionRules::no_cast(SyntaxElement at, CastKinds kinds,
+Failed ExpressionRules::no_cast(SyntaxElement at, WrittenCast kinds,
                                 Expression operand, Type to)
 {
-    if (kinds == CastKinds::Static)
+    if (kinds == WrittenCast::Static)
         return context.ill_formed(at, "expr.static.cast",
                                   "static_cast from '{}' to '{}' is not "
                                   "allowed",
                                   operand.type(), to);
-    if (kinds == CastKinds::Reinterpret)
+    if (kinds == WrittenCast::Reinterpret)
         return context.ill_formed(at, "expr.reinterpret.cast",
                                   "reinterpret_cast from '{}' to '{}' is not "
                                   "allowed",
@@ -46,9 +46,10 @@ Failed ExpressionRules::no_cast(SyntaxElement at, CastKinds kinds,
 Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
                                                           Type to,
                                                           Expression operand,
-                                                          CastKinds kinds)
+                                                          WrittenCast kinds)
 {
-    bool by_static = kinds != CastKinds::Reinterpret;
+    bool by_static = kinds != WrittenCast::Reinterpret;
+    /* (the cast notation and the functional one may perform either) */
     if (to.as_reference())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to a reference type");
@@ -59,7 +60,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
         if (!by_static)
             return no_cast(at, kinds, operand, to);
         return context.convert(operand, to.unqualified(),
-                               ConversionKind::ToVoid, true);
+                               ConversionKind::ToVoid, kinds);
     }
     /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
        the operand ([dcl.init.aggr]) */
@@ -79,9 +80,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        enumeration, pointer, or pointer-to-member type can be explicitly
        converted to its own type; such a cast yields the value of its
        operand." */
-    if (kinds == CastKinds::Reinterpret && from == result &&
+    if (kinds == WrittenCast::Reinterpret && from == result &&
         (from.is_integral() || from.as_pointer()))
-        return context.convert(*value, result, ConversionKind::Identity, true);
+        return context.convert(*value, result, ConversionKind::Identity,
+                               kinds);
     /* [expr.static.cast]/4 by [conv]: the standard conversions of
        arithmetic types, and a pointer to bool ([conv.bool]) */
     if (result.is_arithmetic() &&
@@ -96,7 +98,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
             return kind.failure();
         if (!*kind)
             return no_cast(at, kinds, *value, to);
-        return context.convert(*value, result, **kind, true);
+        return context.convert(*value, result, **kind, kinds);
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */
@@ -108,7 +110,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        a reinterpret_cast alone */
     if ((result.as_pointer() && from.is_integral()) ||
         (from.as_pointer() && result.is_integral())) {
-        if (kinds == CastKinds::Static)
+        if (kinds == WrittenCast::Static)
             return no_cast(at, kinds, *value, to);
         return context.not_yet(at, "expr.reinterpret.cast",
                                "a cast between a pointer and an integer");
@@ -131,7 +133,7 @@ Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
     auto operand = expression(cast.operand());
     if (!operand)
         return operand.failure();
-    return explicit_conversion(written, *to, *operand, CastKinds::Either);
+    return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
 }
 
 /* [expr.static.cast]/1: "The result of the expression static_cast<T>(v)
@@ -142,9 +144,9 @@ ExpressionRules::named_cast(PostfixOperation at,
                             PostfixOperationNamedCast written)
 {
     SyntaxElement keyword = written.keyword();
-    CastKinds kinds = CastKinds::Static;
+    WrittenCast kinds = WrittenCast::Static;
     if (keyword.is(StandardKeyword::ReinterpretCast))
-        kinds = CastKinds::Reinterpret;
+        kinds = WrittenCast::Reinterpret;
     else if (keyword.is(StandardKeyword::ConstCast))
         return context.not_yet(keyword, "expr.const.cast", "const_cast");
     else if (keyword.is(StandardKeyword::DynamicCast))
@@ -189,7 +191,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     auto operand = expression(arguments[0]);
     if (!operand)
         return operand.failure();
-    return explicit_conversion(at, *to, *operand, CastKinds::Either);
+    return explicit_conversion(at, *to, *operand, WrittenCast::Functional);
 }
 
 } // namespace cplusplus::sema2

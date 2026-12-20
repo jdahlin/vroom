@@ -53,7 +53,7 @@ class Context : public Diagnostics
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
     Expression convert(Expression prvalue, Type to, ConversionKind conversion,
-                       bool explicit_ = false);
+                       WrittenCast written = WrittenCast::Implicit);
     /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */
     Expression binary(Location at, BinaryOperator op, Expression left,
                       Expression right, Type type);
@@ -211,6 +211,18 @@ class Context : public Diagnostics
 
     /* ---- where analysis is ---- */
 
+    /* [dcl.link]/4: the language linkage of the declarations analysed
+       now, and whether one is directly contained in a
+       linkage-specification without braces (/8: as if extern) */
+    bool c_linkage() const
+    {
+        return c_language;
+    }
+    bool linkage_directly() const
+    {
+        return linkage_direct;
+    }
+
     /* [dcl.fct.def.general]: the function whose body is being analysed */
     Optional<Type> enclosing_return_type() const
     {
@@ -221,6 +233,7 @@ class Context : public Diagnostics
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;
+    friend class LinkageSpecified;
     /* a new entity's record, a member of the current scope */
     /* what a new declaration's record says beyond its kind, name and place */
     /* (no default: a Declared is made with its detail) */
@@ -244,6 +257,23 @@ class Context : public Diagnostics
     Scope global;
     Optional<Type> return_type;
     uint32_t binaries = 0;
+    bool c_language = false;
+    bool linkage_direct = false;
+};
+
+/* [dcl.link]/2: while it lives, the declarations analysed have the
+   language linkage a linkage-specification gives */
+class LinkageSpecified
+{
+  public:
+    LinkageSpecified(Context &context, bool c, bool direct)
+        : language(context.c_language, c),
+          direct(context.linkage_direct, direct)
+    {
+    }
+
+  private:
+    Restore<bool> language, direct;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

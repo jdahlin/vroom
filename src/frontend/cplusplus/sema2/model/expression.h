@@ -59,6 +59,17 @@ enum class BinaryOperator : uint8_t {
     BitOr,
 };
 
+/* how a conversion was written: none (implicit), or the cast that wrote
+   it ([expr.cast], [expr.type.conv], [expr.static.cast],
+   [expr.reinterpret.cast]) */
+enum class WrittenCast : uint8_t {
+    Implicit,
+    Notation,   /* ( T ) e */
+    Functional, /* T ( e ) */
+    Static,
+    Reinterpret,
+};
+
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
 enum class ConversionKind : uint8_t {
     NullPointer,        /* [conv.ptr]/1: a null pointer constant to a pointer */
@@ -114,8 +125,13 @@ class Expression : public Handle<ExpressionIndex>
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
-    /* a Conversion a cast wrote ([expr.cast], [expr.static.cast]) */
-    bool is_explicit() const;
+    /* a Conversion a cast wrote, and which ([expr.cast],
+       [expr.static.cast]) */
+    bool is_explicit() const
+    {
+        return written_cast() != WrittenCast::Implicit;
+    }
+    WrittenCast written_cast() const;
     /* a Unary's operator (its operand is operand()) */
     UnaryOperator unary_operator() const;
     /* a Binary's operator and its operands (after the usual arithmetic

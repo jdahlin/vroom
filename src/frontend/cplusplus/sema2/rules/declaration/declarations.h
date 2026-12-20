@@ -92,6 +92,10 @@ class DeclarationRules
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
+    /* [dcl.pre]/6: a static_assert-declaration */
+    Checked static_assert_declaration(StaticAssertDeclaration written);
+    /* [dcl.link]: a linkage-specification */
+    void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.fct.def.general] */
@@ -155,6 +159,8 @@ class DeclarationRules
     Checked typedef_name(SyntaxElement written, Type type);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
+    [[gnu::cold, gnu::noinline]] Failed
+    static_assert_failed(StaticAssertDeclaration written, Expression condition);
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
                                                             Type type);
     Type earlier_bound(SyntaxElement id, Type type);

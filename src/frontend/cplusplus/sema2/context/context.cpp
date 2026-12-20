@@ -60,7 +60,7 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
 }
 
 Expression Context::convert(Expression prvalue, Type to,
-                            ConversionKind conversion, bool explicit_)
+                            ConversionKind conversion, WrittenCast written)
 {
     return Expression(
         storage, storage.expressions.append(
@@ -70,7 +70,7 @@ Expression Context::convert(Expression prvalue, Type to,
                       .where = prvalue.where(),
                       .payload = {.conversion = {.prvalue = prvalue.index(),
                                                  .conversion = conversion,
-                                                 .explicit_ = explicit_}}}));
+                                                 .written = written}}}));
 }
 
 Type Context::type_of(Function function)
@@ -286,15 +286,20 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
 {
-    DeclarationIndex made =
-        storage.declarations.append({.name = name,
-                                     .where = at,
-                                     .defined = declared.defined,
-                                     .internal = declared.internal,
-                                     .detail = declared.detail,
-                                     .scope = current.index(),
-                                     .next = none_value,
-                                     .same_name = none_value});
+    /* [dcl.link]/5: "A C language linkage is ignored in determining the
+       language linkage of the names of class members", and a local name
+       has none */
+    bool namespace_member = current.kind() == ScopeKind::Namespace;
+    DeclarationIndex made = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = declared.defined,
+         .internal = declared.internal,
+         .c_language = c_language && namespace_member,
+         .detail = declared.detail,
+         .scope = current.index(),
+         .next = none_value,
+         .same_name = none_value});
     /* (its name's chain in the scope: an overload set, or a declaration
        a later one hides) */
     if (auto same = storage.names.first(current.index(), name)) {

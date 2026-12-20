@@ -12,6 +12,7 @@
  *         attribute-specifier-seq_opt try-block
  */
 #include "statements.h"
+#include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
 {
@@ -49,8 +50,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         },
         /* [stmt.dcl]: declaration-statement */
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
+        /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
         [&](StaticAssertDeclaration s) -> Result {
-            return context.not_yet(s, "dcl.pre", "a static_assert-declaration");
+            if (Checked checked =
+                    DeclarationRules(context).static_assert_declaration(s);
+                !checked)
+                return checked.failure();
+            return context.expression_statement(context.location(s),
+                                                none_value);
         },
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         [&](OpaqueEnumDeclaration s) -> Result {

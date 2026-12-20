@@ -72,11 +72,11 @@ ConversionKind Expression::conversion() const
         .conversion.conversion;
 }
 
-bool Expression::is_explicit() const
+WrittenCast Expression::written_cast() const
 {
     return home->expressions[slot]
         .of(ExpressionKind::Conversion)
-        .conversion.explicit_;
+        .conversion.written;
 }
 
 Function Expression::called() const
@@ -300,6 +300,11 @@ bool Variable::is_potentially_constant() const
 StorageDuration Variable::storage_duration() const
 {
     return variable_record(*home, slot).duration;
+}
+
+bool Declaration::has_c_language_linkage() const
+{
+    return home->declarations[slot].c_language;
 }
 
 bool Declaration::has_internal_linkage() const

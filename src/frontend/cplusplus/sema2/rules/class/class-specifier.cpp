@@ -186,6 +186,14 @@ void DeclarationRules::member_specification(
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            /* [dcl.pre]/7: "An empty-declaration has no effect." */
+            [&](EmptyDeclaration) {},
+            [&](StaticAssertDeclaration d) {
+                (void)static_assert_declaration(d);
+            },
+            /* [class.mem]/3: a member alias-declaration declares a member
+               typedef-name */
+            [&](AliasDeclaration d) { (void)alias_declaration(d); },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },

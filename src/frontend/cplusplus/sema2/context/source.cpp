@@ -61,6 +61,11 @@ Name SourceReader::name(SyntaxElement identifier)
     return Name(tokens.identifier(identifier.token()));
 }
 
+size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
+{
+    return tokens.spelling(token.token(), out);
+}
+
 bool SourceReader::spells(SyntaxElement identifier, const char *text)
 {
     std::array<char, 256> storage_text{};

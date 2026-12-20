@@ -713,6 +713,25 @@ are refused, as long double's are, through `unmodelled_floating`.  The
 clang tests' refusals stay 21,178: the intrinsic headers' typedefs that
 stopped at the keyword stop at their vector attribute now.
 
+### static_assert, alias and empty members, extern "C" (T23)
+
+`static_assert` at namespace, class and block scope ([dcl.pre]/6), the
+old analysis's rule with clang's messages: "static assertion failed",
+"due to requirement 'E'" (E printed as clang prints expressions: implicit
+conversions left out, literals canonical, casts as written, parentheses
+by precedence), ": message" (concatenated pieces joined), the note
+"expression evaluates to 'L op R'" of a binary operator's operand values
+(a character as 'b' (0x62, 98)), and "static assertion expression is not
+an integral constant expression" with the evaluator's notes, which now
+include "non-constexpr function 'f' cannot be used in a constant
+expression".  A member alias-declaration and an empty member declaration
+are analysed.  `extern "C"` / `extern "C++"` ([dcl.link]): a namespace
+member declared inside has C language linkage, its symbol the identifier
+(a class member's is ignored, /5); a declaration directly contained is
+treated as extern (/8); another language is clang's "unknown linkage
+language".  vtest sema2: 21,178 -> 20,840 refusals, four runs more
+agreeing.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

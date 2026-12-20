@@ -19,6 +19,9 @@ namespace cplusplus::sema2
  */
 bool Mangler::is_exempt(Declaration entity) const
 {
+    /* [dcl.link]/1: C language linkage, of external linkage */
+    if (entity.has_c_language_linkage() && !entity.has_internal_linkage())
+        return true;
     if (auto function = entity.as_function())
         return function->is_main();
     return entity.scope().is_global() && !entity.has_internal_linkage();

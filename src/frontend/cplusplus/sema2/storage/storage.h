@@ -151,8 +151,8 @@ struct Storage {
         struct ConvertedValue {
             ExpressionIndex prvalue;
             ConversionKind conversion;
-            /* written as a cast ([expr.cast], [expr.static.cast]) */
-            bool explicit_;
+            /* the cast that wrote it, if one did */
+            WrittenCast written;
         };
         /* Call: the function and its arguments */
         struct Called {
@@ -232,6 +232,8 @@ struct Storage {
         bool defined = false;
         /* [basic.link]/3: internal linkage (a function or variable) */
         bool internal = false;
+        /* [dcl.link]/1: C language linkage (of a function or variable) */
+        bool c_language = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;

@@ -642,8 +642,17 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
        constant expression; of a constexpr function, its evaluation
        decides */
     case ExpressionKind::Call:
-        if (prvalue.called().constexpr_kind() == ConstexprKind::None)
+        /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
+        if (prvalue.called().constexpr_kind() == ConstexprKind::None) {
+            if (report == Report::Notes) {
+                context.note(prvalue.where(),
+                             "non-constexpr function '{}' cannot be used in "
+                             "a constant expression",
+                             prvalue.called().name());
+                context.note(prvalue.called().where(), "declared here");
+            }
             return Optional<uint64_t>();
+        }
         return refuse(report, prvalue.where(), "expr.const",
                       "the constant evaluation of a call");
     case ExpressionKind::Name:
