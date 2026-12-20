@@ -37,3 +37,5 @@ int k()
     int *q = &v;
     return *q;
 }
+void v();
+void (&&rv)() = v;                 /* [dcl.init.ref]/5.3.1: a function lvalue */

@@ -253,6 +253,12 @@ InitializationRules::bind_reference(ReferenceType reference,
     if (reference.is_lvalue() && !initializer.is_prvalue() &&
         initializer.category() == ValueCategory::Lvalue && compatible)
         return initializer;
+    /* 5.3.1: "If the initializer expression ... is an rvalue ... or
+       function lvalue and 'cv1 T1' is reference-compatible with 'cv2
+       T2'", the reference is bound to it: an rvalue reference to a
+       function too */
+    if (!reference.is_lvalue() && t2.as_function_type() && compatible)
+        return initializer;
     /* 5.2: "Otherwise, if the reference is an lvalue reference to a type
        that is not const-qualified or is volatile-qualified, the program is
        ill-formed" */
