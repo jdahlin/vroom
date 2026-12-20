@@ -21,6 +21,9 @@ class Scope : public Handle
     /* [basic.scope.namespace]/4: the outermost declarative region, the
        global namespace's */
     bool is_global() const;
+    /* [temp.local]/6: the region of a template-declaration's parameters
+       (owned by no entity) */
+    bool is_template_parameters() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
     /* the namespace or class whose region it is; none for the global

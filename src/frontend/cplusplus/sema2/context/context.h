@@ -78,8 +78,13 @@ class Context
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
-    /* [temp.pre]: a new template of the templated kind, a member of the
-       current scope, with these parameters */
+    /* [temp.local]/6: the region of a template-declaration's parameters,
+       in the current scope, its named parameters declared in it */
+    Scope
+    template_parameter_scope(const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.pre]: a new template of the templated kind, with these
+       parameters: analysis is in its parameters' region, the template a
+       member of the scope enclosing that */
     Template declare_template(Location at, Name name, DeclarationKind templated,
                               const OwnedArray<TemplateParameter> &parameters);
     /* [temp.param]/13: a redeclaration's default template-arguments merged

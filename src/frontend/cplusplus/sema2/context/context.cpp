@@ -133,8 +133,9 @@ Context::Context(TokenStream &tokens, int errfd)
 
 uint32_t Context::region(Optional<uint32_t> owner)
 {
+    /* (the first region is the global namespace's, in none) */
     Optional<uint32_t> enclosing;
-    if (owner)
+    if (storage.scopes.size())
         enclosing = current.index();
     storage.scopes.append({.owner = owner,
                            .enclosing = enclosing,
@@ -199,8 +200,27 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
         storage.template_parameters.append(parameter);
     storage.templates.append(
         {.templated = templated, .first = first, .count = parameters.size()});
-    return Template(storage, declare(DeclarationKind::Template, name, at, false,
-                                     storage.templates.size() - 1));
+    Scope parameters_region = current;
+    current = *current.enclosing();
+    uint32_t declared = declare(DeclarationKind::Template, name, at, false,
+                                storage.templates.size() - 1);
+    current = parameters_region;
+    return Template(storage, declared);
+}
+
+Scope Context::template_parameter_scope(
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    Scope region(storage, this->region(none_value));
+    Scope saved = current;
+    current = region;
+    for (const TemplateParameter &parameter : parameters)
+        if (parameter.name)
+            declare(DeclarationKind::TemplateParameter, *parameter.name,
+                    parameter.where, true,
+                    static_cast<uint32_t>(parameter.kind));
+    current = saved;
+    return region;
 }
 
 void Context::redeclare_template(

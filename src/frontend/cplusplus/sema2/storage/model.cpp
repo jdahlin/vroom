@@ -152,6 +152,11 @@ bool Scope::is_global() const
     return !home->scopes[slot].enclosing;
 }
 
+bool Scope::is_template_parameters() const
+{
+    return !is_global() && !home->scopes[slot].owner;
+}
+
 Optional<Scope> Scope::enclosing() const
 {
     Optional<uint32_t> e = home->scopes[slot].enclosing;
@@ -265,6 +270,13 @@ ClassKey Class::key() const
 Type DataMember::type() const
 {
     return variable_record(*home, slot).type;
+}
+
+Optional<TemplateParameterKind> Declaration::as_template_parameter() const
+{
+    if (kind() != DeclarationKind::TemplateParameter)
+        return none_value;
+    return static_cast<TemplateParameterKind>(home->declarations[slot].detail);
 }
 
 Type Type::of_class(Declaration declared)

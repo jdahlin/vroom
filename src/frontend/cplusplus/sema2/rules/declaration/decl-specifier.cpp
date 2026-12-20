@@ -117,11 +117,21 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    /* [temp.dep.type]/1: inside a class template, its name is the current
+       instantiation, a dependent type */
+    if (found->as_class() && found->scope().is_template_parameters())
+        return context.not_yet(identifier, "temp.dep.type",
+                               "the current instantiation as a type");
     if (found->as_class())
         return Type::of_class(*found);
     if (found->as_template())
         return context.not_yet(identifier, "temp.names",
                                "a template-name as a type");
+    /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
+       a type not known until instantiation */
+    if (found->as_template_parameter() == TemplateParameterKind::Type)
+        return context.not_yet(identifier, "temp.dep.type",
+                               "a type that depends on a template parameter");
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }

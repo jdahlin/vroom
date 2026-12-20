@@ -29,6 +29,10 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     OwnedArray<TemplateParameter> parameters;
     if (!template_head(written.template_head(), &parameters))
         return;
+    /* [temp.local]/6: the declaration is analysed in its parameters'
+       scope */
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
     using namespace syntax;
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
@@ -231,7 +235,7 @@ void DeclarationRules::templated_simple_declaration(
     }
     SyntaxElement list = syntax::init_declarator_list(written);
     if (!list) {
-        context.not_yet(written, "temp.class", "a class template");
+        class_template(written.decl_specifier_seq(), parameters);
         return;
     }
     auto type = decl_specifier_seq(written.decl_specifier_seq());
@@ -260,21 +264,8 @@ void DeclarationRules::templated_simple_declaration(
                        false);
         return;
     }
-    /* [temp.param]/14: "If a template-parameter of a class template,
-       variable template, or alias template has a default
-       template-argument, each subsequent template-parameter shall either
-       have a default template-argument supplied or be a template parameter
-       pack." */
-    bool defaulted = false;
-    for (const TemplateParameter &parameter : parameters) {
-        if (defaulted && !parameter.default_argument && !parameter.pack) {
-            context.ill_formed(parameter.where, "temp.param",
-                               "a template parameter missing a default "
-                               "argument after one that has one");
-            return;
-        }
-        defaulted = defaulted || parameter.default_argument;
-    }
+    if (!defaults_in_order(parameters))
+        return;
     if (!type->is_complete()) {
         context.ill_formed(meaning->id, "basic.def",
                            "a variable of an incomplete type");
@@ -288,6 +279,78 @@ void DeclarationRules::templated_simple_declaration(
             return;
     }
     template_named(meaning->id, DeclarationKind::Variable, parameters, true);
+}
+
+/* [temp.param]/14: "If a template-parameter of a class template, variable
+   template, or alias template has a default template-argument, each
+   subsequent template-parameter shall either have a default
+   template-argument supplied or be a template parameter pack." */
+bool DeclarationRules::defaults_in_order(
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    bool defaulted = false;
+    for (const TemplateParameter &parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack) {
+            context.ill_formed(parameter.where, "temp.param",
+                               "a template parameter missing a default "
+                               "argument after one that has one");
+            return false;
+        }
+        defaulted = defaulted || parameter.default_argument;
+    }
+    return true;
+}
+
+/*
+ * [temp.class]/1: "A class template defines the layout and operations for
+ * an unbounded set of related types": a class-specifier or
+ * elaborated-type-specifier, the whole declaration.  Its definition is
+ * analysed as a class of the parameters' region (as far as it depends on no
+ * parameter), whose name inside it is the class, as the
+ * injected-class-name would be ([temp.local]/1).
+ */
+void DeclarationRules::class_template(
+    syntax::DeclSpecifierSeq specifiers,
+    const OwnedArray<TemplateParameter> &parameters)
+{
+    SyntaxElement only;
+    uint32_t count = 0;
+    for (SyntaxElement e : specifiers.elements()) {
+        only = e;
+        count++;
+    }
+    if (count != 1 || only.is_token()) {
+        context.not_yet(specifiers, "dcl.pre",
+                        "a template-declaration without declarators");
+        return;
+    }
+    if (!defaults_in_order(parameters))
+        return;
+    using namespace syntax;
+    DeclSpecifier(only).visit(Overloaded{
+        [&](DeclSpecifier s) {
+            context.not_yet(s, syntax_kind_subclause(s.kind()),
+                            syntax_kind_name(s.kind()));
+        },
+        [&](ClassSpecifier s) {
+            if (!s.class_head().identifier()) {
+                context.not_yet(s, "temp.class", "this class template's head");
+                return;
+            }
+            if (template_named(s.class_head().identifier(),
+                               DeclarationKind::Class, parameters, true))
+                class_specifier(s);
+        },
+        [&](ElaboratedClassSpecifier s) {
+            if (!s.identifier()) {
+                context.not_yet(s, "dcl.type.elab",
+                                "this elaborated-type-specifier");
+                return;
+            }
+            template_named(s.identifier(), DeclarationKind::Class, parameters,
+                           false);
+        },
+    });
 }
 
 /* [temp.pre]/2: a function template's definition */
@@ -331,7 +394,9 @@ Analysed<Template> DeclarationRules::template_named(
             return context.ill_formed(id, "temp.local",
                                       "a template parameter with the name "
                                       "of its template");
-    auto previous = context.scope().find(name);
+    /* (analysis is in the parameters' region: the template is a member of
+       the scope around it) */
+    auto previous = context.scope().enclosing()->find(name);
     if (!previous) {
         Template declared = context.declare_template(context.location(id), name,
                                                      templated, parameters);

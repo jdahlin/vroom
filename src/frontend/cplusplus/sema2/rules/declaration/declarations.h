@@ -122,6 +122,11 @@ class DeclarationRules
     template_named(SyntaxElement id, DeclarationKind templated,
                    const OwnedArray<TemplateParameter> &parameters,
                    bool definition);
+    /* [temp.param]/14 */
+    bool defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
+    /* [temp.class] */
+    void class_template(syntax::DeclSpecifierSeq specifiers,
+                        const OwnedArray<TemplateParameter> &parameters);
     /* [temp.over.link]/6 */
     bool same_template_head(Template earlier,
                             const OwnedArray<TemplateParameter> &parameters);

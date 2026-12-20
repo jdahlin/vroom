@@ -18,16 +18,18 @@ class Function;
 class Namespace;
 class Scope;
 class Template;
+enum class TemplateParameterKind : uint8_t;
 class Variable;
 
 /* [basic.pre]/3: the kinds of entity the model declares so far */
 enum class DeclarationKind : uint8_t {
-    Function,   /* [dcl.fct] */
-    Variable,   /* [basic.pre]/6 */
-    Namespace,  /* [basic.namespace] */
-    Template,   /* [temp.pre] */
-    Class,      /* [class.pre] */
-    DataMember, /* [class.mem]: a non-static data member */
+    Function,          /* [dcl.fct] */
+    Variable,          /* [basic.pre]/6 */
+    Namespace,         /* [basic.namespace] */
+    Template,          /* [temp.pre] */
+    Class,             /* [class.pre] */
+    DataMember,        /* [class.mem]: a non-static data member */
+    TemplateParameter, /* [temp.param] */
 };
 
 class Declaration : public Handle
@@ -54,6 +56,8 @@ class Declaration : public Handle
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    /* [temp.param]: the kind of the template-parameter it is */
+    Optional<TemplateParameterKind> as_template_parameter() const;
 };
 
 } // namespace cplusplus::sema2
