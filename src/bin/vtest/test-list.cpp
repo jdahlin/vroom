@@ -368,6 +368,20 @@ struct Saved {
     char *value = nullptr; /* null: it was not set */
 };
 
+/* the program to start: on Windows `DIR/v++` is DIR/v++.exe, as CTest found it */
+const char *program_path(const char *command)
+{
+#ifdef _WIN32
+    const char *exe = text_format("%s.exe", command);
+    int fd = port::file_open_read(exe);
+    if (fd >= 0) {
+        port::file_close(fd);
+        return exe;
+    }
+#endif
+    return command;
+}
+
 bool start(Test &t, const char *log_dir)
 {
     Array<Saved> saved;
@@ -389,8 +403,9 @@ bool start(Test &t, const char *log_dir)
     for (char *a : t.command)
         argv.add() = a;
     argv.add() = nullptr;
-    bool ok = out >= 0 && port::process_start(t.command[0], argv.v, &t.child,
-                                              t.directory, in, out, out);
+    bool ok =
+        out >= 0 && port::process_start(program_path(t.command[0]), argv.v,
+                                        &t.child, t.directory, in, out, out);
     port::file_close(out);
     port::file_close(in);
     for (const Saved &s : saved) {
