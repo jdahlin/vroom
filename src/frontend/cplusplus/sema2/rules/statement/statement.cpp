@@ -1,0 +1,104 @@
+/*
+ * statement.cpp: [stmt.pre] Preamble.
+ *
+ *     statement:
+ *         labeled-statement
+ *         attribute-specifier-seq_opt expression-statement
+ *         attribute-specifier-seq_opt compound-statement
+ *         attribute-specifier-seq_opt selection-statement
+ *         attribute-specifier-seq_opt iteration-statement
+ *         attribute-specifier-seq_opt jump-statement
+ *         declaration-statement
+ *         attribute-specifier-seq_opt try-block
+ */
+#include "statements.h"
+
+namespace cplusplus::sema2
+{
+
+Analysed<Statement> StatementRules::statement(syntax::Statement written)
+{
+    using namespace syntax;
+    using Result = Analysed<sema2::Statement>;
+    return written.visit(Overloaded{
+        [&](syntax::Statement s) -> Result {
+            return context.not_yet(s, "stmt.pre", "this statement");
+        },
+        [&](CompoundStatement s) -> Result { return compound_statement(s); },
+        [&](Jump s) -> Result { return jump_statement(s); },
+        [&](AttributedStatement s) -> Result {
+            return context.not_yet(s, "dcl.attr.grammar",
+                                   "an attribute on a statement");
+        },
+        [&](LabeledStatement s) -> Result {
+            return context.not_yet(s, "stmt.label", "a labeled-statement");
+        },
+        [&](ExpressionStatement s) -> Result {
+            return context.not_yet(s, "stmt.expr", "an expression-statement");
+        },
+        [&](SelectionStatement s) -> Result {
+            return context.not_yet(s, "stmt.select", "a selection-statement");
+        },
+        [&](IterationStatement s) -> Result {
+            return context.not_yet(s, "stmt.iter", "an iteration-statement");
+        },
+        [&](CoroutineReturnStatement s) -> Result {
+            return context.not_yet(s, "stmt.return.coroutine", "co_return");
+        },
+        [&](TryBlock s) -> Result {
+            return context.not_yet(s, "except.pre", "a try-block");
+        },
+        /* [stmt.dcl]: declaration-statement */
+        [&](SimpleDeclaration s) -> Result {
+            return context.not_yet(s, "stmt.dcl", "a declaration-statement");
+        },
+        [&](StaticAssertDeclaration s) -> Result {
+            return context.not_yet(s, "dcl.pre", "a static_assert-declaration");
+        },
+        [&](AliasDeclaration s) -> Result {
+            return context.not_yet(s, "dcl.typedef", "an alias-declaration");
+        },
+        [&](OpaqueEnumDeclaration s) -> Result {
+            return context.not_yet(s, "dcl.enum", "an opaque-enum-declaration");
+        },
+        [&](UsingEnumDeclaration s) -> Result {
+            return context.not_yet(s, "enum.udecl", "a using-enum-declaration");
+        },
+        [&](NamespaceAliasDefinition s) -> Result {
+            return context.not_yet(s, "namespace.alias",
+                                   "a namespace-alias-definition");
+        },
+        [&](UsingDirective s) -> Result {
+            return context.not_yet(s, "namespace.udir", "a using-directive");
+        },
+        [&](UsingDeclaration s) -> Result {
+            return context.not_yet(s, "namespace.udecl", "a using-declaration");
+        },
+        [&](AsmDeclaration s) -> Result {
+            return context.not_yet(s, "dcl.asm", "an asm-declaration");
+        },
+        /* extensions */
+        [&](GnuExtensionDeclaration s) -> Result {
+            return context.not_yet(s, "ext:gnu_extension_keyword",
+                                   "__extension__");
+        },
+        [&](GnuAsmStatement s) -> Result {
+            return context.not_yet(s, "ext:gnu_asm", "an asm statement");
+        },
+        [&](GnuLocalLabelDeclaration s) -> Result {
+            return context.not_yet(s, "ext:gnu_local_labels", "__label__");
+        },
+        [&](GnuComputedGoto s) -> Result {
+            return context.not_yet(s, "ext:gnu_computed_goto",
+                                   "a computed goto");
+        },
+        [&](MicrosoftSehTryStatement s) -> Result {
+            return context.not_yet(s, "ext:microsoft_seh", "__try");
+        },
+        [&](MicrosoftSehLeaveStatement s) -> Result {
+            return context.not_yet(s, "ext:microsoft_seh", "__leave");
+        },
+    });
+}
+
+} // namespace cplusplus::sema2

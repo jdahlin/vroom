@@ -1,6 +1,7 @@
 # PLAN-sema2: the C++ semantic rules rewritten, behind -fsema2
 
-Status: S2-0 done (the flag, the entry, the empty translation unit).
+Status: S2-1 done: `int main() { return 0; }` analysed by sema2 alone
+(`-fsyntax-only`); S2-2 (code generation) next.
 
 ## Why
 
@@ -53,17 +54,36 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   own path to VIR (the `vir-build/` library, not the old lowering's input)
   when a whole program can be analysed.
 
+## Open questions
+
+- The grammar views lack a few alternatives' parts (`return`'s operand,
+  `noptr-declarator parameters-and-qualifiers`' noptr-declarator); sema2
+  reads them in `syntax/syntax.h`, one named reader per production, until
+  the views have them.
+- `Analysed<T>` (an Optional: none after a diagnostic) stands in for the
+  error design.
+
 ## Steps
 
 - **S2-0** (done): `-fsema2`, the driver entry, `Diagnostics` (refusals),
   `[basic.link]/1` the translation unit, `[dcl.pre]/7` the
   empty-declaration.
-- **S2-1**: `int main() { return 0; }`: `[dcl.spec]` the `int`
-  type-specifier and the first type model ([basic.fundamental]),
-  `[dcl.fct]` the declarator, `[dcl.fct.def.general]` the definition,
-  `[basic.start.main]`, `[stmt.block]`, `[stmt.return]`, `[lex.icon]` the
-  literal and the first expression and statement models.
-- **S2-2**: that program compiled and run: sema2's model to VIR.
+- **S2-1** (done): `int main() { return 0; }`, every alternative of each
+  production it passes through a named stub.  Model (`model/`, one class a
+  header, handles on `storage/`): `Handle`, `Type` (fundamental types),
+  `Expression`, `Statement`, `Declaration` and `Function : Declaration`
+  (a `Method : Function` later).  Context: `Context` (diagnostics, the
+  lexer's answers, the model's constructors, `Analysed<T>`), the RAII
+  `FunctionScope`.  Rules, a class per clause: `DeclarationRules`
+  ([dcl.pre], [dcl.fct.def.general], [dcl.spec], [dcl.type.simple],
+  [dcl.decl], [dcl.fct]), `MainFunction` ([basic.start.main]),
+  `StatementRules` ([stmt.pre], [stmt.block], [stmt.jump], [stmt.return]),
+  `ExpressionRules` ([expr.pre], [expr.prim.literal], [lex.icon]),
+  `InitializationRules` ([dcl.init]/17 copy-initialization).  Tests:
+  `src/test/diag/sema2-*.cpp`; `vtest --check cxx-layering` fails a sema2
+  file that includes the old analysis.
+- **S2-2**: that program compiled and run: sema2's model to VIR, with
+  [basic.start.main]/5 (flowing off main's end returns 0).
 - then the rest of `[stmt]`, the architectural prototype, then types;
   variables, aliases, enumerations; lookup and namespaces; expressions and
   conversions; initialization; functions and calls; overload resolution;

@@ -1,0 +1,29 @@
+/*
+ * initialization.h: the rules of [dcl.init] (doc/PLAN-sema2.md).
+ */
+#pragma once
+
+#include "../../context/context.h"
+
+namespace cplusplus::sema2
+{
+
+class InitializationRules
+{
+  public:
+    explicit InitializationRules(Context &context) : context(context)
+    {
+    }
+    /* [dcl.init]/15: "The initialization that occurs in the = form of a
+       brace-or-equal-initializer or condition, as well as in argument
+       passing, function return, ... is called copy-initialization":
+       an object of type `destination` from the expression `initializer`;
+       the value it is initialized with */
+    Analysed<Expression> copy_initialize(Type destination,
+                                         Expression initializer);
+
+  private:
+    Context &context;
+};
+
+} // namespace cplusplus::sema2

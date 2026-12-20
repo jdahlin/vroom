@@ -6,7 +6,8 @@
  * frontend/cplusplus/sema/ headers).  A parser file that needs an answer only analysis has asks
  * through a VPRIV function declared in cplusplus-internal.h.  The unit layer (emit/) and the
  * ABI's data (abi/) never include the old C-AST lowering (lower/): they are what remains when
- * it is deleted (doc/PLAN-cxx-emit.md, U5).
+ * it is deleted (doc/PLAN-cxx-emit.md, U5).  The rewritten analysis (sema2/) uses nothing of the
+ * old one: it includes none of its headers either (doc/PLAN-sema2.md).
  */
 #include <array>
 #include <stdio.h>
@@ -195,10 +196,29 @@ int run_layering(Context &c)
             }
         }
     }
+    int sema2_files = 0, sema2_includes = 0;
+    for (int i = 0; i < c.tree.n; i++) {
+        const SourceFile &f = c.tree[i];
+        if (!source_suffix(f.path) || !in_directory(f.path, "sema2"))
+            continue;
+        sema2_files++;
+        Include inc;
+        IncludeLines lines(f);
+        while (lines.next(&inc)) {
+            if (!includes_sema(inc))
+                continue;
+            c.print("%s:%d: sema2 includes the old analysis (it uses none of "
+                    "it: doc/PLAN-sema2.md)",
+                    f.path, lines.number);
+            sema2_includes++;
+        }
+    }
     c.print("cxx-layering: %d parser files, %d include(s) of sema; %d emit/abi "
-            "files, %d include(s) of lower/",
-            parser_files, sema_includes, apart_files, lowered);
-    if (sema_includes || lowered)
+            "files, %d include(s) of lower/; %d sema2 files, %d include(s) of "
+            "sema",
+            parser_files, sema_includes, apart_files, lowered, sema2_files,
+            sema2_includes);
+    if (sema_includes || lowered || sema2_includes)
         return 1;
     return 0;
 }
@@ -206,7 +226,8 @@ int run_layering(Context &c)
 Check layering = {
     .name = "cxx-layering",
     .about =
-        "no parser file includes sema; emit/ and abi/ do not include lower/",
+        "no parser or sema2 file includes sema; emit/ and abi/ do not include "
+        "lower/",
     .run = run_layering};
 CheckRegistration layering_registration(&layering);
 

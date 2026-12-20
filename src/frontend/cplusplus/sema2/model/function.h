@@ -1,0 +1,30 @@
+/*
+ * function.h: [dcl.fct] the semantic model's functions (doc/PLAN-sema2.md).
+ * A member function ([class.mfct]) will be a Method, derived from this.
+ */
+#pragma once
+
+#include "declaration.h"
+#include "statement.h"
+
+namespace cplusplus::sema2
+{
+
+class Function : public Declaration
+{
+    SEMA2_HANDLE_OPTIONAL(Function)
+  public:
+    Function(const Storage &storage, uint32_t record)
+        : Declaration(storage, record)
+    {
+    }
+    /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
+       its return type T (no parameters yet) */
+    Type return_type() const;
+    /* [dcl.fct.def.general]/1: the function-body's compound-statement */
+    Statement body() const;
+    /* [basic.start.main]/1: the function is the program's main function */
+    bool is_main() const;
+};
+
+} // namespace cplusplus::sema2

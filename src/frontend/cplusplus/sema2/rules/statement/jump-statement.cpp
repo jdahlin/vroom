@@ -1,0 +1,67 @@
+/*
+ * jump-statement.cpp: [stmt.jump] Jump statements.
+ *
+ *     jump-statement:
+ *         break ;
+ *         continue ;
+ *         return expr-or-braced-init-list_opt ;
+ *         coroutine-return-statement
+ *         goto identifier ;
+ */
+#include "statements.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+
+namespace cplusplus::sema2
+{
+
+Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
+{
+    switch (syntax::jump_keyword(written)) {
+    case StandardKeyword::Return:
+        return return_statement(written);
+    case StandardKeyword::Break:
+        return context.not_yet(written, "stmt.break", "break");
+    case StandardKeyword::Continue:
+        return context.not_yet(written, "stmt.cont", "continue");
+    case StandardKeyword::Goto:
+        return context.not_yet(written, "stmt.goto", "goto");
+    default:
+        return context.not_yet(written, "stmt.jump", "this jump statement");
+    }
+}
+
+/* [stmt.return]/2: "The expr-or-braced-init-list of a return statement is
+   called its operand. ... the return statement initializes the returned
+   object by copy-initialization ([dcl.init]) from the operand." */
+Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
+{
+    TokenIndex at = written.first_token();
+    Type returns = *context.enclosing_return_type();
+    SyntaxElement operand = syntax::return_operand(written);
+
+    /* "A return statement with no operand shall be used only in a function
+       whose return type is cv void, a constructor, or a destructor." */
+    if (!operand)
+        return context.ill_formed(at, "stmt.return",
+                                  "a return statement without an operand "
+                                  "in a function that does not return void");
+    if (operand.is(SyntaxKind::BracedInitList))
+        return context.not_yet(operand, "dcl.init.list",
+                               "a braced-init-list operand");
+
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(operand);
+    if (!value)
+        return none_value;
+    /* "A return statement with an operand of type void shall be used only
+       in a function whose return type is cv void": void is no type of the
+       model yet */
+    InitializationRules initialization(context);
+    auto result = initialization.copy_initialize(returns, *value);
+    if (!result)
+        return none_value;
+    return context.return_statement(at, *result);
+}
+
+} // namespace cplusplus::sema2

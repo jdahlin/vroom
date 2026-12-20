@@ -1,0 +1,15 @@
+# sema2: the C++ semantic rules, rewritten
+
+Chosen by `-fsema2`; the plan is `doc/PLAN-sema2.md`.  Nothing here uses the
+old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
+
+- `sema2.h`: the entry the driver calls after the parse.
+- `syntax/`: the parse as the rules read it (`syntax::` names the grammar views).
+- `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each
+  follows the standard's words and cites `[label]/paragraph` (n4861).
+  What has no rule yet is a stub that refuses, naming its subclause.
+- `model/`: what the program means: `Type`, `Expression`, `Statement`,
+  `Declaration`, `Function`, ...: one class a header, handles on storage.
+- `context/`: what a rule may ask: diagnostics, the lexer's answers, the
+  model's constructors, where analysis is (`FunctionScope`).
+- `storage/`: the model's records; no rule names it.

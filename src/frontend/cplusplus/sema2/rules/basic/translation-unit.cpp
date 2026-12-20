@@ -3,11 +3,10 @@
  *
  *     translation-unit:
  *         declaration-seq_opt
- *         global-module-fragment_opt module-declaration declaration-seq_opt
- *             private-module-fragment_opt
+ *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
 #include "../../sema2.h"
-#include "../declaration/declaration.h"
+#include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
 {
@@ -15,22 +14,22 @@ namespace cplusplus::sema2
 uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
                                   const Parser &parser, int errfd)
 {
-    SyntaxContext syntax(tree, tokens, parser);
-    SyntaxScope views(syntax);
-    Diagnostics diagnostics(tokens, errfd);
-    TranslationUnit unit(SyntaxRef(tree.root));
+    SyntaxContext syntax_context(tree, tokens, parser);
+    SyntaxScope views(syntax_context);
+    Context context(tokens, errfd);
+
+    syntax::TranslationUnit unit(SyntaxRef(tree.root));
     /* [module.unit]/1: a module unit is one with a module-declaration */
     if (unit.module_declaration()) {
-        diagnostics.not_yet(unit, "module.unit", "a module unit");
-        return diagnostics.errors();
+        context.not_yet(unit, "module.unit", "a module unit");
+        return context.errors();
     }
-    /* [basic.link]/1: "A program consists of one or more translation units
-       linked together.  A translation unit consists of a sequence of
+    /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
-    if (DeclarationSeq declarations = unit.declaration_seq())
-        for (Declaration d : declarations.declarations())
-            analyse_declaration(diagnostics, d);
-    return diagnostics.errors();
+    DeclarationRules declarations(context);
+    for (syntax::Declaration d : unit.declaration_seq().declarations())
+        declarations.declaration(d);
+    return context.errors();
 }
 
 } // namespace cplusplus::sema2
