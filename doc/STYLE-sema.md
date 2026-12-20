@@ -105,6 +105,15 @@ mutations before it can reuse an ordinary rule. List what it commits,
 what it rolls back and which failures must escape. Keep unsupported
 semantics visible even when trying another alternative.
 
+Write a message as one pattern whose `{}` holes take typed arguments:
+`context.ill_formed(op, "expr.compound", "invalid operands to binary
+expression ('{}' and '{}')", left.type(), right.type())`. The arguments
+are a `Type`, a `Name`, text, an integer, `ModelInteger` (a value of the
+model with its signedness), `GroupedInteger` and `FloatingValue`
+(`context/diagnostics.h`); the text is formatted into a stack buffer,
+never allocated. Build a message with `context.format` only when part of
+it is conditional, and never by chains of `append`.
+
 ## Keep state local and lifetimes explicit
 
 Use a named guard for a semantic transition such as entering a function.

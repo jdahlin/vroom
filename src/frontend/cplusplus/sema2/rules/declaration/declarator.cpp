@@ -322,13 +322,10 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is negative");
-        DiagnosticText message;
-        message.append("'");
-        size_t length = 0;
-        const char *name = context.spelling(context.name(declared), &length);
-        message.append(name, length);
-        message.append("' declared as an array with a negative size");
-        return context.ill_formed(bound, "dcl.array", message.text());
+        return context.ill_formed(bound, "dcl.array",
+                                  "'{}' declared as an array with a negative "
+                                  "size",
+                                  context.name(declared));
     }
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",

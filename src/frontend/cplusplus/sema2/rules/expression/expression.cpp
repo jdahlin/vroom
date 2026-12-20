@@ -195,14 +195,8 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    DiagnosticText message;
-    size_t length = 0;
-    const char *spelled = context.spelling(name, &length);
-    message.append("use of undeclared identifier '");
-    message.append(spelled, length);
-    message.append("'");
     return context.ill_formed(identifier, "basic.lookup.unqual",
-                              message.text());
+                              "use of undeclared identifier '{}'", name);
 }
 
 /* [expr.unary.op]: the unary * and & (the other unary operators come
@@ -316,11 +310,9 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 Failed ExpressionRules::invalid_argument(UnaryOperation written,
                                          Expression operand)
 {
-    DiagnosticText message;
-    message.append("invalid argument type '");
-    context.append_type(message, operand.type());
-    message.append("' to unary expression");
-    return context.ill_formed(written[0], "expr.unary.op", message.text());
+    return context.ill_formed(written[0], "expr.unary.op",
+                              "invalid argument type '{}' to unary expression",
+                              operand.type());
 }
 
 Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)

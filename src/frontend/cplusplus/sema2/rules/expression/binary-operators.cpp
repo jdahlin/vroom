@@ -158,13 +158,10 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
 Failed ExpressionRules::invalid_operands(SyntaxElement op, Expression left,
                                          Expression right)
 {
-    DiagnosticText message;
-    message.append("invalid operands to binary expression ('");
-    context.append_type(message, left.type());
-    message.append("' and '");
-    context.append_type(message, right.type());
-    message.append("')");
-    return context.ill_formed(op, "expr.compound", message.text());
+    return context.ill_formed(op, "expr.compound",
+                              "invalid operands to binary expression ('{}' "
+                              "and '{}')",
+                              left.type(), right.type());
 }
 
 } // namespace cplusplus::sema2

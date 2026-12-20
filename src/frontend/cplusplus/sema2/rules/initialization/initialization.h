@@ -94,10 +94,10 @@ class InitializationRules
     refuse(Report report, Location at, const char *subclause, const char *what);
     [[gnu::cold, gnu::noinline]] void note_not_constant(Expression name,
                                                         Variable variable);
-    [[gnu::cold, gnu::noinline]] void note_read(Expression name,
-                                                Variable variable,
-                                                const char *before,
-                                                const char *after);
+    /* a note at the read, `pattern`'s {} the variable's name, then "declared
+       here" at the variable */
+    [[gnu::cold, gnu::noinline]] void
+    note_read(Expression name, Variable variable, const char *pattern);
     [[gnu::cold, gnu::noinline]] void
     note_fault(Expression binary, const OperationValue &value, uint64_t right);
     /* the walk of check_full_expression: the value of `e` when it is

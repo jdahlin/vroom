@@ -490,13 +490,10 @@ Failed DeclarationRules::not_constant(SyntaxElement id,
                                       InitializationRules &initialization,
                                       Expression value, Type declared)
 {
-    DiagnosticText message;
-    size_t length = 0;
-    const char *name = context.spelling(context.name(id), &length);
-    message.append("constexpr variable '");
-    message.append(name, length);
-    message.append("' must be initialized by a constant expression");
-    Failed failed = context.ill_formed(id, "dcl.constexpr", message.text());
+    Failed failed = context.ill_formed(
+        id, "dcl.constexpr",
+        "constexpr variable '{}' must be initialized by a constant expression",
+        context.name(id));
     initialization.explain_not_constant(value, declared);
     return failed;
 }

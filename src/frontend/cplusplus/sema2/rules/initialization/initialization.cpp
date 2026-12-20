@@ -117,33 +117,23 @@ InitializationRules::converted_value(Type destination, Expression initializer)
 Failed InitializationRules::no_conversion(Type destination,
                                           Expression initializer)
 {
-    DiagnosticText message;
-    if (entity.kind == InitializedEntity::Kind::Argument) {
-        message.append("no matching function for call to '");
-        size_t length = 0;
-        const char *name =
-            context.spelling(context.name(entity.written), &length);
-        message.append(name, length);
-        message.append("'");
+    if (entity.kind == InitializedEntity::Kind::Argument)
         return context.ill_formed(entity.written, "over.match.viable",
-                                  message.text());
-    }
+                                  "no matching function for call to '{}'",
+                                  context.name(entity.written));
     Location at = initializer.where();
-    if (entity.kind == InitializedEntity::Kind::Return) {
-        message.append("cannot initialize return object of type '");
-    } else {
+    const char *object = "return object";
+    if (entity.kind != InitializedEntity::Kind::Return) {
         at = context.location(entity.written);
-        message.append("cannot initialize a variable of type '");
+        object = "a variable";
     }
-    context.append_type(message, destination);
-    message.append("' with an ");
+    const char *category = "rvalue";
     if (initializer.category() == ValueCategory::Lvalue)
-        message.append("lvalue");
-    else
-        message.append("rvalue");
-    message.append(" of type '");
-    context.append_type(message, initializer.type());
-    message.append("'");
+        category = "lvalue";
+    DiagnosticText message;
+    context.format(message,
+                   "cannot initialize {} of type '{}' with an {} of type '{}'",
+                   object, destination, category, initializer.type());
     function_mismatch(message, destination, initializer.type());
     return context.ill_formed(at, "dcl.init", message.text());
 }
@@ -175,20 +165,19 @@ static Optional<FunctionType> function_of(Type type)
     return type.as_function_type();
 }
 
-/* "1st", "2nd", "3rd", "4th", ..., "11th", "12th", "13th", "21st" */
-static void append_ordinal(DiagnosticText &out, uint32_t n)
+/* an ordinal's suffix: "1st", "2nd", "3rd", "4th", ..., "11th", "12th",
+   "13th", "21st" */
+static const char *ordinal_suffix(uint32_t n)
 {
-    out.append_integer(n, false);
     uint32_t last = n % 10;
     bool teen = n % 100 >= 11 && n % 100 <= 13;
     if (last == 1 && !teen)
-        out.append("st");
-    else if (last == 2 && !teen)
-        out.append("nd");
-    else if (last == 3 && !teen)
-        out.append("rd");
-    else
-        out.append("th");
+        return "st";
+    if (last == 2 && !teen)
+        return "nd";
+    if (last == 3 && !teen)
+        return "rd";
+    return "th";
 }
 
 /* [impl.clang] of two function types, where they first differ: the
@@ -211,11 +200,8 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
         from_count++;
     }
     if (to_count != from_count) {
-        message.append(": different number of parameters (");
-        message.append_integer(to_count, false);
-        message.append(" vs ");
-        message.append_integer(from_count, false);
-        message.append(")");
+        context.format(message, ": different number of parameters ({} vs {})",
+                       common::Int128{to_count}, common::Int128{from_count});
         return;
     }
     auto other = from->parameter_types().begin();
@@ -226,21 +212,14 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
         ++other;
         if (parameter == against)
             continue;
-        message.append(": type mismatch at ");
-        append_ordinal(message, at);
-        message.append(" parameter ('");
-        context.append_type(message, parameter);
-        message.append("' vs '");
-        context.append_type(message, against);
-        message.append("')");
+        context.format(
+            message, ": type mismatch at {}{} parameter ('{}' vs '{}')",
+            common::Int128{at}, ordinal_suffix(at), parameter, against);
         return;
     }
     if (!(to->return_type() == from->return_type())) {
-        message.append(": different return type ('");
-        context.append_type(message, to->return_type());
-        message.append("' vs '");
-        context.append_type(message, from->return_type());
-        message.append("')");
+        context.format(message, ": different return type ('{}' vs '{}')",
+                       to->return_type(), from->return_type());
     }
 }
 
@@ -278,17 +257,11 @@ void InitializationRules::warn_changed_value(Type destination,
             static_cast<common::Int128>(std::bit_cast<double>(value.value));
         if (before == after)
             return;
-        DiagnosticText message;
-        message.append("implicit conversion from '");
-        context.append_type(message, initializer.type());
-        message.append("' to '");
-        context.append_type(message, destination.unqualified());
-        message.append("' changes value from ");
-        message.append_integer(before, '\0');
-        message.append(" to ");
-        message.append_integer(after, '\0');
-        context.warning(converted.operand().where(),
-                        "implicit-const-int-float-conversion", message.text());
+        context.warning(
+            converted.operand().where(), "implicit-const-int-float-conversion",
+            "implicit conversion from '{}' to '{}' changes value "
+            "from {} to {}",
+            initializer.type(), destination.unqualified(), before, after);
         return;
     }
     if (converted.conversion() != ConversionKind::Integral)
@@ -309,16 +282,12 @@ void InitializationRules::warn_changed_value(Type destination,
        value) */
     if (before == after)
         return;
-    DiagnosticText message;
-    message.append("implicit conversion from '");
-    context.append_type(message, initializer.type());
-    message.append("' to '");
-    context.append_type(message, destination);
-    message.append("' changes value from ");
-    message.append_integer(before, from_signed);
-    message.append(" to ");
-    message.append_integer(after, to_signed);
-    context.warning(initializer.where(), "constant-conversion", message.text());
+    context.warning(initializer.where(), "constant-conversion",
+                    "implicit conversion from '{}' to '{}' changes value "
+                    "from {} to {}",
+                    initializer.type(), destination,
+                    ModelInteger{.value = before, .is_signed = from_signed},
+                    ModelInteger{.value = after, .is_signed = to_signed});
 }
 
 /* [impl.clang] clang's -Wliteral-conversion: of a floating-point literal
@@ -343,14 +312,11 @@ void InitializationRules::warn_literal_conversion(Type destination,
     FundamentalType from = source.type().fundamental_type();
     FundamentalType to = converted.type().fundamental_type();
     OperationValue value = context.converted_value(**known, from, to);
-    DiagnosticText message;
     if (value.fault == OperationFault::OutOfRange) {
-        message.append("implicit conversion of out of range value from '");
-        context.append_type(message, source.type());
-        message.append("' to '");
-        context.append_type(message, destination);
-        message.append("' is undefined");
-        context.warning(source.where(), "literal-conversion", message.text());
+        context.warning(source.where(), "literal-conversion",
+                        "implicit conversion of out of range value from '{}' "
+                        "to '{}' is undefined",
+                        source.type(), destination);
         return;
     }
     auto before = std::bit_cast<double>(**known);
@@ -359,22 +325,21 @@ void InitializationRules::warn_literal_conversion(Type destination,
         after = static_cast<double>(value.value);
     if (before == after)
         return;
-    message.append("implicit conversion from '");
-    context.append_type(message, source.type());
-    message.append("' to '");
-    context.append_type(message, destination.unqualified());
-    message.append("' changes value from ");
-    message.append_floating(before, warning_digits(from));
-    message.append(" to ");
+    const char *pattern =
+        "implicit conversion from '{}' to '{}' changes value from {} to {}";
+    FloatingValue shown{.value = before, .digits = warning_digits(from)};
     if (to == FundamentalType::Bool) {
+        const char *truth = "true";
         if (value.value == 0)
-            message.append("false");
-        else
-            message.append("true");
-    } else {
-        message.append_integer(value.value, context.is_signed(to));
+            truth = "false";
+        context.warning(source.where(), "literal-conversion", pattern,
+                        source.type(), destination.unqualified(), shown, truth);
+        return;
     }
-    context.warning(source.where(), "literal-conversion", message.text());
+    context.warning(
+        source.where(), "literal-conversion", pattern, source.type(),
+        destination.unqualified(), shown,
+        ModelInteger{.value = value.value, .is_signed = context.is_signed(to)});
 }
 
 /* the refusal of what constant evaluation does not analyse yet, unless
@@ -640,8 +605,8 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         auto initializer = variable->initializer();
         if (!initializer) {
             if (report == Report::Notes)
-                note_read(prvalue.operand(), *variable, "initializer of '",
-                          "' is unknown");
+                note_read(prvalue.operand(), *variable,
+                          "initializer of '{}' is unknown");
             return Optional<uint64_t>();
         }
         /* (a note is of this expression's operations, not of the
@@ -650,8 +615,8 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return evaluate(*initializer, report);
         auto value = evaluate(*initializer, Report::Nothing);
         if (value && !*value)
-            note_read(prvalue.operand(), *variable, "initializer of '",
-                      "' is not a constant expression");
+            note_read(prvalue.operand(), *variable,
+                      "initializer of '{}' is not a constant expression");
         return value;
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
@@ -761,72 +726,58 @@ void InitializationRules::note_fault(Expression binary,
                                      const OperationValue &value,
                                      uint64_t right)
 {
-    DiagnosticText message;
+    Location at = binary.where();
     switch (value.fault) {
     case OperationFault::DivisionByZero:
-        message.append("division by zero");
-        break;
+        context.note(at, "division by zero");
+        return;
     case OperationFault::Overflow:
-        message.append("value ");
-        message.append_integer(value.exact, '\0');
-        message.append(" is outside the range of representable values of "
-                       "type '");
-        context.append_type(message, binary.type());
-        message.append("'");
-        break;
+        context.note(at,
+                     "value {} is outside the range of representable values "
+                     "of type '{}'",
+                     value.exact, binary.type());
+        return;
     case OperationFault::ShiftCountNegative:
-        message.append("negative shift count ");
-        message.append_integer(right, true);
-        break;
+        context.note(at, "negative shift count {}",
+                     ModelInteger{.value = right, .is_signed = true});
+        return;
     case OperationFault::ShiftCountTooLarge: {
-        FundamentalType left = binary.left().type().fundamental_type();
-        message.append("shift count ");
-        message.append_integer(right, false);
-        message.append(" >= width of type '");
-        context.append_type(message, binary.left().type());
-        message.append("' (");
-        message.append_integer(context.width(left), false);
-        message.append(" bits)");
-        break;
+        Type left = binary.left().type();
+        context.note(at, "shift count {} >= width of type '{}' ({} bits)",
+                     common::Int128{right}, left,
+                     common::Int128{context.width(left.fundamental_type())});
+        return;
     }
     /* (a conversion's: `right` is its operand's value, the type the
        declared one's, cv-qualifiers kept, as clang's) */
     case OperationFault::OutOfRange: {
         FundamentalType from = binary.operand().type().fundamental_type();
-        message.append("value ");
-        message.append_floating(std::bit_cast<double>(right),
-                                note_digits(from));
-        message.append(" is outside the range of representable values of "
-                       "type '");
         Type shown = binary.type();
         if (variable_type)
             shown = *variable_type;
-        context.append_type(message, shown);
-        message.append("'");
-        break;
+        context.note(at,
+                     "value {} is outside the range of representable values "
+                     "of type '{}'",
+                     FloatingValue{.value = std::bit_cast<double>(right),
+                                   .digits = note_digits(from)},
+                     shown);
+        return;
     }
     case OperationFault::NotANumber:
-        message.append("floating point arithmetic produces a NaN");
-        break;
+        context.note(at, "floating point arithmetic produces a NaN");
+        return;
     case OperationFault::None:
     case OperationFault::NotModelled:
         return;
     }
-    context.note(binary.where(), message.text());
 }
 
 /* clang's notes of a variable read that is no constant expression: why,
    at the read, then where the variable was declared */
 void InitializationRules::note_read(Expression name, Variable variable,
-                                    const char *before, const char *after)
+                                    const char *pattern)
 {
-    DiagnosticText message;
-    size_t length = 0;
-    const char *spelled = context.spelling(variable.name(), &length);
-    message.append(before);
-    message.append(spelled, length);
-    message.append(after);
-    context.note(name.where(), message.text());
+    context.note(name.where(), pattern, variable.name());
     context.note(variable.where(), "declared here");
 }
 
@@ -835,21 +786,21 @@ void InitializationRules::note_read(Expression name, Variable variable,
 void InitializationRules::note_not_constant(Expression name, Variable variable)
 {
     if (variable.type().is_volatile()) {
-        DiagnosticText message;
-        message.append("read of volatile-qualified type '");
-        context.append_type(message, variable.type());
-        message.append("' is not allowed in a constant expression");
-        context.note(name.where(), message.text());
+        context.note(name.where(),
+                     "read of volatile-qualified type '{}' is not allowed in "
+                     "a constant expression",
+                     variable.type());
         return;
     }
     if (variable.scope().kind() == ScopeKind::FunctionParameters) {
-        note_read(name, variable, "function parameter '",
-                  "' with unknown value cannot be used in a constant "
-                  "expression");
+        note_read(name, variable,
+                  "function parameter '{}' with unknown value cannot be "
+                  "used in a constant expression");
         return;
     }
-    note_read(name, variable, "read of non-const variable '",
-              "' is not allowed in a constant expression");
+    note_read(name, variable,
+              "read of non-const variable '{}' is not allowed in a constant "
+              "expression");
 }
 
 void InitializationRules::check_full_expression(Expression full)
@@ -978,16 +929,12 @@ void InitializationRules::warn_fault(Expression binary,
             (binary.binary_operator() == BinaryOperator::Divide ||
              binary.binary_operator() == BinaryOperator::Remainder))
             return;
-        DiagnosticText message;
-        message.append("overflow in expression; result is ");
         common::Int128 wrapped = value.value;
         if (context.is_signed(binary.type().fundamental_type()))
             wrapped = static_cast<int64_t>(value.value);
-        message.append_integer(wrapped, '\'');
-        message.append(" with type '");
-        context.append_type(message, binary.type());
-        message.append("'");
-        context.warning(binary.where(), "integer-overflow", message.text());
+        context.warning(binary.where(), "integer-overflow",
+                        "overflow in expression; result is {} with type '{}'",
+                        GroupedInteger{.value = wrapped}, binary.type());
         return;
     }
     case OperationFault::OutOfRange:
