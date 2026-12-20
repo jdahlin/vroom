@@ -9,6 +9,11 @@ int *(c);
 extern int c;
 int *const volatile d = a;
 extern int *d;                /* the pointer's cv-qualifier-seq counts */
+const int *const *e;
+extern const int **e;         /* the middle pointer's const */
+extern int *const *e;         /* the innermost int's const */
+int *volatile *g;
+extern int *const *g;         /* volatile is not const */
 typedef int *Pointer;
 typedef const int *Pointer;   /* [dcl.typedef]/6 */
 int *f();

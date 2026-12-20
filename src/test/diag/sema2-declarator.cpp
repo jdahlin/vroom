@@ -27,6 +27,15 @@ IntPointer i = a;
 extern int *i;
 typedef const IntPointer ConstIntPointer;
 extern ConstIntPointer c;
+const int *const *volatile *k;
+extern int const *const *volatile *(k);
+int *const const l = a;        /* clang warns of the repeated const */
+extern int *const l;
+const volatile void *m;
+extern volatile const void *m;
+struct Incomplete;             /* [basic.compound]/3: a pointer to an */
+Incomplete *n;                 /* incomplete type is a complete type */
+Incomplete **o;
 struct S {
     int *member;
 };

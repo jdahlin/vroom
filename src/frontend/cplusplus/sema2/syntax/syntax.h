@@ -72,15 +72,25 @@ inline SyntaxElement return_operand(Jump jump)
 /* [dcl.decl]/4:
  *     ptr-operator:
  *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
- * the cv-qualifier-seq's keywords: the parse keeps one cv-qualifier as a
- * token of the ptr-operator and two in a cv-qualifier-seq node, so these
- * are the ptr-operator's elements or that node's (the `*` and attributes
- * among the first, which are no cv-qualifier) */
-inline SyntaxElements ptr_operator_cv(PtrOperator op)
+ * the tokens after the `*`, in order: the parse keeps one qualifier as a
+ * token of the ptr-operator and several in a cv-qualifier-seq node, and
+ * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
+ * the attribute-specifier-seq, a node of its own, is not among them */
+inline void ptr_operator_qualifiers(PtrOperator op,
+                                    OwnedArray<SyntaxElement> *out)
 {
-    if (CvQualifierSeq seq = op.cv_qualifier_seq())
-        return seq.elements();
-    return op.elements();
+    bool star = true;
+    for (SyntaxElement e : op.elements()) {
+        if (star) {
+            star = false;
+            continue;
+        }
+        if (e.is_token())
+            out->append(e);
+        else if (CvQualifierSeq::accepts(e.kind()))
+            for (SyntaxElement qualifier : SyntaxRef(e).elements())
+                out->append(qualifier);
+    }
 }
 
 /* [dcl.decl]/4:
