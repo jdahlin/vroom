@@ -22,8 +22,11 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* whether calling `body` ends in an internal error */
-bool fails(void (*body)())
+/* whether calling `body` on `fixture` ends in an internal error.  VBUG
+   leaves through a longjmp, which runs no destructor ([csetjmp.syn]/2:
+   undefined behaviour if one would run): the fixture is the caller's, made
+   before the jump buffer, and a body owns nothing with a destructor */
+template <typename Fixture> bool fails(Fixture &fixture, void (*body)(Fixture &))
 {
     jmp_buf jb;
     if (setjmp(jb)) {
@@ -34,11 +37,15 @@ bool fails(void (*body)())
     common::job_jb = &jb;
     /* the expected error, unprinted */
     common::job_fail_fd = -1;
-    body();
+    body(fixture);
     common::job_jb = nullptr;
     common::job_fail_fd = 2;
     return false;
 }
+
+/* (a body that needs no fixture) */
+struct Nothing {
+};
 
 /* the first index of an empty table, and the last that is not none */
 ParameterIndex first()
@@ -51,20 +58,20 @@ ParameterIndex last()
     return first().after(UINT32_MAX - 1);
 }
 
-void past_the_last_from_first()
+void past_the_last_from_first(Nothing &)
 {
     (void)first().after(UINT32_MAX);
 }
-void one_past_the_last()
+void one_past_the_last(Nothing &)
 {
     (void)last().after(1);
 }
 /* unchecked, this one wraps to a valid-looking index (position 0) */
-void two_past_the_last()
+void two_past_the_last(Nothing &)
 {
     (void)last().after(2);
 }
-void last_itself()
+void last_itself(Nothing &)
 {
     (void)first().after(UINT32_MAX - 1);
     (void)last().after(0);
@@ -92,15 +99,13 @@ struct TwoScopes {
     }
 };
 
-void members_after_another_scopes_member()
+void members_after_another_scopes_member(TwoScopes &two)
 {
-    TwoScopes two;
     (void)Scope(two.storage, two.b)
         .members_after(Declaration(two.storage, two.declared));
 }
-void members_after_its_own_member()
+void members_after_its_own_member(TwoScopes &two)
 {
-    TwoScopes two;
     Scope a(two.storage, two.a);
     int after = 0;
     for (Declaration d : a.members_after(Declaration(two.storage, two.declared))) {
@@ -116,18 +121,16 @@ void members_after_its_own_member()
 }
 
 /* a declaration's record read as its own kind's, and as another's */
-void detail_read_as_its_kind()
+void detail_read_as_its_kind(TwoScopes &two)
 {
-    TwoScopes two;
     DeclarationDetail d = two.storage.declarations[two.declared].detail;
     VCHECK(d.kind() == DeclarationKind::Variable);
     (void)d.variable_record();
     VCHECK(Declaration(two.storage, two.declared).as_variable());
     VCHECK(!Declaration(two.storage, two.declared).as_function());
 }
-void detail_read_as_another_kind()
+void detail_read_as_another_kind(TwoScopes &two)
 {
-    TwoScopes two;
     (void)two.storage.declarations[two.declared].detail.function_record();
 }
 
@@ -149,26 +152,30 @@ struct OneLiteral {
         literal = storage.expressions.append(record);
     }
 };
-void literal_value_whole()
+void literal_value_whole(OneLiteral &one)
 {
-    OneLiteral one;
     VCHECK(Expression(one.storage, one.literal).value() == 0x0123456789abcdefULL);
 }
 /* a literal's payload read as a call's */
-void literal_read_as_call()
+void literal_read_as_call(OneLiteral &one)
 {
-    OneLiteral one;
     (void)Expression(one.storage, one.literal).called();
 }
 /* a compound statement's payload read as a return's operand */
-void compound_read_as_return()
-{
+struct OneCompound {
     Storage storage;
-    auto record = zeroed<Storage::StatementRecord>();
-    record.kind = StatementKind::Compound;
-    record.payload.statements = {};
-    StatementIndex compound = storage.statements.append(record);
-    (void)Statement(storage, compound).operand();
+    StatementIndex compound;
+    OneCompound()
+    {
+        auto record = zeroed<Storage::StatementRecord>();
+        record.kind = StatementKind::Compound;
+        record.payload.statements = {};
+        compound = storage.statements.append(record);
+    }
+};
+void compound_read_as_return(OneCompound &one)
+{
+    (void)Statement(one.storage, one.compound).operand();
 }
 
 int failures = 0;
@@ -188,7 +195,7 @@ Analysed<uint64_t> passed_up()
     return uint64_t{*inner};
 }
 
-void failure_kept_through_types()
+void failure_kept_through_types(Nothing &)
 {
     auto outer = passed_up();
     VCHECK(!outer && outer.unsupported() && !outer.diagnosed());
@@ -196,7 +203,7 @@ void failure_kept_through_types()
     VCHECK(diagnosed.diagnosed() && !diagnosed.unsupported());
 }
 
-void failure_of_a_value()
+void failure_of_a_value(Nothing &)
 {
     Analysed<uint32_t> value = uint32_t{7};
     VCHECK(value && *value == 7 && !value.diagnosed());
@@ -204,7 +211,9 @@ void failure_of_a_value()
 }
 
 /* [Restore]: nested, each puts back what it found, innermost first; a
-   rule's early return out of a scope restores as its end does */
+   rule's early return out of a scope restores as its end does.  (Run
+   outside fails(): a Restore has a destructor; a failed check ends the
+   program, which fails the test too) */
 uint32_t state = 1;
 
 Checked inner_rule_fails()
@@ -249,28 +258,33 @@ void expect(bool failed, bool expected, const char *name)
 int main()
 {
     using namespace cplusplus::sema2;
-    expect(fails(past_the_last_from_first), true, "first.after(UINT32_MAX)");
-    expect(fails(one_past_the_last), true, "last.after(1)");
-    expect(fails(two_past_the_last), true, "last.after(2)");
-    expect(fails(last_itself), false, "first.after(UINT32_MAX - 1)");
-    expect(fails(members_after_another_scopes_member), true,
+    Nothing nothing;
+    TwoScopes two;
+    OneLiteral literal;
+    OneCompound compound;
+    expect(fails(nothing, past_the_last_from_first), true,
+           "first.after(UINT32_MAX)");
+    expect(fails(nothing, one_past_the_last), true, "last.after(1)");
+    expect(fails(nothing, two_past_the_last), true, "last.after(2)");
+    expect(fails(nothing, last_itself), false, "first.after(UINT32_MAX - 1)");
+    expect(fails(two, members_after_another_scopes_member), true,
            "members_after(another scope's member)");
-    expect(fails(members_after_its_own_member), false,
+    expect(fails(two, members_after_its_own_member), false,
            "members_after(its own member)");
-    expect(fails(detail_read_as_its_kind), false,
+    expect(fails(two, detail_read_as_its_kind), false,
            "a variable's detail read as a variable's");
-    expect(fails(detail_read_as_another_kind), true,
+    expect(fails(two, detail_read_as_another_kind), true,
            "a variable's detail read as a function's");
-    expect(fails(literal_value_whole), false, "a literal's value, both halves");
-    expect(fails(failure_kept_through_types), false,
-           "a refusal passed up stays a refusal");
-    expect(fails(failure_of_a_value), true, "the failure of a value");
-    expect(fails(restored_in_order), false,
-           "scoped state restored innermost first, on an early return too");
-    expect(fails(literal_read_as_call), true,
+    expect(fails(literal, literal_value_whole), false,
+           "a literal's value, both halves");
+    expect(fails(literal, literal_read_as_call), true,
            "a literal's payload read as a call's");
-    expect(fails(compound_read_as_return), true,
+    expect(fails(compound, compound_read_as_return), true,
            "a compound statement's payload read as an operand");
+    expect(fails(nothing, failure_kept_through_types), false,
+           "a refusal passed up stays a refusal");
+    expect(fails(nothing, failure_of_a_value), true, "the failure of a value");
+    restored_in_order();
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }
