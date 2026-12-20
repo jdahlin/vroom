@@ -566,6 +566,12 @@ edit that changes no work done moves these by up to 30 (skipping the
 new test on every declarator measured 1,741): this is code layout,
 within the noise.
 
+### Redeclarations (T11)
+
+`vtest sema2-model` at N = 8000: declarations 1,717 (T10: 1,712; the
+call measured 1,735 out of line, so the array test is made in line
+first), the others unchanged.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -721,6 +727,13 @@ within the noise.
     parameters unnamed; cv on a function type is ignored ([dcl.fct]/9,
     clang's warning not given).  Refused: attributes on an
     alias-declaration, defining a function through a typedef-name.
+  - **T11** (done): redeclarations and overloads across the compound
+    types, checked against clang: pointers, references, arrays and
+    function pointers as parameters (the adjusted type decides), as
+    variables of another type ([basic.link]/11).  One rule was
+    missing: [dcl.array]/3, an array declared without its bound after
+    one with it takes that bound, so `extern int h[3]; int h[];`
+    defines `int h[3]`.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

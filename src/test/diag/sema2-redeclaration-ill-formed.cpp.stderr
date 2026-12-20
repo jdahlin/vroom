@@ -1,0 +1,6 @@
+sema2-redeclaration-ill-formed.cpp:4:12: error: a variable redeclared with another type [basic.link]
+sema2-redeclaration-ill-formed.cpp:6:14: error: a variable redeclared with another type [basic.link]
+sema2-redeclaration-ill-formed.cpp:9:5: error: redefinition of a variable [basic.def.odr]
+sema2-redeclaration-ill-formed.cpp:11:5: error: a variable redeclared with another type [basic.link]
+sema2-redeclaration-ill-formed.cpp:13:5: error: a variable of an incomplete type [basic.def]
+sema2-redeclaration-ill-formed.cpp:15:6: error: functions that differ only in their return type cannot be overloaded [over.load]

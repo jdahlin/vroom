@@ -344,6 +344,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [dcl.array]/3: "the bound ... can also be omitted ... if the
+       declaration is preceded by a declaration of the same entity that
+       specifies the bound ... the omitted bound is taken to be the same
+       as in that earlier declaration" */
+    if (!block && type.as_array())
+        type = earlier_bound(id, type);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer" */
     bool defines = !extern_ || initializer;
@@ -450,6 +456,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [dcl.array]/3: `type`, a namespace-scope array, or the earlier
+   declaration's when `type` is of unknown bound of the same element (another element is left
+   to variable_redeclaration's [basic.link]/11) */
+Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
+{
+    auto array = type.as_array();
+    if (array->has_bound())
+        return type;
+    auto previous = context.scope().find(context.name(id));
+    if (!previous)
+        return type;
+    auto earlier = previous->as_variable();
+    if (!earlier)
+        return type;
+    auto earlier_array = earlier->type().as_array();
+    if (!earlier_array || !earlier_array->has_bound() ||
+        !(earlier_array->element() == array->element()))
+        return type;
+    return earlier->type();
 }
 
 /* [basic.def]/2: a declaration of a namespace-scope variable declared

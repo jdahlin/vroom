@@ -137,6 +137,7 @@ class DeclarationRules
     Checked typedef_name(SyntaxElement written, Type type);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
+    Type earlier_bound(SyntaxElement id, Type type);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);
