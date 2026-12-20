@@ -298,10 +298,7 @@ Optional<Declaration> Scope::owner() const
 
 Optional<Declaration> Scope::find(Name name) const
 {
-    for (Declaration d : *this)
-        if (d.name() == name)
-            return d;
-    return none_value;
+    return handle<Declaration>(*home, home->names.first(slot, name));
 }
 
 Scope::Members Scope::begin() const
@@ -316,27 +313,27 @@ Scope::Members Scope::end() const
 
 LookupResult::Iterator LookupResult::begin() const
 {
-    if (!region)
+    if (!found)
         return end();
-    return {region->begin(), region->end(), name};
+    return {found->home, found->index()};
 }
 
-LookupResult::Iterator LookupResult::end() const
+Optional<Scope> LookupResult::scope() const
 {
-    /* (nothing found: an empty walk of no storage) */
-    if (!region) {
-        Scope::Members nothing({}, none_value);
-        return {nothing, nothing, name};
-    }
-    return {region->end(), region->end(), name};
-}
-
-Optional<Declaration> LookupResult::first() const
-{
-    Iterator at = begin();
-    if (at == end())
+    if (!found)
         return none_value;
-    return *at;
+    return found->scope();
+}
+
+Declaration LookupResult::Iterator::operator*() const
+{
+    return {*home, *at};
+}
+
+LookupResult::Iterator &LookupResult::Iterator::operator++()
+{
+    at = home->declarations[*at].same_name;
+    return *this;
 }
 
 Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const

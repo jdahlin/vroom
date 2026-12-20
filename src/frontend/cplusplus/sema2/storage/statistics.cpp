@@ -84,6 +84,15 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "parameters", storage.parameters);
     table(fd, "variables", storage.variables);
     table(fd, "scopes", storage.scopes);
+    /* the name index: its slots, 12 bytes each (name-index.h) */
+    {
+        uint32_t room = storage.names.room();
+        uint32_t growths = 0;
+        if (room)
+            growths = static_cast<uint32_t>(std::bit_width(room / 64));
+        dprintf(fd, "sema2-statistics: table\tnames\t%u\t%u\t%zu\t%u\n",
+                storage.names.size(), room, size_t{12}, growths);
+    }
     table(fd, "namespaces", storage.namespaces);
     table(fd, "templates", storage.templates);
     table(fd, "classes", storage.classes);

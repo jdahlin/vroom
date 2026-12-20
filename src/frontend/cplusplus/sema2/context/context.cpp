@@ -267,7 +267,17 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
                                      .internal = declared.internal,
                                      .detail = declared.detail,
                                      .scope = current.index(),
-                                     .next = none_value});
+                                     .next = none_value,
+                                     .same_name = none_value});
+    /* (its name's chain in the scope: an overload set, or a declaration
+       a later one hides) */
+    if (auto same = storage.names.first(current.index(), name)) {
+        DeclarationIndex tail = *same;
+        while (auto after = storage.declarations[tail].same_name)
+            tail = *after;
+        storage.declarations[tail].same_name = made;
+    } else
+        storage.names.add(current.index(), name, made);
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -444,9 +454,9 @@ void Context::define_class(Class defined)
 LookupResult Context::unqualified_lookup(Name name) const
 {
     for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (region->find(name))
-            return {region, name};
-    return {none_value, name};
+        if (auto found = region->find(name))
+            return LookupResult(found);
+    return LookupResult(none_value);
 }
 
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)

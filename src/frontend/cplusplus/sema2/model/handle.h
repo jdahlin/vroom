@@ -41,6 +41,8 @@ template <typename I> class Handle
   protected:
     /* (a class type binds its declaration's storage) */
     friend class Type;
+    /* (a lookup's walk reads its first declaration's storage) */
+    friend class LookupResult;
     /* (Optional's empty state alone: see SEMA2_HANDLE_OPTIONAL) */
     Handle() = default;
     Handle(const Storage &storage, I record) : home(&storage), slot(record)

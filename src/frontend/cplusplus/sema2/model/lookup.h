@@ -16,64 +16,52 @@ namespace cplusplus::sema2
 class LookupResult
 {
   public:
-    /* the declarations found, for a range-for */
+    /* the declarations found, for a range-for: the first, then the
+       others of the name in its scope, in declaration order */
     class Iterator
     {
       public:
-        Declaration operator*() const
-        {
-            return *at;
-        }
-        Iterator &operator++()
-        {
-            ++at;
-            skip();
-            return *this;
-        }
+        Declaration operator*() const;
+        Iterator &operator++();
         friend bool operator==(const Iterator &a, const Iterator &b)
         {
-            return a.at == b.at;
+            return a.at == b.at && (!a.at || a.home == b.home);
         }
 
       private:
         friend class LookupResult;
-        Iterator(Scope::Members at, Scope::Members end, Name name)
-            : at(at), end(end), name(name)
+        Iterator(const Storage *home, Optional<DeclarationIndex> at)
+            : home(home), at(at)
         {
-            skip();
         }
-        /* to the next member of the name, or the end */
-        void skip()
-        {
-            while (!(at == end) && !((*at).name() == name))
-                ++at;
-        }
-        Scope::Members at, end;
-        Name name;
+        const Storage *home;
+        Optional<DeclarationIndex> at;
     };
     Iterator begin() const;
-    Iterator end() const;
+    Iterator end() const
+    {
+        return {{}, none_value};
+    }
     [[nodiscard]] bool empty() const
     {
-        return !region;
+        return !found;
     }
     /* the first declaration found (in declaration order), if any */
-    [[nodiscard]] Optional<Declaration> first() const;
-    /* the scope where the lookup stopped, if it found anything */
-    [[nodiscard]] Optional<Scope> scope() const
+    [[nodiscard]] Optional<Declaration> first() const
     {
-        return region;
+        return found;
     }
+    /* the scope where the lookup stopped, if it found anything */
+    [[nodiscard]] Optional<Scope> scope() const;
 
   private:
-    /* (made by the lookup alone: `region` has a declaration of `name`, or
-       is none) */
+    /* (made by the lookup alone, from the first declaration of the name
+       in the scope where it stopped, or none) */
     friend class Context;
-    LookupResult(Optional<Scope> region, Name name) : region(region), name(name)
+    explicit LookupResult(Optional<Declaration> found) : found(found)
     {
     }
-    Optional<Scope> region;
-    Name name;
+    Optional<Declaration> found;
 };
 
 } // namespace cplusplus::sema2

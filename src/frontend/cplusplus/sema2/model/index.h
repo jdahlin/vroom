@@ -20,6 +20,7 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
+class NameIndex;
 
 template <typename Tag> class Index
 {
@@ -42,6 +43,7 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
+    friend class NameIndex;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */

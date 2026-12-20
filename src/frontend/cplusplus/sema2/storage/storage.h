@@ -9,6 +9,7 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
+#include "name-index.h"
 #include "table.h"
 #include "common/fail.h"
 
@@ -202,6 +203,8 @@ struct Storage {
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
         Optional<DeclarationIndex> next;
+        /* the next member there of the same name (name-index.h) */
+        Optional<DeclarationIndex> same_name;
     };
     struct ScopeRecord {
         /* the namespace, class or function whose region it is, the scope
@@ -246,6 +249,7 @@ struct Storage {
     List<DeclarationIndex> variable_lists;
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
+    NameIndex names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
