@@ -40,6 +40,9 @@ class Context
     {
         return error_count;
     }
+    /* -fcxx-sema2-statistics: the model's sizes and the records made, to fd
+       (storage/statistics.cpp) */
+    void print_statistics(int fd) const;
 
     /* ---- from syntax to the model: the only place tokens are read ---- */
 

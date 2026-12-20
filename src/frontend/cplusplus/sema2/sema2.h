@@ -19,9 +19,12 @@ namespace cplusplus::sema2
 
 /* [basic.link]/1: analyse the translation unit whose syntax is the tree's
    root; diagnostics go to errfd.  With a back end's unit, a well-formed
-   translation unit is lowered into it (lower/).  The number of errors */
+   translation unit is lowered into it (lower/).  With statistics, the
+   model's sizes and records made follow (-fcxx-sema2-statistics).  The number
+   of errors */
 uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
                                   const Parser &parser, int errfd,
-                                  Optional<cc::Context &> unit);
+                                  Optional<cc::Context &> unit,
+                                  bool statistics);
 
 } // namespace cplusplus::sema2

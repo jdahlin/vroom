@@ -1,0 +1,217 @@
+/*
+ * The sema2-model suite: what sema2's model costs (doc/PLAN-sema2.md, "Measurements").  Generated programs
+ * of the subset sema2 analyses, each at a few sizes, compiled in this process with
+ * `v++ -std=c++20 -fsyntax-only -fsema2 -fcxx-sema2-statistics`; the report is the representation's sizes
+ * once, then per program and size the records made, the bytes the tables hold, how often a table grew
+ * (an allocation each), and the analysis's seconds and instructions.
+ *
+ * It fails only when a program is not analysed (an error, a refusal, no statistics): sizes and times
+ * are observations, compared across commits by reading the report, never a threshold.  The workloads:
+ *
+ *   declarations  N namespace-scope variables
+ *   functions     N function definitions
+ *   references    N local variables, each initialized from a namespace-scope variable
+ *   nesting       N block scopes, nested 8 deep, each declaring a variable from the enclosing one
+ *   arity         N calls of functions of 0 to 7 parameters
+ *   overloads     N calls of an overload set of 8 functions
+ */
+#include "check.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+/* line, a text_format's or text_dup's, appended to text and freed */
+void append(Array<char> &text, char *line)
+{
+    for (const char *p = line; *p; p++)
+        text.add() = *p;
+    free(line);
+}
+
+/* the program of `shape` at size n, its text */
+char *workload(const char *shape, int n)
+{
+    Array<char> text;
+    if (!strcmp(shape, "declarations")) {
+        for (int i = 0; i < n; i++)
+            append(text, text_format("int v%d;\n", i));
+        append(text, text_dup("int main() { return 0; }\n"));
+    } else if (!strcmp(shape, "functions")) {
+        for (int i = 0; i < n; i++)
+            append(text, text_format("int f%d(int a) { return a; }\n", i));
+        append(text, text_dup("int main() { return 0; }\n"));
+    } else if (!strcmp(shape, "references")) {
+        for (int i = 0; i < 64; i++)
+            append(text, text_format("int v%d;\n", i));
+        append(text, text_dup("int main() {\n"));
+        for (int i = 0; i < n; i++)
+            append(text, text_format("  int r%d = v%d;\n", i, i % 64));
+        append(text, text_dup("  return 0;\n}\n"));
+    } else if (!strcmp(shape, "nesting")) {
+        append(text, text_dup("int v;\nint main() {\n"));
+        for (int i = 0; i < n / 8; i++) {
+            append(text, text_format("  int b%d = v;\n", i));
+            for (int d = 0; d < 8; d++)
+                append(text, text_dup("  { int b = v; int c = b;\n"));
+            for (int d = 0; d < 8; d++)
+                append(text, text_dup("  }\n"));
+        }
+        append(text, text_dup("  return 0;\n}\n"));
+    } else if (!strcmp(shape, "arity")) {
+        for (int a = 0; a < 8; a++) {
+            append(text, text_format("int g%d(", a));
+            for (int p = 0; p < a; p++)
+                append(text, text_format("%sint p%d",
+                                         choose_text(p > 0, ", ", ""), p));
+            append(text, text_dup(") { return 0; }\n"));
+        }
+        append(text, text_dup("int main() {\n  int x = 0;\n"));
+        for (int i = 0; i < n; i++) {
+            int a = i % 8;
+            append(text, text_format("  int r%d = g%d(", i, a));
+            for (int p = 0; p < a; p++)
+                append(text, text_format("%sx", choose_text(p > 0, ", ", "")));
+            append(text, text_dup(");\n"));
+        }
+        append(text, text_dup("  return 0;\n}\n"));
+    } else {
+        for (int a = 1; a <= 8; a++) {
+            append(text, text_dup("int h("));
+            for (int p = 0; p < a; p++)
+                append(text, text_format("%sint p%d",
+                                         choose_text(p > 0, ", ", ""), p));
+            append(text, text_dup(") { return 0; }\n"));
+        }
+        append(text, text_dup("int main() {\n  int x = 0;\n"));
+        for (int i = 0; i < n; i++) {
+            int a = i % 8 + 1;
+            append(text, text_format("  int r%d = h(", i));
+            for (int p = 0; p < a; p++)
+                append(text, text_format("%sx", choose_text(p > 0, ", ", "")));
+            append(text, text_dup(");\n"));
+        }
+        append(text, text_dup("  return 0;\n}\n"));
+    }
+    text.add() = 0;
+    return text.v;
+}
+
+struct Measured {
+    bool analysed = false;
+    unsigned long records = 0, bytes = 0, grown = 0;
+    double seconds = 0;
+    unsigned long long instructions = 0;
+};
+
+/* the statistics' lines read: "sema2-statistics: table\tNAME\tRECORDS\tROOM\tSIZE\tGROWN" and
+   "sema2-statistics: time\tSECONDS\tINSTRUCTIONS" */
+Measured read_statistics(const char *diagnostics, bool print_representation)
+{
+    Measured m;
+    bool timed = false;
+    for (const char *line = diagnostics; line && *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        unsigned long records = 0, room = 0, size = 0, grown = 0;
+        std::array<char, 64> name{};
+        if (sscanf(line, "sema2-statistics: table\t%63s\t%lu\t%lu\t%lu\t%lu",
+                   name.data(), &records, &room, &size, &grown) == 5) {
+            m.records += records;
+            m.bytes += room * size;
+            m.grown += grown;
+        } else if (sscanf(line, "sema2-statistics: time\t%lf\t%llu", &m.seconds,
+                          &m.instructions) == 2)
+            timed = true;
+        else if (!strncmp(line, "sema2-statistics: representation\t", 33)) {
+            if (print_representation)
+                printf("  %.*s\n", static_cast<int>(end - line - 33),
+                       line + 33);
+        } else if (strstr(line, "error:"))
+            return m;
+        line = end;
+        if (*line)
+            line++;
+    }
+    m.analysed = timed;
+    return m;
+}
+
+int run_sema2_model(const Host &, const Options &o)
+{
+    static constexpr std::array<const char *, 6> shapes = {
+        "declarations", "functions", "references",
+        "nesting",      "arity",     "overloads"};
+    static constexpr std::array<int, 3> sizes = {500, 2000, 8000};
+    mkdir("build", 0777);
+    mkdir("build/vtest-sema2-model", 0777);
+    int failures = 0;
+    printf("sema2-model: representation (type, bytes, alignment)\n");
+    bool first = true;
+    for (const char *shape : shapes) {
+        /* -k WORD: the workloads whose name has it */
+        if (o.filters.n && !strstr(shape, o.filters.v[0]))
+            continue;
+        for (int n : sizes) {
+            char *path =
+                text_format("build/vtest-sema2-model/%s-%d.cpp", shape, n);
+            char *source = workload(shape, n);
+            FILE *f = fopen(path, "wb");
+            if (!f) {
+                fprintf(stderr, "sema2-model: cannot write %s\n", path);
+                return 1;
+            }
+            fputs(source, f);
+            fclose(f);
+            free(source);
+            std::array<char *, 6> args = {text_dup("-std=c++20"),
+                                          text_dup("-fsyntax-only"),
+                                          text_dup("-fsema2"),
+                                          text_dup("-fcxx-sema2-statistics"),
+                                          text_dup("-fno-color-diagnostics"),
+                                          path};
+            char *diagnostics = nullptr;
+            int status =
+                compile_capture(nullptr, args.data(),
+                                static_cast<int>(args.size()), &diagnostics);
+            Measured m = read_statistics(diagnostics, first);
+            if (first)
+                printf("sema2-model: workload, N, records, table bytes, "
+                       "growths, ms, instructions per N\n");
+            first = false;
+            if (status != 0 || !m.analysed) {
+                printf("FAIL %s-%d: not analysed\n%s", shape, n,
+                       text_or_empty(diagnostics));
+                failures++;
+                continue;
+            }
+            printf("  %-12s %6d %8lu %10lu %4lu %8.2f %10llu\n", shape, n,
+                   m.records, m.bytes, m.grown, m.seconds * 1000,
+                   m.instructions / static_cast<unsigned long long>(n));
+            free(diagnostics);
+        }
+    }
+    printf("sema2-model: %d workloads not analysed\n", failures);
+    return failures != 0;
+}
+
+Suite sema2_model_suite = {
+    .name = "sema2-model",
+    .covers = "src/frontend/cplusplus/sema2/storage",
+    .about =
+        "-fcxx-sema2-statistics on generated programs: the model's sizes, "
+        "records, "
+        "table bytes and growths, analysis time (observations, no thresholds)",
+    .run = run_sema2_model};
+SuiteRegistration sema2_model_registration(&sema2_model_suite);
+
+} // namespace
+
+} // namespace vtest_suite

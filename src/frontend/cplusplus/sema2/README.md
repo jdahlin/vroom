@@ -12,7 +12,9 @@ old analysis (`../sema/`, `sema.h`): `vtest --check cxx-layering` enforces it.
   `Declaration`, `Function`, ...: one class a header, handles on storage.
 - `context/`: what a rule may ask: diagnostics, the lexer's answers, the
   model's constructors, where analysis is (`FunctionScope`).
-- `storage/`: the model's records; no rule names it.
+- `storage/`: the model's records; no rule names it.  `statistics.cpp`:
+  `-fcxx-sema2-statistics` (sizes, records, growths), which `vtest sema2-model`
+  reads.
 - `lower/`: the model to code: `Lowering` (function bodies as VIR through
   `codegen/gen.h`), `Mangler` ([abi:mangling]), `BackEnd` (the code
   generator's unit: the only file that names the C front end's symbol

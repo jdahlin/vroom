@@ -15,7 +15,10 @@ template <typename I, typename Record> class Table
   public:
     I append(const Record &record)
     {
+        uint32_t room = records.room();
         records.append(record);
+        if (records.room() != room)
+            moves++;
         return I::at(records.size() - 1);
     }
     Record &operator[](I i)
@@ -36,6 +39,16 @@ template <typename I, typename Record> class Table
     {
         return records.size();
     }
+    /* what -fcxx-sema2-statistics reports (statistics.cpp): the records there
+       is room for, and how often an append grew the table (an allocation) */
+    uint32_t room() const
+    {
+        return records.room();
+    }
+    uint32_t grown() const
+    {
+        return moves;
+    }
     /* the records from first on dropped (a run made last, given up) */
     void truncate(I first)
     {
@@ -54,6 +67,7 @@ template <typename I, typename Record> class Table
 
   private:
     OwnedArray<Record> records;
+    uint32_t moves = 0;
 };
 
 /* a list's elements (index.h's Run) */

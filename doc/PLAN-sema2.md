@@ -132,6 +132,78 @@ a symbol table of its own (doc/PLAN-cxx-emit.md U4), that file alone
 changes.  Once sema2 covers the language, the old lowering goes with the
 old analysis.
 
+## Measurements
+
+`-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
+(`storage/statistics.cpp`), each table's records, room, record size and
+growths (an append that moved the table: one allocation), and the
+analysis's seconds and instructions.  `vtest sema2-model` (ctest
+`generic.sema2-model`, under a second) compiles six generated programs of
+the subset sema2 takes, each at N = 500, 2000, 8000, in process, and
+prints the table; it fails only when a program is not analysed.
+
+Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
+`statistics.cpp`: every handle and record is trivially copyable and
+destructible, an `Optional` of an index is four bytes.  **Observations**
+are the sizes and numbers below: read and compared across commits, never
+a threshold in a test (a new rule may rightly grow a record; times depend
+on the machine).
+
+Representation at `65716eb9d7` (x86-64, bytes / alignment):
+
+| Type | Bytes | | Record | Bytes |
+|---|---:|---|---|---:|
+| `Declaration` (any handle) | 16 / 8 | | `ExpressionRecord` | 64 / 8 |
+| `Type` | 32 / 8 | | `StatementRecord` | 28 / 4 |
+| `Optional<Declaration>` | 24 / 8 | | `DeclarationRecord` | 28 / 4 |
+| `Optional<Type>` | 40 / 8 | | `ScopeRecord` | 20 / 4 |
+| `Optional<DeclarationIndex>` | 4 / 4 | | `FunctionRecord` | 72 / 8 |
+| `Name`, `Location` | 4 / 4 | | `VariableRecord` | 40 / 8 |
+| `Run<ExpressionIndex>` | 8 / 4 | | `Parameter` | 48 / 8 |
+| `DeclarationDetail` | 4 / 4 | | `TemplateParameter` | 28 / 4 |
+| `Context` | 536 / 8 | | `FunctionParameters` | 12 / 4 |
+
+`Type` holds an `Optional<Declaration>` (a storage pointer and an index)
+for its class: half of an `ExpressionRecord`, of a `VariableRecord`, of a
+`Parameter`.
+
+Workloads at `65716eb9d7` (records made, bytes the tables hold, growths,
+instructions per N; one run, CPUs 2-7, release build):
+
+| Workload | N | Records | Table bytes | Growths | Instructions / N |
+|---|---:|---:|---:|---:|---:|
+| declarations: N `int vI;` | 500 | 1009 | 37824 | 17 | 5218 |
+| | 2000 | 4009 | 142272 | 21 | 15608 |
+| | 8000 | 16009 | 560064 | 25 | 57574 |
+| functions: N `int fI(int a) { return a; }` | 500 | 6009 | 227328 | 52 | 18266 |
+| | 2000 | 24009 | 909312 | 68 | 57123 |
+| | 8000 | 96009 | 3637248 | 84 | 213069 |
+| references: N locals from 64 globals | 500 | 3637 | 155072 | 41 | 19126 |
+| | 2000 | 14137 | 615872 | 53 | 64572 |
+| | 8000 | 56137 | 1902016 | 63 | 247490 |
+| nesting: N blocks, 8 deep | 500 | 8877 | 486528 | 56 | 7859 |
+| | 2000 | 35761 | 1942656 | 70 | 9804 |
+| | 8000 | 143011 | 7767168 | 84 | 17864 |
+| arity: N calls, 0-7 arguments | 500 | 8389 | 376064 | 55 | 24195 |
+| | 2000 | 33163 | 1297664 | 66 | 69714 |
+| | 8000 | 132163 | 5180672 | 80 | 252649 |
+| overloads: N calls of 8 overloads | 500 | 9913 | 647936 | 58 | 27268 |
+| | 2000 | 39187 | 2380544 | 69 | 72757 |
+| | 8000 | 156187 | 9507584 | 83 | 255689 |
+
+What they show: records and bytes grow linearly, growths
+logarithmically (tables double), but instructions per declaration grow
+about fourfold for each fourfold N in every workload with many names in
+one region: analysis is quadratic in the size of a declarative region,
+as the scope code reads (a redeclaration check and each lookup walk the
+region's member list).  Nested blocks with few names each stay nearly
+flat.
+
+Reproduce: `cmake --build --preset vcc && build/linux/src/vtest
+sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
+-fsema2 -fcxx-sema2-statistics F.cpp`.  The generated sources stay in
+`build/vtest-sema2-model/`.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

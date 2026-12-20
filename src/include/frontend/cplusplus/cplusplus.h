@@ -123,6 +123,8 @@ struct ImplementationDefinedBehavior {
        they have a rule for.  A developer switch, not a language choice: it
        goes when the old rules do */
     bool sema2 = false;
+    /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
+    bool sema2_statistics = false;
     StandardEdition edition = StandardEdition::Cplusplus17;
     /* [intro.compliance]/8 extensions: GNU (-std=gnu++NN), Microsoft */
     bool gnu_extensions = true;

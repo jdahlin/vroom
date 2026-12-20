@@ -15,7 +15,7 @@ namespace cplusplus::sema2
 
 uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
                                   const Parser &parser, int errfd,
-                                  Optional<cc::Context &> unit)
+                                  Optional<cc::Context &> unit, bool statistics)
 {
     SyntaxContext syntax_context(tree, tokens, parser);
     SyntaxScope views(syntax_context);
@@ -33,6 +33,8 @@ uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
     for (syntax::Declaration d :
          translation_unit.declaration_seq().declarations())
         declarations.declaration(d);
+    if (statistics)
+        context.print_statistics(errfd);
     if (context.errors() || !unit)
         return context.errors();
     BackEnd back_end(*unit);

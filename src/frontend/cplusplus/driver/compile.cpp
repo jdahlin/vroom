@@ -18,6 +18,8 @@
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
 #include "../sema2/sema2.h"
+#include "port/clock.h"
+#include "port/performance-counters.h"
 #include "frontend/cplusplus/emit-unit.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
@@ -597,8 +599,21 @@ static int analyse_translation_unit(
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);
-        if (sema2::analyse_translation_unit(tree, tokens, parse, o->errfd,
-                                            unit)) {
+        bool statistics = tokens.files.behavior.sema2_statistics;
+        double started = port::clock_seconds();
+        port::Perf counted = port::performance_now();
+        uint32_t errors = sema2::analyse_translation_unit(
+            tree, tokens, parse, o->errfd, unit, statistics);
+        /* observations, not invariants: the analysis's (and lowering's)
+           seconds and instructions (0 where counters are not readable) */
+        if (statistics)
+            dprintf(
+                o->errfd, "sema2-statistics: time\t%.6f\t%llu\n",
+                port::clock_seconds() - started,
+                static_cast<unsigned long long>(
+                    port::performance_subtract(port::performance_now(), counted)
+                        .ins));
+        if (errors) {
             if (unit)
                 cc::ast_builder_close(&*unit);
             return 1;
@@ -709,6 +724,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             r.sections = true;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
+        else if (!strcmp(a, "-fcxx-sema2-statistics"))
+            behavior.sema2_statistics = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
             r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
         else if (!strncmp(a, "-fcxx-", 6)) {
