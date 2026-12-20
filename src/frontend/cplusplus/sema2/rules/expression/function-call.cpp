@@ -56,9 +56,15 @@ ExpressionRules::function_call(PostfixOperationCall written)
        candidates are the functions it finds, in one scope */
     Name name = context.name(callee);
     LookupResult found = context.unqualified_lookup(name);
-    if (found.empty())
+    if (found.empty()) {
+        /* [lex.name]/3: a reserved name is the implementation's: a
+           builtin, which sema2 declares none of yet */
+        if (context.is_reserved(name))
+            return context.not_yet(callee, "lex.name",
+                                   "a builtin of the implementation");
         return context.ill_formed(callee, "basic.lookup.unqual",
                                   "a name that is not declared");
+    }
     OverloadResolution resolution(context, context.location(callee), arguments);
     for (Declaration d : found) {
         if (d.as_template())
