@@ -35,7 +35,7 @@ int through(T *t) { (void)t; return 8; }
 inline namespace V {
 struct W { char c; };
 }
-int versioned(V::W w) { (void)w; return 9; }
+int versioned(W w) { (void)w; return 9; }
 }
 N::T t;
 N::W w;

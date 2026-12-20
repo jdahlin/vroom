@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
@@ -161,7 +162,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
     Name name = context.name(identifier);
-    auto found = context.unqualified_lookup(name).first();
+    auto looked_up = NameLookup(context).unqualified(name, identifier);
+    if (!looked_up)
+        return looked_up.failure();
+    auto found = looked_up->first();
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
@@ -170,7 +174,7 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
-    return named_entity(identifier, context.unqualified_lookup(name));
+    return named_entity(identifier, *looked_up);
 }
 
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup

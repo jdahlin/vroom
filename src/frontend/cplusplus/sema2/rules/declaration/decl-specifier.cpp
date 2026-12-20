@@ -14,7 +14,9 @@
  *         inline
  */
 #include "declarations.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../../model/namespace.h"
 
 #include <array>
 
@@ -224,7 +226,11 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 {
-    auto found = context.unqualified_lookup(context.name(identifier)).first();
+    auto looked_up =
+        NameLookup(context).unqualified(context.name(identifier), identifier);
+    if (!looked_up)
+        return looked_up.failure();
+    auto found = looked_up->first();
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");

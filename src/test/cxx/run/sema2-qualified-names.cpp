@@ -29,6 +29,17 @@ namespace J {
 int h() { return g + ::g + N::v; }
 }
 }
+/* [namespace.def]/7: an inline namespace's members, nested ones too, found
+   by unqualified lookup in the enclosing namespace */
+namespace K {
+inline namespace V {
+const int a = 6;
+inline namespace X {
+const int deep = 7;
+}
+}
+int b = a + deep;
+}
 int differs(long got, long want) { return got != want; }
 int main()
 {
@@ -36,5 +47,6 @@ int main()
     return differs(N::v, 4000) + differs(N::J::u, 50000) + differs(t, 5) +
            differs(N::f(1), 4001) + differs(N::twice(2), 4002 + 20 + 1) +
            differs(N::w, 300) + differs(N::I::w, 300) + differs(::g, 1) +
-           differs(N::J::h(), 20 + 1 + 4000);
+           differs(N::J::h(), 20 + 1 + 4000) + differs(K::b, 13) +
+           differs(K::deep, 7);
 }

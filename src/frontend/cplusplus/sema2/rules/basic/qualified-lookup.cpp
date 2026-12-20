@@ -14,6 +14,7 @@
  * decltype-specifier is refused.
  */
 #include "qualified-lookup.h"
+#include "name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -46,44 +47,7 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return LookupResult();
         return context.lookup_in(enumerator->scope(), name);
     }
-    Scope x = region.members();
-    LookupResult here = context.lookup_in(x, name);
-    Optional<Declaration> found = here.first();
-    if (Checked inline_set = inline_namespace_set(x, name, at, found);
-        !inline_set)
-        return inline_set.failure();
-    if (!found || (here.first() && *found == *here.first()))
-        return here;
-    return context.lookup_in(found->scope(), name);
-}
-
-/* [namespace.def]/7: "The inline namespace set of N is the transitive
-   closure of all inline namespaces in N."  Declarations of the name in
-   more than one of N and the namespaces of its set (an overload set
-   across namespaces, or [namespace.qual]/3's ambiguity) are not
-   analysed yet */
-Checked QualifiedNameRules::inline_namespace_set(Scope x, Name name,
-                                                 SyntaxElement at,
-                                                 Optional<Declaration> &found)
-{
-    for (Declaration member : x) {
-        auto inner = member.as_namespace();
-        if (!inner || !inner->is_inline())
-            continue;
-        Scope members = inner->members();
-        if (auto here = members.find(name)) {
-            if (found)
-                return context.not_yet(at, "namespace.qual",
-                                       "a name declared in more than one "
-                                       "namespace of an inline namespace "
-                                       "set");
-            found = here;
-        }
-        if (Checked deeper = inline_namespace_set(members, name, at, found);
-            !deeper)
-            return deeper;
-    }
-    return done;
+    return NameLookup(context).in_scope(region.members(), name, at);
 }
 
 /* the region a declaration found before a :: nominates */

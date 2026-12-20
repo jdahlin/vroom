@@ -323,6 +323,9 @@ struct Storage {
         ScopeKind kind{};
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
+        /* [namespace.def]/7: one of them is an inline namespace (its
+           inline namespace set is searched with it) */
+        bool inline_namespaces = false;
     };
     struct NamespaceRecord {
         ScopeIndex members;

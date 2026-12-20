@@ -88,10 +88,6 @@ class QualifiedNameRules
                                   SyntaxElement at);
 
   private:
-    /* the declarations of `name` in the inline namespace set of `x`
-       ([namespace.def]/7), none found yet in `found` */
-    Checked inline_namespace_set(Scope x, Name name, SyntaxElement at,
-                                 Optional<Declaration> &found);
     Context &context;
 };
 

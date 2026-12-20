@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -101,10 +102,12 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
-    if (!declaration_alone)
-        if (auto found =
-                context.unqualified_lookup(context.name(written.identifier()))
-                    .first())
+    if (!declaration_alone) {
+        auto looked_up = NameLookup(context).unqualified(
+            context.name(written.identifier()), written.identifier());
+        if (!looked_up)
+            return looked_up.failure();
+        if (auto found = looked_up->first())
             if (auto named = found->as_class()) {
                 if ((*key == ClassKey::Union) !=
                     (named->key() == ClassKey::Union))
@@ -115,6 +118,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                               "declaration");
                 return *named;
             }
+    }
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }

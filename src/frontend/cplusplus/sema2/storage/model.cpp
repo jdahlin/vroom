@@ -472,6 +472,11 @@ bool Scope::is_global() const
     return !home->scopes[slot].enclosing;
 }
 
+bool Scope::has_inline_namespaces() const
+{
+    return home->scopes[slot].inline_namespaces;
+}
+
 bool Scope::is_template_parameters() const
 {
     return kind() == ScopeKind::TemplateParameters;

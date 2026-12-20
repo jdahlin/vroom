@@ -23,6 +23,7 @@
 #include "../expression/expressions.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 
 namespace cplusplus::sema2
@@ -660,7 +661,10 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
         if (!found)
             return not_found_in(context, id, *region, "enum");
     } else {
-        found = context.unqualified_lookup(name).first();
+        auto looked_up = NameLookup(context).unqualified(name, id);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->first();
         if (!found && using_enum)
             return context.ill_formed(id, "basic.lookup.unqual",
                                       "unknown type name {}", name);

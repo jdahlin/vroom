@@ -32,6 +32,8 @@ class Scope : public Handle<ScopeIndex>
     /* [basic.scope.namespace]/4: the outermost declarative region, the
        global namespace's */
     bool is_global() const;
+    /* [namespace.def]/7: a member is an inline namespace */
+    bool has_inline_namespaces() const;
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     bool is_template_parameters() const;

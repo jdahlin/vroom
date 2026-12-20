@@ -878,14 +878,6 @@ void Context::data_member_accessed(Class c, MemberAccess access)
         .data_member_access |= static_cast<uint8_t>(access);
 }
 
-LookupResult Context::unqualified_lookup(Name name) const
-{
-    for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (auto found = region->introduction(name))
-            return LookupResult(found);
-    return LookupResult(none_value);
-}
-
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
     /* (its region's owner is the namespace: the record follows) */
@@ -897,6 +889,8 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});
+    if (inline_)
+        storage.scopes[current.index()].inline_namespaces = true;
     return {storage, declared};
 }
 

@@ -298,11 +298,6 @@ class Context : public Diagnostics
     Optional<ObjectLayout> layout(Type type) const;
     /* [class.access]: a non-static data member of `c` has `access` */
     void data_member_accessed(Class c, MemberAccess access);
-    /* [basic.lookup.unqual]/1: the declarations of this name in the
-       current scope or, outward, the first scope enclosing it that has
-       one ([basic.lookup]/1: lookup stops there), a function's overloads
-       among them ([over.load]) */
-    LookupResult unqualified_lookup(Name name) const;
     /* [basic.scope.declarative]/4: the declarations of this name in the
        current scope alone, none of an enclosing one: what a new
        declaration redeclares or overloads */
@@ -314,7 +309,7 @@ class Context : public Diagnostics
        declarations of this name in `region` alone */
     LookupResult lookup_in(Scope region, Name name) const
     {
-        return LookupResult(region.find(name));
+        return LookupResult(region.introduction(name));
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const

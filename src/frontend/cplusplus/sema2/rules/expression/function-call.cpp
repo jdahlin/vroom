@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -24,13 +25,16 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         /* [expr.type.conv]/1: a simple-type-specifier followed by a
            parenthesized expression-list is a type conversion (of an
            enumeration or a typedef-name here; a class's is refused there) */
-        if (call.callee().is_identifier())
-            if (auto named =
-                    context.unqualified_lookup(context.name(call.callee()))
-                        .first();
+        if (call.callee().is_identifier()) {
+            auto looked_up = NameLookup(context).unqualified(
+                context.name(call.callee()), call.callee());
+            if (!looked_up)
+                return looked_up.failure();
+            if (auto named = looked_up->first();
                 named && (named->as_enumeration() || named->as_type_alias()))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
+        }
         return function_call(call);
     }
     if (auto cast = written.named_cast())
@@ -93,7 +97,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
            function call following the normal rules for name lookup": the
            candidates are the functions it finds, in one scope */
         Name name = context.name(name_written);
-        LookupResult found = context.unqualified_lookup(name);
+        auto looked_up = NameLookup(context).unqualified(name, name_written);
+        if (!looked_up)
+            return looked_up.failure();
+        LookupResult found = *looked_up;
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
            empty */
