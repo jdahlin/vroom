@@ -238,6 +238,9 @@ bool list_read(const char *path, Array<Test> *tests)
         char *end = strchr(line, '\n');
         if (!end)
             end = text + length;
+        char *next = end + 1;
+        if (end > line && end[-1] == '\r') /* (CMake writes CRLF on Windows) */
+            end--;
         char *tab = static_cast<char *>(
             memchr(line, '\t', static_cast<size_t>(end - line)));
         if (*line != '#' && tab) {
@@ -249,7 +252,7 @@ bool list_read(const char *path, Array<Test> *tests)
             } else if (t)
                 property_set(t, line, value);
         }
-        line = end + 1;
+        line = next;
     }
     return true;
 }
