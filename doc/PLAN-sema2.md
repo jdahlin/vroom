@@ -535,6 +535,13 @@ type in a loop of its own, apart from the class test, and called
 5,539, references 3,287, nesting 3,575, arity 6,092, overloads 8,112
 instructions per N (T6: the same but functions 5,507, +0.6%).
 
+### Parameter adjustments (T8a)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,533, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T7: 1,700, 5,539, 3,287, 3,575, 6,092, 8,112;
+within 0.1%).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -659,6 +666,15 @@ instructions per N (T6: the same but functions 5,507, +0.6%).
     unnamed parameters of pointer, reference and array types; type-ids
     elsewhere (casts, sizeof, template arguments) wait for the rules
     that read them; an abstract function declarator waits for T8/T9.
+  - **T8a** (done): [dcl.fct]/5's adjustments: an array parameter is
+    a pointer to its element; a parameter's top-level cv stays on it
+    (the body reads a const parameter) but is not part of the
+    function's parameter-type-list, which redeclaration, overload and
+    overload resolution compare unqualified.  The mangling reads the
+    parameter's own type: fundamental types mangle without cv, so it
+    makes no difference until T14 mangles pointers (`int *const` is
+    `Pi`).  Next, T8b: function types, and a parameter of function
+    type adjusted to a pointer.
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

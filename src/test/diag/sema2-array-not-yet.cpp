@@ -9,7 +9,6 @@ int d = x;                     /* [conv.array] */
 int g(int);
 int e = g(x);
 int (&f)[2] = x;               /* [dcl.init.ref] */
-void h(int p[2]);              /* [dcl.fct]/5, T8 */
 struct S {
     int size;
     int tail[];                /* a flexible array member */
