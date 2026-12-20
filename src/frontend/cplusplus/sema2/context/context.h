@@ -26,6 +26,39 @@ namespace cplusplus::sema2
 
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
+/* [dcl.enum]/5, /7, /8: what an enumeration is at its closing brace:
+   its underlying type, the type it promotes to ([conv.prom]/3) and, of one
+   not fixed, the width of its values (/8's M; fixed: the underlying
+   type's range, none recorded) */
+class EnumerationCompletion
+{
+  public:
+    static EnumerationCompletion fixed(FundamentalType underlying,
+                                       FundamentalType promotion)
+    {
+        return {underlying, promotion, 0, false};
+    }
+    static EnumerationCompletion inferred(FundamentalType underlying,
+                                          FundamentalType promotion,
+                                          unsigned value_bits,
+                                          bool signed_values)
+    {
+        return {underlying, promotion, value_bits, signed_values};
+    }
+    FundamentalType underlying;
+    FundamentalType promotion;
+    unsigned value_bits;
+    bool signed_values;
+
+  private:
+    EnumerationCompletion(FundamentalType underlying, FundamentalType promotion,
+                          unsigned value_bits, bool signed_values)
+        : underlying(underlying), promotion(promotion), value_bits(value_bits),
+          signed_values(signed_values)
+    {
+    }
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -236,10 +269,9 @@ class Context : public Diagnostics
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
-       this underlying type, promoting to `promotion` ([conv.prom]) */
-    void define_enumeration(Enumeration defined, FundamentalType underlying,
-                            FundamentalType promotion, unsigned value_bits = 0,
-                            bool signed_values = false);
+       what `completed` says */
+    void define_enumeration(Enumeration defined,
+                            const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current

@@ -698,18 +698,16 @@ Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
 }
 
 void Context::define_enumeration(Enumeration defined,
-                                 FundamentalType underlying,
-                                 FundamentalType promotion, unsigned value_bits,
-                                 bool signed_values)
+                                 const EnumerationCompletion &completed)
 {
     storage.declarations[defined.index()].defined = true;
     Storage::EnumerationRecord &e =
         storage.enumerations[storage.declarations[defined.index()]
                                  .detail.enumeration_record()];
-    e.underlying = underlying;
-    e.promotion = promotion;
-    e.value_bits = static_cast<uint8_t>(value_bits);
-    e.signed_values = signed_values;
+    e.underlying = completed.underlying;
+    e.promotion = completed.promotion;
+    e.value_bits = static_cast<uint8_t>(completed.value_bits);
+    e.signed_values = completed.signed_values;
 }
 
 DataMember Context::declare_data_member(Location at, Name name, Type type)

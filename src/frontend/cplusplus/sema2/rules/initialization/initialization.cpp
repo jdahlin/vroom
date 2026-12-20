@@ -278,13 +278,13 @@ void InitializationRules::warn_changed_value(Type destination,
         auto known = evaluate(converted.operand(), Report::Nothing);
         if (!known || !*known)
             return;
-        FundamentalType from = converted.operand().type().fundamental_type();
+        FundamentalType from = converted.operand().type().representation();
         bool from_signed = context.is_signed(from);
         common::Int128 before = **known;
         if (from_signed)
             before = static_cast<int64_t>(**known);
         OperationValue value = context.converted_value(
-            **known, from, converted.type().fundamental_type());
+            **known, from, converted.type().representation());
         auto after =
             static_cast<common::Int128>(std::bit_cast<double>(value.value));
         if (before == after)
@@ -301,8 +301,8 @@ void InitializationRules::warn_changed_value(Type destination,
     auto known = evaluate(converted.operand(), Report::Nothing);
     if (!known || !*known)
         return;
-    FundamentalType from = converted.operand().type().fundamental_type();
-    FundamentalType to = converted.type().fundamental_type();
+    FundamentalType from = converted.operand().type().representation();
+    FundamentalType to = converted.type().representation();
     if (context.width(to) >= context.width(from))
         return;
     uint64_t before = **known;
@@ -341,8 +341,8 @@ void InitializationRules::warn_literal_conversion(Type destination,
     auto known = evaluate(source, Report::Nothing);
     if (!known || !*known)
         return;
-    FundamentalType from = source.type().fundamental_type();
-    FundamentalType to = converted.type().fundamental_type();
+    FundamentalType from = source.type().representation();
+    FundamentalType to = converted.type().representation();
     OperationValue value = context.converted_value(**known, from, to);
     if (value.fault == OperationFault::OutOfRange) {
         context.warning(source.where(), "literal-conversion",
@@ -616,7 +616,7 @@ bool InitializationRules::within_enumeration(Expression conversion,
         return true;
     Type from = conversion.operand().type();
     bool from_signed =
-        !from.is_floating_point() && context.is_signed(from.fundamental_type());
+        !from.is_floating_point() && context.is_signed(from.representation());
     if (from.is_floating_point())
         return true;
     unsigned m = e->value_bits();
@@ -793,8 +793,8 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             if (!operand || !*operand)
                 return operand;
             OperationValue value = context.converted_value(
-                **operand, prvalue.operand().type().fundamental_type(),
-                prvalue.type().fundamental_type());
+                **operand, prvalue.operand().type().representation(),
+                prvalue.type().representation());
             if (value.fault == OperationFault::None &&
                 !within_enumeration(prvalue, **operand, report))
                 return Optional<uint64_t>();
@@ -829,7 +829,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return operand;
         OperationValue value =
             context.unary_value(prvalue.unary_operator(), **operand,
-                                prvalue.type().fundamental_type());
+                                prvalue.type().representation());
         if (value.fault == OperationFault::None)
             return Optional<uint64_t>(value.value);
         if (value.fault == OperationFault::NotModelled)
@@ -850,8 +850,8 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return right;
         OperationValue value = context.binary_value(
             prvalue.binary_operator(), **left,
-            prvalue.left().type().unqualified().fundamental_type(), **right,
-            prvalue.right().type().unqualified().fundamental_type());
+            prvalue.left().type().unqualified().representation(), **right,
+            prvalue.right().type().unqualified().representation());
         if (value.fault == OperationFault::None)
             return Optional<uint64_t>(value.value);
         if (value.fault == OperationFault::NotModelled)
@@ -896,13 +896,13 @@ void InitializationRules::note_fault(Expression binary,
         Type left = binary.left().type();
         context.note(at, "shift count {} >= width of type '{}' ({} bits)",
                      common::Int128{right}, left,
-                     common::Int128{context.width(left.fundamental_type())});
+                     common::Int128{context.width(left.representation())});
         return;
     }
     /* (a conversion's: `right` is its operand's value, the type the
        declared one's, cv-qualifiers kept, as clang's) */
     case OperationFault::OutOfRange: {
-        FundamentalType from = binary.operand().type().fundamental_type();
+        FundamentalType from = binary.operand().type().representation();
         Type shown = binary.type();
         if (variable_type && !binary.is_explicit())
             shown = *variable_type;
@@ -992,8 +992,8 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         case ConversionKind::FloatingConversion:
         case ConversionKind::FloatingIntegral: {
             OperationValue value = context.converted_value(
-                *operand, e.operand().type().fundamental_type(),
-                e.type().fundamental_type());
+                *operand, e.operand().type().representation(),
+                e.type().representation());
             if (value.fault != OperationFault::None)
                 return none_value;
             return value.value;
@@ -1022,7 +1022,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         if (!operand)
             return none_value;
         OperationValue value = context.unary_value(e.unary_operator(), *operand,
-                                                   e.type().fundamental_type());
+                                                   e.type().representation());
         if (value.fault == OperationFault::None)
             return value.value;
         warn_fault(e, value, true);
@@ -1040,8 +1040,8 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
             known = *left;
         OperationValue value = context.binary_value(
             e.binary_operator(), known,
-            e.left().type().unqualified().fundamental_type(), *right,
-            e.right().type().unqualified().fundamental_type());
+            e.left().type().unqualified().representation(), *right,
+            e.right().type().unqualified().representation());
         if (value.fault == OperationFault::None) {
             if (!left)
                 return none_value;
@@ -1089,7 +1089,7 @@ void InitializationRules::warn_fault(Expression binary,
              binary.binary_operator() == BinaryOperator::Remainder))
             return;
         common::Int128 wrapped = value.value;
-        if (context.is_signed(binary.type().fundamental_type()))
+        if (context.is_signed(binary.type().representation()))
             wrapped = static_cast<int64_t>(value.value);
         context.warning(binary.where(), "integer-overflow",
                         "overflow in expression; result is {} with type '{}'",

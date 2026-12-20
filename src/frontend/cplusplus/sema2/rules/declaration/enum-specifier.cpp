@@ -25,8 +25,6 @@
 #include "../initialization/initialization.h"
 #include "../basic/qualified-lookup.h"
 
-#include <stdio.h>
-
 namespace cplusplus::sema2
 {
 
@@ -214,23 +212,20 @@ Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
     /* (the increment of 2^64 - 1, no 64-bit value) */
     bool beyond = !was_negative && previous.value == UINT64_MAX;
     bool negative = was_negative && static_cast<int64_t>(value) < 0;
-    /* clang prints the incremented value exactly */
-    std::array<char, 24> text{};
+    /* clang prints the incremented value exactly (2^64 too): formatted
+       only for a diagnostic */
+    common::Int128 exact = value;
     if (beyond)
-        snprintf(text.data(), text.size(), "18446744073709551616");
+        exact = common::Int128(1) << 64;
     else if (negative)
-        snprintf(text.data(), text.size(), "%lld",
-                 static_cast<long long>(value));
-    else
-        snprintf(text.data(), text.size(), "%llu",
-                 static_cast<unsigned long long>(value));
+        exact = static_cast<int64_t>(value);
     if (fixed != FundamentalType::None) {
         if (beyond || !fits(context, value, negative, fixed))
             return context.ill_formed(id, "dcl.enum",
                                       "enumerator value {} is not "
                                       "representable in the underlying type "
                                       "'{}'",
-                                      text.data(), Type::fundamental(fixed));
+                                      exact, Type::fundamental(fixed));
         return EnumeratorValue{.value = value, .type = fixed};
     }
     if (!beyond && fits(context, value, negative, previous.type))
@@ -242,7 +237,7 @@ Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
     context.warning(context.location(id), "enum-too-large",
                     "incremented enumerator value {} is not representable in "
                     "the largest integer type",
-                    text.data());
+                    exact);
     return EnumeratorValue{.value = value, .type = previous.type};
 }
 
@@ -304,7 +299,7 @@ DeclarationRules::enumerator_value(SyntaxElement initializer,
         initialization.explain_not_constant(prvalue, type);
         return failed;
     }
-    EnumeratorValue value{.value = **constant, .type = type.fundamental_type()};
+    EnumeratorValue value{.value = **constant, .type = type.representation()};
     if (type.fundamental_type() == FundamentalType::Int128 ||
         type.fundamental_type() == FundamentalType::UnsignedInt128 ||
         type.fundamental_type() == FundamentalType::BitPreciseInt ||
@@ -345,7 +340,8 @@ void DeclarationRules::complete_enumeration(Enumeration e,
                                             FundamentalType fixed)
 {
     if (fixed != FundamentalType::None) {
-        context.define_enumeration(e, fixed, e.promotion_type());
+        context.define_enumeration(
+            e, EnumerationCompletion::fixed(fixed, e.promotion_type()));
         return;
     }
     /* the bits the values need: of a non-negative value its active bits,
@@ -353,7 +349,7 @@ void DeclarationRules::complete_enumeration(Enumeration e,
     unsigned positive_bits = 0, negative_bits = 0;
     for (Enumerator enumerator : e.enumerators()) {
         EnumeratorValue v{.value = enumerator.value(),
-                          .type = enumerator.type().fundamental_type()};
+                          .type = enumerator.type().representation()};
         if (is_negative(context, v)) {
             auto s = static_cast<int64_t>(v.value);
             unsigned bits = 65 - static_cast<unsigned>(
@@ -409,8 +405,9 @@ void DeclarationRules::complete_enumeration(Enumeration e,
     unsigned value_bits = std::max(positive_bits, 1u);
     if (negative_bits)
         value_bits = std::max(negative_bits, positive_bits + 1);
-    context.define_enumeration(e, underlying, promotion, value_bits,
-                               negative_bits != 0);
+    context.define_enumeration(
+        e, EnumerationCompletion::inferred(underlying, promotion, value_bits,
+                                           negative_bits != 0));
 }
 
 /*

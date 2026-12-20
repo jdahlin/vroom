@@ -286,13 +286,23 @@ class Type
        pointer types, pointer-to-member types, std::nullptr_t, and their
        cv-qualified versions (no member pointer yet) */
     constexpr bool is_scalar() const;
-    /* [basic.fundamental]: which fundamental type (None: another form;
-       of an enumeration, its underlying type: its values'
-       representation, [basic.fundamental]/10).  A representation, not a
-       category: whether the type is fundamental is form(), whether it is
-       integral is_integral() */
+    /* [basic.fundamental]: which fundamental type (None: another form,
+       an enumeration's too).  A category, not a representation: the
+       representation of an enumeration's values is representation() */
     constexpr FundamentalType fundamental_type() const
     {
+        if (stored_.form != TypeForm::Fundamental)
+            return FundamentalType::None;
+        return stored_.which;
+    }
+    /* the fundamental type whose values represent this type's: its own,
+       or an enumeration's underlying type ([basic.fundamental]/10,
+       [dcl.enum]/8: the same representation); None of another form */
+    constexpr FundamentalType representation() const
+    {
+        if (stored_.form != TypeForm::Fundamental &&
+            stored_.form != TypeForm::Enumeration)
+            return FundamentalType::None;
         return stored_.which;
     }
     /* the class, for a class type */

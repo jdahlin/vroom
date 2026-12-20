@@ -60,9 +60,9 @@ Analysed<bool> DeclarationRules::noexcept_specifier(SyntaxElement written)
        narrowing conversion ([dcl.init.list]/7.4: an integer to bool is
        one, unless its value fits) */
     uint64_t v = **value;
-    if (type.fundamental_type() != FundamentalType::Bool && v > 1) {
+    if (type.representation() != FundamentalType::Bool && v > 1) {
         common::Int128 shown = v;
-        if (context.is_signed(type.fundamental_type()))
+        if (context.is_signed(type.representation()))
             shown = static_cast<int64_t>(v);
         return context.ill_formed(argument, "except.spec",
                                   "noexcept specifier argument evaluates to "

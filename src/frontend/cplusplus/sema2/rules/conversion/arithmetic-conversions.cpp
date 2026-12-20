@@ -29,7 +29,7 @@ static FundamentalType corresponding_unsigned(FundamentalType type)
    when that is what it is, else the integral conversion */
 Expression ConversionRules::integral(Expression prvalue, FundamentalType to)
 {
-    FundamentalType from = prvalue.type().unqualified().fundamental_type();
+    FundamentalType from = prvalue.type().unqualified().representation();
     if (from == to)
         return prvalue;
     ConversionKind kind = ConversionKind::Integral;

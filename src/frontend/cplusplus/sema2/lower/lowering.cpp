@@ -24,17 +24,17 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
        binary64 on the targets (long double is not lowered yet) */
     if (type.is_floating_point()) {
-        if (type.fundamental_type() == FundamentalType::Float)
+        if (type.representation() == FundamentalType::Float)
             return Scalar::F32;
-        if (type.fundamental_type() == FundamentalType::Double)
+        if (type.representation() == FundamentalType::Double)
             return Scalar::F64;
         return none_value;
     }
     /* [basic.fundamental]/10: an enumeration's values are its underlying
-       type's, which its fundamental_type() is */
+       type's, which its representation() is */
     if (!type.is_integral() && !type.is_enumeration())
         return none_value;
-    FundamentalType which = type.fundamental_type();
+    FundamentalType which = type.representation();
     if (which == FundamentalType::Bool)
         return Scalar::Bool;
     bool is_signed = context.is_signed(which);
@@ -315,10 +315,9 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
             auto operand = constant(e.operand());
             if (!operand)
                 return none_value;
-            OperationValue value =
-                context.converted_value(static_cast<uint64_t>(*operand),
-                                        e.operand().type().fundamental_type(),
-                                        e.type().fundamental_type());
+            OperationValue value = context.converted_value(
+                static_cast<uint64_t>(*operand),
+                e.operand().type().representation(), e.type().representation());
             if (value.fault != OperationFault::None)
                 return none_value;
             return static_cast<int64_t>(value.value);
@@ -335,7 +334,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
             return none_value;
         OperationValue value = context.unary_value(
             e.unary_operator(), static_cast<uint64_t>(*operand),
-            e.type().fundamental_type());
+            e.type().representation());
         if (value.fault != OperationFault::None)
             return none_value;
         return static_cast<int64_t>(value.value);
@@ -349,9 +348,9 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
             return none_value;
         OperationValue value = context.binary_value(
             e.binary_operator(), static_cast<uint64_t>(*left),
-            e.left().type().unqualified().fundamental_type(),
+            e.left().type().unqualified().representation(),
             static_cast<uint64_t>(*right),
-            e.right().type().unqualified().fundamental_type());
+            e.right().type().unqualified().representation());
         if (value.fault != OperationFault::None)
             return none_value;
         return static_cast<int64_t>(value.value);
@@ -780,7 +779,7 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
         /* (a floating-point value's: its sign flipped, -0.0 of 0.0) */
         if (codegen::gen::scalar_is_float(*scalar))
             return b.negate(value);
-        bool is_signed = context.is_signed(e.type().fundamental_type());
+        bool is_signed = context.is_signed(e.type().representation());
         return b.binary(Binary::Sub, b.integer(type, 0), value, is_signed,
                         is_signed);
     }
@@ -805,7 +804,7 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
         refuse(e.where(), "expr", "lowering an operator of this type");
         return b.integer(vir::Type::I32, 0);
     }
-    bool is_signed = context.is_signed(operands.fundamental_type());
+    bool is_signed = context.is_signed(operands.representation());
     Value left = expression(e.left(), b);
     Value right = expression(e.right(), b);
     struct Operation {

@@ -64,7 +64,7 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     if (result.is_enumeration()) {
         /* (to a bool underlying type the conversion is [conv.bool]'s:
            nonzero is true) */
-        if (result.fundamental_type() == FundamentalType::Bool &&
+        if (result.representation() == FundamentalType::Bool &&
             (from.is_integral() || from.is_enumeration() ||
              from.is_floating_point()))
             return Optional<ConversionKind>(ConversionKind::Boolean);

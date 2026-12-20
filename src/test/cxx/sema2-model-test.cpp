@@ -371,6 +371,53 @@ void classification(OneClass &x)
     VCHECK(!x.type().is_scalar() && !x.type().is_integral());
 }
 
+/* [dcl.enum]/1: three enumerations of one storage, two of base int and
+   one of base bool */
+struct ThreeEnumerations {
+    Storage storage;
+    DeclarationIndex e, f, b;
+    DeclarationIndex declare()
+    {
+        auto record = std::bit_cast<Storage::DeclarationRecord>(
+            std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
+        record.detail =
+            DeclarationDetail::enumeration(storage.enumerations.append({}));
+        return storage.declarations.append(record);
+    }
+    ThreeEnumerations() : e(declare()), f(declare()), b(declare()) {}
+    Type type(DeclarationIndex declared, FundamentalType base) const
+    {
+        return Type::bound(storage,
+                           StoredType::of_enumeration(declared, base));
+    }
+};
+
+/* [basic.types]/9, [basic.compound]/1, [dcl.enum]/8: an enumeration is a
+   scalar, compound type, neither fundamental nor integral, another type
+   than its underlying type and than another enumeration of the same base,
+   whose values are its underlying type's (representation(), which
+   fundamental_type() is not) */
+void enumeration_categories(ThreeEnumerations &three)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type e = three.type(three.e, FundamentalType::Int);
+    Type f = three.type(three.f, FundamentalType::Int);
+    Type b = three.type(three.b, FundamentalType::Bool);
+    for (Type t : {e, e.qualified({.const_ = true}), b}) {
+        VCHECK(t.is_enumeration() && t.is_scalar());
+        VCHECK(t.form() != TypeForm::Fundamental);
+        VCHECK(!t.is_integral() && !t.is_arithmetic());
+        VCHECK(t.fundamental_type() == FundamentalType::None);
+    }
+    VCHECK(e.representation() == FundamentalType::Int);
+    VCHECK(e.qualified({.const_ = true}).representation() ==
+           FundamentalType::Int);
+    VCHECK(b.representation() == FundamentalType::Bool);
+    VCHECK(!(e == f) && !(e == int_) && !(e == b));
+    VCHECK(e == three.type(three.e, FundamentalType::Int));
+    VCHECK(int_.representation() == FundamentalType::Int);
+}
+
 /* two classes, one per storage */
 struct TwoClasses {
     OneClass x, y;
@@ -566,6 +613,9 @@ int main()
            "a variable's detail read as a variable's");
     expect(fails(two, detail_read_as_another_kind), true,
            "a variable's detail read as a function's");
+    ThreeEnumerations enumerations;
+    expect(fails(enumerations, enumeration_categories), false,
+           "an enumeration's category and representation");
     expect(fails(literal, literal_value_whole), false,
            "a literal's value, both halves");
     expect(fails(literal, literal_read_as_call), true,
