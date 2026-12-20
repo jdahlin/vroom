@@ -66,6 +66,26 @@ bool qualification_converts(Type from, Type to)
     return converts && *converts;
 }
 
+/* [over.ics.rank]/3.2.5: `a` and `b` differ only in their qualification
+   conversion: each makes none but lvalue transformations and a
+   qualification adjustment, or both make the same [conv.ptr]/2
+   conversion to cv void*, one adjusting qualifications after it (a null
+   pointer conversion converts to its result type at once: two of them
+   differ in that conversion) */
+bool qualification_at_most(ConversionKind k)
+{
+    return k == ConversionKind::Identity || k == ConversionKind::Qualification;
+}
+
+bool differ_in_qualification(const Sequence &a, const Sequence &b)
+{
+    if (qualification_at_most(a.operation) &&
+        qualification_at_most(b.operation))
+        return true;
+    return a.operation == ConversionKind::PointerToVoid &&
+           b.operation == ConversionKind::PointerToVoid;
+}
+
 } // namespace
 
 bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
@@ -138,6 +158,7 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
         if ((*classified)->rank == ConversionRank::Promotion)
             s.rank = ConversionRank::Promotion;
         s.to_fixed_underlying = (*classified)->to_fixed_underlying;
+        s.operation = (*classified)->operation;
         return s;
     }
     if (to == Type::fundamental(FundamentalType::Bool)) {
@@ -149,13 +170,16 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
         if (!from.as_pointer())
             return bad();
         s.pointer_to_bool = true;
+        s.operation = ConversionKind::Boolean;
         return s;
     }
     if (to == Type::fundamental(FundamentalType::StdNullptrT)) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */
-        if (argument.is_null_pointer_constant())
+        if (argument.is_null_pointer_constant()) {
+            s.operation = ConversionKind::NullPointer;
             return s;
+        }
         return bad();
     }
     if (to.as_pointer())
@@ -177,6 +201,7 @@ Analysed<Sequence> ConversionSequenceRules::pointer(Expression argument,
     if (!*classified)
         return bad();
     s.rank = (*classified)->rank;
+    s.operation = (*classified)->operation;
     s.to_void_pointer =
         (*classified)->operation == ConversionKind::PointerToVoid;
     s.qualification_after = (*classified)->qualification_after;
@@ -347,7 +372,7 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        ([conv.qual]) and yield similar types T1 and T2, respectively, where
        T1 can be converted to T2 by a qualification conversion" (types
        that are not similar convert neither way) */
-    if (!(ta == tb) && ta.as_pointer()) {
+    if (!(ta == tb) && ta.as_pointer() && differ_in_qualification(a, b)) {
         int c = prefer(qualification_converts(ta, tb),
                        qualification_converts(tb, ta));
         if (c)

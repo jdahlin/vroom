@@ -1,0 +1,6 @@
+sema2-overload-null-pointer.cpp:7:18: error: call to 'f' is ambiguous [over.match.best]
+sema2-overload-null-pointer.cpp:5:5: note: candidate function
+sema2-overload-null-pointer.cpp:6:5: note: candidate function
+sema2-overload-null-pointer.cpp:8:18: error: call to 'f' is ambiguous [over.match.best]
+sema2-overload-null-pointer.cpp:5:5: note: candidate function
+sema2-overload-null-pointer.cpp:6:5: note: candidate function

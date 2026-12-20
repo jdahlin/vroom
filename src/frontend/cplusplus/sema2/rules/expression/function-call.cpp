@@ -240,6 +240,13 @@ Checked ExpressionRules::call_arguments(
    the return type."; a fundamental type has none */
 static void associated_namespaces(Type type, ScratchFrame<Scope> &out)
 {
+    /* (an expression's type is no reference, [expr.type]/1, but a
+       function type's parameter or return type may be: its entities are
+       those of the type referred to) */
+    if (auto reference = type.as_reference()) {
+        associated_namespaces(reference->referred(), out);
+        return;
+    }
     if (auto pointer = type.as_pointer()) {
         associated_namespaces(pointer->pointee(), out);
         return;

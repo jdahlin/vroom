@@ -19,6 +19,10 @@ struct ConversionSequence {
        ones need classes, which are refused before one is formed */
     enum class Form : uint8_t { Bad, Standard, Ellipsis };
     Form form = Form::Bad;
+    /* the conversion of the third group of [conv]/1 or [conv.qual] the
+       sequence makes, as the conversion rules classified it (Identity:
+       none but lvalue transformations) */
+    ConversionKind operation = ConversionKind::Identity;
     ConversionRank rank = ConversionRank::ExactMatch;
     /* the identity conversion: none but lvalue transformations
        ([over.ics.rank]/3.2.1) */
