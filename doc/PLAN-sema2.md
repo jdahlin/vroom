@@ -194,6 +194,25 @@ substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
 
+## Layers
+
+sema2's directories are layers, each including only those below it;
+`vtest --check cxx-layering` (CI) fails on an include across them, a
+relative one or one from the include root:
+
+| Directory | Includes none of | Because |
+| --- | --- | --- |
+| `syntax/` | `model/`, `storage/`, `context/`, `rules/`, `lower/` | the grammar views know no model |
+| `model/` | `storage/`, `context/`, `rules/`, `lower/` | a handle's header names no record |
+| `storage/` | `context/`, `rules/`, `lower/` | storage is below what builds in it |
+| `context/` | `rules/`, `lower/` | a rule asks the context, not the reverse |
+| `rules/` | `storage/`, `lower/` | a rule sees the context and the model, never storage |
+| `lower/` | `rules/`, `syntax/` | lowering reads the model |
+
+`sema2.cpp`, at the top, is the entry point and the only file that names
+both `rules/` and `lower/`.  The model's handles are defined in
+`storage/model.cpp`, which may read the records.
+
 ## Context
 
 A rule asks one `Context` (`context/context.h`), made of parts that each

@@ -7,7 +7,10 @@
  * through a VPRIV function declared in cplusplus-internal.h.  The unit layer (emit/) and the
  * ABI's data (abi/) never include the old C-AST lowering (lower/): they are what remains when
  * it is deleted (doc/PLAN-cxx-emit.md, U5).  The rewritten analysis (sema2/) uses nothing of the
- * old one: it includes none of its headers either (doc/PLAN-sema2.md).
+ * old one: it includes none of its headers either (doc/PLAN-sema2.md).  Inside sema2, its
+ * directories are layers (doc/PLAN-sema2.md, "Layers"): syntax/ and model/ at the bottom, then
+ * storage/, context/, and rules/ and lower/ apart from each other; sema2.cpp at the top is the
+ * only file that names both.
  */
 #include <array>
 #include <stdio.h>
@@ -24,6 +27,64 @@ constexpr std::array<const char *, 4> parser_directories = {
 constexpr std::array<const char *, 2> keep_apart = {"emit", "abi"};
 constexpr std::array<const char *, 3> suffixes = {".cpp", ".h", ".inc"};
 constexpr const char *frontend = "src/frontend/cplusplus/";
+constexpr const char *sema2_root = "src/frontend/cplusplus/sema2/";
+
+/* sema2's layers: no file of `from` includes a file of `to` */
+struct Sema2Layering {
+    const char *from;
+    const char *to;
+    const char *why;
+};
+constexpr std::array<Sema2Layering, 18> sema2_layering = {{
+    {.from = "syntax", .to = "model", .why = "the grammar views know no model"},
+    {.from = "syntax",
+     .to = "storage",
+     .why = "the grammar views know no model"},
+    {.from = "syntax",
+     .to = "context",
+     .why = "the grammar views know no model"},
+    {.from = "syntax", .to = "rules", .why = "the grammar views know no model"},
+    {.from = "syntax", .to = "lower", .why = "the grammar views know no model"},
+    {.from = "model",
+     .to = "storage",
+     .why = "a handle's header names no record"},
+    {.from = "model",
+     .to = "context",
+     .why = "the model is below what builds it"},
+    {.from = "model",
+     .to = "rules",
+     .why = "the model is below what builds it"},
+    {.from = "model",
+     .to = "lower",
+     .why = "the model is below what consumes it"},
+    {.from = "storage",
+     .to = "context",
+     .why = "storage is below what builds in it"},
+    {.from = "storage",
+     .to = "rules",
+     .why = "storage is below what builds in it"},
+    {.from = "storage",
+     .to = "lower",
+     .why = "storage is below what consumes it"},
+    {.from = "context",
+     .to = "rules",
+     .why = "a rule asks the context, not the reverse"},
+    {.from = "context", .to = "lower", .why = "the context does not lower"},
+    {.from = "rules",
+     .to = "storage",
+     .why = "a rule sees the context and the model, never storage"},
+    {.from = "rules",
+     .to = "lower",
+     .why =
+         "rules and lowering know nothing of each other: sema2.cpp joins them"},
+    {.from = "lower",
+     .to = "rules",
+     .why =
+         "rules and lowering know nothing of each other: sema2.cpp joins them"},
+    {.from = "lower",
+     .to = "syntax",
+     .why = "lowering reads the model, not the syntax"},
+}};
 
 /* the text after the opening quote or angle bracket of an `#include` that starts a line
    (leading space allowed), to the end of the line */
@@ -98,6 +159,77 @@ bool includes_lowering(const Include &i)
             return true;
     }
     return false;
+}
+
+/* a sema2 directory's name, NUL terminated */
+using Layer = std::array<char, 32>;
+
+/* the sema2 directory a file is in (`rules` of sema2/rules/basic/x.cpp), into `out`; false for a
+   file outside sema2 or at its top */
+bool sema2_layer_of_file(const char *path, Layer &out)
+{
+    size_t root = strlen(sema2_root);
+    if (strncmp(path, sema2_root, root))
+        return false;
+    const char *rest = path + root;
+    const char *slash = strchr(rest, '/');
+    if (!slash || static_cast<size_t>(slash - rest) >= out.size())
+        return false;
+    memcpy(out.data(), rest, static_cast<size_t>(slash - rest));
+    out[static_cast<size_t>(slash - rest)] = 0;
+    return true;
+}
+
+/* the sema2 directory a quoted include of the file at `path` resolves into, into `out`: a path
+   relative to the file's directory, or one from src/include's root (frontend/cplusplus/sema2/...);
+   false for one outside sema2's directories */
+bool sema2_layer_of_include(const char *path, const Include &inc, Layer &out)
+{
+    ptrdiff_t found = path_length(inc, "\"");
+    if (inc.open != '"' || found < 0)
+        return false;
+    auto length = static_cast<size_t>(found);
+    /* the components of the include's directory, from src/ */
+    std::array<char, 512> joined{};
+    size_t at = 0;
+    static constexpr const char *from_root = "frontend/cplusplus/sema2/";
+    size_t root_length = strlen(from_root);
+    const char *base = path;
+    auto base_length = static_cast<size_t>(strrchr(path, '/') + 1 - path);
+    if (length > root_length && !memcmp(inc.path, from_root, root_length)) {
+        base = "src/";
+        base_length = 4;
+    }
+    if (base_length + length + 1 > joined.size())
+        return false;
+    memcpy(joined.data(), base, base_length);
+    at = base_length;
+    /* each component of the include: `..` drops the last one kept */
+    const char *p = inc.path;
+    const char *end = inc.path + length;
+    while (p < end) {
+        const auto *slash = static_cast<const char *>(
+            memchr(p, '/', static_cast<size_t>(end - p)));
+        const char *stop = end;
+        if (slash)
+            stop = slash;
+        auto n = static_cast<size_t>(stop - p);
+        if (n == 2 && p[0] == '.' && p[1] == '.') {
+            if (at < 2)
+                return false;
+            at--;
+            while (at > 0 && joined[at - 1] != '/')
+                at--;
+        } else if (!(n == 1 && p[0] == '.')) {
+            memcpy(joined.data() + at, p, n);
+            at += n;
+            if (stop < end)
+                joined[at++] = '/';
+        }
+        p = stop + 1;
+    }
+    joined[at] = 0;
+    return sema2_layer_of_file(joined.data(), out);
 }
 
 bool in_directory(const char *path, const char *directory)
@@ -213,12 +345,35 @@ int run_layering(Context &c)
             sema2_includes++;
         }
     }
+    int across = 0;
+    for (int i = 0; i < c.tree.n; i++) {
+        const SourceFile &f = c.tree[i];
+        Layer layer{};
+        if (!source_suffix(f.path) || !sema2_layer_of_file(f.path, layer))
+            continue;
+        Include inc;
+        IncludeLines lines(f);
+        while (lines.next(&inc)) {
+            Layer target{};
+            if (!sema2_layer_of_include(f.path, inc, target))
+                continue;
+            for (const Sema2Layering &rule : sema2_layering)
+                if (!strcmp(layer.data(), rule.from) &&
+                    !strcmp(target.data(), rule.to)) {
+                    c.print("%s:%d: sema2's %s/ includes %s/: %s "
+                            "(doc/PLAN-sema2.md, \"Layers\")",
+                            f.path, lines.number, layer.data(), target.data(),
+                            rule.why);
+                    across++;
+                }
+        }
+    }
     c.print("cxx-layering: %d parser files, %d include(s) of sema; %d emit/abi "
             "files, %d include(s) of lower/; %d sema2 files, %d include(s) of "
-            "sema",
+            "sema, %d across its layers",
             parser_files, sema_includes, apart_files, lowered, sema2_files,
-            sema2_includes);
-    if (sema_includes || lowered || sema2_includes)
+            sema2_includes, across);
+    if (sema_includes || lowered || sema2_includes || across)
         return 1;
     return 0;
 }
@@ -227,7 +382,7 @@ Check layering = {
     .name = "cxx-layering",
     .about =
         "no parser or sema2 file includes sema; emit/ and abi/ do not include "
-        "lower/",
+        "lower/; sema2's directories include only those below them",
     .run = run_layering};
 CheckRegistration layering_registration(&layering);
 
