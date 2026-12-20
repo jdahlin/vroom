@@ -578,8 +578,18 @@ static int analyse_translation_unit(
     /* -fsema2: the rewritten rules alone (doc/PLAN-sema2.md); they have no
        lowering yet */
     if (tokens.files.behavior.sema2) {
-        if (diagnostics.error_count)
+        /* sema2 follows C++20 (n4861) alone */
+        if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
+            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 only: use "
+                              "-std=c++20 or -std=gnu++20\n");
             return 1;
+        }
+        if (diagnostics.error_count || diagnostics.fatal_count ||
+            pp::error_count(p)) {
+            dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
+                              "syntax errors\n");
+            return 1;
+        }
         if (sema2::analyse_translation_unit(tree, tokens, parse, o->errfd))
             return 1;
         if (co->emit || *prefix) {

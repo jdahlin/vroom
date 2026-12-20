@@ -25,6 +25,23 @@ old analysis, right after the parse.  There is no fallback: what sema2 has
 no rule for yet is an error naming its subclause ("-fsema2 does not analyse
 X yet [label]").  Without the flag nothing changes.
 
+## Scope: C++20, measured on clang's tests
+
+sema2 follows C++20 (n4861) alone: `-fsema2` with another `-std=` is an
+error.  Its measure is `vtest sema2`: the 978 C++20 runs (last `-std=` is
+c++20, gnu++20 or c++2a, as `cxx-sema --by-std` counts them) of cxx-sema's
+tests (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
+against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
+no clang runs): agree, not yet (a refusal), not parsed (the parser's or
+preprocessor's errors stop sema2), wrong and crash (always failures).
+`src/test/cxx/sema2/clang-cxx20.tsv` is the ratchet: an agreeing run must go
+on agreeing, a new one is blessed in the commit that made it.  The summary
+tallies refusals by subclause in the tests' own files: what to write next.
+
+Baseline (S2-1): 3 agree, 877 not yet, 98 not parsed, 0 wrong; 12035
+refusals: [dcl.pre] 5766 (simple-declarations), [namespace.def] 2026,
+[temp.pre] 1301, [basic.fundamental] 1125, [dcl.fct] 681, ...
+
 ## Layers
 
 | Layer | Responsibility | Where |

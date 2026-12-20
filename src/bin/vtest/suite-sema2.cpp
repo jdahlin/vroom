@@ -1,0 +1,458 @@
+/*
+ * The sema2 suite: the rewritten analysis (-fsema2, doc/PLAN-sema2.md) on the C++20 runs of cxx-sema's
+ * tests: clang's clang/test/CXX, SemaCXX and SemaTemplate (work/testsuites/llvm,
+ * src/scripts/fetch-testsuites.sh llvm) and src/test/cxx/sema.  Clang's answers are the recorded
+ * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
+ * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a, as cxx-sema --by-std
+ * counts them), compiled with `v++ -std=MODE -fsyntax-only -fsema2` and the line's -D and -U
+ * options.  Its outcome:
+ *
+ *   agree      no refusal, and the error lines are clang's
+ *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
+ *   not-parsed the parser reported errors, so sema2 did not run (the parser's to fix, not sema2's)
+ *   wrong      no refusal, and the error lines differ from clang's: always a failure
+ *   crash      v++ ended by a signal: always a failure
+ *
+ * src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
+ * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
+ * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
+ */
+#include "check.h"
+#include "collector.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <host/posix.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };
+
+constexpr const char *outcome_names[] = {"agree", "not-yet", "not-parsed",
+                                         "wrong", "crash"};
+
+struct Run {
+    char *test = nullptr;     /* the oracle's TEST */
+    char *name = nullptr;     /* TEST, or TEST#N for its Nth C++20 run */
+    char *path = nullptr;     /* the test's file */
+    char *standard = nullptr; /* -std=c++20 or -std=gnu++20 */
+    char *defines = nullptr;  /* its -D and -U options, space-separated */
+    Array<int> errors;        /* clang's error lines */
+    Outcome outcome = Outcome::NotYet;
+    char *detail = nullptr; /* not-yet: the subclause; wrong: the lines */
+    Array<char *>
+        refusals; /* the subclause of every refusal in the test's file (sema2 goes on with the next declaration) */
+};
+
+struct Sema2Suite {
+    char *tests = nullptr; /* clang/test */
+    char *root = nullptr;  /* the checkout */
+    Array<Run> runs;
+    char *expectation = nullptr; /* the expectation file's text, "\n" first */
+};
+
+Sema2Suite suite;
+
+/* [N,N,...] -> numbers */
+void numbers_read(const char *field, Array<int> *out)
+{
+    for (const char *p = field; *p;) {
+        char *end = nullptr;
+        long v = strtol(p, &end, 10);
+        if (end == p)
+            break;
+        out->add() = static_cast<int>(v);
+        p = end;
+        if (*p == ',')
+            p++;
+    }
+}
+
+bool contains(const Array<int> &a, int v)
+{
+    for (int i = 0; i < a.n; i++)
+        if (a.v[i] == v)
+            return true;
+    return false;
+}
+
+/* the run's -std= option when its last one is C++20, else null */
+char *cxx20(const char *options)
+{
+    const char *last = nullptr;
+    for (const char *p = strstr(options, "-std="); p;
+         p = strstr(p + 5, "-std="))
+        last = p;
+    if (!last)
+        return nullptr;
+    size_t n = strcspn(last, " ");
+    char *mode = text_format("%.*s", static_cast<int>(n), last);
+    for (const char *edition : {"-std=c++20", "-std=c++2a"})
+        if (!strcmp(mode, edition))
+            return text_dup("-std=c++20");
+    for (const char *edition : {"-std=gnu++20", "-std=gnu++2a"})
+        if (!strcmp(mode, edition))
+            return text_dup("-std=gnu++20");
+    return nullptr;
+}
+
+/* the -D, -U, -I and -isystem options of a RUN line's options (the latter two with their
+   directory as the next word) */
+char *defines_of(const char *options)
+{
+    char *out = text_dup("");
+    for (const char *p = options; *p;) {
+        while (*p == ' ')
+            p++;
+        const char *end = strchr(p, ' ');
+        if (!end)
+            end = p + strlen(p);
+        size_t n = static_cast<size_t>(end - p);
+        bool include = (n == 8 && !memcmp(p, "-isystem", 8)) ||
+                       (n == 2 && !memcmp(p, "-I", 2));
+        if (include && *end) {
+            /* the option and its directory */
+            const char *word = end + 1;
+            end = strchr(word, ' ');
+            if (!end)
+                end = word + strlen(word);
+            n = static_cast<size_t>(end - p);
+        }
+        /* -DX, -UX, -IDIR, -isystemDIR, or one with its word */
+        bool joined =
+            n > 2 && p[0] == '-' && (p[1] == 'D' || p[1] == 'U' || p[1] == 'I');
+        joined = joined || (n > 8 && !memcmp(p, "-isystem", 8));
+        if (include || joined)
+            out = text_format("%s %.*s", out, static_cast<int>(n), p);
+        p = end;
+    }
+    return out;
+}
+
+/* the subclause at the end of a refusal: "... yet [LABEL]" */
+char *refused_subclause(const char *message)
+{
+    const char *open = strrchr(message, '[');
+    const char *close = strrchr(message, ']');
+    if (!open || !close || close < open)
+        return text_dup("?");
+    return text_format("%.*s", static_cast<int>(close - open - 1), open + 1);
+}
+
+void run_one(Run &r)
+{
+    Array<char *> args;
+    args.add() = text_dup("-x");
+    args.add() = text_dup("c++");
+    args.add() = r.standard;
+    args.add() = text_dup("-fsyntax-only");
+    args.add() = text_dup("-fsema2");
+    args.add() = text_dup("-fno-color-diagnostics");
+    for (char *p = r.defines; *p;) {
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            break;
+        char *end = strchr(p, ' ');
+        if (end)
+            *end = 0;
+        args.add() = text_dup(p);
+        if (!end)
+            break;
+        *end = ' ';
+        p = end;
+    }
+    args.add() = r.path;
+    char *diagnostics = nullptr;
+    /* in the test's directory: its options name ./Inputs and the like */
+    char *directory = text_dup(r.path);
+    *strrchr(directory, '/') = 0;
+    int status =
+        compile_capture(directory, args.v, args.n, &diagnostics, nullptr);
+    if (status != 0 && status != 1) {
+        r.outcome = Outcome::Crash;
+        r.detail = text_format("status %d", status);
+        return;
+    }
+    /* a refusal anywhere (a header's too) decides: sema2 has no rule yet;
+       those in the test's file are tallied, as cxx-sema counts the
+       declarations that start in it */
+    const char *name = strrchr(r.path, '/') + 1;
+    size_t name_length = strlen(name);
+    bool refused = false;
+    for (const char *line = diagnostics; line && *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        char *text = text_format("%.*s", static_cast<int>(end - line), line);
+        if (const char *refusal = strstr(text, "-fsema2 does not analyse")) {
+            char *subclause = refused_subclause(refusal);
+            if (!refused)
+                r.detail = subclause;
+            refused = true;
+            /* NAME:LINE: or .../NAME:LINE: at the start */
+            const char *at = strstr(text, name);
+            if (at && at[name_length] == ':' && (at == text || at[-1] == '/') &&
+                at < refusal)
+                r.refusals.add() = subclause;
+        }
+        free(text);
+        line = end;
+        if (*line)
+            line++;
+    }
+    if (refused) {
+        r.outcome = Outcome::NotYet;
+        return;
+    }
+    /* sema2 did not run: the parser's or the preprocessor's errors */
+    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
+        strstr(diagnostics, ": fatal error: ")) {
+        r.outcome = Outcome::NotParsed;
+        return;
+    }
+    /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error
+       elsewhere counts as line 0, which clang never has */
+    Array<int> lines;
+    for (char *line = diagnostics; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next)
+            *next = 0;
+        if (char *error = strstr(line, ": error: ")) {
+            *error = 0;
+            /* PATH:LINE:COL */
+            char *column = strrchr(line, ':');
+            int number = 0;
+            if (column) {
+                *column = 0;
+                char *row = strrchr(line, ':');
+                if (row) {
+                    *row = 0;
+                    size_t n = strlen(line);
+                    bool ours =
+                        n >= name_length &&
+                        !strcmp(line + n - name_length, name) &&
+                        (n == name_length || line[n - name_length - 1] == '/');
+                    if (ours)
+                        number = atoi(row + 1);
+                }
+            }
+            if (!contains(lines, number))
+                lines.add() = number;
+        }
+        if (!next)
+            break;
+        line = next + 1;
+    }
+    bool same = lines.n == r.errors.n;
+    for (int i = 0; same && i < lines.n; i++)
+        same = contains(r.errors, lines.v[i]);
+    if (same) {
+        r.outcome = Outcome::Agree;
+        return;
+    }
+    r.outcome = Outcome::Wrong;
+    char *ours = text_dup("");
+    for (int i = 0; i < lines.n; i++)
+        ours = text_format("%s%s%d", ours, i ? "," : "", lines.v[i]);
+    char *clangs = text_dup("");
+    for (int i = 0; i < r.errors.n; i++)
+        clangs = text_format("%s%s%d", clangs, i ? "," : "", r.errors.v[i]);
+    r.detail = text_format("errors on lines [%s], clang's [%s]", ours, clangs);
+}
+
+/* the run agreed in the expectation */
+bool agreed_before(const Run &r)
+{
+    char *needle = text_format("\n%s\tagree\n", r.name);
+    bool found = strstr(suite.expectation, needle) != nullptr;
+    free(needle);
+    return found;
+}
+
+char *judge_run(void *, const Instance &instance)
+{
+    Run &r = suite.runs.v[instance.index];
+    run_one(r);
+    switch (r.outcome) {
+    case Outcome::Crash:
+        return text_format("crash: %s", r.detail);
+    case Outcome::Wrong:
+        return text_format("wrong: %s", r.detail);
+    case Outcome::NotParsed:
+    case Outcome::NotYet:
+        if (agreed_before(r))
+            return text_format("LOST: agreed, now %s",
+                               outcome_names[static_cast<size_t>(r.outcome)]);
+        return nullptr;
+    case Outcome::Agree:
+        if (!agreed_before(r))
+            return text_dup("GAINED: agrees now, rerun with --bless");
+        return nullptr;
+    }
+    return nullptr;
+}
+
+/* SUBCLAUSE's count in the tally, made 0 when new */
+int &tally_of(Array<char *> *subclauses, Array<int> *counts,
+              const char *subclause)
+{
+    int k = 0;
+    while (k < subclauses->n && strcmp(subclauses->v[k], subclause))
+        k++;
+    if (k == subclauses->n) {
+        subclauses->add() = text_dup(subclause);
+        counts->add() = 0;
+    }
+    return counts->v[k];
+}
+
+/* the tally, most first, at most twenty */
+void tally_print(const char *heading, Array<char *> &subclauses,
+                 Array<int> &counts)
+{
+    for (int a = 1; a < counts.n; a++)
+        for (int b = a; b > 0 && counts.v[b - 1] < counts.v[b]; b--) {
+            std::swap(counts.v[b - 1], counts.v[b]);
+            std::swap(subclauses.v[b - 1], subclauses.v[b]);
+        }
+    printf("sema2: %s:", heading);
+    for (int k = 0; k < subclauses.n && k < 20; k++)
+        printf(" [%s] %d", subclauses.v[k], counts.v[k]);
+    printf("\n");
+}
+
+void summary_print()
+{
+    std::array<int, 5> counts = {};
+    Array<char *> first, every;
+    Array<int> first_counts, every_counts;
+    int refusals = 0;
+    for (int i = 0; i < suite.runs.n; i++) {
+        const Run &r = suite.runs.v[i];
+        counts[static_cast<size_t>(r.outcome)]++;
+        if (r.outcome != Outcome::NotYet)
+            continue;
+        tally_of(&first, &first_counts, r.detail)++;
+        for (int k = 0; k < r.refusals.n; k++)
+            tally_of(&every, &every_counts, r.refusals.v[k])++;
+        refusals += r.refusals.n;
+    }
+    printf("sema2: %d C++20 runs (clang/test/CXX, SemaCXX, SemaTemplate, "
+           "src/test/cxx/sema): %d agree, %d not yet, %d not parsed, %d wrong, "
+           "%d crash; %d refusals in the tests' files\n",
+           suite.runs.n, counts[0], counts[1], counts[2], counts[3], counts[4],
+           refusals);
+    tally_print("runs by first refusal", first, first_counts);
+    tally_print("refusals by subclause", every, every_counts);
+}
+
+int run_sema2(const Host &h, const Options &o)
+{
+    suite.tests =
+        text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
+    struct stat st = {};
+    if (stat(suite.tests, &st)) {
+        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
+                suite.tests);
+        return 1;
+    }
+    char *oracle_path =
+        text_format("%s/src/test/cxx/sema/clang-oracle.tsv", h.source_root);
+    char *expectation_path =
+        text_format("%s/src/test/cxx/sema2/clang-cxx20.tsv", h.source_root);
+    size_t n = 0;
+    char *oracle = file_text(oracle_path, &n);
+    if (!oracle) {
+        fprintf(stderr, "cannot read %s\n", oracle_path);
+        return 1;
+    }
+    char *before = file_text(expectation_path, &n);
+    if (!before)
+        before = text_dup("");
+    suite.expectation = text_format("\n%s", before);
+    for (char *line = oracle; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next)
+            *next = 0;
+        /* TEST TAB OPTIONS TAB err=LINES|skip=WHY ... */
+        std::array<char *, 3> f = {};
+        size_t k = 0;
+        for (char *rest = line; rest && k < f.size();) {
+            f[k++] = rest;
+            char *tab = strchr(rest, '\t');
+            rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+        }
+        char *standard = nullptr;
+        if (*line != '#' && k == 3)
+            standard = cxx20(f[1]);
+        if (standard && !strncmp(f[2], "err=", 4)) {
+            int same_test = 0;
+            for (int i = 0; i < suite.runs.n; i++)
+                same_test += !strcmp(suite.runs.v[i].test, f[0]);
+            Run &r = suite.runs.add();
+            r.test = text_dup(f[0]);
+            r.name = text_dup(f[0]);
+            if (same_test)
+                r.name = text_format("%s#%d", f[0], same_test + 1);
+            /* src/... is this checkout's, the rest clang's */
+            if (!strncmp(f[0], "src/", 4))
+                r.path = text_format("%s/%s", h.source_root, f[0]);
+            else
+                r.path = text_format("%s/%s", suite.tests, f[0]);
+            r.standard = standard;
+            r.defines = defines_of(f[1]);
+            numbers_read(f[2] + 4, &r.errors);
+        }
+        if (!next)
+            break;
+        line = next + 1;
+    }
+    Collector collector;
+    for (int i = 0; i < suite.runs.n; i++)
+        collector.test(suite.runs.v[i].name);
+    /* judged in this process: the summary reads every run's outcome */
+    int status =
+        collector_run("sema2", collector, judge_run, nullptr, o, false);
+    if (o.list)
+        return status;
+    summary_print();
+    if (!o.bless)
+        return status;
+    FILE *out = fopen(expectation_path, "wb");
+    if (!out)
+        return 1;
+    fputs("# RUN\toutcome [subclause]: the C++20 runs of clang/test/CXX under "
+          "-fsema2; vtest sema2 --bless\n",
+          out);
+    for (int i = 0; i < suite.runs.n; i++) {
+        const Run &r = suite.runs.v[i];
+        fprintf(out, "%s\t%s", r.name,
+                outcome_names[static_cast<size_t>(r.outcome)]);
+        if (r.outcome == Outcome::NotYet)
+            fprintf(out, "\t%s", r.detail);
+        fputc('\n', out);
+    }
+    fclose(out);
+    return 0;
+}
+
+Suite sema2_suite = {.name = "sema2",
+                     .covers = "src/frontend/cplusplus/sema2 "
+                               "src/test/cxx/sema2",
+                     .about = "-fsema2 on the C++20 runs of clang's C++ "
+                              "tests, against clang's recorded error lines",
+                     .run = run_sema2};
+SuiteRegistration sema2_registration(&sema2_suite);
+
+} // namespace
+
+} // namespace vtest_suite

@@ -110,6 +110,7 @@ ci_test(generic vlink-opts "" [=["$BUILD/vtest" vlink-opts]=])
 ci_test(generic onboarding "" [=["$BUILD/vtest" onboarding]=])
 ci_test(generic cxx-depfile "" [=["$BUILD/vtest" cxx-depfile]=])
 ci_test(generic cxx-sema "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" cxx-sema' sh "$BUILD"]=])
+ci_test(generic sema2 "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" sema2' sh "$BUILD"]=])
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" vir-roundtrip -j "$J"]=])
 ci_test(generic vir-shape "" [=[    "$BUILD/vtest" vir-shape -j "$J"]=])
@@ -167,7 +168,7 @@ ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && printf "int main(void) 
 
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 set_tests_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
-set_tests_properties(generic.spec generic.cxx-mangle-clang generic.cxx-sema PROPERTIES RESOURCE_LOCK fetch-testsuites)
+set_tests_properties(generic.spec generic.cxx-mangle-clang generic.cxx-sema generic.sema2 PROPERTIES RESOURCE_LOCK fetch-testsuites)
 set_tests_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
   generic.cxx-syntax-conformance generic.cxx-syntax-views PROPERTIES FIXTURES_REQUIRED spec)
 set_tests_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)

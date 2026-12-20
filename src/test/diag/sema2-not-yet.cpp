@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -fsema2 */
+/* diag-vxx-flags: -std=c++20 -fsema2 */
 // sema2 refuses what it has no rule for yet, naming the subclause; each
 // declaration is analysed, so each refusal is reported.
 int add() { return 1 + 2; }
