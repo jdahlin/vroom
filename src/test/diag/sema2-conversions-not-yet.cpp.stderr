@@ -2,3 +2,5 @@ sema2-conversions-not-yet.cpp:3:13: error: -fsema2 does not analyse a floating-i
 sema2-conversions-not-yet.cpp:5:13: error: -fsema2 does not analyse a floating-point promotion yet [conv.fpprom]
 sema2-conversions-not-yet.cpp:6:10: error: -fsema2 does not analyse a floating-integral conversion yet [conv.fpint]
 sema2-conversions-not-yet.cpp:10:17: error: -fsema2 does not analyse a floating-point argument through an ellipsis yet [conv.fpprom]
+sema2-conversions-not-yet.cpp:12:12: error: -fsema2 does not analyse a conversion of a floating-point type yet [conv.fpconv]
+sema2-conversions-not-yet.cpp:15:8: error: -fsema2 does not analyse a variable length array yet [ext:clang_vla]

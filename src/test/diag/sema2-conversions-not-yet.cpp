@@ -9,3 +9,7 @@ int h()
 {
     return v(1, f1);           /* [expr.call]/12: float to double */
 }
+float f2 = d2;                 /* [conv.fpconv]: double to float */
+char nc = 3;
+const int k2 = nc;             /* a promotion of no constant */
+int a2[k2];                    /* [ext:clang_vla] */

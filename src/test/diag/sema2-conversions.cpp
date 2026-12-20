@@ -23,3 +23,7 @@ int h()
     short s = 1;
     return v(1, s, b, c, l, &s);
 }
+/* [conv.prom] inside a constant expression */
+const char cc = 3;
+const int k1 = cc;
+int a1[k1];

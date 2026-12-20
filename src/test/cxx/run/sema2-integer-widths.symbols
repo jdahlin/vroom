@@ -1,0 +1,13 @@
+_Z10from_schara global
+_Z7to_longm global
+_Z7to_uintl global
+_Z8to_schars global
+_Z8to_shortt global
+_Z9to_ushortj global
+main global
+static_long global
+static_schar global
+static_short global
+static_uint global
+static_ulong global
+static_ushort global
