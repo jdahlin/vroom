@@ -1,6 +1,28 @@
-<h1 align="center"><a href="doc/logos/hairpin-cartoon.png"><img src="doc/logos/hairpin-cartoon.png" alt="vroom" width="420"></a></h1>
+<h1 align="center">
+  <a href="doc/logos/hairpin-cartoon.png"><img src="doc/logos/hairpin-cartoon.png" alt="vroom" width="420"></a>
+</h1>
 
-vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler driver is `v++`: one compile job per process. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
+<p align="center"><b>A fast C and C++ toolchain: compiler, assembler and linker.</b></p>
+
+<p align="center">
+  <a href="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml?query=branch%3Amain"><img alt="premerge" src="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml"><img alt="nightly" src="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml/badge.svg"></a>
+  <a href="https://github.com/jdahlin/vroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/jdahlin/vroom?include_prereleases&sort=semver"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/jdahlin/vroom"></a>
+  <img alt="C++23" src="https://img.shields.io/badge/built%20with-C%2B%2B23-blue">
+  <img alt="platforms" src="https://img.shields.io/badge/targets-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
+</p>
+
+<p align="center">
+  <a href="#-build-and-try-it">Build</a> ·
+  <a href="#compiler-status">Status</a> ·
+  <a href="#continuous-integration">CI</a> ·
+  <a href="doc/TESTING.md">Testing</a> ·
+  <a href="doc/README.md">Docs</a> ·
+  <a href="doc/PLAN-release.md">Road to 1.0</a>
+</p>
+
+The compiler driver is `v++`: one compile job per process, clang's command line. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
 
 ## ⏱️ Compile times
 
@@ -43,7 +65,7 @@ vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux an
 cd src
 cmake --preset vcc
 cmake --build --preset vcc
-cmake --build --preset tests-vcc
+ctest --preset vcc
 ```
 
 What has to be installed, each on `PATH` (CI's `windows-2025` runner has all four):
@@ -51,7 +73,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build (presets, workflow presets) |
+| CMake | 3.25 or later | the build and `ctest` (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
@@ -67,9 +89,9 @@ python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --t
 
 ## Compiler status
 
-The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x64 support is paused and will come back ([doc/PLAN-win64.md](doc/PLAN-win64.md)).
+The targets are arm64 and x86-64 Linux (ELF), macOS arm64 (Mach-O) and Windows x64: `x86_64-pc-windows-msvc` ([doc/PLAN-msvc.md](doc/PLAN-msvc.md)), and MinGW-w64, whose CI jobs run by hand only ([doc/PLAN-win64.md](doc/PLAN-win64.md)).
 
-- **C++.** The C++ front end is the main focus and is roughly 90% done. It lowers to the C front end's AST today; what it does not handle yet is a compile error with the reason.
+- **C++.** The C++ front end is the main focus and is roughly 90% done; what it does not handle yet is a compile error with the reason, never a silent miscompile.
 - **C.** The C front end is in maintenance. The preprocessor matches clang token for token on kernel translation units; macro dumps, dependency lists, include traces and line markers have byte-for-byte checks.
 - **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer. This part is in the middle of large refactorings. [VIR specification](doc/SPEC-vir.md)
 - **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc.
@@ -77,24 +99,44 @@ The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x
 
 ## Tests
 
+How to run, select and write tests: **[doc/TESTING.md](doc/TESTING.md)**.
+
 ```sh
-build/linux/src/vtest vcc -j 6     # our own regression programs against clang
-build/linux/src/vtest abi          # callers and callees from both compilers
+build/linux/src/vtest vcc -j 6     # our own regression programs (expected output checked in)
+build/linux/src/vtest abi          # callers and callees by vcc, against clang's checked-in results
 build/linux/src/vtest diag -j 6    # diagnostic text, locations and flags
 build/linux/src/vtest vir -j 6     # the IR parser, printer and verifier
 build/linux/src/vtest --check all --check  # source checks
 ```
 
-Every test is listed in CMake ([src/tests.cmake](src/tests.cmake)) and run by vtest: configure and build as above, then
+Tests are CMake's: configure and build as above, then run them with CTest from `src/`:
 
-```
-build/linux/src/vtest --tests                  # every test of the vcc preset (cmake --build --preset tests-vcc does the same)
-build/linux/src/vtest --tests --preset x86     # one label's (x86, vtest, vir, ...); -L LABEL -R NAME pick more finely
+```sh
+cd src
+cmake --preset vcc && cmake --build --preset vcc
+ctest --preset vcc                 # every test in src/tests.cmake
+ctest --preset x86                 # one label (x86, vtest, vir); or ctest --test-dir ../build/cmake/vcc -L vtest -R NAME
 ```
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
 
 Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+
+## Continuous integration
+
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target; all its jobs are required checks on `main`.
+
+| Workflow | Runner | What it checks |
+| --- | --- | --- |
+| [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
+| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
+| [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
+| [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
+| [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, `ctest` |
+| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target |
+| [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
+
+Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).
 
 ## Repository layout
 
@@ -112,7 +154,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 | `src/headers/` | vcc's own `<arm_neon.h>`, `<stdatomic.h>`, ... |
 | `src/tools/` | generators of checked-in source (`gen-*`) |
 | `src/arch/<cpu>/` | per-CPU code: `a64`, `x64` |
-| `src/platform/<os>/` | per-OS object formats: `linux` (ELF), `darwin` (Mach-O), `win` (COFF/PE, paused) |
+| `src/platform/<os>/` | per-OS object formats: `linux` (ELF), `darwin` (Mach-O), `win` (COFF/PE) |
 | [src/test/](src/test/) | test suites (own, plus vendored gcc c-torture, tcc tests2 and others) |
 | [src/test/fuzz/](src/test/fuzz/) | libFuzzer targets for the lexer, preprocessor and diagnostics |
 | `src/third_party/` | vendored data the build reads (clang's builtin tables) |

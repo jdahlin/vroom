@@ -28,7 +28,7 @@ Major directories have a `README.md`; update it when what it says changes.
   tests, and where spec-alignment comments are still thin.
 - `PLAN-x86.md`
   (x86-64 Linux as a target), `PLAN-win64.md` (Windows x64 through MinGW-w64,
-  steps WIN0-WIN10; paused): plans
+  steps WIN0-WIN10; its CI jobs are manual-only): plans
   and per-step status.  Update the
   status section of a step when it changes.
 - `PLAN-debuginfo.md` (steps D1-D5): DWARF beyond line tables.  Update a
@@ -124,9 +124,6 @@ Major directories have a `README.md`; update it when what it says changes.
 - `RESEARCH-regalloc.md`: register allocation (GCC, LLVM, SSA-based, linear
   scan and its descendants, optimal and learned methods) and the allocator
   `SPEC-vir.md` section 15 specifies for VIR, with its fallback.
-- `RESEARCH-cplusplus.md`: whether vroom's architecture (a compile server, prefix
-  snapshots, the then direct -O0 emitter) carries to C++, prior compile-server work on
-  the LLVM/GCC/kernel lists, and the inputs where it stops paying.
 - `RESEARCH-cxx-style.md`: a style guide for vcc's own C++ and a lint for it
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
@@ -351,6 +348,7 @@ Major directories have a `README.md`; update it when what it says changes.
   `**/.*.o.cmd`), clang reference outputs in `work/ppref/`.
 
 ## Build and test
+How to run, select and write tests: doc/TESTING.md.
 ```
 cd src && cmake --preset vcc && cmake --build --preset vcc && ../build/linux/src/vtest --tests   # the tests of src/tests.cmake are the entry point: configuring writes them to build/linux/src/vtest-tests.list (src/cmake/test-list.cmake: vcc_add_test, vcc_test_properties; no CTest) and `vtest --tests` runs them (--preset x86|vtest|vir for a label, -R REGEX for one, -N lists; CI's x86 job is --preset x86; `cmake --build --preset tests-vcc` is the same from src/); a new harness is a vcc_test() line there, not a script that runs the others
                                     # the same three commands on Windows (cl, from any prompt: src/msvc-environment.cmake loads cl's environment; cmake and ninja on PATH): the same tests.cmake runs there: the unit tests, vtest (built with cl; the suites that read ELF or need fork/poll are not built, the suites of Linux programs skip for want of a Linux C runtime), 143 of 153 registered tests pass or skip on the VM (doc/PLAN-msvc.md)
@@ -445,7 +443,7 @@ src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang
 src/tools/gen-explain.py [--check]      # driver/explain.inc from doc/diag/*.md (vcc --explain ID)
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
-build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone with Windows paused)
+build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (ppdata-win64.inc, attrnames-win64.inc)
@@ -513,11 +511,13 @@ when the checks are green); there is no `premerge` branch.  A new harness belong
 `src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset vcc --target fuzz-regress`).
 
-Windows x64 is paused (since 2026-12-03: VIR has no Windows long double yet)
-and will come back.  The jobs of `win64.yml` are `if: false`,
-its CI steps are gone from src/ci-tests.cmake, and `libvccrt.a` is only built with
-`-DVCC_WIN64=ON`, so the Windows harnesses and commands in this file do not
-run today.  How the CI jobs work is in doc/PLAN-win64.md WIN9.
+Windows x64 is no longer paused (2026-12-17).  The MSVC host build
+(`windows.yml`) and the x86_64-pc-windows-msvc target (`msvc.yml`) run in
+premerge.  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
+(manual only; VIR has no MinGW long double yet), its CI steps are gone from
+src/ci-tests.cmake, and `libvccrt.a` is only built with `-DVCC_WIN64=ON`, so
+the MinGW harnesses and commands in this file do not run in CI.  How those
+jobs work is in doc/PLAN-win64.md WIN9.
 
 ## Sanitizers
 ```

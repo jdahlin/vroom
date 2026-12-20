@@ -1,9 +1,9 @@
 # vcc test suites
 
 Run them with `vtest vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
-built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
-`rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
-and exits like clang's build.
+built by vcc, linked by vlink against the host's C library and run natively
+(arm64 under qemu-aarch64 with `VTEST_QEMU=1`); vcc passes when it prints and
+exits as the checked-in `NAME.expect` says (clang's output, taken once).
 
 | dir | what | source | upstream commit | license |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ and tcc tests2 covers the same ground).
 
 `src/scripts/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
-there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see TEST.plan for the other suite harnesses.
+there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see doc/PLAN-tests.md for the other suite harnesses.
 
 | name | what (C files) | license |
 |---|---|---|
@@ -86,7 +86,7 @@ cp $L/SingleSource/Regression/C/2004-08-12-InlinerAndAllocas.c $L/SingleSource/U
 ```
 The runner keeps from their `dg-options` only what clang also understands
 (`INLINE_FLAGS`: gcc's pass switches such as `-fipa-pta` only steer gcc), and
-lists compiler-specific tests (`INLINE_SKIP`) and known gaps (`INLINE_XFAIL`).
+lists compiler-specific tests (`src/scripts/ctests_lib.py`) (`INLINE_SKIP`) and known gaps (`INLINE_XFAIL`).
 
 ## The runtime
 
