@@ -232,6 +232,36 @@ void qualified_identity(OneClass &x)
     VCHECK(!(const_class == x.type()) && const_class.as_class());
 }
 
+/* [dcl.ref]/2: lvalue and rvalue references are distinct types;
+   [dcl.ref]/6: a reference to a reference collapses, to an lvalue
+   reference if either is one, and the cv of the inner is ignored */
+void reference_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type lref = Type::reference_to(x.storage, int_, true);
+    Type rref = Type::reference_to(x.storage, int_, false);
+    VCHECK(lref == Type::reference_to(x.storage, int_, true));
+    VCHECK(!(lref == rref));
+    VCHECK(lref.as_reference()->is_lvalue());
+    VCHECK(!rref.as_reference()->is_lvalue());
+    VCHECK(rref.as_reference()->referred() == int_);
+    VCHECK(!lref.as_pointer() && !Type::pointer_to(x.storage, int_)
+                                      .as_reference());
+    VCHECK(!int_.as_reference());
+    /* & &, & &&, && & collapse to &; && && to && */
+    VCHECK(Type::reference_to(x.storage, lref, true) == lref);
+    VCHECK(Type::reference_to(x.storage, lref, false) == lref);
+    VCHECK(Type::reference_to(x.storage, rref, true) == lref);
+    VCHECK(Type::reference_to(x.storage, rref, false) == rref);
+    CvQualifiers c{.const_ = true};
+    VCHECK(Type::reference_to(x.storage, lref.qualified(c), false) == lref);
+    VCHECK(Type::reference_to(x.storage, rref.qualified(c), true) == lref);
+    /* a reference to const int is its own type */
+    Type to_const = Type::reference_to(x.storage, int_.qualified(c), true);
+    VCHECK(!(to_const == lref));
+    VCHECK(to_const.as_reference()->referred().is_const());
+}
+
 /* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
    type's category */
 void classification(OneClass &x)
@@ -465,6 +495,7 @@ int main()
     class_identity(x, y);
     pointer_identity(x, y);
     qualified_identity(x);
+    reference_identity(x);
     classification(x);
     TwoClasses two_classes;
     expect(fails(two_classes, pointer_to_another_storages_class), true,

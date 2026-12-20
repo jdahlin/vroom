@@ -295,6 +295,15 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (defines && !type.is_complete())
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
+    /* [dcl.ref]/5: "The declaration of a reference shall contain an
+       initializer ... except when the declaration contains an explicit
+       extern specifier" (a member or a parameter is not declared here) */
+    if (type.as_reference() && !initializer && !extern_)
+        return context.ill_formed(id, "dcl.ref",
+                                  "a reference without an initializer");
+    if (type.as_reference() && constexpr_.kind != ConstexprKind::None)
+        return context.not_yet(constexpr_.at, "dcl.constexpr",
+                               "a constexpr reference");
     /* [dcl.init]/7: "If a program calls for the
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */

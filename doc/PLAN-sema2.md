@@ -508,6 +508,16 @@ instructions per N (T2: 1,686, 5,249, 3,243, 3,531, 5,923, 7,894; the
 functions workload 2% above, the others within 0.5%): a declarator is
 now composed with its type, one recursive call per level.
 
+### References (T5)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,699, functions
+5,362, references 3,263, nesting 3,551, arity 5,972, overloads 7,954
+instructions per N (T4: 1,693, 5,351, 3,251, 3,539, 5,933, 7,907;
+within 0.7%).  A first version that looked at every candidate's
+parameters in the call rule cost overloads 36% (10,745): the check
+moved into `exact_match`, which reads those parameters already, and
+`Type::as_reference` tests the form inline before the table.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -601,8 +611,20 @@ now composed with its type, one recursive call per level.
     Pointers to incomplete classes and to cv void.  What else makes a
     pointer declarator ill-formed needs a later step: a pointer to a
     reference ([dcl.ptr]/4, [dcl.ref]/5) with T5.
-  - T5 references and collapsing;
-    T6 arrays; T7 abstract declarators and type-ids; T8 function types
+  - **T5** (done): lvalue and rvalue references, interned as compound
+    types of their own kinds (distinct, [dcl.ref]/2), collapsed in
+    `Type::reference_to` ([dcl.ref]/6), a typedef's reference keeping no
+    cv ([dcl.ref]/1); no pointer to a reference, no reference to void, an
+    initializer unless extern ([dcl.ref]/5); direct binding to an lvalue
+    of a reference-compatible type ([dcl.init.ref]/5.1), the ill-formed
+    5.2 and 5.4.4; an id-expression naming a reference is an lvalue of
+    the referred type, a call returning one an lvalue or xvalue
+    ([expr.type]/1, [expr.call]/14).  Refused: binding to a temporary
+    (5.3, 5.4), a call of a function with a reference parameter
+    ([over.ics.ref]), reference members (T13), constexpr references,
+    `int &(&r)` (clang accepts, GCC and [dcl.ref]/5 reject), and in
+    lowering every read through a reference (T14).
+  - T6 arrays; T7 abstract declarators and type-ids; T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound
     types; T12 pointer initialization, `nullptr`, qualification

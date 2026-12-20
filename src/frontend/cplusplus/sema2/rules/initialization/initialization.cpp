@@ -32,6 +32,10 @@ Analysed<Expression> InitializationRules::initialize(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* 17.2: "If the destination type is a reference type, see
+       [dcl.init.ref]" */
+    if (auto reference = destination.as_reference())
+        return bind_reference(*reference, initializer);
     /* 17.1-17.8: braced-init-lists, references, character arrays, (),
        arrays, class types and class source types: the model has only
        fundamental types, so none of them applies yet */
@@ -54,6 +58,56 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return context.not_yet(initializer.where(), "class.copy.ctor",
                                "copying an object of class type");
     return context.lvalue_to_rvalue(initializer);
+}
+
+/* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
+   expression of type 'cv2 T2' as follows" (no class types, whose
+   derived-to-base and conversion functions it also covers, and no
+   function types yet) */
+Analysed<Expression>
+InitializationRules::bind_reference(ReferenceType reference,
+                                    Expression initializer)
+{
+    Type t1 = reference.referred();
+    Type t2 = initializer.type();
+    CvQualifiers cv1 = t1.qualifiers();
+    CvQualifiers cv2 = t2.qualifiers();
+    /* [dcl.init.ref]/4: "'cv1 T1' is reference-related to 'cv2 T2' if T1
+       is similar to T2, or T1 is a base class of T2"; "reference-compatible
+       ... if a prvalue of type 'pointer to cv2 T2' can be converted to the
+       type 'pointer to cv1 T1' via a standard conversion sequence"
+       (similar types of the model: the same type but for cv; a class's
+       bases are not analysed yet) */
+    bool related = t1.unqualified() == t2.unqualified();
+    bool compatible = related && (!cv2.const_ || cv1.const_) &&
+                      (!cv2.volatile_ || cv1.volatile_);
+    if (t1.as_class() && !related)
+        return context.not_yet(initializer.where(), "dcl.init.ref",
+                               "binding a reference to another class type");
+    /* 5.1: an lvalue reference and an lvalue initializer, T1
+       reference-compatible with T2: "the reference is bound to the
+       initializer expression lvalue" */
+    if (reference.is_lvalue() && !initializer.is_prvalue() &&
+        initializer.category() == ValueCategory::Lvalue && compatible)
+        return initializer;
+    /* 5.2: "Otherwise, if the reference is an lvalue reference to a type
+       that is not const-qualified or is volatile-qualified, the program is
+       ill-formed" */
+    if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an lvalue reference to a type not const, "
+                                  "or volatile, bound to a temporary or to "
+                                  "a less qualified type");
+    /* 5.4.4: "if T1 is reference-related to T2 ... if the reference is
+       an rvalue reference, the initializer expression shall not be an
+       lvalue" */
+    if (!reference.is_lvalue() && related &&
+        initializer.category() == ValueCategory::Lvalue)
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an rvalue reference bound to an lvalue");
+    /* 5.3, 5.4: a temporary materialized ([conv.rval]) or one copied */
+    return context.not_yet(initializer.where(), "dcl.init.ref",
+                           "binding a reference to a temporary");
 }
 
 /* [expr.const]/11: "A constant expression is either a glvalue core

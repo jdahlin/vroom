@@ -101,9 +101,13 @@ class DeclarationRules
                        bool declarators = true,
                        Optional<DeclSpecifiers &> specifiers = none_value);
     /* [dcl.decl], [dcl.meaning] */
-    Analysed<DeclaratorMeaning> declarator(SyntaxElement written,
-                                           Type specified);
-    Analysed<Type> ptr_operator(syntax::PtrOperator written, Type pointee);
+    /* `composed`: `specified` is no longer the decl-specifier-seq's type
+       but one an enclosing declarator made of it ([dcl.ref]/6 collapses
+       only a reference a typedef-name denotes) */
+    Analysed<DeclaratorMeaning>
+    declarator(SyntaxElement written, Type specified, bool composed = false);
+    Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
+                                bool composed);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);

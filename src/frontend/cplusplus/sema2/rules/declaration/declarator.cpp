@@ -30,7 +30,8 @@ namespace cplusplus::sema2
    [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
    "function of (parameter-type-list) ... returning T" */
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
-                                                         Type specified)
+                                                         Type specified,
+                                                         bool composed)
 {
     if (written.is_identifier())
         return DeclaratorMeaning{.id = written,
@@ -45,7 +46,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
-                return declarator(inner, specified);
+                return declarator(inner, specified, composed);
             if (!d.parameters_and_qualifiers())
                 return context.not_yet(d, "dcl.array", "an array declarator");
             /* D1 is the declarator-id: a function of a name (a function
@@ -69,13 +70,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            auto pointer = ptr_operator(d.ptr_operator(), specified);
-            if (!pointer)
-                return pointer.failure();
+            auto made = ptr_operator(d.ptr_operator(), specified, composed);
+            if (!made)
+                return made.failure();
             /* (the inner declarator, or the declarator-id as a token) */
             if (SyntaxElement inner = d.ptr_declarator())
-                return declarator(inner, *pointer);
-            return declarator(d.identifier(), *pointer);
+                return declarator(inner, *made, true);
+            return declarator(d.identifier(), *made, true);
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.variadic", "a pack declarator");
@@ -114,18 +115,42 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
  *         && attribute-specifier-seq_opt
  *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
  *
- * [dcl.ptr]/1: the type of D1 in `T * cv D1`: "cv pointer to T"
+ * the type of D1 in `T ptr-operator D1`: [dcl.ptr]/1 "cv pointer to T",
+ * [dcl.ref]/1 "reference to T"
  */
 Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
-                                              Type pointee)
+                                              Type operand, bool composed)
 {
     if (written.nested_name_specifier())
         return context.not_yet(written, "dcl.mptr", "a pointer to member");
-    if (!written[0].is(PreprocessingOpOrPunc::Star))
-        return context.not_yet(written, "dcl.ref", "a reference");
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
+    /* [dcl.ref]/5: "There shall be no references to references, ... and
+       no pointers to references" (/6: but a reference a typedef-name
+       denotes collapses) */
+    bool reference = !written[0].is(PreprocessingOpOrPunc::Star);
+    if (operand.as_reference()) {
+        if (!reference)
+            return context.ill_formed(written, "dcl.ref",
+                                      "a pointer to a reference");
+        /* (only through parentheses, `int &(&r)`: the parse rejects the
+           rest; [impl.] clang accepts that one and GCC rejects it) */
+        if (composed)
+            return context.not_yet(written, "dcl.ref",
+                                   "a reference to a reference written "
+                                   "around parentheses");
+    }
+    if (reference) {
+        /* [dcl.ref]/1: "A declarator that specifies the type 'reference
+           to cv void' is ill-formed." */
+        if (operand.is_void())
+            return context.ill_formed(written, "dcl.ref",
+                                      "a reference to void");
+        return context.reference_to(
+            operand, written[0].is(PreprocessingOpOrPunc::Ampersand));
+    }
+    Type pointee = operand;
     OwnedArray<SyntaxElement> qualifiers;
     syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;

@@ -110,9 +110,14 @@ struct StoredType {
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
     Pointer,
+    /* [dcl.ref]/2: "lvalue reference to T", "rvalue reference to T",
+       distinct types */
+    LvalueReference,
+    RvalueReference,
 };
 
 class PointerType;
+class ReferenceType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
    type of its storage */
@@ -129,6 +134,11 @@ class Type
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned in `storage`, which a
        class or compound pointee must be of */
     static Type pointer_to(Storage &storage, Type pointee);
+    /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
+       `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
+       reference collapses (an lvalue reference if either is), and
+       [dcl.ref]/1: cv-qualifiers on the referred reference are ignored */
+    static Type reference_to(Storage &storage, Type referred, bool lvalue);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
@@ -212,6 +222,10 @@ class Type
     Optional<Class> as_class() const;
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     Optional<PointerType> as_pointer() const;
+    /* [dcl.ref]: the reference type's view, for a reference type
+       (inline: rules ask it of every type they meet, most of them no
+       compound type) */
+    inline Optional<ReferenceType> as_reference() const;
     /* [basic.types]/1: which form it has */
     TypeForm form() const
     {
@@ -232,6 +246,8 @@ class Type
     /* (Optional<Type>'s empty state alone, and a projection's) */
     template <typename T> friend class cplusplus::Optional;
     friend class PointerType;
+    friend class ReferenceType;
+    Optional<ReferenceType> compound_as_reference() const;
     Type() = default;
     explicit Type(FundamentalType which)
     {
@@ -264,5 +280,36 @@ class PointerType
     }
     Type pointer;
 };
+
+/* [dcl.ref]/1: a reference type, "reference to T" */
+class ReferenceType
+{
+  public:
+    /* T, the type referred to */
+    Type referred() const;
+    /* [dcl.ref]/2: declared with & (else &&) */
+    bool is_lvalue() const;
+    /* the reference type itself */
+    Type type() const
+    {
+        return reference;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ReferenceType() = default;
+    explicit ReferenceType(Type reference) : reference(reference)
+    {
+    }
+    Type reference;
+};
+
+inline Optional<ReferenceType> Type::as_reference() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_reference();
+}
 
 } // namespace cplusplus::sema2

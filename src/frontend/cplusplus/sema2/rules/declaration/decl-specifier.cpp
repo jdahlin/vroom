@@ -151,6 +151,11 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
        [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
        specifiers name, those of a typedef-name kept
        ([dcl.type.cv]/1: redundant ones are ignored) */
+    /* [dcl.ref]/1: "Cv-qualified references are ill-formed except when
+       the cv-qualifiers are introduced through the use of a typedef-name
+       ..., in which case the cv-qualifiers are ignored" */
+    if (named && named->as_reference())
+        return *named;
     if (named)
         return named->qualified(cv);
     auto type = keywords.type();
