@@ -108,7 +108,11 @@ n4861 (`work/spec/cxx-spec/`) and follow its words; an extension is
   `Scope`); an iterator compares its owner as well as its place.  An
   `Optional` of an index is four bytes.  `storage/invariants.cpp` checks
   all of this when sema2 compiles, each operation as a concept that must or
-  must not compile.
+  must not compile; `sema2-model-test` (ctest) runs what only a failing
+  program reaches: `after` past the last position, from an empty table's
+  first index (no records allocated), and `Scope::members_after` given
+  another scope's member, which fails a check rather than walk the wrong
+  list.
   A declaration's own record, in the table its kind says, is a
   `DeclarationDetail` the model reads after checking the kind.  Numbers
   left are counts and offsets within a run.

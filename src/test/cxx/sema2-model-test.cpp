@@ -1,0 +1,144 @@
+/*
+ * sema2-model-test.cpp: the checks of sema2's storage that only a failing
+ * program reaches (doc/PLAN-sema2.md, "How the code reads"): an index run
+ * past the last position, which would wrap to none, and a scope walked
+ * from another scope's member.  Each case runs under a job's jump buffer,
+ * so the internal error VBUG reports comes back here; no record is
+ * allocated to reach the end of a table's positions.  ctest sema2-model-test.
+ */
+#include <array>
+#include <bit>
+#include <setjmp.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "common/fail.h"
+#include "../../frontend/cplusplus/sema2/storage/storage.h"
+
+namespace cplusplus::sema2
+{
+namespace
+{
+
+/* whether calling `body` ends in an internal error */
+bool fails(void (*body)())
+{
+    jmp_buf jb;
+    if (setjmp(jb)) {
+        common::job_jb = nullptr;
+        common::job_fail_fd = 2;
+        return common::job_failure_status() == common::internal_error_status;
+    }
+    common::job_jb = &jb;
+    /* the expected error, unprinted */
+    common::job_fail_fd = -1;
+    body();
+    common::job_jb = nullptr;
+    common::job_fail_fd = 2;
+    return false;
+}
+
+/* the first index of an empty table, and the last that is not none */
+ParameterIndex first()
+{
+    Table<ParameterIndex, int> table;
+    return table.next();
+}
+ParameterIndex last()
+{
+    return first().after(UINT32_MAX - 1);
+}
+
+void past_the_last_from_first()
+{
+    (void)first().after(UINT32_MAX);
+}
+void one_past_the_last()
+{
+    (void)last().after(1);
+}
+/* unchecked, this one wraps to a valid-looking index (position 0) */
+void two_past_the_last()
+{
+    (void)last().after(2);
+}
+void last_itself()
+{
+    (void)first().after(UINT32_MAX - 1);
+    (void)last().after(0);
+}
+
+/* two block scopes, a variable declared in the first */
+struct TwoScopes {
+    Storage storage;
+    ScopeIndex a, b;
+    DeclarationIndex declared;
+    TwoScopes()
+    {
+        a = storage.scopes.append({.kind = ScopeKind::Block});
+        b = storage.scopes.append({.kind = ScopeKind::Block});
+        /* a record with no name or place (only the context makes those):
+           its bytes zero, then the fields the walk reads */
+        auto record = std::bit_cast<Storage::DeclarationRecord>(
+            std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
+        record.kind = DeclarationKind::Variable;
+        record.scope = a;
+        declared = storage.declarations.append(record);
+        storage.scopes[a].first = declared;
+        storage.scopes[a].last = declared;
+    }
+};
+
+void members_after_another_scopes_member()
+{
+    TwoScopes two;
+    (void)Scope(two.storage, two.b)
+        .members_after(Declaration(two.storage, two.declared));
+}
+void members_after_its_own_member()
+{
+    TwoScopes two;
+    Scope a(two.storage, two.a);
+    int after = 0;
+    for (Declaration d : a.members_after(Declaration(two.storage, two.declared))) {
+        (void)d;
+        after++;
+    }
+    int all = 0;
+    for (Declaration d : a.members_after(none_value)) {
+        (void)d;
+        all++;
+    }
+    VCHECK(after == 0 && all == 1);
+}
+
+int failures = 0;
+
+void expect(bool failed, bool expected, const char *name)
+{
+    if (failed == expected)
+        return;
+    if (failed)
+        printf("FAIL %s: failed\n", name);
+    else
+        printf("FAIL %s: did not fail\n", name);
+    failures++;
+}
+
+} // namespace
+} // namespace cplusplus::sema2
+
+int main()
+{
+    using namespace cplusplus::sema2;
+    expect(fails(past_the_last_from_first), true, "first.after(UINT32_MAX)");
+    expect(fails(one_past_the_last), true, "last.after(1)");
+    expect(fails(two_past_the_last), true, "last.after(2)");
+    expect(fails(last_itself), false, "first.after(UINT32_MAX - 1)");
+    expect(fails(members_after_another_scopes_member), true,
+           "members_after(another scope's member)");
+    expect(fails(members_after_its_own_member), false,
+           "members_after(its own member)");
+    printf("sema2-model-test: %d failures\n", failures);
+    return failures != 0;
+}

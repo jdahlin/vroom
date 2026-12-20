@@ -3,6 +3,7 @@
  */
 #include "storage.h"
 #include "../model/scope.h"
+#include "common/fail.h"
 
 namespace cplusplus::sema2
 {
@@ -298,6 +299,8 @@ Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const
 {
     if (!last)
         return {begin()};
+    /* a tail of this scope's list: another's would walk the wrong chain */
+    VCHECK(last->scope() == *this);
     return {Members(home, home->declarations[last->index()].next)};
 }
 

@@ -73,7 +73,8 @@ class Scope : public Handle<ScopeIndex>
     Members begin() const;
     Members end() const;
     /* the entities declared here after `last` (none: all of them), as a
-       range: what a declaration declared that was not here before it */
+       range: what a declaration declared that was not here before it.
+       `last` is this scope's (last(), earlier): another's fails a check */
     struct MembersAfter {
         Members first;
         Members begin() const
