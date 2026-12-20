@@ -12,5 +12,5 @@ sema2-array-ill-formed.cpp:18:12: error: variable has incomplete type 'Incomplet
 sema2-array-ill-formed.cpp:19:11: error: default initialization of an object of const type [dcl.init]
 sema2-array-ill-formed.cpp:20:12: error: default initialization of an object of const type [dcl.init]
 sema2-array-ill-formed.cpp:21:15: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
-sema2-array-ill-formed.cpp:21:19: note: initializer of 'n' is unknown
+sema2-array-ill-formed.cpp:21:19: note: read of object outside its lifetime is not allowed in a constant expression
 sema2-array-ill-formed.cpp:21:15: note: declared here
