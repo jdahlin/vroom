@@ -620,6 +620,8 @@ bool InitializationRules::within_enumeration(Expression conversion,
     if (from.is_floating_point())
         return true;
     unsigned m = e->value_bits();
+    /* (M of 65 bits is refused before: the shifts below need M <= 64) */
+    VCHECK(m <= 64);
     bool negative = from_signed && static_cast<int64_t>(operand) < 0;
     uint64_t low = 0, high = UINT64_MAX;
     if (e->has_signed_values()) {
@@ -795,6 +797,14 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             OperationValue value = context.converted_value(
                 **operand, prvalue.operand().type().representation(),
                 prvalue.type().representation());
+            /* [dcl.enum]/8: values of a negative one and one of 2^63 or
+               more need M of 65 bits, which no 64-bit value models
+               ([impl.clang]'s range wraps there): refused */
+            if (auto e = prvalue.type().as_enumeration();
+                e && !e->has_fixed_underlying_type() && e->value_bits() > 64)
+                return refuse(report, prvalue.where(), "dcl.enum",
+                              "a cast to an enumeration whose values need "
+                              "more than 64 bits");
             if (value.fault == OperationFault::None &&
                 !within_enumeration(prvalue, **operand, report))
                 return Optional<uint64_t>();

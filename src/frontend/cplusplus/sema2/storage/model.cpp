@@ -333,7 +333,9 @@ bool Variable::is_potentially_constant() const
         return false;
     if (is_constexpr())
         return true;
-    return t.is_const() && !t.is_volatile() && t.is_integral();
+    /* [expr.const]/3: "of const-qualified integral or enumeration type" */
+    return t.is_const() && !t.is_volatile() &&
+           (t.is_integral() || t.is_enumeration());
 }
 
 StorageDuration Variable::storage_duration() const

@@ -1,0 +1,2 @@
+sema2-enum-not-yet.cpp:5:6: warning: enumeration values exceed range of largest integer [-Wenum-too-large]
+sema2-enum-not-yet.cpp:6:32: error: -fsema2 does not analyse a cast to an enumeration whose values need more than 64 bits yet [dcl.enum]
