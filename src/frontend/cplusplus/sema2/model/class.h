@@ -59,6 +59,8 @@ class DataMember : public Declaration
     /* [abi:class-types]: its offset in bytes in its class, once the class
        is complete */
     uint64_t offset() const;
+    /* [dcl.stc]/8: declared mutable */
+    bool is_mutable() const;
 };
 
 } // namespace cplusplus::sema2

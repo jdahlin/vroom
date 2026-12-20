@@ -405,6 +405,23 @@ uint64_t Expression::value() const
     return uint64_t{literal.high} << 32 | literal.low;
 }
 
+Expression Expression::object() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Member).member.object};
+}
+
+DataMember Expression::accessed_member() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Member).member.member};
+}
+
+bool Expression::through_arrow() const
+{
+    return home->expressions[slot].of(ExpressionKind::Member).member.arrow;
+}
+
 bool Expression::measures_alignment() const
 {
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
@@ -700,6 +717,12 @@ uint32_t Class::alignment() const
 uint64_t DataMember::offset() const
 {
     return variable_record(*home, slot).value;
+}
+
+bool DataMember::is_mutable() const
+{
+    return home->variables[home->declarations[slot].detail.variable_record()]
+        .mutable_;
 }
 
 Type DataMember::type() const

@@ -86,6 +86,10 @@ class Context : public Diagnostics
     /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
        answer is `value`, a prvalue of `type` */
     /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
+    /* [expr.ref]/6.2: `member` of the object `object` designates, of
+       `type` and `category` (written E1->E2 when `arrow`) */
+    Expression member_access(Location at, Expression object, DataMember member,
+                             Type type, ValueCategory category, bool arrow);
     Expression noexcept_result(Location at, Type type, Expression operand,
                                bool value);
     /* [expr.sizeof], [expr.alignof]: `value`, of type `type`, measured of
@@ -281,7 +285,8 @@ class Context : public Diagnostics
     void define_enumeration(Enumeration defined,
                             const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
-    DataMember declare_data_member(Location at, Name name, Type type);
+    DataMember declare_data_member(Location at, Name name, Type type,
+                                   bool mutable_);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);

@@ -218,6 +218,13 @@ struct Storage {
             ExpressionIndex operand;
             bool value;
         };
+        /* Member: the object expression, the data member, and whether ->
+           was written (the object is then the pointer's Indirection) */
+        struct MemberOf {
+            ExpressionIndex object;
+            DeclarationIndex member;
+            bool arrow;
+        };
         /* SizeOf: the result, and what was measured: a type-id's type, or
            the unevaluated operand (of_expression) */
         struct Measured {
@@ -253,6 +260,7 @@ struct Storage {
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
             Measured measured;
+            MemberOf member;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -384,6 +392,8 @@ struct Storage {
         StoredType type;
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
+        /* [dcl.stc]/8: a data member declared mutable */
+        bool mutable_ = false;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class

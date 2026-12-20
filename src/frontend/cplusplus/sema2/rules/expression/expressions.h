@@ -98,6 +98,9 @@ class ExpressionRules
     bool
     argument_dependent_functions(Name name,
                                  const ScratchFrame<Expression> &arguments);
+    Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    [[gnu::cold, gnu::noinline]] Failed not_a_class(SyntaxElement op,
+                                                    Type type);
     Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
                                           Expression right);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,

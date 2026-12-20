@@ -434,6 +434,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::IndirectCall:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
     case ExpressionKind::Assignment:
     case ExpressionKind::Assigned:
         return none_value;
@@ -646,6 +647,11 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Binary:
         discarded(e.left(), b);
         discarded(e.right(), b);
+        return;
+    /* [expr.ref]/1: "The postfix expression before the dot or arrow is
+       evaluated" */
+    case ExpressionKind::Member:
+        discarded(e.object(), b);
         return;
     case ExpressionKind::Assignment:
         (void)assign(e, b);
@@ -930,6 +936,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
     case ExpressionKind::Assignment:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -1111,6 +1118,15 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/1: the object the pointer points to */
     case ExpressionKind::Indirection:
         return expression(e.operand(), b);
+    /* [expr.ref]/6.2: the member subobject, at its offset in the object
+       ([abi:class-types]) */
+    case ExpressionKind::Member: {
+        Value object = address(e.object(), b);
+        uint64_t offset = e.accessed_member().offset();
+        if (!offset)
+            return object;
+        return b.offset(object, static_cast<int64_t>(offset));
+    }
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:

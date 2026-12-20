@@ -87,6 +87,21 @@ Expression Context::size_of(Location at, Type type, uint32_t value,
                                     .payload = {.measured = payload}}));
 }
 
+Expression Context::member_access(Location at, Expression object,
+                                  DataMember member, Type type,
+                                  ValueCategory category, bool arrow)
+{
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = category,
+                           .kind = ExpressionKind::Member,
+                           .where = at,
+                           .payload = {.member = {.object = object.index(),
+                                                  .member = member.index(),
+                                                  .arrow = arrow}}}));
+}
+
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
 static Type referred_type(Type type)
 {
@@ -750,10 +765,13 @@ void Context::define_enumeration(Enumeration defined,
     e.signed_values = completed.signed_values;
 }
 
-DataMember Context::declare_data_member(Location at, Name name, Type type)
+DataMember Context::declare_data_member(Location at, Name name, Type type,
+                                        bool mutable_)
 {
-    VariableRecordIndex record = storage.variables.append(
-        {.type = type.stored(), .initializer = none_value});
+    VariableRecordIndex record =
+        storage.variables.append({.type = type.stored(),
+                                  .initializer = none_value,
+                                  .mutable_ = mutable_});
     return DataMember(storage,
                       declare(name, at,
                               {.detail = DeclarationDetail::data_member(record),

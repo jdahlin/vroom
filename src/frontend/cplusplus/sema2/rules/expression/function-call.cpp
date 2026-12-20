@@ -37,6 +37,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         }
         return function_call(call);
     }
+    if (auto access = written.member_access())
+        return member_access(access);
     if (auto cast = written.named_cast())
         return named_cast(written, cast);
     if (auto conversion = written.type_conversion()) {

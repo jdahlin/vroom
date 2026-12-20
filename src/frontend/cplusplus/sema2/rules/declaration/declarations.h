@@ -268,7 +268,8 @@ class DeclarationRules
     void member_declaration(syntax::MemberSimpleDeclaration written);
     void member_declarator(SyntaxElement member, Type type,
                            const DeclSpecifiers &flags);
-    Analysed<DataMember> data_member(SyntaxElement id, Type type);
+    Analysed<DataMember> data_member(SyntaxElement id, Type type,
+                                     bool mutable_);
     /* [temp.param] */
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);

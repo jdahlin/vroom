@@ -12,6 +12,7 @@ namespace cplusplus::sema2
 {
 
 class Function;
+class DataMember;
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -44,6 +45,8 @@ enum class ExpressionKind : uint8_t {
                        of an unevaluated operand */
     Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
                        enumerator, a prvalue ([dcl.enum]/2: a constant) */
+    Member,         /* [expr.ref]: a non-static data member of the object a
+                       glvalue designates, an lvalue or an xvalue */
     SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
                        constant, a prvalue, of a type-id or an unevaluated
                        operand */
@@ -173,6 +176,11 @@ class Expression : public Handle<ExpressionIndex>
        operand a Conversion converts; [expr.unary.op]: the operand of &, *
        or a Unary; [expr.unary.noexcept]: noexcept's */
     Expression operand() const;
+    /* Member: the object expression (of E1->E2, *E1), the member, and
+       whether it was written with -> */
+    Expression object() const;
+    DataMember accessed_member() const;
+    bool through_arrow() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
     /* a Conversion a cast wrote, and which ([expr.cast],

@@ -70,8 +70,18 @@ Failed ExpressionRules::not_modifiable(SyntaxElement op, Expression left)
     if (type.as_function_type())
         return context.ill_formed(
             op, "expr.ass", "non-object type '{}' is not assignable", type);
-    if (left.kind() == ExpressionKind::Name) {
-        if (auto variable = left.named().as_variable()) {
+    /* (clang names the variable a member's const comes from: of s.m,
+       s; of p->m, the pointer p) */
+    Expression root = left;
+    while (root.kind() == ExpressionKind::Member) {
+        root = root.object();
+        if (root.kind() == ExpressionKind::Indirection)
+            root = root.operand();
+        if (root.kind() == ExpressionKind::LvalueToRvalue)
+            root = root.operand();
+    }
+    if (root.kind() == ExpressionKind::Name) {
+        if (auto variable = root.named().as_variable()) {
             Failed failed = context.ill_formed(
                 op, "expr.ass",
                 "cannot assign to variable '{}' with const-qualified type "

@@ -954,6 +954,11 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         if (prvalue.operand().kind() == ExpressionKind::Indirection)
             return refuse(report, prvalue.where(), "expr.const",
                           "a read through a pointer");
+        /* a member of a constant object waits for the objects' values
+           (aggregate initialization) */
+        if (prvalue.operand().kind() == ExpressionKind::Member)
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a read of a class member");
         auto variable = prvalue.operand().named().as_variable();
         if (!variable)
             return Optional<uint64_t>();
@@ -1120,6 +1125,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                       "an address constant");
     /* (a glvalue, never a prvalue) */
     case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
         return Optional<uint64_t>();
     case ExpressionKind::Unary: {
         auto operand = evaluate(prvalue.operand(), report);
@@ -1313,6 +1319,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
         (void)warn_operations(e.operand());
+        return none_value;
+    case ExpressionKind::Member:
+        (void)warn_operations(e.object());
         return none_value;
     case ExpressionKind::Name:
     case ExpressionKind::Assigned:

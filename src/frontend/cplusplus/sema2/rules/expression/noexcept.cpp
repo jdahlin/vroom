@@ -62,6 +62,8 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
         return effects(e.operand());
+    case ExpressionKind::Member:
+        return effects(e.object());
     case ExpressionKind::Binary:
         found = effects(e.left());
         found.add(effects(e.right()));

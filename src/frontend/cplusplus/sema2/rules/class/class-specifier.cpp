@@ -331,7 +331,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
     else
-        (void)data_member(meaning->id, type);
+        (void)data_member(meaning->id, type,
+                          flags.storage.kind == StorageClass::Mutable);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class
@@ -436,7 +437,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
 
 /* [class.mem]/3: a member-declarator of an object type declares a
    non-static data member */
-Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
+Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
+                                                   bool mutable_)
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
@@ -461,7 +463,8 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
        member-specification" */
     if (context.scope().find(name))
         return context.ill_formed(id, "class.mem", "a member declared twice");
-    return context.declare_data_member(context.location(id), name, type);
+    return context.declare_data_member(context.location(id), name, type,
+                                       mutable_);
 }
 
 } // namespace cplusplus::sema2

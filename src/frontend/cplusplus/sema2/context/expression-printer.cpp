@@ -298,6 +298,17 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         out.append(")");
         return;
+    /* [expr.ref]: E1.E2 and E1->E2 (whose object is *E1) */
+    case ExpressionKind::Member:
+        if (e.through_arrow()) {
+            print(e.object().operand());
+            out.append("->");
+        } else {
+            print(e.object());
+            out.append(".");
+        }
+        context.format(out, "{}", Declaration(e.accessed_member()).name());
+        return;
     /* [expr.unary.noexcept] */
     case ExpressionKind::Noexcept:
         out.append("noexcept(");
