@@ -297,6 +297,14 @@ void Context::define_variable(Variable variable)
     storage.declarations[variable.index()].defined = true;
 }
 
+void Context::complete_variable_type(Variable variable, Type completed)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .type = completed.stored();
+}
+
 Template
 Context::declare_template(Location at, Name name, DeclarationKind templated,
                           const OwnedArray<TemplateParameter> &parameters)

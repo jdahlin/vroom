@@ -16,6 +16,8 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
@@ -47,8 +49,34 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
                 return declarator(inner, specified, composed);
+            uint32_t first = syntax::first_declarator_suffix(d);
+            /* [dcl.decl]/4: after the noptr-declarator, `[ ]` suffixes or
+               parameters-and-qualifiers; the parse keeps there too the
+               attribute-specifier-seq after a declarator-id
+               ([dcl.attr.grammar]/5) and GNU attributes
+               ([ext:gnu_attributes]), neither analysed yet */
+            for (uint32_t at = first; at < d.size(); at++) {
+                if (d[at].is(PreprocessingOpOrPunc::LeftBracket)) {
+                    if (!d[at + 1].is(PreprocessingOpOrPunc::RightBracket))
+                        at++;
+                    at++;
+                } else if (!ParametersAndQualifiers::accepts(d[at].kind())) {
+                    return context.not_yet(d[at], "dcl.attr.grammar",
+                                           "an attribute in a declarator");
+                }
+            }
+            if (d.parameters_and_qualifiers() && d.size() != first + 1) {
+                /* [dcl.array]/1: an array's element "shall not be ... a
+                   function type"; [dcl.fct]/11: "Functions shall not
+                   have a return type of type array or function" */
+                if (d[first].is(PreprocessingOpOrPunc::LeftBracket))
+                    return context.ill_formed(d[first], "dcl.array",
+                                              "an array of functions");
+                return context.ill_formed(d[first + 1], "dcl.fct",
+                                          "a function returning an array");
+            }
             if (!d.parameters_and_qualifiers())
-                return context.not_yet(d, "dcl.array", "an array declarator");
+                return array_declarator(d, first, specified);
             /* D1 is the declarator-id: a function of a name (a function
                returned, pointed to or in an array, D1 another declarator,
                comes with T9) */
@@ -57,6 +85,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 return context.not_yet(d1, "dcl.fct",
                                        "a function declarator around another "
                                        "declarator");
+            /* [dcl.fct]/11: "Functions shall not have a return type of
+               type array or function" (an array a typedef-name names) */
+            if (specified.as_array())
+                return context.ill_formed(d1, "dcl.fct",
+                                          "a function returning an array");
             auto parameters =
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
@@ -104,6 +137,87 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return context.not_yet(d, "temp.names", "a template-id");
         },
     });
+}
+
+/* [dcl.array]/1: in `T D1 [ constant-expression_opt ]` D1's type is
+   "array of N T"; /3: the suffixes of D1 [N][M] apply from the last,
+   "array of N array of M T" */
+Analysed<DeclaratorMeaning>
+DeclarationRules::array_declarator(SuffixedDeclarator written, uint32_t first,
+                                   Type element)
+{
+    /* each suffix's `[`, and its bound (none for `[]`) */
+    OwnedArray<SyntaxElement> brackets;
+    OwnedArray<SyntaxElement> bounds;
+    for (uint32_t at = first; at < written.size(); at++) {
+        brackets.append(written[at]);
+        SyntaxElement bound = written[at + 1];
+        if (bound.is(PreprocessingOpOrPunc::RightBracket)) {
+            bounds.append(SyntaxElement());
+            at += 1;
+        } else {
+            bounds.append(bound);
+            at += 2;
+        }
+    }
+    Type type = element;
+    for (uint32_t i = brackets.size(); i-- > 0;) {
+        auto array = array_suffix(brackets[i], bounds[i], type);
+        if (!array)
+            return array.failure();
+        type = *array;
+    }
+    return declarator(syntax::declarator_before_parameters(written), type,
+                      true);
+}
+
+/* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
+Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
+                                              SyntaxElement bound, Type element)
+{
+    /* [dcl.array]/1: "T is called the array element type; this type shall
+       not be a placeholder type, a reference type, a function type, an
+       array of unknown bound, or cv void" */
+    if (element.as_reference())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of references");
+    if (element.is_void())
+        return context.ill_formed(bracket, "dcl.array", "an array of void");
+    if (auto inner = element.as_array(); inner && !inner->has_bound())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of arrays of unknown bound");
+    if (!bound)
+        return context.array_of(element, Optional<uint32_t>());
+    /* /1: N is "a converted constant expression of type std::size_t" whose
+       value is greater than zero ([expr.const]/10) */
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(bound);
+    if (!value)
+        return value.failure();
+    /* (int is the model's one integral type of a value: no conversion of
+       another type to std::size_t is analysed, nor a negative value,
+       which the model has no expression for) */
+    if (!value->type().is_int())
+        return context.not_yet(bound, "conv", "an array bound of this type");
+    Expression prvalue = *value;
+    if (!prvalue.is_prvalue())
+        prvalue = context.lvalue_to_rvalue(prvalue);
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.not_yet(bound, "ext:clang_vla",
+                               "a variable length array");
+    uint64_t n = **constant;
+    if (n == 0)
+        return context.not_yet(bound, "ext:gnu_zero_length_array",
+                               "an array of no elements");
+    if (n > UINT32_MAX)
+        return context.not_yet(bound, "dcl.array",
+                               "an array of more than 2^32 - 1 elements");
+    return context.array_of(element,
+                            Optional<uint32_t>(static_cast<uint32_t>(n)));
 }
 
 /*
@@ -305,6 +419,11 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        type are deleted" from the function's type but stay the
        parameter's in its definition: the two types are kept apart with
        T8 (doc/PLAN-sema2.md) */
+    /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
+       to be 'pointer to T'" (T8) */
+    if (parameter.type.as_array())
+        return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
+                               "a parameter of array type");
     if (parameter.type.qualifiers().any())
         return context.not_yet(written.decl_specifier_seq(), "dcl.fct",
                                "a cv-qualified parameter type");

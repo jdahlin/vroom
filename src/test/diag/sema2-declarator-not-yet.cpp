@@ -3,7 +3,6 @@
    (doc/PLAN-sema2.md, T4-T9) */
 int x;
 int (*function_pointer)(int);  /* [dcl.fct], T9 */
-int *array[4];                 /* [dcl.array], T6 */
 struct S {
 };
 int S::*member_pointer;        /* [dcl.mptr] */

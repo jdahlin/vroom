@@ -76,7 +76,7 @@ static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
 /* a compound type is its kind and the stored type it is made from, and
    trivially copyable, so the interner's table moves with realloc and
    compares records as values */
-static_assert(plain<CompoundTypeRecord> && sizeof(CompoundTypeRecord) == 12);
+static_assert(plain<CompoundTypeRecord> && sizeof(CompoundTypeRecord) == 16);
 
 /* a declaration's kind comes with its record: no detail is made from a
    kind or a record alone, or without either */

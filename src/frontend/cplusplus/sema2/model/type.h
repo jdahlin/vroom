@@ -114,9 +114,13 @@ enum class CompoundKind : uint8_t {
        distinct types */
     LvalueReference,
     RvalueReference,
+    /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
+    Array,
+    ArrayOfUnknownBound,
 };
 
 class PointerType;
+class ArrayType;
 class ReferenceType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
@@ -139,6 +143,14 @@ class Type
        reference collapses (an lvalue reference if either is), and
        [dcl.ref]/1: cv-qualifiers on the referred reference are ignored */
     static Type reference_to(Storage &storage, Type referred, bool lvalue);
+    /* [dcl.array]/1: "array of `n` `element`", interned in `storage`;
+       [basic.type.qualifier]/3: the element keeps the cv */
+    static Type array_of(Storage &storage, Type element, uint32_t n);
+    /* `type` with `added` qualifiers too, an array's on its elements
+       ([basic.type.qualifier]/3), its records interned in `storage` */
+    static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
+    /* [dcl.array]/4: "array of unknown bound of `element`" */
+    static Type array_of_unknown_bound(Storage &storage, Type element);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
@@ -155,22 +167,29 @@ class Type
         return stored_;
     }
     /* [basic.type.qualifier]/1: its cv-qualifiers, at its own level */
+    /* [basic.type.qualifier]/3: "An array type whose elements are
+       cv-qualified is also considered to have the same
+       cv-qualifications" (an array's own StoredType has none) */
     CvQualifiers qualifiers() const
     {
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualifiers();
         return stored_.cv;
     }
     bool is_const() const
     {
-        return stored_.cv.const_;
+        return qualifiers().const_;
     }
     bool is_volatile() const
     {
-        return stored_.cv.volatile_;
+        return qualifiers().volatile_;
     }
     /* [basic.type.qualifier]/1: the type with `added` qualifiers too
        (those it has stay: a cv-qualifier added twice is one) */
     Type qualified(CvQualifiers added) const
     {
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualified(added, true);
         Type type = *this;
         type.stored_.cv = stored_.cv | added;
         return type;
@@ -178,6 +197,8 @@ class Type
     /* [basic.type.qualifier]/1: "the cv-unqualified version" */
     Type unqualified() const
     {
+        if (stored_.form == TypeForm::Compound)
+            return compound_qualified({}, false);
         Type type = *this;
         type.stored_.cv = {};
         return type;
@@ -222,6 +243,9 @@ class Type
     Optional<Class> as_class() const;
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     Optional<PointerType> as_pointer() const;
+    /* [dcl.array]: the array type's view, for an array type (inline as
+       as_reference) */
+    inline Optional<ArrayType> as_array() const;
     /* [dcl.ref]: the reference type's view, for a reference type
        (inline: rules ask it of every type they meet, most of them no
        compound type) */
@@ -248,6 +272,12 @@ class Type
     friend class PointerType;
     friend class ReferenceType;
     Optional<ReferenceType> compound_as_reference() const;
+    Optional<ArrayType> compound_as_array() const;
+    CvQualifiers compound_qualifiers() const;
+    /* `added` to the type's qualifiers, or (`keep` false) none; not of an
+       array (Type::qualified_in) */
+    Type compound_qualified(CvQualifiers added, bool keep) const;
+    friend class ArrayType;
     Type() = default;
     explicit Type(FundamentalType which)
     {
@@ -281,6 +311,30 @@ class PointerType
     Type pointer;
 };
 
+/* [dcl.array]: an array type, "array of N T" or of unknown bound */
+class ArrayType
+{
+  public:
+    /* T, the element type */
+    Type element() const;
+    /* [dcl.array]/4: the bound N, absent for an unknown bound */
+    bool has_bound() const;
+    uint32_t bound() const;
+    Type type() const
+    {
+        return array;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ArrayType() = default;
+    explicit ArrayType(Type array) : array(array)
+    {
+    }
+    Type array;
+};
+
 /* [dcl.ref]/1: a reference type, "reference to T" */
 class ReferenceType
 {
@@ -304,6 +358,13 @@ class ReferenceType
     }
     Type reference;
 };
+
+inline Optional<ArrayType> Type::as_array() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_array();
+}
 
 inline Optional<ReferenceType> Type::as_reference() const
 {

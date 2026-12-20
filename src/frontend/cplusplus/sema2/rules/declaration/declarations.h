@@ -108,6 +108,11 @@ class DeclarationRules
     declarator(SyntaxElement written, Type specified, bool composed = false);
     Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
                                 bool composed);
+    /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
+    Analysed<DeclaratorMeaning> array_declarator(SuffixedDeclarator written,
+                                                 uint32_t first, Type element);
+    Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
+                                Type element);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);

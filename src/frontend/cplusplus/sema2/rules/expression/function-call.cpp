@@ -42,14 +42,20 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto analysed = expression(argument);
         if (!analysed)
             return analysed.failure();
-        arguments.append(*analysed);
-    }
-    /* [basic.lookup.argdep]/1: an argument of class type adds the
-       functions of its associated namespaces */
-    for (Expression argument : arguments)
-        if (argument.type().as_class())
+        /* [expr.call]/7, [conv.array]/1: an array argument is converted
+           to a pointer (overload resolution compares the arguments'
+           types as values) */
+        Type type = analysed->type();
+        if (type.as_array())
+            return context.not_yet(argument, "conv.array",
+                                   "an array-to-pointer conversion");
+        /* [basic.lookup.argdep]/1: an argument of class type adds the
+           functions of its associated namespaces */
+        if (type.as_class())
             return context.not_yet(callee, "basic.lookup.argdep",
                                    "a call with an argument of class type");
+        arguments.append(*analysed);
+    }
 
     /* [over.call.func]/3: "the name is looked up in the context of the
        function call following the normal rules for name lookup": the

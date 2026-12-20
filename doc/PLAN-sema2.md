@@ -518,6 +518,17 @@ parameters in the call rule cost overloads 36% (10,745): the check
 moved into `exact_match`, which reads those parameters already, and
 `Type::as_reference` tests the form inline before the table.
 
+### Arrays (T6)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,507, references 3,287, nesting 3,575, arity 6,092, overloads 8,112
+instructions per N (T5: 1,699, 5,362, 3,263, 3,551, 5,972, 7,954;
+functions +2.7%, arity and overloads +2%, the rest within 0.7%): the
+declarator's walk over its suffixes, a call argument's and an
+initializer's array test.  A first version that read each argument's
+type in a loop of its own, apart from the class test, and called
+`as_array` out of line cost arity and overloads 8-9%.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -624,7 +635,19 @@ moved into `exact_match`, which reads those parameters already, and
     ([over.ics.ref]), reference members (T13), constexpr references,
     `int &(&r)` (clang accepts, GCC and [dcl.ref]/5 reject), and in
     lowering every read through a reference (T14).
-  - T6 arrays; T7 abstract declarators and type-ids; T8 function types
+  - **T6** (done): arrays of N and of unknown bound, interned with
+    their bound (`CompoundTypeRecord` 16 bytes); suffixes composed from
+    the last ([dcl.array]/3); a bound a constant expression of type int
+    greater than zero (`InitializationRules::constant_value`); an array's
+    cv on its elements ([basic.type.qualifier]/3, `Context::qualified`);
+    arrays of references, void, functions, unknown bound and functions
+    returning arrays ill-formed; [basic.link]/11's major bound, a later
+    bound completing the variable's type; [dcl.init]/17.5.  Refused: a
+    zero bound and flexible array members ([ext:gnu_zero_length_array]),
+    variable length arrays ([ext:clang_vla]), array-to-pointer
+    conversion, references to arrays, array parameters (T8), attributes
+    after a declarator-id (before T6 dropped silently: a GNU vector
+    typedef was its element type). T7 abstract declarators and type-ids; T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound
     types; T12 pointer initialization, `nullptr`, qualification

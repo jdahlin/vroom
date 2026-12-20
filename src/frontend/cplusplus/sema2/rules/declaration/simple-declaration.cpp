@@ -292,7 +292,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool defines = !extern_ || initializer;
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
-    if (defines && !type.is_complete())
+    /* (an array's bound may come from its initializer, [dcl.array]/7:
+       the initialization decides) */
+    if (defines && !type.is_complete() && !(initializer && type.as_array()))
         return context.ill_formed(id, "basic.def",
                                   "a variable of an incomplete type");
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
@@ -413,10 +415,20 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
                                   "a non-static declaration after a static "
                                   "one");
     /* [basic.link]/11: "the types specified by all declarations referring
-       to a given variable or function shall be identical" */
-    if (!(earlier.type() == type))
-        return context.ill_formed(id, "basic.link",
-                                  "a variable redeclared with another type");
+       to a given variable or function shall be identical, except that
+       declarations for an array object can specify array types that
+       differ by the presence or absence of a major array bound" */
+    if (!(earlier.type() == type)) {
+        auto before = earlier.type().as_array();
+        auto now = type.as_array();
+        if (!before || !now || before->has_bound() == now->has_bound() ||
+            !(before->element() == now->element()))
+            return context.ill_formed(id, "basic.link",
+                                      "a variable redeclared with another "
+                                      "type");
+        if (now->has_bound())
+            context.complete_variable_type(earlier, type);
+    }
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any variable" */
     if (defines && earlier.is_defined())
