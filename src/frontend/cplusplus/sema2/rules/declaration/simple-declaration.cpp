@@ -30,7 +30,9 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     }
     SyntaxElement list = syntax::init_declarator_list(written);
     /* (first: an enumeration it declares is refused as such) */
-    auto type = decl_specifier_seq(written.decl_specifier_seq(), bool(list));
+    bool is_typedef = false;
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), bool(list),
+                                   is_typedef);
     if (!type)
         return;
     /* [dcl.pre]/5: a class it declares is the whole declaration */
@@ -48,8 +50,64 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
        separately as if it was in a declaration by itself." */
     OwnedArray<SyntaxElement> declarators;
     syntax::init_declarators(list, &declarators);
-    for (SyntaxElement written_declarator : declarators)
-        init_declarator(*type, written_declarator);
+    for (SyntaxElement written_declarator : declarators) {
+        if (is_typedef)
+            typedef_name(written_declarator, *type);
+        else
+            init_declarator(*type, written_declarator);
+    }
+}
+
+/* [dcl.typedef]/1: "Declarations containing the decl-specifier typedef
+   declare identifiers that can be used later for naming fundamental or
+   compound types" */
+void DeclarationRules::typedef_name(SyntaxElement written, Type type)
+{
+    syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
+    if (parts.requires_clause || parts.initializer) {
+        context.not_yet(written, "dcl.typedef",
+                        "a typedef declarator with an initializer or a "
+                        "requires-clause");
+        return;
+    }
+    auto meaning = declarator(parts.declarator);
+    if (!meaning)
+        return;
+    if (meaning->function) {
+        context.not_yet(meaning->id, "dcl.typedef",
+                        "a typedef-name of a function type");
+        return;
+    }
+    Name name = context.name(meaning->id);
+    auto previous = context.scope().find(name);
+    if (!previous) {
+        context.declare_type_alias(context.location(meaning->id), name, type);
+        return;
+    }
+    Optional<Type> earlier = previous->as_type_alias();
+    if (previous->as_class())
+        earlier = Type::of_class(*previous);
+    /* [basic.scope.declarative]/4: a variable, function, namespace or
+       template of the name */
+    if (!earlier) {
+        context.ill_formed(meaning->id, "basic.scope.declarative",
+                           "redefinition as a different kind of entity");
+        return;
+    }
+    /* [dcl.typedef]/6: "a typedef specifier shall not be used to redeclare
+       the name of any type declared in that scope to refer to a different
+       type" */
+    if (!(*earlier == type)) {
+        context.ill_formed(meaning->id, "dcl.typedef",
+                           "a typedef-name redeclared as another type");
+        return;
+    }
+    /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
+       used to redeclare any class-name declared in that scope that is not
+       also a typedef-name"; /3: in a non-class scope, any type's name */
+    auto owner = context.scope().owner();
+    if (owner && owner->as_class() && previous->as_type_alias())
+        context.ill_formed(meaning->id, "class.mem", "a member declared twice");
 }
 
 void DeclarationRules::init_declarator(Type type, SyntaxElement written)

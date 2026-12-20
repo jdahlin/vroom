@@ -253,6 +253,13 @@ DataMember Context::declare_data_member(Location at, Name name, Type type)
                                        true, storage.variables.size() - 1));
 }
 
+void Context::declare_type_alias(Location at, Name name, Type type)
+{
+    storage.variables.append({.type = type, .initializer = none_value});
+    declare(DeclarationKind::TypeAlias, name, at, true,
+            storage.variables.size() - 1);
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;

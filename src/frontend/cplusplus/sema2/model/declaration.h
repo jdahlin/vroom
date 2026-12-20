@@ -18,6 +18,7 @@ class Function;
 class Namespace;
 class Scope;
 class Template;
+class Type;
 enum class TemplateParameterKind : uint8_t;
 class Variable;
 
@@ -30,6 +31,7 @@ enum class DeclarationKind : uint8_t {
     Class,             /* [class.pre] */
     DataMember,        /* [class.mem]: a non-static data member */
     TemplateParameter, /* [temp.param] */
+    TypeAlias,         /* [dcl.typedef]: a typedef-name */
 };
 
 class Declaration : public Handle
@@ -56,6 +58,8 @@ class Declaration : public Handle
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    /* [dcl.typedef]/1: the type a typedef-name names */
+    Optional<Type> as_type_alias() const;
     /* [temp.param]: the kind of the template-parameter it is */
     Optional<TemplateParameterKind> as_template_parameter() const;
 };

@@ -53,8 +53,11 @@ class DeclarationRules
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
+    /* (typedef_: where a typedef-name may be declared, set when typedef
+       is among the specifiers) */
     Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                                      bool declarators = true);
+                                      bool declarators = true,
+                                      Optional<bool &> typedef_ = none_value);
     /* [dcl.decl], [dcl.meaning] */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */
@@ -62,6 +65,9 @@ class DeclarationRules
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     void init_declarator(Type type, SyntaxElement written);
+    /* [dcl.typedef]: the typedef-name a declarator of a typedef
+       declaration declares */
+    void typedef_name(SyntaxElement written, Type type);
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
     Analysed<Function> function_declaration(SyntaxElement id, Type returns);

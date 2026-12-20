@@ -279,6 +279,13 @@ Optional<TemplateParameterKind> Declaration::as_template_parameter() const
     return static_cast<TemplateParameterKind>(home->declarations[slot].detail);
 }
 
+Optional<Type> Declaration::as_type_alias() const
+{
+    if (kind() != DeclarationKind::TypeAlias)
+        return none_value;
+    return variable_record(*home, slot).type;
+}
+
 Type Type::of_class(Declaration declared)
 {
     Type type;

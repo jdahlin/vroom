@@ -113,6 +113,17 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     if (!previous)
         return context.declare_class(context.location(id), name, key);
     auto earlier = previous->as_class();
+    /* [dcl.typedef]/7: "a class or enumeration shall not be declared with
+       the same name as a typedef-name that is declared in that scope and
+       refers to a type other than the class or enumeration itself" */
+    if (auto aliased = previous->as_type_alias()) {
+        auto aliased_class = aliased->as_class();
+        if (!aliased_class)
+            return context.ill_formed(id, "dcl.typedef",
+                                      "a class with the name of a "
+                                      "typedef-name of another type");
+        earlier = aliased_class;
+    }
     /* [class.name]/2: a class name may be hidden by a variable or function
        of its name in its scope */
     if (!earlier && (previous->as_function() || previous->as_variable()))
@@ -202,7 +213,9 @@ void DeclarationRules::member_declaration(
                         "a member-declaration without decl-specifiers");
         return;
     }
-    auto type = decl_specifier_seq(*specifiers, declarators.size() != 0);
+    bool is_typedef = false;
+    auto type =
+        decl_specifier_seq(*specifiers, declarators.size() != 0, is_typedef);
     if (!type)
         return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
@@ -218,6 +231,10 @@ void DeclarationRules::member_declaration(
         if (member.is(SyntaxKind::MemberDeclarator)) {
             context.not_yet(member, "class.mem",
                             "a bit-field or a member with an initializer");
+            continue;
+        }
+        if (is_typedef) {
+            typedef_name(member, *type);
             continue;
         }
         auto meaning = declarator(member);

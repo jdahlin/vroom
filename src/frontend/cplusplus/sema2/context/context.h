@@ -97,6 +97,9 @@ class Context
     Class declare_class(Location at, Name name, ClassKey key);
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type);
+    /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
+       scope */
+    void declare_type_alias(Location at, Name name, Type type);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
     /* [basic.lookup.unqual]/1: the declaration of this name in the

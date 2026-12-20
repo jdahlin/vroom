@@ -20,7 +20,8 @@ namespace cplusplus::sema2
 
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                                     bool declarators)
+                                     bool declarators,
+                                     Optional<bool &> typedef_)
 {
     SimpleTypeKeywords keywords;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
@@ -68,8 +69,17 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                                    "a function-specifier");
         case StandardKeyword::Friend:
             return context.not_yet(specifier, "class.friend", "friend");
+        /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq
+           of a parameter-declaration nor in the decl-specifier-seq of a
+           function-definition"; [temp.pre]/2: nor of a template's
+           declaration */
         case StandardKeyword::Typedef:
-            return context.not_yet(specifier, "dcl.typedef", "typedef");
+            if (!typedef_)
+                return context.ill_formed(specifier, "dcl.typedef",
+                                          "typedef where no typedef-name "
+                                          "can be declared");
+            *typedef_ = true;
+            continue;
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
             return context.not_yet(specifier, "dcl.constexpr",
@@ -124,6 +134,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                                "the current instantiation as a type");
     if (found->as_class())
         return Type::of_class(*found);
+    if (auto aliased = found->as_type_alias())
+        return aliased;
     if (found->as_template())
         return context.not_yet(identifier, "temp.names",
                                "a template-name as a type");
