@@ -124,6 +124,9 @@ class DeclarationRules
                                        bool composed = false);
     /* `declared`: the declarator-id the array suffix is of ({} in an
        abstract declarator) */
+    Analysed<Type> variable_length_array(SyntaxElement bound,
+                                         Expression prvalue, Type element,
+                                         SyntaxElement declared);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
                                 Type element, SyntaxElement declared);
     /* [dcl.fct]/4: parameters-and-qualifiers */

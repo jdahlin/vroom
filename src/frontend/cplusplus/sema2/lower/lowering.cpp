@@ -336,10 +336,18 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     if (b.is_terminated() || failed)
         return;
     switch (s.kind()) {
-    case StatementKind::Compound:
+    case StatementKind::Compound: {
+        Optional<Value> outer = block_stack;
+        block_stack = none_value;
         for (Statement inner : s.statements())
             statement(inner, b);
+        /* [ext:clang_vla] the block's arrays end with it (a return gives
+           the stack back too) */
+        if (block_stack && !b.is_terminated())
+            b.stack_restore(*block_stack);
+        block_stack = outer;
         return;
+    }
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
     case StatementKind::Declaration:
@@ -382,6 +390,11 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
     if (v.type().as_class())
         return;
+    if (auto array = v.type().as_array();
+        array && v.storage_duration() != StorageDuration::Static) {
+        local_array(v, *array, b);
+        return;
+    }
     Optional<Scalar> scalar = scalar_of(v.type());
     if (!scalar) {
         refuse(v.where(), "basic.stc.auto", "lowering a local of this type");
@@ -399,6 +412,60 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
                  .align = scalar_bytes(*scalar),
                  .is_volatile = v.type().is_volatile()},
                 initial_value(v.type(), *initializer, b));
+}
+
+/* the bytes of an object of `type` and the alignment of its scalars: of
+   a scalar, or an array of them of constant bounds; none for another */
+static bool constant_layout(const Lowering &lowering, Type type,
+                            uint64_t &bytes, uint32_t &align)
+{
+    if (auto array = type.as_array()) {
+        if (!array->has_bound() ||
+            !constant_layout(lowering, array->element(), bytes, align))
+            return false;
+        bytes *= array->bound();
+        return true;
+    }
+    auto scalar = lowering.scalar_of(type);
+    if (!scalar)
+        return false;
+    bytes = scalar_bytes(*scalar);
+    align = static_cast<uint32_t>(bytes);
+    return true;
+}
+
+/* [dcl.array]: a local array's object, uninitialized: of constant bound
+   a slot of the frame; [ext:clang_vla] of a run-time bound, its bound
+   evaluated here and the bytes taken from the stack (as the old
+   vir-build's variable_array: a stack_save before the block's first) */
+void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
+{
+    if (v.initializer()) {
+        refuse(v.where(), "dcl.init.aggr", "lowering an initialized array");
+        return;
+    }
+    uint64_t element = 0;
+    uint32_t align = 0;
+    if (!array.is_variable()) {
+        if (!constant_layout(*this, v.type(), element, align)) {
+            refuse(v.where(), "dcl.array", "lowering an array of this type");
+            return;
+        }
+        locals[v.index()] = b.slot(element, align);
+        return;
+    }
+    if (!constant_layout(*this, array.element(), element, align)) {
+        refuse(v.where(), "ext:clang_vla",
+               "lowering a variable length array of this element type");
+        return;
+    }
+    Value count = expression(context.expression(array.variable_bound()), b);
+    Value bytes = b.binary(
+        codegen::gen::Binary::Mul, count,
+        b.integer(vir::Type::I64, static_cast<int64_t>(element)), false, false);
+    if (!block_stack)
+        block_stack = b.stack_save();
+    locals[v.index()] = b.stack_allocate(bytes);
 }
 
 /* the value an object of `type` is initialized with: a reference's is

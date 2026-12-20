@@ -344,6 +344,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [ext:clang_vla] a variable length array is an automatic
+       variable's, never initialized: clang's errors */
+    if (auto array = type.as_array(); array && array->is_variable()) {
+        if (!block)
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length array declaration not "
+                                      "allowed at file scope");
+        if (static_)
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length array declaration "
+                                      "cannot have 'static' storage duration");
+        if (constexpr_.kind != ConstexprKind::None)
+            return context.not_yet(id, "ext:clang_vla",
+                                   "a constexpr variable length array");
+        if (initializer)
+            return context.ill_formed(
+                context.expression(array->variable_bound()).where(),
+                "ext:clang_vla",
+                "variable-sized object may not be "
+                "initialized");
+    }
     /* [dcl.array]/3: "the bound ... can also be omitted ... if the
        declaration is preceded by a declaration of the same entity that
        specifies the bound ... the omitted bound is taken to be the same

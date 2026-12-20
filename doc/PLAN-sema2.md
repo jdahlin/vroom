@@ -669,6 +669,22 @@ of representable values", -Wliteral-conversion and
 `toString`.  long double (x87 on x86-64) is a refusal: its literals,
 conversions and operators.  vtest sema2: 21,260 -> 21,213 refusals.
 
+### Variable length arrays (T20)
+
+[ext:clang_vla], ported from the old analysis's rules: a variable's
+array whose bound is no constant expression has the type
+`VariableLengthArray` (a compound record whose `bound` is the bound's
+expression, converted to std::size_t), with clang's
+-Wvla-cxx-extension and the notes of why the bound is not constant.
+Clang's errors where none may be: at file scope, `static`, initialized;
+an array of them, a parameter's or a member's stays a refusal.  Lowering
+follows the old vir-build's `variable_array`: the bound evaluated at the
+declaration, `stack_allocate` of its bytes, a `stack_save` before a
+block's first and `stack_restore` where the block ends.  Local arrays of
+constant bound are frame slots now, and an array argument decays to a
+pointer before overload resolution ([over.ics.scs]/3: an Exact Match).
+vtest sema2: 21,213 -> 21,203 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

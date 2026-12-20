@@ -14,6 +14,8 @@ namespace cplusplus::sema2
 class Lowering
 {
   public:
+    /* how a value of `type` is held: none for one not lowered yet */
+    Optional<codegen::gen::Scalar> scalar_of(Type type) const;
     Lowering(Context &context, BackEnd &back_end)
         : context(context), back_end(back_end)
     {
@@ -31,6 +33,8 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
+    void local_array(Variable v, ArrayType array,
+                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
@@ -41,7 +45,6 @@ class Lowering
     Optional<int64_t> constant(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
-    Optional<codegen::gen::Scalar> scalar_of(Type type) const;
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
@@ -57,6 +60,9 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* [ext:clang_vla] the stack as it was before the innermost block's
+       first variable length array, given back where the block ends */
+    Optional<codegen::gen::Value> block_stack;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

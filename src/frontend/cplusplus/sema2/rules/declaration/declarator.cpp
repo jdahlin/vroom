@@ -17,6 +17,7 @@
  */
 #include "declarations.h"
 #include "../expression/expressions.h"
+#include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -311,8 +312,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return context.not_yet(bound, "ext:clang_vla",
-                               "a variable length array");
+        return variable_length_array(bound, prvalue, element, declared);
     uint64_t n = **constant;
     /* (the model keeps a signed value sign-extended); [impl.clang]
        "'a' declared as an array with a negative size", or of an abstract
@@ -575,6 +575,32 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        neither is analysed yet (refused above) */
     context.add_parameter(list, parameter);
     return done;
+}
+
+/* [ext:clang_vla] clang's and GCC's variable length array in C++: the
+   array of a variable whose bound is no constant expression, evaluated
+   where it is declared and converted to std::size_t, with clang's
+   "variable length arrays in C++ are a Clang extension" and the notes of
+   why the bound is no constant (as the old analysis: of a variable's
+   declarator at namespace or block scope, one dimension; the
+   declaration then rejects it where clang does) */
+Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
+                                                       Expression prvalue,
+                                                       Type element,
+                                                       SyntaxElement declared)
+{
+    ScopeKind scope = context.scope().kind();
+    auto inner = element.as_array();
+    if (!declared || (inner && inner->is_variable()) ||
+        (scope != ScopeKind::Namespace && scope != ScopeKind::Block))
+        return context.not_yet(bound, "ext:clang_vla",
+                               "a variable length array here");
+    context.warning(context.location(bound), "vla-cxx-extension",
+                    "variable length arrays in C++ are a Clang extension");
+    InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
+    Expression size = ConversionRules(context).integral(
+        prvalue, FundamentalType::UnsignedLongInt);
+    return context.variable_array_of(element, size);
 }
 
 } // namespace cplusplus::sema2

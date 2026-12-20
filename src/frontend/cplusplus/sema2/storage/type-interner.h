@@ -81,6 +81,16 @@ class TypeInterner
     {
         return CompoundTypeIndex::at(link - 1);
     }
+    /* [ext:clang_vla] a variable length array record's `bound`: its
+       bound's expression, as the index's number */
+    static uint32_t bound_expression(ExpressionIndex bound)
+    {
+        return bound.number;
+    }
+    static ExpressionIndex expression_of_bound(uint32_t bound)
+    {
+        return ExpressionIndex::at(bound - 1);
+    }
 
   private:
     static uint32_t hash(const CompoundTypeRecord &record)

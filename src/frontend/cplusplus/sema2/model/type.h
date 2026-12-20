@@ -117,6 +117,10 @@ enum class CompoundKind : uint8_t {
     /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
     Array,
     ArrayOfUnknownBound,
+    /* [ext:clang_vla] an array whose bound is a run-time value: `bound`
+       the position of the expression of it (a std::size_t prvalue,
+       evaluated where the array is declared) */
+    VariableLengthArray,
     /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
        element T; `bound` the parameter-type-list's first link (below)
        plus one, 0 for none; variadic when it ends in an ellipsis */
@@ -167,6 +171,10 @@ class Type
                             const OwnedArray<Type> &parameters, bool variadic);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
+    /* [ext:clang_vla] an array of `element` whose bound is the value of
+       the expression `bound` */
+    static Type array_of_variable_bound(Storage &storage, Type element,
+                                        ExpressionIndex bound);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
@@ -414,6 +422,10 @@ class ArrayType
     /* [dcl.array]/4: the bound N, absent for an unknown bound */
     bool has_bound() const;
     uint32_t bound() const;
+    /* [ext:clang_vla] a variable length array, and the expression of its
+       bound */
+    bool is_variable() const;
+    ExpressionIndex variable_bound() const;
     constexpr Type type() const
     {
         return array;

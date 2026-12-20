@@ -80,6 +80,17 @@ class Context : public Diagnostics
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* the expression at `index` (a variable length array's bound) */
+    Expression expression(ExpressionIndex index) const
+    {
+        return {storage, index};
+    }
+    /* [ext:clang_vla] an array of `element` whose bound is `bound`'s
+       value */
+    Type variable_array_of(Type element, Expression bound)
+    {
+        return Type::array_of_variable_bound(storage, element, bound.index());
+    }
     /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
     Type qualified(Type type, CvQualifiers added)
     {

@@ -568,6 +568,9 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
     Type element = qualified_in(storage, array->element(), added);
     if (array->has_bound())
         return array_of(storage, element, array->bound());
+    if (array->is_variable())
+        return array_of_variable_bound(storage, element,
+                                       array->variable_bound());
     return array_of_unknown_bound(storage, element);
 }
 
@@ -577,6 +580,17 @@ Type Type::array_of_unknown_bound(Storage &storage, Type element)
     CompoundTypeIndex made = storage.compound_types.intern(
         {.kind = CompoundKind::ArrayOfUnknownBound,
          .element = element.stored_});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Type Type::array_of_variable_bound(Storage &storage, Type element,
+                                   ExpressionIndex bound)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::VariableLengthArray,
+         .element = element.stored_,
+         .bound = TypeInterner::bound_expression(bound)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -656,7 +670,8 @@ Optional<ArrayType> Type::compound_as_array() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Array &&
-        kind != CompoundKind::ArrayOfUnknownBound)
+        kind != CompoundKind::ArrayOfUnknownBound &&
+        kind != CompoundKind::VariableLengthArray)
         return none_value;
     return ArrayType(*this);
 }
@@ -693,6 +708,20 @@ bool ArrayType::has_bound() const
     const Storage &storage = *array.home;
     return storage.compound_types[*array.stored_.compound_record()].kind ==
            CompoundKind::Array;
+}
+
+bool ArrayType::is_variable() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].kind ==
+           CompoundKind::VariableLengthArray;
+}
+
+ExpressionIndex ArrayType::variable_bound() const
+{
+    const Storage &storage = *array.home;
+    return TypeInterner::expression_of_bound(
+        storage.compound_types[*array.stored_.compound_record()].bound);
 }
 
 uint32_t ArrayType::bound() const
@@ -743,7 +772,8 @@ bool Type::is_complete() const
     /* [basic.types]/5: "an array of unknown bound or of incomplete
        element type, is an incompletely-defined object type" */
     if (auto array = as_array())
-        return array->has_bound() && array->element().is_complete();
+        return (array->has_bound() || array->is_variable()) &&
+               array->element().is_complete();
     /* [basic.types]/8: a function type is no object type; [basic.def]/5
        asks completeness of objects only (a declarator of function type
        declares a function, [dcl.fct]) */
