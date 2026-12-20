@@ -14,33 +14,31 @@
 namespace cplusplus::sema2
 {
 
-class Storage
-{
-  public:
+struct Storage {
     struct ExpressionRecord {
         Type type;
-        ValueCategory category;
+        ValueCategory category{};
         Location where;
         /* [lex.icon]: an integer literal's value */
-        uint64_t value;
+        uint64_t value = 0;
     };
     struct StatementRecord {
-        StatementKind kind;
+        StatementKind kind{};
         Location where;
         /* Return */
         Optional<uint32_t> operand;
         /* Compound: its statements, statement_lists[first, first + count) */
-        uint32_t first, count;
+        uint32_t first = 0, count = 0;
     };
     struct DeclarationRecord {
-        DeclarationKind kind;
+        DeclarationKind kind{};
         Name name;
         Location where;
-        bool defined;
+        bool defined = false;
         /* its record in functions, variables or namespaces */
-        uint32_t detail;
+        uint32_t detail = 0;
         /* the scope it is a member of, and the next member there */
-        uint32_t scope;
+        uint32_t scope = 0;
         Optional<uint32_t> next;
     };
     struct ScopeRecord {
@@ -66,7 +64,7 @@ class Storage
     struct FunctionRecord {
         Type return_type;
         Optional<uint32_t> body;
-        bool main;
+        bool main = false;
     };
     struct VariableRecord {
         Type type;

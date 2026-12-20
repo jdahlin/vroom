@@ -33,7 +33,6 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        scope */
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
-    using namespace syntax;
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
             context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -97,7 +96,6 @@ bool DeclarationRules::template_parameter(
     syntax::TemplateParameter written,
     OwnedArray<TemplateParameter> *parameters)
 {
-    using namespace syntax;
     return written.visit(Overloaded{
         [&](syntax::TemplateParameter p) {
             context.not_yet(p, syntax_kind_subclause(p.kind()),
@@ -313,20 +311,14 @@ void DeclarationRules::class_template(
     syntax::DeclSpecifierSeq specifiers,
     const OwnedArray<TemplateParameter> &parameters)
 {
-    SyntaxElement only;
-    uint32_t count = 0;
-    for (SyntaxElement e : specifiers.elements()) {
-        only = e;
-        count++;
-    }
-    if (count != 1 || only.is_token()) {
+    SyntaxElement only = specifiers[0];
+    if (specifiers.size() != 1 || only.is_token()) {
         context.not_yet(specifiers, "dcl.pre",
                         "a template-declaration without declarators");
         return;
     }
     if (!defaults_in_order(parameters))
         return;
-    using namespace syntax;
     DeclSpecifier(only).visit(Overloaded{
         [&](DeclSpecifier s) {
             context.not_yet(s, syntax_kind_subclause(s.kind()),

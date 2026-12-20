@@ -15,7 +15,31 @@
 namespace cplusplus::sema2::syntax
 {
 
-using namespace cplusplus;
+/* the syntax views sema2 names as syntax::X */
+using cplusplus::ClassHead;
+using cplusplus::ClassSpecifier;
+using cplusplus::CompoundStatement;
+using cplusplus::Declaration;
+using cplusplus::DeclarationSeq;
+using cplusplus::Declarator;
+using cplusplus::DeclSpecifierSeq;
+using cplusplus::ElaboratedClassSpecifier;
+using cplusplus::Expression;
+using cplusplus::FunctionBody;
+using cplusplus::FunctionDefinition;
+using cplusplus::Jump;
+using cplusplus::MemberSimpleDeclaration;
+using cplusplus::NamedNamespaceDefinition;
+using cplusplus::NestedNamespaceDefinition;
+using cplusplus::ParameterDeclaration;
+using cplusplus::ParametersAndQualifiers;
+using cplusplus::SimpleDeclaration;
+using cplusplus::Statement;
+using cplusplus::TemplateDeclaration;
+using cplusplus::TemplateHead;
+using cplusplus::TemplateParameter;
+using cplusplus::TranslationUnit;
+using cplusplus::TypeParameter;
 
 /*
  * [stmt.jump]/1:
@@ -70,6 +94,15 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
     return {};
 }
 
+/* the items of a comma-separated list node (init-declarator-list,
+   member-declarator-list, ...), in order, without the commas */
+inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
+{
+    for (SyntaxElement e : list.elements())
+        if (!e.is(PreprocessingOpOrPunc::Comma))
+            out->append(e);
+}
+
 /*
  * [dcl.decl]/1:
  *
@@ -85,9 +118,7 @@ inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
         out->append(list);
         return;
     }
-    for (SyntaxElement e : list.elements())
-        if (!e.is(PreprocessingOpOrPunc::Comma))
-            out->append(e);
+    list_items(SyntaxRef(list), out);
 }
 
 /*

@@ -13,8 +13,8 @@ namespace cplusplus::sema2
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
-    SyntaxElement id; /* [dcl.meaning]/1: the declarator-id */
-    bool function;    /* [dcl.fct]/1 */
+    SyntaxElement id;      /* [dcl.meaning]/1: the declarator-id */
+    bool function = false; /* [dcl.fct]/1 */
 };
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a

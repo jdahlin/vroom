@@ -20,12 +20,12 @@ enum class TemplateParameterKind : uint8_t {
 
 /* [temp.param]: one template-parameter of a template-head */
 struct TemplateParameter {
-    TemplateParameterKind kind;
+    TemplateParameterKind kind{};
     /* [temp.param]/2: its identifier, when it has one */
     Optional<Name> name;
     Location where;
     /* [temp.param]/18: a template parameter pack */
-    bool pack;
+    bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this
        declaration or a prior one ([temp.param]/13) */
     Optional<Location> default_argument;

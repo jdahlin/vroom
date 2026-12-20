@@ -20,7 +20,7 @@ class Location
     explicit Location(TokenIndex token) : token(token)
     {
     }
-    TokenIndex token{};
+    TokenIndex token;
 };
 
 } // namespace cplusplus::sema2

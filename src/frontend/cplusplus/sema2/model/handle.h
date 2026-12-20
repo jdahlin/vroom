@@ -13,10 +13,11 @@
 namespace cplusplus::sema2
 {
 
-class Storage;
+struct Storage;
 
 /* in a derived class: Optional<Class> may make the empty state it never
    hands out */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): it writes access specifiers
 #define SEMA2_HANDLE_OPTIONAL(Class)                                           \
   protected:                                                                   \
     template <typename T> friend class cplusplus::Optional;                    \

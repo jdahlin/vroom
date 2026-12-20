@@ -18,7 +18,6 @@ namespace cplusplus::sema2
 
 Analysed<Statement> StatementRules::statement(syntax::Statement written)
 {
-    using namespace syntax;
     using Result = Analysed<sema2::Statement>;
     return written.visit(Overloaded{
         [&](syntax::Statement s) -> Result {

@@ -108,7 +108,7 @@ class Context
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {
-        return Scope(storage, 0);
+        return {storage, 0};
     }
     /* [basic.scope.declarative]: the declarative region analysis is in */
     Scope scope() const

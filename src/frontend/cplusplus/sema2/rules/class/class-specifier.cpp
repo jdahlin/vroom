@@ -168,7 +168,6 @@ void DeclarationRules::member_specification(SyntaxRef written)
             member_specification(SyntaxRef(e));
             continue;
         }
-        using namespace syntax;
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -201,9 +200,7 @@ void DeclarationRules::member_declaration(
             context.not_yet(e, "dcl.attr.grammar", "an attribute");
             return;
         } else if (e.is(SyntaxKind::MemberDeclaratorList)) {
-            for (SyntaxElement d : SyntaxRef(e).elements())
-                if (!d.is(PreprocessingOpOrPunc::Comma))
-                    declarators.append(d);
+            syntax::list_items(SyntaxRef(e), &declarators);
         } else if (!e.is(PreprocessingOpOrPunc::Semicolon)) {
             declarators.append(e);
         }
@@ -215,14 +212,14 @@ void DeclarationRules::member_declaration(
     }
     bool is_typedef = false;
     auto type =
-        decl_specifier_seq(*specifiers, declarators.size() != 0, is_typedef);
+        decl_specifier_seq(*specifiers, !declarators.empty(), is_typedef);
     if (!type)
         return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
        declares the class alone */
-    if (!declarators.size() && type->as_class())
+    if (declarators.empty() && type->as_class())
         return;
-    if (!declarators.size()) {
+    if (declarators.empty()) {
         context.not_yet(written, "dcl.pre",
                         "a declaration without declarators");
         return;

@@ -15,6 +15,8 @@
  */
 #include "declarations.h"
 
+#include <array>
+
 namespace cplusplus::sema2
 {
 
@@ -29,7 +31,6 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
     Optional<Type> named;
     for (SyntaxElement specifier : written.elements()) {
         if (specifier.is_node()) {
-            using namespace syntax;
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Class> {
                     return context.not_yet(s, syntax_kind_subclause(s.kind()),
@@ -149,7 +150,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 }
 
 /* the keywords Table 14 is made of, each a 2-bit field of a key */
-static constexpr StandardKeyword table_14_keywords[] = {
+static constexpr std::array table_14_keywords{
     StandardKeyword::Char,    StandardKeyword::Char8T,
     StandardKeyword::Char16T, StandardKeyword::Char32T,
     StandardKeyword::Bool,    StandardKeyword::Unsigned,
@@ -158,7 +159,7 @@ static constexpr StandardKeyword table_14_keywords[] = {
     StandardKeyword::WcharT,  StandardKeyword::Float,
     StandardKeyword::Double,  StandardKeyword::Void,
 };
-static_assert(2 * std::size(table_14_keywords) <= 32);
+static_assert(2 * table_14_keywords.size() <= 32);
 
 /* the field of a keyword in a key; 32 (no field: a shift by it is no
    constant expression) for a keyword not among them */
@@ -187,58 +188,63 @@ static constexpr uint32_t key_of(std::initializer_list<StandardKeyword> row)
    type-name, simple-template-id, decltype-specifier, placeholder and
    template-name are rules of their own) */
 using Kw = StandardKeyword;
-static constexpr struct {
+struct Table14Row {
     uint32_t key;
     FundamentalType type;
-} table_14[] = {
-    {key_of({Kw::Char}), FundamentalType::Char},
-    {key_of({Kw::Unsigned, Kw::Char}), FundamentalType::UnsignedChar},
-    {key_of({Kw::Signed, Kw::Char}), FundamentalType::SignedChar},
-    {key_of({Kw::Char8T}), FundamentalType::Char8T},
-    {key_of({Kw::Char16T}), FundamentalType::Char16T},
-    {key_of({Kw::Char32T}), FundamentalType::Char32T},
-    {key_of({Kw::Bool}), FundamentalType::Bool},
-    {key_of({Kw::Unsigned}), FundamentalType::UnsignedInt},
-    {key_of({Kw::Unsigned, Kw::Int}), FundamentalType::UnsignedInt},
-    {key_of({Kw::Signed}), FundamentalType::Int},
-    {key_of({Kw::Signed, Kw::Int}), FundamentalType::Int},
-    {key_of({Kw::Int}), FundamentalType::Int},
-    {key_of({Kw::Unsigned, Kw::Short, Kw::Int}),
-     FundamentalType::UnsignedShortInt},
-    {key_of({Kw::Unsigned, Kw::Short}), FundamentalType::UnsignedShortInt},
-    {key_of({Kw::Unsigned, Kw::Long, Kw::Int}),
-     FundamentalType::UnsignedLongInt},
-    {key_of({Kw::Unsigned, Kw::Long}), FundamentalType::UnsignedLongInt},
-    {key_of({Kw::Unsigned, Kw::Long, Kw::Long, Kw::Int}),
-     FundamentalType::UnsignedLongLongInt},
-    {key_of({Kw::Unsigned, Kw::Long, Kw::Long}),
-     FundamentalType::UnsignedLongLongInt},
-    {key_of({Kw::Signed, Kw::Long, Kw::Int}), FundamentalType::LongInt},
-    {key_of({Kw::Signed, Kw::Long}), FundamentalType::LongInt},
-    {key_of({Kw::Signed, Kw::Long, Kw::Long, Kw::Int}),
-     FundamentalType::LongLongInt},
-    {key_of({Kw::Signed, Kw::Long, Kw::Long}), FundamentalType::LongLongInt},
-    {key_of({Kw::Long, Kw::Long, Kw::Int}), FundamentalType::LongLongInt},
-    {key_of({Kw::Long, Kw::Long}), FundamentalType::LongLongInt},
-    {key_of({Kw::Long, Kw::Int}), FundamentalType::LongInt},
-    {key_of({Kw::Long}), FundamentalType::LongInt},
-    {key_of({Kw::Signed, Kw::Short, Kw::Int}), FundamentalType::ShortInt},
-    {key_of({Kw::Signed, Kw::Short}), FundamentalType::ShortInt},
-    {key_of({Kw::Short, Kw::Int}), FundamentalType::ShortInt},
-    {key_of({Kw::Short}), FundamentalType::ShortInt},
-    {key_of({Kw::WcharT}), FundamentalType::WcharT},
-    {key_of({Kw::Float}), FundamentalType::Float},
-    {key_of({Kw::Double}), FundamentalType::Double},
-    {key_of({Kw::Long, Kw::Double}), FundamentalType::LongDouble},
-    {key_of({Kw::Void}), FundamentalType::Void},
+};
+static constexpr Table14Row row(FundamentalType type,
+                                std::initializer_list<StandardKeyword> keywords)
+{
+    return {.key = key_of(keywords), .type = type};
+}
+static constexpr std::array table_14{
+    row(FundamentalType::Char, {Kw::Char}),
+    row(FundamentalType::UnsignedChar, {Kw::Unsigned, Kw::Char}),
+    row(FundamentalType::SignedChar, {Kw::Signed, Kw::Char}),
+    row(FundamentalType::Char8T, {Kw::Char8T}),
+    row(FundamentalType::Char16T, {Kw::Char16T}),
+    row(FundamentalType::Char32T, {Kw::Char32T}),
+    row(FundamentalType::Bool, {Kw::Bool}),
+    row(FundamentalType::UnsignedInt, {Kw::Unsigned}),
+    row(FundamentalType::UnsignedInt, {Kw::Unsigned, Kw::Int}),
+    row(FundamentalType::Int, {Kw::Signed}),
+    row(FundamentalType::Int, {Kw::Signed, Kw::Int}),
+    row(FundamentalType::Int, {Kw::Int}),
+    row(FundamentalType::UnsignedShortInt, {Kw::Unsigned, Kw::Short, Kw::Int}),
+    row(FundamentalType::UnsignedShortInt, {Kw::Unsigned, Kw::Short}),
+    row(FundamentalType::UnsignedLongInt, {Kw::Unsigned, Kw::Long, Kw::Int}),
+    row(FundamentalType::UnsignedLongInt, {Kw::Unsigned, Kw::Long}),
+    row(FundamentalType::UnsignedLongLongInt,
+        {Kw::Unsigned, Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::UnsignedLongLongInt,
+        {Kw::Unsigned, Kw::Long, Kw::Long}),
+    row(FundamentalType::LongInt, {Kw::Signed, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongInt, {Kw::Signed, Kw::Long}),
+    row(FundamentalType::LongLongInt,
+        {Kw::Signed, Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongLongInt, {Kw::Signed, Kw::Long, Kw::Long}),
+    row(FundamentalType::LongLongInt, {Kw::Long, Kw::Long, Kw::Int}),
+    row(FundamentalType::LongLongInt, {Kw::Long, Kw::Long}),
+    row(FundamentalType::LongInt, {Kw::Long, Kw::Int}),
+    row(FundamentalType::LongInt, {Kw::Long}),
+    row(FundamentalType::ShortInt, {Kw::Signed, Kw::Short, Kw::Int}),
+    row(FundamentalType::ShortInt, {Kw::Signed, Kw::Short}),
+    row(FundamentalType::ShortInt, {Kw::Short, Kw::Int}),
+    row(FundamentalType::ShortInt, {Kw::Short}),
+    row(FundamentalType::WcharT, {Kw::WcharT}),
+    row(FundamentalType::Float, {Kw::Float}),
+    row(FundamentalType::Double, {Kw::Double}),
+    row(FundamentalType::LongDouble, {Kw::Long, Kw::Double}),
+    row(FundamentalType::Void, {Kw::Void}),
 };
 
-static constexpr bool is_row(uint32_t key)
+/* the index of the row of key, table_14.size() for none */
+static constexpr uint32_t row_index(uint32_t key)
 {
-    for (const auto &row : table_14)
-        if (row.key == key)
-            return true;
-    return false;
+    uint32_t i = 0;
+    while (i < table_14.size() && table_14[i].key != key)
+        i++;
+    return i;
 }
 
 /* the table is closed under taking a keyword away (every part of a row is
@@ -248,7 +254,8 @@ static constexpr bool table_14_is_closed()
 {
     for (const auto &row : table_14)
         for (uint32_t field = 0; field < 32; field += 2)
-            if (((row.key >> field) & 3) && !is_row(row.key - (1u << field)) &&
+            if (((row.key >> field) & 3) &&
+                row_index(row.key - (1u << field)) == table_14.size() &&
                 row.key != 1u << field)
                 return false;
     return true;
@@ -268,10 +275,10 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
 
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
-    for (const auto &row : table_14)
-        if (row.key == key)
-            return row.type;
-    return none_value;
+    uint32_t i = row_index(key);
+    if (i == table_14.size())
+        return none_value;
+    return table_14[i].type;
 }
 
 } // namespace cplusplus::sema2

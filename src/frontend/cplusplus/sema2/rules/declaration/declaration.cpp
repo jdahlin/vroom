@@ -26,7 +26,6 @@ namespace cplusplus::sema2
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
-    using namespace syntax;
     written.visit(Overloaded{
         /* what the parser kept as tokens: its reason is in its note */
         [&](syntax::Declaration d) {

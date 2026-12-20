@@ -8,7 +8,6 @@ namespace cplusplus::sema2
 
 Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 {
-    using namespace syntax;
     using Result = Analysed<sema2::Expression>;
     if (written.is_token())
         return primary_token(written);

@@ -28,7 +28,6 @@ namespace cplusplus::sema2
    (parameter-type-list) ... returning T" */
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
 {
-    using namespace syntax;
     if (written.is_identifier())
         return DeclaratorMeaning{.id = written, .function = false};
     if (written.is_token())
@@ -44,7 +43,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
                 return none_value;
             /* D1 is the declarator-id: a function of a name (a pointer
                to function, D1 parenthesized, is another declarator) */
-            SyntaxElement d1 = declarator_before_parameters(d);
+            SyntaxElement d1 = syntax::declarator_before_parameters(d);
             if (!d1.is_identifier())
                 return context.not_yet(d1, "dcl.meaning", "this declarator-id");
             return DeclaratorMeaning{.id = d1, .function = true};

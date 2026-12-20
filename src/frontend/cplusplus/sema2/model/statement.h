@@ -68,11 +68,11 @@ class Statement::Statements
     }
     Iterator begin() const
     {
-        return Iterator(compound, 0);
+        return {compound, 0};
     }
     Iterator end() const
     {
-        return Iterator(compound, compound.statement_count());
+        return {compound, compound.statement_count()};
     }
 
   private:
