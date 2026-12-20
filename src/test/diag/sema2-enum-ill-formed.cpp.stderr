@@ -17,3 +17,4 @@ sema2-enum-ill-formed.cpp:24:20: note: conflicting declaration
 sema2-enum-ill-formed.cpp:32:12: error: enumeration 'Opaque' is incomplete [enum.udecl]
 sema2-enum-ill-formed.cpp:31:6: note: declared here
 sema2-enum-ill-formed.cpp:33:12: error: 'T' (aka 'int') is not an enumerated type [enum.udecl]
+sema2-enum-ill-formed.cpp:36:28: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]

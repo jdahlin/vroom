@@ -31,3 +31,8 @@ void f()
 enum Opaque : int;
 using enum Opaque;
 using enum T;
+/* a scoped definition that fails halfway leaves its scope: h1 and h3 are
+   the global namespace's, no redefinition */
+enum class Half { h1, h2 = 1.5, h3 };
+int h1 = 0;
+int h3 = h1;

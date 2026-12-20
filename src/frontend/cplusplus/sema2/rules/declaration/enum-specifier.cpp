@@ -95,6 +95,64 @@ static Optional<FundamentalType> wider_type(Context &context,
     return none_value;
 }
 
+/*
+ * [dcl.enum]/2, /5, /7: one enum-specifier's enumerator-list while it is
+ * analysed, on the stack of the rule that reads it: the fixed underlying
+ * type if there is one, the previous enumerator, and the bits the values
+ * declared so far need ([dcl.enum]/7, /8), gathered as each is declared.
+ * Each declare() publishes one enumerator ([basic.scope.pdecl]/3: visible
+ * to the next one's initializer, of its type before the closing brace,
+ * /5); finish(), only after the whole list, completes the enumeration.
+ */
+class EnumerationDefinition
+{
+  public:
+    EnumerationDefinition(Context &context, Enumeration enumeration)
+        : context(context), enumeration(enumeration)
+    {
+        if (enumeration.has_fixed_underlying_type())
+            fixed = enumeration.underlying_type();
+    }
+    EnumerationDefinition(const EnumerationDefinition &) = delete;
+    EnumerationDefinition &operator=(const EnumerationDefinition &) = delete;
+    /* [dcl.enum]/2: the enumerators in order, each after the one before */
+    Checked declare_all(const ScratchFrame<SyntaxElement> &written)
+    {
+        for (SyntaxElement d : written)
+            if (Checked declared = declare(d); !declared)
+                return declared.failure();
+        return done;
+    }
+    Checked declare(SyntaxElement written);
+    void finish();
+
+  private:
+    Analysed<EnumeratorValue> initialized(SyntaxElement initializer) const;
+    Analysed<EnumeratorValue> increment(SyntaxElement id,
+                                        EnumeratorValue before) const;
+    /* the bits the values need: of a non-negative value its active bits,
+       of a negative one its bits as a signed number */
+    void measure(EnumeratorValue v)
+    {
+        if (is_negative(context, v)) {
+            auto s = static_cast<int64_t>(v.value);
+            unsigned bits = 65 - static_cast<unsigned>(
+                                     std::countl_one(static_cast<uint64_t>(s)));
+            negative_bits = std::max(negative_bits, bits);
+        } else {
+            unsigned bits =
+                64 - static_cast<unsigned>(std::countl_zero(v.value));
+            positive_bits = std::max(positive_bits, bits);
+        }
+    }
+
+    Context &context;
+    Enumeration enumeration;
+    Optional<FundamentalType> fixed;
+    Optional<EnumeratorValue> previous;
+    unsigned positive_bits = 0, negative_bits = 0;
+};
+
 Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);
@@ -102,11 +160,7 @@ Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
     if (!declared)
         return declared.failure();
     Enumeration e = *declared;
-    /* [dcl.enum]/5: before the closing brace an enumerator has the type of
-       its value, or of a fixed underlying type that type */
-    FundamentalType fixed = e.underlying_type();
-    if (!e.has_fixed_underlying_type())
-        fixed = FundamentalType::None;
+    EnumerationDefinition definition(context, e);
     ScratchFrame<SyntaxElement> definitions(context.scratch);
     syntax::enumerator_definitions(written, &definitions);
     /* [dcl.enum]/11: "Each scoped enumerator is declared in the scope of
@@ -115,29 +169,14 @@ Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
     Checked listed = done;
     if (e.is_scoped()) {
         EnteredScope region(context, e.members());
-        listed = enumerator_list(definitions, e, fixed);
+        listed = definition.declare_all(definitions);
     } else {
-        listed = enumerator_list(definitions, e, fixed);
+        listed = definition.declare_all(definitions);
     }
     if (!listed)
         return listed.failure();
-    complete_enumeration(e, fixed);
+    definition.finish();
     return Type::of_enumeration(e);
-}
-
-/* [dcl.enum]/2: the enumerators in order, each after the one before */
-Checked
-DeclarationRules::enumerator_list(const ScratchFrame<SyntaxElement> &written,
-                                  Enumeration e, FundamentalType fixed)
-{
-    Optional<EnumeratorValue> previous;
-    for (SyntaxElement d : written) {
-        auto value = enumerator_definition(d, e, fixed, previous);
-        if (!value)
-            return value.failure();
-        previous = *value;
-    }
-    return done;
 }
 
 /*
@@ -150,10 +189,7 @@ DeclarationRules::enumerator_list(const ScratchFrame<SyntaxElement> &written,
  * [basic.scope.pdecl]/3: "The point of declaration for an enumerator is
  * immediately after its enumerator-definition"
  */
-Analysed<EnumeratorValue>
-DeclarationRules::enumerator_definition(SyntaxElement written, Enumeration e,
-                                        FundamentalType fixed,
-                                        Optional<EnumeratorValue> previous)
+Checked EnumerationDefinition::declare(SyntaxElement written)
 {
     SyntaxElement id = written;
     SyntaxElement initializer;
@@ -166,10 +202,10 @@ DeclarationRules::enumerator_definition(SyntaxElement written, Enumeration e,
                                    "an attribute of an enumerator");
     }
     EnumeratorValue value;
-    if (fixed != FundamentalType::None)
-        value.type = fixed;
+    if (fixed)
+        value.type = *fixed;
     if (initializer) {
-        auto found = enumerator_value(initializer, fixed);
+        auto found = initialized(initializer);
         if (!found)
             return found.failure();
         value = *found;
@@ -177,7 +213,7 @@ DeclarationRules::enumerator_definition(SyntaxElement written, Enumeration e,
         /* [dcl.enum]/2: "An enumerator-definition without an initializer
            gives the enumerator the value obtained by increasing the value
            of the previous enumerator by one" */
-        auto incremented = increment(id, *previous, fixed);
+        auto incremented = increment(id, *previous);
         if (!incremented)
             return incremented.failure();
         value = *incremented;
@@ -195,22 +231,23 @@ DeclarationRules::enumerator_definition(SyntaxElement written, Enumeration e,
                                   "of symbol",
                                   name);
     }
-    context.declare_enumerator(context.location(id), name, e, value.type,
-                               value.value);
-    return value;
+    context.declare_enumerator(context.location(id), name, enumeration,
+                               value.type, value.value);
+    previous = value;
+    measure(value);
+    return done;
 }
 
 /* [dcl.enum]/2: the previous enumerator's value increased by one, of the
    type /5 gives it: the previous one's, or wider; [impl.clang] past the
    widest, a warning and the value wrapped in the previous type */
-Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
-                                                      EnumeratorValue previous,
-                                                      FundamentalType fixed)
+Analysed<EnumeratorValue>
+EnumerationDefinition::increment(SyntaxElement id, EnumeratorValue before) const
 {
-    bool was_negative = is_negative(context, previous);
-    uint64_t value = previous.value + 1;
+    bool was_negative = is_negative(context, before);
+    uint64_t value = before.value + 1;
     /* (the increment of 2^64 - 1, no 64-bit value) */
-    bool beyond = !was_negative && previous.value == UINT64_MAX;
+    bool beyond = !was_negative && before.value == UINT64_MAX;
     bool negative = was_negative && static_cast<int64_t>(value) < 0;
     /* clang prints the incremented value exactly (2^64 too): formatted
        only for a diagnostic */
@@ -219,18 +256,18 @@ Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
         exact = common::Int128(1) << 64;
     else if (negative)
         exact = static_cast<int64_t>(value);
-    if (fixed != FundamentalType::None) {
-        if (beyond || !fits(context, value, negative, fixed))
+    if (fixed) {
+        if (beyond || !fits(context, value, negative, *fixed))
             return context.ill_formed(id, "dcl.enum",
                                       "enumerator value {} is not "
                                       "representable in the underlying type "
                                       "'{}'",
-                                      exact, Type::fundamental(fixed));
-        return EnumeratorValue{.value = value, .type = fixed};
+                                      exact, Type::fundamental(*fixed));
+        return EnumeratorValue{.value = value, .type = *fixed};
     }
-    if (!beyond && fits(context, value, negative, previous.type))
-        return EnumeratorValue{.value = value, .type = previous.type};
-    if (auto wider = wider_type(context, previous.type))
+    if (!beyond && fits(context, value, negative, before.type))
+        return EnumeratorValue{.value = value, .type = before.type};
+    if (auto wider = wider_type(context, before.type))
         return EnumeratorValue{.value = value, .type = *wider};
     /* [impl.clang] -Wenum-too-large: in the previous type, wrapped (a
        64-bit type: the value the addition left) */
@@ -238,7 +275,7 @@ Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
                     "incremented enumerator value {} is not representable in "
                     "the largest integer type",
                     exact);
-    return EnumeratorValue{.value = value, .type = previous.type};
+    return EnumeratorValue{.value = value, .type = before.type};
 }
 
 /* [dcl.enum]/5: "If the underlying type is fixed, ... the
@@ -251,8 +288,7 @@ Analysed<EnumeratorValue> DeclarationRules::increment(SyntaxElement id,
    type, the enumerator has the underlying type of that enumeration type,
    otherwise it has the same type as the expression." */
 Analysed<EnumeratorValue>
-DeclarationRules::enumerator_value(SyntaxElement initializer,
-                                   FundamentalType fixed)
+EnumerationDefinition::initialized(SyntaxElement initializer) const
 {
     auto analysed = ExpressionRules(context).expression(initializer);
     if (!analysed)
@@ -269,7 +305,7 @@ DeclarationRules::enumerator_value(SyntaxElement initializer,
         if (!type.is_floating_point() && !type.is_enumeration())
             return context.not_yet(initializer, "dcl.enum",
                                    "an enumerator initializer of this type");
-        if (fixed == FundamentalType::None)
+        if (!fixed)
             return context.ill_formed(initializer, "expr.const",
                                       "integral constant expression must "
                                       "have integral or unscoped enumeration "
@@ -282,11 +318,12 @@ DeclarationRules::enumerator_value(SyntaxElement initializer,
                                       "conversion from '{}' to '{}' is not "
                                       "allowed in a converted constant "
                                       "expression",
-                                      prvalue.type(), Type::fundamental(fixed));
+                                      prvalue.type(),
+                                      Type::fundamental(*fixed));
         return context.ill_formed(initializer, "expr.const",
                                   "value of type '{}' is not implicitly "
                                   "convertible to '{}'",
-                                  prvalue.type(), Type::fundamental(fixed));
+                                  prvalue.type(), Type::fundamental(*fixed));
     }
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
@@ -307,21 +344,21 @@ DeclarationRules::enumerator_value(SyntaxElement initializer,
         return context.not_yet(initializer, "dcl.enum",
                                "an enumerator of a type of more than 64 "
                                "bits");
-    if (fixed == FundamentalType::None)
+    if (!fixed)
         return value;
     /* [expr.const]/10: "integral conversions other than narrowing
        conversions" ([dcl.init.list]/7.4: a value that does not fit) */
-    if (!representable(context, value, fixed))
+    if (!representable(context, value, *fixed))
         return context.ill_formed(
             initializer, "dcl.init.list",
             "enumerator value evaluates to {}, which cannot be narrowed to "
             "type '{}'",
             ModelInteger{.value = value.value,
                          .is_signed = context.is_signed(value.type)},
-            Type::fundamental(fixed));
+            Type::fundamental(*fixed));
     OperationValue converted =
-        context.converted_value(value.value, value.type, fixed);
-    return EnumeratorValue{.value = converted.value, .type = fixed};
+        context.converted_value(value.value, value.type, *fixed);
+    return EnumeratorValue{.value = converted.value, .type = *fixed};
 }
 
 /* [dcl.enum]/7: "For an enumeration whose underlying type is not fixed,
@@ -336,30 +373,13 @@ DeclarationRules::enumerator_value(SyntaxElement initializer,
    to ([conv.prom]/3) are clang's ([impl.clang]): of no negative value an
    unsigned type, promoting to the signed one of its width when that holds
    every value */
-void DeclarationRules::complete_enumeration(Enumeration e,
-                                            FundamentalType fixed)
+void EnumerationDefinition::finish()
 {
-    if (fixed != FundamentalType::None) {
+    if (fixed) {
         context.define_enumeration(
-            e, EnumerationCompletion::fixed(fixed, e.promotion_type()));
+            enumeration,
+            EnumerationCompletion::fixed(*fixed, enumeration.promotion_type()));
         return;
-    }
-    /* the bits the values need: of a non-negative value its active bits,
-       of a negative one its bits as a signed number */
-    unsigned positive_bits = 0, negative_bits = 0;
-    for (Enumerator enumerator : e.enumerators()) {
-        EnumeratorValue v{.value = enumerator.value(),
-                          .type = enumerator.type().representation()};
-        if (is_negative(context, v)) {
-            auto s = static_cast<int64_t>(v.value);
-            unsigned bits = 65 - static_cast<unsigned>(
-                                     std::countl_one(static_cast<uint64_t>(s)));
-            negative_bits = std::max(negative_bits, bits);
-        } else {
-            unsigned bits =
-                64 - static_cast<unsigned>(std::countl_zero(v.value));
-            positive_bits = std::max(positive_bits, bits);
-        }
     }
     unsigned int_width = context.width(FundamentalType::Int);
     unsigned long_width = context.width(FundamentalType::LongInt);
@@ -378,7 +398,7 @@ void DeclarationRules::complete_enumeration(Enumeration e,
             /* [dcl.enum]/7: "If no integral type can represent all the
                enumerator values, the enumeration is ill-formed." (clang:
                -Wenum-too-large, and long long) */
-            context.warning(e.where(), "enum-too-large",
+            context.warning(enumeration.where(), "enum-too-large",
                             "enumeration values exceed range of largest "
                             "integer");
             underlying = FundamentalType::LongLongInt;
@@ -406,8 +426,9 @@ void DeclarationRules::complete_enumeration(Enumeration e,
     if (negative_bits)
         value_bits = std::max(negative_bits, positive_bits + 1);
     context.define_enumeration(
-        e, EnumerationCompletion::inferred(underlying, promotion, value_bits,
-                                           negative_bits != 0));
+        enumeration,
+        EnumerationCompletion::inferred(underlying, promotion, value_bits,
+                                        negative_bits != 0));
 }
 
 /*

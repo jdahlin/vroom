@@ -30,6 +30,10 @@ using Alias = Size;
 typedef enum { none, some } Unnamed;
 enum class Flag : bool { off = false, on = true };
 enum Plain { plain };
+/* [basic.scope.pdecl]/3: an initializer names the enumerator before it;
+   [dcl.enum]/5: the increment past int's range is of a wider type */
+enum Chained { c1 = 4, c2 = c1 * 2, c3 };
+enum Boundary { below = 0x7fffffff, above };
 int linked(Unnamed u)
 {
     return u;
@@ -82,6 +86,12 @@ int checked()
            differs(static_cast<Flag>(2) == Flag::on, 1) +
            differs(static_cast<int>(Fruit::apple), 4) + Fruit;
 }
+int ordered()
+{
+    return differs(c2, 8) + differs(c3, 9) +
+           differs(above, 0x80000000ll) +
+           differs(-above < 0, 0);
+}
 int traits()
 {
     return differs(__is_enum(Flag) + 2 * __is_scoped_enum(Flag) +
@@ -94,5 +104,6 @@ int traits()
 }
 int main()
 {
-    return run(green, Size::small, 300) + used() + checked() + traits();
+    return run(green, Size::small, 300) + used() + checked() + traits() +
+           ordered();
 }

@@ -249,18 +249,6 @@ class DeclarationRules
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
-    Checked enumerator_list(const ScratchFrame<SyntaxElement> &written,
-                            Enumeration e, FundamentalType fixed);
-    Analysed<EnumeratorValue>
-    enumerator_definition(SyntaxElement written, Enumeration e,
-                          FundamentalType fixed,
-                          Optional<EnumeratorValue> previous);
-    Analysed<EnumeratorValue> increment(SyntaxElement id,
-                                        EnumeratorValue previous,
-                                        FundamentalType fixed);
-    Analysed<EnumeratorValue> enumerator_value(SyntaxElement initializer,
-                                               FundamentalType fixed);
-    void complete_enumeration(Enumeration e, FundamentalType fixed);
     Analysed<Type> qualified_type_name(SimpleTypeName written);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier);
