@@ -7,14 +7,10 @@
  */
 #pragma once
 
-#include "../../context/context.h"
+#include "../conversion/standard-conversions.h"
 
 namespace cplusplus::sema2
 {
-
-/* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated
-   rank (Exact Match, Promotion, or Conversion)" */
-enum class ConversionRank : uint8_t { ExactMatch, Promotion, Conversion };
 
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,

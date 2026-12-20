@@ -32,6 +32,50 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
    yet */
 Optional<bool> qualification_convertible(Type from, Type to);
 
+/* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated
+   rank (Exact Match, Promotion, or Conversion)" */
+enum class ConversionRank : uint8_t { ExactMatch, Promotion, Conversion };
+
+/* [over.ics.scs] Table 17: a conversion's rank, the one table overload
+   resolution reads */
+constexpr ConversionRank conversion_rank(ConversionKind kind)
+{
+    switch (kind) {
+    case ConversionKind::Identity:
+    case ConversionKind::ArrayToPointer:
+    case ConversionKind::FunctionToPointer:
+    case ConversionKind::Qualification:
+    case ConversionKind::FunctionPointer:
+        return ConversionRank::ExactMatch;
+    case ConversionKind::IntegralPromotion:
+    case ConversionKind::FloatingPromotion:
+        return ConversionRank::Promotion;
+    case ConversionKind::NullPointer:
+    case ConversionKind::PointerToVoid:
+    case ConversionKind::Integral:
+    case ConversionKind::Boolean:
+    case ConversionKind::FloatingConversion:
+    case ConversionKind::FloatingIntegral:
+    case ConversionKind::ToVoid:
+        return ConversionRank::Conversion;
+    }
+    return ConversionRank::Conversion;
+}
+
+/* a standard conversion as classified once: the operation initialization
+   applies (and lowering emits), its rank, and what [over.ics.rank] breaks
+   ties of equal rank by */
+struct StandardConversion {
+    ConversionKind operation = ConversionKind::Identity;
+    ConversionRank rank = ConversionRank::ExactMatch;
+    /* [conv.prom]/4: an unscoped enumeration whose underlying type is
+       fixed, promoted to that type ([over.ics.rank]/4.2) */
+    bool to_fixed_underlying = false;
+    /* [conv.ptr]/2's conversion to cv void* with cv-qualifiers added
+       after it ([over.ics.rank]/3.2.1) */
+    bool qualification_after = false;
+};
+
 class ConversionRules
 {
   public:
@@ -46,10 +90,19 @@ class ConversionRules
        standard conversion of the third group that applies; a pointer
        prvalue to bool too ([conv.bool]); none when no standard conversion
        converts it (the caller says what was being initialized) */
-    /* the standard conversion `arithmetic` would make, built by none:
-       Identity of the same type, none when there is no such conversion */
-    Analysed<Optional<ConversionKind>> arithmetic_kind(Expression value,
-                                                       Type destination);
+    /* the standard conversion `arithmetic` would make, classified and
+       built by none: Identity of the same type, none when there is no
+       such conversion.  Initialization, casts and overload resolution all
+       ask this one classification */
+    Analysed<Optional<StandardConversion>> classify(Expression value,
+                                                    Type destination);
+    /* [conv.ptr], [conv.qual], [conv.fctptr]: `value` (of type `source`,
+       a pointer after the lvalue transformations, or a null pointer
+       constant) to the pointer type `destination`, classified once for
+       initialization and overload resolution; none when no standard
+       conversion converts it */
+    Analysed<Optional<StandardConversion>>
+    classify_pointer(Expression value, Type source, Type destination);
     Analysed<Optional<Expression>> arithmetic(Expression value,
                                               Type destination);
     /* [expr.call]/12: an argument passed through an ellipsis after the
@@ -71,6 +124,8 @@ class ConversionRules
     Expression integral(Expression prvalue, FundamentalType to);
 
   private:
+    Analysed<Optional<ConversionKind>> arithmetic_kind(Expression value,
+                                                       Type destination);
     Context &context;
 };
 

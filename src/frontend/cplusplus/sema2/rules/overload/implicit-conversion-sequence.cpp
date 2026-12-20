@@ -128,19 +128,16 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
            arithmetic conversion is a Conversion ([conv.integral],
            [conv.double], [conv.fpint], [conv.bool]); the conversion rules
            decide which applies, as initialization asks them */
-        auto kind = ConversionRules(context).arithmetic_kind(argument, to);
-        if (!kind)
-            return kind.failure();
-        if (!*kind)
+        auto classified = ConversionRules(context).classify(argument, to);
+        if (!classified)
+            return classified.failure();
+        if (!*classified)
             return bad();
-        if (**kind == ConversionKind::IntegralPromotion ||
-            **kind == ConversionKind::FloatingPromotion)
+        /* (Identity is no conversion here: from and to differ) */
+        s.rank = ConversionRank::Conversion;
+        if ((*classified)->rank == ConversionRank::Promotion)
             s.rank = ConversionRank::Promotion;
-        if (auto enumeration = from.as_enumeration())
-            s.to_fixed_underlying =
-                s.rank == ConversionRank::Promotion &&
-                enumeration->has_fixed_underlying_type() &&
-                to.fundamental_type() == enumeration->underlying_type();
+        s.to_fixed_underlying = (*classified)->to_fixed_underlying;
         return s;
     }
     if (to == Type::fundamental(FundamentalType::Bool)) {
@@ -167,55 +164,23 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
 }
 
 /* [conv.ptr], [conv.qual], [conv.fctptr]: `from`, the argument's type
-   after the lvalue transformations, to the pointer type `to` */
+   after the lvalue transformations, to the pointer type `to`, as the
+   conversion rules classify it (the rank is the classification's) */
 Analysed<Sequence> ConversionSequenceRules::pointer(Expression argument,
                                                     Type from, Type to,
                                                     Sequence s)
 {
-    /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
-       type; the result is the null pointer value of that type" */
-    if (argument.is_null_pointer_constant())
-        return s;
-    auto source = from.as_pointer();
-    if (!source)
+    auto classified =
+        ConversionRules(context).classify_pointer(argument, from, to);
+    if (!classified)
+        return classified.failure();
+    if (!*classified)
         return bad();
-    /* [conv.qual]/3: a qualification conversion: Qualification Adjustment,
-       of Exact Match rank */
-    Optional<bool> qualified = qualification_convertible(from, to);
-    if (!qualified)
-        return context.not_yet(argument.where(), "conv.qual",
-                               "a qualification conversion through an array");
-    if (*qualified) {
-        s.rank = ConversionRank::ExactMatch;
-        return s;
-    }
-    /* [conv.fctptr]: a function pointer conversion, of Exact Match rank
-       ([over.ics.scs] Table 19) */
-    if (function_pointer_convertible(from, to)) {
-        s.rank = ConversionRank::ExactMatch;
-        return s;
-    }
-    Type pointee = source->pointee();
-    Type target_pointee = to.as_pointer()->pointee();
-    /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is an
-       object type, can be converted to a prvalue of type "pointer to cv
-       void"" (then a qualification conversion) */
-    if (target_pointee.is_void() && !pointee.as_function_type()) {
-        CvQualifiers cv1 = pointee.qualifiers();
-        CvQualifiers cv2 = target_pointee.qualifiers();
-        if (!within(cv1, cv2))
-            return bad();
-        s.to_void_pointer = true;
-        s.qualification_after = !within(cv2, cv1);
-        return s;
-    }
-    /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D is a
-       complete class type, can be converted to a prvalue of type "pointer
-       to cv B", where B is a base class of D." */
-    if (pointee.as_class() && target_pointee.as_class())
-        return context.not_yet(argument.where(), "conv.ptr",
-                               "a conversion of pointers to classes");
-    return bad();
+    s.rank = (*classified)->rank;
+    s.to_void_pointer =
+        (*classified)->operation == ConversionKind::PointerToVoid;
+    s.qualification_after = (*classified)->qualification_after;
+    return s;
 }
 
 /*

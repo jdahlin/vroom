@@ -764,43 +764,18 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
            bool or of std::nullptr_t's other prvalues */
         return no_conversion(declared, written);
     }
-    Type from_pointee = from->pointee();
-    Type to_pointee = pointer.pointee();
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
-    if (source.unqualified() == destination)
+    auto classified =
+        ConversionRules(context).classify_pointer(*value, source, destination);
+    if (!classified)
+        return classified.failure();
+    if (!*classified)
+        return no_conversion(declared, written);
+    if ((*classified)->operation == ConversionKind::Identity)
         return *value;
-    Optional<bool> qualified = qualification_convertible(source, destination);
-    if (!qualified)
-        return context.not_yet(initializer.where(), "conv.qual",
-                               "a qualification conversion through an array");
-    if (*qualified)
-        return context.convert(*value, destination,
-                               ConversionKind::Qualification);
-    /* [conv.fctptr]/1: "A prvalue of type 'pointer to noexcept function'
-       can be converted to a prvalue of type 'pointer to function'.  The
-       result is a pointer to the function." */
-    if (auto function = from_pointee.as_function_type();
-        function && function->is_noexcept() &&
-        context.pointer_to_throwing(*function) == destination)
-        return context.convert(*value, destination,
-                               ConversionKind::FunctionPointer);
-    /* [conv.ptr]/2: "A prvalue of type 'pointer to cv T', where T is an
-       object type, can be converted to a prvalue of type 'pointer to cv
-       void'", then [conv.qual] may add cv-qualifiers */
-    if (to_pointee.is_void() && !from_pointee.as_function_type()) {
-        CvQualifiers cv1 = from_pointee.qualifiers();
-        CvQualifiers cv2 = to_pointee.qualifiers();
-        if ((!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_))
-            return context.convert(*value, destination,
-                                   ConversionKind::PointerToVoid);
-    }
-    /* [conv.ptr]/3: a pointer to a derived class to one to its base */
-    if (from_pointee.as_class() || to_pointee.as_class())
-        return context.not_yet(initializer.where(), "conv.ptr",
-                               "a conversion of pointers to classes");
-    return no_conversion(declared, written);
+    return context.convert(*value, destination, (*classified)->operation);
 }
 
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an

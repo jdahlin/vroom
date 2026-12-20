@@ -163,7 +163,7 @@ CXX/module/module.unit/p7/t5.cpp	not-parsed
 CXX/module/module.unit/p7/t7.cpp	not-parsed
 CXX/over/over.built/ast-20.cpp	not-yet	dcl.spec.auto
 CXX/over/over.built/spaceship.cpp	not-yet	dcl.spec.auto
-CXX/over/over.load/p2-0x.cpp	not-yet	class.mfct.non.static
+CXX/over/over.load/p2-0x.cpp	not-yet	class.mfct.non-static
 CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	not-yet	dcl.spec.auto
 CXX/over/over.match/over.match.best/p1-2a.cpp	not-yet	basic.link
 CXX/over/over.match/over.match.best/p2.cpp	not-yet	temp.concept
@@ -346,7 +346,7 @@ SemaCXX/cxx-deprecated.cpp	not-yet	namespace.unnamed
 SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
 SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
-SemaCXX/cxx17-compat.cpp	not-yet	class.mfct.non.static
+SemaCXX/cxx17-compat.cpp	not-yet	class.mfct.non-static
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	temp.dep.type
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-parsed
 SemaCXX/cxx1z-constexpr-lambdas.cpp	not-parsed
@@ -390,7 +390,7 @@ SemaCXX/cxx2a-ms-no-unique-address.cpp	not-yet	class.static
 SemaCXX/cxx2a-ms-no-unique-address.cpp#2	not-yet	class.static
 SemaCXX/cxx2a-no-unique-address.cpp	not-parsed
 SemaCXX/cxx2a-nttp-printing.cpp	not-yet	dcl.spec.auto
-SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	not-yet	class.mfct.non.static
+SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	not-yet	class.mfct.non-static
 SemaCXX/cxx2a-template-lambdas.cpp	not-yet	dcl.inline
 SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	dcl.type.decltype
 SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	over.literal
@@ -490,7 +490,7 @@ SemaCXX/thread-safety-coro.cpp	not-yet	temp.res
 SemaCXX/try-print-as-string-literal-type-check.cpp	not-yet	dcl.spec.auto
 SemaCXX/type-trait-common-type.cpp	not-yet	temp.names
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	not-yet	ext:clang_type_traits
-SemaCXX/type-traits-nonobject.cpp	not-yet	class.mfct.non.static
+SemaCXX/type-traits-nonobject.cpp	not-yet	class.mfct.non-static
 SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	class.mem
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	class.mem
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	temp.alias

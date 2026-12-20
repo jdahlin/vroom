@@ -184,6 +184,10 @@ static Optional<ConversionKind> enumeration_kind(Type source, Type destination)
     if (!from || from->is_scoped() || destination.is_enumeration())
         return none_value;
     FundamentalType to = destination.fundamental_type();
+    /* [conv.prom]/4 first: to a fixed underlying type, bool too, is a
+       promotion, not [conv.bool]'s conversion */
+    if (from->has_fixed_underlying_type() && to == from->underlying_type())
+        return ConversionKind::IntegralPromotion;
     if (to == FundamentalType::Bool)
         return ConversionKind::Boolean;
     if (destination.is_floating_point())
@@ -287,6 +291,86 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
     if (promoted(from) == to)
         return Optional<ConversionKind>(ConversionKind::IntegralPromotion);
     return Optional<ConversionKind>(ConversionKind::Integral);
+}
+
+Analysed<Optional<StandardConversion>>
+ConversionRules::classify(Expression value, Type destination)
+{
+    auto kind = arithmetic_kind(value, destination);
+    if (!kind)
+        return kind.failure();
+    if (!*kind)
+        return Optional<StandardConversion>();
+    StandardConversion classified{.operation = **kind,
+                                  .rank = conversion_rank(**kind)};
+    auto enumeration = value.type().unqualified().as_enumeration();
+    classified.to_fixed_underlying =
+        enumeration && classified.rank == ConversionRank::Promotion &&
+        enumeration->has_fixed_underlying_type() &&
+        destination.unqualified().fundamental_type() ==
+            enumeration->underlying_type();
+    return Optional<StandardConversion>(classified);
+}
+
+Analysed<Optional<StandardConversion>>
+ConversionRules::classify_pointer(Expression value, Type source,
+                                  Type destination)
+{
+    destination = destination.unqualified();
+    StandardConversion classified;
+    /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
+       type; the result is the null pointer value of that type" */
+    if (value.is_null_pointer_constant()) {
+        classified.operation = ConversionKind::NullPointer;
+        classified.rank = conversion_rank(classified.operation);
+        return Optional<StandardConversion>(classified);
+    }
+    auto from = source.as_pointer();
+    auto to = destination.as_pointer();
+    if (!from || !to)
+        return Optional<StandardConversion>();
+    if (source.unqualified() == destination)
+        return Optional<StandardConversion>(classified);
+    /* [conv.qual]/3: a qualification conversion: Qualification
+       Adjustment, of Exact Match rank */
+    Optional<bool> qualified = qualification_convertible(source, destination);
+    if (!qualified)
+        return context.not_yet(value.where(), "conv.qual",
+                               "a qualification conversion through an array");
+    ConversionKind kind = ConversionKind::Identity;
+    Type from_pointee = from->pointee();
+    Type to_pointee = to->pointee();
+    auto function = from_pointee.as_function_type();
+    if (*qualified) {
+        kind = ConversionKind::Qualification;
+    } else if (function && function->is_noexcept() &&
+               context.pointer_to_throwing(*function) == destination) {
+        /* [conv.fctptr]/1: "A prvalue of type "pointer to noexcept
+           function" can be converted to a prvalue of type "pointer to
+           function".  The result is a pointer to the function." */
+        kind = ConversionKind::FunctionPointer;
+    } else if (to_pointee.is_void() && !function) {
+        /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is
+           an object type, can be converted to a prvalue of type "pointer
+           to cv void"", then [conv.qual] may add cv-qualifiers */
+        CvQualifiers cv1 = from_pointee.qualifiers();
+        CvQualifiers cv2 = to_pointee.qualifiers();
+        bool within =
+            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
+        if (!within)
+            return Optional<StandardConversion>();
+        kind = ConversionKind::PointerToVoid;
+        classified.qualification_after = !(cv1 == cv2);
+    } else if (from_pointee.as_class() || to_pointee.as_class()) {
+        /* [conv.ptr]/3: a pointer to a derived class to one to its base */
+        return context.not_yet(value.where(), "conv.ptr",
+                               "a conversion of pointers to classes");
+    } else {
+        return Optional<StandardConversion>();
+    }
+    classified.operation = kind;
+    classified.rank = conversion_rank(kind);
+    return Optional<StandardConversion>(classified);
 }
 
 Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
