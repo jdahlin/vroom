@@ -18,10 +18,12 @@ struct Context;
 namespace cplusplus::sema2
 {
 
-/* [basic.link]/1: a translation unit analysed one declaration at a time,
-   as the parser finishes each of its declaration-seq's; diagnostics go to
-   errfd.  With statistics, the model's sizes and records made follow
-   (-fcxx-sema2-statistics) */
+/* [basic.link]/1: a translation unit's analysis, made once the parse is
+   complete; diagnostics go to errfd.  With statistics, the model's sizes
+   and records made follow (-fcxx-sema2-statistics).  The parser runs on its
+   own lookup (DeclaredNames) and sema2 stays idle while it parses: the
+   analysis is one traversal of the tree (doc/PLAN-sema2.md, "With the
+   parser") */
 class Analysis
 {
   public:
@@ -30,12 +32,9 @@ class Analysis
     ~Analysis();
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;
-    /* [dcl.pre]/1: the declaration the parser has just finished; the tree
-       holds everything before it, and nothing after */
-    void declaration(NodeIndex declaration);
-    /* the parse is complete: the translation unit's own rules, then, with a
-       back end's unit and no error, lowering into it (lower/).  The number
-       of errors */
+    /* the translation unit's declarations in order, then, with a back
+       end's unit and no error, lowering into it (lower/).  The number of
+       errors */
     uint32_t finish(Optional<cc::Context &> unit);
 
   private:

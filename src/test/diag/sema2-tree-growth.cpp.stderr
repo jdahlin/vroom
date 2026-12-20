@@ -1,2 +1,0 @@
-sema2-tree-growth.cpp:13:5: error: redefinition of a function [basic.def.odr]
-sema2-tree-growth.cpp:14:5: error: redefinition as a different kind of entity [basic.scope.declarative]

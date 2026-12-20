@@ -97,8 +97,7 @@ class DeclarationRules
     {
     }
     /* [dcl.pre]/1: a declaration of the translation unit */
-    /* [basic.link]/1: the translation unit once parsed, its declarations
-       already analysed one by one: what concerns it as a whole */
+    /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */

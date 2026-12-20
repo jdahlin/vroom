@@ -847,57 +847,53 @@ specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
 
 ## With the parser
 
-sema2 analyses each declaration of the translation unit's declaration-seq
-as soon as the parser has finished it: the parser tells a
-`DeclarationConsumer` (`parse.h`; `Parser::consumer`), and the driver's
-`Sema2Feed` (`driver/compile.cpp`) hands the declaration to
-`sema2::Analysis::declaration` until the parser or the preprocessor
-reports an error.  `Analysis::finish` runs the translation unit's own
-rules and lowering once the parse is complete.  This is where
-PLAN-cxx-sema's §3.3 meant analysis to be ("Sema runs per declaration, as
-each one is parsed"), which the old analysis never reached.
+Semantic availability is kept apart from semantic scheduling: sema2 can
+be there when the parser needs it, and is idle while the parser parses.
+The parser runs on its own lookup (`DeclaredNames`, which answers what a
+name is from the syntax alone); the driver makes a `sema2::Analysis`
+once the parse is complete, and `finish` analyses the translation unit's
+declarations in one traversal, then lowers.  An ordinary compilation
+analyses once.
 
-Why, in order:
+Analysing each declaration as the parser finishes it was built and
+measured (#1503, 2026-12-20) and rejected: on 60,000 generated
+declarations sema2 accepts (`-fsyntax-only`, one CPU, perf stat -r 8,
+one binary) it costs 8.6% more cycles (1778M) than one traversal after
+the parse (1638M) for the same instructions: 26% more L1
+instruction-cache misses and 40% more branch misses, from going back and
+forth between the parser's code and sema2's, and no fewer data-cache
+misses.  Batches of 1024 declarations leave +2% (1670M) for a size to
+tune.  Peak RSS is the same (126 MB).  (Clang's parser calls Sema per
+construct and builds no separate syntax tree, so its trade-off is not
+this one.)
 
-1. The unit of work a header analysed once and shared between
-   translation units needs (a header's declarations are a run of
-   top-level ones).  Not speed by itself: measured 2026-12-20 on 60,000
-   generated declarations sema2 accepts (`-fsyntax-only`, one CPU, perf
-   stat -r 8, one binary), handing each over as it is parsed costs 8.6%
-   more cycles (1778M) than analysing all of them after the parse (1638M)
-   for the same instructions: 26% more L1 instruction-cache misses and
-   40% more branch misses, from going back and forth between the
-   parser's code and sema2's; data-cache misses do not fall.  Batches of
-   8 declarations bring the instruction-cache misses back down, batches
-   of 1024 leave +2% (1670M).  Peak RSS is the same (126 MB).
-2. Answers for the parser.  `DeclaredNames` stays the parser's lookup: it
-   answers what a name is from the syntax alone.  Where that needs types
-   (a member template through an object of a non-dependent type,
-   `decltype(e)::name`), the parser can ask sema2, which has analysed
-   everything before the declaration being parsed; an answer goes into
-   the lookups journal, so a cached parse stays checkable.  Measured
-   2026-12-20 over `vtest sema2`'s 98 not-parsed runs: about 4 parser
-   errors on lines clang accepts come from a name the table classifies
-   wrongly, and one of them (`cwg4xx.cpp:645`) may need a type; the rest
-   are modules, Microsoft extensions and line offsets.  Not built until
-   that number grows.
+When something needs analysis before the end, `Analysis` gets a cursor
+over the completed top-level declarations that only moves forward
+(`flush_through(declaration)`), advanced by:
 
-What holds it together:
+- a parser question `DeclaredNames` cannot answer: whether a name is a
+  template or a type where that needs types (a member template through
+  an object of a non-dependent type, `decltype(e)::name`).  Measured
+  2026-12-20 over `vtest sema2`'s 98 not-parsed runs: about 4 parser
+  errors on lines clang accepts come from a name the table classifies
+  wrongly, one of which (`cwg4xx.cpp:645`) may need a type.  An answer
+  goes into the lookups journal, so a cached parse stays checkable.
+  Flushing the declarations before does not answer a question about the
+  declaration being parsed (`Widget obj; obj.member<int>();` in one
+  function body): that is a targeted query inside an unfinished
+  declaration, a mechanism of its own, not a reason to interleave;
+- a header boundary, where a semantic snapshot shared between
+  translation units is taken;
+- the end of the translation unit: everything left, then lowering.
 
-- The tree only grows, and a finished declaration's nodes keep their
-  indexes; the views' `SyntaxContext` caches the tree's arrays, so each
-  call makes its own and none is kept.
-- A declaration is whole when `declaration()` returns: [class.mem]/6's
-  deferred bodies and initializers are parsed at the outermost class's
-  `}`.  Namespace bodies are handed over as one declaration, the
-  namespace-definition.
-- A declaration the parser kept as tokens (`Unparsed`) is handed over as
-  the declaration-seq's range gives it, not through `as<Declaration>()`,
-  whose kind check would make it empty.
-- With `-fcxx-sema2-statistics` the declarations are queued and analysed
-  in `finish`, one interval as before: a clock and counter read per
-  declaration would cost about as much as a small declaration's analysis
-  and make the numbers incomparable with earlier runs.
+The cursor is written with its first user, not before.  What it needs:
+a finished declaration's nodes keep their indexes as the tree grows, and
+the views' `SyntaxContext` caches the tree's arrays, so a flush during
+the parse makes its own context; a declaration is whole when it returns
+([class.mem]/6's deferred parts are parsed at the outermost class's
+`}`); a declaration the parser kept as tokens is handed over as the
+declaration-seq's range gives it (`syntax::Declaration(node)`), not
+through `as<Declaration>()`, whose kind check makes it empty.
 
 ## Open questions
 
@@ -994,11 +990,10 @@ Each question has one owner:
   `SourceReader` and `Diagnostics` apart from `Context`; the layers
   checked.  Each part has its section above; doc/STYLE-sema.md is the
   style a sema2 change follows.
-- **S2-P** (done in part): analysis a declaration at a time as the
-  parser finishes each ("With the parser"); `vtest sema2`, `diag`,
-  `asm-shape`, `sema2-model` and `cxx-run` unchanged.  Left: the parser's
-  questions to sema2, when more than a handful of runs need them;
-  namespace members handed over one by one.
+- **S2-P** (done): sema2's entry is `Analysis`, made after the parse;
+  analysing a declaration at a time during the parse measured 8.6% slower
+  and rejected ("With the parser").  Left: the cursor and its flushes,
+  with their first user.
 - **T1-T16** (in progress): types and declarators ([basic.types],
   [basic.compound], [dcl.meaning], [dcl.fct]), one commit each.
   - **T1** (done): compound types interned per storage, pointers first

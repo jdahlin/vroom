@@ -547,36 +547,6 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
 /* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
    unless -fsyntax-only the lowering into *lowered (nothing there after an
    error); the developer outputs of the parse or of the analysis on out */
-/* -fsema2: hands each declaration the parser finishes to sema2, until the
-   parser or the preprocessor reports an error: sema2 analyses well-formed
-   syntax only, so nothing after the first syntax error is analysed */
-class Sema2Feed final : public DeclarationConsumer
-{
-  public:
-    Sema2Feed(sema2::Analysis &analysis, const DiagnosticConsumer &diagnostics,
-              pp::Context *p)
-        : analysis(analysis), diagnostics(diagnostics), p(p)
-    {
-    }
-    void declaration(NodeIndex declaration) override
-    {
-        if (stopped())
-            return;
-        analysis.declaration(declaration);
-    }
-    /* whether the parse has reported an error */
-    bool stopped() const
-    {
-        return diagnostics.error_count || diagnostics.fatal_count ||
-               pp::error_count(p);
-    }
-
-  private:
-    sema2::Analysis &analysis;
-    const DiagnosticConsumer &diagnostics;
-    pp::Context *p;
-};
-
 static int analyse_translation_unit(
     const CplusplusCompileOptions *o, pp::Context *p, const cc::Options *co,
     const DumpRequest &request, TokenStream &tokens,
@@ -595,41 +565,6 @@ static int analyse_translation_unit(
     parse.debug_fallbacks = request.debug_fallbacks;
     if (request.speculation_limit)
         parse.speculation_limit = request.speculation_limit;
-    /* -fsema2: the rewritten rules alone, a declaration at a time as the
-       parser finishes each, lowered by sema2/lower (doc/PLAN-sema2.md) */
-    if (tokens.files.behavior.sema2 && request.phase() != DumpPhase::Parsing) {
-        /* sema2 follows C++20 (n4861) alone */
-        if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
-            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 only: use "
-                              "-std=c++20 or -std=gnu++20\n");
-            return 1;
-        }
-        if (*prefix) {
-            dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
-            return 1;
-        }
-        sema2::Analysis analysis(tree, tokens, parse, o->errfd,
-                                 tokens.files.behavior.sema2_statistics);
-        Sema2Feed feed(analysis, diagnostics, p);
-        parse.consumer = feed;
-        parse.translation_unit();
-        parse.consumer = none_value;
-        if (feed.stopped()) {
-            dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
-                              "syntax errors\n");
-            return 1;
-        }
-        Optional<cc::Context &> unit;
-        if (co->emit)
-            unit = *cc::ast_builder_open(p, co);
-        if (analysis.finish(unit)) {
-            if (unit)
-                cc::ast_builder_close(&*unit);
-            return 1;
-        }
-        lowered = unit;
-        return 0;
-    }
     OwnedObject<OwnedArray<NodeIndex>> prefix_nodes_object;
     OwnedArray<NodeIndex> &prefix_nodes = *prefix_nodes_object;
     if (*prefix)
@@ -638,6 +573,38 @@ static int analyse_translation_unit(
         parse.translation_unit();
     if (request.phase() == DumpPhase::Parsing) {
         dump_parsing(request, tree, tokens, parse, out);
+        return 0;
+    }
+    /* -fsema2: the rewritten rules alone, lowered by sema2/lower
+       (doc/PLAN-sema2.md) */
+    if (tokens.files.behavior.sema2) {
+        /* sema2 follows C++20 (n4861) alone */
+        if (tokens.files.behavior.edition != StandardEdition::Cplusplus20) {
+            dprintf(o->errfd, "vcc: error: -fsema2 analyses C++20 only: use "
+                              "-std=c++20 or -std=gnu++20\n");
+            return 1;
+        }
+        if (diagnostics.error_count || diagnostics.fatal_count ||
+            pp::error_count(p)) {
+            dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
+                              "syntax errors\n");
+            return 1;
+        }
+        if (*prefix) {
+            dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
+            return 1;
+        }
+        Optional<cc::Context &> unit;
+        if (co->emit)
+            unit = *cc::ast_builder_open(p, co);
+        sema2::Analysis analysis(tree, tokens, parse, o->errfd,
+                                 tokens.files.behavior.sema2_statistics);
+        if (analysis.finish(unit)) {
+            if (unit)
+                cc::ast_builder_close(&*unit);
+            return 1;
+        }
+        lowered = unit;
         return 0;
     }
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,

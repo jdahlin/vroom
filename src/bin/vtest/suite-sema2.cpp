@@ -9,7 +9,7 @@
  *
  *   agree      no refusal, and the error lines are clang's
  *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
- *   not-parsed the parser reported errors, so sema2 stopped before them (the parser's to fix)
+ *   not-parsed the parser reported errors, so sema2 did not run (the parser's to fix, not sema2's)
  *   wrong      no refusal, and the error lines differ from clang's: always a failure
  *   crash      v++ ended by a signal: always a failure
  *
@@ -187,14 +187,6 @@ void run_one(Run &r)
         r.detail = text_format("status %d", status);
         return;
     }
-    /* sema2 did not finish: the parser's or the preprocessor's errors.  It
-       analysed the declarations before the first, whose refusals are not
-       read */
-    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
-        strstr(diagnostics, ": fatal error: ")) {
-        r.outcome = Outcome::NotParsed;
-        return;
-    }
     /* a refusal anywhere (a header's too) decides: sema2 has no rule yet;
        those in the test's file are tallied, as cxx-sema counts the
        declarations that start in it */
@@ -224,6 +216,12 @@ void run_one(Run &r)
     }
     if (refused) {
         r.outcome = Outcome::NotYet;
+        return;
+    }
+    /* sema2 did not run: the parser's or the preprocessor's errors */
+    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
+        strstr(diagnostics, ": fatal error: ")) {
+        r.outcome = Outcome::NotParsed;
         return;
     }
     /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error

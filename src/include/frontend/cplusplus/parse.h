@@ -1086,20 +1086,6 @@ enum class DeclaratorForm : uint8_t {
     Either,
 };
 
-/* what is told of each declaration of the translation unit's
-   declaration-seq as soon as it is parsed ([basic.link]/1): the analysis
-   that runs alongside the parse (-fsema2).  The tree it is given is not
-   complete: its nodes up to that declaration's are, and keep their
-   indexes */
-class DeclarationConsumer
-{
-  public:
-    virtual void declaration(NodeIndex declaration) = 0;
-
-  protected:
-    ~DeclarationConsumer() = default;
-};
-
 /*
  * The syntactic analysis of [lex.phases]/1.7: a function per nonterminal,
  * in the file of the subclause that defines it, each starting with the
@@ -1254,9 +1240,6 @@ class Parser
     unsigned enclosing_braces = 0;
     /* -fcxx-debug-fallbacks: why each declaration was not parsed */
     bool debug_fallbacks = false;
-    /* told of each declaration of the translation unit's declaration-seq
-       as it is parsed */
-    Optional<DeclarationConsumer &> consumer;
     /* why each declaration kept as tokens (unparsed) was not parsed: where
        the parse failed and what it expected there, for the diagnostic
        that reports it (driver/compile.cpp) */

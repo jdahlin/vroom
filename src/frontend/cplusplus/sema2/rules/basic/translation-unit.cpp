@@ -18,8 +18,9 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
         return;
     }
     /* [basic.link]/1: "A translation unit consists of a sequence of
-       declarations.": each was analysed as the parser finished it
-       (Analysis::declaration) */
+       declarations." */
+    for (syntax::Declaration d : written.declaration_seq().declarations())
+        declaration(d);
 }
 
 } // namespace cplusplus::sema2
