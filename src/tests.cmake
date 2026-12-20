@@ -1,56 +1,55 @@
-# The tests: `ctest --preset vcc` (or x86, vtest, vir) in src/; the only entry point.
+# The tests: `vtest --tests --preset vcc` (or x86, vtest, vir); the only entry point (src/cmake/test-list.cmake).
 # One list, so there is one answer to "what do I run".  A test is one of src/scripts/'s
 # harnesses with its arguments; the tools are built first (`cmake --build --preset vcc`).
 # Labels: x86 (needs an x86-64 Linux host), vtest (runs its programs through
 # vtest: one build process, one run process; AGENTS.md
-# "Running tests").  CI's x86 job is `ctest -L x86`.  New harnesses are added here.
-enable_testing()
+# "Running tests").  CI's x86 job is `vtest --tests --preset x86`.  New harnesses are added here.
 # the driver's Linux link (driver/link-linux.cpp): v++ compiles and links a program on the system's start files and
 # libraries, vlink linking, and the program runs
 if(NOT MSVC) # (a Linux link: the Windows driver links with vlink's PE mode, tested by the suites)
-add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux.c -lm -o ${OUT}/link-linux)
-add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
-set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
-set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux.c -lm -o ${OUT}/link-linux)
+vcc_add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
+vcc_test_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
+vcc_test_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
-  add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
-  set_tests_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
+  vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
+  vcc_test_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
 endforeach()
 # C++ phases 1 to 4 as clang's (trigraphs, raw strings, separators, alternative tokens)
-add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
-set_tests_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
+vcc_test_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "\\?\\?=define replaced 1\nlong big = 1'000'000\;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\"\;\nint attribute = 201907L;")
 # C++20's module and import directives in the C preprocessor
-add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
-set_tests_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
+vcc_test_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "__preprocessed_module\;\nexport __preprocessed_module foo\\.bar:part\;\n__preprocessed_import baz\;\nexport __preprocessed_import :other\;\n__preprocessed_import <h\\.h>\;\nint module = 1, import = 2\;\nmodule qq\;\nexport\nimport x\;\n$")
 # ... and they succeed (PASS_REGULAR_EXPRESSION ignores the exit status)
-add_test(NAME driver-preprocess-cxx-status COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
-add_test(NAME driver-preprocess-cxx-module-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
-set_tests_properties(driver-preprocess-cxx-status driver-preprocess-cxx-module-status PROPERTIES LABELS fast)
-add_test(NAME driver-preprocess-cxx-operator-name COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-operator-name.cpp)
-set_tests_properties(driver-preprocess-cxx-operator-name PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx-status COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
+vcc_add_test(NAME driver-preprocess-cxx-module-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
+vcc_test_properties(driver-preprocess-cxx-status driver-preprocess-cxx-module-status PROPERTIES LABELS fast)
+vcc_add_test(NAME driver-preprocess-cxx-operator-name COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-operator-name.cpp)
+vcc_test_properties(driver-preprocess-cxx-operator-name PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "'and'.*'or'.*'not'.*'xor'")
-add_test(NAME driver-preprocess-cxx-errors COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-errors.cpp)
-set_tests_properties(driver-preprocess-cxx-errors PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx-errors COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-errors.cpp)
+vcc_test_properties(driver-preprocess-cxx-errors PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "missing '\\(' following.*cannot appear at start.*cannot be nested.*expected end of line.*parenthesized identifier")
-add_test(NAME driver-preprocess-cxx-paste COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
-set_tests_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx-paste COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
+vcc_test_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "int x = 1'000\;\n\"foo bar-Bz\"\na ## b\nb\nint not_is_a_name\;\n$")
-add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
-set_tests_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
-add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
-set_tests_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
-add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
-set_tests_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
-add_test(NAME ambient-analysis COMMAND ${OUT}/ambient-analysis-test)
-set_tests_properties(ambient-analysis PROPERTIES LABELS "x86;fast")
-add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
-set_tests_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
+vcc_test_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
+vcc_add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
+vcc_test_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
+vcc_add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
+vcc_test_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME ambient-analysis COMMAND ${OUT}/ambient-analysis-test)
+vcc_test_properties(ambient-analysis PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
+vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups
-add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
-set_tests_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION
+vcc_add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
+vcc_test_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION
   "^int reached;\nint taken;\nint after;\n$")
 # -fcxx-prefix= with a prefix of no tokens, and one that includes the guarded
 # main file
@@ -58,28 +57,28 @@ file(WRITE ${OUT}/cxx-prefix-empty.h "")
 file(WRITE ${OUT}/cxx-prefix-main.cpp "#ifndef MAIN\n#define MAIN\nint main() {}\n#endif\n")
 file(WRITE ${OUT}/cxx-prefix-main.h "#include \"cxx-prefix-main.cpp\"\n")
 foreach(prefix empty main)
-  add_test(NAME driver-cxx-prefix-${prefix} COMMAND ${OUT}/v++ -x c++ -fsyntax-only -fcxx-prefix=${OUT}/cxx-prefix-${prefix}.h ${OUT}/cxx-prefix-main.cpp)
-  set_tests_properties(driver-cxx-prefix-${prefix} PROPERTIES LABELS "x86;fast")
+  vcc_add_test(NAME driver-cxx-prefix-${prefix} COMMAND ${OUT}/v++ -x c++ -fsyntax-only -fcxx-prefix=${OUT}/cxx-prefix-${prefix}.h ${OUT}/cxx-prefix-main.cpp)
+  vcc_test_properties(driver-cxx-prefix-${prefix} PROPERTIES LABELS "x86;fast")
 endforeach()
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
-add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
-set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")
-add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OUT}/cxx-stdin < ${SRC}/test/driver/stdin.cpp")
-add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
-set_tests_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
-set_tests_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
+vcc_add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
+vcc_test_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")
+vcc_add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OUT}/cxx-stdin < ${SRC}/test/driver/stdin.cpp")
+vcc_add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
+vcc_test_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
+vcc_test_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
 # a named pipe keeps its name, so a quoted include is looked for beside it
-add_test(NAME driver-cxx-fifo COMMAND sh -c
+vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   [=[rm -rf "$2" && mkdir -p "$2" && echo 'int beside;' > "$2/beside.h" && mkfifo "$2/main.cpp" || exit 1
      echo '#include "beside.h"' > "$2/main.cpp" & "$1" -c "$2/main.cpp" -o "$2/main.o"]=]
   sh ${OUT}/v++ ${OUT}/cxx-fifo)
-set_tests_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
+vcc_test_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
 endif()
 # what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
 foreach(level 0 2)
-  add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
+  vcc_add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
            -c ${SRC}/test/cxx/run/unwind-past-microsoft-call.cpp -o ${OUT}/windows-unwind-registers-O${level}.o)
-  set_tests_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
+  vcc_test_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
 endforeach()
 # an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
 foreach(target x86_64 aarch64)
@@ -87,37 +86,46 @@ foreach(target x86_64 aarch64)
     break()
   endif()
   set(object ${OUT}/allocation-check-${target}.o)
-  add_test(NAME allocation-check-failure-${target} COMMAND sh -c
+  vcc_add_test(NAME allocation-check-failure-${target} COMMAND sh -c
     [=[rm -f "$3"; VCC_TEST_ALLOCATION_CHECK=1 "$1" --target=$4 -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
     sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
-  set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
+  vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name
-add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
-set_tests_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
+vcc_add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
+vcc_test_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 failed")
-add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
-set_tests_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
+vcc_add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
+vcc_test_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
 # a dump that ends in the middle of a header is a failure
-add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
-set_tests_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
+vcc_add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
+vcc_test_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "incomplete dump: ; function g after canon")
 # a pass that made an `ext.4u` of an index an `ext.1u` as it moved it out of a loop: it shows only in a run whose index
 # is above 255 and whose loop bound, read from memory, lets the loop end (interpret.h: small_word)
-add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
-set_tests_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
+vcc_add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
+vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
+# vtest --tests itself on a made-up list (src/test/test-list/selftest.list): a pass, an exit status, an output
+# pattern across lines, a skip code, a failed fixture setup and the test that needs it, a timeout, WILL_FAIL and an
+# environment value with a semicolon
+if(NOT MSVC) # (the list's commands are sh, true, false and sleep)
+  vcc_add_test(NAME vtest-tests-selftest COMMAND ${OUT}/vtest --tests --list ${SRC}/test/test-list/selftest.list
+    --out ${OUT}/vtest-tests-selftest -j 4)
+  vcc_test_properties(vtest-tests-selftest PROPERTIES LABELS "x86;fast" TIMEOUT 60 PASS_REGULAR_EXPRESSION
+    "user +\\*\\*\\*Not run.*slow +\\*\\*\\*Failed.*\n4 passed, 4 failed, 1 skipped or disabled, of 9 tests")
+endif()
 set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
 
 function(vcc_test name labels)
-  add_test(NAME ${name} COMMAND ${ARGN} WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 ENVIRONMENT "VCC_BIN=${OUT}")
+  vcc_add_test(NAME ${name} COMMAND ${ARGN} WORKING_DIRECTORY "${SRC}/..")
+  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 ENVIRONMENT "VCC_BIN=${OUT}")
   if("${labels}" MATCHES "vtest")
-    set_tests_properties(${name} PROPERTIES RESOURCE_LOCK vtest-directory) # (they share one output directory)
+    vcc_test_properties(${name} PROPERTIES RESOURCE_LOCK vtest-directory) # (they share one output directory)
   endif()
 endfunction()
 
@@ -126,13 +134,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   set(shared_dir "${SRC}/test/vlink-shared")
   vcc_test(vlink-shared-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/lib.c -o ${OUT}/libvlink-shared.so
     -Wl,-soname,libvlink-shared.so -Wl,--version-script=${shared_dir}/lib.version)
-  set_tests_properties(vlink-shared-library PROPERTIES FIXTURES_SETUP vlink-shared-library)
+  vcc_test_properties(vlink-shared-library PROPERTIES FIXTURES_SETUP vlink-shared-library)
   vcc_test(vlink-shared-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/app.c ${OUT}/libvlink-shared.so
     -Wl,-rpath,${OUT} -o ${OUT}/vlink-shared-program)
-  set_tests_properties(vlink-shared-program PROPERTIES FIXTURES_REQUIRED vlink-shared-library
+  vcc_test_properties(vlink-shared-program PROPERTIES FIXTURES_REQUIRED vlink-shared-library
     FIXTURES_SETUP vlink-shared-program)
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
-  set_tests_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
+  vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
 endif()
 
@@ -143,22 +151,22 @@ function(vtest_suite name labels)
   if(suite IN_LIST vtest_unavailable)
     return() # (not built into this host's vtest)
   endif()
-  add_test(NAME ${name} COMMAND ${OUT}/vtest ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
+  vcc_add_test(NAME ${name} COMMAND ${OUT}/vtest ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
            --record ${OUT}/test-results/${name}
            WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 PROCESSORS ${JOBS})
+  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 PROCESSORS ${JOBS})
   if(suite STREQUAL "cxx-run" OR suite STREQUAL "stress")
-    set_tests_properties(${name} PROPERTIES COST 100)
+    vcc_test_properties(${name} PROPERTIES COST 100)
   elseif(suite STREQUAL "x86-objects" OR suite STREQUAL "x86-intrinsics" OR suite STREQUAL "vcc" OR suite STREQUAL "cxx-prefix" OR suite STREQUAL "cfi" OR suite STREQUAL "vir-run-check")
-    set_tests_properties(${name} PROPERTIES COST 50)
+    vcc_test_properties(${name} PROPERTIES COST 50)
   elseif(suite STREQUAL "gcc" OR suite STREQUAL "gcc-dg" OR suite STREQUAL "gcc-execute" OR suite STREQUAL "contracts")
-    set_tests_properties(${name} PROPERTIES COST 30)
+    vcc_test_properties(${name} PROPERTIES COST 30)
   endif()
   if(MSVC) # (a suite that takes longer than this is hung: the whole run is under two minutes)
-    set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+    vcc_test_properties(${name} PROPERTIES TIMEOUT 300)
   endif()
   if(MSVC) # (a suite of Linux programs finds no C runtime for its target here: skipped, not failed)
-    set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "no case collected")
+    vcc_test_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "no case collected")
   endif()
 endfunction()
 
@@ -194,10 +202,10 @@ if(vtest_dep)
     if(vcc_msvc_root)
       vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
       # (one at a time: they share one wineserver, which hung under several)
-      set_tests_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
+      vcc_test_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
-      set_tests_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
+      vcc_test_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
     endif()
     vtest_suite(eh-O${level} "x86;vtest;fast" eh -O ${level} -d ${OUT}/vtest-out/eh-O${level})
     if(NOT MSVC) # (the handlers are compared with clang++'s Itanium LSDA: no such table on Windows)
@@ -206,32 +214,32 @@ if(vtest_dep)
   endforeach()
   # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
   foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
-    add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
+    vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
+    vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
   # against work/spec: registered where it exists (a collection-time requirement, not a skip at run time);
   # the selftest has a spec of its own
   if(EXISTS "${SRC}/../work/spec/cxx-spec/README.md")
-    add_test(NAME check-spec-refs COMMAND ${OUT}/vtest --check spec-refs WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(check-spec-refs PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
-    add_test(NAME check-gen-diagids COMMAND ${OUT}/vtest --gen diagids --check WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(check-gen-diagids PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-    add_test(NAME gen-syntax-views COMMAND ${OUT}/vtest --gen syntax-views --check WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(gen-syntax-views PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
+    vcc_add_test(NAME check-spec-refs COMMAND ${OUT}/vtest --check spec-refs WORKING_DIRECTORY "${SRC}/..")
+    vcc_test_properties(check-spec-refs PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
+    vcc_add_test(NAME check-gen-diagids COMMAND ${OUT}/vtest --gen diagids --check WORKING_DIRECTORY "${SRC}/..")
+    vcc_test_properties(check-gen-diagids PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+    vcc_add_test(NAME gen-syntax-views COMMAND ${OUT}/vtest --gen syntax-views --check WORKING_DIRECTORY "${SRC}/..")
+    vcc_test_properties(gen-syntax-views PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endif()
   # clang's inline asm tests (src/scripts/fetch-testsuites.sh llvm): registered where they exist
   if(EXISTS "${SRC}/../work/testsuites/llvm/clang/test/CodeGen")
-    add_test(NAME asm-clang COMMAND ${OUT}/vtest asm-clang -j 4 WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(asm-clang PROPERTIES LABELS "x86;vtest" TIMEOUT 120)
+    vcc_add_test(NAME asm-clang COMMAND ${OUT}/vtest asm-clang -j 4 WORKING_DIRECTORY "${SRC}/..")
+    vcc_test_properties(asm-clang PROPERTIES LABELS "x86;vtest" TIMEOUT 120)
   endif()
-  add_test(NAME check-spec-refs-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --check spec-refs --selftest WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(check-spec-refs-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-  add_test(NAME check-gen-parse-examples-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --gen parse-examples --selftest WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(check-gen-parse-examples-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-  add_test(NAME process-test COMMAND ${OUT}/process-test WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(process-test PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-  add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
+  vcc_add_test(NAME check-spec-refs-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --check spec-refs --selftest WORKING_DIRECTORY "${SRC}/..")
+  vcc_test_properties(check-spec-refs-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+  vcc_add_test(NAME check-gen-parse-examples-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --gen parse-examples --selftest WORKING_DIRECTORY "${SRC}/..")
+  vcc_test_properties(check-gen-parse-examples-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+  vcc_add_test(NAME process-test COMMAND ${OUT}/process-test WORKING_DIRECTORY "${SRC}/..")
+  vcc_test_properties(process-test PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
+  vcc_add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
+  vcc_test_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
   # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)
   # the C suites, natively, no clang
@@ -272,9 +280,9 @@ if(vtest_dep)
   # starts without the inherited switches and with its own
   # (a named run starts a process per step: the supervisor is not built for Windows)
   if(NOT MSVC)
-    add_test(NAME c2y-cache-replay COMMAND ${OUT}/vtest --run cache-replay -j ${JOBS} --record ${OUT}/test-results/c2y-cache-replay
+    vcc_add_test(NAME c2y-cache-replay COMMAND ${OUT}/vtest --run cache-replay -j ${JOBS} --record ${OUT}/test-results/c2y-cache-replay
              WORKING_DIRECTORY "${SRC}/..")
-    set_tests_properties(c2y-cache-replay PROPERTIES LABELS "x86;vtest;fast" TIMEOUT 1800 PROCESSORS ${JOBS})
+    vcc_test_properties(c2y-cache-replay PROPERTIES LABELS "x86;vtest;fast" TIMEOUT 1800 PROCESSORS ${JOBS})
   endif()
   vtest_suite(vlink-bad "x86;vtest;fast" vlink-bad -d ${OUT}/vtest-out/vlink-bad)
   vtest_suite(vlink-pe-bad "x86;vtest;fast" vlink-pe-bad -d ${OUT}/vtest-out/vlink-pe-bad)
@@ -342,8 +350,8 @@ endif()
 file(GLOB vir_alloc_tests CONFIGURE_DEPENDS "${SRC}/test/vir-alloc/*.vir")
 foreach(source ${vir_alloc_tests})
   get_filename_component(stem ${source} NAME_WE)
-  add_test(NAME vir-alloc-${stem} COMMAND ${OUT}/viralloc ${source})
-  set_tests_properties(vir-alloc-${stem} PROPERTIES LABELS "vir;fast" TIMEOUT 300
+  vcc_add_test(NAME vir-alloc-${stem} COMMAND ${OUT}/viralloc ${source})
+  vcc_test_properties(vir-alloc-${stem} PROPERTIES LABELS "vir;fast" TIMEOUT 300
     ENVIRONMENT "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;ASAN_OPTIONS=detect_leaks=0")
 endforeach()
 # src/test/vir/compile-fail: uses of vir::emit that must not compile (doc/PLAN-vir-typed-build.md TB1): each
@@ -366,13 +374,13 @@ foreach(source ${vir_compile_fail})
     set(compile ${CMAKE_CXX_COMPILER} -std=gnu++23 -fsyntax-only -I${SRC}/include -I${SRC}/include/host-${host_layer} ${source})
     set(wrong -DWRONG)
   endif()
-  add_test(NAME vir-compile-fail-${stem}-right COMMAND ${compile})
-  add_test(NAME vir-compile-fail-${stem}-wrong COMMAND ${compile} ${wrong})
-  set_tests_properties(vir-compile-fail-${stem}-right PROPERTIES LABELS "vir;fast")
+  vcc_add_test(NAME vir-compile-fail-${stem}-right COMMAND ${compile})
+  vcc_add_test(NAME vir-compile-fail-${stem}-wrong COMMAND ${compile} ${wrong})
+  vcc_test_properties(vir-compile-fail-${stem}-right PROPERTIES LABELS "vir;fast")
   if(MSVC) # (the expected text is clang's wording: cl must refuse it)
-    set_tests_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" WILL_FAIL TRUE)
+    vcc_test_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" WILL_FAIL TRUE)
   else()
-    set_tests_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" PASS_REGULAR_EXPRESSION "${expect}")
+    vcc_test_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" PASS_REGULAR_EXPRESSION "${expect}")
   endif()
 endforeach()
 # Not here: harnesses that report known failures or need fetched suites (work/testsuites):
@@ -384,10 +392,7 @@ include(${SRC}/../packages/tests.cmake) # real projects through vcpkg (label pac
 if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on LIB and INCLUDE, as in a developer prompt
   string(REPLACE ";" "\;" msvc_lib "$ENV{LIB}")
   string(REPLACE ";" "\;" msvc_include "$ENV{INCLUDE}")
-  get_property(all_tests DIRECTORY PROPERTY TESTS)
-  foreach(test ${all_tests})
-    set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "LIB=${msvc_lib}" "INCLUDE=${msvc_include}")
-  endforeach()
+  set_property(GLOBAL APPEND PROPERTY vcc_tests_environment "LIB=${msvc_lib}" "INCLUDE=${msvc_include}")
 endif()
 
 # generated-code speed against clang (needs work/testsuites/llvm-test-suite, perf, clang; not in CI): the
@@ -395,5 +400,5 @@ endif()
 if(vtest_dep)
   vtest_suite(llvm-test-suite-O1 "vtest;speed" llvm-test-suite -O 1 -d ${OUT}/vtest-out/llvm-test-suite-O1)
   # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out
-  set_tests_properties(llvm-test-suite-O1 PROPERTIES DISABLED TRUE)
+  vcc_test_properties(llvm-test-suite-O1 PROPERTIES DISABLED TRUE)
 endif()

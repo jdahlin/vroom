@@ -30,12 +30,23 @@ void OverloadResolution::consider(Function candidate)
    parameter is the identity (the same type: [over.best.ics]/6, an
    lvalue-to-rvalue conversion is an exact match too); the arguments past
    the parameters go through the ellipsis ([over.ics.ellipsis]) */
-bool OverloadResolution::exact_match(Function f) const
+bool OverloadResolution::exact_match(Function f)
 {
     uint32_t at_argument = 0;
-    for (Parameter parameter : f.parameters())
-        if (!(parameter.type == arguments[at_argument++].type()))
+    for (Parameter parameter : f.parameters()) {
+        /* [over.ics.ref]: binding a reference parameter is a conversion
+           sequence of its own, not the identity of the same type */
+        if (parameter.type.as_reference()) {
+            reference_parameter = true;
             return false;
+        }
+        /* (an argument's cv-qualifiers go with the lvalue-to-rvalue
+           conversion, [conv.lval]/1; a parameter's top-level ones are
+           not the function type's, [dcl.fct]/5) */
+        if (!(parameter.type.unqualified() ==
+              arguments[at_argument++].type().unqualified()))
+            return false;
+    }
     return true;
 }
 
@@ -67,6 +78,10 @@ Analysed<Function> OverloadResolution::best_viable_function()
                 exact = f;
             exact_count++;
         }
+    if (reference_parameter)
+        return context.not_yet(at, "over.ics.ref",
+                               "a call of a function with a reference "
+                               "parameter");
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is
@@ -79,6 +94,10 @@ Analysed<Function> OverloadResolution::best_viable_function()
     /* one viable function alone, through its ellipsis, has no rival */
     if (viable.size() == 1 && exact_match(viable[0]))
         return viable[0];
+    if (reference_parameter)
+        return context.not_yet(at, "over.ics.ref",
+                               "a call of a function with a reference "
+                               "parameter");
     return context.not_yet(at, "over.match.best",
                            "overload resolution that ranks conversion "
                            "sequences");

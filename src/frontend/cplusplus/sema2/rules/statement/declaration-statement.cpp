@@ -29,4 +29,15 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     return context.declaration_statement(context.location(written), declared);
 }
 
+/* [stmt.dcl]/1: an alias-declaration in a block, its typedef-name the
+   block's ([dcl.typedef]/2); it declares no variable */
+Analysed<Statement>
+StatementRules::alias_statement(syntax::AliasDeclaration written)
+{
+    DeclarationRules declarations(context);
+    if (Checked declared = declarations.alias_declaration(written); !declared)
+        return declared.failure();
+    return context.declaration_statement(context.location(written), {});
+}
+
 } // namespace cplusplus::sema2

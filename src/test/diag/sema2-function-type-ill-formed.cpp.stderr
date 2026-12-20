@@ -1,0 +1,4 @@
+sema2-function-type-ill-formed.cpp:4:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-function-type-ill-formed.cpp:6:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-function-type-ill-formed.cpp:7:15: error: a function returning an array [dcl.fct]
+sema2-function-type-ill-formed.cpp:8:25: error: two parameters of one name [basic.scope.declarative]

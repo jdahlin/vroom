@@ -1,0 +1,8 @@
+sema2-function-pointer-ill-formed.cpp:4:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-function-pointer-ill-formed.cpp:6:8: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-function-pointer-ill-formed.cpp:7:21: error: two parameters of one name [basic.scope.declarative]
+sema2-function-pointer-ill-formed.cpp:8:7: error: an array of functions [dcl.array]
+sema2-function-pointer-ill-formed.cpp:9:6: error: a function returning a function [dcl.fct]
+sema2-function-pointer-ill-formed.cpp:10:8: error: a function returning a function [dcl.fct]
+sema2-function-pointer-ill-formed.cpp:11:8: error: a function returning an array [dcl.fct]
+sema2-function-pointer-ill-formed.cpp:13:14: error: a variable redeclared with another type [basic.link]

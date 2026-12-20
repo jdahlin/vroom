@@ -153,18 +153,41 @@ See the [sema style guide](STYLE-sema.md) for examples and review checks.
 A rule holds a `Type` (`model/type.h`): what it asks ([basic.types],
 `is_int`, `as_class`, `==`) needs the storage a class's declaration is in,
 so a `Type` carries it (16 bytes; none for a fundamental type).  A record
-holds a `StoredType`: the fundamental type and, for a class type, its
-declaration's index (8 bytes, no pointer); storage binds it again
-(`Type::bound`) when a rule asks for the type, and a record stores
-`type.stored()`.  Two types are the same when their stored forms are: a
-translation unit has one storage, where a class is its declaration.  A
-canonical type table, a four-byte `TypeIndex` into records interned once,
-was the other choice; it costs a lookup on every type made and a table to
-keep, for two kinds of type that fit in 8 bytes without one.  It becomes
-right with the first compound type ([basic.compound]: cv-qualifiers,
-pointers, references, arrays, function types), whose structure will not
-fit a fixed record and whose identity wants interning: then `StoredType`
-becomes that index, and `Type`'s interface stays.
+holds a `StoredType` (8 bytes, no pointer): its form (`TypeForm`), the
+fundamental type, and in one union a class's declaration index or a
+compound type's record index; storage binds it again (`Type::bound`) when
+a rule asks for the type, and a record stores `type.stored()`.
+
+Compound types ([basic.compound]) are interned (T1,
+`storage/type-interner.h`): one `CompoundTypeRecord` (its kind and the
+`StoredType` it is made from, 12 bytes) per structurally distinct type in
+the translation unit, found through an open-addressing index of record
+indexes (4 bytes a slot).  So two types are the same exactly when their
+stored forms are, whatever their depth: `==` is one compare of 8 bytes and
+the storage pointer.  A type's parts are of its own storage
+(`Type::pointer_to` checks it): a class of another storage is another
+declaration, though its index may be the same.  Fundamental and class
+types make no record: most types a program names are one of the two, and
+they cost no lookup.  The other choice, every type a four-byte index into
+interned records (the old analysis' `TypeIndex`), makes `int` a lookup too
+and moves nothing a rule asks into the 8 bytes.
+
+A rule reads a compound type through its projection, made only from a
+type of that kind: `Type::as_pointer()` is an `Optional<PointerType>`
+whose `pointee()` binds the record's element.  Each kind gets its
+projection with the first rule that reads it ([dcl.ref], [dcl.array],
+[dcl.fct] next).
+
+cv-qualifiers ([basic.type.qualifier], T2) are in the `StoredType`, in
+what was padding, at the level they qualify: `const int *` interns a
+pointer whose element is `const int`; `int *const` is the record of
+`int *` with const on the outer `StoredType`.  So a qualified type costs
+no record, `Type::unqualified()` and `qualified()` are copies, and the
+interner hashes and compares the element's qualifiers with it.  Spelling
+and a typedef's identity are not in the type: they stay with the
+declaration that named it.  The categories of [basic.fundamental] and
+[basic.types]/9 (`is_integral`, `is_floating_point`, `is_arithmetic`,
+`is_scalar`) answer for every cv-qualification alike.
 
 ## Records of several kinds
 
@@ -455,6 +478,125 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
 -fsema2 -fcxx-sema2-statistics F.cpp`.  The generated sources stay in
 `build/vtest-sema2-model/`.
 
+### Interning (T1)
+
+`CompoundTypeRecord` is 12 bytes; `StoredType` stays 8 and `Type` 16.
+The six `vtest sema2-model` workloads make no compound type and stay
+within 0.5% of S2-A's instructions per N at N = 8000 (declarations 1,653,
+functions 5,227, references 3,209, nesting 3,497, arity 5,886, overloads
+7,853).  The interner alone (a scratch program over `Type::pointer_to`,
+user-space instructions, one run on one CPU, release build): a type
+already interned costs about 107 instructions (`int*` made 100,000
+times), a new one about 214 with the index's rehashes (100,000 levels of
+pointer); the same 100,000 levels made again cost about 104 each and make
+no record.  100,000 types grew the peak RSS by 2.3 MB: 131,072 records of
+12 bytes and 262,144 slots of 4.
+
+### cv-qualification (T2)
+
+`StoredType` stays 8 bytes and `CompoundTypeRecord` 12.  `vtest
+sema2-model` at N = 8000, one run: declarations 1,686, functions 5,249,
+references 3,243, nesting 3,531, arity 5,923, overloads 7,894
+instructions per N, 0.4-2% above T1's, within what one run on a shared
+machine varies by; the workloads make no qualified type.
+
+### Declarators (T3)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,693, functions
+5,351, references 3,251, nesting 3,539, arity 5,933, overloads 7,907
+instructions per N (T2: 1,686, 5,249, 3,243, 3,531, 5,923, 7,894; the
+functions workload 2% above, the others within 0.5%): a declarator is
+now composed with its type, one recursive call per level.
+
+### References (T5)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,699, functions
+5,362, references 3,263, nesting 3,551, arity 5,972, overloads 7,954
+instructions per N (T4: 1,693, 5,351, 3,251, 3,539, 5,933, 7,907;
+within 0.7%).  A first version that looked at every candidate's
+parameters in the call rule cost overloads 36% (10,745): the check
+moved into `exact_match`, which reads those parameters already, and
+`Type::as_reference` tests the form inline before the table.
+
+### Arrays (T6)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,507, references 3,287, nesting 3,575, arity 6,092, overloads 8,112
+instructions per N (T5: 1,699, 5,362, 3,263, 3,551, 5,972, 7,954;
+functions +2.7%, arity and overloads +2%, the rest within 0.7%): the
+declarator's walk over its suffixes, a call argument's and an
+initializer's array test.  A first version that read each argument's
+type in a loop of its own, apart from the class test, and called
+`as_array` out of line cost arity and overloads 8-9%.
+
+### Abstract declarators (T7)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,539, references 3,287, nesting 3,575, arity 6,092, overloads 8,112
+instructions per N (T6: the same but functions 5,507, +0.6%).
+
+### Parameter adjustments (T8a)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,533, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T7: 1,700, 5,539, 3,287, 3,575, 6,092, 8,112;
+within 0.1%).
+
+### Function types (T8b)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,551, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T8a: functions 5,533, +0.3%; the others
+unchanged): the workloads declare no function type.
+
+### Function pointers (T9)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,572, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T8b: functions 5,551, +0.4%; the others
+unchanged).
+
+### Typedef-names (T10)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,712, functions
+5,539, references 3,299, nesting 3,587, arity 6,098, overloads 8,120
+instructions per N (T9: 1,700, 5,572, 3,287, 3,575; +0.7%, -0.6%,
++0.4%, +0.3%).  The same binary measures the same each run, but an
+edit that changes no work done moves these by up to 30 (skipping the
+new test on every declarator measured 1,741): this is code layout,
+within the noise.
+
+### Redeclarations (T11)
+
+`vtest sema2-model` at N = 8000: declarations 1,717 (T10: 1,712; the
+call measured 1,735 out of line, so the array test is made in line
+first), the others unchanged.
+
+### Pointer conversions (T12)
+
+`vtest sema2-model` at N = 8000: declarations 1,717, functions 5,536,
+references 3,300, nesting 3,588, arity 6,087, overloads 8,107 (T11:
+1,717, 5,539, 3,299, 3,587, 6,098, 8,120).  With the conversion test
+before the identity and as_pointer out of line, arity and overloads
+measured 6,217 and 8,273 (+2%): as_pointer is in line now and the
+identity is tested first.
+
+### Address and indirection (T13)
+
+`vtest sema2-model` at N = 8000: declarations 1,717, functions 5,541,
+references 3,305, nesting 3,593, arity 6,105, overloads 8,129 (T12:
+1,717, 5,536, 3,300, 3,588, 6,087, 8,107; at most +0.3%).
+
+### Mangling (T14)
+
+`vtest sema2-model` at N = 8000: unchanged from T13 (no workload
+lowers a compound type).
+
+### Lowering pointers (T15)
+
+`vtest sema2-model` at N = 8000: unchanged from T14 (the workloads
+measure the analysis).
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -511,6 +653,176 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
   `SourceReader` and `Diagnostics` apart from `Context`; the layers
   checked.  Each part has its section above; doc/STYLE-sema.md is the
   style a sema2 change follows.
+- **T1-T16** (in progress): types and declarators ([basic.types],
+  [basic.compound], [dcl.meaning], [dcl.fct]), one commit each.
+  - **T1** (done): compound types interned per storage, pointers first
+    ("Types"); `PointerType`; the mangler refuses a compound type until
+    T14.  No declarator makes one yet: the model's tests do
+    (`sema2-model-test`: identity, projection, another storage's class,
+    3000 levels made twice).
+  - **T2** (done): cv-qualifiers in `StoredType` ("Types"); const and
+    volatile in a decl-specifier-seq, through typedef-names too;
+    [dcl.init]/7 (no default-initialized const object), [basic.link]/3.2
+    (a namespace-scope const variable has internal linkage), [conv.lval]/1
+    and [expr.type]/2 (the prvalue drops cv), `main` returning int itself;
+    the categories of [basic.fundamental].  Refused until their rule: a
+    cv-qualified parameter type (T8 keeps it apart from the function's
+    type, [dcl.fct]/5), a cv-qualified data member ([class.default.ctor]),
+    a default-initialized const object of class type.
+  - **T3** (done): declarators composed through the grammar views
+    ([dcl.meaning]/4): `declarator(written, T)` walks from the outside in,
+    `* cv D1` making D1's type "cv pointer to T" ([dcl.ptr]/1), `( D1 )`
+    D1's ([dcl.meaning]/6), `D1 ( ... )` a function returning T; a
+    `DeclaratorMeaning` carries the composed type (a function's return
+    type).  Variables, typedef-names, data members, parameters and
+    function returns take pointer types; lowering refuses them (no
+    pointer is lowered or mangled until T14, T15).  Two shapes of the
+    parse are read by name in `syntax/syntax.h`: a parenthesized D1 with
+    a suffix stays in the suffixed node (`( D1 ) ( ... )`), and one
+    cv-qualifier of a ptr-operator is its token while two are a
+    cv-qualifier-seq node.
+  - **T4** (done): a ptr-operator's qualifiers read in full
+    (`ptr_operator_qualifiers`): const and volatile at any level and in
+    any order, once or repeated (clang warns of a repeat); any other
+    qualifier the parse takes there is refused (`__restrict` is part of
+    the type in clang, `_Nonnull` and the rest are not; T3 dropped them
+    silently, so `int *__restrict p; extern int *p;` was accepted).
+    Pointers to incomplete classes and to cv void.  What else makes a
+    pointer declarator ill-formed needs a later step: a pointer to a
+    reference ([dcl.ptr]/4, [dcl.ref]/5) with T5.
+  - **T5** (done): lvalue and rvalue references, interned as compound
+    types of their own kinds (distinct, [dcl.ref]/2), collapsed in
+    `Type::reference_to` ([dcl.ref]/6), a typedef's reference keeping no
+    cv ([dcl.ref]/1); no pointer to a reference, no reference to void, an
+    initializer unless extern ([dcl.ref]/5); direct binding to an lvalue
+    of a reference-compatible type ([dcl.init.ref]/5.1), the ill-formed
+    5.2 and 5.4.4; an id-expression naming a reference is an lvalue of
+    the referred type, a call returning one an lvalue or xvalue
+    ([expr.type]/1, [expr.call]/14).  Refused: binding to a temporary
+    (5.3, 5.4), a call of a function with a reference parameter
+    ([over.ics.ref]), reference members ([class.default.ctor]),
+    constexpr references, `int &(&r)` (clang accepts, GCC and
+    [dcl.ref]/5 reject), and in lowering every read through a
+    reference (lowered since T15).
+  - **T6** (done): arrays of N and of unknown bound, interned with
+    their bound (`CompoundTypeRecord` 16 bytes); suffixes composed from
+    the last ([dcl.array]/3); a bound a constant expression of type int
+    greater than zero (`InitializationRules::constant_value`); an array's
+    cv on its elements ([basic.type.qualifier]/3, `Context::qualified`);
+    arrays of references, void, functions, unknown bound and functions
+    returning arrays ill-formed; [basic.link]/11's major bound, a later
+    bound completing the variable's type; [dcl.init]/17.5.  Refused: a
+    zero bound and flexible array members ([ext:gnu_zero_length_array]),
+    variable length arrays ([ext:clang_vla]), array-to-pointer
+    conversion, references to arrays, array parameters (T8), attributes
+    after a declarator-id (before T6 dropped silently: a GNU vector
+    typedef was its element type).
+  - **T7** (done): abstract declarators ([dcl.name]) composed like
+    declarators, through the same `ptr_operator` and `array_suffixes`:
+    unnamed parameters of pointer, reference and array types; type-ids
+    elsewhere (casts, sizeof, template arguments) wait for the rules
+    that read them; an abstract function declarator waits for T8/T9.
+  - **T8a** (done): [dcl.fct]/5's adjustments: an array parameter is
+    a pointer to its element; a parameter's top-level cv stays on it
+    (the body reads a const parameter) but is not part of the
+    function's parameter-type-list, which redeclaration, overload and
+    overload resolution compare unqualified.  The mangling reads the
+    parameter's own type: fundamental types mangle without cv, so it
+    makes no difference until T14 mangles pointers (`int *const` is
+    `Pi`).
+  - **T8b** (done): function types, interned: a Function or
+    VariadicFunction record (its return type, the first link of its
+    parameter-type-list) and one ParameterTypeLink record per
+    parameter, its type and the next link, so equal lists and equal
+    tails intern once and need no interner of their own.  A parameter
+    declared as a function (`int g(int)`, abstract `int (int)`) has
+    the function type, its parameters' cv deleted ([dcl.fct]/5), and
+    is adjusted to a pointer to it (its test came with T9).
+  - **T9** (done): a function declarator around another declarator,
+    named or abstract ([dcl.fct]/1): D1's type is the function type,
+    so `int (*p)(int)`, arrays of and functions returning pointers to
+    functions compose as before; functions returning functions and
+    arrays of functions are ill-formed ([dcl.fct]/11, [dcl.array]/1)
+    however they are composed.  Refused: initializing one from a null
+    pointer constant (T12) or a function's name (T13), calls through
+    one ([expr.call]), binding a reference to a function.
+  - **T10** (done): typedef-names of any compound type, and
+    alias-declarations at namespace and block scope ([dcl.typedef]/2:
+    the same semantics).  A typedef-name of a function type
+    ([dcl.fct]/12) declares functions (`F f;` is `int f(int)`), its
+    parameters unnamed; cv on a function type is ignored ([dcl.fct]/9,
+    clang's warning not given).  Refused: attributes on an
+    alias-declaration, defining a function through a typedef-name.
+  - **T11** (done): redeclarations and overloads across the compound
+    types, checked against clang: pointers, references, arrays and
+    function pointers as parameters (the adjusted type decides), as
+    variables of another type ([basic.link]/11).  One rule was
+    missing: [dcl.array]/3, an array declared without its bound after
+    one with it takes that bound, so `extern int h[3]; int h[];`
+    defines `int h[3]`.
+  - **T12** (done): pointers copy-initialized by standard conversions:
+    the null pointer conversion ([conv.ptr]/1: an integer literal of
+    value zero, or `nullptr`, now a prvalue of std::nullptr_t), the
+    qualification conversion of pointers ([conv.qual]/3: cv added
+    below the top, every level above const) and to a pointer to cv
+    void ([conv.ptr]/2); a Conversion expression records which.  Any
+    other source of a pointer without a class or function involved is
+    ill-formed.  Refused: arrays below a pointer, pointers to classes
+    ([conv.ptr]/3), conversions to bool and other non-pointer types,
+    calls that need a conversion (overload ranking), literals other
+    than int (`0L`), decltype(nullptr), lowering a conversion.
+  - **T13** (done): unary `&` (an lvalue's address, [expr.unary.op]/3)
+    and `*` (an lvalue of the pointee, /1; void and non-pointers
+    ill-formed), as AddressOf and Indirection expressions; the name of
+    one function as an lvalue of its function type; array-to-pointer
+    and function-to-pointer conversions ([conv.array], [conv.func])
+    before the pointer conversions of T12 and as `*`'s operand.
+    Refused: the address of an overload set ([over.over]), address
+    constants ([expr.const]), qualification conversions with arrays at
+    one level of both, operators on class operands, array arguments in
+    calls, lowering any of it.
+  - **T14** (done): Itanium mangling of the compound types
+    ([abi:mangling-type]): P, R, O, arrays (A n _, A _), function
+    types (F ... E, v, z), cv-qualifiers (V K) and their
+    substitutions: every type but a builtin is a candidate, written
+    parts first.  A parameter's top-level cv is not mangled.
+    Functions with compound parameters are now emitted (their bodies
+    may not read such a parameter yet, T15); the 19 symbols of
+    cxx/run sema2-mangle-compound are clang's.
+  - **T15** (done): pointers and references lowered.  An object is
+    held in a scalar: int in I32, a pointer and a reference (its
+    object's address) in Ptr; locals, parameters, results, calls and
+    static locals take either.  A glvalue lowers to its address (a
+    variable's slot or symbol, a reference's stored address, `*`'s
+    operand, a reference-returning call); a prvalue to its value (a
+    load, `&`, the null pointer, array-to-pointer and
+    function-to-pointer as addresses, qualification as the operand).
+    Global pointers of null value are defined (.bss).  Refused: a
+    namespace-scope pointer or reference initialized with an address
+    (an address constant needs a relocation), objects of other types
+    (arrays, classes, other arithmetic types).
+  - **T16** (done): review of T1-T15, by a reviewer reading the
+    branch's diff without running it, and the PR's own review.  Fixed,
+    each in its own commit with a test that fails without it: an
+    rvalue reference to function bound to a function lvalue
+    ([dcl.init.ref]/5.3.1) was rejected; a discarded `*g();` dropped
+    the call; volatile objects were read and written as plain ones and
+    a discarded volatile glvalue not read ([expr.context]/2); a
+    constexpr object was not const ([dcl.constexpr]/10), so an extern
+    const redeclared constexpr was rejected; a const integral variable
+    was not usable in constant expressions ([expr.const]/4); the
+    address of a constexpr variable was refused with another rule's
+    message.  Checked and found to hold: an array argument to an
+    overloaded function (refused at [conv.array] before overload
+    resolution), cv through a typedef-name of a reference type
+    (dropped, [dcl.ref]/1).  CodeRabbit skipped the PR (over 100
+    files).
+  - T8 function types
+    and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
+    alias declarations; T11 redeclarations and overloads across compound
+    types; T12 pointer initialization, `nullptr`, qualification
+    conversions; T13 `&`, `*`, array-to-pointer; T14 Itanium mangling of
+    compound types; T15 lowering; T16 review.
 - then the rest of `[stmt]`, the architectural prototype, then types;
   variables, aliases, enumerations; lookup and namespaces; expressions and
   conversions; initialization; functions and calls; overload resolution;

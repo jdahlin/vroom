@@ -338,25 +338,25 @@ Major directories have a `README.md`; update it when what it says changes.
     doc/PLAN-tests.md "Python left".
 - `src/third_party/clang-builtins/`: clang's builtin `.td` tables, read by the
   build (`tools/gen-builtin-registrations.py`).
-- `src/scripts/`: what is not a test (the tests are `vtest` and ctest) and the Python that has no vtest
+- `src/scripts/`: what is not a test (the tests are `vtest`'s) and the Python that has no vtest
   twin yet (doc/PLAN-tests.md "Python left": 20 files); `src/scripts/vcc-diff.py` compares `v++` with
   `clang -E`; `src/scripts/vcc-sema.py` runs the front end and has clang verify its claims;
   `src/scripts/work_dir.py` (`work_dir()`: a git worktree has no work/) is what they share.  The
   environment is data: each script reads `VCC_BUILD` (the build tree, default `build/linux/src` in the
   checkout), `VROOM_WORK` (work/, default this checkout's or the main one's), `LLVM` (the reference
   LLVM's prefix, default `/usr`: tools are `$LLVM/bin/clang` ...), `VCC_SPEC`, `VCC_KTREE`, `VCC_PPREF`
-  and `VAS_REF` with a one-line `os.environ.get`; ctest sets `VCC_BUILD` for the CI entries.
+  and `VAS_REF` with a one-line `os.environ.get`; the test list sets `VCC_BUILD` for the CI entries.
 - `work/` (git-ignored, case-sensitive sparsebundle): kernel source in
   `work/linux`, build tree in `work/build-o0` (TU command lines in
   `**/.*.o.cmd`), clang reference outputs in `work/ppref/`.
 
 ## Build and test
 ```
-cd src && cmake --preset vcc && cmake --build --preset vcc && ctest --preset vcc   # the tests of src/tests.cmake are the entry point (--preset x86|vtest|vir for a label, -R REGEX for one; CI's x86 job is -L x86); a new harness is a vcc_test() line there, not a script that runs the others
+cd src && cmake --preset vcc && cmake --build --preset vcc && ../build/linux/src/vtest --tests   # the tests of src/tests.cmake are the entry point: configuring writes them to build/linux/src/vtest-tests.list (src/cmake/test-list.cmake: vcc_add_test, vcc_test_properties; no CTest) and `vtest --tests` runs them (--preset x86|vtest|vir for a label, -R REGEX for one, -N lists; CI's x86 job is --preset x86; `cmake --build --preset tests-vcc` is the same from src/); a new harness is a vcc_test() line there, not a script that runs the others
                                     # the same three commands on Windows (cl, from any prompt: src/msvc-environment.cmake loads cl's environment; cmake and ninja on PATH): the same tests.cmake runs there: the unit tests, vtest (built with cl; the suites that read ELF or need fork/poll are not built, the suites of Linux programs skip for want of a Linux C runtime), 143 of 153 registered tests pass or skip on the VM (doc/PLAN-msvc.md)
-ctest --preset vcc -L windows        # src/test/cxx/run for x86_64-pc-windows-msvc on x86-64 Linux, registered when configuring (`cmake --preset vcc`) finds Wine and an msvc-wine install (its msvcenv.sh on PATH, or -DVCC_MSVC_ROOT=DIR); by hand: `vtest cxx-run --msvc-root DIR` (vccrt.lib is `--target vccrt-msvc`); no known failures: a program of a feature the target lacks says `cxx-run-requires: os!=windows`
-ctest --test-dir build/cmake/vcc -L packages   # (`ctest --preset vcc` leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, the only triplets: no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
-ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|passes|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
+build/linux/src/vtest --tests -L windows   # src/test/cxx/run for x86_64-pc-windows-msvc on x86-64 Linux, registered when configuring (`cmake --preset vcc`) finds Wine and an msvc-wine install (its msvcenv.sh on PATH, or -DVCC_MSVC_ROOT=DIR); by hand: `vtest cxx-run --msvc-root DIR` (vccrt.lib is `--target vccrt-msvc`); no known failures: a program of a feature the target lacks says `cxx-run-requires: os!=windows`
+build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, the only triplets: no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
+build/linux/src/vtest --tests -L fast -j 8   # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|passes|asan|tsan|musl|macos|msvc|packages run one label; -N lists, -V shows every output, a failure's log is build/linux/src/vtest-tests-out/NAME.log
 build/linux/src/vtest NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest --help` lists them); `vtest --check NAME|all [--selftest]`; `vtest --gen NAME [--check]`; `vtest --snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone, compiled by vcc's own v++ -c (no RTTI, -Werror, -Wold-style-cast, -Wlambda-escape, -Wglobal-constructors, -Wexit-time-destructors; ~13 s on 6 CPUs; no other compiler runs)
@@ -389,7 +389,7 @@ src/scripts/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build
 build/linux/src/vtest vlink-pe-bad   # corrupt COFF objects/archives/import records (src/test/vlink-pe-bad, 533 inputs written at collection): vlink -m i386pep links or fails with an error, in process; asan CI job (<0.2 s)
 build/linux/src/task-test           # port/task.cpp: the pool and budget (also under TSan, <1 s)
 build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno-pic/-fPIE/-fPIC (clang's, checked in: src/test/pic/*.expect, <0.1 s)
-ctest --test-dir build/cmake/vcc -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
+build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
 build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
 build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
@@ -406,13 +406,13 @@ build/linux/src/vtest vcc -j 6 -O 1   # vcc at another level (default -O2; -O2 u
 build/linux/src/vtest vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
                                     # VCC_CFLAGS=-fasynchronous-unwind-tables: extra flags for both compilers (.eh_frame)
 vtest eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; VTEST_QEMU=1 elsewhere)
-build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept one for one at -O1..-O3 (src/test/volatile, 5 known mismatches listed in suite-volatile.cpp), the `vcc --explain` pages (doc/diag: the wrong example gives the id, the fixed one nothing), vtest's own build and run (src/test/vtest); `ctest -R vir-alloc`: viralloc on each src/test/vir-alloc/*.vir (expected dump, register-count sweep and, with `; MUTANTS: yes`, broken allocations the checker must all catch)
+build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept one for one at -O1..-O3 (src/test/volatile, 5 known mismatches listed in suite-volatile.cpp), the `vcc --explain` pages (doc/diag: the wrong example gives the id, the fixed one nothing), vtest's own build and run (src/test/vtest); `vtest --tests -R vir-alloc`: viralloc on each src/test/vir-alloc/*.vir (expected dump, register-count sweep and, with `; MUTANTS: yes`, broken allocations the checker must all catch)
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
 build/linux/src/vtest cxx-sema [--bless] [--by-std]   # (--by-std: a table of declarations per -std: agree, unsupported, we reject, we accept, not parsed) CI: v++'s verdicts, layouts, symbols, name lookup, declaration/type/value-category/constant claims and -O0 lowering (defined symbols) against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang; claims compared as normalised canonical types, see doc/PLAN-tests.md), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~8 s)
 vtest --snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang and libclang (LLVM=DIR; src/scripts/cxx-sema-snapshot.py, the only place clang runs for cxx-sema; ~3 min)
-build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
+build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
@@ -604,7 +604,7 @@ argument in the thread.
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
   review.  The existing `VTEST_*`/`VCC_*` variables stay until ported.
-- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in, the front end's own checks are vcc warnings (`cplusplus-check`); clang-tidy and clang-format run in the pre-commit hook only, never as a ctest or CI unit.  doc/PLAN-no-clang-in-tests.md.
+- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in, the front end's own checks are vcc warnings (`cplusplus-check`); clang-tidy and clang-format run in the pre-commit hook only, never as a test or CI unit.  doc/PLAN-no-clang-in-tests.md.
 - **No new harnesses in Python or shell.**  A test is a self-checking program
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake/CTest and C++, not a script.  (The

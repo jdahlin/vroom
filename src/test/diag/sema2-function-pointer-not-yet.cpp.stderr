@@ -1,0 +1,1 @@
+sema2-function-pointer-not-yet.cpp:4:34: error: -fsema2 does not analyse a call of anything but a function yet [expr.call]

@@ -1,0 +1,6 @@
+sema2-reference-not-yet.cpp:4:7: error: -fsema2 does not analyse a reference to a reference written around parentheses yet [dcl.ref]
+sema2-reference-not-yet.cpp:5:16: error: -fsema2 does not analyse binding a reference to a temporary yet [dcl.init.ref]
+sema2-reference-not-yet.cpp:6:11: error: -fsema2 does not analyse binding a reference to a temporary yet [dcl.init.ref]
+sema2-reference-not-yet.cpp:8:9: error: -fsema2 does not analyse a call of a function with a reference parameter yet [over.ics.ref]
+sema2-reference-not-yet.cpp:9:1: error: -fsema2 does not analyse a constexpr reference yet [dcl.constexpr]
+sema2-reference-not-yet.cpp:11:10: error: -fsema2 does not analyse a cv-qualified or reference data member yet [class.default.ctor]

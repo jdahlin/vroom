@@ -30,6 +30,7 @@ class StatementRules
     /* [stmt.dcl] */
     Analysed<Statement>
     declaration_statement(syntax::SimpleDeclaration written);
+    Analysed<Statement> alias_statement(syntax::AliasDeclaration written);
 
     Context &context;
 };

@@ -2,3 +2,6 @@ sema2-names-ill-formed.cpp:5:12: error: a name that is not declared [basic.looku
 sema2-names-ill-formed.cpp:11:16: error: a name that is not declared [basic.lookup.unqual]
 sema2-names-ill-formed.cpp:15:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]
 sema2-names-ill-formed.cpp:18:19: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]
+sema2-names-ill-formed.cpp:26:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]
+sema2-names-ill-formed.cpp:28:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]
+sema2-names-ill-formed.cpp:30:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]

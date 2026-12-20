@@ -16,21 +16,30 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
 
 /* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
-   names the identifier that is declared."  In a declaration T D:
-   [dcl.meaning]/5, D an unadorned identifier: "the type of this identifier
-   is T"; [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
-   "the type of the declarator-id in D is ... function of
-   (parameter-type-list) ... returning T" */
-Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
+   names the identifier that is declared."  [dcl.meaning]/4: in a
+   declaration T D, the declarator D gives its declarator-id a type made
+   from T, from the outside in: [dcl.meaning]/5, D an unadorned
+   identifier: "the type of this identifier is T"; /6, D of the form
+   ( D1 ): "the contained declarator-id has the same type as ... T D1";
+   [dcl.ptr]/1, D of the form * cv D1: D1's is "cv pointer to T";
+   [dcl.fct]/1, D of the form D1 ( parameter-declaration-clause ) ...:
+   "function of (parameter-type-list) ... returning T" */
+Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
+                                                         Type specified,
+                                                         bool composed)
 {
     if (written.is_identifier())
-        return DeclaratorMeaning{
-            .id = written, .function = false, .parameters = {}};
+        return DeclaratorMeaning{.id = written,
+                                 .type = specified,
+                                 .function = false,
+                                 .parameters = {}};
     if (written.is_token())
         return context.not_yet(written, "dcl.meaning", "this declarator-id");
     return syntax::Declarator(written).visit(Overloaded{
@@ -38,27 +47,70 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
             return context.not_yet(d, "dcl.decl", "this declarator");
         },
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
-            if (!d.parameters_and_qualifiers())
-                return context.not_yet(d, "dcl.array", "an array declarator");
+            if (SyntaxElement inner = syntax::parenthesized_declarator(d))
+                return declarator(inner, specified, composed);
+            uint32_t first = syntax::first_declarator_suffix(d);
+            if (Checked known = declarator_suffixes(d, first); !known)
+                return known.failure();
+            if (d.parameters_and_qualifiers() && d.size() != first + 1) {
+                /* [dcl.array]/1: an array's element "shall not be ... a
+                   function type"; [dcl.fct]/11: "Functions shall not
+                   have a return type of type array or function" */
+                if (d[first].is(PreprocessingOpOrPunc::LeftBracket))
+                    return context.ill_formed(d[first], "dcl.array",
+                                              "an array of functions");
+                if (d[first + 1].is(PreprocessingOpOrPunc::LeftBracket))
+                    return context.ill_formed(d[first + 1], "dcl.fct",
+                                              "a function returning an array");
+                return context.ill_formed(d[first + 1], "dcl.fct",
+                                          "a function returning a function");
+            }
+            if (!d.parameters_and_qualifiers()) {
+                auto array = array_suffixes(d, first, specified);
+                if (!array)
+                    return array.failure();
+                return declarator(syntax::declarator_before_parameters(d),
+                                  *array, true);
+            }
+            SyntaxElement d1 = syntax::declarator_before_parameters(d);
+            /* [dcl.fct]/11: "Functions shall not have a return type of
+               type array or function" (one a typedef-name names, or an
+               enclosing declarator made: `int (f())(int)`) */
+            if (specified.as_array())
+                return context.ill_formed(d1, "dcl.fct",
+                                          "a function returning an array");
+            if (specified.as_function_type())
+                return context.ill_formed(d1, "dcl.fct",
+                                          "a function returning a function");
             auto parameters =
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
                 return parameters.failure();
-            /* D1 is the declarator-id: a function of a name (a pointer
-               to function, D1 parenthesized, is another declarator) */
-            SyntaxElement d1 = syntax::declarator_before_parameters(d);
+            /* [dcl.fct]/1: D1 another declarator, `(*p)(int)`: its type is
+               "function of (parameter-type-list) returning T", the names
+               of the parameters gone with the declarator's scope
+               ([basic.scope.param]) */
             if (!d1.is_identifier()) {
+                Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
-                return context.not_yet(d1, "dcl.meaning", "this declarator-id");
+                return declarator(d1, function, true);
             }
-            return DeclaratorMeaning{
-                .id = d1, .function = true, .parameters = *parameters};
+            return DeclaratorMeaning{.id = d1,
+                                     .type = specified,
+                                     .function = true,
+                                     .parameters = *parameters};
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "dcl.ptr", "a ptr-declarator");
+            auto made = ptr_operator(d.ptr_operator(), specified, composed);
+            if (!made)
+                return made.failure();
+            /* (the inner declarator, or the declarator-id as a token) */
+            if (SyntaxElement inner = d.ptr_declarator())
+                return declarator(inner, *made, true);
+            return declarator(d.identifier(), *made, true);
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "temp.variadic", "a pack declarator");
@@ -86,6 +138,254 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
             return context.not_yet(d, "temp.names", "a template-id");
         },
     });
+}
+
+/* [dcl.array]/1: in `T D1 [ constant-expression_opt ]` D1's type is
+   "array of N T"; /3: the suffixes of D1 [N][M] apply from the last,
+   "array of N array of M T" */
+/* [dcl.decl]/4: after a noptr-declarator, `[ ]` suffixes or
+   parameters-and-qualifiers; the parse keeps there too the
+   attribute-specifier-seq after a declarator-id ([dcl.attr.grammar]/5)
+   and GNU attributes ([ext:gnu_attributes]), neither analysed yet */
+Checked DeclarationRules::declarator_suffixes(SyntaxRef written, uint32_t first)
+{
+    for (uint32_t at = first; at < written.size(); at++) {
+        if (written[at].is(PreprocessingOpOrPunc::LeftBracket)) {
+            if (!written[at + 1].is(PreprocessingOpOrPunc::RightBracket))
+                at++;
+            at++;
+        } else if (!ParametersAndQualifiers::accepts(written[at].kind())) {
+            return context.not_yet(written[at], "dcl.attr.grammar",
+                                   "an attribute in a declarator");
+        }
+    }
+    return done;
+}
+
+Analysed<Type> DeclarationRules::array_suffixes(SyntaxRef written,
+                                                uint32_t first, Type element)
+{
+    /* each suffix's `[`, and its bound (none for `[]`) */
+    OwnedArray<SyntaxElement> brackets;
+    OwnedArray<SyntaxElement> bounds;
+    for (uint32_t at = first; at < written.size(); at++) {
+        brackets.append(written[at]);
+        SyntaxElement bound = written[at + 1];
+        if (bound.is(PreprocessingOpOrPunc::RightBracket)) {
+            bounds.append(SyntaxElement());
+            at += 1;
+        } else {
+            bounds.append(bound);
+            at += 2;
+        }
+    }
+    Type type = element;
+    for (uint32_t i = brackets.size(); i-- > 0;) {
+        auto array = array_suffix(brackets[i], bounds[i], type);
+        if (!array)
+            return array.failure();
+        type = *array;
+    }
+    return type;
+}
+
+/*
+ * [dcl.name]/1:
+ *
+ *     ptr-abstract-declarator:
+ *         noptr-abstract-declarator
+ *         ptr-operator ptr-abstract-declarator_opt
+ *     noptr-abstract-declarator:
+ *         noptr-abstract-declarator_opt parameters-and-qualifiers
+ *         noptr-abstract-declarator_opt [ constant-expression_opt ] attribute-specifier-seq_opt
+ *         ( ptr-abstract-declarator )
+ *
+ * [dcl.name]/1: "It is possible to identify uniquely the location in the
+ * abstract-declarator where the identifier would appear if the
+ * construction were a declarator in a declaration": the type is the one
+ * that declarator would give it, composed the same way ([dcl.meaning])
+ */
+Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
+                                                     Type specified,
+                                                     bool composed)
+{
+    return syntax::PtrAbstractDeclarator(written).visit(Overloaded{
+        [&](syntax::PtrAbstractDeclarator d) -> Analysed<Type> {
+            return context.not_yet(d, "dcl.name", "this abstract-declarator");
+        },
+        [&](syntax::PtrOperator op) -> Analysed<Type> {
+            return ptr_operator(op, specified, composed);
+        },
+        [&](syntax::PointerAbstractDeclarator d) -> Analysed<Type> {
+            auto made = ptr_operator(syntax::abstract_ptr_operator(d),
+                                     specified, composed);
+            if (!made)
+                return made.failure();
+            if (SyntaxElement inner = syntax::abstract_inner(d))
+                return abstract_declarator(inner, *made, true);
+            return *made;
+        },
+        [&](syntax::NoptrAbstractDeclarator d) -> Analysed<Type> {
+            SyntaxElement inner = syntax::abstract_parenthesized(d);
+            uint32_t first = 0;
+            if (inner)
+                first = 3;
+            if (Checked known = declarator_suffixes(d, first); !known)
+                return known.failure();
+            if (d.parameters_and_qualifiers()) {
+                /* [dcl.fct]/1 as a type-id, `int (int)`, or around another
+                   abstract-declarator, `int (*)(int)`; with array
+                   suffixes, refused */
+                if (d.size() != first + 1)
+                    return context.not_yet(d, "dcl.fct",
+                                           "an abstract declarator of a "
+                                           "function and an array");
+                /* [dcl.fct]/11 */
+                if (specified.as_array())
+                    return context.ill_formed(d, "dcl.fct",
+                                              "a function returning an array");
+                if (specified.as_function_type())
+                    return context.ill_formed(
+                        d, "dcl.fct", "a function returning a function");
+                auto parameters =
+                    parameters_and_qualifiers(d.parameters_and_qualifiers());
+                if (!parameters)
+                    return parameters.failure();
+                Type function = context.function_type(specified, *parameters);
+                context.drop_parameters(*parameters);
+                /* `int (*)(int)`: the inner one's type made of it */
+                if (inner)
+                    return abstract_declarator(inner, function, true);
+                return function;
+            }
+            auto array = array_suffixes(d, first, specified);
+            if (!array)
+                return array.failure();
+            if (inner)
+                return abstract_declarator(inner, *array, true);
+            return *array;
+        },
+    });
+}
+
+/* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
+Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
+                                              SyntaxElement bound, Type element)
+{
+    /* [dcl.array]/1: "T is called the array element type; this type shall
+       not be a placeholder type, a reference type, a function type, an
+       array of unknown bound, or cv void" */
+    if (element.as_reference())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of references");
+    if (element.is_void())
+        return context.ill_formed(bracket, "dcl.array", "an array of void");
+    if (element.as_function_type())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of functions");
+    if (auto inner = element.as_array(); inner && !inner->has_bound())
+        return context.ill_formed(bracket, "dcl.array",
+                                  "an array of arrays of unknown bound");
+    if (!bound)
+        return context.array_of(element, Optional<uint32_t>());
+    /* /1: N is "a converted constant expression of type std::size_t" whose
+       value is greater than zero ([expr.const]/10) */
+    ExpressionRules expressions(context);
+    auto value = expressions.expression(bound);
+    if (!value)
+        return value.failure();
+    /* (int is the model's one integral type of a value: no conversion of
+       another type to std::size_t is analysed, nor a negative value,
+       which the model has no expression for) */
+    if (!value->type().is_int())
+        return context.not_yet(bound, "conv", "an array bound of this type");
+    Expression prvalue = *value;
+    if (!prvalue.is_prvalue())
+        prvalue = context.lvalue_to_rvalue(prvalue);
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.not_yet(bound, "ext:clang_vla",
+                               "a variable length array");
+    uint64_t n = **constant;
+    if (n == 0)
+        return context.not_yet(bound, "ext:gnu_zero_length_array",
+                               "an array of no elements");
+    if (n > UINT32_MAX)
+        return context.not_yet(bound, "dcl.array",
+                               "an array of more than 2^32 - 1 elements");
+    return context.array_of(element,
+                            Optional<uint32_t>(static_cast<uint32_t>(n)));
+}
+
+/*
+ * [dcl.decl]/4:
+ *
+ *     ptr-operator:
+ *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         & attribute-specifier-seq_opt
+ *         && attribute-specifier-seq_opt
+ *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *
+ * the type of D1 in `T ptr-operator D1`: [dcl.ptr]/1 "cv pointer to T",
+ * [dcl.ref]/1 "reference to T"
+ */
+Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
+                                              Type operand, bool composed)
+{
+    if (written.nested_name_specifier())
+        return context.not_yet(written, "dcl.mptr", "a pointer to member");
+    if (written.attribute_specifier_seq())
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    /* [dcl.ref]/5: "There shall be no references to references, ... and
+       no pointers to references" (/6: but a reference a typedef-name
+       denotes collapses) */
+    bool reference = !written[0].is(PreprocessingOpOrPunc::Star);
+    if (operand.as_reference()) {
+        if (!reference)
+            return context.ill_formed(written, "dcl.ref",
+                                      "a pointer to a reference");
+        /* (only through parentheses, `int &(&r)`: the parse rejects the
+           rest; [impl.] clang accepts that one and GCC rejects it) */
+        if (composed)
+            return context.not_yet(written, "dcl.ref",
+                                   "a reference to a reference written "
+                                   "around parentheses");
+    }
+    if (reference) {
+        /* [dcl.ref]/1: "A declarator that specifies the type 'reference
+           to cv void' is ill-formed." */
+        if (operand.is_void())
+            return context.ill_formed(written, "dcl.ref",
+                                      "a reference to void");
+        return context.reference_to(
+            operand, written[0].is(PreprocessingOpOrPunc::Ampersand));
+    }
+    Type pointee = operand;
+    OwnedArray<SyntaxElement> qualifiers;
+    syntax::ptr_operator_qualifiers(written, &qualifiers);
+    CvQualifiers cv;
+    for (SyntaxElement qualifier : qualifiers) {
+        /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
+           written twice is the same qualifier (clang: a warning, which
+           sema2 has none of) */
+        if (qualifier.is(StandardKeyword::Const))
+            cv.const_ = true;
+        else if (qualifier.is(StandardKeyword::Volatile))
+            cv.volatile_ = true;
+        /* an extension's qualifier: __restrict is part of the type
+           ([ext:gnu_restrict]: `int *__restrict` is not `int *`),
+           nullability is not ([ext:clang_nullability]); neither is
+           analysed yet */
+        else
+            return context.not_yet(qualifier, "dcl.ptr",
+                                   "a qualifier of a pointer other than "
+                                   "const and volatile");
+    }
+    return context.pointer_to(pointee).qualified(cv);
 }
 
 /*
@@ -193,31 +493,66 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         return context.not_yet(parts.ellipsis, "temp.variadic",
                                "a function parameter pack");
     }
-    /* a declarator other than the identifier, an abstract-declarator */
-    if (parts.declarator) {
-        return context.not_yet(parts.declarator,
-                               syntax_kind_subclause(parts.declarator.kind()),
-                               syntax_kind_name(parts.declarator.kind()));
+    /* a declarator other than the identifier: its type and declarator-id
+       ([dcl.meaning]); an abstract-declarator is read below */
+    SyntaxElement id = parts.identifier;
+    /* [dcl.fct]/3: an abstract-declarator, a parameter with no name */
+    if (parts.declarator &&
+        syntax::PtrAbstractDeclarator::accepts(parts.declarator.kind())) {
+        auto abstract = abstract_declarator(parts.declarator, *type);
+        if (!abstract)
+            return abstract.failure();
+        parameter.type = *abstract;
+    } else if (parts.declarator) {
+        if (!syntax::Declarator::accepts(parts.declarator.kind()))
+            return context.not_yet(
+                parts.declarator,
+                syntax_kind_subclause(parts.declarator.kind()),
+                syntax_kind_name(parts.declarator.kind()));
+        auto meaning = declarator(parts.declarator, *type);
+        if (!meaning)
+            return meaning.failure();
+        /* a function declarator: the parameter's type is the function
+           type, its parameters' names gone with it ([basic.scope.param]:
+           their region is the declarator's) */
+        parameter.type = meaning->type;
+        if (meaning->function) {
+            parameter.type =
+                context.function_type(meaning->type, meaning->parameters);
+            context.drop_parameters(meaning->parameters);
+        }
+        id = meaning->id;
     }
-    if (parts.identifier) {
-        Name name = context.name(parts.identifier);
+    /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
+       to be 'pointer to T'" (the element keeps its cv: `const int a[2]`
+       is a `const int *`).  The parameter's top-level cv-qualifiers stay
+       on it, for the function body; the function's parameter-type-list
+       is "after ... deleting any top-level cv-qualifiers", which
+       ParameterList's comparison and the mangling read unqualified */
+    if (auto array = parameter.type.as_array())
+        parameter.type = context.pointer_to(array->element());
+    /* [dcl.fct]/5: "the type of a parameter ... of type 'function
+       returning T' is adjusted to be 'pointer to function returning T'" */
+    if (parameter.type.as_function_type())
+        parameter.type = context.pointer_to(parameter.type);
+    if (id) {
+        Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two
            entities of one name in one region */
         for (Name earlier : names)
             if (earlier == name) {
-                return context.ill_formed(parts.identifier,
-                                          "basic.scope.declarative",
+                return context.ill_formed(id, "basic.scope.declarative",
                                           "two parameters of one name");
             }
         names.append(name);
-        parameter.where = context.location(parts.identifier);
+        parameter.where = context.location(id);
         parameter.name = name;
     }
     /* [dcl.fct]/5: "After determining the type of each parameter, any
        parameter of type 'array of T' or of function type T is adjusted to
        be 'pointer to T'.  After producing the list of parameter types, any
        top-level cv-qualifiers modifying a parameter type are deleted":
-       none of these types has either */
+       neither is analysed yet (refused above) */
     context.add_parameter(list, parameter);
     return done;
 }

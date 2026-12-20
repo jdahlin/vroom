@@ -36,7 +36,7 @@ and need rechecking against VIR.
   template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) may mangle the bound types
   (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).  A null glvalue's `typeid` does not throw
   `std::bad_typeid` yet.
-  *Validate:* `ctest -L packages -R openttd` passes with the vcc triplet.
+  *Validate:* `vtest --tests --preset packages -R openttd` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`
@@ -89,7 +89,7 @@ and need rechecking against VIR.
 
 - [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest [-j N] [-O L]` runs every suite
   the host can run (a child `vtest NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
-  needs another host or a corpus is skipped); `ctest --preset macos` runs it.  Images are linked by vlink's Mach-O
+  needs another host or a corpus is skipped); `vtest --tests --preset macos` runs it.  Images are linked by vlink's Mach-O
   linker (`-lc`, no crt files; `libvcc.a` beside the tools is added by the linker itself, members only for symbols
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
@@ -1531,12 +1531,12 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 
-- cxx-lint baseline (found by T8, 2026-12-14): `ctest --preset generic -R cxx-lint` (`vtest --check lint`) reports 196
+- cxx-lint baseline (found by T8, 2026-12-14): `vtest --tests --preset generic -R cxx-lint` (`vtest --check lint`) reports 196
   entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
   suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
   (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
-  *Validate:* `ctest --preset generic -R cxx-lint`.
+  *Validate:* `vtest --tests --preset generic -R cxx-lint`.
 
 ## CodeRabbit follow-ups of PR #1327 (2026-12-13)
 - Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Windows x64 is paused; map it to a 16-bit unsigned type when it comes back.

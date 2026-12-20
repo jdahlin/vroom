@@ -32,6 +32,10 @@ Analysed<Expression> InitializationRules::initialize(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* 17.2: "If the destination type is a reference type, see
+       [dcl.init.ref]" */
+    if (auto reference = destination.as_reference())
+        return bind_reference(*reference, initializer);
     /* 17.1-17.8: braced-init-lists, references, character arrays, (),
        arrays, class types and class source types: the model has only
        fundamental types, so none of them applies yet */
@@ -41,46 +45,312 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        standard conversion sequence ([conv]) will be used, if necessary, to
        convert the initializer expression to the cv-unqualified version of
        the destination type" */
-    if (!(initializer.type() == destination))
+    /* 17.5: an array is initialized from a parenthesized expression-list
+       or a braced-init-list: "Otherwise, ... the program is ill-formed"
+       (clang: "array initializer must be an initializer list") */
+    if (destination.as_array())
+        return context.ill_formed(initializer.where(), "dcl.init",
+                                  "an array initialized by an expression");
+    /* [conv.array]/1: an array as a value is converted to a pointer to its
+       first element */
+    Type source = initializer.type();
+    /* [conv.array], [conv.func]: an array or a function is no value of
+       its own type: a pointer, or nothing ([dcl.init]/17.9) */
+    if (source.as_array() || source.as_function_type()) {
+        if (auto pointer = destination.as_pointer())
+            return pointer_conversion(*pointer, initializer);
         return context.not_yet(initializer.where(), "conv",
                                "a standard conversion");
+    }
+    /* [over.ics.scs]: the identity conversion; [conv.lval]/1: "A glvalue
+       of a non-function, non-array type T can be converted to a prvalue"
+       (the initializer's own cv-qualifiers go with it: the prvalue's type
+       is "the cv-unqualified version of T") */
+    if (!(source.unqualified() == destination.unqualified())) {
+        if (auto pointer = destination.as_pointer())
+            return pointer_conversion(*pointer, initializer);
+        return context.not_yet(initializer.where(), "conv",
+                               "a standard conversion");
+    }
     if (initializer.is_prvalue())
-        return initializer; /* [over.ics.scs]: the identity conversion */
-    /* [conv.lval]/1: "A glvalue of a non-function, non-array type T can be
-       converted to a prvalue"; a class type's is a copy ([class.copy.ctor]) */
+        return initializer;
     if (initializer.type().as_class())
         return context.not_yet(initializer.where(), "class.copy.ctor",
                                "copying an object of class type");
     return context.lvalue_to_rvalue(initializer);
 }
 
+/* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
+   [class.copy.ctor], refused) */
+Analysed<Expression> InitializationRules::prvalue(Expression e)
+{
+    if (e.is_prvalue())
+        return e;
+    if (e.type().as_class())
+        return context.not_yet(e.where(), "class.copy.ctor",
+                               "copying an object of class type");
+    return context.lvalue_to_rvalue(e);
+}
+
+/* [conv.array]/1: "An lvalue or rvalue of type 'array of N T' or 'array
+   of unknown bound of T' can be converted to a prvalue of type 'pointer
+   to T'"; [conv.func]/1: "An lvalue of function type T can be converted
+   to a prvalue of type 'pointer to T'"; another operand's prvalue */
+Analysed<Expression> InitializationRules::pointer_value(Expression e)
+{
+    if (auto array = e.type().as_array())
+        return context.convert(e, context.pointer_to(array->element()),
+                               ConversionKind::ArrayToPointer);
+    if (e.type().as_function_type())
+        return context.convert(e, context.pointer_to(e.type()),
+                               ConversionKind::FunctionToPointer);
+    return prvalue(e);
+}
+
+/* [conv.ptr]/1: "A null pointer constant is an integer literal with value
+   zero or a prvalue of type std::nullptr_t" (the model's integer literals
+   are its Literals of integer type) */
+static bool is_null_pointer_constant(Expression e)
+{
+    if (!e.is_prvalue())
+        return false;
+    Type type = e.type();
+    if (type.fundamental_type() == FundamentalType::StdNullptrT)
+        return true;
+    return e.kind() == ExpressionKind::Literal && type.is_integral() &&
+           e.value() == 0;
+}
+
+/* [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
+   cv-combined type of T1 and T2 is T2": of two pointer types, each level
+   below the top adds cv-qualifiers only, and where one adds any, every
+   level between it and the top is const; the types below the pointers
+   are the same (none: an array at one level of both, [conv.qual]/1's
+   array levels, which come later; an array at one only is no similar
+   type) */
+static Optional<bool> qualification_convertible(Type from, Type to)
+{
+    bool const_above = true;
+    for (;;) {
+        auto from_pointer = from.as_pointer();
+        auto to_pointer = to.as_pointer();
+        if (!from_pointer || !to_pointer)
+            break;
+        from = from_pointer->pointee();
+        to = to_pointer->pointee();
+        if (from.as_array() && to.as_array())
+            return none_value;
+        if (from.as_array() || to.as_array())
+            return false;
+        CvQualifiers cv1 = from.qualifiers();
+        CvQualifiers cv2 = to.qualifiers();
+        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_))
+            return false;
+        bool added = cv1.const_ != cv2.const_ || cv1.volatile_ != cv2.volatile_;
+        if (added && !const_above)
+            return false;
+        const_above = const_above && cv2.const_;
+    }
+    return from.unqualified() == to.unqualified();
+}
+
+/* [dcl.init]/17.9: a pointer initialized by a standard conversion
+   sequence ([conv]: of pointers, [conv.ptr] and [conv.qual]) */
+Analysed<Expression>
+InitializationRules::pointer_conversion(PointerType pointer,
+                                        Expression initializer)
+{
+    Type destination = pointer.type().unqualified();
+    Type source = initializer.type();
+    /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
+       type; the result is the null pointer value of that type" */
+    if (is_null_pointer_constant(initializer))
+        return context.convert(initializer, destination,
+                               ConversionKind::NullPointer);
+    /* [conv.array]/1, [conv.func]/1: an array or a function as a value is
+       a pointer to it, which the conversions below may convert further */
+    if (source.as_array() || source.as_function_type()) {
+        auto converted = pointer_value(initializer);
+        if (!converted)
+            return converted.failure();
+        initializer = *converted;
+        source = initializer.type();
+    }
+    auto from = source.as_pointer();
+    if (!from) {
+        /* (a class's conversion function, [class.conv.fct]) */
+        if (source.as_class())
+            return context.not_yet(initializer.where(), "conv",
+                                   "this conversion to a pointer");
+        /* [conv]/1: no standard conversion makes a pointer of an integer
+           other than a null pointer constant, of a floating-point type, of
+           bool or of std::nullptr_t's other prvalues */
+        return context.ill_formed(initializer.where(), "conv",
+                                  "no conversion to the pointer type");
+    }
+    Type from_pointee = from->pointee();
+    Type to_pointee = pointer.pointee();
+    auto value = prvalue(initializer);
+    if (!value)
+        return value.failure();
+    if (source.unqualified() == destination)
+        return *value;
+    Optional<bool> qualified = qualification_convertible(source, destination);
+    if (!qualified)
+        return context.not_yet(initializer.where(), "conv.qual",
+                               "a qualification conversion through an array");
+    if (*qualified)
+        return context.convert(*value, destination,
+                               ConversionKind::Qualification);
+    /* [conv.ptr]/2: "A prvalue of type 'pointer to cv T', where T is an
+       object type, can be converted to a prvalue of type 'pointer to cv
+       void'", then [conv.qual] may add cv-qualifiers */
+    if (to_pointee.is_void() && !from_pointee.as_function_type()) {
+        CvQualifiers cv1 = from_pointee.qualifiers();
+        CvQualifiers cv2 = to_pointee.qualifiers();
+        if ((!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_))
+            return context.convert(*value, destination,
+                                   ConversionKind::PointerToVoid);
+    }
+    /* [conv.ptr]/3: a pointer to a derived class to one to its base */
+    if (from_pointee.as_class() || to_pointee.as_class())
+        return context.not_yet(initializer.where(), "conv.ptr",
+                               "a conversion of pointers to classes");
+    return context.ill_formed(initializer.where(), "conv",
+                              "no conversion to the pointer type");
+}
+
+/* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
+   expression of type 'cv2 T2' as follows" (no class types, whose
+   derived-to-base and conversion functions it also covers, and no
+   function types yet) */
+Analysed<Expression>
+InitializationRules::bind_reference(ReferenceType reference,
+                                    Expression initializer)
+{
+    Type t1 = reference.referred();
+    Type t2 = initializer.type();
+    if (t1.as_array() || t2.as_array())
+        return context.not_yet(initializer.where(), "dcl.init.ref",
+                               "binding a reference to an array");
+    CvQualifiers cv1 = t1.qualifiers();
+    CvQualifiers cv2 = t2.qualifiers();
+    /* [dcl.init.ref]/4: "'cv1 T1' is reference-related to 'cv2 T2' if T1
+       is similar to T2, or T1 is a base class of T2"; "reference-compatible
+       ... if a prvalue of type 'pointer to cv2 T2' can be converted to the
+       type 'pointer to cv1 T1' via a standard conversion sequence"
+       (similar types of the model: the same type but for cv; a class's
+       bases are not analysed yet) */
+    bool related = t1.unqualified() == t2.unqualified();
+    bool compatible = related && (!cv2.const_ || cv1.const_) &&
+                      (!cv2.volatile_ || cv1.volatile_);
+    if (t1.as_class() && !related)
+        return context.not_yet(initializer.where(), "dcl.init.ref",
+                               "binding a reference to another class type");
+    /* 5.1: an lvalue reference and an lvalue initializer, T1
+       reference-compatible with T2: "the reference is bound to the
+       initializer expression lvalue" */
+    if (reference.is_lvalue() && !initializer.is_prvalue() &&
+        initializer.category() == ValueCategory::Lvalue && compatible)
+        return initializer;
+    /* 5.3.1: "If the initializer expression ... is an rvalue ... or
+       function lvalue and 'cv1 T1' is reference-compatible with 'cv2
+       T2'", the reference is bound to it: an rvalue reference to a
+       function too */
+    if (!reference.is_lvalue() && t2.as_function_type() && compatible)
+        return initializer;
+    /* 5.2: "Otherwise, if the reference is an lvalue reference to a type
+       that is not const-qualified or is volatile-qualified, the program is
+       ill-formed" */
+    if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an lvalue reference to a type not const, "
+                                  "or volatile, bound to a temporary or to "
+                                  "a less qualified type");
+    /* 5.4.4: "if T1 is reference-related to T2 ... if the reference is
+       an rvalue reference, the initializer expression shall not be an
+       lvalue" */
+    if (!reference.is_lvalue() && related &&
+        initializer.category() == ValueCategory::Lvalue)
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an rvalue reference bound to an lvalue");
+    /* 5.3, 5.4: a temporary materialized ([conv.rval]) or one copied */
+    return context.not_yet(initializer.where(), "dcl.init.ref",
+                           "binding a reference to a temporary");
+}
+
 /* [expr.const]/11: "A constant expression is either a glvalue core
    constant expression that refers to an entity that is a permitted result
    of a constant expression ..., or a prvalue core constant expression";
    /5.8: an lvalue-to-rvalue conversion is one only of an object "usable in
-   constant expressions" (/4: a constexpr variable).  Of the model's
-   prvalues: a literal, and the value of a constexpr variable */
+   constant expressions" (/4: a potentially-constant variable,
+   constexpr or const integral, initialized by a constant expression).
+   Of the model's prvalues: a literal, and the value of such a
+   variable */
 Analysed<bool> InitializationRules::is_constant(Expression prvalue)
+{
+    auto value = constant_value(prvalue);
+    if (!value)
+        return value.failure();
+    return value->has_value();
+}
+
+Analysed<Optional<uint64_t>>
+InitializationRules::constant_value(Expression prvalue)
 {
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
-        return true;
+        return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
+        /* a call's glvalue (of a function returning a reference): the
+           call's own rule, /5.2 */
+        if (prvalue.operand().kind() == ExpressionKind::Call)
+            return constant_value(prvalue.operand());
+        /* /5.8: through a pointer, the object it points to (addresses are
+           not modelled yet) */
+        if (prvalue.operand().kind() == ExpressionKind::Indirection)
+            return context.not_yet(prvalue.where(), "expr.const",
+                                   "a read through a pointer");
         auto variable = prvalue.operand().named().as_variable();
-        return variable && variable->is_constexpr();
+        if (!variable || !variable->is_potentially_constant())
+            return Optional<uint64_t>();
+        /* (none in its own initializer, `constexpr int b = b;`, nor before
+           its definition: /5.8 asks an object "initialized with a constant
+           expression", /4 its initializing declaration reachable; a const
+           one initialized by a call is not constant-initialized, /2) */
+        auto initializer = variable->initializer();
+        if (!initializer)
+            return Optional<uint64_t>();
+        return constant_value(*initializer);
     }
     /* /5.2: "an invocation of a non-constexpr function" is not a core
        constant expression; of a constexpr function, its evaluation
        decides */
     case ExpressionKind::Call:
         if (prvalue.called().constexpr_kind() == ConstexprKind::None)
-            return false;
+            return Optional<uint64_t>();
         return context.not_yet(prvalue.where(), "expr.const",
                                "the constant evaluation of a call");
     case ExpressionKind::Name:
-        return false;
+        return Optional<uint64_t>();
+    /* a null pointer's value is the constant's; a qualification or void
+       conversion keeps its operand's */
+    case ExpressionKind::Conversion:
+        if (prvalue.conversion() == ConversionKind::ArrayToPointer ||
+            prvalue.conversion() == ConversionKind::FunctionToPointer)
+            return context.not_yet(prvalue.where(), "expr.const",
+                                   "an address constant");
+        return constant_value(prvalue.operand());
+    /* /11: an address of an object of static storage duration or of a
+       function is a constant (addresses are not modelled yet) */
+    case ExpressionKind::AddressOf:
+        return context.not_yet(prvalue.where(), "expr.const",
+                               "an address constant");
+    /* (a glvalue, never a prvalue) */
+    case ExpressionKind::Indirection:
+        return Optional<uint64_t>();
     }
-    return false;
+    return Optional<uint64_t>();
 }
 
 } // namespace cplusplus::sema2

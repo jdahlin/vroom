@@ -57,17 +57,20 @@ Set at configure time with `-D`, for example `cmake --preset vcc -DVCC_LTO=-flto
 
 Tests are registered in `src/tests.cmake` and `src/ci-tests.cmake`. Build first.
 
+vtest runs them: configuring writes the list (`build/linux/src/vtest-tests.list`, src/cmake/test-list.cmake), and
+`vtest --tests` selects and runs it from the repository root (`cmake --build --preset tests-vcc` does the same from `src/`).
+
 ```bash
-ctest --preset vcc
+build/linux/src/vtest --tests
 ```
 
 | Command | What |
 |---|---|
-| `ctest --preset x86` | one label (also `vtest`, `vir`, `checks`, `passes`, ...) |
-| `ctest --preset vcc -R NAME` | tests whose name matches |
-| `ctest --preset vcc -N` | list, run nothing |
-| `ctest --preset vcc --rerun-failed --output-on-failure` | the failures again, with output |
-| `ctest --preset vcc -j 8` | run in parallel |
+| `vtest --tests --preset x86` | one label (also `vtest`, `vir`, `checks`, `passes`, ...) |
+| `vtest --tests -R NAME` | tests whose name matches (`-E` excludes; `-L`/`-LE` by label) |
+| `vtest --tests -N` | list, run nothing |
+| `vtest --tests -V` | every test's output (a failure's is always shown; logs in `build/linux/src/vtest-tests-out/`) |
+| `vtest --tests -j 8` | run in parallel |
 
 Many tests are suites of `vtest`, which can be run directly from the repository root:
 
@@ -77,15 +80,15 @@ build/linux/src/vtest vcc -j 6
 
 `vtest NAME -k TEXT` picks cases, and `vtest --check all --check` runs the source checks.
 
-The package builds (real projects through vcpkg, label `packages`, registered when a vcpkg checkout is found) are slow, so `ctest --preset vcc` leaves them out. To run them:
+The package builds (real projects through vcpkg, label `packages`, registered when a vcpkg checkout is found) are slow, so the vcc preset leaves them out. To run them:
 
 ```bash
-ctest --test-dir ../build/cmake/vcc -L packages
+build/linux/src/vtest --tests --preset packages
 ```
 
 ## Workflows: a whole CI job
 
-A workflow preset configures, builds and tests in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, `apple-clang`.
+A workflow preset configures, builds and tests (its last step builds `tests-NAME`, which runs `vtest --tests --preset NAME`) in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, `apple-clang`.
 
 ```bash
 cmake --workflow --preset x86

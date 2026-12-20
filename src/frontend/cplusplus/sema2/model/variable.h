@@ -41,6 +41,11 @@ class Variable : public Declaration
     Optional<Expression> initializer() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
+    /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
+       integral or enumeration type" (no reference or enumeration yet):
+       usable in constant expressions when its initializer is a constant
+       expression (/4) */
+    bool is_potentially_constant() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;
 };

@@ -58,17 +58,20 @@ class BackEnd
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
-    /* [basic.link]/4: an int variable of external linkage defined in this
-       unit, of value `value` ([dcl.init]/12, [basic.start.static]/2: zero
-       when it has no initializer) */
-    Symbol defined_int(const char *name, size_t length, int32_t value,
-                       bool internal);
-    /* a static local int ([stmt.dcl]/3): kept even if nothing reads it,
-       as its function is */
-    Symbol static_local_int(const char *name, size_t length, int32_t value);
-    /* an int variable of external linkage defined in another translation
-       unit */
-    Symbol declared_int(const char *name, size_t length);
+    /* [basic.link]/4: a variable of external linkage defined in this
+       unit, held in `scalar` (an int, or a pointer of null value), of
+       value `value` ([dcl.init]/12, [basic.start.static]/2: zero when it
+       has no initializer) */
+    Symbol defined_object(const char *name, size_t length,
+                          codegen::gen::Scalar scalar, int32_t value,
+                          bool internal);
+    /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
+       function is */
+    Symbol static_local(const char *name, size_t length,
+                        codegen::gen::Scalar scalar, int32_t value);
+    /* a variable of external linkage defined in another translation unit */
+    Symbol declared_object(const char *name, size_t length,
+                           codegen::gen::Scalar scalar);
 
   private:
     cc::Context &unit;

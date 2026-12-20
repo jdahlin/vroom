@@ -33,13 +33,15 @@ class OverloadResolution
 
   private:
     bool viable_by_count(Function f) const;
-    bool exact_match(Function f) const;
+    bool exact_match(Function f);
     bool uses_ellipsis(Function f) const;
 
     Context &context;
     Location at;
     const OwnedArray<Expression> &arguments;
     OwnedArray<Function> viable;
+    /* a parameter of a reference type met in exact_match */
+    bool reference_parameter = false;
 };
 
 } // namespace cplusplus::sema2

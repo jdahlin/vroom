@@ -255,7 +255,7 @@ void DeclarationRules::templated_simple_declaration(
                         "a requires-clause");
         return;
     }
-    auto meaning = declarator(parts.declarator);
+    auto meaning = declarator(parts.declarator, *type);
     if (!meaning)
         return;
     if (meaning->function) {
@@ -372,8 +372,10 @@ void DeclarationRules::templated_function_definition(
     DeclSpecifiers specifiers;
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
-    auto meaning = declarator(written.declarator());
-    if (!return_type || !meaning)
+    if (!return_type)
+        return;
+    auto meaning = declarator(written.declarator(), *return_type);
+    if (!meaning)
         return;
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
@@ -397,7 +399,7 @@ void DeclarationRules::templated_function_definition(
         return;
     /* [temp.res]/8: the definition is checked as far as it is not
        dependent; nothing of it is kept until instantiation */
-    (void)function_body(written.function_body(), *return_type,
+    (void)function_body(written.function_body(), meaning->type,
                         meaning->parameters, none_value);
 }
 
