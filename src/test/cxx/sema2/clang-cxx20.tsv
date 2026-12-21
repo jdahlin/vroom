@@ -511,7 +511,7 @@ SemaCXX/warn-array-comparion.cpp#2	not-yet	class.pre
 SemaCXX/warn-assignment-condition.cpp	not-yet	class.conv.fct
 SemaCXX/warn-constant-evaluated-constexpr.cpp	not-yet	lex.name
 SemaCXX/warn-exit-time-destructors.cpp	not-yet	expr.post
-SemaCXX/warn-global-constructors.cpp	not-yet	dcl.init
+SemaCXX/warn-global-constructors.cpp	not-yet	expr.post
 SemaCXX/warn-implicit-unicode-conversions.cpp	not-yet	dcl.attr.grammar
 SemaCXX/warn-maybe-unused-private-field.cpp	not-yet	dcl.attr.grammar
 SemaCXX/warn-self-comparisons.cpp	not-yet	stmt.select
@@ -824,7 +824,7 @@ src/test/cxx/sema/gram/expr.const-gnu-conditional-weak.cpp	not-yet	dcl.attr.gram
 src/test/cxx/sema/gram/expr.const-immediate-non-constant-class.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-immediate-object-pointer.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-inactive-union-member-address.cpp	not-yet	dcl.init
+src/test/cxx/sema/gram/expr.const-inactive-union-member-address.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-inactive-union-member.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-indeterminate-read.ill-formed.cpp	not-yet	stmt.select
 src/test/cxx/sema/gram/expr.const-indirection-no-object.ill-formed.cpp	not-yet	dcl.init.aggr
@@ -856,7 +856,7 @@ src/test/cxx/sema/gram/expr.const-source-location-nested-ctor.cpp	not-yet	temp.p
 src/test/cxx/sema/gram/expr.const-source-location-object-defaulted-ctor.cpp	not-yet	dcl.fct.default
 src/test/cxx/sema/gram/expr.const-undefined-arithmetic.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-undefined-consteval-call.cpp	not-yet	dcl.spec.auto
-src/test/cxx/sema/gram/expr.const-union-default-member-initializer.cpp	not-yet	dcl.init
+src/test/cxx/sema/gram/expr.const-union-default-member-initializer.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-union-inactive-pointer.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-unspecified-relation.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-unusable-initializer.ill-formed.cpp	agree

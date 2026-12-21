@@ -30,9 +30,19 @@ InitializationRules::construct(SyntaxElement at, Class c,
         !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
     if (!c.has_constructors()) {
+        /* [dcl.init]/8.2: a class without a user-provided default
+           constructor is zero-initialized, then default-initialized (its
+           default member initializers); of an aggregate, as aggregate
+           initialization from an empty list ([dcl.init.aggr]/5: each
+           member from its default member initializer or {}) */
+        if (arguments.empty() && c.is_aggregate()) {
+            ScratchFrame<SyntaxElement> none(context.scratch);
+            return aggregate_initialize(c, none, at, none_value);
+        }
         if (arguments.empty())
             return context.not_yet(at, "dcl.init",
-                                   "value-initialization of a class");
+                                   "value-initialization of a class that "
+                                   "is no aggregate");
         return context.not_yet(at, "dcl.init",
                                "a parenthesized initializer of a class "
                                "without constructors");
