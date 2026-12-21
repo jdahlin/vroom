@@ -132,7 +132,7 @@ void Mangler::encoding(Declaration entity)
  * [abi:mangle.name]:
  *
  *     <name> ::= <unscoped-template-name> <template-args>
- *     <nested-name> ::= N <template-prefix> <template-args> E
+ *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
  *     <unscoped-template-name> ::= <unscoped-name>
  *                              ::= <substitution>
  *
@@ -165,13 +165,13 @@ void Mangler::specialization_encoding(SpecializationIndex specialization)
 }
 
 /*
- * [abi:mangle.template-args]:
+ * [abi:mangle.template-arg]:
  *
  *     <template-args> ::= I <template-arg>+ E
  *     <template-arg> ::= <type>
  *                    ::= <expr-primary>
  *
- * [abi:mangle.literal]: "<expr-primary> ::= L <type> <value number> E",
+ * [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E",
  * "false and true ... are encoded as 0 and 1"
  */
 void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)

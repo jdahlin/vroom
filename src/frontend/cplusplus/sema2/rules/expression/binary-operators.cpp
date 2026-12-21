@@ -210,11 +210,6 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
     return new (context) BinaryExpression(at, op, l, r, type);
 }
 
-/* clang: "invalid operands to binary expression ('A' and 'B')", of the
-   operands' types as written */
-/* [conv.qual]/3, [expr.type]/4: the composite pointer type of two
-   pointers or a pointer and a null pointer constant, each operand
-   converted to it; none when there is none the model makes */
 /* (two types the same but for their cv-qualifiers; an array's are its
    elements') */
 static bool same_unqualified(Type a, Type b)
@@ -224,6 +219,7 @@ static bool same_unqualified(Type a, Type b)
     return a.unqualified() == b.unqualified();
 }
 
+/* [expr.eq]/3: a null pointer constant, of std::nullptr_t or integral */
 static bool is_null(Expression e)
 {
     return e.type().unqualified() ==
@@ -231,6 +227,9 @@ static bool is_null(Expression e)
            (e.type().is_integral() && e.is_null_pointer_constant());
 }
 
+/* [expr.type]/3: the composite pointer type of two pointers or a pointer
+   and a null pointer constant, each operand converted to it (of pointers
+   to the same type but for cv-qualifiers, or to void, so far) */
 Analysed<Expression> ExpressionRules::pointer_operation(Location at,
                                                         BinaryOperator op,
                                                         Expression left,
@@ -357,6 +356,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     return address_or_indirection(at, true, *sum);
 }
 
+/* clang: "invalid operands to binary expression ('A' and 'B')", of the
+   operands' types as written */
 Failed ExpressionRules::invalid_operands(Location op, Expression left,
                                          Expression right)
 {
