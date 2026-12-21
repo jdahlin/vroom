@@ -91,6 +91,12 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
    template's member's */
+static CheckedSpan<const TemplateArgument>
+arguments_of(const OwnedArray<TemplateArgument> &a)
+{
+    return {a.data(), a.size()};
+}
+
 Checked TemplateRules::instantiate_definition(Function used)
 {
     Optional<Specialization> specialization = used.specialization();
@@ -112,9 +118,27 @@ Checked TemplateRules::instantiate_definition(Function used)
     Class made = *used.member_of();
     Specialization of_class = *made.specialization();
     Template of = of_class.of();
-    Substitution substitution(context, used.where(), of.depth(), of_class);
+    /* [temp.class.spec.mfunc]/1: of a partial specialization's member,
+       its parameters and the arguments deduced for them */
+    OwnedArray<TemplateArgument> arguments;
+    for (uint32_t i = 0; i < of_class.argument_count(); i++)
+        arguments.append(of_class.argument(i));
+    OwnedArray<TemplateArgument> deduced;
+    auto partial =
+        instantiated_from(of, made, arguments_of(arguments), deduced);
+    if (!partial)
+        return partial.failure();
+    Template from = of;
+    if (*partial) {
+        from = **partial;
+        arguments.clear();
+        for (TemplateArgument argument : deduced)
+            arguments.append(argument);
+    }
+    Substitution substitution(context, used.where(), from.depth(),
+                              arguments_of(arguments));
     (void)enclose(of, substitution);
-    substitution.current_instantiation(*of.pattern()->as_class(), made);
+    substitution.current_instantiation(*from.pattern()->as_class(), made);
     return instantiate_body(substitution, used, *member->as_function());
 }
 

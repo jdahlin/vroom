@@ -197,6 +197,14 @@ class TemplateRules
 
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
+    /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
+       against `actual`, a trailing `T...` taking the rest as its pack */
+    bool deduce_list(Specialization pattern,
+                     CheckedSpan<const TemplateArgument> actual,
+                     ScratchFrame<Deduced> &deduced);
+    /* the elements of the pack deduced, once it has been */
+    OwnedArray<TemplateArgument> pack;
+    bool pack_deduced = false;
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>

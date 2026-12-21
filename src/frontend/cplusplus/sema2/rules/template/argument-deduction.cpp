@@ -247,6 +247,43 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
    from, matched against A; /5: a non-deduced context (P that does not
    depend, or of a form not deduced from) deduces nothing and fails
    nothing here (the conversion overload resolution checks) */
+bool TemplateRules::deduce_list(Specialization pattern,
+                                CheckedSpan<const TemplateArgument> actual,
+                                ScratchFrame<Deduced> &deduced)
+{
+    uint32_t count = pattern.argument_count();
+    bool expands = count && pattern.argument(count - 1).expansion;
+    if (expands)
+        count--;
+    if (actual.size() < count || (!expands && actual.size() != count))
+        return false;
+    for (uint32_t i = 0; i < count; i++)
+        if (!deduce_argument(pattern.argument(i), actual[i], deduced))
+            return false;
+    if (!expands)
+        return true;
+    Type expanded = context.bound_type(pattern.argument(count).type);
+    auto position = expanded.as_template_parameter();
+    if (!position || position->depth != depth)
+        return true;
+    uint32_t elements = actual.size() - count;
+    if (pack_deduced) {
+        if (pack.size() != elements)
+            return false;
+        for (uint32_t i = 0; i < elements; i++)
+            if (!(pack[i] == actual[count + i]))
+                return false;
+        return true;
+    }
+    for (uint32_t i = 0; i < elements; i++)
+        pack.append(actual[count + i]);
+    pack_deduced = true;
+    deduced.set(
+        position->index,
+        {.argument = TemplateArgument::of_type(expanded), .found = true});
+    return true;
+}
+
 bool TemplateRules::deduce_type(Type parameter, Type argument,
                                 ScratchFrame<Deduced> &deduced)
 {
@@ -324,10 +361,10 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         Specialization ps = context.specialization(*written);
         if (!as || !(Declaration(as->of()) == Declaration(ps.of())))
             return false;
-        for (uint32_t i = 0; i < ps.argument_count(); i++)
-            if (!deduce_argument(ps.argument(i), as->argument(i), deduced))
-                return false;
-        return true;
+        ScratchFrame<TemplateArgument> actual(context.scratch);
+        for (uint32_t i = 0; i < as->argument_count(); i++)
+            actual.append(as->argument(i));
+        return deduce_list(ps, actual.span(), deduced);
     }
     /* /8: T*, T&, T&&, T[i] */
     if (auto pointer = parameter.as_pointer()) {

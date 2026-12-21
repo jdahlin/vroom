@@ -119,9 +119,11 @@ Checked DeclarationRules::partial_class_specialization(
                                       "default template argument in a "
                                       "class template partial "
                                       "specialization");
-        if (parameter.pack)
+        if (parameter.pack &&
+            (parameter.kind != TemplateParameterKind::Type ||
+             parameter.position.index + 1 != parameters.size()))
             return context.not_yet(parameter.where, "temp.variadic",
-                                   "a partial specialization of a "
+                                   "a partial specialization of this "
                                    "template parameter pack");
         if (parameter.kind == TemplateParameterKind::Template)
             return context.not_yet(parameter.where, "temp.param",
@@ -138,7 +140,9 @@ Checked DeclarationRules::partial_class_specialization(
     uint16_t depth = 0;
     if (!parameters.empty())
         depth = parameters[0].position.depth;
-    if (TemplateRules(context).own_arguments(depth, parameters.size(),
+    /* (the primary's own list names its pack where the primary has it) */
+    if (parameters.size() == of->parameter_count() &&
+        TemplateRules(context).own_arguments(depth, parameters.size(),
                                              arguments.span()))
         return context.ill_formed(id, "temp.class.spec",
                                   "class template partial specialization "
@@ -222,15 +226,22 @@ Analysed<bool> TemplateRules::partial_matches(
     ScratchFrame<Deduced> found(context.scratch);
     for (uint32_t i = 0; i < partial.parameter_count(); i++)
         found.append({});
-    for (uint32_t i = 0; i < pattern.argument_count(); i++)
-        if (!deduce_argument(pattern.argument(i), actual[i], found))
-            return false;
+    pack.clear();
+    pack_deduced = false;
+    if (!deduce_list(pattern, actual, found))
+        return false;
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
-    for (Deduced parameter : found) {
-        if (!parameter.found)
+    for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        if (partial.parameter(i).pack) {
+            /* (none written for it: it expanded nothing) */
+            for (TemplateArgument element : pack)
+                deduced.append(element);
+            continue;
+        }
+        if (!found[i].found)
             return false;
-        deduced.append(parameter.argument);
+        deduced.append(found[i].argument);
     }
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
@@ -286,6 +297,7 @@ TemplateRules::instantiated_from(Template of, Class made,
     /* (the matches' deduced arguments, one after another) */
     OwnedArray<Template> matched;
     OwnedArray<TemplateArgument> all;
+    OwnedArray<uint32_t> counts;
     for (Optional<Template> partial = of.first_partial(); partial;
          partial = partial->next_partial()) {
         OwnedArray<TemplateArgument> mine;
@@ -296,6 +308,7 @@ TemplateRules::instantiated_from(Template of, Class made,
         if (!*matches)
             continue;
         matched.append(*partial);
+        counts.append(mine.size());
         for (TemplateArgument argument : mine)
             all.append(argument);
     }
@@ -315,9 +328,9 @@ TemplateRules::instantiated_from(Template of, Class made,
                                   Type::of_class(made));
     uint32_t first = 0;
     for (uint32_t i = 0; i < *choice->best; i++)
-        first += matched[i].parameter_count();
+        first += counts[i];
     Template chosen = matched[*choice->best];
-    for (uint32_t i = 0; i < chosen.parameter_count(); i++)
+    for (uint32_t i = 0; i < counts[*choice->best]; i++)
         deduced.append(all[first + i]);
     return Optional<Template>(chosen);
 }
@@ -334,6 +347,10 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
         context.specialization(*written.as_dependent_specialization());
     OwnedArray<TemplateArgument> mine;
     for (TemplateArgument argument : arguments.arguments()) {
+        if (argument.expansion)
+            return context.not_yet(a.where(), "temp.class.order",
+                                   "partial ordering of partial "
+                                   "specializations with packs");
         if (argument.kind != TemplateArgumentKind::Type)
             return context.not_yet(a.where(), "temp.class.order",
                                    "partial ordering of partial "
