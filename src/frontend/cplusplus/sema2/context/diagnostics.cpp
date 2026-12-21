@@ -48,6 +48,10 @@ Failed Diagnostics::ill_formed(SyntaxElement at, const char *rule,
 Failed Diagnostics::ill_formed(Location at, const char *rule,
                                const char *message)
 {
+    if (trapping) {
+        trapped_count++;
+        return {Failure::Diagnosed};
+    }
     SourcePosition p = position(at);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
@@ -57,6 +61,8 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
 
 void Diagnostics::warning(Location at, const char *group, const char *message)
 {
+    if (trapping)
+        return;
     SourcePosition p = position(at);
     dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
             p.column, message, group);
@@ -64,6 +70,8 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
 
 void Diagnostics::note(Location at, const char *message)
 {
+    if (trapping)
+        return;
     SourcePosition p = position(at);
     dprintf(errfd, "%s:%u:%u: note: %s\n", p.file_name, p.line, p.column,
             message);

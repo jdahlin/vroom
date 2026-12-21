@@ -107,6 +107,30 @@ class TemplateRules
     class_specialization(Template of,
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at);
+    /* [temp.names]/8: whether the concept `concept_` is satisfied by
+       `arguments` */
+    Analysed<bool>
+    concept_satisfied(Template concept_,
+                      CheckedSpan<const TemplateArgument> arguments,
+                      Location at);
+    /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
+       of the constrained template shall be satisfied
+       ([temp.constr.constr])", of a non-function template's
+       simple-template-id with non-dependent arguments */
+    Checked constraints_hold(Template of,
+                             CheckedSpan<const TemplateArgument> arguments,
+                             Location at);
+    /* [temp.constr.constr]: whether `constraint`, of a template of
+       `depth`, is satisfied by `arguments` */
+    Analysed<bool>
+    constraint_satisfied(Expression constraint, uint16_t depth,
+                         CheckedSpan<const TemplateArgument> arguments,
+                         Location at);
+    /* [temp.inst]/7: the specialization of the variable template `of` */
+    Analysed<Variable>
+    variable_specialization(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Location at);
     /* [temp.inst]/2: a class template specialization's definition, made
        where the program needs the class complete: of `type`'s class (or
        its arrays' element's; which classes a conversion inspects is

@@ -200,6 +200,14 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
+    /* [temp.constr.decl]/3: the associated constraints of the template a
+       template-declaration being analysed declares, taken by the first
+       template it declares (redeclare_template); its requires-clause and
+       trailing requires-clause as written */
+    struct HeadConstraints {
+        Optional<Expression> joined, requires_clause, trailing;
+    };
+    HeadConstraints head_constraint;
     /* [basic.scope.param]/1: a later parameter-declaration of a
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */
@@ -257,6 +265,10 @@ class Context : public Diagnostics
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
+    /* [temp.spec]/4: a variable template's specialization, of `target`,
+       which no lookup finds by its name */
+    Variable declare_hidden_variable(Scope target, Location at, Name name,
+                                     Type type, VariableSpecifics specifics);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
@@ -296,6 +308,10 @@ class Context : public Diagnostics
     /* [temp.pre]: the declaration `declared`'s specializations are made
        from */
     void set_pattern(Template declared, Declaration pattern);
+    /* [temp.concept]/1: `declared` is a concept */
+    void mark_concept(Template declared);
+    /* [temp.constr.decl]/3: `declared`'s associated constraints */
+    void constrain(Template declared, Expression constraint);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const
     {

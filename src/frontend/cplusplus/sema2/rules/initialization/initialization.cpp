@@ -1201,10 +1201,16 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         return refuse(report, prvalue.where(), "temp.dep.constexpr",
                       "a value-dependent constant expression");
-    case ExpressionKind::Literal:
+    /* [temp.dep.constexpr]: of a dependent type, the instantiation's */
     case ExpressionKind::TypeTrait:
+        if (prvalue.is_value_dependent())
+            return refuse(report, prvalue.where(), "temp.dep.constexpr",
+                          "a value-dependent constant expression");
+        return Optional<uint64_t>(prvalue.value());
+    case ExpressionKind::Literal:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
@@ -1595,6 +1601,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

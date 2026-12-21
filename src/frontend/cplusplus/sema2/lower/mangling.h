@@ -58,7 +58,15 @@ class Mangler
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
     void specialization_encoding(Specialization specialization);
-    void template_args(Specialization specialization);
+    /* (`constrained`: a function template's, its parameters'
+       type-constraints and its requires-clause written too; `from`: the
+       arguments before it left out) */
+    void template_args(Specialization specialization,
+                       Optional<Template> constrained = none_value,
+                       uint32_t from = 0);
+    /* [impl.clang]: a type-constraint's concept: Tk <name> [<template-args>] */
+    void type_constraint(Expression constraint);
+    void qualifier_levels(Scope region);
     void expr_primary(Type of, uint64_t value);
     void expression(Expression e);
     /* [abi:mangle.name] */

@@ -579,4 +579,20 @@ struct DependentScopeNameNode : ExpressionNode {
     }
 };
 
+/* [temp.names]: a variable template's template-id `written` (a dependent
+   specialization's type) with a dependent argument, an lvalue of `type`
+   (the pattern's, when no argument is in it, else dependent); of a
+   concept, a bool prvalue ([temp.names]/8) */
+struct VariableTemplateIdNode : ExpressionNode {
+    template <class At>
+    VariableTemplateIdNode(At at, Type type, Type written,
+                           ValueCategory category, bool qualified)
+        : ExpressionNode(at, type, category, ExpressionKind::VariableTemplateId,
+                         {.scoped = {.name = Name(0),
+                                     .qualifier = written.stored(),
+                                     .qualified = qualified}})
+    {
+    }
+};
+
 } // namespace cplusplus::sema2

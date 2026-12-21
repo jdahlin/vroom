@@ -1150,7 +1150,7 @@ Each question has one owner:
   consteval) are one function.  Candidate discovery and the expression
   made stay with each rule.
 
-## Templates (TS0-TS9)
+## Templates (TS0-TS10)
 
 A template is analysed once, at its definition, into dependent sema nodes;
 an instantiation transforms them ([temp.inst]), as clang's TreeTransform
@@ -1253,10 +1253,34 @@ Steps:
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids
-  done; static member function templates done): member templates, out-of-class members of templates,
-  variable and friend templates, `template`.
-- Later: constraints and concepts, deduction guides, class-type non-type
-  arguments, the definition-time diagnostics clang gives.
+  done; static member function templates done; variable templates done:
+  a hidden pattern variable, specializations made at a non-dependent
+  template-id, a `VariableTemplateId` expression for a dependent one;
+  `static_assert` and type traits that depend on a parameter wait for the
+  instantiation): member templates, out-of-class members of templates,
+  partial specializations of variable templates, friend templates,
+  `template`.
+- **TS10** (in part): constraints and concepts (`rules/template/
+  constraints.cpp`).  Done: concept definitions (a concept is a template
+  whose pattern is a bool variable, [temp.concept]/4's no associated
+  constraints, an atomic constraint of a non-dependent type other than
+  bool rejected at the definition as clang does), concept-ids
+  ([temp.names]/8), type-constraints ([temp.param]/4, qualified ones too),
+  requires-clauses and trailing ones joined into one associated
+  constraint ([temp.constr.decl]/3), satisfaction by && and || and
+  substituted atoms, a substitution failure being "not satisfied"
+  ([temp.constr.atomic]/3: `Diagnostics::Trap`), checked at deduction
+  ([temp.deduct]/5) and for a class or variable template-id
+  ([temp.names]/7), redeclarations compared by their constraints
+  ([temp.over.link]/6), and clang's mangling of them (`Tk`, `Q`, `sr`,
+  `st`, `u`; the symbols of `cxx/run/sema2-concepts` are clang's).  Left:
+  requires-expressions, ordering by constraints ([temp.constr.order]:
+  two candidates equal but for their constraints are ambiguous), a
+  type-constraint of a pack or in a parameter-type-list, a trailing
+  requires-clause naming a function parameter, clang's notes on why a
+  constraint is not satisfied.
+- Later: deduction guides, class-type non-type arguments, the
+  definition-time diagnostics clang gives.
 
 ## Steps
 

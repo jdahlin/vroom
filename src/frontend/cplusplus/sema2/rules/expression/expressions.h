@@ -79,6 +79,7 @@ class ExpressionRules
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
+    friend class HeadConstraint;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
@@ -152,6 +153,8 @@ class ExpressionRules
     }
     Analysed<Expression> logical_operation(SyntaxElement written,
                                            BinaryOperands parts, bool and_);
+    Analysed<Expression> logical_values(Location at, bool and_, Expression left,
+                                        Expression right);
     /* [expr.comma] */
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
@@ -167,6 +170,13 @@ class ExpressionRules
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [temp.names]/1 */
+    Analysed<Expression> template_id(SimpleTemplateId written);
+    Analysed<Expression> variable_template_id(SimpleTemplateId written,
+                                              LookupResult found,
+                                              bool qualified);
+    Analysed<Expression> trait_value(Location at, TypeTraitKind which,
+                                     CheckedSpan<const Type> types);
     /* [expr.unary.noexcept] */
     Analysed<Expression> noexcept_expression(NoexceptExpression written);
     [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,

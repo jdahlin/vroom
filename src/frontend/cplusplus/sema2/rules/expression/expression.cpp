@@ -9,6 +9,9 @@
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
+#include "../declaration/declarations.h"
+#include "../template/templates.h"
+#include "../../context/specializations.h"
 
 namespace cplusplus::sema2
 {
@@ -51,9 +54,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return context.not_yet(e, "class.conv.fct",
                                    "a conversion-function-id");
         },
-        [&](SimpleTemplateId e) -> Result {
-            return context.not_yet(e, "temp.names", "a template-id");
-        },
+        [&](SimpleTemplateId e) -> Result { return template_id(e); },
         [&](OperatorTemplateId e) -> Result {
             return context.not_yet(e, "temp.names", "a template-id");
         },
@@ -164,6 +165,72 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    unqualified-id ([basic.lookup.unqual])", "an lvalue if the entity is a
    function, variable, structured binding, data member, or template
    parameter object" */
+/* [temp.names]/1: a template-id as an id-expression: of a variable
+   template, its specialization's variable ([temp.inst]/7); with a
+   dependent argument, made at instantiation */
+Analysed<Expression> ExpressionRules::template_id(SimpleTemplateId written)
+{
+    SyntaxElement id = written.template_id().name();
+    Name name = context.name(id);
+    auto looked_up = NameLookup(context).unqualified(name, id);
+    if (!looked_up)
+        return looked_up.failure();
+    return variable_template_id(written, *looked_up, false);
+}
+
+/* ... of the templates `found` names */
+Analysed<Expression>
+ExpressionRules::variable_template_id(SimpleTemplateId written,
+                                      LookupResult found, bool qualified)
+{
+    Optional<Template> of;
+    if (auto first = found.first())
+        of = first->as_template();
+    if (!of || of->templated() != DeclarationKind::Variable)
+        return context.not_yet(written, "temp.names", "a template-id");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (SyntaxElement list = written.template_id().arguments())
+        template_argument_items(list, &items);
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    if (Checked checked = DeclarationRules(context).template_arguments(
+            *of, items, written, &given, false);
+        !checked)
+        return checked.failure();
+    bool dependent = false;
+    for (TemplateArgument argument : given)
+        dependent = dependent || context.is_dependent(argument);
+    /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
+    if (of->is_concept()) {
+        Type bool_ = Type::fundamental(FundamentalType::Bool);
+        if (dependent)
+            return new (context) VariableTemplateIdNode(
+                written, bool_,
+                Specializations(context).written(*of, given.span()),
+                ValueCategory::Prvalue, qualified);
+        auto satisfied = TemplateRules(context).concept_satisfied(
+            *of, given.span(), context.location(written));
+        if (!satisfied)
+            return satisfied.failure();
+        return new (context) LiteralExpression(written, bool_, *satisfied,
+                                               LiteralCategory::Boolean);
+    }
+    if (dependent) {
+        Type type = context.dependent_type();
+        if (auto pattern = of->pattern())
+            if (auto variable = pattern->as_variable();
+                variable && !variable->type().is_dependent())
+                type = variable->type();
+        return new (context) VariableTemplateIdNode(
+            written, type, Specializations(context).written(*of, given.span()),
+            ValueCategory::Lvalue, qualified);
+    }
+    auto variable = TemplateRules(context).variable_specialization(
+        *of, given.span(), context.location(written));
+    if (!variable)
+        return variable.failure();
+    return new (context) VariableName(written, *variable);
+}
+
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
     Name name = context.name(identifier);
@@ -285,6 +352,27 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
 Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 {
     SyntaxElement identifier = written.identifier();
+    /* [temp.names]/1: N::v<A>, a variable template of a namespace */
+    SyntaxElement unqualified = written.unqualified_id();
+    if (!identifier && unqualified &&
+        unqualified.kind() == SyntaxKind::SimpleTemplateId) {
+        SimpleTemplateId id(unqualified);
+        SyntaxElement template_name = id.template_id().name();
+        auto named = qualifier(context, written.nested_name_specifier());
+        if (!named)
+            return named.failure();
+        if (named->dependent)
+            return context.not_yet(written, "temp.dep.expr",
+                                   "a template-id of a dependent qualifier");
+        auto found = QualifiedNameRules(context).lookup(
+            *named->region, context.name(template_name), template_name);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return not_found_in(context, template_name, *named->region,
+                                "member");
+        return variable_template_id(id, *found, true);
+    }
     if (!identifier)
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id of other than an identifier");

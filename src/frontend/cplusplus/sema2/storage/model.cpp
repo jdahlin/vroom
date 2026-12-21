@@ -235,6 +235,25 @@ Type Expression::scoped_qualifier() const
                                   .scoped.qualifier);
 }
 
+Type Expression::written_variable_type() const
+{
+    return Type::bound(*home, home->expressions[slot]
+                                  .of(ExpressionKind::VariableTemplateId)
+                                  .scoped.qualifier);
+}
+
+bool Expression::written_qualified() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::VariableTemplateId)
+        .scoped.qualified;
+}
+
+SpecializationIndex Expression::written_variable() const
+{
+    return *written_variable_type().as_dependent_specialization();
+}
+
 Name Expression::unresolved_name() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
@@ -281,6 +300,7 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         return true;
     default:
         break;
@@ -310,6 +330,14 @@ bool Expression::is_value_dependent() const
        dependent type */
     case ExpressionKind::SizeOf:
         return measured_type().is_dependent();
+    /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
+       type */
+    case ExpressionKind::TypeTrait: {
+        bool dependent = false;
+        for (uint32_t i = 0; i < trait_arity(); i++)
+            dependent = dependent || trait_argument(i).is_dependent();
+        return dependent;
+    }
     default:
         return false;
     }
@@ -401,6 +429,20 @@ Expression Statement::condition() const
 {
     return {*home,
             home->statements[slot].of(StatementKind::If).selection.condition};
+}
+
+Expression Statement::assertion() const
+{
+    return {*home, home->statements[slot]
+                       .of(StatementKind::StaticAssert)
+                       .assertion.condition};
+}
+
+uint32_t Statement::assertion_written() const
+{
+    return home->statements[slot]
+        .of(StatementKind::StaticAssert)
+        .assertion.written;
 }
 
 Statement Statement::then_statement() const
@@ -1023,6 +1065,28 @@ TemplateParameter Template::parameter(uint32_t i) const
 Optional<Declaration> Template::pattern() const
 {
     return handle<Declaration>(*home, template_record(*home, slot).pattern);
+}
+
+bool Template::is_concept() const
+{
+    return template_record(*home, slot).concept_;
+}
+
+Optional<Expression> Template::constraint() const
+{
+    return handle<Expression>(*home, template_record(*home, slot).constraint);
+}
+
+Optional<Expression> Template::requires_clause() const
+{
+    return handle<Expression>(*home,
+                              template_record(*home, slot).requires_clause);
+}
+
+Optional<Expression> Template::trailing_requires_clause() const
+{
+    return handle<Expression>(
+        *home, template_record(*home, slot).trailing_requires_clause);
 }
 
 Template Specialization::of() const

@@ -71,6 +71,17 @@ struct ExpressionStatementNode : StatementNode {
     }
 };
 
+/* [temp.res]/8: a static_assert-declaration of a value-dependent
+   condition, `written` its syntax node */
+struct StaticAssertNode : StatementNode {
+    StaticAssertNode(Location at, Expression condition, uint32_t written)
+        : StatementNode(at, StatementKind::StaticAssert,
+                        {.assertion = {.condition = condition.index(),
+                                       .written = written}})
+    {
+    }
+};
+
 /* [stmt.dcl]: a declaration-statement of these variables */
 struct DeclarationNode : StatementNode {
     DeclarationNode(Location at, const ScratchFrame<Variable> &declared)

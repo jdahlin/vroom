@@ -29,11 +29,6 @@ namespace cplusplus::sema2
 
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
-    if (written.concept_definition()) {
-        context.not_yet(written.concept_definition(), "temp.concept",
-                        "a concept-definition");
-        return;
-    }
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return;
@@ -43,6 +38,13 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
                                context.template_parameter_scope(parameters));
     if (!default_arguments(written.template_head(), &parameters))
         return;
+    HeadConstraint constrained(context);
+    if (!constrained.analyse(*this, written.template_head(), parameters))
+        return;
+    if (ConceptDefinition concept_ = written.concept_definition()) {
+        concept_definition(concept_, parameters);
+        return;
+    }
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
             context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -98,6 +100,9 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
     if (!default_arguments(written.template_head(), &parameters))
+        return none_value;
+    HeadConstraint constrained(context);
+    if (!constrained.analyse(*this, written.template_head(), parameters))
         return none_value;
     /* [temp.mem]/1: a member class template */
     if (MemberSimpleDeclaration d =
@@ -391,10 +396,6 @@ Checked
 DeclarationRules::template_head(syntax::TemplateHead written,
                                 ScratchFrame<TemplateParameter> *parameters)
 {
-    if (written.requires_clause()) {
-        return context.not_yet(written.requires_clause(), "temp.constr.decl",
-                               "a requires-clause");
-    }
     for (syntax::TemplateParameter p :
          written.template_parameter_list().template_parameters())
         if (Checked checked = template_parameter(p, parameters); !checked)
@@ -501,10 +502,6 @@ Checked
 DeclarationRules::type_parameter(syntax::TypeParameter written,
                                  ScratchFrame<TemplateParameter> *parameters)
 {
-    if (written.type_constraint()) {
-        return context.not_yet(written.type_constraint(), "temp.param",
-                               "a type-constraint");
-    }
     if (written.template_head()) {
         return context.not_yet(written, "temp.param",
                                "a template template-parameter");
@@ -631,11 +628,13 @@ void DeclarationRules::templated_simple_declaration(
     syntax::init_declarators(list, &declarators);
     syntax::InitDeclaratorParts parts =
         syntax::init_declarator_parts(declarators[0]);
-    if (parts.requires_clause) {
-        context.not_yet(parts.requires_clause, "temp.constr.decl",
-                        "a requires-clause");
+    if (!parts.requires_clause)
+        parts.requires_clause =
+            syntax::simple_declaration_requires_clause(written);
+    if (parts.requires_clause &&
+        !HeadConstraint::trailing(context,
+                                  RequiresClause(parts.requires_clause)))
         return;
-    }
     auto meaning = declarator(parts.declarator, *type);
     if (!meaning)
         return;
@@ -671,16 +670,34 @@ void DeclarationRules::templated_simple_declaration(
                             static_cast<bool>(parts.initializer)))
         return;
     /* [temp.pre]/3: a variable template; its initializer analysed as far
-       as it depends on no parameter */
+       as it depends on no parameter, the pattern's, which each
+       specialization's is substituted from ([temp.inst]/7) */
+    Optional<Expression> initial;
     if (parts.initializer) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .written = meaning->id});
-        if (!initialization.initialize(*type, parts.initializer))
+        auto made = initialization.initialize(*type, parts.initializer);
+        if (!made)
             return;
+        initial = *made;
     }
-    (void)template_named(meaning->id, DeclarationKind::Variable, parameters,
-                         true);
+    auto declared = template_named(meaning->id, DeclarationKind::Variable,
+                                   parameters, true);
+    if (!declared || declared->pattern())
+        return;
+    Variable pattern = context.declare_hidden_variable(
+        context.scope(), context.location(meaning->id),
+        context.name(meaning->id), *type,
+        {.duration = StorageDuration::Static,
+         .constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None,
+         .internal = false,
+         .defined = true,
+         .inline_ = specifiers.inline_ ||
+                    specifiers.constexpr_.kind != ConstexprKind::None});
+    if (initial)
+        context.initialize_variable(pattern, *initial);
+    context.set_pattern(*declared, pattern);
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable
@@ -769,12 +786,14 @@ void DeclarationRules::templated_function_definition(
     syntax::FunctionDefinition written,
     const ScratchFrame<TemplateParameter> &parameters)
 {
-    if (written.virt_specifier_seq() || written.requires_clause() ||
-        !written.decl_specifier_seq()) {
+    if (written.virt_specifier_seq() || !written.decl_specifier_seq()) {
         context.not_yet(written, "temp.pre",
                         "this function template definition");
         return;
     }
+    if (written.requires_clause() &&
+        !HeadConstraint::trailing(context, written.requires_clause()))
+        return;
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function": to each
        specialization */
@@ -904,7 +923,7 @@ DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
         if (Checked encodable = signature_encodable(parameter.type, meaning.id);
             !encodable)
             return encodable;
-    return done;
+    return HeadConstraint::encodable(context, meaning.id);
 }
 
 Analysed<Template> DeclarationRules::template_named(
@@ -1054,6 +1073,24 @@ Equivalence DeclarationRules::equivalent_function_template(
         return Equivalence::Different;
     TemplateRules templates(context);
     Equivalence result = templates.equivalent(f.return_type(), meaning.type);
+    /* [temp.over.link]/6: "corresponding template-parameters are
+       equivalent and are both declared with type-constraints that are
+       equivalent if either template-parameter is declared with a
+       type-constraint, and if either template-head has a requires-clause,
+       they both have requires-clauses and the corresponding
+       constraint-expressions are equivalent" (compared joined, as
+       associated constraints) */
+    Optional<Expression> constraint = earlier.constraint();
+    Optional<Expression> declared = context.head_constraint.joined;
+    if (constraint.has_value() != declared.has_value())
+        return Equivalence::Different;
+    if (constraint) {
+        Equivalence same = templates.equivalent(*constraint, *declared);
+        if (same == Equivalence::Different)
+            return same;
+        if (same == Equivalence::Unknown)
+            result = same;
+    }
     auto other = theirs.begin();
     for (Parameter parameter : mine) {
         Equivalence one = templates.equivalent((*other).type, parameter.type);

@@ -46,10 +46,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
         [&](StaticAssertDeclaration s) -> Result {
-            if (Checked checked =
-                    DeclarationRules(context).static_assert_declaration(s);
-                !checked)
-                return checked.failure();
+            auto kept = DeclarationRules(context).static_assert_kept(s);
+            if (!kept)
+                return kept.failure();
+            /* [temp.res]/8: a value-dependent one waits for each
+               instantiation */
+            if (*kept)
+                return new (context) StaticAssertNode(
+                    context.location(s), **kept, SyntaxRef(s).index().index());
             return new (context)
                 ExpressionStatementNode(context.location(s), none_value);
         },

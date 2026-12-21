@@ -304,6 +304,8 @@ struct Storage {
         struct ScopedName {
             Name name;
             StoredType qualifier;
+            /* VariableTemplateId: written with a nested-name-specifier */
+            bool qualified = false;
         };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
@@ -380,6 +382,12 @@ struct Storage {
                 bool is_default;
                 StatementIndex statement;
             } labeled;
+            /* StaticAssert: the condition, and the node of the
+               static_assert-declaration its messages are made from */
+            struct Assertion {
+                ExpressionIndex condition;
+                uint32_t written;
+            } assertion;
         } payload;
         const Payload &of(StatementKind expected) const
         {
@@ -541,6 +549,18 @@ struct Storage {
         Optional<DeclarationIndex> first_partial, next_partial;
         StoredType partial_of;
         bool partial = false;
+        /* [temp.concept]/1: a concept (its pattern a bool variable whose
+           initializer is the constraint-expression) */
+        bool concept_ = false;
+        /* [temp.constr.decl]/3: its associated constraints, one
+           expression (a requires-clause's and type-constraints' joined by
+           &&) */
+        Optional<ExpressionIndex> constraint;
+        /* ... the constraint-expressions it is made of, as written, which
+           a specialization's name encodes ([abi:mangle.template-arg]): a
+           requires-clause's after the template-parameter-list, a function
+           declaration's trailing one */
+        Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */

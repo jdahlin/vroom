@@ -123,6 +123,31 @@ class Diagnostics : public SourceReader
     {
         return refusal_count;
     }
+    /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
+       is not reported but counted (trapped()); a refusal still is */
+    class Trap
+    {
+      public:
+        explicit Trap(Diagnostics &d) : d(d), before(d.trapped_count)
+        {
+            d.trapping++;
+        }
+        ~Trap()
+        {
+            d.trapping--;
+        }
+        Trap(const Trap &) = delete;
+        Trap &operator=(const Trap &) = delete;
+        /* an error was trapped */
+        bool sprung() const
+        {
+            return d.trapped_count != before;
+        }
+
+      private:
+        Diagnostics &d;
+        uint32_t before;
+    };
 
   private:
     template <typename Argument>
@@ -174,6 +199,8 @@ class Diagnostics : public SourceReader
     }
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
     int errfd;
+    uint32_t trapping = 0;
+    uint32_t trapped_count = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;
 };

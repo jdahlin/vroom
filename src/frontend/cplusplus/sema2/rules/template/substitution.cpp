@@ -17,6 +17,7 @@
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -289,6 +290,58 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     case ExpressionKind::DependentScopeName:
         return scoped_name(pattern);
+    /* [temp.inst]/7: the specialization of the substituted arguments */
+    case ExpressionKind::VariableTemplateId: {
+        ScratchFrame<TemplateArgument> made(context.scratch);
+        auto valid = substituted_arguments(pattern.written_variable(), made);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return context.not_yet(at, "temp.inst",
+                                   "a variable template-id invalid with the "
+                                   "template's arguments");
+        Template of = context.specialization(pattern.written_variable()).of();
+        bool dependent = false;
+        for (TemplateArgument argument : made)
+            dependent = dependent || context.is_dependent(argument);
+        if (dependent)
+            return new (context) VariableTemplateIdNode(
+                at, pattern.type(),
+                Specializations(context).written(of, made.span()),
+                pattern.category(), pattern.written_qualified());
+        if (of.is_concept()) {
+            auto satisfied =
+                TemplateRules(context).concept_satisfied(of, made.span(), at);
+            if (!satisfied)
+                return satisfied.failure();
+            return new (context) LiteralExpression(
+                at, pattern.type(), *satisfied, LiteralCategory::Boolean);
+        }
+        auto variable =
+            TemplateRules(context).variable_specialization(of, made.span(), at);
+        if (!variable)
+            return variable.failure();
+        return new (context) VariableName(at, *variable);
+    }
+    /* [temp.dep.constexpr]: asked again of the substituted types */
+    case ExpressionKind::TypeTrait: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        std::array<Type, 2> types = {Type::fundamental(FundamentalType::Void),
+                                     Type::fundamental(FundamentalType::Void)};
+        for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
+            auto made = type(pattern.trait_argument(i));
+            if (!made)
+                return made.failure();
+            if (!*made)
+                return context.not_yet(at, "temp.inst",
+                                       "a type trait of a type invalid with "
+                                       "the template's arguments");
+            types[i] = **made;
+        }
+        return ExpressionRules(context).trait_value(
+            at, pattern.trait(), {types.data(), pattern.trait_arity()});
+    }
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
            or operand */
@@ -490,6 +543,9 @@ Substitution::dependent(Expression pattern,
     }
     case DependentForm::Increment:
         return expressions.increment_values(at, op, operands[0]);
+    case DependentForm::Logical:
+        return expressions.logical_values(at, op != 0, operands[0],
+                                          operands[1]);
     case DependentForm::Subscript:
         return expressions.subscript_values(at, operands[0], operands[1]);
     case DependentForm::AddressOf:
@@ -790,6 +846,19 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     case StatementKind::Break:
     case StatementKind::Continue:
         return new (context) JumpNode(pattern.kind(), at);
+    /* [temp.res]/8: evaluated with this instantiation's arguments */
+    case StatementKind::StaticAssert: {
+        auto condition = expression(pattern.assertion());
+        if (!condition)
+            return condition.failure();
+        StaticAssertDeclaration written(
+            SyntaxRef(NodeIndex(pattern.assertion_written())));
+        if (Checked held = DeclarationRules(context).static_assert_holds(
+                written, *condition);
+            !held)
+            return held.failure();
+        return new (context) ExpressionStatementNode(at, none_value);
+    }
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
 }

@@ -107,6 +107,11 @@ enum class ExpressionKind : uint8_t {
     DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
+    VariableTemplateId,     /* [temp.names]: a variable template's
+                               template-id with a dependent argument
+                               (written_variable(): the written
+                               specialization), the specialization's
+                               variable at instantiation */
 };
 
 /* the operations a Dependent expression keeps, each made again at
@@ -332,6 +337,11 @@ class Expression : public Handle<ExpressionIndex>
     Expression dependent_object() const;
     /* a DependentScopeName's nested-name-specifier's type */
     Type scoped_qualifier() const;
+    /* a VariableTemplateId's template and arguments, as written */
+    SpecializationIndex written_variable() const;
+    Type written_variable_type() const;
+    /* ... written with a nested-name-specifier */
+    bool written_qualified() const;
     bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;

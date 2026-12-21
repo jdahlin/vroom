@@ -427,6 +427,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::DependentScopeName:
         out.append("<dependent>");
         return;
+    /* clang: the template-id as written */
+    case ExpressionKind::VariableTemplateId:
+        context.append_type(out, e.written_variable_type());
+        return;
     /* [expr.post.incr]: E++ or E-- */
     case ExpressionKind::PostIncrement: {
         Expression assignment = e.operand();

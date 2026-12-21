@@ -462,6 +462,26 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                              .internal = specifics.internal}));
 }
 
+Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
+                                          Type type,
+                                          VariableSpecifics specifics)
+{
+    VariableRecordIndex record =
+        storage.variables.append({.type = type.stored(),
+                                  .initializer = none_value,
+                                  .constexpr_ = specifics.constexpr_,
+                                  .inline_ = specifics.inline_,
+                                  .duration = specifics.duration});
+    DeclarationIndex made =
+        create(name, at,
+               {.detail = DeclarationDetail::variable(record),
+                .defined = specifics.defined,
+                .internal = specifics.internal},
+               target);
+    hide(made);
+    return {storage, made};
+}
+
 Type Context::function_type(Type returns, FunctionParameters list)
 {
     ScratchFrame<Type> types(scratch);
@@ -610,6 +630,22 @@ void Context::set_pattern(Template declared, Declaration pattern)
         .pattern = pattern.index();
 }
 
+void Context::mark_concept(Template declared)
+{
+    storage
+        .templates[storage.declarations[declared.index()]
+                       .detail.template_record()]
+        .concept_ = true;
+}
+
+void Context::constrain(Template declared, Expression constraint)
+{
+    storage
+        .templates[storage.declarations[declared.index()]
+                       .detail.template_record()]
+        .constraint = constraint.index();
+}
+
 void Context::instantiated_from(Declaration made, Declaration pattern)
 {
     const DeclarationDetail &detail = storage.declarations[made.index()].detail;
@@ -680,6 +716,22 @@ void Context::redeclare_template(
         }
     if (definition)
         d.defined = true;
+    /* [temp.constr.decl]/3: the template-declaration's constraints (a
+       redeclaration's are its first's, [temp.over.link]/6) */
+    if (head_constraint.joined) {
+        Storage::TemplateRecord &record =
+            storage.templates[d.detail.template_record()];
+        if (!record.constraint) {
+            record.constraint = head_constraint.joined->index();
+            if (head_constraint.requires_clause)
+                record.requires_clause =
+                    head_constraint.requires_clause->index();
+            if (head_constraint.trailing)
+                record.trailing_requires_clause =
+                    head_constraint.trailing->index();
+        }
+        head_constraint = {};
+    }
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,

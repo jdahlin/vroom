@@ -7,6 +7,10 @@
  * unary, binary, logical and conditional operators over them.  The
  * analysis refuses any other in a signature (DeclarationRules::
  * function_template_alone), so lowering never meets one.
+ *
+ * A constraint ([temp.constr.decl]) adds clang's: a concept-id, a
+ * sizeof of a type, a type trait, and the logical operators over values
+ * of no dependent type.
  */
 #pragma once
 
@@ -56,6 +60,42 @@ inline bool encodable_expression(Expression e)
         return false;
     }
     return encodable_operands(e);
+}
+
+/* a constraint-expression the mangler encodes (Mangler::constraint) */
+inline bool encodable_constraint(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::TypeTrait:
+        return true;
+    case ExpressionKind::SizeOf:
+        return !e.measures_alignment() && !e.measured_operand();
+    case ExpressionKind::Literal:
+    case ExpressionKind::TemplateParameterValue:
+        return encodable_expression(e);
+    case ExpressionKind::Conversion:
+        return e.written_cast() == WrittenCast::Implicit &&
+               encodable_constraint(e.operand());
+    case ExpressionKind::Logical:
+        return encodable_constraint(e.left()) &&
+               encodable_constraint(e.right());
+    case ExpressionKind::Binary:
+    case ExpressionKind::Unary:
+        break;
+    case ExpressionKind::Dependent:
+        if (e.dependent_form() != DependentForm::Binary &&
+            e.dependent_form() != DependentForm::Unary &&
+            e.dependent_form() != DependentForm::Logical)
+            return false;
+        break;
+    default:
+        return false;
+    }
+    uint32_t encodable = 0;
+    for (Expression operand : e.operands())
+        encodable += static_cast<uint32_t>(encodable_constraint(operand));
+    return encodable == e.operand_count();
 }
 
 } // namespace cplusplus::sema2

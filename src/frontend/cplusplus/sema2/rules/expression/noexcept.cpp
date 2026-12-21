@@ -82,6 +82,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:

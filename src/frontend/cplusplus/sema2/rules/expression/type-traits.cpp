@@ -393,29 +393,42 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                                    "a type trait of a variable length array");
         types[i] = *type;
     }
-    Location at = context.location(keyword);
-    TypeTraitKind which = *trait;
-    if (*trait == TypeTraitKind::IsSame)
+    return trait_value(context.location(keyword), *trait,
+                       {types.data(), arity});
+}
+
+/* [ext:clang_type_traits] `which` asked about `types`; of a dependent
+   type, a value-dependent expression, asked again at each instantiation
+   ([temp.dep.constexpr]) */
+Analysed<Expression> ExpressionRules::trait_value(Location at,
+                                                  TypeTraitKind which,
+                                                  CheckedSpan<const Type> types)
+{
+    Type result = Type::fundamental(FundamentalType::Bool);
+    if (which == TypeTraitKind::ArrayRank)
+        result = Type::fundamental(context.size_type());
+    bool dependent = false;
+    for (Type type : types)
+        dependent = dependent || type.is_dependent();
+    if (dependent)
+        return new (context) TypeTraitExpression(at, result, 0, which, types);
+    if (which == TypeTraitKind::IsSame)
         return new (context)
-            TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool),
-                                types[0] == types[1], which, {types.data(), 2});
-    if (auto required = required_class(*trait, types[0]))
+            TypeTraitExpression(at, result, types[0] == types[1], which, types);
+    if (auto required = required_class(which, types[0]))
         if (Checked made = TemplateRules(context).complete(*required); !made)
             return made.failure();
-    if (auto named = incomplete_class(*trait, types[0])) {
+    if (auto named = incomplete_class(which, types[0])) {
         Failed failed = context.ill_formed(
-            keyword, "ext:clang_type_traits",
+            at, "ext:clang_type_traits",
             "incomplete type '{}' used in type trait expression", *named);
         Type c = without_extents(*named).element.unqualified();
         context.note(c.as_class()->where(), "forward declaration of '{}'", c);
         return failed;
     }
-    Type result = Type::fundamental(FundamentalType::Bool);
-    if (*trait == TypeTraitKind::ArrayRank)
-        result = Type::fundamental(context.size_type());
     return new (context) TypeTraitExpression(
-        at, result, static_cast<uint32_t>(answer(context, *trait, types[0])),
-        which, {types.data(), 1});
+        at, result, static_cast<uint32_t>(answer(context, which, types[0])),
+        which, types);
 }
 
 /* clang: "type trait requires N argument(s); have M argument(s)" */

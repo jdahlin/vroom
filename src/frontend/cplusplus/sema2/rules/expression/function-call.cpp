@@ -44,6 +44,22 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                 return type_conversion(written, call.callee(),
                                        call.arguments());
         }
+        /* ... of a class or alias template's simple-template-id */
+        if (!call.callee().is_token() &&
+            call.callee().kind() == SyntaxKind::SimpleTemplateId) {
+            SyntaxElement id =
+                SimpleTemplateId(call.callee()).template_id().name();
+            auto looked_up =
+                NameLookup(context).unqualified(context.name(id), id);
+            if (!looked_up)
+                return looked_up.failure();
+            if (auto named = looked_up->first())
+                if (auto of = injected_template(*named);
+                    of && (of->templated() == DeclarationKind::Class ||
+                           of->templated() == DeclarationKind::TypeAlias))
+                    return type_conversion(written, call.callee(),
+                                           call.arguments());
+        }
         return function_call(call);
     }
     if (auto access = written.member_access())

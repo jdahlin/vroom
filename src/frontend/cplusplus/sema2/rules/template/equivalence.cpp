@@ -75,6 +75,15 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
             a.dependent_operator() != b.dependent_operator())
             return Equivalence::Different;
         return both(types, equivalent_operands(a, b));
+    /* (a template-id: its template and arguments, as a type) */
+    case ExpressionKind::VariableTemplateId:
+        return both(types, equivalent(a.written_variable_type(),
+                                      b.written_variable_type()));
+    case ExpressionKind::Logical:
+        if (a.is_logical_and() != b.is_logical_and())
+            return Equivalence::Different;
+        return both(types, both(equivalent(a.left(), b.left()),
+                                equivalent(a.right(), b.right())));
     default:
         return Equivalence::Unknown;
     }

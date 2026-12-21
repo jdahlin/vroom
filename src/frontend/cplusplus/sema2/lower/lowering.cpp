@@ -599,6 +599,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
@@ -734,6 +735,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     case StatementKind::Continue:
         jump_out(false, b);
+        return;
+    /* [dcl.pre]/6: it declares nothing (a pattern's alone is kept) */
+    case StatementKind::StaticAssert:
         return;
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
@@ -1417,6 +1421,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -1748,6 +1753,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -2171,6 +2177,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         break;

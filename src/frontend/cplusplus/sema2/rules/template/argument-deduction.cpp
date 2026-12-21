@@ -94,6 +94,21 @@ TemplateRules::deduced_specialization(Template of,
             return Optional<Function>();
         found.append(**given);
     }
+    /* [temp.deduct]/5: "If the function template has associated
+       constraints ([temp.constr.decl]), those constraints are checked for
+       satisfaction ([temp.constr.constr]). If the constraints are not
+       satisfied, type deduction fails." */
+    if (Optional<Expression> constraint = of.constraint()) {
+        OwnedArray<TemplateArgument> kept;
+        for (TemplateArgument argument : found)
+            kept.append(argument);
+        auto satisfied = constraint_satisfied(
+            *constraint, of.depth(), {kept.data(), kept.size()}, of.where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            return Optional<Function>();
+    }
     auto made = function_specialization(of, found.span(), own);
     if (!made)
         return made.failure();

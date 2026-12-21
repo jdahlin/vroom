@@ -3,6 +3,7 @@
  */
 #include "mangling.h"
 #include "../context/encodable.h"
+#include "../model/type-trait.h"
 
 #include "common/fail.h"
 
@@ -167,11 +168,17 @@ void Mangler::specialization_encoding(Specialization specialization)
     /* [abi:mangling-compression]: "<unscoped-template-name>" and
        "<template-prefix>" are substitution candidates */
     candidates.append({.declaration = of.index()});
-    template_args(specialization);
+    template_args(specialization, of);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
     type(pattern.return_type());
     bare_function_type(pattern);
+    /* [impl.clang]: a trailing requires-clause, Q <expression> after the
+       function's type */
+    if (Optional<Expression> trailing = of.trailing_requires_clause()) {
+        writer.write(itanium::Terminal::QRequiresClause);
+        expression(*trailing);
+    }
 }
 
 /*
@@ -184,10 +191,20 @@ void Mangler::specialization_encoding(Specialization specialization)
  * [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E",
  * "false and true ... are encoded as 0 and 1"
  */
-void Mangler::template_args(Specialization specialization)
+void Mangler::template_args(Specialization specialization,
+                            Optional<Template> constrained, uint32_t from)
 {
     writer.write(itanium::Terminal::ITemplateArgs);
+    uint32_t i = 0;
     for (TemplateArgument argument : specialization.arguments()) {
+        i++;
+        if (i <= from)
+            continue;
+        /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
+           a parameter declared with a type-constraint */
+        if (constrained)
+            if (auto constraint = constrained->parameter(i - 1).type_constraint)
+                type_constraint(context.expression(*constraint));
         Type argument_type = context.bound_type(argument.type);
         if (argument.kind == TemplateArgumentKind::Type) {
             type(argument_type);
@@ -204,7 +221,51 @@ void Mangler::template_args(Specialization specialization)
         }
         expr_primary(argument_type, argument.value());
     }
+    /* [impl.clang]: <template-args> ::= I <template-arg>+ Q
+       <requires-clause expression> E */
+    if (constrained)
+        if (Optional<Expression> clause = constrained->requires_clause()) {
+            writer.write(itanium::Terminal::QRequiresClause);
+            expression(*clause);
+        }
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [impl.clang]: <type-constraint> ::= <name> [<template-args>]: the
+   concept's name (resolved: St of ::std's, else a <nested-name> of a
+   namespace's), the arguments after the constrained parameter */
+void Mangler::type_constraint(Expression constraint)
+{
+    writer.write(itanium::Terminal::TkConstrainedParameterDecl);
+    Specialization written =
+        context.specialization(constraint.written_variable());
+    Template concept_ = written.of();
+    Scope region = concept_.scope();
+    if (is_std(region)) {
+        writer.write(itanium::Terminal::StStdPrefix);
+        source_name(concept_.name());
+    } else if (region.is_global()) {
+        source_name(concept_.name());
+    } else {
+        writer.write(itanium::Terminal::NNestedName);
+        prefix(*region.owner());
+        source_name(concept_.name());
+        writer.write(itanium::Terminal::EEnd);
+    }
+    if (written.argument_count() > 1)
+        template_args(written, none_value, 1);
+}
+
+/* [impl.clang]: a concept-id written with a nested-name-specifier,
+   sr <unresolved-qualifier-level>+ E: each namespace around the concept,
+   outermost first */
+void Mangler::qualifier_levels(Scope region)
+{
+    if (region.is_global())
+        return;
+    Declaration owner = *region.owner();
+    qualifier_levels(owner.scope());
+    source_name(owner.name());
 }
 
 /* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
@@ -236,6 +297,43 @@ void Mangler::expr_primary(Type of, uint64_t value)
  */
 void Mangler::expression(Expression e)
 {
+    /* [impl.clang]: the expressions of a constraint (encodable_constraint):
+       a concept-id as its <unresolved-name>, sizeof of a type, a type
+       trait as a vendor extended expression, && and || */
+    switch (e.kind()) {
+    case ExpressionKind::VariableTemplateId: {
+        Specialization written = context.specialization(e.written_variable());
+        if (e.written_qualified()) {
+            writer.write(itanium::Terminal::SrUnresolvedScope);
+            qualifier_levels(written.of().scope());
+            writer.write(itanium::Terminal::EEnd);
+        }
+        source_name(written.of().name());
+        template_args(written);
+        return;
+    }
+    case ExpressionKind::SizeOf:
+        writer.write(itanium::Terminal::StSizeofType);
+        type(e.measured_type());
+        return;
+    case ExpressionKind::TypeTrait:
+        writer.write(itanium::Terminal::UVendorType);
+        writer.source_name(type_trait_keyword(e.trait()));
+        for (Type argument : e.trait_arguments())
+            type(argument);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    case ExpressionKind::Logical:
+        if (e.is_logical_and())
+            writer.write(itanium::OperatorName::AaLogicalAnd);
+        else
+            writer.write(itanium::OperatorName::OoLogicalOr);
+        expression(e.left());
+        expression(e.right());
+        return;
+    default:
+        break;
+    }
     if (e.kind() == ExpressionKind::TemplateParameterValue) {
         writer.write(itanium::Terminal::TTemplateParam);
         writer.ordinal_underscore(e.template_parameter().index);
@@ -249,7 +347,7 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     }
-    if (!encodable_expression(e))
+    if (!encodable_expression(e) && !encodable_constraint(e))
         VBUG("an expression the analysis lets into a signature has no "
              "production");
     static constexpr auto binary = std::to_array<itanium::OperatorName>({

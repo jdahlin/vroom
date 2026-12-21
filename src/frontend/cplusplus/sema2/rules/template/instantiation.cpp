@@ -163,7 +163,22 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     auto made = substitution.statement(*body);
     if (!made)
         return made.failure();
-    used.define(context, *made, used.declared_parameters(), parameter_scope);
+    /* (its parameters as the definition names them, the variables of
+       `parameter_scope`, which lowering reads by name) */
+    FunctionParameters declared = used.declared_parameters();
+    FunctionParameters named = context.parameters_start();
+    named.variadic = declared.variadic;
+    named.non_throwing = declared.non_throwing;
+    named.object_cv = declared.object_cv;
+    auto name = pattern.definition_parameters().begin();
+    for (Parameter parameter : used.parameters()) {
+        Parameter written = *name;
+        ++name;
+        context.add_parameter(named, {.type = parameter.type,
+                                      .where = written.where,
+                                      .name = written.name});
+    }
+    used.define(context, *made, named, parameter_scope);
     return done;
 }
 
@@ -275,6 +290,77 @@ Type TemplateRules::dependent_class(
     return Specializations(context).written(of, arguments);
 }
 
+/* [temp.spec]/4, [temp.inst]/7: the specialization of the variable
+   template `of` for `arguments`: its type substituted, and its
+   initializer, copy-initialized ([dcl.init]/17) */
+Analysed<Variable> TemplateRules::variable_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
+    Specializations published(context);
+    if (auto made = published.find(of, kept))
+        return *made->declaration().as_variable();
+    if (of.first_partial())
+        return context.not_yet(at, "temp.class.spec",
+                               "a partial specialization of a variable "
+                               "template");
+    if (Checked checked = constraints_hold(of, kept, at); !checked)
+        return checked.failure();
+    Optional<Declaration> declared = of.pattern();
+    if (!declared || !declared->as_variable())
+        return context.not_yet(at, "temp.pre",
+                               "a variable template declared without its "
+                               "type");
+    Variable pattern = *declared->as_variable();
+    Substitution substitution(context, pattern.where(), of.depth(), kept);
+    auto type_substituted = substitution.type(pattern.type());
+    if (!type_substituted)
+        return type_substituted.failure();
+    if (!*type_substituted)
+        return context.ill_formed(at, "temp.inst",
+                                  "a variable template's type invalid with "
+                                  "its arguments");
+    Type type = **type_substituted;
+    Variable made =
+        context.declare_hidden_variable(of.scope(), at, pattern.name(), type,
+                                        {.duration = StorageDuration::Static,
+                                         .constexpr_ = pattern.is_constexpr(),
+                                         .internal = false,
+                                         .defined = true,
+                                         .inline_ = pattern.is_inline()});
+    published.add(of, kept, made);
+    Optional<Expression> initializer = pattern.initializer();
+    if (!initializer)
+        return made;
+    auto value = substitution.expression(*initializer);
+    if (!value)
+        return value.failure();
+    Expression initial = *value;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    if (!(initial.type() == type)) {
+        auto converted = initialization.copy_initialize(type, initial);
+        if (!converted)
+            return converted.failure();
+        initial = *converted;
+    }
+    if (made.is_constexpr()) {
+        auto constant = initialization.is_constant(initial);
+        if (!constant)
+            return constant.failure();
+        if (!*constant)
+            return context.ill_formed(at, "dcl.constexpr",
+                                      "constexpr variable '{}' must be "
+                                      "initialized by a constant expression",
+                                      pattern.name());
+    }
+    context.initialize_variable(made, initial);
+    return made;
+}
+
 Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
@@ -288,6 +374,8 @@ Analysed<Class> TemplateRules::class_specialization(
             return Failed{Failure::Unsupported};
         return c;
     }
+    if (Checked checked = constraints_hold(of, arguments, at); !checked)
+        return checked.failure();
     /* (its class-key a definition's: the primary's, else a partial
        specialization's) */
     Optional<Declaration> declared = of.pattern();

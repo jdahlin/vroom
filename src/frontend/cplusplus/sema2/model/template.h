@@ -10,6 +10,7 @@
 #include "type.h"
 #include "iterator.h"
 #include "instantiation.h"
+#include "expression.h"
 
 namespace cplusplus::sema2
 {
@@ -42,6 +43,9 @@ struct TemplateParameter {
        analysed) */
     StoredType default_type;
     Optional<ExpressionIndex> default_value;
+    /* [temp.param]/4: a type-constraint's immediately-declared constraint
+       (a concept-id, the parameter its first argument) */
+    Optional<ExpressionIndex> type_constraint;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,
@@ -116,6 +120,15 @@ class Template : public Declaration
        dependent types, which each specialization is made from: a
        function, class or variable (none: not declared yet) */
     Optional<Declaration> pattern() const;
+    /* [temp.concept]/1 */
+    bool is_concept() const;
+    /* [temp.constr.decl]/3: its associated constraints (none: it has
+       none) */
+    Optional<Expression> constraint() const;
+    /* its requires-clause after the template-parameter-list, and a function
+       template's trailing requires-clause, as written */
+    Optional<Expression> requires_clause() const;
+    Optional<Expression> trailing_requires_clause() const;
     /* [temp.param]: its parameters' depth, one more than the
        template-heads around it */
     uint16_t depth() const;

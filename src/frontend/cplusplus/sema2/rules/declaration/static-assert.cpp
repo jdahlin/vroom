@@ -124,12 +124,40 @@ bool useful_to_print(Expression e)
 Checked
 DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
 {
+    auto kept = static_assert_kept(written);
+    if (!kept)
+        return kept.failure();
+    if (*kept)
+        return context.not_yet(written, "temp.res",
+                               "a value-dependent static_assert outside a "
+                               "function's body");
+    return done;
+}
+
+/* [temp.res]/8: the condition, kept when it is value-dependent (none: it
+   is not, and was evaluated) */
+Analysed<Optional<Expression>>
+DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
+{
     SyntaxElement condition = syntax::static_assert_condition(written);
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
+    if (analysed->is_type_dependent() || analysed->is_value_dependent())
+        return Optional<Expression>(*analysed);
+    if (Checked held = static_assert_holds(written, *analysed); !held)
+        return held.failure();
+    return Optional<Expression>();
+}
+
+/* [dcl.pre]/6 of the condition `analysed`, which depends on no template
+   parameter */
+Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
+                                              Expression analysed)
+{
+    SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
-    auto prvalue = initialization.pointer_value(*analysed);
+    auto prvalue = initialization.pointer_value(analysed);
     if (!prvalue)
         return prvalue.failure();
     Type type = prvalue->type();

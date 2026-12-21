@@ -175,12 +175,23 @@ class DeclarationRules
     Checked simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.pre]/6: a static_assert-declaration */
     Checked static_assert_declaration(StaticAssertDeclaration written);
+    Analysed<Optional<Expression>>
+    static_assert_kept(StaticAssertDeclaration written);
+    Checked static_assert_holds(StaticAssertDeclaration written,
+                                Expression analysed);
     /* [dcl.link]: a linkage-specification */
     void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
     Analysed<Type> alias_type(syntax::AliasDeclaration written);
     /* [temp.alias]/1: an alias template's declaration */
+    /* [temp.param]/4: the constraint of the type-constraint `written` on
+       the parameter `constrained` */
+    Analysed<Expression> type_constraint(TypeConstraint written,
+                                         Type constrained);
+    /* [temp.concept]/1 */
+    void concept_definition(ConceptDefinition written,
+                            const ScratchFrame<TemplateParameter> &parameters);
     void alias_template(syntax::AliasDeclaration written,
                         const ScratchFrame<TemplateParameter> &parameters);
     /* [dcl.enum]/3 */
@@ -212,14 +223,15 @@ class DeclarationRules
     /* [dcl.name]/1: the type a type-id names */
     Analysed<Type> type_id(SyntaxElement written);
     /* [temp.arg]: the template-arguments `written` (of
-       template_argument_items) for `of`'s parameters, appended to `out` */
+       template_argument_items) for `of`'s parameters, appended to `out`
+       (`first`: the count of the first parameters' arguments, already its last) */
     /* (`leading`: the first arguments alone may be written, a function
        template's explicit ones, [temp.arg.explicit]/3) */
     Checked template_arguments(Template of,
                                const ScratchFrame<SyntaxElement> &written,
                                SyntaxElement at,
                                ScratchFrame<TemplateArgument> *out,
-                               bool leading = false);
+                               bool leading = false, uint32_t first = 0);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
     Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
@@ -574,6 +586,43 @@ class DeclarationRules
     /* (an array of its own: they are found under the scratch frames of
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
+};
+
+/* [temp.constr.decl]/3: while it lives, the associated constraints of
+   the template the template-declaration being analysed declares (in
+   Context::head_constraint, which the template takes) */
+class HeadConstraint
+{
+  public:
+    explicit HeadConstraint(Context &context)
+        : context(context), outer(context.head_constraint)
+    {
+        context.head_constraint = {};
+    }
+    ~HeadConstraint()
+    {
+        context.head_constraint = outer;
+    }
+    HeadConstraint(const HeadConstraint &) = delete;
+    HeadConstraint &operator=(const HeadConstraint &) = delete;
+    /* the type-constraints of `written`'s parameters and its
+       requires-clause */
+    Checked analyse(DeclarationRules &rules, syntax::TemplateHead written,
+                    ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.constr.decl]/3: a trailing requires-clause's, of a function
+       template */
+    static Checked trailing(Context &context, RequiresClause clause);
+    /* a function template's: each encodable in its specializations'
+       names */
+    static Checked encodable(Context &context, SyntaxElement at);
+    /* [expr.log.and], [expr.log.or]: left && right, or left || right */
+    static Analysed<Expression> logical(Context &context, bool and_,
+                                        Expression left, Expression right);
+
+  private:
+    static Checked conjoin(Context &context, Expression constraint);
+    Context &context;
+    Context::HeadConstraints outer;
 };
 
 } // namespace cplusplus::sema2

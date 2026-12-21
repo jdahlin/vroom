@@ -43,7 +43,7 @@ void template_argument_items(SyntaxElement list,
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
-    ScratchFrame<TemplateArgument> *out, bool leading)
+    ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)
 {
     for (TemplateParameter parameter : of.parameters())
         if (parameter.pack)
@@ -53,7 +53,10 @@ Checked DeclarationRules::template_arguments(
        specified in a template-id shall match the type and form specified
        for the corresponding parameter declared by the template in its
        template-parameter-list" */
-    if (written.size() > of.parameter_count())
+    /* (the first `first` parameters' arguments are the last of `out`: a
+       type-constraint's, [temp.param]/4) */
+    uint32_t i = first;
+    if (written.size() + i > of.parameter_count())
         return context.ill_formed(at, "temp.arg",
                                   "too many template arguments for "
                                   "template '{}'",
@@ -61,7 +64,6 @@ Checked DeclarationRules::template_arguments(
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" (each one missing taken from
        its default, after the written ones: below) */
-    uint32_t i = 0;
     for (SyntaxElement argument : written) {
         TemplateParameter parameter = of.parameter(i++);
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
@@ -140,7 +142,7 @@ Checked DeclarationRules::template_arguments(
         return done;
     /* [temp.arg]/4, [temp.param]/12: the rest from their defaults, each
        with the arguments before it */
-    for (uint32_t rest = written.size(); rest < of.parameter_count(); rest++) {
+    for (uint32_t rest = i; rest < of.parameter_count(); rest++) {
         /* (a dependent argument before it: the default is substituted
            at instantiation, not yet) */
         for (TemplateArgument earlier : *out)

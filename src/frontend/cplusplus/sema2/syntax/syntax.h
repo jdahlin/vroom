@@ -626,6 +626,15 @@ inline bool structured_binding(SimpleDeclaration d)
     return bracket;
 }
 
+/* [dcl.decl]/1: a single init-declarator's requires-clause, which the
+   parse keeps beside its declarator in the declaration ({} without one) */
+inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
+{
+    for (SyntaxElement e : d.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::RequiresClause)
+            return e;
+    return {};
+}
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
     /* (a declarator that is an identifier alone is a token of the
@@ -1085,6 +1094,66 @@ inline SyntaxElement without_parentheses(SyntaxElement e)
  * `(` (the view reads a node alone, and a one-token condition's
  * string-literal wrong)
  */
+/* [temp.concept]/1: a concept-definition's concept-name, the
+   identifier after `concept` */
+inline SyntaxElement concept_name(ConceptDefinition d)
+{
+    for (SyntaxElement e : d.elements())
+        if (e.is_identifier())
+            return e;
+    return {};
+}
+/*
+ * [temp.pre]/1:
+ *
+ *     constraint-logical-or-expression:
+ *         constraint-logical-and-expression
+ *         constraint-logical-or-expression || constraint-logical-and-expression
+ *     constraint-logical-and-expression:
+ *         primary-expression
+ *         constraint-logical-and-expression && primary-expression
+ *
+ * the operands of one of these nodes, in order; false (none appended) for
+ * another element
+ */
+template <typename Out>
+inline bool constraint_operands(SyntaxElement written, bool *and_, Out *out)
+{
+    if (written.is_token() ||
+        (written.kind() != SyntaxKind::ConstraintLogicalOrExpression &&
+         written.kind() != SyntaxKind::ConstraintLogicalAndExpression))
+        return false;
+    *and_ = written.kind() == SyntaxKind::ConstraintLogicalAndExpression;
+    for (SyntaxElement e : written.elements())
+        if (!e.is(PreprocessingOpOrPunc::BarBar) &&
+            !e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            out->append(e);
+    return true;
+}
+/* [temp.pre]/1: a requires-clause's constraint-logical-or-expression,
+   the element after `requires` (a token when it is one) */
+inline SyntaxElement requires_clause_expression(RequiresClause d)
+{
+    bool after = false;
+    for (SyntaxElement e : d.elements()) {
+        if (after)
+            return e;
+        after = e.is(StandardKeyword::Requires);
+    }
+    return {};
+}
+/* [temp.concept]/1: a concept-definition's constraint-expression, the
+   element after `=` (a token when it is one) */
+inline SyntaxElement concept_constraint(ConceptDefinition d)
+{
+    bool equal = false;
+    for (SyntaxElement e : d.elements()) {
+        if (equal)
+            return e;
+        equal = e.is(PreprocessingOpOrPunc::Equal);
+    }
+    return {};
+}
 inline SyntaxElement static_assert_condition(StaticAssertDeclaration d)
 {
     bool open = false;
