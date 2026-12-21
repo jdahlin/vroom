@@ -6,6 +6,7 @@
 #include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/restore.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
@@ -80,11 +81,22 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
             return found.failure();
         unqualified = *found;
     }
+    /* (member functions ignored: looked up again from the namespace
+       around the classes that declare them) */
+    bool members_found = false;
     for (Declaration d : unqualified)
-        if (d.as_function() && d.as_function()->member_of())
-            return context.not_yet(at, "over.match.oper",
-                                   "an operator function's lookup that finds "
-                                   "a member function");
+        members_found =
+            members_found || (d.as_function() && d.as_function()->member_of());
+    if (members_found) {
+        Scope outer = context.scope();
+        while (outer.kind() != ScopeKind::Namespace && outer.enclosing())
+            outer = *outer.enclosing();
+        EnteredScope around(context, outer);
+        auto found = NameLookup(context).unqualified(name, at);
+        if (!found)
+            return found.failure();
+        unqualified = *found;
+    }
     ArgumentDependentLookup dependent(context, name, unqualified, operands,
                                       !simple_assignment);
     OverloadResolution resolution(context, context.location(at), name,
