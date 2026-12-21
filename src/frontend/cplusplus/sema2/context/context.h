@@ -442,7 +442,7 @@ class Context : public Diagnostics
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
     friend class Specializations;
-    friend class FunctionWriter;
+    friend class Function;
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;

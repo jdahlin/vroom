@@ -14,7 +14,6 @@
  * instantiated yet.
  */
 #include "../declaration/declarations.h"
-#include "../../context/function-writer.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
@@ -143,7 +142,7 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
         return none_value;
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind);
-    FunctionWriter(context, pattern).mark_inline();
+    pattern.mark_inline(context);
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning->parameters,
                               .body = d.function_body()};

@@ -60,10 +60,14 @@ reviews:
           positional syntax access and raw table walks in rules. Lowering
           consumes resolved meaning. Only sema2.cpp joins rules and lowering.
         - Before accepting a new Context method, ask which object or
-          operation owns the decision (Specializations, FunctionWriter,
-          ClassLayout, a rule's own operation such as OverloadResolution).
-          Context declares and publishes; flag policy or bookkeeping added
-          to it that belongs to such an owner.
+          operation owns the decision. Queries and mutations of an entity
+          go on its handle (a const method taking Context&, defined in
+          context/, owner identity checked), as Function::mark_inline(
+          context). Flag a new operation class that has no state, lifetime
+          or algorithm of its own (a "writer" or "builder" wrapping one
+          entity), and policy or bookkeeping added to Context that belongs
+          to an entity or to Specializations, ClassLayout or
+          OverloadResolution.
         - Check the order of visibility, lookup and mutations against the
           cited n4861 paragraphs. Distinguish current-scope redeclaration
           from unqualified lookup. Candidate order must not decide ties.

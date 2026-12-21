@@ -14,6 +14,8 @@
 namespace cplusplus::sema2
 {
 
+class Context;
+
 /* [dcl.constexpr]/2: a function declared constexpr or consteval (an
    immediate function) */
 enum class ConstexprKind : uint8_t {
@@ -215,6 +217,42 @@ class Function : public Declaration
     /* [class.mfct.non-static]: the class of a non-static member function,
        whose object it is called for; none of another function */
     Optional<Class> object_class() const;
+
+    /* What the analysis establishes once the function is declared, written
+       through `context` (context/function.cpp; whether it may be is the
+       clause's rule to decide): */
+    /* [dcl.inline]/2: inline */
+    void mark_inline(Context &context) const;
+    /* [class.static.mfct]: a static member */
+    void mark_static_member(Context &context) const;
+    /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
+       its virtual table (a new one past the last when none:
+       [abi:vtable-components]); /4: final */
+    void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
+                      bool final_) const;
+    /* [dcl.fct.def.general]: defined, with this body */
+    void define(Context &context, Statement body, FunctionParameters parameters,
+                Scope parameter_scope) const;
+    /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
+    void mark_deleted(Context &context) const;
+    /* [class.ctor]: a constructor of `of` */
+    void mark_constructor_of(Context &context, Class of) const;
+    /* [class.dtor]: the destructor of `of` */
+    void mark_destructor_of(Context &context, Class of) const;
+    /* [dcl.fct.def.default]/5: the default constructor or destructor of
+       `of`, explicitly defaulted on its first declaration: trivial as the
+       implicit one would be ([class.default.ctor]/3, [class.dtor]/8,
+       decided with the class's subobjects) */
+    void mark_defaulted_in(Context &context, Class of) const;
+    /* [class.base.init]: a constructor's mem-initializers: the base
+       classes and data members initialized, and their initializers */
+    void
+    set_member_initializers(Context &context,
+                            CheckedSpan<const Declaration> initialized,
+                            CheckedSpan<const Expression> initializers) const;
+
+  private:
+    void check_owner(const Context &context) const;
 };
 
 } // namespace cplusplus::sema2

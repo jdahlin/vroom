@@ -15,7 +15,6 @@
  * user's.
  */
 #include "templates.h"
-#include "../../context/function-writer.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
@@ -155,14 +154,13 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
                 return value.failure();
             values.append(*value);
         }
-        FunctionWriter(context, used)
-            .member_initializers(initialized.span(), values.span());
+        used.set_member_initializers(context, initialized.span(),
+                                     values.span());
     }
     auto made = substitution.statement(*body);
     if (!made)
         return made.failure();
-    FunctionWriter(context, used)
-        .define(*made, used.declared_parameters(), parameter_scope);
+    used.define(context, *made, used.declared_parameters(), parameter_scope);
     return done;
 }
 
@@ -485,18 +483,18 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             context.declare_function(at, member.name(), *returns, *parameters,
                                      false, function->constexpr_kind(), false);
         if (function->is_static_member())
-            FunctionWriter(context, declared).static_member();
+            declared.mark_static_member(context);
         if (member.name().is_destructor())
-            FunctionWriter(context, declared).destructor_of(made);
+            declared.mark_destructor_of(context, made);
         else if (function->is_constructor())
-            FunctionWriter(context, declared).constructor_of(made);
+            declared.mark_constructor_of(context, made);
         if (function->is_defaulted())
-            FunctionWriter(context, declared).defaulted_in(made);
+            declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
-            FunctionWriter(context, declared).deleted();
+            declared.mark_deleted(context);
         /* [temp.inst]/4: defined where it is used, as an inline function
            is */
-        FunctionWriter(context, declared).mark_inline();
+        declared.mark_inline(context);
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
@@ -541,8 +539,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             made.members(), at, member.name(), *returns, *parameters,
             pattern.constexpr_kind());
         if (pattern.is_static_member())
-            FunctionWriter(context, declared).static_member();
-        FunctionWriter(context, declared).mark_inline();
+            declared.mark_static_member(context);
+        declared.mark_inline(context);
         context.instantiated_from(declared, pattern);
         Template made_template =
             context.declare_member_template(at, member.name(), *t, declared);

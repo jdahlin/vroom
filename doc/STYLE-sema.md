@@ -81,18 +81,23 @@ poor reason to combine two rules.
 
 Before adding a method to `Context`, identify the object or operation
 that owns the decision. `Context` declares and publishes entities and
-knows where analysis is; what follows from a decision belongs to the
-operation that makes it, holding `Context&` and the entity concerned:
-- `Specializations` (`context/specializations.h`) finds, adds and moves
-  specializations through their states, over `SpecializationKeys`, the
-  index in `storage/`;
-- `FunctionWriter` (`context/function-writer.h`) records what a function
-  is after its declaration: inline, static, virtual, constructor,
-  destructor, defaulted, deleted, its definition;
-- `ClassLayout` (`context/class-layout.h`) lays a complete class out.
+knows where analysis is. Queries and mutations of an entity belong on the
+entity's handle: a mutation is a `const` method taking `Context&`
+explicitly, declared in `model/` (which forward-declares `Context`) and
+defined in `context/`, where it checks that the handle's storage is the
+context's. For example, `declared.mark_inline(context)` and
+`f.define(context, body, parameters, scope)` on `Function`
+(`context/function.cpp`). A separate operation class is justified only by
+state, a lifetime or an algorithm of its own:
+- `Specializations` (`context/specializations.h`) keeps the index and
+  the lifecycle of specializations across entities, over
+  `SpecializationKeys` in `storage/`;
+- `ClassLayout` (`context/class-layout.h`) is the layout algorithm;
+- `OverloadResolution` holds one call's candidates.
 
-Whether something is allowed stays in the clause's rule; the owner only
-records it, and keeps the records that depend on it in step. The
+Whether something is allowed stays in the clause's rule; the entity or
+operation only records it, and keeps the records that depend on it in
+step. The
 [layering check](../src/bin/vtest/check-layering.cpp) holds each owned
 field to its owner's file; a new owner adds its fields there.
 

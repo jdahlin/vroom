@@ -10,7 +10,6 @@
  * function type, a braced list or a base class of A.
  */
 #include "templates.h"
-#include "../../context/function-writer.h"
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
@@ -358,7 +357,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
     if (declared.inline_)
-        FunctionWriter(context, made).mark_inline();
+        made.mark_inline(context);
     published.add(of, arguments, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

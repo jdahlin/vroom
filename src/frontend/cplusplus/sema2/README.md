@@ -23,7 +23,7 @@ reviewing rules, model changes and measurements.
   `context.scratch`: the rules' temporary lists (`ScratchFrame<T>`).
   The owners of one decision each, holding the context:
   `specializations.h` (a specialization's key, state and explicit
-  policy), `function-writer.h` (a declared function's properties and
+  policy), `function.cpp` (a declared function's properties and
   definition), `class-layout.h` (a complete class's layout);
   `encodable.h`, the dependent expressions the mangler encodes, which
   the analysis checks a signature against.

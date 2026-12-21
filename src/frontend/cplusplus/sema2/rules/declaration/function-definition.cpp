@@ -11,7 +11,6 @@
  *         = delete ;
  */
 #include "declarations.h"
-#include "../../context/function-writer.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
@@ -227,7 +226,7 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
         context.note(function.where(), "previous declaration is here");
         return failed;
     }
-    FunctionWriter(context, function).deleted();
+    function.mark_deleted(context);
     return function;
 }
 
@@ -276,7 +275,7 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
         return context.not_yet(written, "dcl.fct.def.default",
                                "a defaulted move assignment or comparison "
                                "function");
-    FunctionWriter(context, function).defaulted_in(of);
+    function.mark_defaulted_in(context, of);
     return function;
 }
 
@@ -327,8 +326,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined)
-        FunctionWriter(context, *defined)
-            .define(*body, parameters, parameter_scope);
+        defined->define(context, *body, parameters, parameter_scope);
     return body;
 }
 

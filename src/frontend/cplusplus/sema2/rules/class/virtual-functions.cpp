@@ -5,7 +5,6 @@
  * ([abi:vtable-components]).
  */
 #include "../declaration/declarations.h"
-#include "../../context/function-writer.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -128,13 +127,11 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                          "overridden virtual function is here");
             return failed;
         }
-        FunctionWriter(context, f)
-            .mark_virtual(of, overridden->vtable_slot(),
-                          static_cast<bool>(virtuals.final_));
+        f.mark_virtual(context, of, overridden->vtable_slot(),
+                       static_cast<bool>(virtuals.final_));
         return done;
     }
-    FunctionWriter(context, f)
-        .mark_virtual(of, none_value, static_cast<bool>(virtuals.final_));
+    f.mark_virtual(context, of, none_value, static_cast<bool>(virtuals.final_));
     return done;
 }
 

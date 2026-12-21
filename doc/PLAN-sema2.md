@@ -264,12 +264,13 @@ source), so a rule still writes `context.name(id)` and
 tracking the position share the current scope and stay one class until
 a rule needs them apart.
 
-What follows from one decision has an owner of its own, beside
-`Context` and holding it (doc/STYLE-sema.md, "Give each decision an
-owner"): `Specializations` (a specialization's key, state and explicit
-policy, over storage's `SpecializationKeys`), `FunctionWriter` (a
-declared function's properties and definition), `ClassLayout` (a
-complete class's layout).  `vtest --check cxx-layering` holds each of
+What follows from one decision has an owner (doc/STYLE-sema.md, "Give
+each decision an owner"): the entity, whose handle's mutations take
+`Context&` (`Function::mark_inline(context)`, defined in
+`context/function.cpp`), or an operation with state or an algorithm of
+its own: `Specializations` (a specialization's key, state and explicit
+policy, over storage's `SpecializationKeys`), `ClassLayout` (a complete
+class's layout).  `vtest --check cxx-layering` holds each of
 their fields to the owner's file.
 
 ## Scoped state

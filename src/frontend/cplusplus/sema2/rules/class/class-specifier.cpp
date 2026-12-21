@@ -14,7 +14,6 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
-#include "../../context/function-writer.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -752,7 +751,7 @@ void DeclarationRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
-        FunctionWriter(context, *befriended).mark_inline();
+        befriended->mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
                         .body = written.function_body()});
@@ -781,7 +780,7 @@ void DeclarationRules::member_function_definition(
                                    *context.scope().owner()->as_class());
         return;
     }
-    FunctionWriter(context, *declared).mark_inline();
+    declared->mark_inline(context);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});
@@ -883,12 +882,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
     if (static_)
-        FunctionWriter(context, declared).static_member();
+        declared.mark_static_member(context);
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
-        FunctionWriter(context, declared).destructor_of(of);
+        declared.mark_destructor_of(context, of);
     else if (constructor_declarator)
-        FunctionWriter(context, declared).constructor_of(of);
+        declared.mark_constructor_of(context, of);
     if (!static_ && (!constructor_declarator || name.is_destructor()))
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)
