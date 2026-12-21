@@ -79,6 +79,23 @@ Introduce a helper with its first real consumer. Use a shared algorithm
 when the steps and failure behavior agree. Similar spelling alone is a
 poor reason to combine two rules.
 
+Before adding a method to `Context`, identify the object or operation
+that owns the decision. `Context` declares and publishes entities and
+knows where analysis is; what follows from a decision belongs to the
+operation that makes it, holding `Context&` and the entity concerned:
+- `Specializations` (`context/specializations.h`) finds, adds and moves
+  specializations through their states, over `SpecializationKeys`, the
+  index in `storage/`;
+- `FunctionWriter` (`context/function-writer.h`) records what a function
+  is after its declaration: inline, static, virtual, constructor,
+  destructor, defaulted, deleted, its definition;
+- `ClassLayout` (`context/class-layout.h`) lays a complete class out.
+
+Whether something is allowed stays in the clause's rule; the owner only
+records it, and keeps the records that depend on it in step. The
+[layering check](../src/bin/vtest/check-layering.cpp) holds each owned
+field to its owner's file; a new owner adds its fields there.
+
 Only `sema2.cpp` coordinates analysis and lowering. A lowerer that needs
 to repeat lookup or inspect the original declarator is a sign that the
 model is missing a fact. The [layering check](../src/bin/vtest/check-layering.cpp)

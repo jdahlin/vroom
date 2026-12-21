@@ -86,6 +86,49 @@ constexpr std::array<Sema2Layering, 18> sema2_layering = {{
      .why = "lowering reads the model, not the syntax"},
 }};
 
+/* sema2's records with one writer (doc/STYLE-sema.md, "Give each decision an
+   owner"): the text that writes the field appears in the owner's file alone */
+struct Sema2Writer {
+    const char *writes;
+    const char *owner;
+    const char *why;
+};
+constexpr std::array<Sema2Writer, 11> sema2_writers = {{
+    {.writes = ".instantiation = ",
+     .owner = "context/specializations.cpp",
+     .why = "a specialization's state changes through Specializations"},
+    {.writes = ".explicitly = ",
+     .owner = "context/specializations.cpp",
+     .why = "explicit specialization and instantiation are Specializations'"},
+    {.writes = ".specialization_keys",
+     .owner = "storage/specialization-keys.cpp",
+     .why = "the specialization index is SpecializationKeys'"},
+    {.writes = ".data_size = ",
+     .owner = "context/class-layout.cpp",
+     .why = "a class's layout is ClassLayout's"},
+    {.writes = ".pod_for_layout = ",
+     .owner = "context/class-layout.cpp",
+     .why = "a class's layout is ClassLayout's"},
+    {.writes = ".bit_shift = ",
+     .owner = "context/class-layout.cpp",
+     .why = "a class's layout is ClassLayout's"},
+    {.writes = ".vtable_slot = ",
+     .owner = "context/function-writer.cpp",
+     .why = "a function's records are FunctionWriter's"},
+    {.writes = ".defaulted = ",
+     .owner = "context/function-writer.cpp",
+     .why = "a function's records are FunctionWriter's"},
+    {.writes = ".deleted = ",
+     .owner = "context/function-writer.cpp",
+     .why = "a function's records are FunctionWriter's"},
+    {.writes = ".static_member = ",
+     .owner = "context/function-writer.cpp",
+     .why = "a function's records are FunctionWriter's"},
+    {.writes = ".constructor = ",
+     .owner = "context/function-writer.cpp",
+     .why = "a function's records are FunctionWriter's"},
+}};
+
 /* the text after the opening quote or angle bracket of an `#include` that starts a line
    (leading space allowed), to the end of the line */
 struct Include {
@@ -368,12 +411,32 @@ int run_layering(Context &c)
                 }
         }
     }
+    int written = 0;
+    size_t root = strlen(sema2_root);
+    for (int i = 0; i < c.tree.n; i++) {
+        const SourceFile &f = c.tree[i];
+        if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
+            continue;
+        for (const Sema2Writer &rule : sema2_writers) {
+            if (!strcmp(f.path + root, rule.owner))
+                continue;
+            const char *at = strstr(f.text, rule.writes);
+            if (!at)
+                continue;
+            int line = 1;
+            for (const char *p = f.text; p < at; p++)
+                line += static_cast<int>(*p == '\n');
+            c.print("%s:%d: writes `%s` outside %s: %s (doc/STYLE-sema.md)",
+                    f.path, line, rule.writes, rule.owner, rule.why);
+            written++;
+        }
+    }
     c.print("cxx-layering: %d parser files, %d include(s) of sema; %d emit/abi "
             "files, %d include(s) of lower/; %d sema2 files, %d include(s) of "
-            "sema, %d across its layers",
+            "sema, %d across its layers, %d record(s) written past their owner",
             parser_files, sema_includes, apart_files, lowered, sema2_files,
-            sema2_includes, across);
-    if (sema_includes || lowered || sema2_includes || across)
+            sema2_includes, across, written);
+    if (sema_includes || lowered || sema2_includes || across || written)
         return 1;
     return 0;
 }
@@ -382,7 +445,8 @@ Check layering = {
     .name = "cxx-layering",
     .about =
         "no parser or sema2 file includes sema; emit/ and abi/ do not include "
-        "lower/; sema2's directories include only those below them",
+        "lower/; sema2's directories include only those below them; sema2's "
+        "owned records are written by their owner alone",
     .run = run_layering};
 CheckRegistration layering_registration(&layering);
 

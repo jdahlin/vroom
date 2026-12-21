@@ -264,6 +264,14 @@ source), so a rule still writes `context.name(id)` and
 tracking the position share the current scope and stay one class until
 a rule needs them apart.
 
+What follows from one decision has an owner of its own, beside
+`Context` and holding it (doc/STYLE-sema.md, "Give each decision an
+owner"): `Specializations` (a specialization's key, state and explicit
+policy, over storage's `SpecializationKeys`), `FunctionWriter` (a
+declared function's properties and definition), `ClassLayout` (a
+complete class's layout).  `vtest --check cxx-layering` holds each of
+their fields to the owner's file.
+
 ## Scoped state
 
 What analysis sets for a while (the current scope, the enclosing
@@ -1195,22 +1203,27 @@ sema nodes, its values kept by the analysis and read by lowering.
 
 Steps:
 - **TS0** (done): this section.
-- **TS1**: dependent types and expressions; a type parameter names a type;
+- **TS1** (done): dependent types and expressions; a type parameter names a type;
   template bodies analyse into dependent nodes and are kept.
-- **TS2**: template-ids as types and expressions ([temp.names]), argument
+- **TS2** (done): template-ids as types and expressions ([temp.names]), argument
   checking and conversion ([temp.arg]), default arguments, the
   argument-list and specialization tables.
-- **TS3**: rebuild entries (no change in behaviour).
-- **TS4**: substitution; class templates instantiated; lazy member
+- **TS3** (done): rebuild entries (no change in behaviour).
+- **TS4** (done): substitution; class templates instantiated; lazy member
   bodies; the queue; lowering of instances.
-- **TS5**: function templates: deduction ([temp.deduct.call],
+- **TS5** (done): function templates: deduction ([temp.deduct.call],
   [temp.deduct.type]), substitution failure, candidates in overload
   resolution, explicit arguments.
-- **TS6**: mangling of specializations and function template signatures.
+- **TS6** (done): mangling of specializations and function template
+  signatures, value-dependent arguments in them (`X <expression> E`); a
+  signature of an expression the mangler has no production for is
+  refused where the template is declared.
 - **TS7**: variadic templates, `sizeof...`, folds.
 - **TS8**: partial specializations and partial ordering; explicit
-  specializations and instantiations.
-- **TS9**: member templates, out-of-class members of templates, alias,
+  specializations and instantiations (these two done: one matcher for
+  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).
+- **TS9** (in part: member templates and member class templates of
+  class templates done): member templates, out-of-class members of templates, alias,
   variable and friend templates, `typename` and `template`.
 - Later: constraints and concepts, deduction guides, class-type non-type
   arguments, the definition-time diagnostics clang gives.

@@ -21,6 +21,12 @@ reviewing rules, model changes and measurements.
   `expression-printer.cpp`: expressions and values as clang prints them,
   for a rule's failure (formatting only; the rule keeps the decision).
   `context.scratch`: the rules' temporary lists (`ScratchFrame<T>`).
+  The owners of one decision each, holding the context:
+  `specializations.h` (a specialization's key, state and explicit
+  policy), `function-writer.h` (a declared function's properties and
+  definition), `class-layout.h` (a complete class's layout);
+  `encodable.h`, the dependent expressions the mangler encodes, which
+  the analysis checks a signature against.
 - `storage/`: the model's records; no rule names it, and it names nothing
   of `context/`.  `invariants.cpp`: the handles' and indexes' guarantees
   as compile-time checks.
