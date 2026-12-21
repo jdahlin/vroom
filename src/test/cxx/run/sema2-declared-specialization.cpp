@@ -6,5 +6,7 @@ template<> struct S<char>;
 template<> struct S<long>;
 template<> struct S<long>;
 S<char> *p;
+/* a GNU attribute after a class template's class-specifier */
+template<class T> struct Old {} __attribute__((deprecated));
 template<> struct S<long> { static int of() { return 2; } };
 int main() { return S<int>::of() + S<long>::of() == 3 && !p ? 0 : 1; }

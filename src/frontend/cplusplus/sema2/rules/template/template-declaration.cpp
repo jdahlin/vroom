@@ -799,8 +799,21 @@ void DeclarationRules::class_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    SyntaxElement only = syntax::only_decl_specifier(specifiers);
-    if (!only || only.is_token()) {
+    /* [dcl.attr.grammar]: GNU attributes may follow the class-specifier,
+       appertaining to the class */
+    SyntaxElement only;
+    uint32_t others = 0;
+    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
+        if (!specifier.is_token() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            if (!attributes(context, specifier, AttributeSubject::Declared))
+                return;
+            continue;
+        }
+        only = specifier;
+        others++;
+    }
+    if (others != 1 || only.is_token()) {
         context.not_yet(specifiers, "dcl.pre",
                         "a template-declaration without declarators");
         return;
