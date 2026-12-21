@@ -1,0 +1,234 @@
+/*
+ * logical-operators.cpp: the operators that sequence their operands:
+ * [expr.log.and], [expr.log.or], [expr.cond] and [expr.comma].
+ */
+#include "../../context/expression-nodes.h"
+#include "../conversion/standard-conversions.h"
+#include "../initialization/initialization.h"
+#include "expressions.h"
+
+namespace cplusplus::sema2
+{
+
+/* [conv]/5: "Certain language constructs require that an expression be
+   converted to a Boolean value.  An expression E appearing in such a
+   context is said to be contextually converted to bool and is well-formed
+   if and only if the declaration bool t(E); is well-formed"; none when
+   no standard conversion converts it (of a class, its conversion
+   function is not chosen yet) */
+Analysed<Optional<Expression>>
+ExpressionRules::contextually_converted(SyntaxElement at, Expression e)
+{
+    if (e.type().as_class())
+        return context.not_yet(at, "conv",
+                               "a class contextually converted to bool");
+    auto value = InitializationRules(context).pointer_value(e);
+    if (!value)
+        return value.failure();
+    return ConversionRules(context).arithmetic(
+        *value, Type::fundamental(FundamentalType::Bool));
+}
+
+/* clang's message of an operand that is not contextually converted */
+Failed ExpressionRules::not_contextually_bool(SyntaxElement at, Expression e)
+{
+    return context.ill_formed(at, "conv",
+                              "value of type '{}' is not contextually "
+                              "convertible to 'bool'",
+                              e.type());
+}
+
+/* [expr.log.and]/1: "The operands are both contextually converted to bool
+   ([conv]).  The result is true if both operands are true and false
+   otherwise."  [expr.log.or]/1: "The operands are both contextually
+   converted to bool ([conv]).  It returns true if either of its operands
+   is true, and false otherwise."  /2: "The result is a bool." */
+Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
+                                                        BinaryOperands parts,
+                                                        bool and_)
+{
+    auto left = expression(parts.left);
+    if (!left)
+        return left.failure();
+    auto right = expression(parts.right);
+    if (!right)
+        return right.failure();
+    /* [over.match.oper]/2: an operand of class or enumeration type may
+       call an operator function */
+    if (left->type().as_class() || right->type().as_class()) {
+        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::BarBar;
+        if (and_)
+            op = PreprocessingOpOrPunc::AmpersandAmpersand;
+        auto called = overloaded_operator(parts.op, op, *left, *right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        return context.not_yet(parts.op, "expr.log.and",
+                               "&& or || of a class operand");
+    }
+    auto l = contextually_converted(parts.left, *left);
+    if (!l)
+        return l.failure();
+    auto r = contextually_converted(parts.right, *right);
+    if (!r)
+        return r.failure();
+    /* clang: each operand that is not, then the operands */
+    if (!*l || !*r) {
+        if (!*l)
+            not_contextually_bool(parts.left, *left);
+        if (!*r)
+            not_contextually_bool(parts.right, *right);
+        return invalid_operands(parts.op, *left, *right);
+    }
+    return new (context) LogicalExpression(written, and_, **l, **r);
+}
+
+/* [expr.comma]/1: "A pair of expressions separated by a comma is
+   evaluated left-to-right; the left expression is a discarded-value
+   expression.  The left expression is sequenced before the right
+   expression.  The type and value of the result are the type and value
+   of the right operand; the result is of the same value category as its
+   right operand" */
+Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
+                                                      BinaryOperands parts)
+{
+    auto left = expression(parts.left);
+    if (!left)
+        return left.failure();
+    auto right = expression(parts.right);
+    if (!right)
+        return right.failure();
+    /* [over.match.oper]/2 */
+    if (left->type().as_class() || right->type().as_class()) {
+        auto called = overloaded_operator(
+            parts.op, PreprocessingOpOrPunc::Comma, *left, *right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+    }
+    /* [impl.clang] -Wunused-value: a left operand that is a literal or
+       names a variable or an enumerator (of the forms clang warns of, the
+       ones that are surely without effect) */
+    Expression plain = *left;
+    if (plain.kind() == ExpressionKind::LvalueToRvalue)
+        plain = plain.operand();
+    if (plain.kind() == ExpressionKind::Literal ||
+        plain.kind() == ExpressionKind::Enumerator ||
+        (plain.kind() == ExpressionKind::Name && !plain.type().is_volatile()))
+        context.warning(context.location(parts.left), "unused-value",
+                        "left operand of comma operator has no effect");
+    /* [expr.context]/2: a discarded volatile glvalue is read */
+    Expression discarded = *left;
+    if (!left->is_prvalue() && left->type().is_volatile() &&
+        !left->type().as_class()) {
+        auto value = InitializationRules(context).pointer_value(*left);
+        if (!value)
+            return value.failure();
+        discarded = *value;
+    }
+    return new (context) CommaResult(written, discarded, *right);
+}
+
+/* [expr.cond]: the condition, then one of the operands, of one type and
+   value category (the cases of operands that are glvalues of the same
+   type, arithmetic or enumeration prvalues, or void) */
+Analysed<Expression>
+ExpressionRules::conditional_operation(ConditionalOperation written)
+{
+    auto parts = written.conditional();
+    auto condition = expression(parts.condition());
+    if (!condition)
+        return condition.failure();
+    auto if_true = expression(parts.then());
+    if (!if_true)
+        return if_true.failure();
+    auto if_false = expression(parts.otherwise());
+    if (!if_false)
+        return if_false.failure();
+    /* /1: "The first expression is contextually converted to bool" */
+    auto converted = contextually_converted(parts.condition(), *condition);
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return not_contextually_bool(parts.condition(), *condition);
+    Type t = if_true->type();
+    Type f = if_false->type();
+    /* /2: "If either the second or the third operand has type void, one of
+       the following shall hold: ... (2.2) Both the second and the third
+       operands have type void; the result is of type void and is a
+       prvalue" (a throw-expression is not analysed yet) */
+    if (t.is_void() || f.is_void()) {
+        SyntaxElement question = syntax::conditional_question(written);
+        if (!t.is_void())
+            return context.ill_formed(question, "expr.cond",
+                                      "right operand to ? is void, but left "
+                                      "operand is of type '{}'",
+                                      t);
+        if (!f.is_void())
+            return context.ill_formed(question, "expr.cond",
+                                      "left operand to ? is void, but right "
+                                      "operand is of type '{}'",
+                                      f);
+        return new (context)
+            ConditionalChoice(written, **converted, *if_true, *if_false);
+    }
+    /* /5: "If the second and third operands are glvalues of the same value
+       category and have the same type, the result is of that type and
+       value category" */
+    if (if_true->category() == if_false->category() && !if_true->is_prvalue() &&
+        t == f) {
+        if (t.as_class())
+            return context.not_yet(written, "expr.cond",
+                                   "a conditional of class glvalues");
+        return new (context)
+            ConditionalChoice(written, **converted, *if_true, *if_false);
+    }
+    if (t.as_class() || f.as_class())
+        return context.not_yet(written, "expr.cond",
+                               "a conditional of a class operand");
+    /* /7: "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer
+       standard conversions are performed on the second and third
+       operands." */
+    InitializationRules initialization(context);
+    auto a = initialization.pointer_value(*if_true);
+    if (!a)
+        return a.failure();
+    auto b = initialization.pointer_value(*if_false);
+    if (!b)
+        return b.failure();
+    Type x = a->type().unqualified();
+    Type y = b->type().unqualified();
+    /* /7.1: "The second and third operands have the same type; the result
+       is of that type and the result object is initialized using the
+       selected operand" */
+    if (x == y && !x.as_pointer())
+        return new (context) ConditionalChoice(written, **converted, *a, *b);
+    /* /7.2: "The second and third operands have arithmetic or enumeration
+       type; the usual arithmetic conversions are performed to bring them
+       to a common type, and the result is of that type." */
+    bool arithmetic = (x.is_arithmetic() || x.is_enumeration()) &&
+                      (y.is_arithmetic() || y.is_enumeration());
+    if (!arithmetic) {
+        if (x.as_pointer() || y.as_pointer() || x.is_scoped_enumeration() ||
+            y.is_scoped_enumeration())
+            return context.not_yet(written, "expr.cond",
+                                   "a conditional of pointer operands");
+        return context.ill_formed(written, "expr.cond",
+                                  "incompatible operand types ('{}' and '{}')",
+                                  if_true->type(), if_false->type());
+    }
+    ConversionRules conversions(context);
+    Expression l = conversions.promote_enumeration(*a);
+    Expression r = conversions.promote_enumeration(*b);
+    auto common = conversions.usual_arithmetic(l, r);
+    if (!common)
+        return common.failure();
+    if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
+        return context.not_yet(written, "expr.arith.conv",
+                               unmodelled->operation);
+    return new (context) ConditionalChoice(written, **converted, l, r);
+}
+
+} // namespace cplusplus::sema2

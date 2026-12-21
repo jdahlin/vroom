@@ -112,8 +112,15 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Member:
         return effects(e.object());
     case ExpressionKind::Binary:
+    case ExpressionKind::Logical:
+    case ExpressionKind::Comma:
         found = effects(e.left());
         found.add(effects(e.right()));
+        return found;
+    case ExpressionKind::Conditional:
+        found = effects(e.condition());
+        found.add(effects(e.if_true()));
+        found.add(effects(e.if_false()));
         return found;
     case ExpressionKind::Assignment:
         found.side_effects = true;

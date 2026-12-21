@@ -36,9 +36,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](ExpressionStatement s) -> Result {
             return expression_statement(s);
         },
-        [&](SelectionStatement s) -> Result {
-            return context.not_yet(s, "stmt.select", "a selection-statement");
-        },
+        [&](SelectionStatement s) -> Result { return selection_statement(s); },
         [&](IterationStatement s) -> Result {
             return context.not_yet(s, "stmt.iter", "an iteration-statement");
         },

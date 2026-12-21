@@ -1345,6 +1345,48 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             note_fault(prvalue, value, **right);
         return Optional<uint64_t>();
     }
+    /* [expr.log.and]/1: "the second operand is not evaluated if the first
+       operand is false"; [expr.log.or]/1: "if the first operand evaluates
+       to true" */
+    case ExpressionKind::Logical: {
+        auto left = evaluate(prvalue.left(), report);
+        if (!left || !*left)
+            return left;
+        if ((**left != 0) != prvalue.is_logical_and())
+            return Optional<uint64_t>(static_cast<uint64_t>(**left != 0));
+        auto right = evaluate(prvalue.right(), report);
+        if (!right || !*right)
+            return right;
+        return Optional<uint64_t>(static_cast<uint64_t>(**right != 0));
+    }
+    /* [expr.cond]/1: "only one of the second and third expressions is
+       evaluated" */
+    case ExpressionKind::Conditional: {
+        if (!prvalue.is_prvalue() || prvalue.type().is_void())
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a conditional glvalue");
+        auto condition = evaluate(prvalue.condition(), report);
+        if (!condition || !*condition)
+            return condition;
+        if (**condition)
+            return evaluate(prvalue.if_true(), report);
+        return evaluate(prvalue.if_false(), report);
+    }
+    /* [expr.comma]/1: the left operand, then the right's value (of a
+       left operand that is not a prvalue, its evaluation is not modelled) */
+    case ExpressionKind::Comma: {
+        Expression left = prvalue.left();
+        if (left.kind() == ExpressionKind::Conversion &&
+            left.conversion() == ConversionKind::ToVoid)
+            left = left.operand();
+        if (!left.is_prvalue())
+            return refuse(report, prvalue.where(), "expr.const",
+                          "a comma operator of a glvalue operand");
+        auto value = evaluate(left, report);
+        if (!value || !*value)
+            return value;
+        return evaluate(prvalue.right(), report);
+    }
     }
     return Optional<uint64_t>();
 }
@@ -1551,6 +1593,16 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         warn_fault(e, value, static_cast<bool>(left));
         return none_value;
     }
+    case ExpressionKind::Logical:
+    case ExpressionKind::Comma:
+        (void)warn_operations(e.left());
+        (void)warn_operations(e.right());
+        return none_value;
+    case ExpressionKind::Conditional:
+        (void)warn_operations(e.condition());
+        (void)warn_operations(e.if_true());
+        (void)warn_operations(e.if_false());
+        return none_value;
     }
     return none_value;
 }

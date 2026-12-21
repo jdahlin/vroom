@@ -282,6 +282,27 @@ Statement Context::return_statement(Location at, Optional<Expression> operand)
                                    .payload = {.operand = index_of(operand)}}));
 }
 
+Statement Context::if_statement(Location at, Optional<Statement> init,
+                                Expression condition, Statement then,
+                                Optional<Statement> otherwise)
+{
+    Optional<StatementIndex> init_index;
+    if (init)
+        init_index = init->index();
+    Optional<StatementIndex> otherwise_index;
+    if (otherwise)
+        otherwise_index = otherwise->index();
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = StatementKind::If,
+             .where = at,
+             .payload = {.selection = {.init = init_index,
+                                       .condition = condition.index(),
+                                       .then = then.index(),
+                                       .otherwise = otherwise_index}}}));
+}
+
 Statement Context::compound_statement(Location at,
                                       const ScratchFrame<Statement> &statements)
 {

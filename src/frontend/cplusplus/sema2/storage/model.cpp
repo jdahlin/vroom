@@ -65,14 +65,44 @@ BinaryOperator Expression::binary_operator() const
 
 Expression Expression::left() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Binary).binary.left};
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+        return {*home, e.payload.sequenced.left};
+    return {*home, e.of(ExpressionKind::Binary).binary.left};
 }
 
 Expression Expression::right() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Binary).binary.right};
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+        return {*home, e.payload.sequenced.right};
+    return {*home, e.of(ExpressionKind::Binary).binary.right};
+}
+
+bool Expression::is_logical_and() const
+{
+    return home->expressions[slot].of(ExpressionKind::Logical).sequenced.and_;
+}
+
+Expression Expression::condition() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Conditional)
+                       .choice.condition};
+}
+
+Expression Expression::if_true() const
+{
+    return {
+        *home,
+        home->expressions[slot].of(ExpressionKind::Conditional).choice.if_true};
+}
+
+Expression Expression::if_false() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Conditional)
+                       .choice.if_false};
 }
 
 Expression Expression::assigned_object() const
@@ -205,6 +235,30 @@ Optional<Expression> Statement::operand() const
         *home, home->statements[slot]
                    .of(StatementKind::Return, StatementKind::Expression)
                    .operand);
+}
+
+Optional<Statement> Statement::init_statement() const
+{
+    return handle<Statement>(
+        *home, home->statements[slot].of(StatementKind::If).selection.init);
+}
+
+Expression Statement::condition() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::If).selection.condition};
+}
+
+Statement Statement::then_statement() const
+{
+    return {*home, home->statements[slot].of(StatementKind::If).selection.then};
+}
+
+Optional<Statement> Statement::else_statement() const
+{
+    return handle<Statement>(
+        *home,
+        home->statements[slot].of(StatementKind::If).selection.otherwise);
 }
 
 uint32_t Statement::statement_count() const

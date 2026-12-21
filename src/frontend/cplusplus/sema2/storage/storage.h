@@ -263,8 +263,19 @@ struct Storage {
             BinaryOperator op{};
             bool compound = false;
         };
+        /* Logical, Comma: the operands, and of a Logical whether it is && */
+        struct Sequenced {
+            ExpressionIndex left, right;
+            bool and_ = false;
+        };
+        /* Conditional: the condition and the operands */
+        struct Choice {
+            ExpressionIndex condition, if_true, if_false;
+        };
         union Payload {
             Literal literal{};
+            Sequenced sequenced;
+            Choice choice;
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
@@ -309,6 +320,13 @@ struct Storage {
             Run<StatementIndex> statements;
             /* Declaration: its variables */
             Run<DeclarationIndex> variables;
+            /* If: its parts */
+            struct Selection {
+                Optional<StatementIndex> init;
+                ExpressionIndex condition;
+                StatementIndex then;
+                Optional<StatementIndex> otherwise;
+            } selection;
         } payload;
         const Payload &of(StatementKind expected) const
         {

@@ -154,6 +154,10 @@ class Context : public Diagnostics
     /* [stmt.block] */
     Statement compound_statement(Location at,
                                  const ScratchFrame<Statement> &statements);
+    /* [stmt.if] */
+    Statement if_statement(Location at, Optional<Statement> init,
+                           Expression condition, Statement then,
+                           Optional<Statement> otherwise);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,

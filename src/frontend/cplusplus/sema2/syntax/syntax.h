@@ -150,6 +150,48 @@ inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
 }
+/* [stmt.select]/1:
+ *     selection-statement:
+ *         if constexpr_opt ( init-statement_opt condition ) statement
+ *         if constexpr_opt ( init-statement_opt condition ) statement else statement
+ *         switch ( init-statement_opt condition ) statement
+ * its parts ({} for those it has not; C++23's `if !_opt consteval`
+ * has no condition) */
+struct SelectionParts {
+    bool is_switch = false;
+    /* constexpr, or ! and consteval: the first of them */
+    SyntaxElement qualifier;
+    SyntaxElement init, condition, then, otherwise;
+};
+inline SelectionParts selection_parts(SelectionStatement s)
+{
+    SelectionParts parts;
+    parts.is_switch = s[0].is(StandardKeyword::Switch);
+    uint32_t at = 1;
+    if (!s[at].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+        parts.qualifier = s[at];
+        while (at < s.size() &&
+               !s[at].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+               s[at].is_token())
+            at++;
+    }
+    if (at < s.size() && s[at].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+        at++;
+        if (!s[at + 1].is(PreprocessingOpOrPunc::RightParenthesis))
+            parts.init = s[at++];
+        parts.condition = s[at++];
+        at++;
+    }
+    parts.then = s[at++];
+    if (at + 1 < s.size() && s[at].is(StandardKeyword::Else))
+        parts.otherwise = s[at + 1];
+    return parts;
+}
+/* [expr.cond]: the `?` of `condition ? then : otherwise` */
+inline SyntaxElement conditional_question(ConditionalOperation e)
+{
+    return e[1];
+}
 /* [dcl.fct.def.delete]/1: the `delete` of a function-body
    `= delete ;` */
 inline SyntaxElement deleted_keyword(FunctionBody body)

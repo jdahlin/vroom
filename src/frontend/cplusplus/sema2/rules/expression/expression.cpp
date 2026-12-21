@@ -98,13 +98,13 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](ExclusiveOrOperation e) -> Result { return binary_operation(e); },
         [&](InclusiveOrOperation e) -> Result { return binary_operation(e); },
         [&](LogicalAndOperation e) -> Result {
-            return context.not_yet(e, "expr.log.and", "&&");
+            return logical_operation(e, true);
         },
         [&](LogicalOrOperation e) -> Result {
-            return context.not_yet(e, "expr.log.or", "||");
+            return logical_operation(e, false);
         },
         [&](ConditionalOperation e) -> Result {
-            return context.not_yet(e, "expr.cond", "?:");
+            return conditional_operation(e);
         },
         [&](YieldExpression e) -> Result {
             return context.not_yet(e, "expr.yield", "co_yield");
@@ -114,7 +114,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
-            return context.not_yet(e, "expr.comma", "a comma operator");
+            auto parts = e.comma();
+            return comma_operation(e, {.left = parts.left(),
+                                       .op = parts.op(),
+                                       .right = parts.right()});
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {

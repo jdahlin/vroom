@@ -551,6 +551,34 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
             return none_value;
         return static_cast<int64_t>(value.value);
     }
+    /* [expr.log.and]/1: "the second operand is not evaluated if the first
+       operand is false"; [expr.log.or]/1: "if the first operand evaluates
+       to true" */
+    case ExpressionKind::Logical: {
+        auto left = constant(e.left());
+        if (!left)
+            return none_value;
+        if ((*left != 0) != e.is_logical_and())
+            return static_cast<int64_t>(*left != 0);
+        auto right = constant(e.right());
+        if (!right)
+            return none_value;
+        return static_cast<int64_t>(*right != 0);
+    }
+    /* [expr.cond]/1: "only one of the second and third expressions is
+       evaluated"; a glvalue's is no constant value */
+    case ExpressionKind::Conditional: {
+        if (!e.is_prvalue())
+            return none_value;
+        auto condition = constant(e.condition());
+        if (!condition)
+            return none_value;
+        if (*condition)
+            return constant(e.if_true());
+        return constant(e.if_false());
+    }
+    case ExpressionKind::Comma:
+        return none_value;
     case ExpressionKind::Binary: {
         auto left = constant(e.left());
         if (!left)
@@ -609,6 +637,38 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         if (block_stack && !b.is_terminated())
             b.stack_restore(*block_stack);
         block_stack = outer;
+        return;
+    }
+    /* [stmt.if]/1: "If the condition yields true the first substatement
+       is executed.  If the else part of the selection statement is present
+       and the condition yields false, the second substatement is
+       executed."  /3: the init-statement's objects are the statement's,
+       destroyed after it; the condition is a full-expression
+       ([intro.execution]/5) */
+    case StatementKind::If: {
+        using codegen::gen::Label;
+        uint32_t mark = live.size();
+        if (auto init = s.init_statement())
+            statement(*init, b);
+        uint32_t condition_mark = live.size();
+        Value condition = expression(s.condition(), b);
+        end_full_expression(condition_mark, b);
+        if (b.is_terminated() || failed)
+            return;
+        Label then = b.label();
+        Label otherwise = b.label();
+        Label joined = b.label();
+        b.branch_if(condition, then, otherwise);
+        b.place(then);
+        substatement(s.then_statement(), b);
+        if (!b.is_terminated())
+            b.branch(joined);
+        b.place(otherwise);
+        if (auto second = s.else_statement())
+            substatement(*second, b);
+        b.place(joined);
+        destroy_live(mark, b);
+        live.resize(mark);
         return;
     }
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
@@ -672,6 +732,18 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     }
     }
+}
+
+/* [stmt.select]/2: "The substatement in a selection-statement (each
+   substatement, in the else form of the if statement) implicitly defines
+   a block scope": its objects end with it */
+void Lowering::substatement(Statement s, FunctionBuilder &b)
+{
+    uint32_t mark = live.size();
+    statement(s, b);
+    if (!b.is_terminated())
+        destroy_live(mark, b);
+    live.resize(mark);
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of its scalar (an
@@ -1092,9 +1164,17 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         destroy(*e.type().as_class(), object, b);
         return;
     }
+    /* (and [expr.comma]/1: the left operand, then the right) */
     case ExpressionKind::Binary:
+    case ExpressionKind::Comma:
         discarded(e.left(), b);
         discarded(e.right(), b);
+        return;
+    case ExpressionKind::Logical:
+        (void)logical(e, b);
+        return;
+    case ExpressionKind::Conditional:
+        discarded_conditional(e, b);
         return;
     /* [expr.ref]/1: "The postfix expression before the dot or arrow is
        evaluated" */
@@ -1394,6 +1474,13 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return binary(e, b);
     case ExpressionKind::Unary:
         return unary(e, b);
+    case ExpressionKind::Logical:
+        return logical(e, b);
+    case ExpressionKind::Conditional:
+        return conditional(e, false, b);
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        return expression(e.right(), b);
     /* [class.this]/1: the object pointer the function was called with */
     case ExpressionKind::This:
         return *this_value;
@@ -1419,6 +1506,100 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     refuse(e.where(), "expr", "lowering this prvalue");
     return b.integer(vir::Type::I32, 0);
+}
+
+void Lowering::evaluated_on_one_path(uint32_t mark, Location at)
+{
+    if (live.size() != mark)
+        refuse(at, "class.temporary",
+               "a temporary of a conditionally evaluated operand");
+}
+
+Value Lowering::logical(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    codegen::gen::Place result{
+        .address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
+    Value left = expression(e.left(), b);
+    Label right = b.label();
+    Label decided = b.label();
+    Label joined = b.label();
+    if (e.is_logical_and())
+        b.branch_if(left, right, decided);
+    else
+        b.branch_if(left, decided, right);
+    b.place(right);
+    uint32_t mark = live.size();
+    b.store(result, expression(e.right(), b));
+    evaluated_on_one_path(mark, e.right().where());
+    b.branch(joined);
+    b.place(decided);
+    b.store(result, b.integer(vir::Type::I32,
+                              static_cast<int64_t>(!e.is_logical_and())));
+    b.branch(joined);
+    b.place(joined);
+    return b.load(result);
+}
+
+Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    Optional<Scalar> scalar = Scalar::Ptr;
+    if (!glvalue)
+        scalar = scalar_of(e.type());
+    if (!scalar) {
+        refuse(e.where(), "expr.cond", "lowering a conditional of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    codegen::gen::Place result{
+        .address = b.slot(scalar_bytes(*scalar), scalar_bytes(*scalar)),
+        .scalar = *scalar,
+        .align = scalar_bytes(*scalar)};
+    Value condition = expression(e.condition(), b);
+    Label if_true = b.label();
+    Label if_false = b.label();
+    Label joined = b.label();
+    b.branch_if(condition, if_true, if_false);
+    for (bool first : {true, false}) {
+        Expression operand = e.if_false();
+        if (first)
+            operand = e.if_true();
+        if (first)
+            b.place(if_true);
+        else
+            b.place(if_false);
+        uint32_t mark = live.size();
+        Value value;
+        if (glvalue)
+            value = address(operand, b);
+        else
+            value = expression(operand, b);
+        evaluated_on_one_path(mark, operand.where());
+        b.store(result, value);
+        b.branch(joined);
+    }
+    b.place(joined);
+    return b.load(result);
+}
+
+void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    Value condition = expression(e.condition(), b);
+    Label if_true = b.label();
+    Label if_false = b.label();
+    Label joined = b.label();
+    b.branch_if(condition, if_true, if_false);
+    b.place(if_true);
+    uint32_t mark = live.size();
+    discarded(e.if_true(), b);
+    evaluated_on_one_path(mark, e.if_true().where());
+    b.branch(joined);
+    b.place(if_false);
+    discarded(e.if_false(), b);
+    evaluated_on_one_path(mark, e.if_false().where());
+    b.branch(joined);
+    b.place(joined);
 }
 
 /* [expr.unary.op]/7-/10: +, -, ! and ~ of the (promoted) operand's
@@ -1660,7 +1841,15 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
+    case ExpressionKind::Logical:
         break;
+    /* [expr.comma]/1: the right operand's object; [expr.cond]/7.1: the
+       chosen operand's */
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        return address(e.right(), b);
+    case ExpressionKind::Conditional:
+        return conditional(e, true, b);
     }
     refuse(e.where(), "basic.lval", "lowering this glvalue");
     return b.integer(vir::Type::Ptr, 0);

@@ -25,6 +25,9 @@ class StatementRules
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
+    /* [stmt.select] */
+    Analysed<Statement> selection_statement(SelectionStatement written);
+    Analysed<Statement> substatement(SyntaxElement written);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
     void unused_result(Expression discarded);

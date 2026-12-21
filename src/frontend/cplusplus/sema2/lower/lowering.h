@@ -74,6 +74,7 @@ class Lowering
                                   codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
@@ -96,6 +97,17 @@ class Lowering
     Optional<int64_t> constant_impl(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [expr.log.and], [expr.log.or]: the right operand evaluated only
+       when the left does not decide */
+    codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [expr.cond]/1: the chosen operand's value, or of a glvalue its
+       address; discarded: evaluated for its effects alone */
+    codegen::gen::Value conditional(Expression e, bool glvalue,
+                                    codegen::gen::FunctionBuilder &b);
+    void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
+    /* (an operand evaluated on one path only: a temporary it makes would
+       be destroyed on every path) */
+    void evaluated_on_one_path(uint32_t mark, Location at);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
     /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
        assignment */

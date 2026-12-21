@@ -20,6 +20,9 @@ enum class StatementKind : uint8_t {
     /* [stmt.expr]: an expression statement, or a null statement (no
        operand) */
     Expression,
+    /* [stmt.if]: an init-statement, a condition contextually converted to
+       bool, the substatement, and the one after else */
+    If,
 };
 
 class Statement : public Handle<StatementIndex>
@@ -41,6 +44,12 @@ class Statement : public Handle<StatementIndex>
     /* [stmt.dcl]: the variables a declaration statement declares */
     class Variables;
     Variables variables() const;
+    /* [stmt.if]: its init-statement, condition (a bool prvalue), first
+       substatement and the else one */
+    Optional<Statement> init_statement() const;
+    Expression condition() const;
+    Statement then_statement() const;
+    Optional<Statement> else_statement() const;
 
   private:
     uint32_t statement_count() const;

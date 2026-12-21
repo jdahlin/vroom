@@ -41,5 +41,6 @@ sema2-static-assert.cpp:37:35: note: expression evaluates to '1 == 3'
 sema2-static-assert.cpp:38:8: error: unknown linkage language [dcl.link]
 sema2-static-assert.cpp:43:15: error: static assertion failed [dcl.pre]
 sema2-static-assert.cpp:44:17: error: static assertion failed due to requirement '1 == 2': nested [dcl.pre]
-sema2-static-assert.cpp:45:16: error: -fsema2 does not analyse a comma operator yet [expr.comma]
+sema2-static-assert.cpp:45:16: warning: left operand of comma operator has no effect [-Wunused-value]
+sema2-static-assert.cpp:45:16: error: static assertion failed due to requirement '0 , false': comma inside [dcl.pre]
 sema2-static-assert.cpp:46:15: error: static assertion failed: concatenated message pieces [dcl.pre]

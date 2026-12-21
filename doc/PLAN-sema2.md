@@ -909,6 +909,33 @@ Not yet: a defaulted move assignment, comparison operators
 15,918 refusals (default constructor and destructor) -> 15,878 (copy and
 move); runs first refused at [dcl.fct.def.default] 29 -> 18 -> 12.
 
+### Logical operators, the conditional operator, comma and if
+
+`&&` and `||` ([expr.log.and], [expr.log.or]) contextually convert both
+operands to bool ([conv]/5) and are a `Logical` node; `?:` ([expr.cond])
+is a `Conditional` node of operands already of the result's type: two
+glvalues of one type and category (/5), two void operands (/2.2), the
+same type (/7.1) or arithmetic and enumeration operands after the usual
+arithmetic conversions (/7.2); `,` ([expr.comma]) is a `Comma` node of
+the right operand's type and category.  All three are constant
+expressions when their evaluated operands are, and lowering branches
+(the value through a slot that `promote` makes SSA).  The `if`
+statement ([stmt.if]) with an init-statement and an else part is a
+`StatementKind::If`; each substatement is a block scope
+([stmt.select]/2), the init-statement's objects end with the statement.
+clang's messages: "value of type '{}' is not contextually convertible to
+'bool'", "invalid operands to binary expression", "right/left operand to
+? is void, but ...", and -Wunused-value's "left operand of comma
+operator has no effect" (of a literal, a variable or an enumerator).
+Not yet: an operand of class type (a conversion function to bool, an
+overloaded `&&`, `||` or `,` is called when it exists), pointer operands
+of `?:` (/7.3-/7.5), a temporary of an operand only one path evaluates,
+a condition that declares a variable, `if constexpr`, `switch`.  Tests:
+`src/test/cxx/run/sema2-logical-operators.cpp`,
+`src/test/cxx/run/sema2-if.cpp`,
+`src/test/diag/sema2-logical-operators-ill-formed.cpp`.  vtest sema2:
+15,878 -> 15,611 refusals; 28 -> 31 runs agree with clang.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

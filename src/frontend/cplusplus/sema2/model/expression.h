@@ -72,6 +72,14 @@ enum class ExpressionKind : uint8_t {
                         user-provided default constructor zero-initialized
                         and then default-initialized, a prvalue of the
                         class */
+    Logical,         /* [expr.log.and], [expr.log.or]: && or || of two bool
+                        prvalues, the right evaluated only when the left
+                        does not decide, a bool prvalue */
+    Comma,           /* [expr.comma]: the left a discarded-value
+                        expression, then the right, whose type and category
+                        it has */
+    Conditional,     /* [expr.cond]: one of two operands of one type and
+                        category, chosen by a bool prvalue */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -235,8 +243,15 @@ class Expression : public Handle<ExpressionIndex>
     /* a Binary's operator and its operands (after the usual arithmetic
        conversions, or for a shift the integral promotions) */
     BinaryOperator binary_operator() const;
+    /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;
     Expression right() const;
+    /* a Logical's operator: && (else ||) */
+    bool is_logical_and() const;
+    /* a Conditional's condition and its two operands */
+    Expression condition() const;
+    Expression if_true() const;
+    Expression if_false() const;
     /* an Assignment's object (an lvalue), the value it is given (of a
        compound assignment, computed from Assigned), and of E1 op= E2 its
        op */
