@@ -1,0 +1,2 @@
+sema2-builtin-calls.cpp:3:45: error: the address of an rvalue [expr.unary.op]
+sema2-builtin-calls.cpp:4:27: error: a builtin called with 1 arguments, not 2 [expr.call]

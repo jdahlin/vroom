@@ -1092,6 +1092,18 @@ through `as<Declaration>()`, whose kind check makes it empty.
   rules decide whether they are a third `Failure` or a context of their
   own ("Results of analysis").
 
+### Builtins (#1526)
+
+`rules/expression/builtin-call.cpp`: `__builtin_expect` and
+`__builtin_alloca` are functions declared on first use
+(`Context::builtin_function`, `BuiltinFunction`), so their arguments
+convert as of any call and lowering gives each its operation;
+`__builtin_addressof` is the built-in `&`; `__builtin_constant_p` is 1
+or 0 by the evaluator, its operand unevaluated.  Not yet: a dependent
+operand of `__builtin_constant_p`, and one reading a const variable it
+cannot evaluate (clang folds some).  `alloca`'s block inside a variable
+length array's scope is freed with that array.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,

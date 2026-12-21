@@ -271,6 +271,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
             dependent_arguments = dependent_arguments ||
                                   argument.is_type_dependent() ||
                                   of_current_instantiation(argument.type());
+        /* [impl.clang]: a builtin, which no declaration names */
+        if (found.empty() && !dependent_arguments) {
+            auto builtin =
+                builtin_call(name_written, context.location(name_written), name,
+                             arguments, written_arguments);
+            if (!builtin)
+                return builtin.failure();
+            if (*builtin)
+                return **builtin;
+        }
         if (dependent_arguments && !parenthesized &&
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {

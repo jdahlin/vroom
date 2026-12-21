@@ -738,6 +738,18 @@ Substitution::dependent(Expression pattern,
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
+        if (found.empty()) {
+            ScratchFrame<Expression> builtin_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                builtin_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> unwritten(context.scratch);
+            auto builtin = expressions.builtin_call(
+                SyntaxElement(), at, name, builtin_arguments, unwritten);
+            if (!builtin)
+                return builtin.failure();
+            if (*builtin)
+                return **builtin;
+        }
         /* [temp.arg.explicit]: a template-id's explicit arguments,
            substituted */
         ScratchFrame<TemplateArgument> specified(context.scratch);

@@ -256,7 +256,7 @@ SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	dcl.fct.default
 SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	temp.res
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	over.oper
 SemaCXX/builtin-object-size-cxx14.cpp	not-yet	dcl.init.aggr
-SemaCXX/builtin-overload-resolution.cpp	not-yet	lex.name
+SemaCXX/builtin-overload-resolution.cpp	agree
 SemaCXX/builtin-std-move-nobuiltin.cpp	not-yet	expr.static.cast
 SemaCXX/builtin-std-move-nobuiltin.cpp#2	not-yet	expr.static.cast
 SemaCXX/builtin-std-move.cpp	not-yet	basic.scope.param
@@ -549,7 +549,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-arg-to-func-ptr-call.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-deref.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-pre-increment.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-unevaluated-context.cpp	not-yet	ext.gnu
-SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	not-yet	lex.name
+SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	not-yet	expr.cond
 SemaCXX/warn-unsafe-buffer-usage-function-attr.cpp	not-yet	dcl.decl
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp	not-yet	temp.mem
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp#2	not-yet	temp.mem
@@ -816,9 +816,9 @@ src/test/cxx/sema/gram/expr.const-dynamic-cast-empty-base.cpp	not-yet	dcl.conste
 src/test/cxx/sema/gram/expr.const-dynamic-cast-private-base.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-enum-out-of-range.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-float-infinity.cpp	agree
-src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	not-yet	lex.name
-src/test/cxx/sema/gram/expr.const-fold-local-const-float.cpp	not-yet	lex.name
-src/test/cxx/sema/gram/expr.const-folding-const-float.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-fold-local-const-float.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-folding-const-float.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-gnu-conditional-once.cpp	not-yet	expr.pre
 src/test/cxx/sema/gram/expr.const-gnu-conditional-weak.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-immediate-non-constant-class.cpp	not-yet	expr.const
@@ -832,7 +832,7 @@ src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	not-yet	expr.p
 src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-lifetime-extended-dtor.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-member-access-after-destroy.cpp	not-yet	expr.ref
-src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	agree
 src/test/cxx/sema/gram/expr.const-modify-outside-member.cpp	agree
 src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-narrowing-to-float.cpp	agree

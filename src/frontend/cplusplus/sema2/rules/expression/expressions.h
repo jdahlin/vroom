@@ -252,6 +252,12 @@ class ExpressionRules
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
     bool builtin_is_constant_evaluated(SyntaxElement name);
+    /* [impl.clang]: a call of the builtin `name` names, none when it names
+       none; `callee` and `written` empty in an instantiation */
+    Analysed<Optional<Expression>>
+    builtin_call(SyntaxElement callee, Location place, Name name,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,

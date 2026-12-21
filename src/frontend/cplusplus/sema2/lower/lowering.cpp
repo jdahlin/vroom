@@ -1327,12 +1327,32 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 
 /* [expr.call]: a call of a function, named or through a pointer, whose
    parameters and result are scalars: the result's value, if it has one */
+/* [impl.clang]: the operation of a builtin function's call */
+Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
+{
+    ScratchFrame<Value> arguments(context.scratch);
+    for (Expression argument : e.arguments())
+        arguments.append(expression(argument, b));
+    switch (e.called().builtin()) {
+    case BuiltinFunction::Expect:
+        return arguments[0];
+    case BuiltinFunction::Alloca:
+        return b.stack_allocate(arguments[0]);
+    case BuiltinFunction::None:
+        break;
+    }
+    VBUG("a call of no builtin lowered as one");
+}
+
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 {
     Optional<Function> named;
     Type returns = Type::fundamental(FundamentalType::Void);
     bool variadic = false;
     OwnedArray<Type> parameter_types;
+    if (e.kind() == ExpressionKind::Call &&
+        e.called().builtin() != BuiltinFunction::None)
+        return builtin_call(e, b);
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
         /* [expr.const]/13: an immediate invocation is a constant, not a

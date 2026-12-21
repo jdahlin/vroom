@@ -823,6 +823,11 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+BuiltinFunction Function::builtin() const
+{
+    return record().builtin;
+}
+
 bool Function::is_main() const
 {
     return record().main;
