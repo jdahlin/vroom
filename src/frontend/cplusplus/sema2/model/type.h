@@ -178,7 +178,7 @@ class ReferenceType;
 class Type
 {
   public:
-    /* [dcl.spec.auto.general]/1: the placeholder auto stands for, in a
+    /* [dcl.spec.auto]/1: the placeholder auto stands for, in a
        declared type until the initializer has replaced it
        ([dcl.type.auto.deduct]); no type an entity is given */
     static constexpr Type placeholder()

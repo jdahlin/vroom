@@ -230,7 +230,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return function_declarator(made, parts, specifiers);
         }
     }
-    /* [dcl.spec.auto.general]/3: a function's placeholder return type,
+    /* [dcl.spec.auto]/3: a function's placeholder return type,
        deduced from its return statements, is not analysed yet */
     if (specifiers.placeholder &&
         (meaning->function || type.as_function_type()))
@@ -499,7 +499,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         auto deduced = deduced_type(id, type, *initial);
         if (!deduced)
             return deduced.failure();
-        /* [dcl.spec.auto.general]/7: "if the type that replaces the
+        /* [dcl.spec.auto]/7: "if the type that replaces the
            placeholder type is not the same in each deduction, the program
            is ill-formed" (clang compares the deduced types whole) */
         if (specifiers.first_deduced &&

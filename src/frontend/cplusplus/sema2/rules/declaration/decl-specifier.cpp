@@ -170,7 +170,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         default:
             break;
         }
-        /* [dcl.spec.auto.general]/1: auto, a placeholder for a type
+        /* [dcl.spec.auto]/1: auto, a placeholder for a type
            deduced from an initializer: of a variable's declaration only
            so far (a function's, a parameter's and decltype(auto) are
            refused) */

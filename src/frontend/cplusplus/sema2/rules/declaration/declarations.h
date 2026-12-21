@@ -87,11 +87,11 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
-    /* [dcl.spec.auto.general]/1: where auto was written, when the
+    /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
     SyntaxElement placeholder;
-    /* [dcl.spec.auto.general]/7: the type the first declarator deduced
+    /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;
     mutable SyntaxElement first_id;

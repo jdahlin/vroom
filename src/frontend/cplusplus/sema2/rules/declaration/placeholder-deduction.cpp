@@ -22,7 +22,7 @@ namespace cplusplus::sema2
 Analysed<Expression> DeclarationRules::placeholder_initializer(
     SyntaxElement id, SyntaxElement placeholder, SyntaxElement initializer)
 {
-    /* [dcl.spec.auto.general]/4: each declarator "shall be followed by a
+    /* [dcl.spec.auto]/4: each declarator "shall be followed by a
        non-empty initializer" */
     if (!initializer)
         return context.ill_formed(id, "dcl.spec.auto",
@@ -47,7 +47,7 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
                             "auto deduced from a braced-init-list");
                     return clause;
                 },
-                /* [dcl.spec.auto.general]/4: "the expression-list shall be a
+                /* [dcl.spec.auto]/4: "the expression-list shall be a
            single assignment-expression" */
                 [&](ParenthesizedInitializer list) -> Result {
                     ScratchFrame<SyntaxElement> items(context.scratch);
