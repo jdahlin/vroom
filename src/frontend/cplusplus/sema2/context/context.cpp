@@ -3,6 +3,7 @@
  * is.
  */
 #include "context.h"
+#include "lists.h"
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
 #include "statement-nodes.h"
@@ -133,22 +134,6 @@ LvalueToRvalue::LvalueToRvalue(Expression glvalue)
             glvalue.type());
 }
 
-/* a run of a list: the elements' indexes, appended together */
-template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements, CheckedSpan<const H> handles)
-{
-    Run<Element> run{.first = elements.next(), .count = handles.size()};
-    for (H handle : handles)
-        elements.append(handle.index());
-    return run;
-}
-template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements,
-                         const ScratchFrame<H> &handles)
-{
-    return list(elements, handles.span());
-}
-
 Statement Context::append(const Storage::StatementRecord &record)
 {
     return {storage, storage.statements.append(record)};
@@ -162,107 +147,6 @@ Run<StatementIndex> Context::listed(CheckedSpan<const Statement> statements)
 Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 {
     return list(storage.variable_lists, variables);
-}
-
-void Context::make_constructor(Function function, Class of)
-{
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .constructor = true;
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    record.constructors++;
-    /* [class.default.ctor]/1: "If there is no user-declared constructor for
-       class X, a non-explicit constructor having no parameters is
-       implicitly declared as defaulted"; a declared one is not trivial
-       (/3: "not user-provided"; make_defaulted's is) */
-    ParameterList parameters = function.parameters();
-    if (parameters.empty() && !parameters.variadic()) {
-        record.default_constructor = function.index();
-        record.nontrivial_default_constructor = true;
-    }
-    /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
-       a copy constructor if its first parameter is of type X&, const X&,
-       volatile X& or const volatile X&, and either there are no other
-       parameters or else all other parameters have default arguments";
-       /2, a move constructor's, is X&& (default arguments are not
-       analysed yet: one parameter) */
-    if (parameters.size() != 1 || parameters.variadic())
-        return;
-    auto reference = (*parameters.begin()).type.as_reference();
-    /* (as_class first: an array's cv-unqualified type is another record,
-       which unqualified() does not make) */
-    Optional<Class> referred;
-    if (reference)
-        referred = reference->referred().as_class();
-    if (referred && *referred == of) {
-        record.copy_constructor_declared = true;
-        record.nontrivial_copy = true;
-        if (reference->is_lvalue())
-            record.lvalue_copy_constructor = true;
-        else
-            record.move_constructor = function.index();
-    }
-}
-
-void Context::make_destructor(Function function, Class of)
-{
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    record.destructor = function.index();
-    record.nontrivial_destructor = true;
-}
-
-void Context::make_defaulted(Function function, Class of)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    storage.functions[d.detail.function_record()].defaulted = true;
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    /* [class.dtor]/8: trivial "if it is not user-provided and if: the
-       destructor is not virtual" and its subobjects' are */
-    if (function.name().is_destructor()) {
-        record.nontrivial_destructor = function.is_virtual();
-        return;
-    }
-    if (!function.is_constructor())
-        return;
-    if (function.parameters().empty()) {
-        record.nontrivial_default_constructor = false;
-        return;
-    }
-    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
-       is not user-provided" (and its subobjects' are, decided at the
-       class's closing brace): not trivial while another is user-provided */
-    bool provided = false;
-    for (Declaration member : of.members()) {
-        auto other = member.as_function();
-        if (!other || !other->is_constructor() || other->is_defaulted())
-            continue;
-        ParameterList parameters = other->parameters();
-        if (parameters.size() != 1 || parameters.variadic())
-            continue;
-        auto reference = (*parameters.begin()).type.as_reference();
-        provided = provided ||
-                   (reference &&
-                    reference->referred().unqualified() == Type::of_class(of));
-    }
-    record.nontrivial_copy = provided;
-}
-
-void Context::member_initializers(Function constructor,
-                                  CheckedSpan<const Declaration> initialized,
-                                  CheckedSpan<const Expression> initializers)
-{
-    Storage::FunctionRecord &record =
-        storage.functions[storage.declarations[constructor.index()]
-                              .detail.function_record()];
-    /* (the two lists in step: Function::member_initializer) */
-    check_element(initialized.size() == initializers.size());
-    record.initialized = list(storage.variable_lists, initialized);
-    record.initializers = list(storage.expression_lists, initializers);
 }
 
 void Context::initialize_variable(Variable variable, Expression initializer)
@@ -463,14 +347,6 @@ Function Context::declare_function(Location at, Name name, Type returns,
                              .internal = internal}));
 }
 
-void Context::make_inline(Function function)
-{
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .inline_ = true;
-}
-
 Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           Type returns,
                                           FunctionParameters parameters,
@@ -562,58 +438,6 @@ void Context::make_final(Class c)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]
         .final_ = true;
-}
-
-void Context::make_virtual(Function function, Class of, Optional<uint32_t> slot,
-                           bool final_)
-{
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    Storage::FunctionRecord &f =
-        storage.functions[storage.declarations[function.index()]
-                              .detail.function_record()];
-    record.polymorphic = true;
-    if (auto primary = of.primary_base())
-        record.vtable_functions =
-            std::max(record.vtable_functions, primary->vtable_functions());
-    f.virtual_ = true;
-    f.final_ = final_;
-    if (slot) {
-        f.vtable_slot = *slot;
-        return;
-    }
-    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
-    f.vtable_slot = record.vtable_functions;
-    record.vtable_functions++;
-    if (function.name().is_destructor())
-        record.vtable_functions++;
-}
-
-void Context::make_static_member(Function function)
-{
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .static_member = true;
-}
-
-void Context::define_function(Function function, Statement body,
-                              FunctionParameters parameters,
-                              Scope parameter_scope)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    Storage::FunctionRecord &f = storage.functions[d.detail.function_record()];
-    f.body = body.index();
-    f.definition_parameters = parameters;
-    f.parameter_scope = parameter_scope.index();
-}
-
-void Context::delete_function(Function function)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    storage.functions[d.detail.function_record()].deleted = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,

@@ -252,6 +252,11 @@ class ExpressionRules
         CheckedSpan<const TemplateArgument> given;
         ExplicitEnds ends;
     };
+    Checked
+    consider_found(OverloadResolution &resolution, const LookupResult &found,
+                   const ScratchFrame<Expression> &arguments,
+                   Optional<ExplicitArguments> specified,
+                   Optional<CheckedSpan<const TemplateArgument>> substituted);
     Analysed<Expression> member_function_call(
         SyntaxElement callee, Name name, Expression object, LookupResult found,
         const ScratchFrame<Expression> &arguments,

@@ -437,6 +437,41 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
     return {given.data() + start, ends[i] - start};
 }
 
+/* [over.match.funcs]/7, [temp.over]/1: the candidates of `found`: each
+   function, and of each function template the specialization deduction
+   finds, its explicit arguments first ([temp.arg.explicit]/3: by
+   template in order (`specified`), or one list for every template (an
+   instantiation's call, `substituted`)); /4: a template-id names
+   templates alone */
+Checked ExpressionRules::consider_found(
+    OverloadResolution &resolution, const LookupResult &found,
+    const ScratchFrame<Expression> &arguments,
+    Optional<ExplicitArguments> specified,
+    Optional<CheckedSpan<const TemplateArgument>> substituted)
+{
+    TemplateRules templates(context);
+    uint32_t next_given = 0;
+    for (Declaration d : found) {
+        if (auto t = d.as_template()) {
+            CheckedSpan<const TemplateArgument> mine;
+            if (substituted)
+                mine = *substituted;
+            if (specified)
+                mine = explicit_of(specified->given, specified->ends,
+                                   next_given++);
+            auto candidate = templates.call_candidate(*t, arguments, mine);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                resolution.consider(**candidate);
+            continue;
+        }
+        if (!specified && !substituted)
+            resolution.consider(*d.as_function());
+    }
+    return done;
+}
+
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression> ExpressionRules::named_call(
     SyntaxElement callee, Location place, Name name, LookupResult found,
@@ -450,30 +485,10 @@ Analysed<Expression> ExpressionRules::named_call(
                                       argument_dependent);
     OverloadResolution resolution(context, place, name, arguments);
     TemplateRules templates(context);
-    uint32_t next_given = 0;
-    for (Declaration d : found) {
-        if (auto t = d.as_template()) {
-            /* [temp.over]/1: a function template's candidate is the
-               specialization deduction finds, if it does;
-               [temp.arg.explicit]/3 its explicit arguments first */
-            CheckedSpan<const TemplateArgument> mine;
-            /* (an instantiation's: the same for each template) */
-            if (substituted)
-                mine = *substituted;
-            if (specified)
-                mine = explicit_of(specified->given, specified->ends,
-                                   next_given++);
-            auto candidate = templates.call_candidate(*t, arguments, mine);
-            if (!candidate)
-                return candidate.failure();
-            if (*candidate)
-                resolution.consider(**candidate);
-            continue;
-        }
-        /* [temp.arg.explicit]/4: a template-id names templates alone */
-        if (!specified && !substituted)
-            resolution.consider(*d.as_function());
-    }
+    if (Checked considered = consider_found(resolution, found, arguments,
+                                            specified, substituted);
+        !considered)
+        return considered.failure();
     while (Optional<Declaration> d = dependent.next()) {
         if (specified || substituted)
             return context.not_yet(place, "temp.arg.explicit",
@@ -543,25 +558,15 @@ Analysed<Expression> ExpressionRules::member_function_call(
     OverloadResolution resolution(context, place, name, arguments);
     resolution.implied_object(object);
     resolution.written(closing, written);
-    TemplateRules templates(context);
-    uint32_t next_given = 0;
-    for (Declaration d : found) {
-        /* [temp.mem]/1, [temp.over]/1: a member function template's
-           specialization deduction finds */
-        if (auto t = d.as_template()) {
-            CheckedSpan<const TemplateArgument> mine;
-            if (specified)
-                mine = explicit_of(given.span(), ends, next_given++);
-            auto candidate = templates.call_candidate(*t, arguments, mine);
-            if (!candidate)
-                return candidate.failure();
-            if (*candidate)
-                resolution.consider(**candidate);
-            continue;
-        }
-        if (!specified)
-            resolution.consider(*d.as_function());
-    }
+    /* [temp.mem]/1: a member function template's candidate as any
+       function template's */
+    Optional<ExplicitArguments> explicit_;
+    if (specified)
+        explicit_ = ExplicitArguments{.given = given.span(), .ends = ends};
+    if (Checked considered =
+            consider_found(resolution, found, arguments, explicit_, none_value);
+        !considered)
+        return considered.failure();
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)

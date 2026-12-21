@@ -3,6 +3,7 @@
  * members: a constructor's ctor-initializer.
  */
 #include "../declaration/declarations.h"
+#include "../../context/function-writer.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "special-members.h"
@@ -46,11 +47,11 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                                            initialized.size()),
             false))
         return special.must_initialize(constructor, of, *missing);
-    context.member_initializers(
-        constructor,
-        CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
-        CheckedSpan<const Expression>(initializers.data(),
-                                      initializers.size()));
+    FunctionWriter(context, constructor)
+        .member_initializers(CheckedSpan<const Declaration>(initialized.data(),
+                                                            initialized.size()),
+                             CheckedSpan<const Expression>(
+                                 initializers.data(), initializers.size()));
     return done;
 }
 

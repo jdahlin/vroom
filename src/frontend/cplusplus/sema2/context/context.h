@@ -226,13 +226,6 @@ class Context : public Diagnostics
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);
-    /* [dcl.inline]/2: the function is inline */
-    void make_inline(Function function);
-    /* [class.static.mfct]: the function is a static member */
-    void make_static_member(Function function);
-    /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
-       slot `slot` of its virtual table (a new one past the last when
-       none: [abi:vtable-components]); /4: final */
     /* [namespace.memdef]/3: a function a friend declaration first
        declares, a member of `target` its name is not introduced in */
     Function declare_hidden_function(Scope target, Location at, Name name,
@@ -259,14 +252,6 @@ class Context : public Diagnostics
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
-    void make_virtual(Function function, Class of, Optional<uint32_t> slot,
-                      bool final_);
-    /* [dcl.fct.def.general]: the function's definition gives it its body */
-    void define_function(Function function, Statement body,
-                         FunctionParameters parameters, Scope parameter_scope);
-    /* [dcl.fct.def.delete]/1: a deleted definition, a definition with
-       no body */
-    void delete_function(Function function);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
@@ -371,20 +356,6 @@ class Context : public Diagnostics
        implementation-defined": the Itanium ABI's here, not Microsoft's
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
     bool lays_out_bit_fields() const;
-    /* [class.ctor]: `function` is a constructor of class `of` */
-    void make_constructor(Function function, Class of);
-    /* [class.dtor]: `function` is the destructor of class `of` */
-    void make_destructor(Function function, Class of);
-    /* [dcl.fct.def.default]/5: the default constructor or destructor
-       `function` of `of`, explicitly defaulted on its first declaration:
-       trivial as the implicit one would be ([class.default.ctor]/3,
-       [class.dtor]/8, decided with the class's subobjects) */
-    void make_defaulted(Function function, Class of);
-    /* [class.base.init]: a constructor's mem-initializers: the base
-       classes and data members initialized, and their initializers */
-    void member_initializers(Function constructor,
-                             CheckedSpan<const Declaration> initialized,
-                             CheckedSpan<const Expression> initializers);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
@@ -471,6 +442,7 @@ class Context : public Diagnostics
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
     friend class Specializations;
+    friend class FunctionWriter;
     friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
