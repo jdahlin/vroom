@@ -19,7 +19,8 @@ class Lowering
     Optional<codegen::gen::Scalar> scalar_of(Type type) const;
     Lowering(Context &context, BackEnd &back_end)
         : context(context), back_end(back_end),
-          folding(context, EvaluationPurpose::Folding)
+          folding(context, EvaluationPurpose::Folding),
+          initialization(context, EvaluationPurpose::Language)
     {
     }
     uint64_t constant_visits() const
@@ -96,6 +97,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    /* a static initializer's value: the fold, or a constant expression's */
+    Optional<int64_t> static_value(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -140,6 +143,7 @@ class Lowering
     Context &context;
     BackEnd &back_end;
     Evaluator folding;
+    Evaluator initialization;
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;

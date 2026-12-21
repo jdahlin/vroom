@@ -25,7 +25,7 @@ nothing.
 |---|---|---|
 | EC0 | The evaluator's clients and baselines | done |
 | EC1 | Scalar evaluation extracted; notes from structured failures; lowering's second walker removed | done |
-| EC2 | Typed values, objects, frames, constexpr calls (and code for constexpr functions) | |
+| EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | scalars done |
 | EC3 | Statements, loops, mutation, control flow | |
 | EC4 | References, pointers, subobjects, lifetimes | |
 | EC5 | Constructors, aggregates, member functions, destruction | |
@@ -56,12 +56,21 @@ changes neither.
 - A rule explains a failure from the result it kept, without evaluating
   again.
 
-## Still to decide in EC2
+## EC2: what runs
 
-- A step, depth and memory budget; a status for an exhausted one.
-- `Value` wider than 64 bits (`__int128` is refused today).
-- Lowering emits no constexpr function and refuses a call of one; executing
-  bodies is not enough for `int result = id(size);` to run.
+- A call of a non-member, non-variadic constexpr function with integral,
+  enumeration or floating parameters and result (at most 64 bits), its body
+  compound, declaration, expression, null and return statements.  Objects
+  live on `context.scratch`; a step is a call or a statement; the limits are
+  clang's (512 calls deep, 1048576 steps).
+- Lowering emits a constexpr function where it is used and calls it; a static
+  initializer it cannot fold is evaluated as a constant expression.
+- `vtest sema2`: 73 to 76 agree, 11284 to 11005 refusals.
+
+Refused: member functions, class, reference and pointer types, `__int128`,
+every other statement, a modification (EC3), an immediate function.  Notes
+have no "in call to" backtrace.  clang rejects a constexpr function with no
+return statement where it is defined; sema2 only at a call.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

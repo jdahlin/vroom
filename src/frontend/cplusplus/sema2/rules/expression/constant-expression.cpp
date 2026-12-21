@@ -26,8 +26,8 @@ ConstantExpressionRules::evaluate(Expression prvalue, Report report)
         return Optional<uint64_t>(result.value);
     if (result.status == EvaluationStatus::Unsupported) {
         if (report == Report::Refusals)
-            return context.not_yet(result.unsupported_at->where(),
-                                   result.subclause, result.what);
+            return context.not_yet(*result.unsupported_at, result.subclause,
+                                   result.what);
         refused = true;
     }
     failed = prvalue;
@@ -106,6 +106,28 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
             type);
         return;
     }
+    case Violation::UndefinedFunction:
+        context.note(result.at->where(),
+                     "undefined function '{}' cannot be used in a constant "
+                     "expression",
+                     result.at->called().name());
+        context.note(result.at->called().where(), "declared here");
+        return;
+    case Violation::NoReturn:
+        context.note(result.at->where(), "control reached end of {} function",
+                     "constexpr");
+        return;
+    case Violation::DepthExceeded:
+        context.note(result.at->where(),
+                     "constexpr evaluation exceeded maximum depth of {} calls",
+                     common::Int128{512});
+        return;
+    case Violation::StepsExceeded:
+        context.note(result.at->where(),
+                     "constexpr evaluation hit maximum step limit; possible "
+                     "infinite {}?",
+                     "loop");
+        return;
     case Violation::Operation:
         note_fault(result, declared);
         return;

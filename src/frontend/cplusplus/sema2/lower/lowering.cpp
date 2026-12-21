@@ -81,6 +81,13 @@ static uint32_t scalar_bytes(Scalar s)
     return codegen::gen::scalar_size(s);
 }
 
+/* [dcl.constexpr]/1: a constexpr function is inline, its definition emitted
+   where it is used ([dcl.inline]/6) */
+static bool defined_where_used(Function f)
+{
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -178,7 +185,7 @@ void Lowering::scope(Scope region, bool functions)
                member: emitted where used, or as its explicit declaration
                says) */
             bool instantiated = f->specialization() || f->instantiated_from();
-            if (functions && !f->is_inline() && !instantiated)
+            if (functions && !defined_where_used(*f) && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
@@ -198,10 +205,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
     auto body = f.body();
     if (!body)
         return;
-    /* [dcl.constexpr]/1: a constexpr or consteval function is inline, its
-       definition emitted only where it is used ([dcl.inline]); nothing
-       calls one yet */
-    if (f.constexpr_kind() != ConstexprKind::None)
+    /* [expr.const]/13: an immediate function is only evaluated, never
+       emitted */
+    if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
@@ -297,7 +303,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
        here, the back end making no alias); an inline one's C1 is made
        where it is used, which calls only C2 */
     if ((f.is_constructor() || f.name().is_destructor()) && !as &&
-        !f.is_inline()) {
+        !defined_where_used(f)) {
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
         function(f, back_end.defined_function(name.data(), name.size(),
@@ -459,7 +465,7 @@ void Lowering::variable(Variable v)
     }
     int64_t value = 0;
     if (auto initializer = v.initializer()) {
-        auto known = constant(*initializer);
+        auto known = static_value(*initializer);
         if (!known) {
             context.not_yet(v.where(), "basic.start.dynamic",
                             "a dynamic initialization");
@@ -476,6 +482,18 @@ void Lowering::variable(Variable v)
 
 /* the fold of `e`, the value its code would compute (no diagnostics; a
    node with none is not walked again) */
+Optional<int64_t> Lowering::static_value(Expression e)
+{
+    if (auto known = constant(e))
+        return known;
+    /* [basic.start.static]/2: constant initialization is that of a constant
+       expression, which may call constexpr functions */
+    EvaluationResult result = initialization.evaluate(e);
+    if (result.status != EvaluationStatus::Value)
+        return none_value;
+    return static_cast<int64_t>(result.value);
+}
+
 Optional<int64_t> Lowering::constant(Expression e)
 {
     EvaluationResult result = folding.evaluate(e);
@@ -1283,10 +1301,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     OwnedArray<Type> parameter_types;
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
-        /* (a constexpr function's definition is not emitted yet) */
-        if (f.constexpr_kind() != ConstexprKind::None) {
-            refuse(e.where(), "dcl.constexpr",
-                   "a call of a constexpr function");
+        /* [expr.const]/13: an immediate invocation is a constant, not a
+           call */
+        if (f.constexpr_kind() == ConstexprKind::Consteval) {
+            refuse(e.where(), "expr.const", "an immediate invocation");
             return b.integer(vir::Type::I32, 0);
         }
         named = f;
@@ -1432,7 +1450,7 @@ Symbol Lowering::function_symbol(Function f)
        instantiation likewise, in each unit that uses it */
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
-    if (f.body() && (f.is_inline() || instantiated)) {
+    if (f.body() && (defined_where_used(f) || instantiated)) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
@@ -1485,7 +1503,7 @@ void Lowering::static_local(Variable v)
 {
     int64_t value = 0;
     if (auto initializer = v.initializer()) {
-        auto known = constant(*initializer);
+        auto known = static_value(*initializer);
         if (!known) {
             refuse(v.where(), "stmt.dcl",
                    "a static local's dynamic initialization");

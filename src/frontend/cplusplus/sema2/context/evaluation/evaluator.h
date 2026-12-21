@@ -43,6 +43,10 @@ enum class Violation : uint8_t {
     NonConstexprCall,       /* [expr.const]/5.2 */
     EnumerationRange,       /* [expr.static.cast]/10 */
     Operation,              /* [expr.const]/5.7, `operation.fault` */
+    UndefinedFunction,      /* [expr.const]/5.3 */
+    NoReturn,               /* [stmt.return]/2, of a call */
+    DepthExceeded,          /* [implimits] */
+    StepsExceeded,          /* [implimits] */
 };
 
 struct EvaluationResult {
@@ -59,8 +63,8 @@ struct EvaluationResult {
     uint64_t operand = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
-    /* an Unsupported's expression and rule */
-    Optional<Expression> unsupported_at;
+    /* an Unsupported's place and rule */
+    Optional<Location> unsupported_at;
     const char *subclause = "";
     const char *what = "";
 };
@@ -82,7 +86,26 @@ class Evaluator
 
   private:
     EvaluationResult evaluate_node(Expression prvalue);
+    /* an object of automatic storage duration of an active call */
+    struct Binding {
+        DeclarationIndex variable;
+        bool initialized = false;
+        uint64_t value = 0;
+    };
+    /* how a statement ended: on to the next, or with the call's result (a
+       return's value, or why there is none) */
+    struct Flow {
+        bool done = false;
+        EvaluationResult result;
+    };
+    EvaluationResult call(Expression call);
+    EvaluationResult invoke(Expression call, Function f, Statement body);
+    Flow execute(Statement s);
+    Flow declare(Variable variable, Location at);
+    EvaluationResult discard(Expression e);
     EvaluationResult read(Expression prvalue);
+    Optional<EvaluationResult> read_local(Expression glvalue,
+                                          Variable variable);
     EvaluationResult conversion(Expression prvalue);
     EvaluationResult within_enumeration(Expression conversion, uint64_t operand,
                                         uint64_t converted);
@@ -96,6 +119,16 @@ class Evaluator
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;
     uint64_t visit_count = 0;
+    /* the outermost call's: the objects of the active calls, the current
+       call's from frame_base on */
+    ScratchFrame<Binding> *bindings = nullptr;
+    uint32_t frame_base = 0;
+    /* the active calls, and the calls and statements since the outermost */
+    uint32_t depth = 0;
+    uint32_t steps = 0;
+    /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
+    static constexpr uint32_t depth_limit = 512;
+    static constexpr uint32_t step_limit = 1048576;
 };
 
 } // namespace cplusplus::sema2

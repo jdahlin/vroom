@@ -39,7 +39,7 @@ EvaluationResult unsupported(Expression at, const char *subclause,
                              const char *what)
 {
     return {.status = EvaluationStatus::Unsupported,
-            .unsupported_at = at,
+            .unsupported_at = at.where(),
             .subclause = subclause,
             .what = what};
 }
@@ -68,7 +68,7 @@ EvaluationResult operated(Expression at, const OperationValue &value,
 EvaluationResult Evaluator::evaluate(Expression prvalue)
 {
     ++visit_count;
-    if (!folding() || in_initializer)
+    if (!folding() || in_initializer || depth)
         return evaluate_node(prvalue);
     if (prvalue.lowering_nonconstant())
         return not_constant();
@@ -99,10 +99,12 @@ EvaluationResult Evaluator::read(Expression prvalue)
                                "a read of a class member");
     }
     if (glvalue.kind() != ExpressionKind::Name)
-        return not_constant();
+        return unsupported(prvalue, "expr.const", "a read of this glvalue");
     auto variable = glvalue.named().as_variable();
     if (!variable)
         return not_constant();
+    if (auto local = read_local(glvalue, *variable))
+        return *local;
     if (!variable->is_potentially_constant())
         return violated(Violation::NonConstantVariable, glvalue, *variable);
     /* (none in its own initializer, `constexpr int b = b;`, nor before
@@ -125,16 +127,29 @@ EvaluationResult Evaluator::read(Expression prvalue)
         return violated(Violation::InitializerNotConstant, glvalue, *variable);
     context.begin_constant(*variable);
     EvaluationResult result;
+    bool publish = !folding() || variable->is_constexpr();
     {
         Restore<bool> evaluating(in_initializer, true);
+        /* (a constexpr variable has no object to read: its initializer is
+           a constant expression, which lowering's fold evaluates as one) */
+        Restore<EvaluationPurpose> as(purpose);
+        if (variable->is_constexpr())
+            purpose = EvaluationPurpose::Language;
+        /* (the initializer is not of the active call) */
+        Restore<uint32_t> outside(frame_base);
+        if (bindings)
+            frame_base = bindings->size();
         result = evaluate(*initializer);
     }
     /* a value is final, and so is "not constant"; an unsupported one, and
        lowering's fold, leave the question open */
     Optional<Optional<uint64_t>> found;
-    if (!folding() && has_value(result))
+    bool limited = result.violation == Violation::DepthExceeded ||
+                   result.violation == Violation::StepsExceeded;
+    if (publish && has_value(result))
         found = Optional<uint64_t>(result.value);
-    else if (!folding() && result.status == EvaluationStatus::NotConstant)
+    else if (publish && !limited &&
+             result.status == EvaluationStatus::NotConstant)
         found = Optional<uint64_t>();
     context.end_constant(*variable, found);
     if (has_value(result))
@@ -270,24 +285,18 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         return value_of(prvalue.value());
     case ExpressionKind::LvalueToRvalue:
         return read(prvalue);
-    /* /5.2: "an invocation of a non-constexpr function" is not a core
-       constant expression; of a constexpr function, its evaluation
-       decides */
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
-        if (prvalue.called().constexpr_kind() == ConstexprKind::None)
-            return violated(Violation::NonConstexprCall, prvalue);
-        return unsupported(prvalue, "expr.const",
-                           "the constant evaluation of a call");
+        return call(prvalue);
     /* (addresses are not modelled yet: no pointer's value is known) */
     case ExpressionKind::IndirectCall:
         return unsupported(prvalue, "expr.const",
                            "the constant evaluation of a call through a "
                            "pointer");
     /* /5.1: "this ([expr.prim.this]), except in a constexpr function
-       ([dcl.constexpr]) that is being evaluated as part of E" (no constexpr
-       function's body is evaluated yet); a temporary of class type has no
-       value of the model's */
+       ([dcl.constexpr]) that is being evaluated as part of E" (no member
+       function is evaluated yet); a temporary of class type has no value
+       of the model's */
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
@@ -382,12 +391,17 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         return evaluate(prvalue.right());
     }
     }
+    /* (within a call, an object of the call may be modified: not modelled
+       yet) */
+    if (depth && (prvalue.kind() == ExpressionKind::Assignment ||
+                  prvalue.kind() == ExpressionKind::PostIncrement))
+        return unsupported(prvalue, "expr.const",
+                           "a modification in a constexpr function");
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
        literal type that refers to a non-volatile object whose lifetime
        began within the evaluation of E" (no object's lifetime begins in
-       the expressions evaluated here: a constexpr function's body is not
-       yet) */
+       the expression evaluated here) */
     if (prvalue.kind() == ExpressionKind::Assignment ||
         prvalue.kind() == ExpressionKind::PostIncrement)
         return violated(Violation::Modification, prvalue);

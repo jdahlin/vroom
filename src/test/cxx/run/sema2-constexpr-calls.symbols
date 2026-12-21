@@ -1,0 +1,11 @@
+_Z2idi weak comdat
+_Z3addii weak comdat
+_Z3fibi weak comdat
+_Z5twicei weak comdat
+_ZZ4mainE4kept local
+a global
+b global
+chained global
+main global
+result global
+statically global

@@ -189,7 +189,7 @@ CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.mem
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	not-yet	dcl.pre
 CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	expr.prim.fold
 CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	not-yet	temp.inst
-CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	not-yet	expr.const
+CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	not-yet	temp.variadic
 CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	not-yet	basic.link
 CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	not-yet	temp.names
 CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	not-yet	dcl.spec.auto
@@ -220,7 +220,7 @@ SemaCXX/GH161671.cpp	not-yet	dcl.spec.auto
 SemaCXX/GH190333.cpp	not-yet	expr.prim.fold
 SemaCXX/GH195416.cpp	not-yet	class.local
 SemaCXX/GH222605.cpp	not-yet	stmt.pre
-SemaCXX/GH62596.cpp	not-yet	expr.const
+SemaCXX/GH62596.cpp	agree
 SemaCXX/GH83461.cpp	not-yet	dcl.spec.auto
 SemaCXX/P1155.cpp	not-yet	dcl.fct.def.delete
 SemaCXX/PR172001.cpp	not-yet	expr.spaceship
@@ -518,7 +518,7 @@ SemaCXX/warn-self-comparisons.cpp	agree
 SemaCXX/warn-shadow-in-lambdas.cpp	not-yet	expr.prim.lambda
 SemaCXX/warn-thread-safety-analysis.cpp	not-yet	dcl.decl
 SemaCXX/warn-thread-safety-analysis.cpp#2	not-yet	dcl.decl
-SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	not-yet	temp.inst
+SemaCXX/warn-thread-safety-late-parsing-instantiation.cpp	not-yet	dcl.decl
 SemaCXX/warn-thread-safety-late-parsing.cpp	not-yet	expr.prim.lambda
 SemaCXX/warn-throw-out-noexcept-coro.cpp	not-yet	temp.mem
 SemaCXX/warn-unsafe-buffer-usage-array.cpp	not-yet	expr.static.cast
@@ -836,7 +836,7 @@ src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	not-yet	l
 src/test/cxx/sema/gram/expr.const-modify-outside-member.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-narrowing-to-float.cpp	agree
-src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	dcl.fct.spec
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	over.oper
@@ -877,7 +877,7 @@ src/test/cxx/sema/gram/expr.new.placeholder.cpp	not-yet	expr.new
 src/test/cxx/sema/gram/expr.prim.id.qual-pseudo-destructor-alias-template.cpp	not-yet	temp.mem
 src/test/cxx/sema/gram/expr.ref-static-member-inactive-union.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.sizeof.ill-formed.cpp	not-parsed
-src/test/cxx/sema/gram/expr.static.cast-enum-range.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.static.cast-enum-range.cpp	agree
 src/test/cxx/sema/gram/expr.typeid-incomplete-type-info.cpp	not-yet	expr.post
 src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	expr.sizeof
