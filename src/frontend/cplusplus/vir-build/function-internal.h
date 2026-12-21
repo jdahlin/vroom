@@ -1208,12 +1208,7 @@ class Emitter
     Value int128_overflow(NodeList items, ::codegen::gen::Binary o,
                           bool is_signed);
     Value subscript_index(SemanticIndex node_index);
-    struct Signed {
-        Value value;
-        bool is_signed = false;
-    };
-    Value mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
-                         ::codegen::gen::Scalar to, Value &stored);
+    using Signed = ::codegen::gen::Signed;
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
     Value bit_operation(Name name, Name what, Value v, Value fallback,
                         uint32_t count, Scalar from, Scalar to);

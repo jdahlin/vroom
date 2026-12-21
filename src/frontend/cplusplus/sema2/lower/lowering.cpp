@@ -147,6 +147,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
                   abi);
     vir::Function built{};
+    popcount_instruction = back_end.has_popcount(member.symbol);
     FunctionBuilder b(&built, back_end.target(), member.symbol.reference(),
                       abi.signature, back_end.windows());
     locals.clear();
@@ -233,6 +234,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     bool passed_parameters = abi.parameters_passed;
     const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
+    popcount_instruction = back_end.has_popcount(symbol);
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
     locals.clear();
@@ -1321,6 +1323,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
         return;
@@ -1332,12 +1335,45 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 /* [impl.clang]: the operation of a builtin function's call */
 Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
 {
+    if (e.called().builtin() == BuiltinId::Fabsl) {
+        refuse(e.where(), "basic.fundamental", "lowering a long double");
+        return b.integer(vir::Type::I32, 0);
+    }
     ScratchFrame<Value> arguments(context.scratch);
     for (Expression argument : e.arguments())
         arguments.append(expression(argument, b));
     switch (e.called().builtin()) {
     case BuiltinId::Expect:
         return arguments[0];
+    case BuiltinId::Popcountg: {
+        Scalar from = *scalar_of((*e.arguments().begin()).type());
+        Scalar word = Scalar::U32;
+        if (codegen::gen::scalar_size(from) == 8)
+            word = Scalar::U64;
+        Value x = b.convert(arguments[0], from, word);
+        return b.convert(b.population(x, popcount_instruction), word,
+                         Scalar::I32);
+    }
+    case BuiltinId::MulOverflow: {
+        auto next = e.arguments().begin();
+        std::array<codegen::gen::Signed, 2> operands;
+        for (uint32_t i = 0; i < 2; i++, ++next) {
+            Scalar from = *scalar_of((*next).type());
+            operands[i] = {.value = b.convert(arguments[i], from, Scalar::I64),
+                           .is_signed = codegen::gen::scalar_is_signed(from)};
+        }
+        Scalar to = *scalar_of((*next).type().as_pointer()->pointee());
+        Value stored{};
+        Value over = b.mixed_overflow(codegen::gen::Binary::Mul, operands[0],
+                                      operands[1], to, stored);
+        b.store(
+            {.address = arguments[2], .scalar = to, .align = scalar_bytes(to)},
+            b.convert(stored, Scalar::I64, to));
+        return b.convert(over, Scalar::U32, Scalar::Bool);
+    }
+    case BuiltinId::Fabs:
+    case BuiltinId::Fabsf:
+        return b.absolute(arguments[0]);
     case BuiltinId::Alloca:
         /* [ext:clang_vla]: a variable length array's end gives the stack
            back, a later alloca's block with it */
@@ -1353,11 +1389,16 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     case BuiltinId::MemSet:
     case BuiltinId::StrCmp:
     case BuiltinId::StrLen:
+    case BuiltinId::LAbs:
+    case BuiltinId::LLAbs:
     case BuiltinId::None:
     case BuiltinId::AddressOf:
     case BuiltinId::ConstantP:
     case BuiltinId::IsConstantEvaluated:
         break;
+    case BuiltinId::Fabsl:
+        refuse(e.where(), "basic.fundamental", "lowering a long double");
+        return b.integer(vir::Type::I32, 0);
     }
     VBUG("a call of no builtin function lowered as one");
 }
@@ -1369,8 +1410,9 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     bool variadic = false;
     OwnedArray<Type> parameter_types;
     if (e.kind() == ExpressionKind::Call &&
-        (e.called().builtin() == BuiltinId::Expect ||
-         e.called().builtin() == BuiltinId::Alloca))
+        e.called().builtin() != BuiltinId::None &&
+        !*builtin_table[static_cast<uint32_t>(e.called().builtin()) - 1]
+              .library)
         return builtin_call(e, b);
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
@@ -1735,6 +1777,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
         break;
@@ -2136,6 +2179,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::Literal:

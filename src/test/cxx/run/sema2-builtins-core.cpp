@@ -8,6 +8,28 @@ static_assert(__builtin_expect(1, 0) == 1);
 static_assert(__builtin_constant_p(__builtin_expect(3, 0)));
 static_assert(noexcept(__builtin_expect(1, 0)));
 static_assert(noexcept(__builtin_alloca(1)));
+constexpr int known(int x)
+{
+    return __builtin_constant_p(x);
+}
+static_assert(known(42) == 1);
+int may_throw();
+int no_throw() noexcept;
+static_assert(!noexcept(__builtin_constant_p(may_throw())));
+static_assert(noexcept(__builtin_constant_p(no_throw())));
+template <int N> constexpr int probed()
+{
+    return __builtin_constant_p(N);
+}
+static_assert(probed<3>() == 1);
+int overload(int *)
+{
+    return 1;
+}
+int overload(int)
+{
+    return 0;
+}
 int counted;
 int count()
 {
@@ -45,6 +67,10 @@ int main()
     wrong += __builtin_constant_p(three) != 1;
     wrong += __builtin_constant_p("text") != 1;
     wrong += counted != 0;
+    volatile int runtime = 1;
+    wrong += known(runtime) != 0;
+    wrong += overload(__builtin_constant_p(local)) != 0;
+    wrong += overload(0) != 0;
     void *a = __builtin_alloca(sizeof(int) * 4);
     void *b = __builtin_alloca(sizeof(int) * 4);
     wrong += a == b;

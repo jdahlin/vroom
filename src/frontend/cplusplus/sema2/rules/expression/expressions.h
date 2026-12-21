@@ -251,6 +251,8 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
+    /* [impl.clang]: __builtin_constant_p(operand) */
+    Analysed<Expression> constant_probe(Location place, Expression operand);
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
     Analysed<Optional<Expression>>

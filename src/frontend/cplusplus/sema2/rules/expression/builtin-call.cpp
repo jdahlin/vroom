@@ -24,6 +24,13 @@ spelled_builtin(const Context &context, Name name)
     return none_value;
 }
 
+static bool is_int128(Type type)
+{
+    return type.is_integral() &&
+           (type.representation() == FundamentalType::Int128 ||
+            type.representation() == FundamentalType::UnsignedInt128);
+}
+
 static Type builtin_type(Context &context, BuiltinType type)
 {
     switch (type) {
@@ -33,6 +40,14 @@ static Type builtin_type(Context &context, BuiltinType type)
         return Type::fundamental(FundamentalType::Int);
     case BuiltinType::LongInt:
         return Type::fundamental(FundamentalType::LongInt);
+    case BuiltinType::LongLongInt:
+        return Type::fundamental(FundamentalType::LongLongInt);
+    case BuiltinType::Float:
+        return Type::fundamental(FundamentalType::Float);
+    case BuiltinType::Double:
+        return Type::fundamental(FundamentalType::Double);
+    case BuiltinType::LongDouble:
+        return Type::fundamental(FundamentalType::LongDouble);
     case BuiltinType::Size:
         return Type::fundamental(context.size_type());
     case BuiltinType::VoidPointer:
@@ -66,6 +81,34 @@ static bool reads_const_variable(Expression e)
     return reads != 0;
 }
 
+Analysed<Expression> ExpressionRules::constant_probe(Location place,
+                                                     Expression operand)
+{
+    /* (an object of class type is no constant to it) */
+    bool scalar = !operand.type().as_class() &&
+                  operand.kind() != ExpressionKind::StringLiteral;
+    if (scalar && !operand.is_prvalue())
+        operand = new (context) LvalueToRvalue{operand};
+    bool constant = operand.kind() == ExpressionKind::StringLiteral;
+    if (scalar && !operand.is_value_dependent()) {
+        ConstantExpressionRules rules(context);
+        auto value =
+            rules.evaluate(operand, ConstantExpressionRules::Report::Nothing);
+        if (!value)
+            return value.failure();
+        constant = static_cast<bool>(*value);
+        if (!constant && rules.refused_quietly())
+            return context.not_yet(place, "expr.const",
+                                   "__builtin_constant_p of this operand");
+        if (!constant && reads_const_variable(operand))
+            return context.not_yet(place, "expr.const",
+                                   "__builtin_constant_p of a const "
+                                   "variable's value");
+    }
+    return Expression(new (context) ConstantProbeNode(
+        place, Type::fundamental(FundamentalType::Int), operand, constant));
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -81,6 +124,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                   "{}",
                                   arguments.size(),
                                   static_cast<uint32_t>(builtin->arguments));
+    ScratchFrame<Type> types(context.scratch);
+    Type returns = Type::fundamental(FundamentalType::Void);
     switch (builtin->id) {
     case BuiltinId::AddressOf: {
         /* (the built-in &, whatever the operand's class overloads) */
@@ -90,43 +135,62 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return Optional<Expression>(*address);
     }
     case BuiltinId::ConstantP: {
-        Expression operand = arguments[0];
-        if (operand.is_value_dependent() || operand.is_type_dependent())
-            return context.not_yet(place, "temp.dep.constexpr",
-                                   "__builtin_constant_p of a dependent "
-                                   "operand");
-        uint64_t constant = 0;
-        /* (an object of class type is no constant to it) */
-        if (operand.kind() == ExpressionKind::StringLiteral) {
-            constant = 1;
-        } else if (!operand.type().as_class()) {
-            if (!operand.is_prvalue())
-                operand = new (context) LvalueToRvalue{operand};
-            ConstantExpressionRules rules(context);
-            auto value = rules.evaluate(
-                operand, ConstantExpressionRules::Report::Nothing);
-            if (!value)
-                return value.failure();
-            if (*value)
-                constant = 1;
-            else if (rules.refused_quietly())
-                return context.not_yet(place, "expr.const",
-                                       "__builtin_constant_p of this "
-                                       "operand");
-            else if (reads_const_variable(operand))
-                return context.not_yet(place, "expr.const",
-                                       "__builtin_constant_p of a const "
-                                       "variable's value");
-        }
-        return Optional<Expression>(new (context) LiteralExpression(
-            place, Type::fundamental(FundamentalType::Int), constant,
-            LiteralCategory::Integer));
+        auto probed = constant_probe(place, arguments[0]);
+        if (!probed)
+            return probed.failure();
+        return Optional<Expression>(*probed);
     }
     /* [meta.const.eval] */
     case BuiltinId::IsConstantEvaluated:
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
             TypeTraitKind::IsConstantEvaluated, {}));
+    case BuiltinId::Popcountg: {
+        Type operand = arguments[0].type();
+        if (operand.is_dependent() || operand.as_enumeration() ||
+            is_int128(operand))
+            return context.not_yet(place, "expr.call",
+                                   "__builtin_popcountg of this type");
+        if (!operand.is_integral() ||
+            context.is_signed(operand.representation()))
+            return context.ill_formed(place, "expr.call",
+                                      "__builtin_popcountg of '{}', no "
+                                      "unsigned integer type",
+                                      operand);
+        types.append(operand.unqualified());
+        returns = Type::fundamental(FundamentalType::Int);
+        break;
+    }
+    case BuiltinId::MulOverflow: {
+        for (uint32_t i = 0; i < 2; i++) {
+            Type operand = arguments[i].type();
+            if (operand.is_dependent() || operand.as_enumeration() ||
+                is_int128(operand))
+                return context.not_yet(place, "expr.call",
+                                       "__builtin_mul_overflow of this type");
+            if (!operand.is_integral())
+                return context.ill_formed(place, "expr.call",
+                                          "__builtin_mul_overflow of '{}', "
+                                          "no integer type",
+                                          operand);
+            types.append(operand.unqualified());
+        }
+        auto result = arguments[2].type().as_pointer();
+        if (!result || !result->pointee().is_integral() ||
+            result->pointee().is_const())
+            return context.ill_formed(place, "expr.call",
+                                      "__builtin_mul_overflow's result in "
+                                      "'{}', no pointer to a non-const "
+                                      "integer",
+                                      arguments[2].type());
+        if (is_int128(result->pointee()) ||
+            result->pointee().representation() == FundamentalType::Bool)
+            return context.not_yet(place, "expr.call",
+                                   "__builtin_mul_overflow into this type");
+        types.append(context.pointer_to(result->pointee()));
+        returns = Type::fundamental(FundamentalType::Bool);
+        break;
+    }
     case BuiltinId::Expect:
     case BuiltinId::Alloca:
     case BuiltinId::MemCmp:
@@ -136,16 +200,20 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     case BuiltinId::MemSet:
     case BuiltinId::StrCmp:
     case BuiltinId::StrLen:
+    case BuiltinId::LAbs:
+    case BuiltinId::LLAbs:
+    case BuiltinId::Fabs:
+    case BuiltinId::Fabsf:
+    case BuiltinId::Fabsl:
+        for (uint32_t i = 0; i < builtin->arguments; i++)
+            types.append(builtin_type(context, builtin->parameters[i]));
+        returns = builtin_type(context, builtin->returns);
         break;
     case BuiltinId::None:
         VBUG("no builtin in the table");
     }
-    ScratchFrame<Type> types(context.scratch);
-    for (uint32_t i = 0; i < builtin->arguments; i++)
-        types.append(builtin_type(context, builtin->parameters[i]));
-    Function function = context.builtin_function(
-        *builtin, place, name, builtin_type(context, builtin->returns),
-        types.span());
+    Function function =
+        context.builtin_function(*builtin, place, name, returns, types.span());
     OverloadResolution resolution(context, place, name, arguments);
     resolution.consider(function);
     ScratchFrame<ConversionSequence> sequences(context.scratch);

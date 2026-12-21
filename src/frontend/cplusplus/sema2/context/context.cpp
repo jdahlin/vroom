@@ -373,8 +373,18 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
 {
     Optional<Function> &made =
         builtin_functions[static_cast<uint32_t>(builtin.id)];
-    if (made)
-        return *made;
+    /* (a custom-checked builtin is declared again when its operands' types
+       differ from the last call's) */
+    if (made) {
+        bool same = true;
+        uint32_t i = 0;
+        for (Parameter parameter : made->parameters()) {
+            same = same && parameter.type == parameters[i];
+            i++;
+        }
+        if (same)
+            return *made;
+    }
     FunctionParameters list = parameters_start();
     list.non_throwing = builtin.nothrow;
     for (Type parameter : parameters)

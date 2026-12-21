@@ -50,7 +50,8 @@ Expression Expression::operand() const
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
-    if (record.kind == ExpressionKind::Noexcept)
+    if (record.kind == ExpressionKind::Noexcept ||
+        record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
@@ -371,6 +372,8 @@ bool Expression::is_value_dependent() const
         return condition().is_value_dependent() ||
                if_true().is_value_dependent() ||
                if_false().is_value_dependent();
+    case ExpressionKind::ConstantProbe:
+        return operand().is_value_dependent();
     case ExpressionKind::Call:
         for (Expression argument : arguments())
             if (argument.is_value_dependent())
@@ -848,7 +851,8 @@ uint64_t Expression::value() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::TypeTrait)
         return record.payload.type_trait.value;
-    if (record.kind == ExpressionKind::Noexcept)
+    if (record.kind == ExpressionKind::Noexcept ||
+        record.kind == ExpressionKind::ConstantProbe)
         return record.payload.noexcept_.value;
     if (record.kind == ExpressionKind::Enumerator)
         return Declaration(*home, record.payload.name.declaration)

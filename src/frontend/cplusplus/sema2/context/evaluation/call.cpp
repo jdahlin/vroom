@@ -2,6 +2,7 @@
  * call.cpp: the evaluation of a call of a constexpr function
  * (evaluator.h): its arguments in the caller's objects, then its body.
  */
+#include <bit>
 #include "evaluator.h"
 #include "../restore.h"
 
@@ -27,22 +28,25 @@ static EvaluationResult unsupported_call(Expression call, const char *what)
    evaluated */
 EvaluationResult Evaluator::builtin_call(Expression call, BuiltinId builtin)
 {
-    const BuiltinDescriptor &described =
-        builtin_table[static_cast<uint32_t>(builtin) - 1];
-    /* (a constexpr library function reads through addresses) */
-    if (builtin != BuiltinId::Expect && described.constexpr_) {
+    /* (these have side effects no constant expression has) */
+    if (builtin == BuiltinId::Alloca || builtin == BuiltinId::MemSet)
+        return failed_call(Violation::NonConstexprCall, call);
+    /* (clang evaluates the others) */
+    if (builtin != BuiltinId::Expect && builtin != BuiltinId::Popcountg) {
         if (folding())
             return {.status = EvaluationStatus::NotConstant};
         return unsupported_call(call, "the constant evaluation of this "
                                       "builtin");
     }
-    if (builtin != BuiltinId::Expect)
-        return failed_call(Violation::NonConstexprCall, call);
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
     EvaluationResult first = evaluate(*next);
     if (first.status != EvaluationStatus::Value)
         return first;
+    if (builtin == BuiltinId::Popcountg) {
+        first.value = static_cast<uint64_t>(std::popcount(first.value));
+        return first;
+    }
     EvaluationResult second = evaluate(*++next);
     if (second.status != EvaluationStatus::Value)
         return second;

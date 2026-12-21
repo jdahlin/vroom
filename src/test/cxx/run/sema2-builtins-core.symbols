@@ -1,4 +1,7 @@
 _Z5countv global
+_Z5knowni weak comdat
 _Z8expectedIcElT_ weak comdat
+_Z8overloadPi global
+_Z8overloadi global
 counted global
 main global

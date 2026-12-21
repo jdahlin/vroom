@@ -169,6 +169,8 @@ class Lowering
     Optional<codegen::gen::Value> block_stack;
     /* ... an enclosing block's arrays are in scope */
     bool enclosing_block_stack = false;
+    /* the function being lowered may use popcnt */
+    bool popcount_instruction = false;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

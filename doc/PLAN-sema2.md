@@ -1095,23 +1095,27 @@ through `as<Declaration>()`, whose kind check makes it empty.
 ### Builtins (#1526)
 
 `tools/gen-builtin-registrations.py` writes `frontend/sema2-builtins.h`
-from Clang's records: each builtin's id, spelling, signature and
-attributes (`SEMA2_BUILTINS` names what sema2 implements and the contract
-it was written for; a changed record fails the build).
-`rules/expression/builtin-call.cpp` checks the custom ones
-(`__builtin_addressof` is the built-in `&`, `__builtin_constant_p` is 1
-or 0 by the evaluator, its operand unevaluated) and declares the others
-on first use (`Context::builtin_function`), nonthrowing and constexpr as
-their records say, so arguments convert as of any call;
-`Evaluator::builtin_call` and lowering give each its operation.  Not yet:
-a dependent operand of `__builtin_constant_p`, one reading a const
-variable it cannot evaluate (clang folds some), and lowering
-`__builtin_alloca` where a variable length array is in scope (the
-array's end would give the block back, as GCC documents of its own).
+from Clang's records: each builtin's id, spelling, signature, attributes
+and C library function (`SEMA2_BUILTINS` names what sema2 implements and
+the contract it was written for; a changed record fails the build).
+`rules/expression/builtin-call.cpp` checks the custom ones and declares
+the others on first use (`Context::builtin_function`), nonthrowing and
+constexpr as their records say, so arguments convert as of any call;
+`Evaluator::builtin_call` and lowering give each its operation.
 
-The memory and string builtins (`memcpy`, `memmove`, `memset`, `memcmp`,
-`memchr`, `strcmp`, `strlen`) are calls of the C library's functions.
-Not yet: their constant evaluation, which needs addresses.
+Core: `__builtin_expect`, `alloca`, `addressof` (the built-in `&`) and
+`constant_p` (`ExpressionKind::ConstantProbe`: no literal, its operand
+kept for noexcept, templates and constexpr calls).  Memory and strings:
+calls of the C library's functions.  Arithmetic: `popcountg`,
+`mul_overflow` (the expansions `FunctionBuilder` shares with the old
+front end), `labs`, `llabs`, `fabs`, `fabsf`, `fabsl`.
+
+Not yet: constant evaluation of the memory, string, overflow, `labs` and
+`fabs` builtins; `__builtin_constant_p` of a const variable it cannot
+evaluate (clang folds some); `__int128`, enumeration and `bool`-result
+forms of `popcountg` and `mul_overflow`; lowering `fabsl`, and
+`__builtin_alloca` where a variable length array is in scope (the array's
+end would give the block back, as GCC documents of its own).
 
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 

@@ -1178,6 +1178,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
         return e.value();

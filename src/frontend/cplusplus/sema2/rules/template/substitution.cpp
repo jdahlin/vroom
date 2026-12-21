@@ -440,6 +440,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return ExpressionRules(context).measure(
             at, at, pattern.measures_alignment(), *operand, measured);
     }
+    /* [impl.clang]: probed again of the substituted operand */
+    case ExpressionKind::ConstantProbe: {
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        if (*made == pattern.operand() && !pattern.is_value_dependent())
+            return pattern;
+        return ExpressionRules(context).constant_probe(at, *made);
+    }
     case ExpressionKind::Name: {
         /* the pattern's parameter or local variable is the
            instantiation's */

@@ -252,13 +252,39 @@ SEMA2_BUILTINS = (
      {'NoThrow', 'Constexpr'}, None),
     ('StrLen', 'StrLen', '__builtin_strlen', 'size_t(char const*)',
      {'NoThrow', 'Constexpr'}, None),
+    ('Popcountg', 'Popcountg', '__builtin_popcountg', 'int(...)',
+     {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'}, 1),
+    ('MulOverflow', 'MulOverflow', '__builtin_mul_overflow', 'bool(...)',
+     {'NoThrow', 'CustomTypeChecking', 'Constexpr'}, 3),
+    ('Abs', 'LAbs', '__builtin_labs', 'long int(long int)',
+     {'NoThrow', 'Const'}, None),
+    ('Abs', 'LLAbs', '__builtin_llabs', 'long long int(long long int)',
+     {'NoThrow', 'Const'}, None),
+    ('Fabs', 'Fabs', '__builtin_fabs', 'double(double)', {'NoThrow', 'Const'},
+     None),
+    ('Fabs', 'Fabsf', '__builtin_fabsf', 'float(float)', {'NoThrow', 'Const'},
+     None),
+    ('Fabs', 'Fabsl', '__builtin_fabsl', 'long double(long double)',
+     {'NoThrow', 'Const'}, None),
 )
+# the records that alias a library function, and its header
+SEMA2_ALIASES = {
+    'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
+    'fabs': 'math.h', 'fabsf': 'math.h', 'fabsl': 'math.h',
+}
 # the builtins that are calls of the C library's function of the same name
-SEMA2_LIBRARY = ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen')
+SEMA2_ALIASES |= dict.fromkeys(
+    ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
+SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
+                 'strlen', 'labs', 'llabs')
 SEMA2_TYPES = {
     'bool': 'Bool',
     'int': 'Int',
     'long int': 'LongInt',
+    'long long int': 'LongLongInt',
+    'float': 'Float',
+    'double': 'Double',
+    'long double': 'LongDouble',
     'size_t': 'Size',
     'void*': 'VoidPointer',
     'void const*': 'ConstVoidPointer',
@@ -278,14 +304,14 @@ def generate_sema2(reader):
             raise ValueError(f'{record}: expected one {name}, got {len(found)}')
         row, = found
         short = name.removeprefix('__builtin_')
-        # the record's alias of a library function, and its header
         alias = ('', '')
-        if id_ == 'Alloca':
-            alias = ('alloca', 'stdlib.h')
-        elif short in SEMA2_LIBRARY:
-            alias = (short, 'string.h')
-        library = short if short in (*SEMA2_LIBRARY, 'memcmp') else ''
-        if (row['prototype_template'] != prototype
+        if short in SEMA2_ALIASES:
+            alias = (short, SEMA2_ALIASES[short])
+        library = short if short in SEMA2_LIBRARY else ''
+        given = row['prototype_template'].replace('T', row['type_substitution'])
+        if not row['type_substitution']:
+            given = row['prototype_template']
+        if (given != prototype
                 or set(row['attributes']) != attributes or row['features']
                 or (row['alias_of'], row['header']) != alias):
             raise ValueError(f'{record}: its contract changed')
@@ -298,6 +324,9 @@ def generate_sema2(reader):
             count = len(types)
         else:
             returns, types, count = 'None', [], custom
+        # (BuiltinDescriptor holds three)
+        if len(types) > 3:
+            raise ValueError(f'{record}: more than three parameters')
         types += ['None'] * (3 - len(types))
         flags = [str(a in attributes).lower() for a in
                  ('NoThrow', 'Constexpr', 'CustomTypeChecking',

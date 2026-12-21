@@ -230,6 +230,18 @@ struct NoexceptResult : ExpressionNode {
     }
 };
 
+/* [impl.clang]: __builtin_constant_p(operand), `value` where nothing more
+   is known of the operand than here, a prvalue of `result` */
+struct ConstantProbeNode : ExpressionNode {
+    template <class At>
+    ConstantProbeNode(At at, Type result, Expression operand, bool value)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::ConstantProbe,
+              {.noexcept_ = {.operand = operand.index(), .value = value}})
+    {
+    }
+};
+
 /* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
 struct EnumeratorName : ExpressionNode {
     template <class At>

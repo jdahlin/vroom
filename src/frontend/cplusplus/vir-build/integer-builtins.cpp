@@ -6,73 +6,6 @@ namespace cplusplus::codegen::virbuild
 
 /* ... of operands of different signedness, one of them 64 bits: each as a
    sign and a magnitude, so that no 64-bit type need hold the exact result */
-Value Emitter::mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
-                              ::codegen::gen::Scalar to, Value &stored)
-{
-    using ::codegen::gen::Binary;
-    using ::codegen::gen::Compare;
-    using ::codegen::gen::Scalar;
-    Value zero = word(0);
-    auto wide = [&](Value flag) {
-        return b->convert(flag, Scalar::U32, Scalar::I64);
-    };
-    auto below = [&](Value l, Value m) {
-        return wide(b->compare(Compare::Lt, l, m, false));
-    };
-    auto differs = [&](Value l, Value m) {
-        return wide(b->compare(Compare::Ne, l, m, false));
-    };
-    /* v, negated if negative (0 or 1) */
-    auto negated = [&](Value v, Value negative) {
-        Value m = op(Binary::Sub, zero, negative);
-        return op(Binary::Sub, op(Binary::Xor, v, m), m);
-    };
-    auto sign = [&](const Signed &v) {
-        if (!v.is_signed)
-            return zero;
-        return wide(b->compare(Compare::Lt, v.value, zero, true));
-    };
-    Value xs = sign(x), ys = sign(y);
-    Value xm = negated(x.value, xs), ym = negated(y.value, ys);
-    if (o == Binary::Sub)
-        ys = op(Binary::Xor, ys, word(1));
-    Value magnitude, negative, over;
-    if (o == Binary::Mul) {
-        magnitude = op(Binary::Mul, xm, ym);
-        negative = op(Binary::Xor, xs, ys);
-        over = differs(b->multiply_high(xm, ym, false), zero);
-    } else {
-        Value apart = op(Binary::Xor, xs, ys);
-        Value sum = op(Binary::Add, xm, ym);
-        Value less = below(xm, ym);
-        Value difference = negated(op(Binary::Sub, xm, ym), less);
-        Value m = op(Binary::Sub, zero, apart);
-        magnitude = op(Binary::Xor, sum,
-                       op(Binary::And, op(Binary::Xor, sum, difference), m));
-        /* of opposite signs: that of the larger */
-        negative = op(Binary::Xor, xs, op(Binary::And, apart, less));
-        Value wrapped = below(sum, xm);
-        Value same_signs = op(Binary::Xor, apart, word(1));
-        over = op(Binary::And, wrapped, same_signs);
-    }
-    stored = negated(magnitude, negative);
-    uint32_t bits = ::codegen::gen::scalar_size(to) * 8;
-    uint64_t largest = ~uint64_t{0} >> (64 - bits);
-    Value out_of_range;
-    if (::codegen::gen::scalar_is_signed(to)) {
-        largest >>= 1;
-        out_of_range =
-            below(op(Binary::Add, word(largest), negative), magnitude);
-    } else {
-        Value too_big = below(word(largest), magnitude);
-        Value nonzero = differs(magnitude, zero);
-        Value negative_nonzero = op(Binary::And, negative, nonzero);
-        out_of_range = op(Binary::Or, too_big, negative_nonzero);
-    }
-    over = op(Binary::Or, over, out_of_range);
-    return b->convert(over, Scalar::I64, Scalar::U32);
-}
-
 /* [ext:gnu_library_builtins] __builtin_{,s,u}{add,sub,mul}{,l,ll}_overflow
    and __builtin_addc: the exact result stored truncated, true if it does
    not fit */
@@ -174,9 +107,9 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     Value zero = word(0);
     if (!same && !narrow) {
         Value stored;
-        Value over =
-            mixed_overflow(o, {.value = x, .is_signed = left_signed},
-                           {.value = y, .is_signed = right_signed}, to, stored);
+        Value over = b->mixed_overflow(
+            o, {.value = x, .is_signed = left_signed},
+            {.value = y, .is_signed = right_signed}, to, stored);
         b->store(result, b->convert(stored, Scalar::I64, to));
         return over;
     }
@@ -333,41 +266,9 @@ Value Emitter::int128_overflow(NodeList items, Binary o, bool is_signed)
 
 /* [ext:clang_builtin_functions], [ext:gnu_library_builtins]: the bit
    operations of one integer */
-/* the one bits of an i32 or i64; without the instruction, the sums of
-   neighbouring bit fields */
 Value Emitter::population(Value x)
 {
-    if (r.popcount)
-        return b->bits(vir::Op::Popcnt, x);
-    using ::codegen::gen::Binary;
-    vir::Type t = x.type;
-    auto of = [&](Binary what, Value l, Value m) {
-        return b->binary(what, l, m, false, false);
-    };
-    auto repeated = [&](uint64_t v) {
-        if (t == vir::Type::I32)
-            v = static_cast<uint32_t>(v);
-        return b->integer(t, static_cast<int64_t>(v));
-    };
-    auto shifted = [&](Value y, uint64_t by) {
-        return of(Binary::Shr, y, repeated(by));
-    };
-    Value halves = shifted(x, 1);
-    Value odd_bits = of(Binary::And, halves, repeated(0x5555555555555555));
-    x = of(Binary::Sub, x, odd_bits);
-    Value pairs = repeated(0x3333333333333333);
-    Value low_pairs = of(Binary::And, x, pairs);
-    Value quarters = shifted(x, 2);
-    Value high_pairs = of(Binary::And, quarters, pairs);
-    x = of(Binary::Add, low_pairs, high_pairs);
-    Value nibbles = shifted(x, 4);
-    Value summed = of(Binary::Add, x, nibbles);
-    x = of(Binary::And, summed, repeated(0x0f0f0f0f0f0f0f0f));
-    uint64_t top = 56;
-    if (t == vir::Type::I32)
-        top = 24;
-    Value bytes = of(Binary::Mul, x, repeated(0x0101010101010101));
-    return shifted(bytes, top);
+    return b->population(x, r.popcount);
 }
 
 /* the leading (Clz) or trailing (Ctz) zeros of an i64, 64 of zero.  x86-64's

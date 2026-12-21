@@ -112,6 +112,7 @@ class Evaluator
         return run();
     }
     EvaluationResult evaluate_node(Expression prvalue);
+    EvaluationResult probe(Expression prvalue);
     /* an object of automatic storage duration of an active call */
     struct Binding {
         DeclarationIndex variable;
