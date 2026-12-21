@@ -337,16 +337,18 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     }
     /* [ext:clang_type_traits]: its keyword and types, as clang prints
        them */
-    case ExpressionKind::TypeTrait:
+    case ExpressionKind::TypeTrait: {
         out.append(type_trait_keyword(e.trait()));
         out.append("(");
-        for (uint32_t i = 0; i < e.trait_arity(); i++) {
-            if (i)
-                out.append(", ");
-            context.format(out, "{}", e.trait_argument(i));
+        const char *separator = "";
+        for (Type argument : e.trait_arguments()) {
+            out.append(separator);
+            context.format(out, "{}", argument);
+            separator = ", ";
         }
         out.append(")");
         return;
+    }
     /* [expr.ref]: E1.E2 and E1->E2 (whose object is *E1) */
     case ExpressionKind::Member:
         if (e.through_arrow()) {

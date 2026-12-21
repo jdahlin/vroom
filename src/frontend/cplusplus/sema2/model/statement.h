@@ -56,12 +56,6 @@ class Statement : public Handle<StatementIndex>
     /* [stmt.return]/2: a return statement's operand, if it has one; an
        expression statement's expression */
     Optional<Expression> operand() const;
-    /* [stmt.block]/1: a compound statement's statements, in order */
-    class Statements;
-    Statements statements() const;
-    /* [stmt.dcl]: the variables a declaration statement declares */
-    class Variables;
-    Variables variables() const;
     /* [stmt.if]: its init-statement, condition (a bool prvalue), first
        substatement and the else one */
     /* (also a For's or a Switch's init-statement) */
@@ -84,136 +78,23 @@ class Statement : public Handle<StatementIndex>
     uint32_t variable_count() const;
     Statement statement(uint32_t i) const;
     Variable variable(uint32_t i) const;
-};
 
-/* a declaration statement's variables, for a range-for */
-class Statement::Variables
-{
   public:
-    class Iterator : public BidirectionalIterator<Iterator, Variable>
+    /* [stmt.block]/1: a compound statement's statements, in order */
+    using Statements = Positions<Statement, Statement, &Statement::statement,
+                                 &Statement::statement_count>;
+    Statements statements() const
     {
-      public:
-        Iterator() = default;
-        Iterator(Statement declaration, uint32_t at)
-            : declaration(declaration), at(at)
-        {
-        }
-        Variable operator*() const
-        {
-            return declaration->variable(at);
-        }
-        Iterator &operator++()
-        {
-            at++;
-            return *this;
-        }
-        Iterator &operator--()
-        {
-            at--;
-            return *this;
-        }
-        /* (iterators of one range: the same declaration) */
-        friend bool operator==(Iterator a, Iterator b)
-        {
-            return a.at == b.at;
-        }
-
-      private:
-        Optional<Statement> declaration;
-        uint32_t at = 0;
-    };
-    explicit Variables(Statement declaration) : declaration(declaration)
-    {
+        return Statements(*this);
     }
-    Iterator begin() const
+    /* [stmt.dcl]: the variables a declaration statement declares */
+    using Variables = Positions<Statement, Variable, &Statement::variable,
+                                &Statement::variable_count>;
+    Variables variables() const
     {
-        return {declaration, 0};
+        return Variables(*this);
     }
-    Iterator end() const
-    {
-        return {declaration, declaration.variable_count()};
-    }
-    [[nodiscard]] uint32_t size() const
-    {
-        return declaration.variable_count();
-    }
-    [[nodiscard]] bool empty() const
-    {
-        return size() == 0;
-    }
-
-  private:
-    Statement declaration;
 };
-
-/* a compound statement's statements, for a range-for */
-class Statement::Statements
-{
-  public:
-    class Iterator : public BidirectionalIterator<Iterator, Statement>
-    {
-      public:
-        Iterator() = default;
-        Iterator(Statement compound, uint32_t at) : compound(compound), at(at)
-        {
-        }
-        Statement operator*() const
-        {
-            return compound->statement(at);
-        }
-        Iterator &operator++()
-        {
-            at++;
-            return *this;
-        }
-        Iterator &operator--()
-        {
-            at--;
-            return *this;
-        }
-        /* (iterators of one range: the same compound) */
-        friend bool operator==(Iterator a, Iterator b)
-        {
-            return a.at == b.at;
-        }
-
-      private:
-        Optional<Statement> compound;
-        uint32_t at = 0;
-    };
-    explicit Statements(Statement compound) : compound(compound)
-    {
-    }
-    Iterator begin() const
-    {
-        return {compound, 0};
-    }
-    Iterator end() const
-    {
-        return {compound, compound.statement_count()};
-    }
-    [[nodiscard]] uint32_t size() const
-    {
-        return compound.statement_count();
-    }
-    [[nodiscard]] bool empty() const
-    {
-        return size() == 0;
-    }
-
-  private:
-    Statement compound;
-};
-
-inline Statement::Statements Statement::statements() const
-{
-    return Statements(*this);
-}
-
-inline Statement::Variables Statement::variables() const
-{
-    return Variables(*this);
-}
 
 /* [stmt.switch]/2: the case and default labels of a switch's body, in
    order, to `visit` (each in the body or in a block of it: one in a

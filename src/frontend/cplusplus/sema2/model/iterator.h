@@ -1,41 +1,81 @@
 /*
- * iterator.h: what makes a model range's iterator a standard one, so that
- * std::views (zip, enumerate, reverse, ...) take the model's ranges.  An
- * iterator derives from ForwardIterator or BidirectionalIterator and defines
- * a default constructor, operator*, prefix ++ (and --) and ==; the base
- * gives the types std::iterator_traits reads and the postfix forms (hidden
- * friends: a member would be hidden by the derived prefix one).  operator*
- * returns a handle by value: the C++20 iterator concepts allow a prvalue
- * reference.  The checks: model/ranges.cpp.
+ * iterator.h: Positions, the model's range of what an owner has at each
+ * position, a standard bidirectional range (frontend/cplusplus/
+ * standard-iterator.h), so that std::views (zip, enumerate, reverse, ...)
+ * take it.  The checks: model/ranges.cpp.
  */
 #pragma once
 
-#include <cstddef>
+#include <cstdint>
+
+#include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/standard-iterator.h"
 
 namespace cplusplus::sema2
 {
 
-template <typename Derived, typename Value> struct ForwardIterator {
-    // NOLINTBEGIN(readability-identifier-naming): std::iterator_traits's names
-    using value_type = Value;
-    using difference_type = std::ptrdiff_t;
-    // NOLINTEND(readability-identifier-naming)
-    friend Derived operator++(Derived &self, int)
+/* the elements an owner has at positions 0 to count - 1, read by position
+   as the walk goes (valid while tables grow): a call's arguments, a
+   compound's statements.  Get and Count are the owner's own members,
+   private ones too */
+template <typename Owner, typename Value, Value (Owner::*Get)(uint32_t) const,
+          uint32_t (Owner::*Count)() const>
+class Positions
+{
+  public:
+    class Iterator : public BidirectionalIterator<Iterator, Value>
     {
-        Derived old = self;
-        ++self;
-        return old;
-    }
-};
+      public:
+        Iterator() = default;
+        Iterator(Owner owner, uint32_t at) : owner(owner), at(at)
+        {
+        }
+        Value operator*() const
+        {
+            return ((*owner).*Get)(at);
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
+        /* (iterators of one range: the same owner) */
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.at == b.at;
+        }
 
-template <typename Derived, typename Value>
-struct BidirectionalIterator : ForwardIterator<Derived, Value> {
-    friend Derived operator--(Derived &self, int)
+      private:
+        Optional<Owner> owner;
+        uint32_t at = 0;
+    };
+    explicit Positions(Owner owner) : owner(owner)
     {
-        Derived old = self;
-        --self;
-        return old;
     }
+    Iterator begin() const
+    {
+        return {owner, 0};
+    }
+    Iterator end() const
+    {
+        return {owner, size()};
+    }
+    [[nodiscard]] uint32_t size() const
+    {
+        return (owner.*Count)();
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return size() == 0;
+    }
+
+  private:
+    Owner owner;
 };
 
 } // namespace cplusplus::sema2

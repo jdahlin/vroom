@@ -4,6 +4,7 @@
 #include "storage.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -491,12 +492,13 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const Storage::FunctionRecord &record = function_record(*home, slot);
-    for (uint32_t i = 0; i < record.initialized.count; i++)
-        if (home->variable_lists[record.initialized.first.after(i)] ==
-            target.index())
-            return Expression(
-                *home,
-                home->expression_lists[record.initializers.first.after(i)]);
+    for (auto [variable, initializer] :
+         std::views::zip(home->variable_lists.run(record.initialized.first,
+                                                  record.initialized.count),
+                         home->expression_lists.run(record.initializers.first,
+                                                    record.initializers.count)))
+        if (variable == target.index())
+            return Expression(*home, initializer);
     return none_value;
 }
 

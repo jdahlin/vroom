@@ -278,76 +278,26 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.call]/7: a call's arguments (of a MemberCall, after its
        object), each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
-    class Arguments;
-    Arguments arguments() const;
 
   private:
     uint32_t argument_count() const;
     Expression argument(uint32_t i) const;
-};
 
-/* a call's arguments, for a range-for */
-class Expression::Arguments
-{
   public:
-    class Iterator : public BidirectionalIterator<Iterator, Expression>
+    using Arguments = Positions<Expression, Expression, &Expression::argument,
+                                &Expression::argument_count>;
+    Arguments arguments() const
     {
-      public:
-        Iterator() = default;
-        Iterator(Expression call, uint32_t at) : call(call), at(at)
-        {
-        }
-        Expression operator*() const
-        {
-            return call->argument(at);
-        }
-        Iterator &operator++()
-        {
-            at++;
-            return *this;
-        }
-        Iterator &operator--()
-        {
-            at--;
-            return *this;
-        }
-        /* (iterators of one range: the same call) */
-        friend bool operator==(Iterator a, Iterator b)
-        {
-            return a.at == b.at;
-        }
-
-      private:
-        Optional<Expression> call;
-        uint32_t at = 0;
-    };
-    explicit Arguments(Expression call) : call(call)
-    {
+        return Arguments(*this);
     }
-    Iterator begin() const
+    /* a TypeTrait's types, in order */
+    using TraitArguments =
+        Positions<Expression, Type, &Expression::trait_argument,
+                  &Expression::trait_arity>;
+    TraitArguments trait_arguments() const
     {
-        return {call, 0};
+        return TraitArguments(*this);
     }
-    Iterator end() const
-    {
-        return {call, call.argument_count()};
-    }
-    [[nodiscard]] uint32_t size() const
-    {
-        return call.argument_count();
-    }
-    [[nodiscard]] bool empty() const
-    {
-        return size() == 0;
-    }
-
-  private:
-    Expression call;
 };
-
-inline Expression::Arguments Expression::arguments() const
-{
-    return Arguments(*this);
-}
 
 } // namespace cplusplus::sema2

@@ -15,6 +15,8 @@
  */
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include <algorithm>
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -71,10 +73,9 @@ DeclarationRules::template_head(syntax::TemplateHead written,
             return checked.failure();
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
-    for (uint32_t i = 0; i < parameters->size(); i++)
-        for (uint32_t j = 0; j < i; j++) {
-            TemplateParameter parameter = (*parameters)[i];
-            TemplateParameter earlier = (*parameters)[j];
+    for (auto [i, parameter] :
+         std::views::zip(std::views::iota(0u), *parameters))
+        for (TemplateParameter earlier : std::views::take(*parameters, i)) {
             if (parameter.name && earlier.name &&
                 *parameter.name == *earlier.name) {
                 return context.ill_formed(
@@ -456,31 +457,31 @@ Analysed<Template> DeclarationRules::template_named(
                                   "redefinition of a template");
     /* [temp.param]/15: "A template-parameter shall not be given default
        arguments by two different declarations in the same scope." */
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        if (parameters[i].default_argument &&
-            earlier->parameter(i).default_argument)
-            return context.ill_formed(*parameters[i].default_argument,
-                                      "temp.param",
+    for (auto [parameter, earlier_parameter] :
+         std::views::zip(parameters, earlier->parameters()))
+        if (parameter.default_argument && earlier_parameter.default_argument)
+            return context.ill_formed(*parameter.default_argument, "temp.param",
                                       "a template parameter given a default "
                                       "argument twice");
     context.redeclare_template(*earlier, parameters, definition);
     return *earlier;
 }
 
+/* [temp.over.link]/6: "corresponding template-parameters are equivalent"
+   (kind and pack alone so far: a non-type parameter's type is int) */
+static bool equivalent_parameters(TemplateParameter a, TemplateParameter b)
+{
+    return a.kind == b.kind && a.pack == b.pack;
+}
+
 /* [temp.over.link]/6: "Two template-heads are equivalent if their
    template-parameter-lists have the same length, corresponding
-   template-parameters are equivalent" (kind and pack alone so far: a
-   non-type parameter's type is int) */
+   template-parameters are equivalent" */
 bool DeclarationRules::same_template_head(
     Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
-    if (earlier.parameter_count() != parameters.size())
-        return false;
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        if (earlier.parameter(i).kind != parameters[i].kind ||
-            earlier.parameter(i).pack != parameters[i].pack)
-            return false;
-    return true;
+    return std::ranges::equal(parameters, earlier.parameters(),
+                              equivalent_parameters);
 }
 
 } // namespace cplusplus::sema2

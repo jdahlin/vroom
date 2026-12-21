@@ -6,6 +6,7 @@
 #pragma once
 
 #include "declaration.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -57,9 +58,10 @@ class Scope : public Handle<ScopeIndex>
 
     /* [basic.scope.namespace]/1: its members, in the order of their first
        declarations: for (Declaration d : scope) */
-    class Members
+    class Members : public ForwardIterator<Members, Declaration>
     {
       public:
+        Members() = default;
         Declaration operator*() const;
         Members &operator++();
         friend bool operator==(const Members &a, const Members &b)
@@ -74,7 +76,7 @@ class Scope : public Handle<ScopeIndex>
             : home(home), at(at)
         {
         }
-        const Storage *home;
+        const Storage *home{};
         Optional<DeclarationIndex> at;
     };
     Members begin() const;

@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -137,9 +138,8 @@ void OverloadResolution::conversion_note(
         argument--;
     if (object)
         parameter_index--;
-    ParameterList::Iterator parameter = f.parameters().begin();
-    for (uint32_t k = 0; k < parameter_index; k++)
-        ++parameter;
+    ParameterList::Iterator parameter =
+        std::ranges::next(f.parameters().begin(), parameter_index);
     /* (an English ordinal, as clang's %ordinal) */
     uint32_t n = parameter_index + 1;
     const char *suffix = "th";

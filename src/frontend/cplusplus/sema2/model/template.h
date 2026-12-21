@@ -7,6 +7,7 @@
 #pragma once
 
 #include "declaration.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -43,6 +44,13 @@ class Template : public Declaration
     /* [temp.param]: its template-parameters, in order */
     uint32_t parameter_count() const;
     TemplateParameter parameter(uint32_t i) const;
+    using Parameters =
+        Positions<Template, TemplateParameter, &Template::parameter,
+                  &Template::parameter_count>;
+    Parameters parameters() const
+    {
+        return Parameters(*this);
+    }
 };
 
 } // namespace cplusplus::sema2

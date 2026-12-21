@@ -32,6 +32,7 @@
 #include "common/attributes.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
+#include "frontend/cplusplus/standard-iterator.h"
 
 namespace cplusplus
 {
@@ -692,9 +693,10 @@ template <typename T> class ScratchFrame
         return CheckedSpan<const T>(at(0), count);
     }
 
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, T>
     {
       public:
+        Iterator() = default;
         Iterator(const ScratchFrame *frame, uint32_t i) : frame(frame), i(i)
         {
         }
@@ -707,14 +709,20 @@ template <typename T> class ScratchFrame
             i++;
             return *this;
         }
-        bool operator!=(const Iterator &other) const
+        Iterator &operator--()
         {
-            return i != other.i;
+            i--;
+            return *this;
+        }
+        /* (iterators of one frame) */
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.i == b.i;
         }
 
       private:
-        const ScratchFrame *frame;
-        uint32_t i;
+        const ScratchFrame *frame{};
+        uint32_t i = 0;
     };
     Iterator begin() const
     {

@@ -6,6 +6,7 @@
 
 #include "../model/index.h"
 #include "frontend/cplusplus/owned.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -55,6 +56,21 @@ template <typename I, typename Record> class Table
     void resize_zeroed(I end)
     {
         records.resize_zeroed(end.position());
+    }
+
+    /* the records of a run made together (a list's elements), in place:
+       for a walk that appends nothing to this table */
+    std::ranges::subrange<Record *> run(I first, uint32_t count)
+    {
+        check_element(first.position() + count <= records.size());
+        Record *at = records.data() + first.position();
+        return {at, at + count};
+    }
+    std::ranges::subrange<const Record *> run(I first, uint32_t count) const
+    {
+        check_element(first.position() + count <= records.size());
+        const Record *at = records.data() + first.position();
+        return {at, at + count};
     }
 
     /* every record, in order (a table read as a whole) */
