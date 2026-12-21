@@ -147,19 +147,30 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         out.kind = K::EndOfFile;
         return;
     case lex::LexTokenIdentifier: {
-        /* (a heap buffer only for a long spelling: this runs per token) */
+        out.kind = K::Identifier;
+        /* (an identifier the preprocessor interned is spelled and hashed
+           once per translation unit) */
+        if (t.id) {
+            uint32_t known = table.known_preprocessed(t.id);
+            if (known) {
+                out.identifier = known;
+                return;
+            }
+        }
+        /* (a heap buffer only for a long spelling) */
         std::array<char, 256> stack{};
         char *room = stack.data();
         OwnedArray<char> heap;
         size_t length = 0;
-
-        out.kind = K::Identifier;
         if (t.len > stack.size()) {
             heap.resize(t.len);
             room = heap.data();
         }
         const char *s = pp::cxx_token_spell(&c, room, &length);
-        out.identifier = table.intern_written(s, length) + 1;
+        uint32_t number = table.intern_written(s, length);
+        if (t.id)
+            table.remember_preprocessed(t.id, number);
+        out.identifier = number + 1;
         return;
     }
     case lex::LexTokenNumber:
