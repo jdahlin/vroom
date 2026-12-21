@@ -176,9 +176,6 @@ Analysed<Expression> DeclarationRules::subobject_initializer(
     if (items.size() != 1)
         return context.ill_formed(items[1], "dcl.init",
                                   "excess elements in scalar initializer");
-    if (type.as_reference())
-        return context.not_yet(parts.at, "class.base.init",
-                               "a reference member's mem-initializer");
     ExpressionRules expressions(context);
     auto value = expressions.expression(items[0]);
     if (!value)

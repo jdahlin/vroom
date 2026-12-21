@@ -280,6 +280,40 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
     if (type.as_class()->deleting_move_constructor())
         return context.not_yet(op, "class.copy.assign",
                                "a deleted copy assignment operator");
+    /* [class.copy.assign]/7.2, /7.3: a non-static data member of const non-class type
+       or of reference type, with clang's messages; one of a class whose
+       own copy assignment is deleted is refused */
+    for (Declaration d : type.as_class()->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type member_type = member->type();
+        bool reference = member_type.as_reference().has_value();
+        Type element = member_type;
+        while (auto array = element.as_array())
+            element = array->element();
+        bool constant = !element.as_class() && element.is_const();
+        if (!reference && !constant)
+            continue;
+        Failed failed = context.ill_formed(
+            op, "class.copy.assign",
+            "object of type '{}' cannot be assigned because its copy "
+            "assignment operator is implicitly deleted",
+            type.unqualified());
+        if (reference)
+            context.note(d.where(),
+                         "copy assignment operator of '{}' is implicitly "
+                         "deleted because field '{}' is of reference type "
+                         "'{}'",
+                         type.unqualified(), d.name(), member_type);
+        else
+            context.note(d.where(),
+                         "copy assignment operator of '{}' is implicitly "
+                         "deleted because field '{}' is of const-qualified "
+                         "type '{}'",
+                         type.unqualified(), d.name(), member_type);
+        return failed;
+    }
     if (deleted_assignment(*type.as_class()))
         return context.not_yet(op, "class.copy.assign",
                                "a deleted copy assignment operator");

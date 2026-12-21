@@ -140,6 +140,12 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
     /* [expr.ref]/6.2: a member of a base class is the member of the
        object's base class subobject (lookup found it unambiguous) */
     object = to_member_class(object, member);
+    /* /6: "If E2 is declared to have type “reference to T”, then E1.E2
+       is an lvalue; the type of E1.E2 is T." */
+    if (auto reference = member.type().as_reference())
+        return new (context)
+            DataMemberAccess(at, object, member, reference->referred(),
+                             ValueCategory::Lvalue, arrow);
     CvQualifiers object_cv = object.type().qualifiers();
     if (member.is_mutable())
         object_cv.const_ = false;

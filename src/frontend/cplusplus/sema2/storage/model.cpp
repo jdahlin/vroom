@@ -906,13 +906,51 @@ bool Class::is_default_constructible() const
         if (!member || member->default_initializer())
             continue;
         Type type = member->type();
+        /* /2.3: "any non-static data member with no default member
+           initializer ([class.mem]) is of reference type" */
+        if (type.as_reference())
+            return false;
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();
+        /* /2.4: "any non-variant non-static data member of const-qualified
+           type (or array thereof) with no brace-or-equal-initializer is
+           not const-default-constructible ([dcl.init])" */
+        if (type.is_const() &&
+            !(inner && inner->is_const_default_constructible()))
+            return false;
         constructible =
             constructible && (!inner || inner->is_default_constructible());
     }
     return constructible;
+}
+
+/* [dcl.init]/7: "A class type T is const-default-constructible if
+   default-initialization of T would invoke a user-provided constructor of
+   T (not inherited from a base class) or if" each direct non-variant
+   non-static data member has a default member initializer or is of a
+   const-default-constructible class type, and each direct base is
+   const-default-constructible (/7.4) */
+bool Class::is_const_default_constructible() const
+{
+    if (has_constructors())
+        return static_cast<bool>(default_constructor());
+    uint32_t failing = 0;
+    for (BaseClass base : bases())
+        failing +=
+            static_cast<uint32_t>(!base.base.is_const_default_constructible());
+    for (Declaration d : members()) {
+        auto member = d.as_data_member();
+        if (!member || member->default_initializer())
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        auto inner = type.as_class();
+        failing += static_cast<uint32_t>(
+            !inner || !inner->is_const_default_constructible());
+    }
+    return failing == 0;
 }
 
 bool Class::declares_copy_constructor() const

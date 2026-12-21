@@ -7,7 +7,7 @@ CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	dcl.spec.auto
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
 CXX/class/class.bit/p1.cpp	not-parsed
 CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	class.default.ctor
+CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	dcl.fct.def.default
 CXX/class/class.compare/class.compare.default/p3.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.compare.default/p5.cpp	not-yet	dcl.spec.auto
@@ -236,7 +236,7 @@ SemaCXX/PR68885.cpp	not-yet	dcl.spec.auto
 SemaCXX/PR86790.cpp	not-yet	dcl.type.decltype
 SemaCXX/PR98671.cpp	not-yet	class.conv.fct
 SemaCXX/addr-label-in-coroutines.cpp	not-yet	temp.dep.type
-SemaCXX/aggregate-default-member-initializers.cpp	not-yet	class.default.ctor
+SemaCXX/aggregate-default-member-initializers.cpp	not-yet	dcl.spec.auto
 SemaCXX/aggregate-initialization.cpp	not-yet	dcl.init.aggr
 SemaCXX/anonymous-struct.cpp	not-yet	class.pre
 SemaCXX/array-type-trait-with-template.cpp	not-yet	temp.alias
@@ -452,7 +452,7 @@ SemaCXX/lookup-through-export.cpp	not-parsed
 SemaCXX/member-class-11.cpp	not-yet	class.ctor
 SemaCXX/member-enum-declarations.cpp	not-yet	temp.dep.type
 SemaCXX/microsoft-constexpr.cpp	not-parsed
-SemaCXX/microsoft-constexpr3.cpp	not-yet	dcl.init
+SemaCXX/microsoft-constexpr3.cpp	not-yet	expr.dynamic.cast
 SemaCXX/ms-constexpr-invalid.cpp	not-yet	dcl.attr.grammar
 SemaCXX/ms-constexpr-new.cpp	not-yet	dcl.attr.grammar
 SemaCXX/ms-constexpr.cpp	not-yet	dcl.attr.grammar
@@ -468,8 +468,8 @@ SemaCXX/overload-bitint.cpp	not-yet	dcl.mptr
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	dcl.type.decltype
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	dcl.attr.grammar
 SemaCXX/overloaded-operator-decl.cpp	not-yet	dcl.fct.default
-SemaCXX/paren-list-agg-init.cpp	not-yet	class.default.ctor
-SemaCXX/paren-list-agg-init.cpp#2	not-yet	class.default.ctor
+SemaCXX/paren-list-agg-init.cpp	not-yet	temp.dep.type
+SemaCXX/paren-list-agg-init.cpp#2	not-yet	temp.dep.type
 SemaCXX/paren-list-init-expr.cpp	not-yet	expr.new
 SemaCXX/pr62174.cpp	not-yet	dcl.inline
 SemaCXX/pr64462.cpp	not-yet	dcl.spec.auto
@@ -688,7 +688,7 @@ src/test/cxx/sema/gram/clang-builtin-align.cpp	not-yet	temp.class
 src/test/cxx/sema/gram/clang-builtin-get-vtable-pointer.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/clang-class-traits.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/clang-complete-type.cpp	not-yet	ext:clang_type_traits
-src/test/cxx/sema/gram/clang-constructible-traits.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/clang-constructible-traits.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/clang-expression-traits.cpp	not-yet	expr.log.and
 src/test/cxx/sema/gram/clang-ext-vector-typedef.cpp	not-yet	ext.gnu
 src/test/cxx/sema/gram/clang-gnu-traits.cpp	not-yet	expr.log.and
@@ -707,7 +707,7 @@ src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/class.access.base-virtual-nested-friend.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/class.access.base-virtual.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/class.base.init-anonymous-struct-members.cpp	not-yet	class.pre
-src/test/cxx/sema/gram/class.base.init-reference-default-initializer.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/class.base.init-reference-default-initializer.cpp	not-yet	expr.static.cast
 src/test/cxx/sema/gram/class.base.init-union-default-initializer.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/class.base.init-union-implicit-default-initializer.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/class.copy.assign-nonconst-subobject.cpp	not-yet	dcl.fct.def.default
@@ -715,7 +715,7 @@ src/test/cxx/sema/gram/class.copy.assign-nonconst-template.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/class.copy.assign-qualified-lookup.cpp	not-yet	dcl.mptr
 src/test/cxx/sema/gram/class.copy.ctor-nonconst.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.type.simple
-src/test/cxx/sema/gram/class.default.ctor-nsdmi-error.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/class.default.ctor-nsdmi-error.cpp	agree
 src/test/cxx/sema/gram/class.dtor-deleted-dynamic-class.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	agree
@@ -794,7 +794,7 @@ src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	not-yet	
 src/test/cxx/sema/gram/expr.const-const-cast-volatile.ill-formed.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-consteval-copy-non-constexpr-local.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-consteval-nullptr-temporary.cpp	not-yet	dcl.spec.auto
-src/test/cxx/sema/gram/expr.const-constexpr-ref-member.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/expr.const-constexpr-ref-member.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-constexpr-reference.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-construct-at-heap.cpp	not-yet	dcl.type.decltype
 src/test/cxx/sema/gram/expr.const-construct-at-inactive-union.cpp	not-yet	dcl.type.decltype
@@ -883,7 +883,7 @@ src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	expr.post
 src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	temp.class
 src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	not-yet	dcl.fct.def.delete
-src/test/cxx/sema/gram/ext.gnu-asm.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/ext.gnu-asm.cpp	not-yet	ext:gnu_asm
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-attributes-other-targets.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-builtins.cpp	not-yet	lex.name
@@ -903,7 +903,7 @@ src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	temp.class
 src/test/cxx/sema/gram/int128-constant-table.cpp	not-yet	dcl.inline
 src/test/cxx/sema/gram/intro.object.repeated-empty-bases.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/lambda-capture.ill-formed.cpp	not-yet	dcl.spec.auto
-src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	not-yet	class.default.ctor
+src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	not-yet	dcl.init
 src/test/cxx/sema/gram/over.call.object-surrogate-conversion.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	not-yet	temp.dep.type
 src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	not-yet	temp.dep.type

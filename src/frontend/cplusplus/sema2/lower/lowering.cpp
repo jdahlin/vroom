@@ -1597,9 +1597,16 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Member: {
         Value object = address(e.object(), b);
         uint64_t offset = e.accessed_member().offset();
-        if (!offset)
-            return object;
-        return b.offset(object, static_cast<int64_t>(offset));
+        Value at = object;
+        if (offset)
+            at = b.offset(object, static_cast<int64_t>(offset));
+        /* [dcl.ref]: a reference member holds the address of the object
+           it refers to */
+        if (e.accessed_member().type().as_reference())
+            return b.load({.address = at,
+                           .scalar = Scalar::Ptr,
+                           .align = scalar_bytes(Scalar::Ptr)});
+        return at;
     }
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */

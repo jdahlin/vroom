@@ -145,9 +145,26 @@ void InitializationRules::deleted_because(Class c)
         if (!member || member->default_initializer())
             continue;
         Type type = member->type();
+        if (type.as_reference()) {
+            context.note(d.where(),
+                         "default constructor of '{}' is implicitly deleted "
+                         "because field '{}' of reference type '{}' would "
+                         "not be initialized",
+                         Declaration(c), d.name(), type);
+            return;
+        }
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();
+        if (type.is_const() &&
+            !(inner && inner->is_const_default_constructible())) {
+            context.note(d.where(),
+                         "default constructor of '{}' is implicitly deleted "
+                         "because field '{}' of const-qualified type '{}' "
+                         "would not be initialized",
+                         Declaration(c), d.name(), member->type());
+            return;
+        }
         if (inner && !inner->is_default_constructible()) {
             context.note(d.where(),
                          "default constructor of '{}' is implicitly deleted "

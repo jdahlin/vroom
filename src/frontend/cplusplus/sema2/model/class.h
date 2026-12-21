@@ -130,6 +130,8 @@ class Class : public Declaration
     bool is_polymorphic() const;
     /* [class.pre]/5: marked with the class-virt-specifier final */
     bool is_final() const;
+    /* [dcl.init]/7: a const object of it may be default-initialized */
+    bool is_const_default_constructible() const;
     /* [abi:vtable-components]: the virtual function pointers its virtual
        table has */
     uint32_t vtable_functions() const;

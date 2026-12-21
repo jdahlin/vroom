@@ -564,13 +564,24 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
     if (defines && !initializer && type.is_const()) {
-        if (type.as_class())
-            return context.not_yet(id, "dcl.init",
-                                   "a const object of class type "
-                                   "default-initialized");
-        return context.ill_formed(id, "dcl.init",
-                                  "default initialization of an object of "
-                                  "const type");
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        auto class_ = element.as_class();
+        /* (clang names the missing constructor for a class object, not
+           for an array of them) */
+        if (class_ && type.as_class() &&
+            !class_->is_const_default_constructible())
+            return context.ill_formed(
+                id, "dcl.init",
+                "default initialization of an object of const type '{}' "
+                "without a user-provided default constructor",
+                type);
+        if (!class_ || !class_->is_const_default_constructible())
+            return context.ill_formed(id, "dcl.init",
+                                      "default initialization of an object "
+                                      "of const type '{}'",
+                                      type);
     }
     /* [dcl.constexpr]/10: "A constexpr specifier used in an object
        declaration declares the object as const" (before its linkage and
