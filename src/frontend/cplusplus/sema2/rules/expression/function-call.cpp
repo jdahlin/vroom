@@ -322,7 +322,9 @@ Analysed<Expression> ExpressionRules::member_function_call(
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
-    if (Checked checked = AccessRules(context).accessible(callee, *best);
+    /* [class.access.base]/5: named in the object's class */
+    if (Checked checked = AccessRules(context).accessible(
+            callee, *best, *object.type().as_class());
         !checked)
         return checked.failure();
     if (best->constexpr_kind() == ConstexprKind::Consteval)

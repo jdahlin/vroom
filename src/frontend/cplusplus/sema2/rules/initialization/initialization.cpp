@@ -3,6 +3,7 @@
  */
 #include "initialization.h"
 #include "../../context/expression-nodes.h"
+#include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -398,13 +399,10 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (derived_to_base(source, destination)) {
         Class derived = *source.as_class();
         Class base = *destination.as_class();
-        if (derived.base_subobjects(base) > 1)
-            return context.not_yet(initializer.where(), "dcl.init",
-                                   "copying an ambiguous base class");
-        if (!derived.publicly_derives_from(base))
-            return context.not_yet(initializer.where(), "class.access.base",
-                                   "copying a base class that is not "
-                                   "public");
+        if (Checked checked =
+                base_conversion(initializer.where(), derived, base);
+            !checked)
+            return checked.failure();
         if (initializer.is_prvalue())
             initializer = new (context) Materialize(initializer);
         return class_copy(new (context) BaseSubobject(initializer, base));
@@ -793,6 +791,35 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
     return prvalue(e);
 }
 
+/* [conv.ptr]/3: "If B is an inaccessible ([class.access]) or ambiguous
+   ([class.member.lookup]) base class of D, a program that necessitates
+   this conversion is ill-formed."; [dcl.init.ref]/4 the same of a
+   reference's binding: of the conversion a program necessitates, not of
+   one overload resolution only ranks */
+Checked InitializationRules::base_conversion(Location at, Class derived,
+                                             Class base)
+{
+    if (derived.find_base(base).count > 1)
+        return context.not_yet(at, "conv.ptr",
+                               "a conversion to an ambiguous base class");
+    return AccessRules(context).base_accessible(at, derived, base);
+}
+
+/* the same of a pointer `value` converted to `destination` */
+Checked InitializationRules::pointer_base_conversion(Expression value,
+                                                     Type destination)
+{
+    auto from = value.type().as_pointer();
+    auto to = destination.as_pointer();
+    if (!from || !to)
+        return done;
+    auto derived = from->pointee().as_class();
+    auto base = to->pointee().as_class();
+    if (!derived || !base || Declaration(*derived) == Declaration(*base))
+        return done;
+    return base_conversion(value.where(), *derived, *base);
+}
+
 /* [dcl.init]/17.9: a pointer initialized by a standard conversion
    sequence ([conv]: of pointers, [conv.ptr] and [conv.qual]) */
 Analysed<Expression>
@@ -838,6 +865,9 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         return no_conversion(declared, written);
     if ((*classified)->operation == ConversionKind::Identity)
         return *value;
+    if (Checked checked = pointer_base_conversion(*value, destination);
+        !checked)
+        return checked.failure();
     return new (context)
         ConversionExpression(*value, destination, (*classified)->operation);
 }
@@ -941,12 +971,9 @@ Analysed<Expression> InitializationRules::bind_to_base(ReferenceType reference,
 {
     Class derived = *initializer.type().as_class();
     Class base = *reference.referred().as_class();
-    if (derived.base_subobjects(base) > 1)
-        return context.not_yet(initializer.where(), "dcl.init.ref",
-                               "binding to an ambiguous base class");
-    if (!derived.publicly_derives_from(base))
-        return context.not_yet(initializer.where(), "class.access.base",
-                               "binding to a base class that is not public");
+    if (Checked checked = base_conversion(initializer.where(), derived, base);
+        !checked)
+        return checked.failure();
     bool lvalue = initializer.category() == ValueCategory::Lvalue;
     if (reference.is_lvalue() && !lvalue &&
         (!reference.referred().qualifiers().const_ ||
@@ -994,6 +1021,10 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     auto value = pointer_value(argument);
     if (!value)
         return value.failure();
+    if (sequence.conversion.operation == ConversionKind::DerivedToBase)
+        if (Checked checked = pointer_base_conversion(*value, parameter);
+            !checked)
+            return checked.failure();
     Expression converted =
         ConversionRules(context).apply(*value, parameter, sequence.conversion);
     if (parameter.is_arithmetic())

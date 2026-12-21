@@ -1,0 +1,39 @@
+sema2-special-members-ill-formed.cpp:8:20: error: constructor for 'R' must explicitly initialize the reference member 'r' [class.base.init]
+sema2-special-members-ill-formed.cpp:8:17: note: declared here
+sema2-special-members-ill-formed.cpp:9:25: error: constructor for 'C' must explicitly initialize the const member 'x' [class.base.init]
+sema2-special-members-ill-formed.cpp:9:22: note: declared here
+sema2-special-members-ill-formed.cpp:10:29: error: constructor for 'C2' must explicitly initialize the const member 'a' [class.base.init]
+sema2-special-members-ill-formed.cpp:10:23: note: declared here
+sema2-special-members-ill-formed.cpp:14:21: error: field of type 'Priv' has private default constructor [class.access]
+sema2-special-members-ill-formed.cpp:11:24: note: declared private here
+sema2-special-members-ill-formed.cpp:15:20: error: base class 'Priv' has private default constructor [class.access]
+sema2-special-members-ill-formed.cpp:11:24: note: declared private here
+sema2-special-members-ill-formed.cpp:16:21: error: field of type 'Prot' has protected default constructor [class.access]
+sema2-special-members-ill-formed.cpp:12:26: note: declared protected here
+sema2-special-members-ill-formed.cpp:18:16: error: call to implicitly-deleted default constructor of 'A2' [class.default.ctor]
+sema2-special-members-ill-formed.cpp:17:18: note: default constructor of 'A2' is implicitly deleted because field 'p' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:20:16: error: call to implicitly-deleted default constructor of 'A3' [class.default.ctor]
+sema2-special-members-ill-formed.cpp:19:13: note: default constructor of 'A3' is implicitly deleted because base class 'Priv' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:22:16: error: call to implicitly-deleted default constructor of 'A5' [class.default.ctor]
+sema2-special-members-ill-formed.cpp:21:13: note: default constructor of 'A5' is implicitly deleted because base class 'NoDef' has no default constructor
+sema2-special-members-ill-formed.cpp:25:16: error: call to implicitly-deleted default constructor of 'A8' [class.default.ctor]
+sema2-special-members-ill-formed.cpp:24:16: note: default constructor of 'A8' is implicitly deleted because field 'f' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:28:26: error: object of type 'BR' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:27:13: note: copy assignment operator of 'BR' is implicitly deleted because base class 'AR' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:26:18: note: copy assignment operator of 'AR' is implicitly deleted because field 'r' is of reference type 'int &'
+sema2-special-members-ill-formed.cpp:31:26: error: object of type 'DC' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:30:22: note: copy assignment operator of 'DC' is implicitly deleted because field 'c' has no copy assignment operator
+sema2-special-members-ill-formed.cpp:34:27: error: object of type 'H2' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:33:16: note: copy assignment operator of 'H2' is implicitly deleted because field 'm' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:32:18: note: copy assignment operator of 'R2' is implicitly deleted because field 'r' is of reference type 'int &'
+sema2-special-members-ill-formed.cpp:37:25: error: object of type 'K' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:36:15: note: copy assignment operator of 'K' is implicitly deleted because field 'm' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:35:17: note: copy assignment operator is implicitly deleted because 'Mv' has a user-declared move assignment operator
+sema2-special-members-ill-formed.cpp:40:25: error: object of type 'L' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:39:12: note: copy assignment operator of 'L' is implicitly deleted because base class 'MC' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:38:13: note: copy assignment operator is implicitly deleted because 'MC' has a user-declared move constructor
+sema2-special-members-ill-formed.cpp:42:25: error: object of type 'U' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:41:21: note: copy assignment operator of 'U' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+sema2-special-members-ill-formed.cpp:44:29: error: object of type 'Arr' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+sema2-special-members-ill-formed.cpp:43:24: note: copy assignment operator of 'Arr' is implicitly deleted because field 'a' is of const-qualified type 'const int[2]'
+sema2-special-members-ill-formed.cpp:48:26: error: -fsema2 does not analyse an implicit copy assignment that calls a subobject's assignment operator yet [class.copy.assign]

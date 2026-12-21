@@ -5,6 +5,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "special-members.h"
 
 namespace cplusplus::sema2
 {
@@ -35,44 +36,16 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                 !checked)
                 return checked;
     }
-    for (BaseClass base : of.bases()) {
-        bool named = false;
-        for (Declaration d : initialized)
-            named = named || d == Declaration(base.base);
-        if (!named && !base.base.is_default_constructible()) {
-            Failed failed = context.ill_formed(
-                constructor.where(), "class.base.init",
-                "constructor for '{}' must explicitly initialize the base "
-                "class '{}' which does not have a default constructor",
-                Declaration(of), Declaration(base.base));
-            context.note(base.base.where(), "'{}' declared here",
-                         Declaration(base.base));
-            return failed;
-        }
-    }
-    for (Declaration d : of.members()) {
-        auto member = d.as_data_member();
-        if (!member || member->default_initializer())
-            continue;
-        bool named = false;
-        for (Declaration e : initialized)
-            named = named || e == d;
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        auto inner = type.as_class();
-        if (!named && inner && !inner->is_default_constructible()) {
-            Failed failed = context.ill_formed(
-                constructor.where(), "class.base.init",
-                "constructor for '{}' must explicitly initialize the member "
-                "'{}' which does not have a default constructor",
-                Declaration(of), d.name());
-            context.note(d.where(), "member is declared here");
-            context.note(inner->where(), "'{}' declared here",
-                         Declaration(*inner));
-            return failed;
-        }
-    }
+    /* /9: "otherwise, the entity is default-initialized ([dcl.init])",
+       which must be possible (a reference or a const member is not;
+       [class.default.ctor]/2 asks the same of the implicit constructor) */
+    SpecialMemberRules special(context);
+    if (auto missing = special.uninitialized_subobject(
+            of,
+            CheckedSpan<const Declaration>(initialized.data(),
+                                           initialized.size()),
+            false))
+        return special.must_initialize(constructor, of, *missing);
     context.member_initializers(
         constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),

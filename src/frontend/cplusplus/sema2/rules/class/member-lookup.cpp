@@ -66,7 +66,7 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name,
         return failed;
     }
     /* /6.2: the same declarations in several subobjects of one class */
-    if (merged.in && c.base_subobjects(*merged.in) > 1 &&
+    if (merged.in && c.find_base(*merged.in).count > 1 &&
         any_non_static(merged.found))
         return context.ill_formed(
             at, "class.member.lookup",

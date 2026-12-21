@@ -4,110 +4,308 @@
  */
 #include "access.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
-/* [class.access]/1: "A member of a class can be private; that is, its
-   name can be used only by members and friends of the class in which it is
-   declared.  protected; that is, its name can be used only by members and
-   friends of the class in which it is declared, by classes derived from
-   that class, and by their friends"; [class.access.nest]/1: "A nested
-   class is a member and as such has the same access rights as any other
-   member."  Used by a member: from within the class's region (a member
-   function's body is in it); by a friend ([class.friend]/1): from a
-   function the class befriends, or from the region of a class it
-   befriends ([class.friend]/2).  (Not yet: a protected member named
-   from a derived class, [class.protected].) */
-/* [class.derived]/2: `base` is a direct or indirect base class of
-   `derived` */
-static bool derives_from(Class derived, Class base)
+/* the class whose region `s` is */
+static Optional<Class> scope_class(Scope s)
 {
-    uint32_t found = 0;
-    for (BaseClass direct : derived.bases())
-        found += static_cast<uint32_t>(direct.base == base ||
-                                       derives_from(direct.base, base));
-    return found != 0;
+    if (auto owner = s.owner())
+        return owner->as_class();
+    return none_value;
 }
 
-bool AccessRules::is_accessible(Declaration member, bool derived)
+/* the class `member` is a member of: its scope's, or the class an
+   unscoped enumeration's enumerator is a member of ([class.mem]/4) */
+static Optional<Class> member_class(Declaration member)
 {
-    MemberAccess access = member.member_access();
-    if (access == MemberAccess::Public)
-        return true;
-    Scope region = member.scope();
-    auto granting = region.owner()->as_class();
-    for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+    for (Optional<Scope> s = member.scope(); s; s = s->enclosing())
+        if (auto owner = scope_class(*s))
+            return owner;
+    return none_value;
+}
+
+AccessRules::Site AccessRules::here() const
+{
+    return {.scope = context.scope(), .function = context.enclosing_function()};
+}
+
+/* [class.access]/1: "A member of a class can be private; that is, its
+   name can be used only by members and friends of the class in which it is
+   declared."  Used by a member: from within the class's region (a member
+   function's body is in it; [class.access.nest]/1: "A nested class is a
+   member and as such has the same access rights as any other member.");
+   by a friend ([class.friend]/1): from a function the class befriends, or
+   from the region of a class it befriends ([class.friend]/2) */
+bool AccessRules::in_member_or_friend(const Site &r, Class n) const
+{
+    Scope region = n.members();
+    for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
         if (*s == region)
             return true;
-        auto owner = s->owner();
-        if (!owner)
-            continue;
-        if (granting && context.is_friend(*granting, *owner))
-            return true;
-        /* [class.protected]: a protected member of a base, from a class
-           derived from it */
-        auto inner = owner->as_class();
-        if (derived && granting && inner && access == MemberAccess::Protected &&
-            derives_from(*inner, *granting))
+        if (auto owner = s->owner(); owner && context.is_friend(n, *owner))
             return true;
     }
-    auto function = context.enclosing_function();
-    return granting && function && context.is_friend(*granting, *function);
+    return r.function && context.is_friend(n, *r.function);
+}
+
+/* [class.access.base]/1: "If a class is declared to be a base class
+   ([class.derived]) for another class using the public access specifier,
+   the public members of the base class are accessible as public members
+   of the derived class and protected members of the base class are
+   accessible as protected members of the derived class." (and so on for
+   protected and private: the more restrictive of the two; a private
+   member of the base is no member of the derived class's to name) */
+Optional<MemberAccess> AccessRules::as_member_of(Class n, Class owner,
+                                                 MemberAccess declared)
+{
+    if (Declaration(n) == Declaration(owner))
+        return declared;
+    Optional<MemberAccess> best;
+    for (BaseClass edge : n.bases()) {
+        auto inner = as_member_of(edge.base, owner, declared);
+        if (!inner || *inner == MemberAccess::Private)
+            continue;
+        MemberAccess access = std::max(*inner, edge.access);
+        if (!best || access < *best)
+            best = access;
+    }
+    return best;
+}
+
+/* [class.access.base]/5.1-5.3: "m as a member of N is public, or" ...
+   "m as a member of N is private, and R occurs in a member or friend of
+   class N, or" ... "m as a member of N is protected, and R occurs in a
+   member or friend of class N, or in a member of a class P derived from
+   N, where m as a member of P is public, private, or protected, or";
+   [class.protected]/1:
+   then through an object of P (or of a class derived from it) */
+bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
+                          Optional<Class> object) const
+{
+    if (access == MemberAccess::Public || in_member_or_friend(r, n))
+        return true;
+    if (access != MemberAccess::Protected)
+        return false;
+    for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
+        auto p = scope_class(*s);
+        if (!p || !p->derives_from(n) || *s != p->members())
+            continue;
+        if (!object || Declaration(*object) == Declaration(*p) ||
+            object->derives_from(*p))
+            return true;
+    }
+    return false;
+}
+
+/* [class.access.base]/5: "The access to a member is affected by the class
+   in which the member is named.  This naming class is the class in which
+   the member name was looked up and found."; 5.4:
+   "there exists a base class B of N that is accessible at R, and m is
+   accessible at R when named in class B" */
+bool AccessRules::named_accessible(const Site &r, Declaration member,
+                                   Class naming, Optional<Class> object) const
+{
+    auto class_ = member_class(member);
+    if (!class_)
+        return true;
+    Class owner = *class_;
+    auto access = as_member_of(naming, owner, member.member_access());
+    if (access && granted(r, *access, naming, object))
+        return true;
+    uint32_t through = 0;
+    for (BaseClass edge : naming.bases()) {
+        bool reaches = Declaration(edge.base) == Declaration(owner) ||
+                       edge.base.derives_from(owner);
+        through += static_cast<uint32_t>(
+            reaches && granted(r, edge.access, naming, Optional<Class>()) &&
+            named_accessible(r, member, edge.base, object));
+    }
+    return through != 0;
+}
+
+/* [class.access.base]/4: "A base class B of N is accessible at R, if" ...
+   "an invented public member of B would be a public member of N, or" ...
+   "R occurs in a member or friend of class N, and an invented public
+   member of B would be a private or protected member of N, or" ... "R
+   occurs in a member or friend of a class P derived from N, and an
+   invented public member of B would be a private or protected member of
+   P, or" ... "there exists a class S such that B is a base class of S
+   accessible at R and S is a base class of N accessible at R." */
+bool AccessRules::is_base_accessible(const Site &r, Class derived,
+                                     Class base) const
+{
+    auto invented = as_member_of(derived, base, MemberAccess::Public);
+    if (invented && granted(r, *invented, derived, Optional<Class>()))
+        return true;
+    uint32_t through = 0;
+    for (BaseClass edge : derived.bases())
+        through += static_cast<uint32_t>(
+            edge.base.derives_from(base) &&
+            granted(r, edge.access, derived, Optional<Class>()) &&
+            is_base_accessible(r, edge.base, base));
+    return through != 0;
+}
+
+static const char *spelled(MemberAccess access)
+{
+    if (access == MemberAccess::Protected)
+        return "protected";
+    if (access == MemberAccess::Private)
+        return "private";
+    return "public";
+}
+
+/* (clang's note: the base-specifier on the way from `naming` to `owner`
+   that is not public) */
+void AccessRules::constrained_here(Class naming, Class owner)
+{
+    for (BaseClass edge : naming.bases()) {
+        if (Declaration(edge.base) != Declaration(owner) &&
+            !edge.base.derives_from(owner))
+            continue;
+        if (edge.access != MemberAccess::Public) {
+            context.note(edge.where, "constrained by {} inheritance here",
+                         spelled(edge.access));
+            return;
+        }
+        constrained_here(edge.base, owner);
+        return;
+    }
 }
 
 void AccessRules::declared_here(Declaration member, MemberAccess access)
 {
-    const char *spelled = "private";
-    if (access == MemberAccess::Protected)
-        spelled = "protected";
     if (member.access_written())
-        context.note(member.where(), "declared {} here", spelled);
+        context.note(member.where(), "declared {} here", spelled(access));
     else
-        context.note(member.where(), "implicitly declared {} here", spelled);
+        context.note(member.where(), "implicitly declared {} here",
+                     spelled(access));
 }
 
 Checked AccessRules::accessible(SyntaxElement at, Declaration member)
 {
-    if (is_accessible(member, false))
+    auto owner = member_class(member);
+    if (!owner)
         return done;
-    MemberAccess access = member.member_access();
-    const char *spelled = "private";
-    if (access == MemberAccess::Protected)
-        spelled = "protected";
-    Failed failed =
-        context.ill_formed(at, "class.access", "'{}' is a {} member of '{}'",
-                           member.name(), spelled, *member.scope().owner());
-    declared_here(member, access);
+    return accessible(at, member, *owner);
+}
+
+Checked AccessRules::accessible(SyntaxElement at, Declaration member,
+                                Class naming)
+{
+    MemberAccess declared = member.member_access();
+    Class owner = *member_class(member);
+    if (declared == MemberAccess::Public &&
+        Declaration(naming) == Declaration(owner))
+        return done;
+    /* [class.protected]/1: of a non-static member through its object */
+    Optional<Class> object;
+    if (!member.as_class() && !member.as_enumerator())
+        object = naming;
+    if (named_accessible(here(), member, naming, object))
+        return done;
+    auto access = as_member_of(naming, owner, declared);
+    if (access && declared == MemberAccess::Protected &&
+        *access == MemberAccess::Protected &&
+        Declaration(naming) == Declaration(owner)) {
+        /* (accessible from a derived class, but not through this object) */
+        for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+            auto p = scope_class(*s);
+            if (!p || !p->derives_from(owner))
+                continue;
+            Failed failed = context.ill_formed(
+                at, "class.protected", "'{}' is a protected member of '{}'",
+                member.name(), Declaration(owner));
+            context.note(member.where(),
+                         "can only access this member on an object of type "
+                         "'{}'",
+                         Declaration(*p));
+            return failed;
+        }
+    }
+    MemberAccess effective = MemberAccess::Private;
+    if (access)
+        effective = *access;
+    Failed failed = context.ill_formed(
+        at, "class.access", "'{}' is a {} member of '{}'", member.name(),
+        spelled(effective), Declaration(owner));
+    if (Declaration(naming) == Declaration(owner)) {
+        declared_here(member, declared);
+        return failed;
+    }
+    constrained_here(naming, owner);
+    context.note(member.where(), "member is declared here");
     return failed;
+}
+
+Checked AccessRules::base_accessible(Location at, Class derived, Class base)
+{
+    if (is_base_accessible(here(), derived, base))
+        return done;
+    auto invented = as_member_of(derived, base, MemberAccess::Public);
+    MemberAccess effective = MemberAccess::Private;
+    if (invented)
+        effective = *invented;
+    /* (clang's) */
+    Failed failed = context.ill_formed(at, "class.access.base",
+                                       "cannot cast '{}' to its {} base "
+                                       "class '{}'",
+                                       Declaration(derived), spelled(effective),
+                                       Declaration(base));
+    for (BaseClass edge : derived.bases())
+        if (Declaration(edge.base) == Declaration(base) &&
+            edge.access != MemberAccess::Public) {
+            context.note(edge.where, "declared {} here", spelled(edge.access));
+            return failed;
+        }
+    constrained_here(derived, base);
+    return failed;
+}
+
+bool AccessRules::subobject_member_usable(Class of, Declaration member,
+                                          bool base)
+{
+    Class owner = *member_class(member);
+    Optional<Class> object;
+    if (!base)
+        object = owner;
+    return named_accessible({.scope = of.members(), .function = {}}, member,
+                            owner, object);
 }
 
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
     auto destructor = c.destructor();
-    if (!destructor || is_accessible(*destructor, what == Destroyed::Base))
+    /* [class.protected]/1 does not apply to destructors of base class
+       subobjects: no object expression names them */
+    Optional<Class> object;
+    if (what != Destroyed::Base)
+        object = c;
+    if (!destructor || named_accessible(here(), *destructor, c, object))
         return done;
     MemberAccess access = destructor->member_access();
-    const char *spelled = "private";
-    if (access == MemberAccess::Protected)
-        spelled = "protected";
+    const char *spelled_access = spelled(access);
     /* (clang's messages) */
     Failed failed{};
     switch (what) {
     case Destroyed::Variable:
         failed = context.ill_formed(at, "class.dtor",
                                     "variable of type '{}' has {} destructor",
-                                    Declaration(c), spelled);
+                                    Declaration(c), spelled_access);
         break;
     case Destroyed::Field:
         failed = context.ill_formed(at, "class.dtor",
                                     "field of type '{}' has {} destructor",
-                                    Declaration(c), spelled);
+                                    Declaration(c), spelled_access);
         break;
     case Destroyed::Base:
         failed = context.ill_formed(at, "class.dtor",
                                     "base class '{}' has {} destructor",
-                                    Declaration(c), spelled);
+                                    Declaration(c), spelled_access);
         break;
     }
     declared_here(*destructor, access);

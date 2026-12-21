@@ -816,42 +816,18 @@ BaseList Class::bases() const
     return {*home, c.first_base, c.base_count};
 }
 
-bool Class::derives_from(Class base) const
+Class::BaseSubobjects Class::find_base(Class base) const
 {
-    return base_subobjects(base) > 0;
-}
-
-uint32_t Class::base_subobjects(Class base) const
-{
-    uint32_t count = 0;
+    BaseSubobjects found;
     for (BaseClass direct : bases()) {
-        if (Declaration(direct.base) == Declaration(base))
-            count++;
-        else
-            count += direct.base.base_subobjects(base);
+        BaseSubobjects inner{.count = 1, .first_offset = 0};
+        if (Declaration(direct.base) != Declaration(base))
+            inner = direct.base.find_base(base);
+        if (inner.count && !found.count)
+            found.first_offset = direct.offset + inner.first_offset;
+        found.count += inner.count;
     }
-    return count;
-}
-
-bool Class::publicly_derives_from(Class base) const
-{
-    bool found = false;
-    for (BaseClass direct : bases())
-        found = found || (direct.access == MemberAccess::Public &&
-                          (Declaration(direct.base) == Declaration(base) ||
-                           direct.base.publicly_derives_from(base)));
     return found;
-}
-
-uint64_t Class::base_offset(Class base) const
-{
-    for (BaseClass direct : bases()) {
-        if (Declaration(direct.base) == Declaration(base))
-            return direct.offset;
-        if (direct.base.derives_from(base))
-            return direct.offset + direct.base.base_offset(base);
-    }
-    return 0;
 }
 
 uint64_t Class::data_size() const
@@ -887,42 +863,6 @@ Optional<Function> Class::default_constructor() const
     if (!found)
         return none_value;
     return Function(*home, *found);
-}
-
-bool Class::is_default_constructible() const
-{
-    const Storage::ClassRecord &record =
-        home->classes[home->declarations[slot].detail.class_record()];
-    if (record.constructors != 0)
-        return static_cast<bool>(record.default_constructor);
-    /* [class.default.ctor]/2.5: the implicit one is deleted when a base,
-       or a member without a default member initializer, of (an array of)
-       class type cannot be default-initialized */
-    bool constructible = true;
-    for (BaseClass base : bases())
-        constructible = constructible && base.base.is_default_constructible();
-    for (Declaration d : members()) {
-        auto member = d.as_data_member();
-        if (!member || member->default_initializer())
-            continue;
-        Type type = member->type();
-        /* /2.3: "any non-static data member with no default member
-           initializer ([class.mem]) is of reference type" */
-        if (type.as_reference())
-            return false;
-        while (auto array = type.as_array())
-            type = array->element();
-        auto inner = type.as_class();
-        /* /2.4: "any non-variant non-static data member of const-qualified
-           type (or array thereof) with no brace-or-equal-initializer is
-           not const-default-constructible ([dcl.init])" */
-        if (type.is_const() &&
-            !(inner && inner->is_const_default_constructible()))
-            return false;
-        constructible =
-            constructible && (!inner || inner->is_default_constructible());
-    }
-    return constructible;
 }
 
 /* [dcl.init]/7: "A class type T is const-default-constructible if

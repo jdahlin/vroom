@@ -100,9 +100,20 @@ class Class : public Declaration
     bool has_trivial_default_constructor() const;
     /* [class.derived]/2: its direct base classes */
     BaseList bases() const;
-    /* [class.derived]/2: `base` is a base class of it, direct or not
-       (not itself) */
-    bool derives_from(Class base) const;
+    /* [class.derived]/2, [class.mi]/4: its base class subobjects of class
+       `base` (direct or not; not itself): how many (more than one: a
+       conversion to it is ambiguous, [conv.ptr]/3) and where the first
+       one is ([abi:class-types]); the one walk of the base graph, which
+       access ([class.access.base]) walks by its own rules */
+    struct BaseSubobjects {
+        uint32_t count = 0;
+        uint64_t first_offset = 0;
+    };
+    BaseSubobjects find_base(Class base) const;
+    bool derives_from(Class base) const
+    {
+        return find_base(base).count != 0;
+    }
     /* [class.ctor]: it declares a constructor (and so no implicit default
        constructor, [class.default.ctor]/1) */
     bool has_constructors() const;
@@ -144,18 +155,6 @@ class Class : public Declaration
     {
         return has_nontrivial_copy() || has_nontrivial_destructor();
     }
-    /* [class.default.ctor]: it can be default-initialized: a declared
-       default constructor, or an implicit one not deleted (/2) */
-    bool is_default_constructible() const;
-    /* [class.mi]/4: how many base class subobjects of class `base` it has
-       (more than one: a conversion to it is ambiguous, [conv.ptr]/3) */
-    uint32_t base_subobjects(Class base) const;
-    /* [class.access.base]/4: a base class whose every base-specifier on
-       the way is public (its public members accessible anywhere) */
-    bool publicly_derives_from(Class base) const;
-    /* [abi:class-types]: the offset of its (first) base class subobject
-       of class `base` */
-    uint64_t base_offset(Class base) const;
     /* [abi:class-types]: its data size (dsize: its size less tail padding
        another class may reuse; its size when a POD for layout) */
     uint64_t data_size() const;

@@ -1623,8 +1623,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Conversion:
         if (e.conversion() == ConversionKind::DerivedToBase) {
             Value object = address(e.operand(), b);
-            uint64_t offset = e.operand().type().as_class()->base_offset(
-                *e.type().as_class());
+            uint64_t offset = e.operand()
+                                  .type()
+                                  .as_class()
+                                  ->find_base(*e.type().as_class())
+                                  .first_offset;
             if (!offset)
                 return object;
             return b.offset(object, static_cast<int64_t>(offset));
@@ -1805,7 +1808,7 @@ Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
     Value pointer = expression(e.operand(), b);
     Class derived = *e.operand().type().as_pointer()->pointee().as_class();
     Class base = *e.type().as_pointer()->pointee().as_class();
-    auto offset = static_cast<int64_t>(derived.base_offset(base));
+    auto offset = static_cast<int64_t>(derived.find_base(base).first_offset);
     if (!offset)
         return pointer;
     if (e.operand().kind() == ExpressionKind::This)

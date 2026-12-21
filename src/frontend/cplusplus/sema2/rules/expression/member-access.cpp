@@ -112,8 +112,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
 {
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
-        if (Checked checked =
-                AccessRules(context).accessible(member.member, *data_member);
+        if (Checked checked = AccessRules(context).accessible(
+                member.member, *data_member, *member.object.type().as_class());
             !checked)
             return checked.failure();
     if (!data_member)

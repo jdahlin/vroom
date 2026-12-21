@@ -5,6 +5,7 @@
 #include "initialization.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
+#include "../class/special-members.h"
 #include "../overload/overload-resolution.h"
 
 namespace cplusplus::sema2
@@ -116,63 +117,16 @@ InitializationRules::default_initialize(SyntaxElement at, Class c)
             return made.failure();
         return Optional<Expression>(*made);
     }
-    if (!c.is_default_constructible()) {
+    SpecialMemberRules special(context);
+    if (!special.default_constructible(c)) {
         Failed failed = context.ill_formed(at, "class.default.ctor",
                                            "call to implicitly-deleted default "
                                            "constructor of '{}'",
                                            Declaration(c));
-        deleted_because(c);
+        special.deleted_default_constructor_because(c);
         return failed;
     }
     return Optional<Expression>();
-}
-
-/* clang's note on why the implicit default constructor of `c` is deleted
-   ([class.default.ctor]/2.5): its first base or member that cannot be
-   default-initialized */
-void InitializationRules::deleted_because(Class c)
-{
-    for (BaseClass base : c.bases())
-        if (!base.base.is_default_constructible()) {
-            context.note(base.where,
-                         "default constructor of '{}' is implicitly deleted "
-                         "because base class '{}' has no default constructor",
-                         Declaration(c), Declaration(base.base));
-            return;
-        }
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || member->default_initializer())
-            continue;
-        Type type = member->type();
-        if (type.as_reference()) {
-            context.note(d.where(),
-                         "default constructor of '{}' is implicitly deleted "
-                         "because field '{}' of reference type '{}' would "
-                         "not be initialized",
-                         Declaration(c), d.name(), type);
-            return;
-        }
-        while (auto array = type.as_array())
-            type = array->element();
-        auto inner = type.as_class();
-        if (type.is_const() &&
-            !(inner && inner->is_const_default_constructible())) {
-            context.note(d.where(),
-                         "default constructor of '{}' is implicitly deleted "
-                         "because field '{}' of const-qualified type '{}' "
-                         "would not be initialized",
-                         Declaration(c), d.name(), member->type());
-            return;
-        }
-        if (inner && !inner->is_default_constructible()) {
-            context.note(d.where(),
-                         "default constructor of '{}' is implicitly deleted "
-                         "because field '{}' has no default constructor",
-                         Declaration(c), d.name());
-            return;
-        }
-    }
 }
 
 } // namespace cplusplus::sema2

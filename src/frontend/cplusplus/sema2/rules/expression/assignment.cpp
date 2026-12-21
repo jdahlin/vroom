@@ -6,6 +6,7 @@
  */
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../class/special-members.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -52,45 +53,6 @@ static AssignmentOperator assignment_operator(SyntaxElement op)
         if (op.is(s.punctuator))
             return {.known = true, .compound = s.op, .token = s.punctuator};
     return {};
-}
-
-/* [class.copy.assign]/1: "A user-declared copy assignment operator
-   X::operator= is a non-static non-template member function of class X
-   with exactly one parameter of type X, X&, const X&,
-   volatile X&, or const volatile X&"; /3: a move assignment operator's
-   is X&& (any cv): either suppresses or deletes the implicit copy
-   assignment operator (/2), the one overload resolution would choose for
-   an operand of the class's type */
-static bool copy_or_move_assignment(Function f, Class c)
-{
-    if (f.parameters().size() != 1)
-        return false;
-    Type type = (*f.parameters().begin()).type;
-    if (auto reference = type.as_reference())
-        type = reference->referred();
-    return type.as_class() && *type.as_class() == c;
-}
-
-/* the class's own assignment operator functions: how many, and how many
-   of them copy or move */
-struct DeclaredAssignments {
-    uint32_t any = 0;
-    uint32_t copy_or_move = 0;
-};
-
-static DeclaredAssignments declared_assignments(Class c)
-{
-    DeclaredAssignments counted;
-    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
-    for (Declaration d : c.members()) {
-        auto f = d.as_function();
-        if (!f || !(f->name() == name))
-            continue;
-        counted.any++;
-        if (copy_or_move_assignment(*f, c))
-            counted.copy_or_move++;
-    }
-    return counted;
 }
 
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
@@ -165,11 +127,11 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (left->type().as_class() || right->type().as_class()) {
         DeclaredAssignments declared;
         if (auto c = left->type().as_class())
-            declared = declared_assignments(*c);
+            declared = SpecialMemberRules::declared_assignments(*c);
         bool implicit =
             !op.compound && left->type().as_class() &&
             left->type().unqualified() == right->type().unqualified() &&
-            !declared.copy_or_move;
+            !declared.copy && !declared.move;
         if (implicit)
             return class_assignment(parts.op, *left, *right);
         if (!op.compound && left->type().as_class() && !declared.any)
@@ -223,32 +185,6 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         AssignmentExpression(at, *left, *operand, *value, op.compound);
 }
 
-/* [class.copy.assign]/7: "A defaulted copy/move assignment operator for
-   class X is defined as deleted if X has: ... a non-static data member of
-   const non-class type (or array thereof), or a non-static data member of
-   reference type, or a direct non-static data member of class type M (or
-   array thereof) ... that cannot be copied/moved" */
-static bool deleted_assignment(Class class_)
-{
-    for (Declaration d : class_.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (type.as_reference())
-            return true;
-        if (auto inner = type.as_class()) {
-            if (deleted_assignment(*inner))
-                return true;
-        } else if (type.is_const()) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /* [over.ass]/1: "A simple assignment operator function shall be a
    non-static member function."; [class.copy.assign]/2: one the class does
    not declare is declared implicitly, X& X::operator=(const X&), and
@@ -276,47 +212,28 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
                                "type");
     /* [class.copy.assign]/2: "If the class definition declares a move
        constructor or move assignment operator, the implicitly declared
-       copy assignment operator is defined as deleted" */
-    if (type.as_class()->deleting_move_constructor())
-        return context.not_yet(op, "class.copy.assign",
-                               "a deleted copy assignment operator");
-    /* [class.copy.assign]/7.2, /7.3: a non-static data member of const non-class type
-       or of reference type, with clang's messages; one of a class whose
-       own copy assignment is deleted is refused */
-    for (Declaration d : type.as_class()->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type member_type = member->type();
-        bool reference = member_type.as_reference().has_value();
-        Type element = member_type;
-        while (auto array = element.as_array())
-            element = array->element();
-        bool constant = !element.as_class() && element.is_const();
-        if (!reference && !constant)
-            continue;
+       copy assignment operator is defined as deleted"; /7: deleted by its
+       subobjects (clang's error and notes) */
+    Class c = *type.as_class();
+    SpecialMemberRules special(context);
+    AssignmentKind kind = special.implicit_copy_assignment(c);
+    if (kind == AssignmentKind::Deleted) {
         Failed failed = context.ill_formed(
             op, "class.copy.assign",
             "object of type '{}' cannot be assigned because its copy "
             "assignment operator is implicitly deleted",
             type.unqualified());
-        if (reference)
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' is of reference type "
-                         "'{}'",
-                         type.unqualified(), d.name(), member_type);
-        else
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' is of const-qualified "
-                         "type '{}'",
-                         type.unqualified(), d.name(), member_type);
+        special.deleted_assignment_because(c);
         return failed;
     }
-    if (deleted_assignment(*type.as_class()))
+    /* /12: "The implicitly-defined copy/move assignment operator for a
+       non-union class X performs memberwise copy/move assignment of its
+       subobjects": a subobject's own operator is called, which is not
+       lowered yet (the bytes of the trivial ones are copied) */
+    if (kind == AssignmentKind::NonTrivial)
         return context.not_yet(op, "class.copy.assign",
-                               "a deleted copy assignment operator");
+                               "an implicit copy assignment that calls a "
+                               "subobject's assignment operator");
     Type parameter = context.reference_to(
         context.qualified(type.unqualified(), CvQualifiers{.const_ = true}),
         true);
