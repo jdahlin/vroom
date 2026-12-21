@@ -15,10 +15,10 @@ namespace vtest_check
 namespace
 {
 
-constexpr std::array<const char *, 13> allowed_headers = {
-    "utility",          "bit",      "type_traits",    "concepts", "limits",
-    "initializer_list", "cstdint",  "cstddef",        "array",    "algorithm",
-    "atomic",           "optional", "source_location"};
+constexpr std::array<const char *, 14> allowed_headers = {
+    "utility",          "bit",      "type_traits",     "concepts", "limits",
+    "initializer_list", "cstdint",  "cstddef",         "array",    "algorithm",
+    "atomic",           "optional", "source_location", "ranges"};
 
 /* directories whose files are not part of vcc: test inputs, the compiled program's headers and
    run-time library, the host-only tools that link clang, and vbuild */

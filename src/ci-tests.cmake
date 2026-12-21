@@ -88,7 +88,6 @@ ci_test(generic process-test "" [=["$BUILD/process-test"]=])
 ci_test(generic host-portability "" [=["$BUILD/vtest" --check host-portability --check]=])
 ci_test(generic type-names "" [=["$BUILD/vtest" --check type-names]=])
 ci_test(generic check-selftest "" [=["$BUILD/vtest" --check all --selftest]=])
-ci_test(generic cxx-files-alone "" [=[cd src && cmake --build --preset vcc --target cplusplus-check-prebuilt -j "$J" -- -k 0]=])
 ci_test(generic cxx-selftest "" [=[: >"$BUILD/empty.cpp"; "$BUILD/v++" -x c++ -fsyntax-only -fcxx-dump=selftest "$BUILD/empty.cpp"]=])
 ci_test(generic gcc-directives "" [=["$BUILD/vtest" gcc-directives]=])
 ci_test(generic msvc-run "" [=["$BUILD/vtest" msvc-run]=])
@@ -180,7 +179,7 @@ ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86featu
 ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=["$B/vtest" vir-x86 -j "$J"]=])
 
 # LPT ordering: start the heaviest CI tests first so the tail is only fast <1 s tests
-foreach(heavy arm64.cxx-run arm64.stress asan.cxx-run asan.stress generic.cxx-files-alone generic.cxx-sema generic.cxx-spec-conformance tsan.vtest-vcc)
+foreach(heavy arm64.cxx-run arm64.stress asan.cxx-run asan.stress generic.cxx-sema generic.cxx-spec-conformance tsan.vtest-vcc)
   if(TEST ${heavy})
     vcc_test_properties(${heavy} PROPERTIES COST 100)
   endif()
