@@ -143,14 +143,17 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     FunctionDefinition d, const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    if (d.virt_specifier_seq() || d.requires_clause() ||
-        !d.decl_specifier_seq()) {
+    if (d.virt_specifier_seq() || !d.decl_specifier_seq()) {
         context.not_yet(d, "temp.mem", "this member function template");
         return none_value;
     }
+    /* [temp.constr.decl]/3: its trailing requires-clause too */
+    TemplateConstraints all = constraints;
+    if (d.requires_clause() && !trailing_constraint(d.requires_clause(), all))
+        return none_value;
     auto declared = member_function_template_declared(
         d.attribute_specifier_seq(), d.decl_specifier_seq(), d.declarator(),
-        parameters, constraints, true);
+        parameters, all, true);
     if (!declared)
         return none_value;
     return MemberFunctionBody{.function = declared->function,
