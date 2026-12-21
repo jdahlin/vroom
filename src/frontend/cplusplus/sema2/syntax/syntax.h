@@ -1697,6 +1697,15 @@ inline SyntaxElements decl_specifiers(SyntaxRef seq)
 {
     return seq.elements();
 }
+/* [dcl.spec]: `friend` among them */
+inline bool has_friend_specifier(DeclSpecifierSeq seq)
+{
+    bool found = false;
+    for (SyntaxElement specifier : decl_specifiers(seq))
+        found = found || (specifier.is_token() &&
+                          specifier.keyword() == StandardKeyword::Friend);
+    return found;
+}
 /* its decl-specifier when it has exactly one (none otherwise) */
 inline SyntaxElement only_decl_specifier(DeclSpecifierSeq seq)
 {

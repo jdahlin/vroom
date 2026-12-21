@@ -122,6 +122,10 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
                                                  constraints);
             return none_value;
         }
+        if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
+            friend_class_template(d.decl_specifier_seq());
+            return none_value;
+        }
         class_template(d.decl_specifier_seq(), parameters, constraints);
         return none_value;
     }
@@ -211,6 +215,11 @@ DeclarationRules::member_function_template_declared(
     }
     /* [class.static.mfct]: static, of its specializations */
     bool static_ = specifiers.storage.kind == StorageClass::Static;
+    if (specifiers.friend_ && !specifiers.typedef_ &&
+        specifiers.storage.kind == StorageClass::None && meaning->function &&
+        function_template_alone(*meaning, constraints))
+        return friend_function_template(*meaning, parameters, constraints,
+                                        specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
         (specifiers.explicit_ && !constructor_declarator) ||

@@ -688,6 +688,8 @@ Optional<Class> Function::member_of() const
 {
     /* [temp.mem]/1: a member function template's pattern is in its
        parameters' region, within the class */
+    if (record().befriended_pattern)
+        return none_value;
     Scope region = scope();
     if (region.is_template_parameters() && region.enclosing())
         region = *region.enclosing();
@@ -1231,9 +1233,22 @@ Optional<FriendIndex> Class::first_friend() const
 bool Class::is_friend(Declaration d) const
 {
     for (Optional<FriendIndex> f = first_friend(); f;
-         f = home->friends[*f].next)
+         f = home->friends[*f].next) {
         if (home->friends[*f].friend_ == d.index())
             return true;
+        /* [temp.friend]/1: a befriended template's pattern, where its
+           definition is analysed */
+        auto t = Declaration(*home, home->friends[*f].friend_).as_template();
+        if (t && t->pattern() && *t->pattern() == d)
+            return true;
+        /* (a class template's pattern is the template's only once its
+           body is analysed: the class of the template's name in its
+           parameters' region) */
+        if (t && t->templated() == DeclarationKind::Class && d.as_class() &&
+            d.name() == t->name() && d.scope().is_template_parameters() &&
+            d.scope().enclosing() == Optional<Scope>(t->scope()))
+            return true;
+    }
     return false;
 }
 

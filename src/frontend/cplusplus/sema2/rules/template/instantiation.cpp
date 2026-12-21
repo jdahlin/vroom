@@ -554,8 +554,8 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     /* [temp.inst]/3: a friend's declaration is instantiated with the
-       class (not yet) */
-    if (pattern.first_friend())
+       class (a hidden one, not yet) */
+    if (!context.befriend_as(made, pattern))
         return context.not_yet(pattern.where(), "temp.friend",
                                "a friend function of a class template "
                                "instantiated");

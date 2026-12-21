@@ -88,6 +88,93 @@ void DeclarationRules::friend_declaration(
     }
 }
 
+void DeclarationRules::friend_class_template(
+    syntax::DeclSpecifierSeq specifiers)
+{
+    Optional<syntax::ElaboratedClassSpecifier> elaborated;
+    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers))
+        if (!specifier.is_token() &&
+            syntax::ElaboratedClassSpecifier::accepts(specifier.kind()))
+            elaborated = syntax::ElaboratedClassSpecifier(specifier);
+    if (!elaborated || !elaborated->identifier() ||
+        elaborated->nested_name_specifier() ||
+        elaborated->simple_template_id()) {
+        context.not_yet(specifiers, "temp.friend",
+                        "this friend template declaration");
+        return;
+    }
+    Class befriending = *context.scope().enclosing()->owner()->as_class();
+    Scope target = enclosing_namespace(context.scope());
+    Name name = context.name(elaborated->identifier());
+    for (Declaration d : context.lookup_in(target, name))
+        if (auto t = d.as_template();
+            t && t->templated() == DeclarationKind::Class) {
+            context.befriend(befriending, d);
+            return;
+        }
+    context.not_yet(specifiers, "temp.friend",
+                    "a friend class template not declared before");
+}
+
+Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
+    const DeclaratorMeaning &meaning,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, const DeclSpecifiers &specifiers,
+    bool definition)
+{
+    Class befriending = *context.scope().enclosing()->owner()->as_class();
+    Scope target = enclosing_namespace(context.scope());
+    Name name = declared_name(meaning.id);
+    if (!definition) {
+        /* the templates it may name: of the name, with as many template
+           parameters and parameters ([temp.friend]/1 names one; the
+           signatures of a class template's friend are at another depth,
+           so not compared, and access is granted to each) */
+        uint32_t found = 0;
+        ParameterList declared = context.parameter_list(meaning.parameters);
+        for (Declaration d : context.lookup_in(target, name)) {
+            auto t = d.as_template();
+            if (!t || !same_template_head(*t, parameters))
+                continue;
+            auto pattern = t->pattern();
+            if (!pattern || !pattern->as_function() ||
+                pattern->as_function()->parameters().size() != declared.size())
+                continue;
+            context.befriend(befriending, d);
+            found++;
+        }
+        context.drop_parameters(meaning.parameters);
+        if (!found)
+            context.not_yet(meaning.id, "temp.friend",
+                            "a friend function template not declared before");
+        return none_value;
+    }
+    /* [temp.friend]/2: a definition: a template of the namespace, hidden
+       ([namespace.memdef]/3).  One of a class template's ([temp.friend]/4)
+       and one of a declared template are not analysed yet */
+    Optional<FriendIndex> cursor = befriending.first_friend();
+    if (befriending.scope().is_template_parameters() ||
+        context.lookup_in(target, name).begin() != LookupResult().end() ||
+        context.next_hidden_friend(name, cursor)) {
+        context.drop_parameters(meaning.parameters);
+        context.not_yet(meaning.id, "temp.friend",
+                        "this friend function template definition");
+        return none_value;
+    }
+    Template declared = context.declare_hidden_template(
+        target, context.location(meaning.id), name, parameters);
+    declared.constrain(context, constraints);
+    context.redeclare_template(declared, parameters, true);
+    Function pattern =
+        function_pattern(declared, meaning, specifiers.constexpr_.kind, true);
+    pattern.mark_inline(context);
+    pattern.mark_befriended_pattern(context);
+    context.befriend(befriending, declared);
+    return MemberFunctionBody{.function = pattern,
+                              .parameters = meaning.parameters,
+                              .body = syntax::FunctionBody()};
+}
+
 /* [class.friend]/5: "When a friend declaration refers to an overloaded
    name or operator, only the function specified by the parameter types
    becomes a friend"; [namespace.memdef]/3: a function not declared before

@@ -544,6 +544,16 @@ class DeclarationRules
                                        Class befriending,
                                        const DeclSpecifiers &flags);
     Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    /* [temp.friend]: `template<...> friend class X;`, X a class template
+       declared before */
+    void friend_class_template(syntax::DeclSpecifierSeq specifiers);
+    /* [temp.friend]: a friend function template; its body to analyse when
+       it defines one */
+    Optional<MemberFunctionBody>
+    friend_function_template(const DeclaratorMeaning &meaning,
+                             const ScratchFrame<TemplateParameter> &parameters,
+                             const TemplateConstraints &constraints,
+                             const DeclSpecifiers &specifiers, bool definition);
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are
        accessible */
     Checked subobject_destructors(Class c);

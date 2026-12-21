@@ -635,6 +635,9 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;
+        /* [temp.friend]/2: a friend definition's template pattern, in its
+           parameters' region within the class and no member of it */
+        bool befriended_pattern = false;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
         /* [temp.inst]/3: a member of a class template specialization: the

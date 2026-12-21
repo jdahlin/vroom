@@ -448,6 +448,21 @@ void Context::befriend(Class of, Declaration friend_)
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
 }
 
+bool Context::befriend_as(Class made, Class pattern)
+{
+    for (Optional<FriendIndex> f = pattern.first_friend(); f;
+         f = storage.friends[*f].next)
+        if (storage.declarations[storage.friends[*f].friend_].hidden)
+            return false;
+    /* (befriend appends to the list read: the index is taken first) */
+    for (Optional<FriendIndex> f = pattern.first_friend(); f;) {
+        FriendRecord read = storage.friends[*f];
+        befriend(made, Declaration(storage, read.friend_));
+        f = read.next;
+    }
+    return true;
+}
+
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
@@ -498,16 +513,17 @@ void Context::reveal(Declaration hidden)
     publish(made);
 }
 
-Optional<Function>
+Optional<Declaration>
 Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
 {
     while (cursor) {
         const FriendRecord &f = storage.friends[*cursor];
         cursor = f.next;
         const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
-        if (d.hidden && d.name == name)
-            if (auto function = Declaration(storage, f.friend_).as_function())
-                return function;
+        Declaration friend_(storage, f.friend_);
+        if (d.hidden && d.name == name &&
+            (friend_.as_function() || friend_.as_template()))
+            return friend_;
     }
     return none_value;
 }
@@ -643,6 +659,23 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
                  .defined = false,
                  .internal = false});
     current = parameters_region;
+    return {storage, declared};
+}
+
+Template Context::declare_hidden_template(
+    Scope target, Location at, Name name,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    TemplateParameterIndex first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = DeclarationKind::Function,
+                                  .first = first,
+                                  .count = parameters.size()});
+    DeclarationIndex declared = create(
+        name, at, {.detail = DeclarationDetail::template_(record)}, target);
+    hide(declared);
     return {storage, declared};
 }
 

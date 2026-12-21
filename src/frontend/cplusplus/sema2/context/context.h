@@ -271,11 +271,20 @@ class Context : public Diagnostics
     /* ... declared in its namespace: ordinary lookup finds it from here
        on */
     void reveal(Declaration hidden);
-    /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
-       named `name`: `cursor` starts at first_friend(the class), and each
+    /* [namespace.memdef]/3: a function template a friend definition first
+       declares: in `target`, found by argument-dependent lookup alone */
+    Template
+    declare_hidden_template(Scope target, Location at, Name name,
+                            const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.friend]: the friends of `pattern` befriended by `made`, its
+       specialization; false, and none, for one that is hidden (a friend
+       the class's arguments are not substituted in yet) */
+    bool befriend_as(Class made, Class pattern);
+    /* [basic.lookup.argdep]/4.3: the hidden friend functions and function
+       templates of a class named `name`: `cursor` starts at first_friend(the class), and each
        call returns the next one and moves `cursor` past it */
-    Optional<Function> next_hidden_friend(Name name,
-                                          Optional<FriendIndex> &cursor) const;
+    Optional<Declaration>
+    next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
     /* a variable's record, for either declaration below */

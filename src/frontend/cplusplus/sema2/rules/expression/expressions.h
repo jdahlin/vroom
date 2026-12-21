@@ -13,6 +13,7 @@ namespace cplusplus::sema2
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
 class OverloadResolution;
+class TemplateRules;
 struct ConversionSequence;
 
 /* [expr.ref]: E1.E2 or E1->E2 looked up: the object glvalue (of E1->E2,
@@ -174,6 +175,9 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Checked consider_operator(OverloadResolution &resolution,
+                              TemplateRules &templates, Declaration d,
+                              const ScratchFrame<Expression> &operands);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        resolution chooses; none when there is no candidate */

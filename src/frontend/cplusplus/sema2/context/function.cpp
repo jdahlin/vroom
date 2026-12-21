@@ -104,6 +104,11 @@ void Function::mark_constructor_specialization(Context &context)
     mutable_record(context).constructor = true;
 }
 
+void Function::mark_befriended_pattern(Context &context)
+{
+    mutable_record(context).befriended_pattern = true;
+}
+
 void Function::mark_constructor_of(Context &context, Class of)
 {
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
