@@ -97,6 +97,10 @@ class Context : public Diagnostics
     void *node_slot();
     Expression append(const Storage::ExpressionRecord &record);
     Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
+    /* for statement nodes (statement-nodes.h): the same */
+    Statement append(const Storage::StatementRecord &record);
+    Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
+    Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
     TypeTraitIndex asked(const Storage::TypeTraitRecord &trait)
     {
         return storage.type_traits.append(trait);
@@ -160,31 +164,11 @@ class Context : public Diagnostics
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);
-    /* [stmt.return] */
-    Statement return_statement(Location at, Optional<Expression> operand);
-    /* [stmt.expr] */
-    Statement expression_statement(Location at, Optional<Expression> operand);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
-    /* [stmt.dcl]: a declaration-statement of these variables */
-    Statement declaration_statement(Location at,
-                                    const ScratchFrame<Variable> &declared);
-    /* [stmt.block] */
-    Statement compound_statement(Location at,
-                                 const ScratchFrame<Statement> &statements);
-    /* [stmt.iter], [stmt.switch]: kind While, Do, For or Switch */
-    Statement loop_statement(StatementKind kind, Location at,
-                             Optional<Statement> init,
-                             Optional<Expression> condition,
-                             Optional<Expression> increment, Statement body);
-    /* [stmt.label]: a case label of `value` (none: default) */
-    Statement case_statement(Location at, Optional<uint64_t> value,
-                             Statement labeled);
-    /* [stmt.break], [stmt.cont] */
-    Statement jump(StatementKind kind, Location at);
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
     struct Nesting {
@@ -217,10 +201,6 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
-    /* [stmt.if] */
-    Statement if_statement(Location at, Optional<Statement> init,
-                           Expression condition, Statement then,
-                           Optional<Statement> otherwise);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,

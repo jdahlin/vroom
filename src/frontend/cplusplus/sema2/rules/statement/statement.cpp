@@ -11,6 +11,7 @@
  *         declaration-statement
  *         attribute-specifier-seq_opt try-block
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
 
@@ -49,8 +50,8 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                     DeclarationRules(context).static_assert_declaration(s);
                 !checked)
                 return checked.failure();
-            return context.expression_statement(context.location(s),
-                                                none_value);
+            return new (context)
+                ExpressionStatementNode(context.location(s), none_value);
         },
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         /* [dcl.enum]/3 */
@@ -60,7 +61,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                 !checked)
                 return checked.failure();
             ScratchFrame<Variable> none(context.scratch);
-            return context.declaration_statement(context.location(s), none);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](UsingEnumDeclaration s) -> Result {
             if (Checked checked =
@@ -68,7 +69,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                 !checked)
                 return checked.failure();
             ScratchFrame<Variable> none(context.scratch);
-            return context.declaration_statement(context.location(s), none);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](NamespaceAliasDefinition s) -> Result {
             return context.not_yet(s, "namespace.alias",

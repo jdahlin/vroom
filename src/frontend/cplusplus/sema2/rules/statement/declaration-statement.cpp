@@ -4,6 +4,7 @@
  *     declaration-statement:
  *         block-declaration
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
 
@@ -26,7 +27,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     for (Declaration member : block.members_after(before))
         if (auto variable = member.as_variable())
             declared.append(*variable);
-    return context.declaration_statement(context.location(written), declared);
+    return new (context) DeclarationNode(context.location(written), declared);
 }
 
 /* [stmt.dcl]/1: an alias-declaration in a block, its typedef-name the
@@ -38,7 +39,7 @@ StatementRules::alias_statement(syntax::AliasDeclaration written)
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
     ScratchFrame<Variable> none(context.scratch);
-    return context.declaration_statement(context.location(written), none);
+    return new (context) DeclarationNode(context.location(written), none);
 }
 
 } // namespace cplusplus::sema2

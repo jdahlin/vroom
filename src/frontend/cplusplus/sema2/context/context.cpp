@@ -4,6 +4,7 @@
  */
 #include "context.h"
 #include "expression-nodes.h"
+#include "statement-nodes.h"
 
 #include <algorithm>
 #include <ranges>
@@ -59,9 +60,10 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
-void *ExpressionNode::operator new(size_t size, Context &context)
+void *StagedNode::operator new(size_t size, Context &context)
 {
-    static_assert(sizeof(ExpressionNode) <= 64);
+    /* (the largest node: a slot holds it) */
+    check_element(size <= 64);
     (void)size;
     /* a header of 16 bytes holds the context, the node follows it */
     auto *slot = static_cast<unsigned char *>(context.node_slot());
@@ -70,15 +72,17 @@ void *ExpressionNode::operator new(size_t size, Context &context)
     return slot + 16;
 }
 
-Context *ExpressionNode::header_context(const ExpressionNode *node)
+Context *StagedNode::header_context(const void *node)
 {
     Context *made{};
     /* the node's storage is a slot after its header */
-    memcpy(&made,
-           static_cast<const unsigned char *>(static_cast<const void *>(node)) -
-               16,
-           sizeof made);
+    memcpy(&made, static_cast<const unsigned char *>(node) - 16, sizeof made);
     return made;
+}
+
+Statement::Statement(const StatementNode *made)
+    : Statement(made->context->append(made->record))
+{
 }
 
 Expression::Expression(const ExpressionNode *made)
@@ -142,6 +146,21 @@ static Run<Element> list(List<Element> &elements,
                          const ScratchFrame<H> &handles)
 {
     return list(elements, handles.span());
+}
+
+Statement Context::append(const Storage::StatementRecord &record)
+{
+    return {storage, storage.statements.append(record)};
+}
+
+Run<StatementIndex> Context::listed(CheckedSpan<const Statement> statements)
+{
+    return list(storage.statement_lists, statements);
+}
+
+Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
+{
+    return list(storage.variable_lists, variables);
 }
 
 void Context::make_constructor(Function function, Class of)
@@ -245,23 +264,6 @@ void Context::member_initializers(Function constructor,
     record.initializers = list(storage.expression_lists, initializers);
 }
 
-/* an operand's index, or none */
-static Optional<ExpressionIndex> index_of(Optional<Expression> e)
-{
-    if (!e)
-        return none_value;
-    return e->index();
-}
-
-Statement Context::expression_statement(Location at,
-                                        Optional<Expression> operand)
-{
-    return Statement(storage, storage.statements.append(
-                                  {.kind = StatementKind::Expression,
-                                   .where = at,
-                                   .payload = {.operand = index_of(operand)}}));
-}
-
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
@@ -279,97 +281,6 @@ void Context::default_member_initializer(DataMember member,
         .classes[storage.declarations[member.scope().owner()->index()]
                      .detail.class_record()]
         .nontrivial_default_constructor = true;
-}
-
-Statement Context::return_statement(Location at, Optional<Expression> operand)
-{
-    return Statement(storage, storage.statements.append(
-                                  {.kind = StatementKind::Return,
-                                   .where = at,
-                                   .payload = {.operand = index_of(operand)}}));
-}
-
-Statement Context::loop_statement(StatementKind kind, Location at,
-                                  Optional<Statement> init,
-                                  Optional<Expression> condition,
-                                  Optional<Expression> increment,
-                                  Statement body)
-{
-    Optional<StatementIndex> init_index;
-    if (init)
-        init_index = init->index();
-    return Statement(storage,
-                     storage.statements.append(
-                         {.kind = kind,
-                          .where = at,
-                          .payload = {.loop = {.init = init_index,
-                                               .condition = index_of(condition),
-                                               .increment = index_of(increment),
-                                               .body = body.index()}}}));
-}
-
-Statement Context::case_statement(Location at, Optional<uint64_t> value,
-                                  Statement labeled)
-{
-    uint64_t bits = value.value_or(0);
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = StatementKind::Case,
-             .where = at,
-             .payload = {.labeled = {.low = static_cast<uint32_t>(bits),
-                                     .high = static_cast<uint32_t>(bits >> 32),
-                                     .is_default = !value,
-                                     .statement = labeled.index()}}}));
-}
-
-Statement Context::jump(StatementKind kind, Location at)
-{
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = kind, .where = at, .payload = {.operand = none_value}}));
-}
-
-Statement Context::if_statement(Location at, Optional<Statement> init,
-                                Expression condition, Statement then,
-                                Optional<Statement> otherwise)
-{
-    Optional<StatementIndex> init_index;
-    if (init)
-        init_index = init->index();
-    Optional<StatementIndex> otherwise_index;
-    if (otherwise)
-        otherwise_index = otherwise->index();
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = StatementKind::If,
-             .where = at,
-             .payload = {.selection = {.init = init_index,
-                                       .condition = condition.index(),
-                                       .then = then.index(),
-                                       .otherwise = otherwise_index}}}));
-}
-
-Statement Context::compound_statement(Location at,
-                                      const ScratchFrame<Statement> &statements)
-{
-    Run<StatementIndex> run = list(storage.statement_lists, statements);
-    return Statement(
-        storage, storage.statements.append({.kind = StatementKind::Compound,
-                                            .where = at,
-                                            .payload = {.statements = run}}));
-}
-
-Statement Context::declaration_statement(Location at,
-                                         const ScratchFrame<Variable> &declared)
-{
-    Run<DeclarationIndex> run = list(storage.variable_lists, declared);
-    return Statement(
-        storage, storage.statements.append({.kind = StatementKind::Declaration,
-                                            .where = at,
-                                            .payload = {.variables = run}}));
 }
 
 void Context::enter_function(Type returns, ParameterList parameters)

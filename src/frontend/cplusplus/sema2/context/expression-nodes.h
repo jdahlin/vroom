@@ -14,24 +14,15 @@
  */
 #pragma once
 
-#include "context.h"
+#include "staged-node.h"
 #include <ranges>
 
 namespace cplusplus::sema2
 {
 
 /* what every node shares: its context and its record */
-class ExpressionNode
+class ExpressionNode : public StagedNode
 {
-  public:
-    static void *operator new(size_t size, Context &context);
-    /* only `new (context)`: a node lives in its context's slot */
-    static void *operator new(size_t size) = delete;
-    /* (pairs with the above; the slot is the context's) */
-    static void operator delete(void *, Context &)
-    {
-    }
-
   protected:
     /* `at`: a Location, or the syntax written, located through the
        context operator new recorded */
@@ -77,8 +68,6 @@ class ExpressionNode
         return context->location(at);
     }
     friend class Expression;
-    /* the context operator new put in the slot's header, before the node */
-    static Context *header_context(const ExpressionNode *node);
     Context *context;
 
   protected:

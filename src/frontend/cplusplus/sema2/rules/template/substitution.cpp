@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../../context/statement-nodes.h"
 #include "templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -612,7 +613,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return one.failure();
             made.append(*one);
         }
-        return context.compound_statement(at, made);
+        return new (context) CompoundNode(at, made);
     }
     case StatementKind::Return:
     case StatementKind::Expression: {
@@ -620,8 +621,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (!operand)
             return operand.failure();
         if (pattern.kind() == StatementKind::Return)
-            return context.return_statement(at, *operand);
-        return context.expression_statement(at, *operand);
+            return new (context) ReturnNode(at, *operand);
+        return new (context) ExpressionStatementNode(at, *operand);
     }
     case StatementKind::Declaration:
         return declaration_statement(pattern);
@@ -639,8 +640,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto otherwise = optional(pattern.else_statement());
         if (!otherwise)
             return otherwise.failure();
-        return context.if_statement(at, *init, *condition_made, *then,
-                                    *otherwise);
+        return new (context)
+            IfNode(at, *init, *condition_made, *then, *otherwise);
     }
     case StatementKind::While:
     case StatementKind::Do:
@@ -662,7 +663,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto body = statement(pattern.body());
         if (!body)
             return body.failure();
-        return context.loop_statement(pattern.kind(), at, *init, loop_condition,
+        return new (context) LoopNode(pattern.kind(), at, *init, loop_condition,
                                       *increment, *body);
     }
     case StatementKind::Switch: {
@@ -679,19 +680,19 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto body = statement(pattern.body());
         if (!body)
             return body.failure();
-        return context.loop_statement(StatementKind::Switch, at, *init,
+        return new (context) LoopNode(StatementKind::Switch, at, *init,
                                       *switched, none_value, *body);
     }
     case StatementKind::Case: {
         auto labeled = statement(pattern.labeled());
         if (!labeled)
             return labeled.failure();
-        return context.case_statement(at, pattern.case_value(), *labeled);
+        return new (context) CaseNode(at, pattern.case_value(), *labeled);
     }
     case StatementKind::Fallthrough:
     case StatementKind::Break:
     case StatementKind::Continue:
-        return context.jump(pattern.kind(), at);
+        return new (context) JumpNode(pattern.kind(), at);
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
 }
@@ -737,7 +738,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
         }
         made.append(instance);
     }
-    return context.declaration_statement(pattern.where(), made);
+    return new (context) DeclarationNode(pattern.where(), made);
 }
 
 } // namespace cplusplus::sema2

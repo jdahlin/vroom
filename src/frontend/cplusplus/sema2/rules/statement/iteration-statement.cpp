@@ -9,6 +9,7 @@
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 
 #include <algorithm>
@@ -88,7 +89,7 @@ StatementRules::iteration_statement(IterationStatement written)
         auto condition = bool_condition(parts.condition);
         if (!condition)
             return condition.failure();
-        return context.loop_statement(StatementKind::Do, at, none_value,
+        return new (context) LoopNode(StatementKind::Do, at, none_value,
                                       *condition, none_value, *body);
     }
     if (parts.keyword == StandardKeyword::While) {
@@ -99,7 +100,7 @@ StatementRules::iteration_statement(IterationStatement written)
         auto body = loop_body(parts.body);
         if (!body)
             return body.failure();
-        return context.loop_statement(StatementKind::While, at, none_value,
+        return new (context) LoopNode(StatementKind::While, at, none_value,
                                       *condition, none_value, *body);
     }
     /* [stmt.for]/1: the init-statement's names are in scope to the end of
@@ -125,8 +126,8 @@ StatementRules::iteration_statement(IterationStatement written)
     auto body = loop_body(parts.body);
     if (!body)
         return body.failure();
-    return context.loop_statement(StatementKind::For, at, *init, condition,
-                                  increment, *body);
+    return new (context)
+        LoopNode(StatementKind::For, at, *init, condition, increment, *body);
 }
 
 /* [stmt.switch]/2: "The condition shall be of integral type, enumeration
@@ -189,9 +190,9 @@ StatementRules::switch_statement(SelectionStatement written,
     if (body->kind() == StatementKind::Compound)
         if (Checked checked = fallthrough_precedes_label(*body, true); !checked)
             return checked.failure();
-    return context.loop_statement(StatementKind::Switch,
-                                  context.location(written), init, promoted,
-                                  none_value, *body);
+    return new (context)
+        LoopNode(StatementKind::Switch, context.location(written), init,
+                 promoted, none_value, *body);
 }
 
 /* [stmt.switch]/2: "No two of the case constants in the same switch shall
@@ -335,7 +336,7 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     Location at = context.location(written);
     if (label.value)
         at = context.location(label.value);
-    return context.case_statement(at, value, *labeled);
+    return new (context) CaseNode(at, value, *labeled);
 }
 
 /* [stmt.dcl]/3: "A program that jumps from a point where a variable with
@@ -442,13 +443,13 @@ Analysed<Statement> StatementRules::break_or_continue(syntax::Jump written,
             return context.ill_formed(at, "stmt.break",
                                       "'break' statement not in loop or "
                                       "switch statement");
-        return context.jump(StatementKind::Break, at);
+        return new (context) JumpNode(StatementKind::Break, at);
     }
     if (context.nesting.loops == 0)
         return context.ill_formed(at, "stmt.cont",
                                   "'continue' statement not in loop "
                                   "statement");
-    return context.jump(StatementKind::Continue, at);
+    return new (context) JumpNode(StatementKind::Continue, at);
 }
 
 } // namespace cplusplus::sema2
