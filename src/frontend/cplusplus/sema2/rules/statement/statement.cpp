@@ -78,8 +78,15 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](UsingDirective s) -> Result {
             return context.not_yet(s, "namespace.udir", "a using-directive");
         },
+        /* [stmt.dcl]/1: a block-declaration; [namespace.udecl]/1: its
+           names introduced in the block */
         [&](UsingDeclaration s) -> Result {
-            return context.not_yet(s, "namespace.udecl", "a using-declaration");
+            if (Checked checked =
+                    DeclarationRules(context).using_declaration(s);
+                !checked)
+                return checked.failure();
+            ScratchFrame<Variable> none(context.scratch);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](AsmDeclaration s) -> Result {
             return context.not_yet(s, "dcl.asm", "an asm-declaration");

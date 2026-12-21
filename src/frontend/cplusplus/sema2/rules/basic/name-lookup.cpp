@@ -26,7 +26,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing())
         if (context.refused(*region, name))
-            return Failed{Failure::Unsupported};
+            return context.refused_quietly();
     return LookupResult();
 }
 

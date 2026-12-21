@@ -700,6 +700,47 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/*
+ * [namespace.udecl]/1:
+ *
+ *     using-declarator-list:
+ *         using-declarator ..._opt
+ *         using-declarator-list , using-declarator ..._opt
+ *
+ * a using-declaration's using-declarators, in order; true when one is
+ * followed by an ellipsis (a pack expansion)
+ */
+template <typename Out>
+inline bool using_declarators(SyntaxRef declaration, Out *out)
+{
+    bool pack = false;
+    for (SyntaxElement e : declaration.elements()) {
+        if (e.is_token())
+            continue;
+        if (e.kind() == SyntaxKind::UsingDeclarator) {
+            out->append(UsingDeclarator(e));
+            continue;
+        }
+        if (e.kind() != SyntaxKind::UsingDeclaratorList)
+            continue;
+        for (SyntaxElement item : e.elements()) {
+            pack = pack || item.is(PreprocessingOpOrPunc::Ellipsis);
+            if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
+                out->append(UsingDeclarator(item));
+        }
+    }
+    return pack;
+}
+
+/* [namespace.udecl]/1: a using-declarator's `typename` keyword */
+inline bool using_declarator_typename(UsingDeclarator d)
+{
+    bool typename_ = false;
+    for (SyntaxElement k : d.elements())
+        typename_ = typename_ || k.keyword() == StandardKeyword::Typename;
+    return typename_;
+}
+
 /* the items of a comma-separated list node (init-declarator-list,
    member-declarator-list, ...), in order, without the commas */
 template <typename Out> void list_items(SyntaxRef list, Out *out)

@@ -105,6 +105,13 @@ class Diagnostics : public SourceReader
     {
         return error_count;
     }
+    /* [impl.sema2] a refusal that follows from an earlier one (a name
+       whose declaration was refused): counted, not reported again */
+    Failed refused_quietly()
+    {
+        refusal_count++;
+        return {Failure::Unsupported};
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {

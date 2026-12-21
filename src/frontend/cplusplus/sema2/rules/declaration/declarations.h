@@ -192,6 +192,8 @@ class DeclarationRules
         MemberAccess access;
         bool written;
     };
+    /* [namespace.udecl]: a using-declaration outside a class */
+    Checked using_declaration(UsingDeclaration written);
     Checked using_enum_declaration(UsingEnumDeclaration written,
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
@@ -409,6 +411,9 @@ class DeclarationRules
     Checked explicit_class_specialization(syntax::ClassSpecifier written,
                                           SimpleTemplateId id);
     Checked explicit_function_specialization(FunctionDefinition written);
+    Failed using_conflict(SyntaxElement id, LookupEntry using_);
+    Checked using_declarator(UsingDeclarator written, bool typename_);
+    Checked introduce(SyntaxElement id, Declaration target);
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
     Checked partial_class_specialization(
         syntax::ClassSpecifier written, SimpleTemplateId id,

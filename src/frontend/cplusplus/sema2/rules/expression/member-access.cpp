@@ -137,7 +137,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
     LookupResult found = looked_up->found;
     /* [impl.sema2]: a member whose declaration was refused */
     if (found.empty() && refused_member(context, *class_, name))
-        return Failed{Failure::Unsupported};
+        return context.refused_quietly();
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,

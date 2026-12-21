@@ -401,7 +401,18 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 operator_function(id, name, parameters, false, false);
             !checked)
             return checked.failure();
-    for (Declaration previous : context.declarations_here(name)) {
+    LookupResult here = context.declarations_here(name);
+    for (auto entry = here.begin(); entry != here.end(); ++entry) {
+        Declaration previous = *entry;
+        /* [namespace.udecl]/14: a function a using-declaration introduced
+           is overloaded by one of another parameter-type-list; of the same
+           the program is ill-formed (clang's words) */
+        if (entry.entry().is_using()) {
+            auto function = previous.as_function();
+            if (function && !(function->parameters() == parameters))
+                continue;
+            return using_conflict(id, entry.entry());
+        }
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
            refer to functions and function templates" */
@@ -513,6 +524,19 @@ Checked DeclarationRules::named_types(SyntaxElement id, Type returns,
                                "a function of an unnamed class or enumeration "
                                "type");
     return done;
+}
+
+/* [namespace.udecl]/14: a declaration of a name a using-declaration
+   introduced in its scope, of another entity (clang's words) */
+Failed DeclarationRules::using_conflict(SyntaxElement id, LookupEntry using_)
+{
+    Failed failed = context.ill_formed(
+        id, "namespace.udecl",
+        "declaration conflicts with target of using declaration already in "
+        "scope");
+    context.note(using_.target().where(), "target of using declaration");
+    context.note(using_.introduction().where(), "using declaration");
+    return failed;
 }
 
 /* clang's messages of a redeclaration whose exception specification is
@@ -752,6 +776,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return checked.failure();
     Name name = context.name(id);
     Optional<Variable> defined;
+    if (auto introduced = context.scope().introduction(name);
+        introduced && introduced->kind() == DeclarationKind::Using)
+        return using_conflict(id, LookupEntry(*introduced));
     if (auto previous = context.scope().find(name)) {
         if (previous->as_class())
             return context.not_yet(id, "class.name",

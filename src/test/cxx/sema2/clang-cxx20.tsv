@@ -25,7 +25,7 @@ CXX/class/class.init/class.copy.elision/p1.cpp	agree
 CXX/class/class.init/class.copy.elision/p3.cpp	not-yet	dcl.fct.def.delete
 CXX/dcl.dcl/basic.namespace/namespace.def/p7.cpp	not-parsed
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p7-cxx20.cpp	not-yet	namespace.udecl
-CXX/dcl.dcl/basic.namespace/namespace.udecl/p7.cpp	not-yet	namespace.udecl
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p7.cpp	agree
 CXX/dcl.dcl/dcl.attr/dcl.attr.nodiscard/p1.cpp	agree
 CXX/dcl.dcl/dcl.attr/dcl.attr.nodiscard/p2.cpp	not-yet	class.conv.fct
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/dtor.cpp	not-yet	class.mi
@@ -471,7 +471,7 @@ SemaCXX/overloaded-operator-decl.cpp	not-yet	dcl.fct.default
 SemaCXX/paren-list-agg-init.cpp	not-yet	class.mem
 SemaCXX/paren-list-agg-init.cpp#2	not-yet	class.mem
 SemaCXX/paren-list-init-expr.cpp	not-yet	expr.new
-SemaCXX/pr62174.cpp	not-yet	namespace.udecl
+SemaCXX/pr62174.cpp	not-yet	temp.expl.spec
 SemaCXX/pr64462.cpp	not-yet	dcl.spec.auto
 SemaCXX/pr98102.cpp	not-yet	ext:clang_type_traits
 SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.attr.grammar

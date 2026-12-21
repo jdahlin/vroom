@@ -50,7 +50,7 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return found.failure();
         /* [impl.sema2]: a member whose declaration was refused */
         if (found->found.empty() && context.refused(region.members(), name))
-            return Failed{Failure::Unsupported};
+            return context.refused_quietly();
         return found->found;
     }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {
@@ -61,7 +61,7 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
     }
     auto found = NameLookup(context).in_scope(region.members(), name, at);
     if (found && found->empty() && context.refused(region.members(), name))
-        return Failed{Failure::Unsupported};
+        return context.refused_quietly();
     return found;
 }
 

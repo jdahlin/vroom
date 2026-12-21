@@ -81,9 +81,7 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](UsingDirective d) {
             context.not_yet(d, "namespace.udir", "a using-directive");
         },
-        [&](UsingDeclaration d) {
-            context.not_yet(d, "namespace.udecl", "a using-declaration");
-        },
+        [&](UsingDeclaration d) { (void)using_declaration(d); },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
         [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },
