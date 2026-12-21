@@ -338,6 +338,16 @@ struct IndirectCall : ExpressionNode {
     }
 };
 
+/* [dcl.init]/8.2: a value-initialized object of class type `type` */
+struct ValueInitialized : ExpressionNode {
+    template <class At>
+    ValueInitialized(At at, Type type)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::ValueInitialize, {})
+    {
+    }
+};
+
 /* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
 struct ThisPointer : ExpressionNode {
     template <class At>

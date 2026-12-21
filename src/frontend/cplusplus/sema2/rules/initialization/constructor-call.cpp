@@ -31,18 +31,13 @@ InitializationRules::construct(SyntaxElement at, Class c,
         return copy_initialize(type, arguments[0]);
     if (!c.has_constructors()) {
         /* [dcl.init]/8.2: a class without a user-provided default
-           constructor is zero-initialized, then default-initialized (its
-           default member initializers); of an aggregate, as aggregate
-           initialization from an empty list ([dcl.init.aggr]/5: each
-           member from its default member initializer or {}) */
-        if (arguments.empty() && c.is_aggregate()) {
-            ScratchFrame<SyntaxElement> none(context.scratch);
-            return aggregate_initialize(c, none, at, none_value);
+           constructor is zero-initialized, then default-initialized (by
+           its implicit default constructor, when that is non-trivial) */
+        if (arguments.empty()) {
+            if (auto made = default_initialize(at, c); !made)
+                return made.failure();
+            return new (context) ValueInitialized(at, type);
         }
-        if (arguments.empty())
-            return context.not_yet(at, "dcl.init",
-                                   "value-initialization of a class that "
-                                   "is no aggregate");
         return context.not_yet(at, "dcl.init",
                                "a parenthesized initializer of a class "
                                "without constructors");

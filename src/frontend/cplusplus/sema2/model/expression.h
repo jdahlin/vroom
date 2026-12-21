@@ -22,52 +22,56 @@ enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 
 /* the expressions the model has, by their form */
 enum class ExpressionKind : uint8_t {
-    Literal,        /* [expr.prim.literal] */
-    Name,           /* [expr.prim.id.unqual]: an id-expression naming a
+    Literal,         /* [expr.prim.literal] */
+    Name,            /* [expr.prim.id.unqual]: an id-expression naming a
                        variable or a function, an lvalue */
-    LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
-    Call,           /* [expr.call]: a call of a named function */
-    MemberCall,     /* [expr.call]/2: a call of a non-static member function
+    LvalueToRvalue,  /* [conv.lval]: a glvalue's value, a prvalue */
+    Call,            /* [expr.call]: a call of a named function */
+    MemberCall,      /* [expr.call]/2: a call of a non-static member function
                        for an object, its address the first of the
                        arguments ([class.this]/1) */
-    This,           /* [expr.prim.this]/2: the object a non-static member
+    This,            /* [expr.prim.this]/2: the object a non-static member
                        function is called for, a prvalue pointer */
-    IndirectCall,   /* [expr.call]/1: a call through a prvalue of function
+    IndirectCall,    /* [expr.call]/1: a call through a prvalue of function
                        pointer type */
-    Conversion,     /* [conv]: a prvalue converted to another type, a
+    Conversion,      /* [conv]: a prvalue converted to another type, a
                        prvalue */
-    AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
-    Indirection,    /* [expr.unary.op]/1: * of a pointer, an lvalue */
-    Binary,         /* [expr.mul] to [expr.or]: a binary operator of
+    AddressOf,       /* [expr.unary.op]/3: & of an lvalue, a prvalue */
+    Indirection,     /* [expr.unary.op]/1: * of a pointer, an lvalue */
+    Binary,          /* [expr.mul] to [expr.or]: a binary operator of
                        arithmetic operands, a prvalue */
-    Unary,          /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
+    Unary,           /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
                        operand, a prvalue */
-    Assignment,     /* [expr.ass]: the left operand's object given a value,
+    Assignment,      /* [expr.ass]: the left operand's object given a value,
                        the left operand (an lvalue) */
-    Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
+    Assigned,        /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
                        evaluated once, by its Assignment), a prvalue */
-    TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
-    Noexcept,       /* [expr.unary.noexcept]: a bool constant, a prvalue,
+    TypeTrait,       /* [ext:clang_type_traits]: a constant, a prvalue */
+    Noexcept,        /* [expr.unary.noexcept]: a bool constant, a prvalue,
                        of an unevaluated operand */
-    Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
+    Enumerator,      /* [expr.prim.id.unqual]/2: an id-expression naming an
                        enumerator, a prvalue ([dcl.enum]/2: a constant) */
-    Member,         /* [expr.ref]: a non-static data member of the object a
+    Member,          /* [expr.ref]: a non-static data member of the object a
                        glvalue designates, an lvalue or an xvalue */
-    SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
+    SizeOf,          /* [expr.sizeof], [expr.alignof]: a std::size_t
                        constant, a prvalue, of a type-id or an unevaluated
                        operand */
-    Construct,      /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
+    Construct,       /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
                        for the object the prvalue initializes, a prvalue
                        of class type (called(), arguments()) */
-    Aggregate,      /* [dcl.init.aggr]: an aggregate class's object
+    Aggregate,       /* [dcl.init.aggr]: an aggregate class's object
                        initialized from a braced-init-list, a prvalue of
                        the class: each of its non-static data members'
                        initializer, in order (arguments(); the omitted
                        ones' default member initializer or empty
                        initializer list's) */
-    Materialize,    /* [conv.rval]: a prvalue of class type made into a
+    Materialize,     /* [conv.rval]: a prvalue of class type made into a
                        temporary object, which it initializes, an xvalue
                        (the operand() is the prvalue) */
+    ValueInitialize, /* [dcl.init]/8.2: an object of a class without a
+                        user-provided default constructor zero-initialized
+                        and then default-initialized, a prvalue of the
+                        class */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an

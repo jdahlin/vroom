@@ -571,6 +571,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
@@ -1083,6 +1084,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     /* [class.temporary]/2: a temporary the constructor or the elements
        initialize */
     case ExpressionKind::Construct:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate: {
         Value object = temporary(e.type(), b);
         initialize_object(e, object, b);
@@ -1404,6 +1406,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Name:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
@@ -1642,6 +1645,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:

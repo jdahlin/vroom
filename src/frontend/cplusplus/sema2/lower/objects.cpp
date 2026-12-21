@@ -161,6 +161,13 @@ void Lowering::initialize_object(Expression initializer, Value at,
     case ExpressionKind::Aggregate:
         initialize_aggregate(initializer, at, b);
         return;
+    /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
+       base, padding as zero bits), then default-initialized */
+    case ExpressionKind::ValueInitialize: {
+        b.fill(at, layout.alignment, 0, layout.size);
+        default_initialize(*initializer.type().as_class(), at, b);
+        return;
+    }
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);

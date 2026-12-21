@@ -195,6 +195,9 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         return;
     }
     /* clang's: the elements braced */
+    case ExpressionKind::ValueInitialize:
+        out.append("{}");
+        return;
     case ExpressionKind::Aggregate: {
         out.append("{");
         bool first = true;

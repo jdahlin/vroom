@@ -1185,6 +1185,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate:
         return Optional<uint64_t>();
@@ -1478,6 +1479,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         (void)warn_operations(e.object());
         return none_value;
     case ExpressionKind::Name:
+    case ExpressionKind::ValueInitialize:
     case ExpressionKind::This:
     case ExpressionKind::Assigned:
         return none_value;
