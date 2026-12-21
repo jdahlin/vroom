@@ -336,6 +336,10 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     case ExpressionKind::ConstantProbe:
         return probe(prvalue);
     case ExpressionKind::Literal:
+        if (prvalue.type().fundamental_type() == FundamentalType::LongDouble)
+            return unsupported(prvalue, "lex.fcon",
+                               "the value of a long double");
+        [[fallthrough]];
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:

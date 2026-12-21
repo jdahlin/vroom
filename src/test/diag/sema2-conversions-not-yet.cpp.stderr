@@ -1,3 +1,2 @@
 sema2-conversions-not-yet.cpp:4:13: error: -fsema2 does not analyse a conversion of long double yet [conv.double]
 sema2-conversions-not-yet.cpp:5:10: error: -fsema2 does not analyse a conversion of long double yet [conv.double]
-sema2-conversions-not-yet.cpp:6:18: error: -fsema2 does not analyse a long double floating-point-literal yet [lex.fcon]

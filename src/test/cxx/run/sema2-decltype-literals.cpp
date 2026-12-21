@@ -1,12 +1,14 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
 /* [dcl.type.decltype]: decltype of a literal alone; a string literal is an
-   lvalue.  (long double literals are not analysed yet.) */
+   lvalue. */
 static_assert(__is_same(decltype(0), int));
 static_assert(__is_same(decltype(0u), unsigned));
 static_assert(__is_same(decltype(0l), long));
 static_assert(__is_same(decltype(0ull), unsigned long long));
 static_assert(__is_same(decltype(1.0), double));
 static_assert(__is_same(decltype(1.0f), float));
+static_assert(__is_same(decltype(1.0L), long double));
+static_assert(sizeof(1.0L) == sizeof(long double));
 static_assert(__is_same(decltype('a'), char));
 static_assert(__is_same(decltype(L'a'), wchar_t));
 static_assert(__is_same(decltype(u8'a'), char8_t));

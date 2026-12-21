@@ -85,9 +85,14 @@ Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
 {
     Type type = context.integer_literal_type(token);
     auto value = context.floating_literal_value(token);
+    /* (a long double's value is not in the model: the literal has its
+       type, and what reads it refuses) */
+    if (!value && type.fundamental_type() == FundamentalType::LongDouble)
+        return new (context)
+            LiteralExpression(token, type, 0, LiteralCategory::Floating);
     if (!value)
         return context.not_yet(token, "lex.fcon",
-                               "a long double floating-point-literal");
+                               "this floating-point-literal");
     return new (context)
         LiteralExpression(token, type, *value, LiteralCategory::Floating);
 }

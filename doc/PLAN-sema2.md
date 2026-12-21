@@ -1130,6 +1130,10 @@ compatibility of unions or classes with bases, and more than four types.
 `__make_integer_seq` and `__type_pack_element` wait for variadic
 templates.
 
+A `long double` literal has its type only: its value is not in the model
+(x87's 80 bits or binary128, the model's values being 64), so constant
+evaluation, conversions, operators and lowering of one are refused.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,
