@@ -1011,6 +1011,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         auto function = previous.as_function();
         if (function && !(function->parameters() == parameters))
             continue;
+        /* [over.load]/1: a function template of the name is overloaded */
+        if (auto t = previous.as_template();
+            t && t->templated() == DeclarationKind::Function)
+            continue;
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.mem", "a member declared twice");
     }
