@@ -109,12 +109,16 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     /* [temp.mem]/1: a member class template */
     if (MemberSimpleDeclaration d =
             syntax::templated_member_declaration(written)) {
-        if (d.attribute_specifier_seq() || !d.decl_specifier_seq() ||
-            d.member_declarator_list()) {
+        if (d.attribute_specifier_seq() || !d.decl_specifier_seq()) {
             context.not_yet(d, "temp.mem",
                             "a member template other than a member function "
                             "template's definition or a member class "
                             "template");
+            return none_value;
+        }
+        if (SyntaxElement one = d.member_declarator_list()) {
+            member_function_template_declaration(d, one, parameters,
+                                                 constraints);
             return none_value;
         }
         class_template(d.decl_specifier_seq(), parameters, constraints);
@@ -144,17 +148,43 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
         context.not_yet(d, "temp.mem", "this member function template");
         return none_value;
     }
+    auto declared = member_function_template_declared(
+        d.attribute_specifier_seq(), d.decl_specifier_seq(), d.declarator(),
+        parameters, constraints, true);
+    if (!declared)
+        return none_value;
+    return MemberFunctionBody{.function = declared->function,
+                              .parameters = declared->parameters,
+                              .body = d.function_body()};
+}
+
+/* [temp.mem]/1: a member function template declared without its body */
+void DeclarationRules::member_function_template_declaration(
+    MemberSimpleDeclaration d, SyntaxElement one,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    (void)member_function_template_declared(d.attribute_specifier_seq(),
+                                            d.decl_specifier_seq(), one,
+                                            parameters, constraints, false);
+}
+
+Optional<MemberFunctionBody>
+DeclarationRules::member_function_template_declared(
+    SyntaxElement leading, syntax::DeclSpecifierSeq written_specifiers,
+    SyntaxElement declarator_written,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, bool definition)
+{
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    if (!attributes(context, d.attribute_specifier_seq(),
-                    AttributeSubject::Function))
+    if (!attributes(context, leading, AttributeSubject::Function))
         return none_value;
     DeclSpecifiers specifiers{.placeholder_allowed = true};
-    auto return_type =
-        decl_specifier_seq(d.decl_specifier_seq(), true, specifiers);
+    auto return_type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!return_type)
         return none_value;
-    auto meaning = declarator(d.declarator(), *return_type);
+    auto meaning = declarator(declarator_written, *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
     /* [temp.mem]/3: "A member function template shall not be virtual" */
@@ -169,7 +199,8 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
         specifiers.typeless || specifiers.explicit_ || !meaning->function) {
-        context.not_yet(d, "temp.mem", "this member function template");
+        context.not_yet(declarator_written, "temp.mem",
+                        "this member function template");
         return none_value;
     }
     /* [class.static.mfct]/2: "A static member function shall not be
@@ -184,21 +215,21 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     if (!function_template_alone(*meaning, constraints))
         return none_value;
     auto declared =
-        function_template_named(*meaning, parameters, constraints, true);
+        function_template_named(*meaning, parameters, constraints, definition);
     if (!declared)
         return none_value;
     bool first = !declared->pattern();
-    Function pattern =
-        function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
-    if (!noreturn_declared(*meaning, d.attribute_specifier_seq(), pattern,
-                           first))
+    Function pattern = function_pattern(*declared, *meaning,
+                                        specifiers.constexpr_.kind, definition);
+    if (!noreturn_declared(*meaning, leading, pattern, first))
         return none_value;
-    pattern.mark_inline(context);
+    if (definition)
+        pattern.mark_inline(context);
     if (static_)
         pattern.mark_static_member(context);
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning->parameters,
-                              .body = d.function_body()};
+                              .body = syntax::FunctionBody()};
 }
 
 /*

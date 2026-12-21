@@ -508,6 +508,15 @@ class DeclarationRules
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints);
+    void member_function_template_declaration(
+        syntax::MemberSimpleDeclaration d, SyntaxElement one,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
+    Optional<MemberFunctionBody> member_function_template_declared(
+        SyntaxElement leading, syntax::DeclSpecifierSeq specifiers,
+        SyntaxElement declarator,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints, bool definition);
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning,
