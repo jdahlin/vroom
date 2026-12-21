@@ -200,13 +200,20 @@ class TokenStream
     pp::CxxToken read_c();
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
-    /* the spellings, a space between a token's pieces: piece k's is from
-       c_piece_end[k - 1] to [k], token i's pieces end at c_token_end[i] */
+    /* the spellings, a space between a token's pieces: token i's from
+       c_spelling_end[i - 1] to [i] */
     OwnedArray<char> c_spellings;
+    OwnedArray<uint32_t> c_spelling_end;
+    /* a token of more than one piece (concatenated string literals): where
+       each of its pieces ends, from c_multi_piece_end[first]; by token */
+    struct MultiPieces {
+        TokenIndex at = 0;
+        uint32_t first = 0;
+    };
+    OwnedArray<MultiPieces> c_multi;
+    OwnedArray<uint32_t> c_multi_piece_end;
     /* make_more_c's pieces of one token, reused */
     OwnedArray<pp::CxxToken> c_pieces;
-    OwnedArray<uint32_t> c_piece_end;
-    OwnedArray<uint32_t> c_token_end;
     pp::CxxToken c_ahead = {};
     bool c_has_ahead = false;
 };

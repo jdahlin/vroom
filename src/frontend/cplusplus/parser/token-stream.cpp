@@ -66,15 +66,15 @@ void TokenStream::resume()
     }
     tokens.truncate(tokens.size() - 1);
     /* the end's spelling goes with it: the next token is in its place */
-    c_token_end.resize(c_token_end.size() - 1);
+    c_spelling_end.resize(c_spelling_end.size() - 1);
+    if (!c_multi.empty() && c_multi.back().at.index() == tokens.size()) {
+        c_multi_piece_end.resize(c_multi.back().first);
+        c_multi.resize(c_multi.size() - 1);
+    }
     /* (a prefix of no tokens leaves nothing) */
-    size_t kept_pieces = 0, bytes = 0;
-
-    if (!c_token_end.empty())
-        kept_pieces = c_token_end.back();
-    c_piece_end.resize(kept_pieces);
-    if (!c_piece_end.empty())
-        bytes = c_piece_end.back();
+    size_t bytes = 0;
+    if (!c_spelling_end.empty())
+        bytes = c_spelling_end.back();
     c_spellings.resize(bytes);
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())
@@ -133,6 +133,9 @@ pp::CxxToken TokenStream::read_c()
 
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
+    if (count > 1)
+        c_multi.append({.at = TokenIndex{tokens.size()},
+                        .first = c_multi_piece_end.size()});
     /* (a heap buffer only for a long spelling: this runs per token) */
     std::array<char, 256> stack{};
     OwnedArray<char> heap;
@@ -151,9 +154,10 @@ void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
             const char *s = pp::cxx_token_spell(&pieces[k], room, &length);
             memcpy(c_spellings.extend(length), s, length);
         }
-        c_piece_end.append(c_spellings.size());
+        if (count > 1)
+            c_multi_piece_end.append(c_spellings.size());
     }
-    c_token_end.append(c_piece_end.size());
+    c_spelling_end.append(c_spellings.size());
 }
 
 void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
@@ -161,14 +165,26 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
     make_through(i);
     if (i.index() >= tokens.size())
         i = TokenIndex{(tokens.size() - 1)};
-    size_t piece = k;
-    if (i.index())
-        piece += c_token_end[i.index() - 1];
     size_t begin = 0;
-    if (piece) /* (a later piece of a token follows a space) */
-        begin = c_piece_end[piece - 1] + (k != 0);
-    common::buffer_append(out, c_spellings.data() + begin,
-                          c_piece_end[piece] - begin);
+    if (i.index())
+        begin = c_spelling_end[i.index() - 1];
+    size_t end = c_spelling_end[i.index()];
+    /* (a token of more than one piece: binary search, they are rare) */
+    size_t low = 0, high = c_multi.size();
+    while (low < high) {
+        size_t middle = (low + high) / 2;
+        if (c_multi[middle].at < i)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    if (low < c_multi.size() && c_multi[low].at == i) {
+        const uint32_t *ends = c_multi_piece_end.data() + c_multi[low].first;
+        if (k) /* (a later piece follows a space) */
+            begin = ends[k - 1] + 1;
+        end = ends[k];
+    }
+    common::buffer_append(out, c_spellings.data() + begin, end - begin);
 }
 
 /* the pragmas that ran before the token to be appended */
@@ -411,13 +427,10 @@ size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
     size_t at = i.index();
     if (at >= tokens.size())
         at = tokens.size() - 1;
-    size_t first = 0;
-    if (at)
-        first = c_token_end[at - 1];
     size_t begin = 0;
-    if (first)
-        begin = c_piece_end[first - 1];
-    size_t written = c_piece_end[c_token_end[at] - 1] - begin;
+    if (at)
+        begin = c_spelling_end[at - 1];
+    size_t written = c_spelling_end[at] - begin;
     common::buffer_append(out, c_spellings.data() + begin, written);
     return written;
 }
@@ -487,8 +500,9 @@ void TokenStream::share_from(const TokenStream &base)
     floating_pragma_before = base.floating_pragma_before;
     system_spelled_parentheses.clone_from(base.system_spelled_parentheses);
     c_spellings.clone_from(base.c_spellings);
-    c_piece_end.clone_from(base.c_piece_end);
-    c_token_end.clone_from(base.c_token_end);
+    c_spelling_end.clone_from(base.c_spelling_end);
+    c_multi.clone_from(base.c_multi);
+    c_multi_piece_end.clone_from(base.c_multi_piece_end);
     c_ahead = base.c_ahead;
     c_has_ahead = base.c_has_ahead;
     kept.clone_from(base.kept);
