@@ -1156,28 +1156,6 @@ Expression Context::with_children(Expression e,
     return {storage, storage.expressions.append(r)};
 }
 
-void Context::substitute_declaration(Declaration from, Declaration to)
-{
-    substitutions.append({.from = from.index(), .to = to.index()});
-}
-
-Optional<Declaration> Context::substituted(Declaration from,
-                                           SubstitutionMark mark) const
-{
-    const Substituted *first = substitutions.begin() + mark.count;
-    for (const Substituted *pair = substitutions.end(); pair != first;) {
-        --pair;
-        if (pair->from == from.index())
-            return Declaration(storage, pair->to);
-    }
-    return none_value;
-}
-
-Context::SubstitutionMark Context::substitution_mark() const
-{
-    return {.next = substitutions.next(), .count = substitutions.size()};
-}
-
 void Context::instantiate_explicitly(Function f)
 {
     if (!is_explicitly_instantiated(f))
@@ -1212,11 +1190,6 @@ Function Context::explicit_instantiation(uint32_t i) const
 {
     check_element(i < explicit_instantiation_count());
     return {storage, explicit_instantiations.begin()[i]};
-}
-
-void Context::release_substitutions(SubstitutionMark mark)
-{
-    substitutions.truncate(mark.next);
 }
 
 void Context::redeclare_template(

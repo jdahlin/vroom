@@ -41,7 +41,8 @@ Checked TemplateRules::define(Function used)
     if (specialization) {
         Template of = specialization->of();
         Function pattern = *of.pattern()->as_function();
-        Substitution substitution(context, of.depth(), *specialization);
+        Substitution substitution(context, pattern.where(), of.depth(),
+                                  *specialization);
         /* [temp.mem]/1: of a class template specialization's member
            template, the body is the class template's member template's,
            with the class's arguments too */
@@ -54,7 +55,7 @@ Checked TemplateRules::define(Function used)
     Class made = *used.member_of();
     Specialization of_class = *made.specialization();
     Template of = of_class.of();
-    Substitution substitution(context, of.depth(), of_class);
+    Substitution substitution(context, used.where(), of.depth(), of_class);
     (void)enclose(of, substitution);
     substitution.current_instantiation(*of.pattern()->as_class(), made);
     return instantiate_body(substitution, used, *member->as_function());
@@ -97,7 +98,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
         for (MemberInitializer initializer : pattern.initializers()) {
             Declaration target = initializer.target;
             if (auto base = target.as_class()) {
-                Optional<Type> made = substitution.type(Type::of_class(*base));
+                auto made_substituted =
+                    substitution.type(Type::of_class(*base));
+                if (!made_substituted)
+                    return made_substituted.failure();
+                Optional<Type> made = *made_substituted;
                 if (!made || !made->as_class())
                     return context.not_yet(pattern.where(), "temp.inst",
                                            "a dependent base initialized");
@@ -146,11 +151,14 @@ TemplateRules::default_argument(Template of, uint32_t i,
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.default_argument)
         return Optional<TemplateArgument>();
-    Substitution substitution(context, of.depth(), earlier);
+    Substitution substitution(context, of.where(), of.depth(), earlier);
     (void)enclose(of, substitution);
     if (parameter.kind == TemplateParameterKind::Type) {
-        Optional<Type> type =
+        auto type_substituted =
             substitution.type(context.bound_type(parameter.default_type));
+        if (!type_substituted)
+            return type_substituted.failure();
+        Optional<Type> type = *type_substituted;
         if (!type)
             return context.ill_formed(*parameter.default_argument, "temp.arg",
                                       "a default template argument invalid "
@@ -161,7 +169,11 @@ TemplateRules::default_argument(Template of, uint32_t i,
         !parameter.default_value)
         return context.not_yet(*parameter.default_argument, "temp.arg",
                                "this default template-argument");
-    Optional<Type> type = substitution.type(context.bound_type(parameter.type));
+    auto type_substituted =
+        substitution.type(context.bound_type(parameter.type));
+    if (!type_substituted)
+        return type_substituted.failure();
+    Optional<Type> type = *type_substituted;
     auto value =
         substitution.expression(context.expression(*parameter.default_value));
     if (!value)
@@ -267,12 +279,15 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         return context.not_yet(pattern.where(), "temp.friend",
                                "a friend function of a class template "
                                "instantiated");
-    Substitution substitution(context, of.depth(), arguments);
+    Substitution substitution(context, pattern.where(), of.depth(), arguments);
     (void)enclose(of, substitution);
     substitution.current_instantiation(pattern, made);
     /* [class.derived]/2: the bases, substituted */
     for (BaseClass base : pattern.bases()) {
-        Optional<Type> type = substitution.type(Type::of_class(base.base));
+        auto type_substituted = substitution.type(Type::of_class(base.base));
+        if (!type_substituted)
+            return type_substituted.failure();
+        Optional<Type> type = *type_substituted;
         if (!type || !type->as_class())
             return context.not_yet(base.where, "temp.inst",
                                    "a dependent base class");
@@ -324,7 +339,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
 {
     Location at = member.where();
     if (auto data = member.as_data_member()) {
-        Optional<Type> type = substitution.type(data->type());
+        auto type_substituted = substitution.type(data->type());
+        if (!type_substituted)
+            return type_substituted.failure();
+        Optional<Type> type = *type_substituted;
         if (!type)
             return context.ill_formed(at, "temp.inst",
                                       "a data member's type invalid with the "
@@ -343,10 +361,17 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         if (function->is_virtual())
             return context.not_yet(at, "class.virtual",
                                    "a virtual function of a class template");
-        Optional<Type> returns = substitution.type(function->return_type());
+        auto returns_substituted = substitution.type(function->return_type());
+        if (!returns_substituted)
+            return returns_substituted.failure();
+        Optional<Type> returns = *returns_substituted;
         Optional<FunctionParameters> parameters;
-        if (returns)
-            parameters = substitution.parameters(*function);
+        if (returns) {
+            auto substituted = substitution.parameters(*function);
+            if (!substituted)
+                return substituted.failure();
+            parameters = *substituted;
+        }
         if (!parameters)
             return context.ill_formed(at, "temp.inst",
                                       "a member function's type invalid "
@@ -391,10 +416,17 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                    "a member class or variable template of "
                                    "a class template instantiated");
         Function pattern = *t->pattern()->as_function();
-        Optional<Type> returns = substitution.type(pattern.return_type());
+        auto returns_substituted = substitution.type(pattern.return_type());
+        if (!returns_substituted)
+            return returns_substituted.failure();
+        Optional<Type> returns = *returns_substituted;
         Optional<FunctionParameters> parameters;
-        if (returns)
-            parameters = substitution.parameters(pattern);
+        if (returns) {
+            auto substituted = substitution.parameters(pattern);
+            if (!substituted)
+                return substituted.failure();
+            parameters = *substituted;
+        }
         if (!parameters)
             return context.ill_formed(at, "temp.inst",
                                       "a member function template's type "
@@ -415,7 +447,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return done;
     }
     if (auto aliased = member.as_type_alias()) {
-        Optional<Type> type = substitution.type(*aliased);
+        auto type_substituted = substitution.type(*aliased);
+        if (!type_substituted)
+            return type_substituted.failure();
+        Optional<Type> type = *type_substituted;
         if (!type)
             return context.ill_formed(at, "temp.inst",
                                       "a member typedef's type invalid with "

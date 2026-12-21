@@ -327,11 +327,17 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (auto made = context.find_specialization(of, arguments))
         return context.specialization(*made).declaration().as_function();
     Function pattern = *of.pattern()->as_function();
-    Substitution substitution(context, of.depth(), arguments);
-    Optional<Type> returns = substitution.type(pattern.return_type());
+    Substitution substitution(context, pattern.where(), of.depth(), arguments);
+    auto returns_substituted = substitution.type(pattern.return_type());
+    if (!returns_substituted)
+        return returns_substituted.failure();
+    Optional<Type> returns = *returns_substituted;
     if (!returns)
         return Optional<Function>();
-    Optional<FunctionParameters> parameters = substitution.parameters(pattern);
+    auto substituted = substitution.parameters(pattern);
+    if (!substituted)
+        return substituted.failure();
+    Optional<FunctionParameters> parameters = *substituted;
     if (!parameters)
         return Optional<Function>();
     /* [temp.spec]/4: the specialization is a function of the template's

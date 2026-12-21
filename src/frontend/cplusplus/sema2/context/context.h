@@ -372,11 +372,6 @@ class Context : public Diagnostics
     Expression with_children(Expression e,
                              CheckedSpan<const Expression> children, Type type,
                              Optional<Declaration> declaration);
-    struct SubstitutionMark {
-        Index<struct SubstitutedTag> next;
-        uint32_t count = 0;
-    };
-    void substitute_declaration(Declaration from, Declaration to);
     /* [temp.inst]/3: a member template of a class template's
        specialization, in the current (the specialization's) scope: the
        parameters of `from`, the pattern's member template, and `pattern`,
@@ -396,10 +391,6 @@ class Context : public Diagnostics
     bool is_explicitly_instantiated(Function f) const;
     uint32_t explicit_instantiation_count() const;
     Function explicit_instantiation(uint32_t i) const;
-    Optional<Declaration> substituted(Declaration from,
-                                      SubstitutionMark mark) const;
-    SubstitutionMark substitution_mark() const;
-    void release_substitutions(SubstitutionMark mark);
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -568,11 +559,6 @@ class Context : public Diagnostics
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
-    /* (substitute_declaration's pairs) */
-    struct Substituted {
-        DeclarationIndex from, to;
-    };
-    Table<Index<SubstitutedTag>, Substituted> substitutions;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     Table<Index<struct ElsewhereTag>, DeclarationIndex>
         elsewhere_instantiations;

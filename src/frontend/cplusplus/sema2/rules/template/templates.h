@@ -30,6 +30,11 @@ void template_argument_items(SyntaxElement list,
 
 class Substitution;
 
+/* a substitution's result: none, invalid with the arguments
+   ([temp.deduct]/8, nothing reported); a failure, reported, of what it
+   instantiated */
+template <class T> using Substituted = Analysed<Optional<T>>;
+
 /* the template arguments a substitution reads: a specialization's, read
    from its table at each use (specializations made during the
    substitution grow it), or a copy of the operation's own (a scratch
@@ -156,36 +161,38 @@ Optional<Template> injected_template(Declaration found);
 class Substitution
 {
   public:
-    Substitution(Context &context, uint16_t depth,
+    /* (`at`: the pattern's place, where what substituting cannot do yet
+       is reported) */
+    Substitution(Context &context, Location at, uint16_t depth,
                  CheckedSpan<const TemplateArgument> arguments)
-        : context(context), depth(depth), arguments(arguments),
-          mark(context.substitution_mark())
+        : context(context), point(at), depth(depth), arguments(arguments)
     {
     }
-    Substitution(Context &context, uint16_t depth, Specialization arguments)
-        : context(context), depth(depth), arguments(arguments),
-          mark(context.substitution_mark())
+    Substitution(Context &context, Location at, uint16_t depth,
+                 Specialization arguments)
+        : context(context), point(at), depth(depth), arguments(arguments)
     {
-    }
-    ~Substitution()
-    {
-        context.release_substitutions(mark);
     }
     Substitution(const Substitution &) = delete;
     Substitution &operator=(const Substitution &) = delete;
     /* [temp.inst]/1: a type of the pattern (none: invalid with these
        arguments, [temp.deduct]/8; nothing is reported) */
-    Optional<Type> type(Type pattern);
+    Substituted<Type> type(Type pattern);
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
-    Optional<FunctionParameters> parameters(Function pattern);
+    Substituted<FunctionParameters> parameters(Function pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
-    /* [temp.inst]: the pattern's declaration `from` is `to` here */
+    /* [temp.inst]: the pattern's declaration `from` (a parameter, a
+       variable of its body) is `to` in this instantiation alone; a
+       substitution made inside it has bindings of its own, and its end
+       leaves these as they were */
     void rename(Declaration from, Declaration to)
     {
-        context.substitute_declaration(from, to);
+        bindings.append({.from = from, .to = to});
     }
+    /* ... the last binding of `from`, if one */
+    Optional<Declaration> renamed(Declaration from) const;
     /* [temp.dep.type]/1: within a class template's members, the class
        `pattern` (the current instantiation) is the specialization
        `instance`, and its members are the specialization's */
@@ -220,9 +227,13 @@ class Substitution
 
   private:
     Context &context;
+    Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
-    Context::SubstitutionMark mark;
+    struct Binding {
+        Declaration from, to;
+    };
+    OwnedArray<Binding> bindings;
     /* (a member class template's: its own and its enclosing class's) */
     std::array<Optional<Class>, 2> from_classes, to_classes;
     uint32_t currents = 0;
@@ -233,11 +244,11 @@ class Substitution
     Analysed<Expression> dependent(Expression pattern,
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);
-    Optional<Type> specialization_type(SpecializationIndex written);
+    Substituted<Type> specialization_type(SpecializationIndex written);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
-    bool substituted_arguments(SpecializationIndex written,
-                               ScratchFrame<TemplateArgument> &made);
+    Analysed<bool> substituted_arguments(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made);
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
