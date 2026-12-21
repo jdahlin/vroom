@@ -4,7 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
-#include <iterator>
+#include <ranges>
 
 namespace cplusplus::sema2
 {
