@@ -13,6 +13,7 @@ namespace cplusplus::sema2
 
 class Function;
 class DataMember;
+class ExpressionNode;
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -142,6 +143,9 @@ class Expression : public Handle<ExpressionIndex>
         : Handle<ExpressionIndex>(storage, record)
     {
     }
+    /* a node `new (context)` just made (context/expression-nodes.h),
+       appended to the table */
+    Expression(const ExpressionNode *made);
     /* [expr.type]: the expression's type */
     Type type() const;
     /* [basic.lval]/1 */

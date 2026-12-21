@@ -597,9 +597,9 @@ static int analyse_translation_unit(
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);
-        if (sema2::analyse_translation_unit(
-                tree, tokens, parse, o->errfd, unit,
-                tokens.files.behavior.sema2_statistics)) {
+        sema2::Analysis analysis(tree, tokens, parse, o->errfd,
+                                 tokens.files.behavior.sema2_statistics);
+        if (analysis.finish(unit)) {
             if (unit)
                 cc::ast_builder_close(&*unit);
             return 1;

@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../initialization/initialization.h"
 #include "../../model/class.h"
@@ -52,8 +53,8 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         if (!pointed)
             return not_a_class(written.op(), type);
         type = pointed->pointee();
-        object = context.indirection(context.location(written.object()),
-                                     *pointer, type);
+        object = new (context)
+            Indirection(context.location(written.object()), *pointer, type);
     } else if (auto pointer = type.as_pointer();
                pointer && pointer->pointee().as_class()) {
         return context.ill_formed(written.op(), "expr.ref",
@@ -136,7 +137,8 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
     ValueCategory category = ValueCategory::Xvalue;
     if (object.is_lvalue())
         category = ValueCategory::Lvalue;
-    return context.member_access(at, object, member, result, category, arrow);
+    return new (context)
+        DataMemberAccess(at, object, member, result, category, arrow);
 }
 
 /* [expr.prim.this]/1: "The keyword this names a pointer to the object for
@@ -157,8 +159,7 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
                                   "non-static member function");
     Type object =
         Type::of_class(*class_).qualified(function->object_qualifiers());
-    return context.this_pointer(context.location(at),
-                                context.pointer_to(object));
+    return new (context) ThisPointer(at, context.pointer_to(object));
 }
 
 /* [class.mfct.non-static]/3: "When an id-expression ([expr.prim.id]) that
@@ -193,8 +194,8 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
     auto pointer = this_expression(at);
     if (!pointer)
         return pointer.failure();
-    return context.indirection(context.location(at), *pointer,
-                               pointer->type().as_pointer()->pointee());
+    return new (context)
+        Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */

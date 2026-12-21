@@ -2,6 +2,7 @@
  * size-of.cpp: [expr.sizeof] Sizeof and [expr.alignof] Alignof.
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
@@ -77,9 +78,9 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
         value = layout->alignment;
     if (value > UINT32_MAX)
         return context.not_yet(at, "expr.sizeof", "a size of 4 GiB or more");
-    return context.size_of(
-        context.location(written), Type::fundamental(context.size_type()),
-        static_cast<uint32_t>(value), alignof_, measured, *operand);
+    return new (context)
+        SizeOf(written, Type::fundamental(context.size_type()),
+               static_cast<uint32_t>(value), alignof_, measured, *operand);
 }
 
 /* clang: "invalid application of 'sizeof' to an incomplete type 'S'", and

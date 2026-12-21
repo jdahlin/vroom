@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <array>
+
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
@@ -76,73 +78,28 @@ class Context : public Diagnostics
 
     /* ---- the model ---- */
 
-    /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
-    Expression prvalue_literal(Location at, Type type, uint64_t value,
-                               LiteralCategory category);
     /* [expr.prim.paren]/1: `e` written in parentheses */
     void parenthesized(Expression e);
     /* A failed lowering fold says nothing about constant-expression eligibility. */
     void mark_lowering_nonconstant(Expression e);
-    /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
-       answer is `value`, a prvalue of `type` */
-    /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
-    /* [expr.ref]/6.2: `member` of the object `object` designates, of
-       `type` and `category` (written E1->E2 when `arrow`) */
-    Expression member_access(Location at, Expression object, DataMember member,
-                             Type type, ValueCategory category, bool arrow);
-    Expression noexcept_result(Location at, Type type, Expression operand,
-                               bool value);
-    /* [expr.sizeof], [expr.alignof]: `value`, of type `type`, measured of
-       `operand` (unevaluated) or of the type-id's `measured` */
-    Expression size_of(Location at, Type type, uint32_t value, bool alignof_,
-                       Optional<Expression> operand, Type measured);
-    Expression type_trait(Location at, Type type, uint32_t value,
-                          TypeTraitKind trait,
-                          CheckedSpan<const Type> arguments);
-    /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
-       lvalue of its type */
-    Expression name_expression(Location at, Variable variable);
-    /* [expr.prim.id.unqual]/2: an id-expression naming the enumerator, a
-       prvalue of its type */
-    Expression enumerator_expression(Location at, Enumerator enumerator);
-    /* [conv.lval]/1: the prvalue of a glvalue's value */
-    Expression lvalue_to_rvalue(Expression glvalue);
-    /* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
-    Expression function_name(Location at, Function function);
     /* [dcl.fct]/1: a function's type */
     Type type_of(Function function);
-    /* [expr.unary.op]/3: &operand, a prvalue of type `pointer` */
-    Expression address_of(Location at, Expression operand, Type pointer);
-    /* [conv.rval]: the temporary materialization conversion of a prvalue
-       of class type, an xvalue of its type */
-    Expression materialize(Expression prvalue);
-    /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
-    Expression indirection(Location at, Expression operand, Type object);
-    /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
-    /* a cast's conversion: the same; a reinterpret_cast's is where the
-       cast is written ([expr.const]/5.15's note points there; another's
-       faults are its operand's) */
-    Expression cast(Location at, Expression prvalue, Type to,
-                    ConversionKind conversion, WrittenCast written);
-    Expression convert(Expression prvalue, Type to, ConversionKind conversion,
-                       WrittenCast written = WrittenCast::Implicit);
-    /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */
-    Expression binary(Location at, BinaryOperator op, Expression left,
-                      Expression right, Type type);
-    /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `type` */
-    Expression unary(Location at, UnaryOperator op, Expression operand,
-                     Type type);
-    /* [expr.ass]: `object` (a modifiable lvalue) given `value`, of E1 op=
-       E2 by `compound`; and E1's value inside that value */
-    Expression assignment(Location at, Expression object, Expression operand,
-                          Expression value, Optional<BinaryOperator> compound);
-    Expression assigned(Location at, Type type);
-    /* how many operators (binary or unary) were applied: a
+    /* how many operators (binary, unary or assignment) were applied: a
        full-expression applied none when the count did not change while it
        was analysed */
     uint32_t binary_count() const
     {
         return binaries;
+    }
+    /* for expression nodes (expression-nodes.h): a slot for one, in
+       turn; its record appended; its expressions listed together; a type
+       trait's question kept */
+    void *node_slot();
+    Expression append(const Storage::ExpressionRecord &record);
+    Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
+    TypeTraitIndex asked(const Storage::TypeTraitRecord &trait)
+    {
+        return storage.type_traits.append(trait);
     }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
@@ -186,21 +143,6 @@ class Context : public Diagnostics
     Statement return_statement(Location at, Optional<Expression> operand);
     /* [stmt.expr] */
     Statement expression_statement(Location at, Optional<Expression> operand);
-    /* [expr.call]: a call of function, its arguments converted */
-    Expression call(Location at, Function function,
-                    const ScratchFrame<Expression> &arguments);
-    /* [expr.call]/2: a call of the non-static member function `function`
-       for the object `object_pointer` points to, its arguments
-       converted */
-    Expression member_call(Location at, Function function,
-                           Expression object_pointer,
-                           const ScratchFrame<Expression> &arguments);
-    /* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
-    Expression this_pointer(Location at, Type pointer);
-    /* [expr.call]/1: a call through `callee`, a prvalue of function
-       pointer type, its arguments converted */
-    Expression call_through(Location at, Expression callee,
-                            const ScratchFrame<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
@@ -367,11 +309,9 @@ class Context : public Diagnostics
     }
 
   private:
-    /* [expr.call]/14: the record of a call (of `kind`, at `at`) of a
-       function returning `result`, by its type and value category; the
-       payload is the caller's */
-    static Storage::ExpressionRecord
-    call_result(Type result, ExpressionKind kind, Location at);
+    /* the slots `new (context)` gives expression nodes, in turn */
+    alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
+    uint32_t next_node_slot = 0;
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;

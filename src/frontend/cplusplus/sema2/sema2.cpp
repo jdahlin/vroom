@@ -1,6 +1,7 @@
 /*
  * sema2.cpp: sema2's entry point (sema2.h): a translation unit analysed
- * by the rules (rules/), then, when well-formed, lowered (lower/).  The
+ * by the rules (rules/) once parsed, then, when well-formed, lowered
+ * (lower/).  The
  * only file that names both.
  */
 #include "sema2.h"
@@ -12,30 +13,52 @@
 namespace cplusplus::sema2
 {
 
-uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
-                                  const Parser &parser, int errfd,
-                                  Optional<cc::Context &> unit, bool statistics)
-{
-    SyntaxContext syntax_context(tree, tokens, parser);
-    SyntaxScope views(syntax_context);
-    Context context(tokens, errfd);
+struct Analysis::State {
+    State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
+          int errfd, bool statistics)
+        : tree(tree), tokens(tokens), syntax(tree, tokens, parser),
+          errfd(errfd), statistics(statistics), context(tokens, errfd),
+          declarations(context)
+    {
+    }
+    const SyntaxTree &tree;
+    TokenStream &tokens;
+    /* the tree is complete when the analysis is made: its arrays no
+       longer move */
+    SyntaxContext syntax;
+    int errfd;
+    bool statistics;
+    Context context;
+    DeclarationRules declarations;
+};
 
-    DeclarationRules declarations(context);
-    Measurement analysis(statistics);
-    declarations.translation_unit(
-        syntax::TranslationUnit(SyntaxRef(tree.root)));
+Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
+                   const Parser &parser, int errfd, bool statistics)
+    : state(tree, tokens, parser, errfd, statistics)
+{
+}
+
+Analysis::~Analysis() = default;
+
+uint32_t Analysis::finish(Optional<cc::Context &> unit)
+{
+    State &s = *state;
+    SyntaxScope views(s.syntax);
+    Measurement analysis(s.statistics);
+    s.declarations.translation_unit(
+        syntax::TranslationUnit(SyntaxRef(s.tree.root)));
     analysis.stop();
-    if (statistics)
-        context.print_statistics(errfd, analysis);
-    if (context.errors() || !unit)
-        return context.errors();
+    if (s.statistics)
+        s.context.print_statistics(s.errfd, analysis);
+    if (s.context.errors() || !unit)
+        return s.context.errors();
     BackEnd back_end(*unit);
-    Lowering lowering(context, back_end, statistics);
+    Lowering lowering(s.context, back_end, s.statistics);
     lowering.translation_unit();
-    if (statistics)
-        dprintf(errfd, "sema2-statistics: constant-visits\t%llu\n",
+    if (s.statistics)
+        dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));
-    return context.errors();
+    return s.context.errors();
 }
 
 } // namespace cplusplus::sema2

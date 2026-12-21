@@ -7,6 +7,7 @@
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 
 namespace cplusplus::sema2
 {
@@ -106,9 +107,9 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
                         "expression with side effects has no effect in an "
                         "{} context",
                         "unevaluated");
-    return context.noexcept_result(context.location(written),
-                                   Type::fundamental(FundamentalType::Bool),
-                                   *operand, !found.throwing);
+    return new (context)
+        NoexceptResult(written, Type::fundamental(FundamentalType::Bool),
+                       *operand, !found.throwing);
 }
 
 } // namespace cplusplus::sema2

@@ -14,6 +14,7 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
@@ -335,9 +336,9 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     Location at = context.location(keyword);
     TypeTraitKind which = *trait;
     if (*trait == TypeTraitKind::IsSame)
-        return context.type_trait(at, Type::fundamental(FundamentalType::Bool),
-                                  types[0] == types[1], which,
-                                  {types.data(), 2});
+        return new (context)
+            TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool),
+                                types[0] == types[1], which, {types.data(), 2});
     if (auto named = incomplete_class(*trait, types[0])) {
         Failed failed = context.ill_formed(
             keyword, "ext:clang_type_traits",
@@ -349,7 +350,7 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     Type result = Type::fundamental(FundamentalType::Bool);
     if (*trait == TypeTraitKind::ArrayRank)
         result = Type::fundamental(context.size_type());
-    return context.type_trait(
+    return new (context) TypeTraitExpression(
         at, result, static_cast<uint32_t>(answer(context, *trait, types[0])),
         which, {types.data(), 1});
 }

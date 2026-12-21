@@ -3,6 +3,7 @@
  * [lex.fcon] Floating-point literals.
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 
 namespace cplusplus::sema2
 {
@@ -50,8 +51,8 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
     Type type = context.integer_literal_type(token);
     if (!type.is_integral())
         return context.not_yet(token, "lex.literal", "this literal");
-    return context.prvalue_literal(
-        context.location(token), type,
+    return new (context) LiteralExpression(
+        token, type,
         context.integral_value(context.integer_literal_value(token),
                                type.fundamental_type()),
         category);
@@ -67,8 +68,8 @@ Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
     if (!value)
         return context.not_yet(token, "lex.fcon",
                                "a long double floating-point-literal");
-    return context.prvalue_literal(context.location(token), type, *value,
-                                   LiteralCategory::Floating);
+    return new (context)
+        LiteralExpression(token, type, *value, LiteralCategory::Floating);
 }
 
 } // namespace cplusplus::sema2

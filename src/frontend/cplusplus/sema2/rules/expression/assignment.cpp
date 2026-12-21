@@ -5,6 +5,7 @@
  * a class's assignment operator is overload resolution's, not yet here).
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -146,12 +147,13 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         auto value = initialization.copy_initialize(target, *operand);
         if (!value)
             return value.failure();
-        return context.assignment(at, *left, *operand, *value, none_value);
+        return new (context)
+            AssignmentExpression(at, *left, *operand, *value, none_value);
     }
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
        type.  In all other cases, E1 shall have arithmetic type." */
-    Expression old = context.assigned(at, target);
+    Expression old = new (context) AssignedValue(at, target);
     auto computed = binary_values(parts.op, *op.compound, old, *operand);
     if (!computed)
         return computed.failure();
@@ -159,7 +161,8 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto value = initialization.copy_initialize(target, *computed);
     if (!value)
         return value.failure();
-    return context.assignment(at, *left, *operand, *value, op.compound);
+    return new (context)
+        AssignmentExpression(at, *left, *operand, *value, op.compound);
 }
 
 /* [class.copy.assign]/7: "A defaulted copy/move assignment operator for
@@ -222,8 +225,8 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
         *parameter.as_reference(), right);
     if (!bound)
         return bound.failure();
-    return context.assignment(context.location(op), left, right, *bound,
-                              none_value);
+    return new (context)
+        AssignmentExpression(op, left, right, *bound, none_value);
 }
 
 } // namespace cplusplus::sema2
