@@ -107,6 +107,10 @@ struct VirtualSpecifiers {
 /* [class.mem]/6: a member function's body, analysed once its class is
    complete (the declaration's analysis is done; the body is kept as the
    grammar's production) */
+/* [class.pre]/1: class-key ::= class | struct | union (none: another
+   keyword) */
+Optional<ClassKey> class_key(SyntaxElement keyword);
+
 struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
@@ -351,6 +355,11 @@ class DeclarationRules
     Optional<MemberFunctionBody>
     member_template(syntax::TemplateDeclaration written);
     Checked explicit_instantiation(ExplicitInstantiation written);
+    Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
+    Checked explicit_specialization(ExplicitSpecialization written);
+    Checked explicit_class_specialization(syntax::ClassSpecifier written,
+                                          SimpleTemplateId id);
+    Checked explicit_function_specialization(FunctionDefinition written);
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,

@@ -559,6 +559,14 @@ void Context::make_inline(Function function)
         .inline_ = true;
 }
 
+void Context::make_not_inline(Function function)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .inline_ = false;
+}
+
 Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           Type returns,
                                           FunctionParameters parameters,

@@ -1523,8 +1523,14 @@ void Lowering::explicit_instantiation(Function f)
         return;
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
-    Symbol made =
-        back_end.explicitly_instantiated_function(name.data(), name.size());
+    /* [temp.expl.spec]: an explicit specialization (not inline) is
+       defined here alone */
+    Symbol made;
+    if (f.is_inline())
+        made =
+            back_end.explicitly_instantiated_function(name.data(), name.size());
+    else
+        made = back_end.defined_function(name.data(), name.size(), false);
     symbols[f.index()] = made;
     inline_used.append(f);
 }

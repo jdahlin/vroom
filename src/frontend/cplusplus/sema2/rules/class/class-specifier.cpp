@@ -24,7 +24,7 @@ namespace cplusplus::sema2
 {
 
 /* [class.pre]/1: class-key ::= class | struct | union */
-static Optional<ClassKey> class_key(SyntaxElement keyword)
+Optional<ClassKey> class_key(SyntaxElement keyword)
 {
     switch (keyword.keyword()) {
     case StandardKeyword::Class:
@@ -59,18 +59,27 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
+    return class_body(written, *defined);
+}
+
+/* [class.mem]: the class-specifier's base-clause and members, of the class
+   `defined` it declares */
+Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
+                                             Class defined)
+{
+    syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
        final and it appears as a class-or-decltype in a base-clause, the
        program is ill-formed" (the base-clause's check) */
     if (SyntaxElement virt = syntax::class_virt_specifier(head);
         virt && context.spells(virt, "final"))
-        context.make_final(*defined);
+        context.make_final(defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
     if (BaseClause clause = head.base_clause())
-        if (Checked checked = base_clause(*defined, clause); !checked)
+        if (Checked checked = base_clause(defined, clause); !checked)
             return checked.failure();
-    EnteredScope body(context, defined->members());
+    EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
     {
@@ -81,11 +90,11 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     }
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
-    context.define_class(*defined);
+    context.define_class(defined);
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
     for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(*defined, deferred);
+        (void)default_member_initializer(defined, deferred);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is

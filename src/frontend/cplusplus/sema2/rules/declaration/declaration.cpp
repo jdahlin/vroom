@@ -68,9 +68,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
-        [&](ExplicitSpecialization d) {
-            context.not_yet(d, "temp.expl.spec", "an explicit-specialization");
-        },
+        [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },
         [&](DeductionGuide d) {
             context.not_yet(d, "temp.deduct.guide", "a deduction-guide");
         },

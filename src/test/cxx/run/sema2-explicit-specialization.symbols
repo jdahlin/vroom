@@ -1,0 +1,7 @@
+_Z5twiceIdET_S0_ weak comdat
+_Z5twiceIiET_S0_ global
+_Z5twiceIlET_S0_ global
+_ZNK6TraitsIcE3tagEv weak comdat
+_ZNK6TraitsIcE5extraEv weak comdat
+_ZNK6TraitsIiE3tagEv weak comdat
+main global
