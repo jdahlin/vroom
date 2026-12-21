@@ -350,6 +350,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (!found)
             return pattern;
         const TemplateArgument &argument = *found;
+        /* (still value-dependent: an enclosing template's expression) */
+        if (argument.kind == TemplateArgumentKind::Expression)
+            return context.expression(*argument.dependent);
         if (argument.kind != TemplateArgumentKind::Value)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
