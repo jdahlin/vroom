@@ -265,6 +265,12 @@ class Function : public Declaration
     void mark_deleted(Context &context);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of);
+    /* [temp.mem]: the pattern of a constructor template of `of`, a
+       user-declared constructor that is never a default, copy or move
+       constructor of the model ([class.copy.ctor]/1) */
+    void mark_constructor_template_of(Context &context, Class of);
+    /* [temp.spec]: a specialization of a constructor template */
+    void mark_constructor_specialization(Context &context);
     /* [class.dtor]: the destructor of `of` */
     void mark_destructor_of(Context &context, Class of);
     /* [dcl.fct.def.default]/5: the default constructor or destructor of

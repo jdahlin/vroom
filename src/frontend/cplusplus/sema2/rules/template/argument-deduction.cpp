@@ -537,6 +537,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        specializations are static members */
     if (pattern.is_static_member())
         made.mark_static_member(context);
+    if (pattern.is_constructor())
+        made.mark_constructor_specialization(context);
+    if (pattern.is_explicit())
+        made.mark_explicit(context);
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

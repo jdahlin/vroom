@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
 #include "../expression/expressions.h"
@@ -20,6 +21,34 @@ static bool of_class(Type type, Class c)
 {
     auto named = type.as_class();
     return named && Type::of_class(*named) == Type::of_class(c);
+}
+
+Analysed<bool> InitializationRules::template_beats_implicit_copy(
+    Class c, const ScratchFrame<Expression> &arguments)
+{
+    Expression argument = arguments[0];
+    if (argument.category() != ValueCategory::Lvalue ||
+        argument.type().is_const())
+        return false;
+    TemplateRules templates(context);
+    bool better = false;
+    for (Declaration d : context.lookup_in(
+             c.members(), Name::constructor_of(Declaration(c).name()))) {
+        auto t = d.as_template();
+        if (!t)
+            continue;
+        auto candidate = templates.call_candidate(*t, arguments);
+        if (!candidate)
+            return candidate.failure();
+        if (!*candidate || (*candidate)->parameters().required() > 1 ||
+            (*candidate)->parameters().empty())
+            continue;
+        auto reference =
+            (*(*candidate)->parameters().begin()).type.as_reference();
+        better = better || (reference && !reference->referred().is_const() &&
+                            of_class(reference->referred(), c));
+    }
+    return better;
 }
 
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
@@ -84,8 +113,19 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
-    for (Declaration d : context.lookup_in(c.members(), name))
+    TemplateRules templates(context);
+    for (Declaration d : context.lookup_in(c.members(), name)) {
+        if (auto t = d.as_template()) {
+            /* [temp.over]/1: its specialization of the arguments */
+            auto candidate = templates.call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                resolution.consider(**candidate);
+            continue;
+        }
         resolution.consider(*d.as_function());
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)

@@ -109,6 +109,11 @@ class InitializationRules
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
+    /* whether a constructor template of `c` would be chosen over its
+       implicit copy constructor for `arguments`, one of the class */
+    Analysed<bool>
+    template_beats_implicit_copy(Class c,
+                                 const ScratchFrame<Expression> &arguments);
     /* (`written` empty and `at` its place: an instantiation's) */
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,

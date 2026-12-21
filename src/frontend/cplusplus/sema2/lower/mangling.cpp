@@ -182,7 +182,10 @@ void Mangler::specialization_encoding(Specialization specialization)
     template_args(specialization, of);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    type(pattern.return_type());
+    /* [abi:mangling-type]: a constructor template's specialization
+       encodes no return type */
+    if (!pattern.is_constructor())
+        type(pattern.return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */

@@ -1047,7 +1047,12 @@ Name DeclarationRules::declared_name(SyntaxElement id)
    [class.dtor]/1: or ~ followed by it */
 bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
 {
-    auto owner = context.scope().owner();
+    /* ([temp.mem]: a constructor template's declarator is in its
+       parameters' region, inside the class) */
+    Scope around = context.scope();
+    if (around.is_template_parameters())
+        around = *around.enclosing();
+    auto owner = around.owner();
     if (!meaning.function || !owner || !owner->as_class())
         return false;
     SyntaxElement id = meaning.id;

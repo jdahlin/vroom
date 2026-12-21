@@ -93,6 +93,17 @@ void Function::mark_deleted(Context &context)
     record.deleted = true;
 }
 
+void Function::mark_constructor_template_of(Context &context, Class of)
+{
+    mutable_record(context).constructor = true;
+    context.get_record(of).constructors++;
+}
+
+void Function::mark_constructor_specialization(Context &context)
+{
+    mutable_record(context).constructor = true;
+}
+
 void Function::mark_constructor_of(Context &context, Class of)
 {
     /* [class.default.ctor]/1: "If there is no user-declared constructor for

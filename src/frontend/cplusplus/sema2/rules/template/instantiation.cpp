@@ -761,6 +761,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             pattern.constexpr_kind());
         if (pattern.is_static_member())
             declared.mark_static_member(context);
+        if (pattern.is_constructor())
+            declared.mark_constructor_template_of(context, made);
+        if (pattern.is_explicit())
+            declared.mark_explicit(context);
         declared.mark_inline(context);
         context.instantiated_from(declared, pattern);
         Template made_template =

@@ -487,6 +487,20 @@ Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
                                    "an explicit copy or move constructor");
         return made;
     }
+    /* [over.ics.rank]/3.2.6: a constructor template's `X&` binds a
+       non-const lvalue better than the implicit `const X&` does, and that
+       constructor is no candidate of the model's yet */
+    if (c.has_constructors()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(glvalue);
+        auto better = template_beats_implicit_copy(c, arguments);
+        if (!better)
+            return better.failure();
+        if (*better)
+            return context.not_yet(glvalue.where(), "over.match.ctor",
+                                   "a constructor template chosen over the "
+                                   "implicit copy constructor");
+    }
     if (c.has_nontrivial_copy())
         return context.not_yet(glvalue.where(), "class.copy.ctor",
                                "an implicitly-defined non-trivial copy "
