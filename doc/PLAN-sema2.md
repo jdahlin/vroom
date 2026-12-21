@@ -936,13 +936,32 @@ Each question has one owner:
 | Question | Owner | Done | Left |
 |---|---|---|---|
 | Lookup | `rules/basic/name-lookup`, `qualified-lookup`, `argument-dependent-lookup` | ADL as one rule (associated types, /3's suppression, the functions of Y not in X), the inline closure of its namespaces; a lookup answers `LookupEntry`s (introduction, target, the scope searched) | member lookup reads a class's scope directly; the inline namespace relation is found by scanning declarations (store it in the model before large headers; not measured) |
-| Access | `rules/class/access` | every qualified lookup into a class, E1.E2, the member function selected; a using-declaration's own access | friends, bases, the naming class through inheritance |
+| Access | `rules/class/access` | every qualified lookup into a class, E1.E2, the member function selected; a using-declaration's own access; friends; the naming class through bases ([class.access.base]/4, /5: one primitive, the access a class grants at the place of use, applied along base paths); [class.protected]/1's object; conversions to a base judged when applied, not when ranked; special members of subobjects from the class's own context | qualified-ids name their own class, not the one named before `::` (nested-name-specifiers through a derived class) |
 | Conversions | `rules/conversion` | standard conversion sequences classified once, ranked by overload resolution, applied by initialization; class arguments ranked (identity, direct reference binding) | reference binding is decided twice: `ConversionSequenceRules::reference` for ranking and `bind_reference` for a lone function or a declaration; one owner before user-defined conversions |
 | Calls | `Expression::is_call()` | the consumers that need only the call (object initialization, constant evaluation) | switches still list Call, MemberCall and IndirectCall where they differ |
 | Temporaries and copies | the model | `Materialize`; class assignment binds its parameter | temporaries of scalar type, destruction, copy elision's cases |
-| Class properties | class completion | | copyability, triviality, deleted members computed when the class is completed (`deleted_assignment()` walks the members per use); before constructors |
+| Class properties | `rules/class/special-members` | one rule per subobject decides the implicit default constructor's deletion, a written constructor's required initializations and the implicit copy assignment's deletion or triviality, with clang's notes; the model's base walks are one (`Class::find_base`) | the answers are recomputed per use, not kept when the class is completed; memberwise assignment (a subobject's own `operator=`) is refused, not lowered |
 | Call signatures | `Lowering::abi_signature` (`lower/objects.cpp`) | a function's definition and its calls take one `AbiSignature`: the result's passing, the object pointer, each parameter's, the VIR signature in that order | constructors, destructors, other calling conventions add to it, not to either path |
 | ABI classification | `lower/objects.cpp`, `codegen::gen::classify_by_size` | an aggregate over 64 bytes is in memory by its size alone: no field is expanded (`struct S { char x[1000000]; }` passed by value: peak RSS 24.9 MiB before, 12.9 MiB after, as for 10 bytes) | a completed class's classification is not cached (each use classifies at most 64 bytes of fields) |
+
+### Structure left from the review of #1504 (2026-12-21)
+
+- **Context.**  Class layout (empty bases, bit-fields, ABI padding) is
+  computed in `Context` next to language properties such as
+  standard-layout.  Move layout behind an input independent of either
+  analyzer (the Itanium placement the old analysis also computes), class
+  record mutations behind a `ClassBuilder`, and friend visibility behind a
+  declaration service; `Context` keeps the translation unit's state and
+  hands out the services.  Splitting `context.cpp` into files alone would
+  leave its interface as large.  (Done in #1504: creating a declaration
+  apart from publishing it, friends listed per class, hidden declarations
+  per scope.)
+- **Calls.**  Ordinary calls, member calls, operators and constructors
+  share `best_viable_function`; they should also share its result: the
+  selected function with its conversion sequences, after which argument
+  conversion and the checks that follow selection (access, deleted,
+  consteval) are one function.  Candidate discovery and the expression
+  made stay with each rule.
 
 ## Steps
 
