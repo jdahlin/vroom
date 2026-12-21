@@ -383,6 +383,8 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
+    Checked default_arguments(syntax::TemplateHead written,
+                              ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);
     Checked template_parameter(syntax::TemplateParameter written,

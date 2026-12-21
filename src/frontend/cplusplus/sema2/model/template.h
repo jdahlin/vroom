@@ -35,6 +35,12 @@ struct TemplateParameter {
     /* [temp.param]/12: where its default template-argument is, from this
        declaration or a prior one ([temp.param]/13) */
     Optional<Location> default_argument;
+    /* [temp.param]/12: the default analysed in the template's parameter
+       scope ([temp.local]/6, earlier parameters named in it): a type
+       parameter's type, a non-type parameter's expression (none: not
+       analysed) */
+    StoredType default_type;
+    Optional<ExpressionIndex> default_value;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,

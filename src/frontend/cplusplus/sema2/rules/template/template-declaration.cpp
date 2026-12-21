@@ -14,6 +14,7 @@
  * instantiated yet.
  */
 #include "../declaration/declarations.h"
+#include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include <algorithm>
 #include <ranges>
@@ -35,6 +36,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        scope */
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
+    if (!default_arguments(written.template_head(), &parameters))
+        return;
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
             context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -97,6 +100,53 @@ DeclarationRules::template_head(syntax::TemplateHead written,
                     "redeclaration of a template parameter");
             }
         }
+    return done;
+}
+
+/* [temp.param]/12: "A default template-argument is a template-argument
+   ([temp.arg]) specified after = in a template-parameter"; analysed here,
+   in the parameters' scope, for each use to substitute the arguments
+   before it into ([temp.deduct]/5) */
+Checked
+DeclarationRules::default_arguments(syntax::TemplateHead written,
+                                    ScratchFrame<TemplateParameter> *parameters)
+{
+    uint32_t i = 0;
+    for (syntax::TemplateParameter p :
+         written.template_parameter_list().template_parameters()) {
+        TemplateParameter parameter = (*parameters)[i];
+        Checked analysed = p.visit(Overloaded{
+            [&](syntax::TemplateParameter) -> Checked { return done; },
+            [&](TypeParameter t) -> Checked {
+                SyntaxElement given =
+                    syntax::type_parameter_parts(t).default_argument;
+                if (!given)
+                    return done;
+                Analysed<Type> type = type_id(given);
+                if (given.is_token())
+                    type = simple_type_specifier(given);
+                if (!type)
+                    return type.failure();
+                parameter.default_type = type->stored();
+                return done;
+            },
+            [&](ParameterDeclaration d) -> Checked {
+                SyntaxElement given =
+                    syntax::parameter_declaration_parts(d).default_argument;
+                if (!given)
+                    return done;
+                auto value = ExpressionRules(context).expression(given);
+                if (!value)
+                    return value.failure();
+                parameter.default_value = value->index();
+                return done;
+            },
+        });
+        if (!analysed)
+            return analysed.failure();
+        parameters->set(i, parameter);
+        i++;
+    }
     return done;
 }
 

@@ -16,6 +16,7 @@
  */
 #include "templates.h"
 #include "../../context/expression-nodes.h"
+#include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
@@ -120,6 +121,54 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     context.define_function(used, *made, context.declared_parameters(used),
                             parameter_scope);
     return done;
+}
+
+Analysed<Optional<TemplateArgument>>
+TemplateRules::default_argument(Template of, uint32_t i,
+                                CheckedSpan<const TemplateArgument> earlier)
+{
+    TemplateParameter parameter = of.parameter(i);
+    if (!parameter.default_argument)
+        return Optional<TemplateArgument>();
+    Substitution substitution(context, of.depth(), earlier);
+    if (parameter.kind == TemplateParameterKind::Type) {
+        Optional<Type> type =
+            substitution.type(context.bound_type(parameter.default_type));
+        if (!type)
+            return context.ill_formed(*parameter.default_argument, "temp.arg",
+                                      "a default template argument invalid "
+                                      "with the template's arguments");
+        return Optional<TemplateArgument>(TemplateArgument::of_type(*type));
+    }
+    if (parameter.kind != TemplateParameterKind::NonType ||
+        !parameter.default_value)
+        return context.not_yet(*parameter.default_argument, "temp.arg",
+                               "this default template-argument");
+    Optional<Type> type = substitution.type(context.bound_type(parameter.type));
+    auto value =
+        substitution.expression(context.expression(*parameter.default_value));
+    if (!value)
+        return value.failure();
+    if (!type)
+        return context.ill_formed(*parameter.default_argument, "temp.arg",
+                                  "a default template argument invalid "
+                                  "with the template's arguments");
+    /* [temp.arg.nontype]/2: a converted constant expression of the
+       parameter's type */
+    InitializationRules initialization(context);
+    auto converted = initialization.copy_initialize(*type, *value);
+    if (!converted)
+        return converted.failure();
+    auto constant = initialization.constant_value(*converted);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(*parameter.default_argument,
+                                  "temp.arg.nontype",
+                                  "non-type template argument is not a "
+                                  "constant expression");
+    return Optional<TemplateArgument>(
+        TemplateArgument::of_value(*type, **constant));
 }
 
 Type TemplateRules::dependent_class(

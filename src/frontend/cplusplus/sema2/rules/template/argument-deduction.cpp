@@ -67,10 +67,18 @@ TemplateRules::call_candidate(Template of,
        replaced with the corresponding deduced or default argument
        values"; one neither is a failure (default arguments not yet) */
     ScratchFrame<TemplateArgument> found(context.scratch);
-    for (Deduced d : deduced) {
-        if (!d.found)
+    for (uint32_t k = 0; k < deduced.size(); k++) {
+        Deduced d = deduced[k];
+        if (d.found) {
+            found.append(d.argument);
+            continue;
+        }
+        auto given = default_argument(of, k, found.span());
+        if (!given)
+            return given.failure();
+        if (!*given)
             return Optional<Function>();
-        found.append(d.argument);
+        found.append(**given);
     }
     auto made = function_specialization(of, found.span());
     if (!made)

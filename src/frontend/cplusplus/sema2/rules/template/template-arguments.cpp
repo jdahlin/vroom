@@ -58,8 +58,9 @@ Checked DeclarationRules::template_arguments(
                                   "too many template arguments for "
                                   "template '{}'",
                                   of.name());
-    if (written.size() < of.parameter_count() && !leading)
-        return context.not_yet(at, "temp.arg", "a default template-argument");
+    /* [temp.arg]/4: "When default template-arguments are used, a
+       template-argument list can be empty" (each one missing taken from
+       its default, after the written ones: below) */
     uint32_t i = 0;
     for (SyntaxElement argument : written) {
         TemplateParameter parameter = of.parameter(i++);
@@ -111,6 +112,29 @@ Checked DeclarationRules::template_arguments(
             return context.not_yet(argument, "temp.arg.template",
                                    "a template template-argument");
         }
+    }
+    if (leading)
+        return done;
+    /* [temp.arg]/4, [temp.param]/12: the rest from their defaults, each
+       with the arguments before it */
+    for (uint32_t rest = written.size(); rest < of.parameter_count(); rest++) {
+        /* (a dependent argument before it: the default is substituted
+           at instantiation, not yet) */
+        for (TemplateArgument earlier : *out)
+            if (context.is_dependent(earlier))
+                return context.not_yet(at, "temp.arg",
+                                       "a default template-argument after "
+                                       "a dependent argument");
+        auto given =
+            TemplateRules(context).default_argument(of, rest, out->span());
+        if (!given)
+            return given.failure();
+        if (!*given)
+            return context.ill_formed(at, "temp.arg",
+                                      "too few template arguments for "
+                                      "template '{}'",
+                                      of.name());
+        out->append(**given);
     }
     return done;
 }

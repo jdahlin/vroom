@@ -62,6 +62,12 @@ class TemplateRules
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at);
 
+    /* [temp.param]/12, [temp.deduct]/5: `of`'s parameter `i`'s default
+       argument with `earlier`, the arguments before it, substituted into
+       it (none: no default; a failure: invalid with them) */
+    Analysed<Optional<TemplateArgument>>
+    default_argument(Template of, uint32_t i,
+                     CheckedSpan<const TemplateArgument> earlier);
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */
