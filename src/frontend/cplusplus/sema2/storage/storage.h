@@ -286,6 +286,10 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
+            /* [temp.dep.candidate]: of a dependent call's name, the
+               declarations made before its template's definition (the
+               ones its ordinary lookup may find) end before this one */
+            DeclarationIndex before;
         };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {

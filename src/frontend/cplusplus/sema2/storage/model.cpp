@@ -243,6 +243,13 @@ Scope Expression::unresolved_scope() const
                        .unresolved.in.scope};
 }
 
+DeclarationIndex Expression::unresolved_before() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::UnresolvedName)
+        .unresolved.before;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
@@ -874,7 +881,7 @@ LookupResult::Iterator LookupResult::begin() const
 {
     if (!found)
         return end();
-    return {found->home, found->index()};
+    return {found->home, found->index(), bound};
 }
 
 Optional<Scope> LookupResult::scope() const
@@ -897,7 +904,19 @@ LookupEntry LookupResult::Iterator::entry() const
 LookupResult::Iterator &LookupResult::Iterator::operator++()
 {
     at = home->declarations[*at].same_name;
+    /* (a name's declarations are chained in declaration order) */
+    if (at && bound && !(*at).precedes(*bound))
+        at = none_value;
     return *this;
+}
+
+LookupResult LookupResult::declared_before(DeclarationIndex limit) const
+{
+    if (!found || !found->index().precedes(limit))
+        return {};
+    LookupResult made(found);
+    made.bound = limit;
+    return made;
 }
 
 Scope::MembersAfter Scope::members_after(Optional<Declaration> last) const

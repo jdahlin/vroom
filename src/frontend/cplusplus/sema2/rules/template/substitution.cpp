@@ -502,7 +502,19 @@ Substitution::dependent(Expression pattern,
             auto looked_up = NameLookup(context).unqualified(name, at);
             if (!looked_up)
                 return looked_up.failure();
-            found = *looked_up;
+            /* [temp.dep.candidate]/1: "the candidate functions are found
+               using the usual lookup rules from the template definition
+               context": the declarations made before it (argument-
+               dependent lookup adds those of the instantiation context,
+               Note 1); a scope that gained its only declarations of the
+               name after the definition hid an outer one then: not
+               modelled, refused */
+            found = looked_up->declared_before(callee.unresolved_before());
+            if (found.empty() && !looked_up->empty())
+                return context.not_yet(at, "temp.dep.candidate",
+                                       "a name declared after the "
+                                       "template's definition in a "
+                                       "nearer scope");
         }
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())

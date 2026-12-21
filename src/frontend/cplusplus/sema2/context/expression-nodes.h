@@ -528,12 +528,13 @@ struct DependentOperationNode : ExpressionNode {
    whose meaning in a call waits for the instantiation's arguments */
 struct UnresolvedNameNode : ExpressionNode {
     template <class At>
-    UnresolvedNameNode(At at, Name name, Scope scope)
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before)
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
                                          .in = {.scope = scope.index()},
-                                         .arrow = false}})
+                                         .arrow = false,
+                                         .before = before}})
     {
         typed(made_in().dependent_type());
     }
@@ -541,8 +542,9 @@ struct UnresolvedNameNode : ExpressionNode {
        kept as the dependent specialization `specified` of the template
        found */
     template <class At>
-    UnresolvedNameNode(At at, Name name, Scope scope, Type specified)
-        : UnresolvedNameNode(at, name, scope)
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
+                       Type specified)
+        : UnresolvedNameNode(at, name, scope, before)
     {
         typed(specified);
     }

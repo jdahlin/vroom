@@ -323,6 +323,9 @@ class Expression : public Handle<ExpressionIndex>
        scope it was written in, a DependentMember's object and -> */
     Name unresolved_name() const;
     Scope unresolved_scope() const;
+    /* [temp.dep.candidate]: the first declaration made after its
+       template's definition */
+    DeclarationIndex unresolved_before() const;
     Expression dependent_object() const;
     bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */

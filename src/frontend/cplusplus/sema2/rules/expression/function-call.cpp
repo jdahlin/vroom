@@ -228,7 +228,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             Type written_id = Specializations(context).written(
                 *first, explicit_of(specified.given, specified.ends, 0));
             Expression unresolved = new (context)
-                UnresolvedNameNode(id, name, context.scope(), written_id);
+                UnresolvedNameNode(id, name, context.scope(),
+                                   context.next_declaration(), written_id);
             return dependent_call(written.node, unresolved, arguments);
         }
         return named_call(id, context.location(id), name, *looked_up,
@@ -257,7 +258,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {
             Expression unresolved = new (context)
-                UnresolvedNameNode(name_written, name, context.scope());
+                UnresolvedNameNode(name_written, name, context.scope(),
+                                   context.next_declaration());
             return dependent_call(written.node, unresolved, arguments);
         }
         /* [basic.lookup.argdep]/3: "The set of declarations found by the

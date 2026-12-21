@@ -46,6 +46,11 @@ template <typename Tag> class Index
         return at(from - offset);
     }
     friend constexpr bool operator==(Index, Index) = default;
+    /* made before `other` (an index is given in order) */
+    constexpr bool precedes(Index other) const
+    {
+        return number < other.number;
+    }
 
   private:
     /* a position is made and read by storage alone: its table and a
