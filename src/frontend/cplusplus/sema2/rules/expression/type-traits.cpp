@@ -143,6 +143,17 @@ static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
 }
 
 /* the answer of a trait of one type */
+/* [dcl.init.aggr]/1.1, /1.4: no private or protected direct non-static
+   data member, no private or protected direct base class */
+static bool aggregate_class(Class c)
+{
+    bool aggregate = (c.data_member_access() &
+                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+    for (BaseClass base : c.bases())
+        aggregate = aggregate && base.access == MemberAccess::Public;
+    return aggregate;
+}
+
 static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
 {
     /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
@@ -267,20 +278,20 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsLiteral:
         return !function;
     /* [dcl.init.aggr]/1: an array, or a class with "no private or
-       protected direct non-static data members" (and no user-declared
-       constructor, virtual function or base class: not in the model) */
+       protected direct non-static data members" and "no virtual, private,
+       or protected direct base classes" (and no user-declared constructor
+       or virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
         if (u.as_array())
             return true;
         if (auto k = u.as_class())
-            return (k->data_member_access() &
-                    ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+            return aggregate_class(*k);
         return false;
     /* [meta.unary.prop] is_empty: "T is a class type, but not a union type,
        with no non-static data members other than subobjects of zero size"
-       (no virtual function or base class in the model) */
+       (no virtual function or virtual base class in the model) */
     case TypeTraitKind::IsEmpty:
-        return c && !is_union && !u.as_array() && c->data_member_access() == 0;
+        return c && !is_union && !u.as_array() && c->is_empty();
     /* (no virtual function, abstract class or class-virt-specifier in the
        model) */
     case TypeTraitKind::IsPolymorphic:

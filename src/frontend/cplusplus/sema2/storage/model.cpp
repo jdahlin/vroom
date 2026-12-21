@@ -765,6 +765,80 @@ bool Class::is_standard_layout() const
         .standard_layout;
 }
 
+BaseClass BaseList::Iterator::operator*() const
+{
+    const BaseRecord &stored = home->bases[at];
+    return {.base = Class(*home, stored.base),
+            .where = stored.where,
+            .access = stored.access,
+            .offset = stored.offset};
+}
+
+BaseList Class::bases() const
+{
+    const Storage::ClassRecord &c =
+        home->classes[home->declarations[slot].detail.class_record()];
+    return {*home, c.first_base, c.base_count};
+}
+
+bool Class::derives_from(Class base) const
+{
+    return base_subobjects(base) > 0;
+}
+
+uint32_t Class::base_subobjects(Class base) const
+{
+    uint32_t count = 0;
+    for (BaseClass direct : bases()) {
+        if (Declaration(direct.base) == Declaration(base))
+            count++;
+        else
+            count += direct.base.base_subobjects(base);
+    }
+    return count;
+}
+
+bool Class::publicly_derives_from(Class base) const
+{
+    bool found = false;
+    for (BaseClass direct : bases())
+        found = found || (direct.access == MemberAccess::Public &&
+                          (Declaration(direct.base) == Declaration(base) ||
+                           direct.base.publicly_derives_from(base)));
+    return found;
+}
+
+uint64_t Class::base_offset(Class base) const
+{
+    for (BaseClass direct : bases()) {
+        if (Declaration(direct.base) == Declaration(base))
+            return direct.offset;
+        if (direct.base.derives_from(base))
+            return direct.offset + direct.base.base_offset(base);
+    }
+    return 0;
+}
+
+uint64_t Class::data_size() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .data_size;
+}
+
+bool Class::is_pod_for_layout() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .pod_for_layout;
+}
+
+bool Class::is_empty() const
+{
+    bool empty = data_member_access() == 0;
+    for (BaseClass direct : bases())
+        empty = empty && direct.base.is_empty();
+    return empty;
+}
+
 bool Class::has_trivial_default_constructor() const
 {
     return !home->classes[home->declarations[slot].detail.class_record()]

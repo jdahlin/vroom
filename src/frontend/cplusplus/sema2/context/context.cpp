@@ -524,8 +524,9 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
         {.detail = DeclarationDetail::class_type(storage.classes.next()),
          .defined = false,
          .internal = false});
-    storage.classes.append(
-        {.members = region(declared, ScopeKind::Class), .key = key});
+    storage.classes.append({.members = region(declared, ScopeKind::Class),
+                            .key = key,
+                            .first_base = storage.bases.next()});
     return {storage, declared};
 }
 
@@ -622,15 +623,45 @@ void Context::declare_type_alias(Location at, Name name, Type type)
              .internal = false});
 }
 
+/* each base class subobject of `c`, by its class, depth first */
+static void base_subobjects(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        out.append(base.base);
+        base_subobjects(base.base, out);
+    }
+}
+
+/* [class.prop]/3: "S has at most one base class subobject of any given
+   type": no class is a base of `c` along two paths */
+static bool repeated_base(Class c)
+{
+    OwnedArray<Class> subobjects;
+    base_subobjects(c, subobjects);
+    for (const Class &later : subobjects)
+        for (const Class &earlier : subobjects) {
+            if (&earlier == &later)
+                break;
+            if (Declaration(earlier) == Declaration(later))
+                return true;
+        }
+    return false;
+}
+
 /* [class.prop]/3: a standard-layout class "has the same access control
-   ([class.access]) for all non-static data members" and members of
-   standard-layout types (its other conditions: no virtual function or
-   base class, which the model has not); each member's class is complete
-   before it, so its answer is already known */
+   ([class.access]) for all non-static data members", members and base
+   classes of standard-layout types, "has all non-static data members and
+   bit-fields in the class and its base classes first declared in the same
+   class", at most one base class subobject of a type, and no base class
+   of the type of its first non-static data member (M(S), its first
+   member alone here); no virtual function or virtual base, which the
+   model has not.  Each member's and base's class is complete before it,
+   so its answer is already known */
 static bool standard_layout(Class c)
 {
     uint8_t access = c.data_member_access();
     bool standard = (access & (access - 1)) == 0;
+    bool first = true;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -638,10 +669,41 @@ static bool standard_layout(Class c)
         Type e = member->type();
         while (auto array = e.as_array())
             e = array->element();
-        if (auto inner = e.unqualified().as_class())
+        auto inner = e.unqualified().as_class();
+        if (inner)
             standard = standard && inner->is_standard_layout();
+        if (inner && first)
+            for (BaseClass base : c.bases())
+                if (Declaration(base.base) == Declaration(*inner) ||
+                    base.base.derives_from(*inner))
+                    standard = false;
+        first = false;
     }
-    return standard;
+    /* (the classes with non-static data members: itself, and each base
+       that is not empty) */
+    uint32_t with_members = 0;
+    if (access)
+        with_members++;
+    for (BaseClass base : c.bases()) {
+        standard = standard && base.base.is_standard_layout();
+        if (!base.base.is_empty())
+            with_members++;
+    }
+    return standard && with_members <= 1 && !repeated_base(c);
+}
+
+void Context::add_base(Class derived, Class base, MemberAccess access,
+                       Location where)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[derived.index()]
+                            .detail.class_record()];
+    /* (a class's bases are one run, made together before its members) */
+    if (record.base_count == 0)
+        record.first_base = storage.bases.next();
+    storage.bases.append(
+        {.base = base.index(), .where = where, .access = access, .offset = 0});
+    record.base_count++;
 }
 
 void Context::define_class(Class defined)
@@ -705,12 +767,56 @@ Optional<ObjectLayout> Context::layout(Type type) const
  * ([intro.object]/8: a complete object has a nonzero size).  Ported from
  * abi/itanium/layout.cpp's data_member and finalization.
  */
+/* [abi:class-types]: a subobject of class `placed` at offset zero would
+   share it with an empty base there of a related type (the same, a base
+   of it, or one derived from it): Itanium moves it, the model does not
+   lay it out */
+static bool overlaps_empty(const OwnedArray<Class> &empty_at_zero, Class placed)
+{
+    bool overlaps = false;
+    for (const Class &empty : empty_at_zero)
+        overlaps = overlaps || Declaration(empty) == Declaration(placed) ||
+                   placed.derives_from(empty) || empty.derives_from(placed);
+    return overlaps;
+}
+
 void Context::lay_out(Class c)
 {
     bool union_ = c.key() == ClassKey::Union;
     /* (in bits: a bit-field ends within a byte) */
     uint64_t data_bits = 0;
     uint32_t alignment = 1;
+    /* [abi:class-types]: the non-virtual bases first, in declaration
+       order: an empty one at offset zero, another at the data size
+       rounded up to its alignment, which then grows by its data size
+       (dsize: a base's tail padding is reused unless it is a POD for
+       layout).  An empty base that a subobject of a related type at
+       offset zero would move is not laid out (the model refuses it) */
+    OwnedArray<Class> empty_at_zero;
+    BaseIndex at =
+        storage.classes[storage.declarations[c.index()].detail.class_record()]
+            .first_base;
+    for (BaseClass base : c.bases()) {
+        BaseRecord &record = storage.bases[at];
+        at = at.after(1);
+        /* (a base the model did not lay out leaves this one unlaid too) */
+        if (base.base.alignment() == 0)
+            return;
+        alignment = std::max(alignment, base.base.alignment());
+        if (base.base.is_empty()) {
+            if (overlaps_empty(empty_at_zero, base.base))
+                return;
+            empty_at_zero.append(base.base);
+            record.offset = 0;
+            continue;
+        }
+        uint64_t offset = ((data_bits + 7) / 8 + base.base.alignment() - 1) /
+                          base.base.alignment() * base.base.alignment();
+        if (offset == 0 && overlaps_empty(empty_at_zero, base.base))
+            return;
+        record.offset = offset;
+        data_bits = (offset + base.base.data_size()) * 8;
+    }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -743,6 +849,12 @@ void Context::lay_out(Class c)
         if (!union_)
             offset = ((data_bits + 7) / 8 + placed->alignment - 1) /
                      placed->alignment * placed->alignment;
+        Type element = member->type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto inner = element.as_class();
+            inner && offset == 0 && overlaps_empty(empty_at_zero, *inner))
+            return;
         record.value = offset;
         data_bits = std::max(data_bits, (offset + placed->size) * 8);
     }
@@ -754,6 +866,27 @@ void Context::lay_out(Class c)
         storage.classes[storage.declarations[c.index()].detail.class_record()];
     record.size = size;
     record.alignment = alignment;
+    /* [abi:class-types] "POD for the purpose of layout": C++03's POD, an
+       aggregate of no base class, no private or protected non-static data
+       member, no default member initializer, its members' classes PODs */
+    bool pod = c.bases().empty() &&
+               (c.data_member_access() &
+                ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
+               c.has_trivial_default_constructor();
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type element = member->type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto inner = element.as_class())
+            pod = pod && inner->is_pod_for_layout();
+    }
+    record.pod_for_layout = pod;
+    record.data_size = data_size;
+    if (pod)
+        record.data_size = size;
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

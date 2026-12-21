@@ -1,0 +1,8 @@
+sema2-base-classes-ill-formed.cpp:8:13: error: base class has incomplete type [class.derived]
+sema2-base-classes-ill-formed.cpp:9:16: error: base class 'A' specified more than once as a direct base class [class.mi]
+sema2-base-classes-ill-formed.cpp:10:13: error: unions cannot be base classes [class.union]
+sema2-base-classes-ill-formed.cpp:11:7: error: unions cannot have base classes [class.union]
+sema2-base-classes-ill-formed.cpp:12:13: error: expected class name [class.derived]
+sema2-base-classes-ill-formed.cpp:16:34: error: member 'm' found in multiple base classes of different types [class.member.lookup]
+sema2-base-classes-ill-formed.cpp:13:16: note: member found by ambiguous name lookup
+sema2-base-classes-ill-formed.cpp:14:16: note: member found by ambiguous name lookup

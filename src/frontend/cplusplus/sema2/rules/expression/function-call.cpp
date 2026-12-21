@@ -350,6 +350,9 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                    "through an object expression");
         return new (context) CallExpression(callee, *best, converted);
     }
+    /* [over.match.funcs]/5: the implicit object parameter of a base's
+       member function is bound to the base class subobject */
+    object = to_member_class(object, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
     return new (context) MemberCall(callee, *best, pointer, converted);
 }

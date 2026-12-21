@@ -4,6 +4,7 @@
  */
 #include "name-lookup.h"
 #include "../../model/namespace.h"
+#include "../class/member-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -32,6 +33,14 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, SyntaxElement at)
 Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
                                             SyntaxElement at)
 {
+    /* [class.member.lookup]: a class's scope, its bases' too */
+    if (auto owner = region.owner())
+        if (auto class_ = owner->as_class()) {
+            auto found = MemberLookupRules(context).lookup(*class_, name, at);
+            if (!found)
+                return found.failure();
+            return found->found;
+        }
     LookupResult here = context.lookup_in(region, name);
     if (!region.has_inline_namespaces())
         return here;

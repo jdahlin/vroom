@@ -15,6 +15,7 @@
  */
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
 #include "../expression/expressions.h"
 
@@ -44,10 +45,6 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         return context.not_yet(head.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
     }
-    if (head.base_clause()) {
-        return context.not_yet(head.base_clause(), "class.derived",
-                               "a base-clause");
-    }
     if (!head.identifier()) {
         return context.not_yet(head, "class.pre",
                                "an unnamed class or a class-head-name with "
@@ -61,6 +58,11 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
+    /* [class.derived]/2: the base-clause is analysed before the class's
+       members, its names looked up in the scope around the class */
+    if (BaseClause clause = head.base_clause())
+        if (Checked checked = base_clause(*defined, clause); !checked)
+            return checked.failure();
     EnteredScope body(context, defined->members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
@@ -179,6 +181,115 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
     return *earlier;
+}
+
+/*
+ * [class.derived]/1:
+ *
+ *     base-clause:
+ *         : base-specifier-list
+ *
+ * each base-specifier a direct base class of `derived`, in order
+ */
+Checked DeclarationRules::base_clause(Class derived, BaseClause written)
+{
+    ScratchFrame<syntax::BaseSpecifierParts> specifiers(context.scratch);
+    syntax::base_specifiers(written, &specifiers);
+    for (syntax::BaseSpecifierParts parts : specifiers) {
+        if (parts.other || !parts.identifier)
+            return context.not_yet(parts.at, "class.derived",
+                                   "this base-specifier");
+        /* [class.mi]/4: a virtual base class */
+        if (parts.virtual_)
+            return context.not_yet(parts.at, "class.mi",
+                                   "a virtual base class");
+        auto base = base_class(parts);
+        if (!base)
+            return base.failure();
+        /* [class.union]/2: "A union shall not have base classes.  A union
+           shall not be used as a base class." */
+        if (derived.key() == ClassKey::Union)
+            return context.ill_formed(derived.where(), "class.union",
+                                      "unions cannot have base classes");
+        if (base->key() == ClassKey::Union)
+            return context.ill_formed(parts.identifier, "class.union",
+                                      "unions cannot be base classes");
+        /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
+           cv-qualified) class type that is not an incompletely defined
+           class" */
+        if (!base->is_defined())
+            return context.ill_formed(parts.identifier, "class.derived",
+                                      "base class has incomplete type");
+        /* [class.mi]/3: "A class shall not be specified as a direct base
+           class of a derived class more than once" */
+        for (BaseClass earlier : derived.bases())
+            if (Declaration(earlier.base) == Declaration(*base))
+                return context.ill_formed(parts.identifier, "class.mi",
+                                          "base class '{}' specified more "
+                                          "than once as a direct base class",
+                                          Declaration(*base));
+        /* [class.access.base]/2: "In the absence of an access-specifier
+           for a base class, public is assumed when the derived class is
+           defined with the class-key struct and private is assumed when the
+           class is defined with the class-key class" */
+        MemberAccess access = MemberAccess::Public;
+        if (derived.key() == ClassKey::Class)
+            access = MemberAccess::Private;
+        if (parts.access) {
+            switch (parts.access.keyword()) {
+            case StandardKeyword::Protected:
+                access = MemberAccess::Protected;
+                break;
+            case StandardKeyword::Private:
+                access = MemberAccess::Private;
+                break;
+            default:
+                access = MemberAccess::Public;
+                break;
+            }
+        }
+        context.add_base(derived, *base, access, context.location(parts.at));
+    }
+    return done;
+}
+
+/* [class.derived]/2: "The class-or-decltype shall denote a (possibly
+   cv-qualified) class type": the type-name looked up, after its
+   nested-name-specifier in the region that names ([basic.lookup.qual]),
+   else unqualified; /2: "the lookup ... ignores non-type names" is not
+   applied yet */
+Analysed<Class>
+DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
+{
+    Name name = context.name(parts.identifier);
+    Optional<Declaration> found;
+    if (parts.nested_name_specifier) {
+        auto region = nested_name_specifier(
+            context, NestedNameSpecifier(parts.nested_name_specifier));
+        if (!region)
+            return region.failure();
+        auto looked_up =
+            QualifiedNameRules(context).lookup(*region, name, parts.identifier);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->first();
+    } else {
+        auto looked_up =
+            NameLookup(context).unqualified(name, parts.identifier);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->first();
+    }
+    if (!found)
+        return context.ill_formed(parts.identifier, "class.derived",
+                                  "expected class name");
+    if (auto named = found->as_class())
+        return *named;
+    if (auto alias = found->as_type_alias())
+        if (auto named = alias->as_class())
+            return *named;
+    return context.ill_formed(parts.identifier, "class.derived",
+                              "expected class name");
 }
 
 /*

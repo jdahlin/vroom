@@ -160,12 +160,22 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     /* a const lvalue reference or an rvalue reference: one that binds to
        an rvalue (or a temporary) */
     bool binds_rvalues = rvalue_reference || (cv1.const_ && !cv1.volatile_);
-    /* [dcl.init.ref]/4: reference-related and reference-compatible (of
-       the model's types: the same type but for cv) */
+    /* [dcl.init.ref]/4: reference-related and reference-compatible (the
+       same type but for cv, or T1 a base class of T2) */
     bool related = t1.unqualified() == t2.unqualified();
+    bool to_base = !related && derived_to_base(t2, t1);
+    related = related || to_base;
     bool compatible = related && within(cv2, cv1);
     bool function_lvalue = t2.as_function_type() && lvalue;
     Sequence s;
+    /* [over.ics.ref]/1: "If the parameter binds directly to the result of
+       applying a conversion function to the argument expression ... a
+       derived-to-base conversion" ... "the implicit conversion sequence
+       is a derived-to-base conversion": of Conversion rank */
+    if (to_base) {
+        s.conversion.operation = ConversionKind::DerivedToBase;
+        s.conversion.rank = ConversionRank::Conversion;
+    }
     if (compatible && ((!rvalue_reference && lvalue) ||
                        (binds_rvalues && (!lvalue || function_lvalue)))) {
         /* [dcl.init.ref]/5.1, /5.3: bound directly (5.3.1: a class
@@ -173,6 +183,7 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         s.form = Sequence::Form::Standard;
         s.function_lvalue = function_lvalue;
     } else {
+        s = {};
         /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
            user-defined conversion, which the model's classes have none
            of */
@@ -199,6 +210,15 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     s.binds_rvalue = !lvalue;
     s.target = t1;
     return s;
+}
+
+/* [dcl.init.ref]/4: "T1 is a base class of T2": class `to` a base class of
+   class `from` */
+bool derived_to_base(Type from, Type to)
+{
+    auto derived = from.as_class();
+    auto base = to.as_class();
+    return derived && base && derived->derives_from(*base);
 }
 
 /* [over.match.funcs]/5: "For non-static member functions declared without

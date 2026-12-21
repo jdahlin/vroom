@@ -19,6 +19,65 @@ enum class ClassKey : uint8_t {
     Union,
 };
 
+class Class;
+
+/* [class.derived]/2: a direct base class of a class, its access
+   ([class.access.base]) and its offset ([abi:class-types]) */
+struct BaseClass;
+
+/* a class's direct base classes, in the order of its base-clause (a range
+   of the model, valid while tables grow) */
+class BaseList
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const Storage *home, BaseIndex at) : home(home), at(at)
+        {
+        }
+        BaseClass operator*() const;
+        Iterator &operator++()
+        {
+            at = at.after(1);
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.home == b.home && a.at == b.at;
+        }
+
+      private:
+        const Storage *home;
+        BaseIndex at;
+    };
+    BaseList(const Storage &home, BaseIndex first, uint32_t count)
+        : home(&home), first(first), count(count)
+    {
+    }
+    Iterator begin() const
+    {
+        return {home, first};
+    }
+    Iterator end() const
+    {
+        return {home, first.after(count)};
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return count == 0;
+    }
+    [[nodiscard]] uint32_t size() const
+    {
+        return count;
+    }
+
+  private:
+    const Storage *home;
+    BaseIndex first;
+    uint32_t count;
+};
+
 class Class : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Class)
@@ -38,10 +97,39 @@ class Class : public Declaration
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
+    /* [class.derived]/2: its direct base classes */
+    BaseList bases() const;
+    /* [class.derived]/2: `base` is a base class of it, direct or not
+       (not itself) */
+    bool derives_from(Class base) const;
+    /* [class.mi]/4: how many base class subobjects of class `base` it has
+       (more than one: a conversion to it is ambiguous, [conv.ptr]/3) */
+    uint32_t base_subobjects(Class base) const;
+    /* [class.access.base]/4: a base class whose every base-specifier on
+       the way is public (its public members accessible anywhere) */
+    bool publicly_derives_from(Class base) const;
+    /* [abi:class-types]: the offset of its (first) base class subobject
+       of class `base` */
+    uint64_t base_offset(Class base) const;
+    /* [abi:class-types]: its data size (dsize: its size less tail padding
+       another class may reuse; its size when a POD for layout) */
+    uint64_t data_size() const;
+    /* [abi:class-types]: "POD for the purpose of layout" */
+    bool is_pod_for_layout() const;
+    /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
+       member, and only empty base classes */
+    bool is_empty() const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+};
+
+struct BaseClass {
+    Class base;
+    Location where;
+    MemberAccess access{};
+    uint64_t offset = 0;
 };
 
 /* [class.mem]/3: a non-static data member */

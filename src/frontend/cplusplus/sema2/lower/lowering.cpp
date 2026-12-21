@@ -421,6 +421,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
         case ConversionKind::ToVoid:
+        case ConversionKind::DerivedToBase:
             break;
         }
         return none_value;
@@ -1011,6 +1012,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         /* (a void value is only discarded: lowered by discarded()) */
         case ConversionKind::ToVoid:
             break;
+        case ConversionKind::DerivedToBase:
+            return derived_to_base_pointer(e, b);
         }
         break;
     /* [expr.unary.op]/3: the operand's address */
@@ -1234,6 +1237,18 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
        operand" */
     case ExpressionKind::Assignment:
         return assign(e, b);
+    /* [class.derived]/2: a base class subobject, at its offset
+       ([abi:class-types]) */
+    case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::DerivedToBase) {
+            Value object = address(e.operand(), b);
+            uint64_t offset = e.operand().type().as_class()->base_offset(
+                *e.type().as_class());
+            if (!offset)
+                return object;
+            return b.offset(object, static_cast<int64_t>(offset));
+        }
+        break;
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize: {
         Value object = temporary(e.type(), b);
@@ -1248,7 +1263,6 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::SizeOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
-    case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
@@ -1379,6 +1393,36 @@ void Lowering::store_bit_field(DataMember field, Value unit, Value value,
                           false, false);
     b.store(access,
             b.binary(codegen::gen::Binary::Or, kept, placed, false, false));
+}
+
+/* [conv.ptr]/3: "The null pointer value is converted to the null pointer
+   value of the destination type"; another pointer to its base class
+   subobject, at its offset (`this`, never null, needs no test) */
+Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
+{
+    Value pointer = expression(e.operand(), b);
+    Class derived = *e.operand().type().as_pointer()->pointee().as_class();
+    Class base = *e.type().as_pointer()->pointee().as_class();
+    auto offset = static_cast<int64_t>(derived.base_offset(base));
+    if (!offset)
+        return pointer;
+    if (e.operand().kind() == ExpressionKind::This)
+        return b.offset(pointer, offset);
+    Value result = b.slot(8, 8);
+    const codegen::gen::Place place = {.address = result,
+                                       .scalar = Scalar::Ptr,
+                                       .align = scalar_bytes(Scalar::Ptr)};
+    b.store(place, pointer);
+    codegen::gen::Label adjust = b.label();
+    codegen::gen::Label done_ = b.label();
+    b.branch_if(b.compare(codegen::gen::Compare::Ne, pointer,
+                          b.integer(vir::Type::Ptr, 0), false),
+                adjust, done_);
+    b.place(adjust);
+    b.store(place, b.offset(pointer, offset));
+    b.branch(done_);
+    b.place(done_);
+    return b.load(place);
 }
 
 /* a variable's object: a local's slot, or a symbol's address */

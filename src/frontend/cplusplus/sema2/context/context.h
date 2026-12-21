@@ -256,6 +256,10 @@ class Context : public Diagnostics
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
+    /* [class.derived]/2: `base` is the next direct base class of
+       `derived`, of `access` ([class.access.base]/1) */
+    void add_base(Class derived, Class base, MemberAccess access,
+                  Location where);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);

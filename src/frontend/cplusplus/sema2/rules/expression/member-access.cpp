@@ -11,6 +11,7 @@
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 #include "../initialization/initialization.h"
 #include "../../model/class.h"
 
@@ -80,10 +81,12 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     }
     /* [class.member.lookup]/3: "The lookup set for f in C, called S(f,C),
        consists of two component sets: the declaration set, a set of
-       members named f; and the subobject set" (a class without bases:
-       its own members named f) */
+       members named f; and the subobject set" */
     Name name = context.name(member);
-    LookupResult found = context.lookup_in(class_->members(), name);
+    auto looked_up = MemberLookupRules(context).lookup(*class_, name, member);
+    if (!looked_up)
+        return looked_up.failure();
+    LookupResult found = looked_up->found;
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -130,6 +133,9 @@ ExpressionRules::member_expression(const MemberLookup &member)
 Expression ExpressionRules::data_member_access(Location at, Expression object,
                                                DataMember member, bool arrow)
 {
+    /* [expr.ref]/6.2: a member of a base class is the member of the
+       object's base class subobject (lookup found it unambiguous) */
+    object = to_member_class(object, member);
     CvQualifiers object_cv = object.type().qualifiers();
     if (member.is_mutable())
         object_cv.const_ = false;
@@ -139,6 +145,18 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
         category = ValueCategory::Lvalue;
     return new (context)
         DataMemberAccess(at, object, member, result, category, arrow);
+}
+
+/* [class.derived]/2: the glvalue `object` as the subobject of the class
+   that declares `member`: itself, or its base class subobject */
+Expression ExpressionRules::to_member_class(Expression object,
+                                            Declaration member)
+{
+    Class owner = *member.scope().owner()->as_class();
+    Class of = *object.type().as_class();
+    if (Declaration(of) == Declaration(owner))
+        return object;
+    return new (context) BaseSubobject(object, owner);
 }
 
 /* [expr.prim.this]/1: "The keyword this names a pointer to the object for
@@ -183,7 +201,10 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
     if (function)
         class_ = function->object_class();
     Declaration owner = *member.scope().owner();
-    if (!class_ || !(Declaration(*class_) == owner)) {
+    /* "if either ... C is X or a base class of X" */
+    bool related = class_ && (Declaration(*class_) == owner ||
+                              class_->derives_from(*owner.as_class()));
+    if (!related) {
         if (member.as_function())
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "

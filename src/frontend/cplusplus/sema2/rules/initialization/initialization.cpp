@@ -806,14 +806,17 @@ InitializationRules::bind_reference(ReferenceType reference,
        is similar to T2, or T1 is a base class of T2"; "reference-compatible
        ... if a prvalue of type 'pointer to cv2 T2' can be converted to the
        type 'pointer to cv1 T1' via a standard conversion sequence"
-       (similar types of the model: the same type but for cv; a class's
-       bases are not analysed yet) */
+       (similar types of the model: the same type but for cv) */
     bool related = t1.unqualified() == t2.unqualified();
+    bool to_base = !related && derived_to_base(t2, t1);
+    related = related || to_base;
     bool compatible = related && (!cv2.const_ || cv1.const_) &&
                       (!cv2.volatile_ || cv1.volatile_);
     if (t1.as_class() && !related)
         return context.not_yet(initializer.where(), "dcl.init.ref",
                                "binding a reference to another class type");
+    if (to_base && compatible)
+        return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2, not lowered
        yet) */
@@ -872,6 +875,39 @@ InitializationRules::bind_reference(ReferenceType reference,
                            "binding a reference to a temporary");
 }
 
+/* [dcl.init.ref]/5.1.1, /5.3.1: a reference to a base class bound to the
+   base class subobject of the glvalue (a prvalue materialized first,
+   [conv.rval]); "If T1 is reference-related to T2 ... and is an
+   inaccessible ([class.access]) or ambiguous ([class.member.lookup]) base
+   class of T2, a program that necessitates such a binding is ill-formed"
+   (/4.note) */
+Analysed<Expression> InitializationRules::bind_to_base(ReferenceType reference,
+                                                       Expression initializer)
+{
+    Class derived = *initializer.type().as_class();
+    Class base = *reference.referred().as_class();
+    if (derived.base_subobjects(base) > 1)
+        return context.not_yet(initializer.where(), "dcl.init.ref",
+                               "binding to an ambiguous base class");
+    if (!derived.publicly_derives_from(base))
+        return context.not_yet(initializer.where(), "class.access.base",
+                               "binding to a base class that is not public");
+    bool lvalue = initializer.category() == ValueCategory::Lvalue;
+    if (reference.is_lvalue() && !lvalue &&
+        (!reference.referred().qualifiers().const_ ||
+         reference.referred().qualifiers().volatile_))
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an lvalue reference to a type not const, "
+                                  "or volatile, bound to a temporary or to "
+                                  "a less qualified type");
+    if (!reference.is_lvalue() && lvalue)
+        return context.ill_formed(initializer.where(), "dcl.init.ref",
+                                  "an rvalue reference bound to an lvalue");
+    if (initializer.is_prvalue())
+        initializer = new (context) Materialize(initializer);
+    return new (context) BaseSubobject(initializer, base);
+}
+
 /* [dcl.init.ref]/5 by a reference sequence: bound directly, a class
    prvalue after the temporary materialization conversion (5.3.1), or to
    a temporary of the converted value (5.4.2, not lowered yet); [dcl.init]
@@ -881,6 +917,9 @@ Analysed<Expression>
 InitializationRules::convert_argument(Type parameter, Expression argument,
                                       const ConversionSequence &sequence)
 {
+    if (sequence.reference &&
+        sequence.conversion.operation == ConversionKind::DerivedToBase)
+        return bind_to_base(*parameter.as_reference(), argument);
     if (sequence.reference) {
         /* (a scalar's temporary is not lowered yet, as bind_reference) */
         if (sequence.temporary ||
@@ -1115,6 +1154,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         switch (prvalue.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
+        case ConversionKind::DerivedToBase:
             return refuse(report, prvalue.where(), "expr.const",
                           "an address constant");
         /* (a void expression has no value to be constant) */

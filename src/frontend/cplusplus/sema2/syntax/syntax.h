@@ -760,6 +760,89 @@ member_declarator_parts(MemberDeclaratorWithParts d)
 }
 
 /*
+ * [class.derived]/1:
+ *
+ *     base-clause:
+ *         : base-specifier-list
+ *     base-specifier:
+ *         attribute-specifier-seq_opt class-or-decltype
+ *         attribute-specifier-seq_opt virtual access-specifier_opt class-or-decltype
+ *         attribute-specifier-seq_opt access-specifier virtual_opt class-or-decltype
+ *     class-or-decltype:
+ *         nested-name-specifier_opt type-name
+ *         nested-name-specifier template simple-template-id
+ *         decltype-specifier
+ *
+ * one base-specifier's parts: its access-specifier (a keyword token, or
+ * none), virtual, and a class named by an identifier after a
+ * nested-name-specifier or none; `other` for any other form (an
+ * attribute, a template-id, decltype, a pack expansion)
+ */
+struct BaseSpecifierParts {
+    SyntaxElement at, access, nested_name_specifier, identifier;
+    bool virtual_ = false, other = false;
+};
+inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
+{
+    BaseSpecifierParts parts{.at = e};
+    if (e.is_token()) {
+        if (e.is_identifier())
+            parts.identifier = e;
+        else
+            parts.other = true;
+        return parts;
+    }
+    BaseSpecifier(e).visit(Overloaded{
+        [&](BaseSpecifier) { parts.other = true; },
+        [&](QualifiedClassName named) {
+            parts.nested_name_specifier = named.nested_name_specifier();
+            parts.identifier = named.identifier();
+        },
+        [&](AnnotatedBaseSpecifier annotated) {
+            if (annotated.attribute_specifier_seq())
+                parts.other = true;
+            for (SyntaxElement k : annotated.elements()) {
+                if (!k.is_token())
+                    continue;
+                if (k.keyword() == StandardKeyword::Virtual)
+                    parts.virtual_ = true;
+                else if (k.keyword() == StandardKeyword::Public ||
+                         k.keyword() == StandardKeyword::Protected ||
+                         k.keyword() == StandardKeyword::Private)
+                    parts.access = k;
+                else if (k.is(PreprocessingOpOrPunc::Ellipsis))
+                    parts.other = true;
+            }
+            parts.identifier = annotated.identifier();
+            if (ClassOrDecltype named = annotated.class_or_decltype()) {
+                BaseSpecifierParts inner = base_specifier_parts(named);
+                parts.nested_name_specifier = inner.nested_name_specifier;
+                parts.identifier = inner.identifier;
+                parts.other = parts.other || inner.other;
+            }
+        },
+    });
+    return parts;
+}
+/* the base-specifiers of a base-clause, in order */
+template <typename Out> void base_specifiers(BaseClause clause, Out *out)
+{
+    if (SyntaxElement one = clause.identifier()) {
+        out->append(base_specifier_parts(one));
+        return;
+    }
+    BaseSpecifierList list = clause.base_specifier_list();
+    list.visit(Overloaded{
+        [&](BaseSpecifierList one) { out->append(base_specifier_parts(one)); },
+        [&](BaseSpecifiers many) {
+            for (SyntaxElement e : many.elements())
+                if (!e.is(PreprocessingOpOrPunc::Comma))
+                    out->append(base_specifier_parts(e));
+        },
+    });
+}
+
+/*
  * [dcl.link]/2:
  *
  *     linkage-specification:

@@ -110,6 +110,7 @@ class ExpressionRules
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
     Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
     Analysed<Expression> member_function_call(

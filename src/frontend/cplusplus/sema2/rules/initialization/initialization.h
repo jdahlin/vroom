@@ -48,6 +48,8 @@ class InitializationRules
                                          Expression initializer);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to
        `initializer`: the glvalue it refers to */
+    Analysed<Expression> bind_to_base(ReferenceType reference,
+                                      Expression initializer);
     Analysed<Expression> bind_reference(ReferenceType reference,
                                         Expression initializer);
     /* [expr.call]/7: the parameter of type `parameter` initialized from

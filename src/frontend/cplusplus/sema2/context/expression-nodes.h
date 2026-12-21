@@ -380,6 +380,21 @@ struct SizeOf : ExpressionNode {
     }
 };
 
+/* [class.derived]/2: the base class subobject of class `base` of the
+   object the glvalue `derived` designates, of its category and cv */
+struct BaseSubobject : ExpressionNode {
+    BaseSubobject(Expression derived, Class base)
+        : ExpressionNode(
+              derived.where(),
+              Type::of_class(base).qualified(derived.type().qualifiers()),
+              derived.category(), ExpressionKind::Conversion,
+              {.conversion = {.prvalue = derived.index(),
+                              .conversion = ConversionKind::DerivedToBase,
+                              .written = WrittenCast::Implicit}})
+    {
+    }
+};
+
 /* [conv.rval]: the temporary materialization conversion of a prvalue of
    class type, an xvalue of its type */
 struct Materialize : ExpressionNode {

@@ -57,6 +57,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FloatingConversion:
     case ConversionKind::FloatingIntegral:
     case ConversionKind::ToVoid:
+    case ConversionKind::DerivedToBase:
         return ConversionRank::Conversion;
     }
     return ConversionRank::Conversion;

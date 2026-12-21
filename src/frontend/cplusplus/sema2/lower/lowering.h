@@ -95,6 +95,8 @@ class Lowering
                                         codegen::gen::Value unit,
                                         bool is_volatile,
                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    derived_to_base_pointer(Expression e, codegen::gen::FunctionBuilder &b);
     void store_bit_field(DataMember field, codegen::gen::Value unit,
                          codegen::gen::Value value, bool is_volatile,
                          codegen::gen::FunctionBuilder &b);

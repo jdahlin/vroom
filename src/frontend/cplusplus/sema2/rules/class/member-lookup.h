@@ -1,0 +1,37 @@
+/*
+ * member-lookup.h: [class.member.lookup] Member name lookup
+ * (doc/PLAN-sema2.md): a name in a class's scope, then in its base
+ * classes', and the class whose declarations were found.  Every lookup
+ * of a member's name (E1.E2, a qualified-id, an unqualified name in a
+ * member) goes through it.
+ */
+#pragma once
+
+#include "../../context/context.h"
+#include "../../syntax/syntax.h"
+
+namespace cplusplus::sema2
+{
+
+/* [class.member.lookup]/3: the declaration set of a lookup in a class, and
+   the class of the subobjects it was found in (none when empty) */
+struct ClassLookup {
+    LookupResult found;
+    Optional<Class> in;
+};
+
+class MemberLookupRules
+{
+  public:
+    explicit MemberLookupRules(Context &context) : context(context)
+    {
+    }
+    /* [class.member.lookup]/4-/7: S(name, c); an ambiguous result is an
+       error at `at` */
+    Analysed<ClassLookup> lookup(Class c, Name name, SyntaxElement at);
+
+  private:
+    Context &context;
+};
+
+} // namespace cplusplus::sema2

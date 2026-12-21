@@ -150,6 +150,15 @@ struct ParameterRecord {
     Optional<Name> name;
 };
 
+/* [class.derived]/2: a direct base class, in its class's run */
+struct BaseRecord {
+    DeclarationIndex base;
+    Location where;
+    MemberAccess access{};
+    /* [abi:class-types]: its offset in the derived class */
+    uint64_t offset = 0;
+};
+
 struct Storage {
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
@@ -353,6 +362,13 @@ struct Storage {
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
         bool nontrivial_default_constructor = false;
+        /* [class.derived]/2: its direct base classes, a run of `bases` */
+        BaseIndex first_base;
+        uint32_t base_count = 0;
+        /* [abi:class-types]: "POD for the purpose of layout" (C++03's
+           POD); its data size, dsize (its size when a POD) */
+        bool pod_for_layout = false;
+        uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
@@ -427,6 +443,7 @@ struct Storage {
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
+    Table<BaseIndex, BaseRecord> bases;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */

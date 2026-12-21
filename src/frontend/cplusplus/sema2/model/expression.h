@@ -134,6 +134,11 @@ enum class ConversionKind : uint8_t {
                            integer type, or the reverse */
     ToVoid,             /* [expr.static.cast]/6: any expression to cv void,
                            a discarded-value expression */
+    DerivedToBase,      /* [conv.ptr]/3: a pointer to a derived class to a
+                           pointer to its unambiguous base class (null to
+                           null); [expr.ref]/6.2, [dcl.init.ref]/5: a
+                           glvalue of a derived class as its base class
+                           subobject, a glvalue of the same category */
 };
 
 class Expression : public Handle<ExpressionIndex>

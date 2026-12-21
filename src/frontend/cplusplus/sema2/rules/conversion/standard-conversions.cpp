@@ -384,10 +384,29 @@ ConversionRules::classify_pointer(Expression value, Type source,
             return Optional<StandardConversion>();
         kind = ConversionKind::PointerToVoid;
         classified.qualification_after = !(cv1 == cv2);
-    } else if (from_pointee.as_class() || to_pointee.as_class()) {
-        /* [conv.ptr]/3: a pointer to a derived class to one to its base */
-        return context.not_yet(value.where(), "conv.ptr",
-                               "a conversion of pointers to classes");
+    } else if (from_pointee.as_class() && to_pointee.as_class()) {
+        /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D is a
+           complete class type, can be converted to a prvalue of type
+           "pointer to cv B", where B is a base class of D.  If B is an
+           inaccessible or ambiguous base class of D, a program that
+           necessitates this conversion is ill-formed." */
+        Class derived = *from_pointee.as_class();
+        Class base = *to_pointee.as_class();
+        CvQualifiers cv1 = from_pointee.qualifiers();
+        CvQualifiers cv2 = to_pointee.qualifiers();
+        bool within =
+            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
+        if (!within || !derived.derives_from(base))
+            return Optional<StandardConversion>();
+        if (derived.base_subobjects(base) > 1)
+            return context.not_yet(value.where(), "conv.ptr",
+                                   "a conversion to an ambiguous base class");
+        if (!derived.publicly_derives_from(base))
+            return context.not_yet(value.where(), "class.access.base",
+                                   "a conversion to a base class that is "
+                                   "not public");
+        kind = ConversionKind::DerivedToBase;
+        classified.qualification_after = !(cv1 == cv2);
     } else {
         return Optional<StandardConversion>();
     }
