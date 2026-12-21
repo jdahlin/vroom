@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
@@ -23,6 +24,9 @@ namespace cplusplus::sema2
 Analysed<Expression>
 InitializationRules::initialize(Type destination, const SyntaxElement &written)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     using Result = Analysed<Expression>;
     return Initializer(written).visit(Overloaded{
         [&](Initializer) -> Result {
@@ -62,6 +66,9 @@ Analysed<Expression>
 InitializationRules::direct_initialize(Type destination,
                                        ParenthesizedInitializer list)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     if (destination.as_array())
         return context.not_yet(list, "dcl.init",
                                "a parenthesized initializer of an array");
@@ -102,6 +109,9 @@ InitializationRules::direct_initialize(Type destination,
 Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                                           BracedInitList list)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     if (auto c = destination.as_class()) {
         ScratchFrame<SyntaxElement> items(context.scratch);
         if (!syntax::braced_init_list_items(list, &items))
@@ -180,6 +190,9 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                                            Location at)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     Type type = destination.unqualified();
     if (type.as_pointer()) {
         Expression zero = new (context)
@@ -371,6 +384,16 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* [temp.inst]/2: whether one class is derived from the other, or
+       converts, asks both complete */
+    if (Checked made = TemplateRules(context).complete_related(destination);
+        !made)
+        return made.failure();
+    if (Checked made =
+            TemplateRules(context).complete_related(initializer.type());
+        !made)
+        return made.failure();
+
     /* [temp.dep.expr]: the destination or the source decided at
        instantiation */
     if (destination.is_dependent() || initializer.is_type_dependent()) {
@@ -893,6 +916,16 @@ Analysed<Expression>
 InitializationRules::bind_reference(ReferenceType reference,
                                     Expression initializer)
 {
+    /* [temp.inst]/2: whether one class is derived from the other, or
+       converts, asks both complete */
+    if (Checked made =
+            TemplateRules(context).complete_related(reference.referred());
+        !made)
+        return made.failure();
+    if (Checked made =
+            TemplateRules(context).complete_related(initializer.type());
+        !made)
+        return made.failure();
     Type t1 = reference.referred();
     Type t2 = initializer.type();
     if (t1.as_array() || t2.as_array())

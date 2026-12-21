@@ -4,6 +4,7 @@
  * (expression/function-call.cpp), which had it from sema/'s.
  */
 #include "argument-dependent-lookup.h"
+#include "../template/templates.h"
 #include "name-lookup.h"
 
 namespace cplusplus::sema2
@@ -87,6 +88,9 @@ void ArgumentDependentLookup::associate(Type type)
    function templates are ignored." */
 void ArgumentDependentLookup::associate_class(Class c)
 {
+    /* [temp.inst]/2: its bases and friends are associated (a failure is
+       reported there; the lookup goes on without them) */
+    (void)TemplateRules(context).complete(c);
     Scope members = c.members();
     for (Scope known : namespaces)
         if (known == members)

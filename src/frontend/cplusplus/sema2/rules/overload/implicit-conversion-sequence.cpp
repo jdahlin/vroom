@@ -18,6 +18,7 @@
  * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
+#include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
 namespace cplusplus::sema2
@@ -103,6 +104,14 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
 Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                                                      Type parameter)
 {
+    /* [temp.inst]/2: whether one class is derived from the other, or
+       converts, asks both complete */
+    if (Checked made = TemplateRules(context).complete_related(parameter);
+        !made)
+        return made.failure();
+    if (Checked made = TemplateRules(context).complete_related(argument.type());
+        !made)
+        return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
     return standard(argument, parameter);
@@ -380,6 +389,26 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     if (a.conversion.to_fixed_underlying != b.conversion.to_fixed_underlying)
         return prefer(a.conversion.to_fixed_underlying,
                       b.conversion.to_fixed_underlying);
+    /* /4.3: "If class B is derived directly or indirectly from class A,
+       conversion of B* to A* is better than conversion of B* to void*"
+       (of one argument: the same B*) */
+    ConversionKind ka = a.conversion.operation;
+    ConversionKind kb = b.conversion.operation;
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::PointerToVoid && ta.as_pointer())
+        return -1;
+    if (kb == ConversionKind::DerivedToBase &&
+        ka == ConversionKind::PointerToVoid && tb.as_pointer())
+        return 1;
+    /* /4.4.1: "conversion of C* to B* is better than conversion of C* to
+       A*" (B derived from A) */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_pointer() &&
+        tb.as_pointer() && !(ta == tb)) {
+        Type pa = ta.as_pointer()->pointee().unqualified();
+        Type pb = tb.as_pointer()->pointee().unqualified();
+        return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
+    }
     return 0;
 }
 

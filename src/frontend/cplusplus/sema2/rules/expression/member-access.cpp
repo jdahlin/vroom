@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
@@ -108,6 +109,8 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
        "member access into incomplete type 'T'"; in the class's own
        definition, a member function's body is analysed once it is
        complete) */
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
     if (!type.is_complete()) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",

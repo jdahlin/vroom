@@ -3,3 +3,4 @@ sema2-explicit-specialization-ill-formed.cpp:12:17: error: redefinition of 'h' [
 sema2-explicit-specialization-ill-formed.cpp:16:20: error: redefinition of 'A' [basic.def.odr]
 sema2-explicit-specialization-ill-formed.cpp:21:20: error: class template specialization of 'B' must occur at global scope [temp.expl.spec]
 sema2-explicit-specialization-ill-formed.cpp:22:17: error: no function template matches function template specialization 'k' [temp.expl.spec]
+sema2-explicit-specialization-ill-formed.cpp:27:20: error: explicit specialization of 'C' after instantiation [temp.expl.spec]

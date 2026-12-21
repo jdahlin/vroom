@@ -2,6 +2,7 @@
  * size-of.cpp: [expr.sizeof] Sizeof and [expr.alignof] Alignof.
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
 
@@ -90,6 +91,8 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
                                   "invalid application of '{}' to a "
                                   "function type",
                                   spelled);
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
     if (!type.is_complete())
         return incomplete_operand(at, label, spelled, type);
     auto layout = context.layout(type);

@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -259,6 +260,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
            cv-qualified) class type that is not an incompletely defined
            class" */
+        if (Checked made = TemplateRules(context).complete(*base); !made)
+            return made.failure();
         if (!base->is_defined())
             return context.ill_formed(parts.identifier, "class.derived",
                                       "base class has incomplete type");
@@ -977,6 +980,8 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
         return context.not_yet(id, "ext:gnu_zero_length_array",
                                "a flexible array member");
     /* (a dependent type is complete or not in each specialization) */
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
     if (!type.is_complete() && !type.is_dependent())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");

@@ -15,6 +15,7 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
 
@@ -372,6 +373,8 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         return new (context)
             TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool),
                                 types[0] == types[1], which, {types.data(), 2});
+    if (Checked made = TemplateRules(context).complete(types[0]); !made)
+        return made.failure();
     if (auto named = incomplete_class(*trait, types[0])) {
         Failed failed = context.ill_formed(
             keyword, "ext:clang_type_traits",

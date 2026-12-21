@@ -107,6 +107,14 @@ class TemplateRules
     class_specialization(Template of,
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at);
+    /* [temp.inst]/2: a class template specialization's definition, made
+       where the program needs the class complete: of `type`'s class (or
+       its arrays' element's); _related: also through a pointer or a
+       reference (a conversion between classes asks whether one is
+       derived from the other, [conv.ptr]/3, [dcl.init.ref]/4) */
+    Checked complete(Type type);
+    Checked complete_related(Type type);
+    Checked complete(Class c);
 
     /* [temp.param]/12, [temp.deduct]/5: `of`'s parameter `i`'s default
        argument with `earlier`, the arguments before it, substituted into

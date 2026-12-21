@@ -223,6 +223,10 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                                                         bool definition)
 {
     TemplateRules templates(context);
+    /* [temp.explicit]/12: the class instantiated first */
+    if (definition)
+        if (Checked made = templates.complete(c); !made)
+            return made.failure();
     Specializations published(context);
     for (Declaration member : c.members()) {
         auto f = member.as_function();
@@ -606,6 +610,8 @@ void DeclarationRules::templated_simple_declaration(
         return;
     }
     if (!defaults_in_order(parameters))
+        return;
+    if (Checked made = TemplateRules(context).complete(*type); !made)
         return;
     if (!type->is_complete()) {
         context.ill_formed(meaning->id, "basic.def",

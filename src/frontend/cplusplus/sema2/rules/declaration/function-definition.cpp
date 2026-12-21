@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
 
@@ -123,6 +124,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
 Checked DeclarationRules::parameters_complete(Function function)
 {
     for (Parameter parameter : function.parameters()) {
+        if (Checked made = TemplateRules(context).complete(parameter.type);
+            !made)
+            return made.failure();
         if (parameter.type.is_complete())
             continue;
         return context.ill_formed(parameter.where, "dcl.fct.def.general",

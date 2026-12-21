@@ -118,13 +118,19 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
                 id, "basic.def.odr", "redefinition of '{}'", Declaration(made));
         /* /7 (clang: "explicit specialization of 'B<int>' after
            instantiation") */
-        if (made.is_defined())
+        if (made.is_defined() ||
+            made.instantiation() != Instantiation::NotBegun)
             return context.ill_formed(id, "temp.expl.spec",
                                       "explicit specialization of '{}' "
                                       "after instantiation",
                                       Declaration(made));
-        return context.not_yet(id, "temp.expl.spec",
-                               "an explicit specialization declared before");
+        /* [temp.inst]/2: only declared (named where a complete type was
+           not needed): this definition is its */
+        published.explicitly(made, Explicitly::Specialized);
+        auto defined = class_body(written, made);
+        if (!defined)
+            return defined.failure();
+        return done;
     }
     Class made = context.declare_hidden_class(of->scope(), context.location(id),
                                               name, *key);

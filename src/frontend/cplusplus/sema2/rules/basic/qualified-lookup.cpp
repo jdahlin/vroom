@@ -160,6 +160,9 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
             if (!named->as_class())
                 return context.not_yet(id, "temp.names",
                                        "a template-id of a non-class");
+            /* [temp.inst]/2: its members are looked up */
+            if (Checked made = TemplateRules(context).complete(*named); !made)
+                return made.failure();
             region = QualifiedRegion::of_class(*named->as_class());
             continue;
         }

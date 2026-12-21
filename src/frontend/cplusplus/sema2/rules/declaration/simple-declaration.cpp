@@ -8,6 +8,7 @@
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
 #include "../class/access.h"
@@ -590,6 +591,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
     if (defines && !type.is_complete() && !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an

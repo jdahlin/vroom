@@ -293,25 +293,77 @@ Analysed<Class> TemplateRules::class_specialization(
         return context.not_yet(at, "temp.class",
                                "a class template declared but not defined");
     Class pattern = *declared->as_class();
-    if (!Type::of_class(pattern).is_complete())
-        return context.not_yet(at, "temp.class",
-                               "a class template declared but not defined");
     /* [temp.spec]/4: the specialization is a class of the template's
-       scope that no lookup finds by its name (the template is found) */
+       scope that no lookup finds by its name (the template is found);
+       [temp.inst]/2: declared alone, defined where a complete type is
+       needed (complete) */
     Class made = context.declare_hidden_class(of.scope(), pattern.where(),
                                               pattern.name(), pattern.key());
     published.add(of, arguments, made);
-    published.instantiation(made, Instantiation::Defining);
-    if (Checked checked = instantiate_class(of, pattern, made, arguments);
+    return made;
+}
+
+Checked TemplateRules::complete(Type type)
+{
+    Type named = type;
+    while (auto array = named.as_array())
+        named = array->element();
+    auto c = named.as_class();
+    if (!c)
+        return done;
+    return complete(*c);
+}
+
+Checked TemplateRules::complete_related(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return complete(pointer->pointee());
+    if (auto reference = type.as_reference())
+        return complete(reference->referred());
+    return complete(type);
+}
+
+/* [temp.inst]/2: "the class template specialization is implicitly
+   instantiated when the specialization is referenced in a context that
+   requires a completely-defined object type or when the completeness of
+   the class type affects the semantics of the program" */
+Checked TemplateRules::complete(Class c)
+{
+    Optional<Specialization> specialization = c.specialization();
+    if (!specialization || c.explicitly() == Explicitly::Specialized)
+        return done;
+    switch (c.instantiation()) {
+    case Instantiation::Defining:
+    case Instantiation::Defined:
+        return done;
+    case Instantiation::Diagnosed:
+        return Failed{Failure::Diagnosed};
+    case Instantiation::Unsupported:
+        return Failed{Failure::Unsupported};
+    case Instantiation::NotBegun:
+        break;
+    }
+    Template of = specialization->of();
+    Class pattern = *of.pattern()->as_class();
+    /* (of a template not defined yet, an incomplete type: the use that
+       needs it complete says so) */
+    if (!Type::of_class(pattern).is_complete())
+        return done;
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    for (uint32_t i = 0; i < specialization->argument_count(); i++)
+        arguments.append(specialization->argument(i));
+    Specializations published(context);
+    published.instantiation(c, Instantiation::Defining);
+    if (Checked checked = instantiate_class(of, pattern, c, arguments.span());
         !checked) {
         Instantiation state = Instantiation::Unsupported;
         if (checked.failure().why == Failure::Diagnosed)
             state = Instantiation::Diagnosed;
-        published.instantiation(made, state);
+        published.instantiation(c, state);
         return checked.failure();
     }
-    published.instantiation(made, Instantiation::Defined);
-    return made;
+    published.instantiation(c, Instantiation::Defined);
+    return done;
 }
 
 Checked
@@ -398,6 +450,9 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return context.ill_formed(at, "temp.inst",
                                       "a data member's type invalid with the "
                                       "template's arguments");
+        /* [class.mem]/7: a non-static data member's type is complete */
+        if (Checked complete_type = complete(*type); !complete_type)
+            return complete_type.failure();
         DataMember declared = context.declare_data_member(
             at, member.name(), *type, data->is_mutable());
         if (data->bit_width())

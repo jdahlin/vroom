@@ -21,3 +21,7 @@ namespace X {
 template <> struct B<int> {};
 template <> int k(int) { return 2; }
 } // namespace X
+
+template <class T> struct C {};
+C<int> object;
+template <> struct C<int> {};
