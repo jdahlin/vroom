@@ -336,6 +336,18 @@ pull in (`-M`, kept in `.vbuild-prefix-*.compiler-headers`).
 prefix or runs its command.  The rows above that name those options are the
 measurements that led here.
 
+**Skia cold build, 2026-12-21** (libskia, 503 files, `--shared-prefix -j 6`
+on six cores of a loaded machine).  After a regression in which 479 of 496
+files lost the prefix (the members' identifier table) was fixed, and the
+work on whole-table scans, copies of shared entities, the partial
+specialization check and the prefix's check: 6.1-6.5 s wall, about 32 s of
+CPU, 24 files without the prefix (17 define macros the prefix must not see).
+ninja with clang 23 in the same session: 50 s wall, 295 CPU s at its lowest
+load.  Perfect use of the six cores would take about 5.3 s; what is left is
+the prefix's one-threaded analysis, the address space's lock shared by the
+member threads, and other load.  Forked members tied with threads at load 6
+and won at load 8-18, but a fork of the threaded process deadlocked.
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.
