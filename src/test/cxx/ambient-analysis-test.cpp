@@ -217,6 +217,12 @@ void test_prefix_copy_on_write()
         OwnedObject<Unit> child_obj;
         Unit &child = *child_obj;
         child.files.share_from(prefix.files);
+        /* a name keeps the number the prefix's tree and tables hold: a
+           member that numbered them anew found none of its declarations
+           (vbuild --shared-prefix) */
+        VCHECK(prefix.files.identifiers.size() > 0);
+        VCHECK(child.files.identifiers.size() ==
+               prefix.files.identifiers.size());
         child.diagnostics.share_from(prefix.diagnostics);
         child.tokens.share_from(prefix.tokens);
         child.tokens.share_c_preprocessor(*child_ctx);
