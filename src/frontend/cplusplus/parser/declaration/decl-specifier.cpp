@@ -553,6 +553,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             continue;
         }
         StandardKeyword k = keyword_of(peek());
+        /* (once: the chain below asks it of the same token) */
+        const ExtensionKeyword e = extension_keyword_of(peek());
         TokenIndex specifier = position;
         /* before C++11 auto is a storage-class-specifier
            ([diff.cpp03.dcl.dcl]/1), so a type-name may follow it */
@@ -670,7 +672,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 return 0;
             facts.type_region = last_type_region;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::TypeTransformation)) {
+        } else if (e == ExtensionKeyword::TypeTransformation) {
             /* [ext.clang] a simple-type-specifier */
             if (facts.has_defining_type_specifier)
                 break;
@@ -678,30 +680,30 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Atomic) &&
+        } else if (e == ExtensionKeyword::Atomic &&
                    !at(PreprocessingOpOrPunc::LeftParenthesis, 1)) {
             /* [ext:clang_atomic] C's atomic type qualifier, not a
                defining-type-specifier */
             add_token();
             facts.count++;
             continue;
-        } else if (at(ExtensionKeyword::Atomic) ||
-                   at(ExtensionKeyword::BitInt)) {
+        } else if (e == ExtensionKeyword::Atomic ||
+                   e == ExtensionKeyword::BitInt) {
             /* [ext:clang_atomic], [ext:clang_bit_int] a
                simple-type-specifier; signed or unsigned _BitInt(N) is one
                ([ext:clang_bit_int]) */
-            bool signed_bit_int = at(ExtensionKeyword::BitInt) &&
+            bool signed_bit_int = e == ExtensionKeyword::BitInt &&
                                   sign_only_end && sign_only_end == position;
             if (facts.has_defining_type_specifier && !signed_bit_int)
                 break;
-            if (at(ExtensionKeyword::Atomic))
+            if (e == ExtensionKeyword::Atomic)
                 clang_atomic_type_specifier();
             else
                 clang_bit_int_type_specifier();
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Typeof)) {
+        } else if (e == ExtensionKeyword::Typeof) {
             /* [ext:gnu_typeof] a simple-type-specifier */
             if (facts.has_defining_type_specifier)
                 break;
@@ -709,18 +711,18 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Int128) ||
-                   at(ExtensionKeyword::Int64)) {
+        } else if (e == ExtensionKeyword::Int128 ||
+                   e == ExtensionKeyword::Int64) {
             /* [ext:gnu_int128], [ext:microsoft_type_keywords] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Float128) ||
-                   at(ExtensionKeyword::Float16) ||
-                   at(ExtensionKeyword::Bfloat16)) {
+        } else if (e == ExtensionKeyword::Float128 ||
+                   e == ExtensionKeyword::Float16 ||
+                   e == ExtensionKeyword::Bfloat16) {
             /* [ext:gnu_float128], [ext:clang_float16] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Complex)) {
+        } else if (e == ExtensionKeyword::Complex) {
             /* [ext:gnu_complex] a modifier of float and double, as signed
                is of int; what it combines with is analysis's */
             add_token();

@@ -85,22 +85,24 @@ NodeIndex Parser::primary_expression()
         return id_expression(false);
     if (at(StandardKeyword::Requires))
         return requires_expression();
-    if (at(ExtensionKeyword::TypeTrait)) /* [ext.clang] */
+    /* (once: the tests below ask it of the same token) */
+    const ExtensionKeyword e = extension_keyword_of(peek());
+    if (e == ExtensionKeyword::TypeTrait) /* [ext.clang] */
         return clang_type_trait_expression();
-    if (at(ExtensionKeyword::Offsetof)) /* [ext.gnu] */
+    if (e == ExtensionKeyword::Offsetof) /* [ext.gnu] */
         return gnu_offsetof_expression();
-    if (at(ExtensionKeyword::VaArg)) /* [ext.gnu] */
+    if (e == ExtensionKeyword::VaArg) /* [ext.gnu] */
         return gnu_va_arg_expression();
-    if (at(ExtensionKeyword::BitCast)) /* [ext.clang] */
+    if (e == ExtensionKeyword::BitCast) /* [ext.clang] */
         return clang_bit_cast_expression();
-    if (at(ExtensionKeyword::Convertvector)) /* [ext.clang] */
+    if (e == ExtensionKeyword::Convertvector) /* [ext.clang] */
         return clang_convertvector_expression();
-    if (at(ExtensionKeyword::PredefinedName)) { /* [ext.clang] */
+    if (e == ExtensionKeyword::PredefinedName) { /* [ext.clang] */
         add_token();
         return 0;
     }
-    if (at(ExtensionKeyword::SourceLocation) || /* [ext.clang] */
-        at(ExtensionKeyword::SourceLocationValue))
+    if (e == ExtensionKeyword::SourceLocation || /* [ext.clang] */
+        e == ExtensionKeyword::SourceLocationValue)
         return clang_source_location_expression();
     switch (keyword_of(peek())) {
     /* an extension's keyword (__builtin_va_arg, __is_same, ...): P9 */
