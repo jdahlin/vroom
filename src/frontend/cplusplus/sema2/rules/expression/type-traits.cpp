@@ -128,6 +128,32 @@ static Completeness completeness(TypeTraitKind trait)
     return Completeness::None;
 }
 
+/* [temp.inst]/2: the class whose definition `trait` reads of `t` (by
+   the trait's completeness policy: the type itself, an array's element,
+   a bounded array's element, or none), which is completed first: a
+   specialization the trait does not read stays unbegun, so an explicit
+   specialization may still follow */
+static Optional<Class> required_class(TypeTraitKind trait, Type t)
+{
+    WithoutExtents w = without_extents(t);
+    auto c = w.element.unqualified().as_class();
+    switch (completeness(trait)) {
+    case Completeness::None:
+        return none_value;
+    case Completeness::Itself:
+        if (w.array)
+            return none_value;
+        return c;
+    case Completeness::BoundedElement:
+        if (w.unbounded)
+            return none_value;
+        return c;
+    case Completeness::Element:
+        return c;
+    }
+    return none_value;
+}
+
 /* the type clang names when the class whose completeness `trait` asks
    of `t` is incomplete: the class for an array's element, `t` as written
    otherwise */
@@ -373,8 +399,9 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         return new (context)
             TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool),
                                 types[0] == types[1], which, {types.data(), 2});
-    if (Checked made = TemplateRules(context).complete(types[0]); !made)
-        return made.failure();
+    if (auto required = required_class(*trait, types[0]))
+        if (Checked made = TemplateRules(context).complete(*required); !made)
+            return made.failure();
     if (auto named = incomplete_class(*trait, types[0])) {
         Failed failed = context.ill_formed(
             keyword, "ext:clang_type_traits",

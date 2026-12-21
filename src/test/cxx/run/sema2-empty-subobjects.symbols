@@ -1,2 +1,4 @@
 _ZL4samePKvS0_ local
+_ZN5ReuseC2Ev weak comdat
+_ZN6NonPodC2Ev weak comdat
 main global

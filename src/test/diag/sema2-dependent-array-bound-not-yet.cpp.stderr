@@ -1,0 +1,1 @@
+sema2-dependent-array-bound-not-yet.cpp:4:24: error: -fsema2 does not analyse a function template whose signature has this dependent array bound yet [abi:expressions]

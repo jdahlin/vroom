@@ -311,15 +311,6 @@ Checked TemplateRules::complete(Type type)
     return complete(*c);
 }
 
-Checked TemplateRules::complete_related(Type type)
-{
-    if (auto pointer = type.as_pointer())
-        return complete(pointer->pointee());
-    if (auto reference = type.as_reference())
-        return complete(reference->referred());
-    return complete(type);
-}
-
 /* [temp.inst]/2: "the class template specialization is implicitly
    instantiated when the specialization is referenced in a context that
    requires a completely-defined object type or when the completeness of

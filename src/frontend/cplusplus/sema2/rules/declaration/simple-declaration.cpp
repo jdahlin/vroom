@@ -591,8 +591,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
-    if (Checked made = TemplateRules(context).complete(type); !made)
-        return made.failure();
+    /* [temp.inst]/2: only a definition needs the class complete (an
+       extern declaration of a specialization's object instantiates
+       nothing: an explicit specialization may still follow) */
+    if (defines)
+        if (Checked made = TemplateRules(context).complete(type); !made)
+            return made.failure();
     if (defines && !type.is_complete() && !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an

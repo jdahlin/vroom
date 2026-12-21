@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -263,6 +264,10 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
             return context.not_yet(at, "expr.add",
                                    "arithmetic on a "
                                    "pointer to void");
+        /* [temp.inst]/2: the stride needs the pointee complete, a
+           class template specialization's implicitly instantiated */
+        if (Checked made = TemplateRules(context).complete(pointee); !made)
+            return made.failure();
         if (!context.layout(pointee))
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "

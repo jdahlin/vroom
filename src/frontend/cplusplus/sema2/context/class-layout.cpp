@@ -113,6 +113,9 @@ bool ClassLayout::place_base(BaseClass base)
         size = std::max(size, offset + type.size());
         return true;
     }
+    /* "update sizeof(C) to max (sizeof(C), offset(D)+nvsize(D))", "update
+       dsize(C) to offset(D)+nvsize(D)": nvsize is what the base records
+       as its data size (finalize) */
     data_bits = (offset + type.data_size()) * 8;
     size = std::max(size, offset + type.data_size());
     return true;
@@ -183,12 +186,17 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout layout)
 
 /* "After all such components have been allocated ...": sizeof(C) at
    least dsize(C), rounded up to align(C); a class of no data takes one
-   byte ([intro.object]/8: a complete object has a nonzero size); a POD's
-   tail padding is not reused */
+   byte ([intro.object]/8: a complete object has a nonzero size).  What a
+   derived class may reuse after it (its nvsize as a base) is its extent
+   before that rounding: dsize(C), or past it an empty base moved beyond
+   the data ([impl.clang] the extent, not the ABI's dsize(C) alone: in
+   struct C : B, D {} with D an empty base moved to 4 past B's int, a
+   member of a class derived from C goes at 5); a POD's tail padding is
+   not reused */
 void ClassLayout::finalize()
 {
-    uint64_t data_size = data_bytes();
-    uint64_t total = aligned(std::max(size, data_size), alignment);
+    uint64_t data_size = std::max(size, data_bytes());
+    uint64_t total = aligned(data_size, alignment);
     if (!total)
         total = alignment;
     if (pod)

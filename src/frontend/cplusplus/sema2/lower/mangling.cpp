@@ -739,10 +739,16 @@ void Mangler::compound_type(Type written)
     /* [abi:mangle.array-type]:
      *
      *     <array-type> ::= A [<array bound number>] _ <element type>
+     *                  ::= A <instantiation-dependent array bound expression> _ <element type>
+     *
+     * (a value-dependent bound as its expression, a template parameter
+     * T_: context/encodable.h's, checked where the template is declared)
      */
     if (auto array = written.as_array()) {
         writer.write(itanium::Terminal::AArrayType);
-        if (array->has_bound())
+        if (array->has_dependent_bound())
+            expression(context.expression(array->dependent_bound()));
+        else if (array->has_bound())
             writer.number(array->bound());
         writer.write(itanium::Terminal::Underscore);
         type(array->element());

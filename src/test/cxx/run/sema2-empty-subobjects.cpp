@@ -38,6 +38,24 @@ struct T : E, E2 {
 };
 struct U : B, D, E2 {};
 
+/* a class whose empty base was moved past its data (C2's D at 4, dsize
+   4, sizeof 8): a class derived from it keeps all 8 bytes (review on
+   #1514: sizeof(F) was 4), and reuses its tail padding from past the
+   moved D (G's g at 5, as clang), as an ordinary non-POD's is reused
+   (Reuse's e at 5) */
+struct F : C2 {};
+struct G : C2 {
+    char g;
+};
+struct NonPod {
+    int a;
+    char b;
+    NonPod() {}
+};
+struct Reuse : NonPod {
+    char e;
+};
+
 /* 2^10 empty subobjects through a base (each checked: the base's are
    recorded, and E at 0 is one of them) and through a member (not
    recorded: a later member begins past its end); the layout stays
@@ -98,6 +116,10 @@ int main()
     wrong += sizeof(T) != 2;
     wrong += sizeof(U) != 2;
     wrong += sizeof(P) != 8;
+    wrong += sizeof(F) != 8;
+    wrong += sizeof(F[3]) != 24;
+    wrong += sizeof(G) != 8;
+    wrong += sizeof(Reuse) != 8;
     wrong += sizeof(X) != 1025;
     wrong += sizeof(Y) != 1025;
     /* D at 1, past B's E at 0 */
@@ -120,5 +142,10 @@ int main()
     U u;
     E2 *in_u = &u;
     wrong += !same(in_u, &u);
+    G g;
+    D *in_g = &g;
+    wrong += !same(&g.g, in_g + 1);
+    Reuse reuse;
+    wrong += !same(&reuse.e, &reuse.b + 1);
     return wrong;
 }

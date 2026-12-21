@@ -384,13 +384,9 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
-    /* [temp.inst]/2: whether one class is derived from the other, or
-       converts, asks both complete */
-    if (Checked made = TemplateRules(context).complete_related(destination);
-        !made)
-        return made.failure();
-    if (Checked made =
-            TemplateRules(context).complete_related(initializer.type());
+    /* [temp.inst]/2: the classes the conversion inspects */
+    if (Checked made = ConversionSequenceRules(context).complete_inspected(
+            initializer.type(), destination);
         !made)
         return made.failure();
 
@@ -916,14 +912,10 @@ Analysed<Expression>
 InitializationRules::bind_reference(ReferenceType reference,
                                     Expression initializer)
 {
-    /* [temp.inst]/2: whether one class is derived from the other, or
-       converts, asks both complete */
-    if (Checked made =
-            TemplateRules(context).complete_related(reference.referred());
-        !made)
-        return made.failure();
-    if (Checked made =
-            TemplateRules(context).complete_related(initializer.type());
+    /* [temp.inst]/2: the classes the binding inspects (a derived class
+       bound to a reference to its base) */
+    if (Checked made = ConversionSequenceRules(context).complete_inspected(
+            initializer.type(), reference.referred());
         !made)
         return made.failure();
     Type t1 = reference.referred();

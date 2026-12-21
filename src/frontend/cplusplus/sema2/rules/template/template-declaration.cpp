@@ -788,8 +788,15 @@ Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
         return signature_encodable(pointer->pointee(), at);
     if (auto reference = type.as_reference())
         return signature_encodable(reference->referred(), at);
-    if (auto array = type.as_array())
+    if (auto array = type.as_array()) {
+        /* (a value-dependent bound is written as its expression) */
+        if (array->has_dependent_bound() &&
+            !encodable_expression(context.expression(array->dependent_bound())))
+            return context.not_yet(at, "abi:expressions",
+                                   "a function template whose signature has "
+                                   "this dependent array bound");
         return signature_encodable(array->element(), at);
+    }
     if (auto function = type.as_function_type()) {
         if (Checked c = signature_encodable(function->return_type(), at); !c)
             return c;

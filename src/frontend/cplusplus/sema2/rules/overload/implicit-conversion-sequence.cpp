@@ -101,16 +101,45 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
            context.pointer_to_throwing(*function) == to.unqualified();
 }
 
+/* [temp.inst]/2: a class is completed ("implicitly instantiated") where
+   "the completeness of the class type affects the semantics of the
+   program": a conversion between two classes (derived to base, through
+   pointers or a reference too), to a class (its constructors) or from
+   one (its conversion functions).  The same class on both sides (an
+   identity), a null pointer converted to a pointer to a class, or a
+   pointer to a class converted to void* inspects no class */
+Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
+{
+    bool through_pointer = static_cast<bool>(to.as_pointer());
+    Optional<Class> target;
+    if (auto pointer = to.as_pointer())
+        target = pointer->pointee().as_class();
+    else if (auto reference = to.as_reference())
+        target = reference->referred().as_class();
+    else
+        target = to.as_class();
+    Optional<Class> source;
+    /* (`from` may be an array, before its decay: no unqualified()) */
+    if (!through_pointer)
+        source = from.as_class();
+    else if (auto pointer = from.as_pointer())
+        source = pointer->pointee().as_class();
+    if (target && source && *target == *source)
+        return done;
+    TemplateRules templates(context);
+    if (target && (source || !through_pointer))
+        if (Checked made = templates.complete(*target); !made)
+            return made;
+    if (source && (target || !through_pointer))
+        if (Checked made = templates.complete(*source); !made)
+            return made;
+    return done;
+}
+
 Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                                                      Type parameter)
 {
-    /* [temp.inst]/2: whether one class is derived from the other, or
-       converts, asks both complete */
-    if (Checked made = TemplateRules(context).complete_related(parameter);
-        !made)
-        return made.failure();
-    if (Checked made = TemplateRules(context).complete_related(argument.type());
-        !made)
+    if (Checked made = complete_inspected(argument.type(), parameter); !made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
