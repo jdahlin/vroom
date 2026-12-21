@@ -6,6 +6,7 @@
 
 #include <array>
 #include <bit>
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -1033,8 +1034,9 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
 
 void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
 {
-    for (uint32_t i = live.size(); i > mark; i--)
-        destroy(live[i - 1].of, live[i - 1].at, b);
+    for (const LiveObject &l :
+         std::views::reverse(std::views::drop(live, mark)))
+        destroy(l.of, l.at, b);
 }
 
 /* [class.temporary]/4: the temporaries made since `mark` destroyed, in
@@ -1065,8 +1067,7 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
             members.append(*member);
-    for (uint32_t i = members.size(); i > 0; i--) {
-        DataMember member = members[i - 1];
+    for (DataMember member : std::views::reverse(members)) {
         Type type = member.type();
         if (auto array = type.as_array()) {
             Type element = array->element();
@@ -1086,14 +1087,11 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
             place = b.offset(at, static_cast<int64_t>(member.offset()));
         destroy(*inner, place, b);
     }
-    OwnedArray<BaseClass> bases;
-    for (BaseClass base : c.bases())
-        bases.append(base);
-    for (uint32_t i = bases.size(); i > 0; i--) {
+    for (BaseClass base : std::views::reverse(c.bases())) {
         Value place = at;
-        if (bases[i - 1].offset)
-            place = b.offset(at, static_cast<int64_t>(bases[i - 1].offset));
-        destroy(bases[i - 1].base, place, b);
+        if (base.offset)
+            place = b.offset(at, static_cast<int64_t>(base.offset));
+        destroy(base.base, place, b);
     }
 }
 

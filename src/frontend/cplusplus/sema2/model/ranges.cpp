@@ -22,5 +22,7 @@ static_assert(std::ranges::bidirectional_range<Expression::Arguments>);
 static_assert(std::ranges::forward_range<Enumeration::Enumerators>);
 static_assert(std::ranges::forward_range<FunctionType::ParameterTypes>);
 static_assert(std::ranges::forward_range<LookupResult>);
+static_assert(std::ranges::forward_range<Scope>);
+static_assert(std::ranges::forward_range<Scope::MembersAfter>);
 
 } // namespace cplusplus::sema2
