@@ -235,6 +235,12 @@ Substitution::substituted_arguments(SpecializationIndex written,
         auto value = expression(context.expression(*argument.dependent));
         if (!value)
             return value.failure();
+        if (value->is_type_dependent() || value->is_value_dependent() ||
+            (*substituted)->is_dependent()) {
+            made.append(
+                TemplateArgument::of_expression(**substituted, value->index()));
+            continue;
+        }
         auto constant = InitializationRules(context).converted_constant(
             **substituted, *value, "non-type template argument");
         if (!constant)
