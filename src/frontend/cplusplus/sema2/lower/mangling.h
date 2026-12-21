@@ -59,6 +59,8 @@ class Mangler
     void encoding(Declaration entity);
     void specialization_encoding(Specialization specialization);
     void template_args(Specialization specialization);
+    void expr_primary(Type of, uint64_t value);
+    void expression(Expression e);
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */

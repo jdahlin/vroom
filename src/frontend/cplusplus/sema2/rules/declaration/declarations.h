@@ -383,6 +383,7 @@ class DeclarationRules
                          Optional<SpecializationDeclared> own,
                          Optional<Scope> here);
     static bool in_namespace_of(Scope here, Declaration d);
+    Checked signature_encodable(Type type, SyntaxElement at);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters);

@@ -18,6 +18,7 @@
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
 #include "templates.h"
+#include "../../context/encodable.h"
 #include "../../context/specializations.h"
 #include <algorithm>
 #include <ranges>
@@ -777,9 +778,57 @@ Function DeclarationRules::function_pattern(Template declared,
    that two different function template specializations have the same
    type": until their signatures are compared, a function template with
    parameters is analysed only as the first declaration of its name */
+/* [abi:mangling.expression]: a dependent template argument of `type`
+   (through its compound types) that the mangler has no production for is
+   refused here, where the function template is declared, not met while
+   lowering (context/encodable.h) */
+Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
+{
+    if (auto pointer = type.as_pointer())
+        return signature_encodable(pointer->pointee(), at);
+    if (auto reference = type.as_reference())
+        return signature_encodable(reference->referred(), at);
+    if (auto array = type.as_array())
+        return signature_encodable(array->element(), at);
+    if (auto function = type.as_function_type()) {
+        if (Checked c = signature_encodable(function->return_type(), at); !c)
+            return c;
+        for (Type parameter : function->parameter_types())
+            if (Checked c = signature_encodable(parameter, at); !c)
+                return c;
+        return done;
+    }
+    auto written = type.as_dependent_specialization();
+    if (!written)
+        return done;
+    for (TemplateArgument argument :
+         context.specialization(*written).arguments()) {
+        if (argument.kind == TemplateArgumentKind::Type) {
+            if (Checked c =
+                    signature_encodable(context.bound_type(argument.type), at);
+                !c)
+                return c;
+            continue;
+        }
+        if (argument.kind == TemplateArgumentKind::Expression &&
+            !encodable_expression(context.expression(*argument.dependent)))
+            return context.not_yet(at, "abi:mangling.expression",
+                                   "a function template whose signature has "
+                                   "this dependent template argument");
+    }
+    return done;
+}
+
 Checked
 DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
 {
+    if (Checked encodable = signature_encodable(meaning.type, meaning.id);
+        !encodable)
+        return encodable;
+    for (Parameter parameter : context.parameter_list(meaning.parameters))
+        if (Checked encodable = signature_encodable(parameter.type, meaning.id);
+            !encodable)
+            return encodable;
     ParameterList list = context.parameter_list(meaning.parameters);
     if (list.empty() && !list.variadic())
         return done;

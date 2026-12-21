@@ -2,6 +2,7 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
+#include "../context/encodable.h"
 
 #include "common/fail.h"
 
@@ -196,30 +197,118 @@ void Mangler::template_args(Specialization specialization)
            E", of a template parameter its <template-param> */
         if (argument.kind == TemplateArgumentKind::Expression) {
             Expression e = context.expression(*argument.dependent);
-            if (e.kind() != ExpressionKind::TemplateParameterValue)
-                VBUG("a dependent template argument the mangler has no "
-                     "production for");
             writer.write(itanium::Terminal::XTemplateArgExpression);
-            writer.write(itanium::Terminal::TTemplateParam);
-            writer.ordinal_underscore(e.template_parameter().index);
+            expression(e);
             writer.write(itanium::Terminal::EEnd);
             continue;
         }
-        writer.write(itanium::Terminal::LExprPrimary);
-        type(argument_type);
-        FundamentalType representation = argument_type.representation();
-        uint64_t value = argument.value();
-        unsigned width = context.width(representation);
-        if (context.is_signed(representation) && width < 64 &&
-            (value >> (width - 1) & 1) != 0)
-            value |= ~uint64_t{0} << width;
-        if (context.is_signed(representation))
-            writer.signed_number(static_cast<int64_t>(value));
-        else
-            writer.number(value);
-        writer.write(itanium::Terminal::EEnd);
+        expr_primary(argument_type, argument.value());
     }
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
+void Mangler::expr_primary(Type of, uint64_t value)
+{
+    writer.write(itanium::Terminal::LExprPrimary);
+    type(of);
+    FundamentalType representation = of.representation();
+    unsigned width = context.width(representation);
+    if (context.is_signed(representation) && width < 64 &&
+        (value >> (width - 1) & 1) != 0)
+        value |= ~uint64_t{0} << width;
+    if (context.is_signed(representation))
+        writer.signed_number(static_cast<int64_t>(value));
+    else
+        writer.number(value);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/*
+ * [abi:mangling.expression]:
+ *
+ *     <expression> ::= <unary operator-name> <expression>
+ *                  ::= <binary operator-name> <expression> <expression>
+ *                  ::= <ternary operator-name> <expression> <expression>
+ *                      <expression>
+ *                  ::= <template-param>
+ *                  ::= <expr-primary>
+ *
+ * of the expressions encodable_expression accepts (context/encodable.h)
+ */
+void Mangler::expression(Expression e)
+{
+    if (e.kind() == ExpressionKind::TemplateParameterValue) {
+        writer.write(itanium::Terminal::TTemplateParam);
+        writer.ordinal_underscore(e.template_parameter().index);
+        return;
+    }
+    if (e.kind() == ExpressionKind::Literal) {
+        expr_primary(e.type(), e.value());
+        return;
+    }
+    if (e.kind() == ExpressionKind::Conversion) {
+        expression(e.operand());
+        return;
+    }
+    if (!encodable_expression(e))
+        VBUG("an expression the analysis lets into a signature has no "
+             "production");
+    static constexpr auto binary = std::to_array<itanium::OperatorName>({
+        itanium::OperatorName::MlMultiply,
+        itanium::OperatorName::DvDivide,
+        itanium::OperatorName::RmRemainder,
+        itanium::OperatorName::PlPlus,
+        itanium::OperatorName::MiMinus,
+        itanium::OperatorName::LsLeftShift,
+        itanium::OperatorName::RsRightShift,
+        itanium::OperatorName::LtLess,
+        itanium::OperatorName::GtGreater,
+        itanium::OperatorName::LeLessEqual,
+        itanium::OperatorName::GeGreaterEqual,
+        itanium::OperatorName::EqEqual,
+        itanium::OperatorName::NeNotEqual,
+        itanium::OperatorName::AnBitwiseAnd,
+        itanium::OperatorName::EoExclusiveOr,
+        itanium::OperatorName::OrBitwiseOr,
+    });
+    static constexpr auto unary = std::to_array<itanium::OperatorName>({
+        itanium::OperatorName::PsUnaryPlus,
+        itanium::OperatorName::NgNegate,
+        itanium::OperatorName::NtLogicalNot,
+        itanium::OperatorName::CoComplement,
+    });
+    if (e.kind() == ExpressionKind::Binary) {
+        writer.write(binary[static_cast<uint32_t>(e.binary_operator())]);
+        for (Expression operand : e.operands())
+            expression(operand);
+        return;
+    }
+    if (e.kind() == ExpressionKind::Unary) {
+        writer.write(unary[static_cast<uint32_t>(e.unary_operator())]);
+        for (Expression operand : e.operands())
+            expression(operand);
+        return;
+    }
+    switch (e.dependent_form()) {
+    case DependentForm::Binary:
+        writer.write(binary[e.dependent_operator()]);
+        break;
+    case DependentForm::Unary:
+        writer.write(unary[e.dependent_operator()]);
+        break;
+    case DependentForm::Logical:
+        if (e.dependent_operator() == 1)
+            writer.write(itanium::OperatorName::AaLogicalAnd);
+        else
+            writer.write(itanium::OperatorName::OoLogicalOr);
+        break;
+    default:
+        writer.write(itanium::OperatorName::QuConditional);
+        break;
+    }
+    for (Expression operand : e.operands())
+        expression(operand);
 }
 
 /*
