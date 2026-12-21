@@ -39,11 +39,23 @@ class Other {
     friend int peek(const Other &);
 };
 int peek(const Other &o) { return o.secret; }
+/* a hidden friend first declared in one class and befriended by a
+   second: argument-dependent lookup through the second finds it
+   ([basic.lookup.argdep]/4.3) */
+struct Y2;
+struct X2 {
+    friend int both(int, Y2 *) { return 32; }
+};
+struct Y2 {
+    friend int both(int, Y2 *);
+};
+
 int main()
 {
     geo::Point p = geo::make(2, 3);
     geo::Point q = geo::make(2, 3);
     Other other;
-    return (norm1(p) != 5) + 2 * (p.sum() != 5) + 4 * ((p + q).sum() != 10) + 16 * (geo::Inspector2::x_of(q) != 2) +
+    Y2 y2;
+    return (both(1, &y2) != 32) + (norm1(p) != 5) + 2 * (p.sum() != 5) + 4 * ((p + q).sum() != 10) + 16 * (geo::Inspector2::x_of(q) != 2) +
            8 * (peek(other) != 7);
 }

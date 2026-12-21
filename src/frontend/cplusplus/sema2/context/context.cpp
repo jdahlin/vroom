@@ -308,43 +308,64 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
                                   .last = none_value});
 }
 
-DeclarationIndex Context::declare(Name name, Location at, Declared declared)
+DeclarationIndex Context::create(Name name, Location at, Declared declared,
+                                 Scope in)
 {
     /* [dcl.link]/5: "A C language linkage is ignored in determining the
        language linkage of the names of class members", and a local name
        has none */
-    bool namespace_member = current.kind() == ScopeKind::Namespace;
-    DeclarationIndex made = storage.declarations.append(
+    bool namespace_member = in.kind() == ScopeKind::Namespace;
+    return storage.declarations.append(
         {.name = name,
          .where = at,
          .defined = declared.defined,
          .internal = declared.internal,
          .c_language = c_language && namespace_member,
          .detail = declared.detail,
-         .scope = current.index(),
+         .scope = in.index(),
          .next = none_value,
          .same_name = none_value});
-    chain_name(name, made);
-    Storage::ScopeRecord &here = storage.scopes[current.index()];
+}
+
+void Context::publish(DeclarationIndex made)
+{
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    chain_name(record.scope, record.name, made);
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
     else
         here.first = made;
     here.last = made;
+}
+
+void Context::hide(DeclarationIndex made)
+{
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    record.hidden = true;
+    record.next = here.hidden;
+    here.hidden = made;
+}
+
+DeclarationIndex Context::declare(Name name, Location at, Declared declared)
+{
+    DeclarationIndex made = create(name, at, declared, current);
+    publish(made);
     return made;
 }
 
-/* its name's chain in the current scope: an overload set, or a
-   declaration a later one hides */
-void Context::chain_name(Name name, DeclarationIndex made)
+/* its name's chain in scope `in`: an overload set, or a declaration a
+   later one hides */
+void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
-    if (auto same = storage.names.first(current.index(), name)) {
+    if (auto same = storage.names.first(in, name)) {
         DeclarationIndex tail = *same;
         while (auto after = storage.declarations[tail].same_name)
             tail = *after;
         storage.declarations[tail].same_name = made;
     } else
-        storage.names.add(current.index(), name, made);
+        storage.names.add(in, name, made);
 }
 
 Declaration Context::declare_using(Location at, Declaration target)
@@ -360,7 +381,7 @@ Declaration Context::declare_using(Location at, Declaration target)
          .scope = current.index(),
          .next = none_value,
          .same_name = none_value});
-    chain_name(name, made);
+    chain_name(current.index(), name, made);
     return {storage, made};
 }
 
@@ -383,18 +404,26 @@ void Context::drop_parameters(FunctionParameters list)
         storage.parameters.truncate(list.first);
 }
 
+FunctionRecordIndex Context::function_record(Type returns,
+                                             FunctionParameters parameters,
+                                             bool main,
+                                             ConstexprKind constexpr_kind)
+{
+    return storage.functions.append({.return_type = returns.stored(),
+                                     .parameters = parameters,
+                                     .definition_parameters = parameters,
+                                     .parameter_scope = none_value,
+                                     .constexpr_kind = constexpr_kind,
+                                     .body = none_value,
+                                     .main = main});
+}
+
 Function Context::declare_function(Location at, Name name, Type returns,
                                    FunctionParameters parameters, bool main,
                                    ConstexprKind constexpr_kind, bool internal)
 {
     FunctionRecordIndex record =
-        storage.functions.append({.return_type = returns.stored(),
-                                  .parameters = parameters,
-                                  .definition_parameters = parameters,
-                                  .parameter_scope = none_value,
-                                  .constexpr_kind = constexpr_kind,
-                                  .body = none_value,
-                                  .main = main});
+        function_record(returns, parameters, main, constexpr_kind);
     return Function(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::function(record),
@@ -416,52 +445,46 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           ConstexprKind constexpr_kind)
 {
     FunctionRecordIndex record =
-        storage.functions.append({.return_type = returns.stored(),
-                                  .parameters = parameters,
-                                  .definition_parameters = parameters,
-                                  .parameter_scope = none_value,
-                                  .constexpr_kind = constexpr_kind,
-                                  .body = none_value,
-                                  .main = false});
-    DeclarationIndex made = storage.declarations.append(
-        {.name = name,
-         .where = at,
-         .defined = false,
-         .internal = false,
-         .c_language = false,
-         .detail = DeclarationDetail::function(record),
-         .scope = target.index(),
-         .next = none_value,
-         .same_name = none_value});
+        function_record(returns, parameters, false, constexpr_kind);
+    DeclarationIndex made = create(
+        name, at, {.detail = DeclarationDetail::function(record)}, target);
+    hide(made);
     return {storage, made};
 }
 
-void Context::befriend(Class of, Declaration friend_, bool hidden)
+void Context::befriend(Class of, Declaration friend_)
 {
     if (is_friend(of, friend_))
         return;
-    storage.friends.append(
-        {.of = of.index(), .friend_ = friend_.index(), .hidden = hidden});
+    Storage::ClassRecord &c =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    c.friends = storage.friends.append(
+        {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
+}
+
+Optional<FriendIndex> Context::first_friend(Class of) const
+{
+    return storage
+        .classes[storage.declarations[of.index()].detail.class_record()]
+        .friends;
 }
 
 bool Context::is_friend(Class of, Declaration d) const
 {
-    uint32_t found = 0;
-    for (const FriendRecord &f : storage.friends)
-        found +=
-            static_cast<uint32_t>(f.of == of.index() && f.friend_ == d.index());
-    return found != 0;
+    for (Optional<FriendIndex> f = first_friend(of); f;
+         f = storage.friends[*f].next)
+        if (storage.friends[*f].friend_ == d.index())
+            return true;
+    return false;
 }
 
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
-    for (const FriendRecord &f : storage.friends) {
-        if (!f.hidden)
-            continue;
-        Declaration d(storage, f.friend_);
-        auto function = d.as_function();
-        if (function && d.scope() == target && d.name() == name &&
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        auto function = Declaration(storage, *d).as_function();
+        if (function && function->name() == name &&
             function->parameters() == parameters)
             return function;
     }
@@ -471,16 +494,10 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
 Class Context::declare_hidden_class(Scope target, Location at, Name name,
                                     ClassKey key)
 {
-    DeclarationIndex declared = storage.declarations.append(
-        {.name = name,
-         .where = at,
-         .defined = false,
-         .internal = false,
-         .c_language = false,
-         .detail = DeclarationDetail::class_type(storage.classes.next()),
-         .scope = target.index(),
-         .next = none_value,
-         .same_name = none_value});
+    DeclarationIndex declared = create(
+        name, at,
+        {.detail = DeclarationDetail::class_type(storage.classes.next())},
+        target);
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -488,15 +505,17 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
                             .key = key,
                             .first_base = storage.bases.next()});
     current = outer;
+    hide(declared);
     return {storage, declared};
 }
 
 Optional<Class> Context::hidden_class(Scope target, Name name) const
 {
-    for (const FriendRecord &f : storage.friends) {
-        Declaration d(storage, f.friend_);
-        if (f.hidden && d.scope() == target && d.name() == name)
-            if (auto c = d.as_class())
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        Declaration declared(storage, *d);
+        if (declared.name() == name)
+            if (auto c = declared.as_class())
                 return c;
     }
     return none_value;
@@ -505,29 +524,32 @@ Optional<Class> Context::hidden_class(Scope target, Name name) const
 void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
-    chain_name(hidden.name(), made);
-    Storage::ScopeRecord &here = storage.scopes[current.index()];
-    if (here.last)
-        storage.declarations[*here.last].next = made;
-    else
-        here.first = made;
-    here.last = made;
-    for (FriendRecord &f : storage.friends)
-        if (f.friend_ == made)
-            f.hidden = false;
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    /* off the hidden list */
+    if (here.hidden == made) {
+        here.hidden = record.next;
+    } else {
+        DeclarationIndex before = *here.hidden;
+        while (storage.declarations[before].next != made)
+            before = *storage.declarations[before].next;
+        storage.declarations[before].next = record.next;
+    }
+    record.hidden = false;
+    record.next = none_value;
+    publish(made);
 }
 
-Optional<Function> Context::next_hidden_friend(Class of, Name name,
-                                               uint32_t &cursor) const
+Optional<Function>
+Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
 {
-    uint32_t at = 0;
-    for (const FriendRecord &f : storage.friends) {
-        if (at++ < cursor)
-            continue;
-        cursor = at;
-        Declaration d(storage, f.friend_);
-        if (f.hidden && f.of == of.index() && d.name() == name)
-            return d.as_function();
+    while (cursor) {
+        const FriendRecord &f = storage.friends[*cursor];
+        cursor = f.next;
+        const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
+        if (d.hidden && d.name == name)
+            if (auto function = Declaration(storage, f.friend_).as_function())
+                return function;
     }
     return none_value;
 }

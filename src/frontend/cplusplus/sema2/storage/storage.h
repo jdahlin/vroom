@@ -160,14 +160,12 @@ struct BaseRecord {
 };
 
 /* [class.friend]/1: a friend of a class, a function or a class */
+/* [class.friend]/1: `friend_` is a friend of the class `of`; the next
+   friend of the same class (ClassRecord::friends) */
 struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
-    /* [namespace.memdef]/3: a function the friend declaration first
-       declared, a member of the innermost enclosing namespace that no
-       lookup of that namespace finds (argument-dependent lookup does,
-       [basic.lookup.argdep]/4.3) until it is declared there */
-    bool hidden = false;
+    Optional<FriendIndex> next;
 };
 
 struct Storage {
@@ -339,6 +337,12 @@ struct Storage {
         /* [class.access]: a member's MemberAccess, and 8 when an
            access-specifier gave it (0: public, of no class) */
         uint8_t access = 0;
+        /* [namespace.memdef]/3: a friend declaration first declared it, a
+           member of the innermost enclosing namespace that no lookup of
+           that namespace finds (argument-dependent lookup does,
+           [basic.lookup.argdep]/4.3) until it is declared there: on its
+           scope's hidden list, not its member list or name index */
+        bool hidden = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -354,6 +358,9 @@ struct Storage {
         ScopeKind kind{};
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
+        /* its hidden members ([namespace.memdef]/3), a list through
+           DeclarationRecord::next */
+        Optional<DeclarationIndex> hidden;
         /* [namespace.def]/7: one of them is an inline namespace (its
            inline namespace set is searched with it) */
         bool inline_namespaces = false;
@@ -364,6 +371,8 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [class.friend]: its friends, a list through FriendRecord::next */
+        Optional<FriendIndex> friends;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;

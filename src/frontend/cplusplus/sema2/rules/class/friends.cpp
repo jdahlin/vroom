@@ -56,7 +56,7 @@ void DeclarationRules::friend_declaration(
     }
     if (declarators.empty()) {
         if (auto friend_class = type.as_class())
-            context.befriend(befriending, *friend_class, false);
+            context.befriend(befriending, *friend_class);
         return;
     }
     for (SyntaxElement member : declarators) {
@@ -129,13 +129,13 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
-        context.befriend(befriending, *earlier, false);
+        context.befriend(befriending, *earlier);
         return *earlier;
     }
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
-    context.befriend(befriending, declared, true);
+    context.befriend(befriending, declared);
     return declared;
 }
 
@@ -184,7 +184,7 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
     if (!declared)
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);
-    context.befriend(befriending, *declared, true);
+    context.befriend(befriending, *declared);
     return *declared;
 }
 

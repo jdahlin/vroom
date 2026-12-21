@@ -109,8 +109,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
            their respective namespaces even if they are not visible during
            an ordinary lookup" */
         if (befriending) {
-            if (auto hidden =
-                    context.next_hidden_friend(*befriending, name, friend_at))
+            if (auto hidden = context.next_hidden_friend(name, friend_at))
                 return Declaration(*hidden);
             befriending = none_value;
         }
@@ -120,7 +119,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
             Scope region = namespaces[searched++];
             if (region.kind() == ScopeKind::Class) {
                 befriending = region.owner()->as_class();
-                friend_at = 0;
+                friend_at = context.first_friend(*befriending);
                 break;
             }
             at = context.lookup_in(region, name).begin();

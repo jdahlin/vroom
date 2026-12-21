@@ -47,7 +47,7 @@ class ArgumentDependentLookup
     LookupResult::Iterator at;
     /* of an associated class searched now, the next friend to look at */
     Optional<Class> befriending;
-    uint32_t friend_at = 0;
+    Optional<FriendIndex> friend_at;
 };
 
 } // namespace cplusplus::sema2

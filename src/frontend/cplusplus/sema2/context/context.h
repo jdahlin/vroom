@@ -193,8 +193,8 @@ class Context : public Diagnostics
                                      FunctionParameters parameters,
                                      ConstexprKind constexpr_kind);
     /* [class.friend]/1: `friend_` (a function or class) made a friend of
-       `of`; `hidden`: a function declare_hidden_function made */
-    void befriend(Class of, Declaration friend_, bool hidden);
+       `of` */
+    void befriend(Class of, Declaration friend_);
     bool is_friend(Class of, Declaration d) const;
     /* [namespace.memdef]/3: the hidden function of `target` named `name`
        of these parameters, if a friend declaration declared one */
@@ -204,13 +204,15 @@ class Context : public Diagnostics
     Class declare_hidden_class(Scope target, Location at, Name name,
                                ClassKey key);
     Optional<Class> hidden_class(Scope target, Name name) const;
-    /* ... declared in its namespace (the current scope): ordinary lookup
-       finds it from here on */
+    /* ... declared in its namespace: ordinary lookup finds it from here
+       on */
     void reveal(Declaration hidden);
-    /* [basic.lookup.argdep]/4.3: the hidden friend functions of `of` named
-       `name`, from friend number `cursor` on: the next, `cursor` past it */
-    Optional<Function> next_hidden_friend(Class of, Name name,
-                                          uint32_t &cursor) const;
+    /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
+       named `name`: `cursor` starts at first_friend(the class), and each
+       call returns the next one and moves `cursor` past it */
+    Optional<FriendIndex> first_friend(Class of) const;
+    Optional<Function> next_hidden_friend(Name name,
+                                          Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
     void make_virtual(Function function, Class of, Optional<uint32_t> slot,
@@ -390,7 +392,19 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
-    void chain_name(Name name, DeclarationIndex made);
+    /* a declaration's record, a member of `in` that no lookup finds yet */
+    DeclarationIndex create(Name name, Location at, Declared declared,
+                            Scope in);
+    /* ... made a member lookup finds: on its scope's member list and in
+       its name's chain there */
+    void publish(DeclarationIndex made);
+    /* ... or kept from lookup on its scope's hidden list */
+    void hide(DeclarationIndex made);
+    void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    FunctionRecordIndex function_record(Type returns,
+                                        FunctionParameters parameters,
+                                        bool main,
+                                        ConstexprKind constexpr_kind);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);
