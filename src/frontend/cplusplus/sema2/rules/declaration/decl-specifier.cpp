@@ -69,6 +69,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);
                 },
+                [&](DecltypeSpecifier s) -> Analysed<Type> {
+                    return decltype_specifier(s);
+                },
                 [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
                     return elaborated_enumeration(s);
                 },
@@ -167,9 +170,17 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         default:
             break;
         }
-        if (specifier.is(StandardKeyword::Auto))
-            return context.not_yet(specifier, "dcl.spec.auto",
-                                   "a placeholder type");
+        /* [dcl.spec.auto]/1: auto, a placeholder for a type
+           deduced from an initializer: of a variable's declaration only
+           so far (a function's, a parameter's and decltype(auto) are
+           refused) */
+        if (specifier.is(StandardKeyword::Auto)) {
+            if (!specifiers || !specifiers->placeholder_allowed)
+                return context.not_yet(specifier, "dcl.spec.auto",
+                                       "a placeholder type");
+            specifiers->placeholder = specifier;
+            continue;
+        }
         bool added = keywords.add(specifier.keyword());
         if (specifier.extension_keyword() != ExtensionKeyword::None)
             added = keywords.add(specifier.extension_keyword());
@@ -201,6 +212,14 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
        ..., in which case the cv-qualifiers are ignored" */
     if (named && named->as_reference())
         return *named;
+    /* [dcl.type]/2: "at most one defining-type-specifier": auto is one */
+    if (specifiers && specifiers->placeholder) {
+        if (named || keywords.type())
+            return context.ill_formed(specifiers->placeholder, "dcl.type",
+                                      "'auto' cannot be combined with a "
+                                      "type-specifier");
+        return Type::placeholder().qualified(cv);
+    }
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
@@ -241,6 +260,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return type_name(written);
     if (written.is_node() && SimpleTypeName::accepts(written.kind()))
         return qualified_type_name(SimpleTypeName(written));
+    if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
+        return decltype_specifier(DecltypeSpecifier(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));

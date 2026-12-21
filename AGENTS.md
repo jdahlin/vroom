@@ -357,7 +357,6 @@ build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them 
 build/linux/src/vtest --tests -L fast -j 8   # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|passes|asan|tsan|musl|macos|msvc|packages run one label; -N lists, -V shows every output, a failure's log is build/linux/src/vtest-tests-out/NAME.log
 build/linux/src/vtest NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest --help` lists them); `vtest --check NAME|all [--selftest]`; `vtest --gen NAME [--check]`; `vtest --snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
-cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone, compiled by vcc's own v++ -c (no RTTI, -Werror, -Wold-style-cast, -Wlambda-escape, -Wglobal-constructors, -Wexit-time-destructors; ~13 s on 6 CPUs; no other compiler runs)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
 build/linux/src/vtest --check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest --check all` runs every source check, `vtest --check NAME --selftest` its fixtures (src/test/check/NAME)
 vtest --check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy (<1 s)
@@ -513,7 +512,9 @@ builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset
 
 Windows x64 is no longer paused (2026-12-17).  The MSVC host build
 (`windows.yml`) and the x86_64-pc-windows-msvc target (`msvc.yml`) run in
-premerge.  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
+premerge, but `msvc.yml`'s self-hosting (`cross`, and `windows` and
+`judge` after it: vcc's sources compiled by v++) is `if: false` while
+sema2 replaces the analysis (2026-12-21).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
 (manual only; VIR has no MinGW long double yet), its CI steps are gone from
 src/ci-tests.cmake, and `libvccrt.a` is only built with `-DVCC_WIN64=ON`, so
 the MinGW harnesses and commands in this file do not run in CI.  How those
@@ -604,7 +605,7 @@ argument in the thread.
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
   review.  The existing `VTEST_*`/`VCC_*` variables stay until ported.
-- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in, the front end's own checks are vcc warnings (`cplusplus-check`); clang-tidy and clang-format run in the pre-commit hook only, never as a test or CI unit.  doc/PLAN-no-clang-in-tests.md.
+- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in; clang-tidy and clang-format run in the pre-commit hook only, never as a test or CI unit.  doc/PLAN-no-clang-in-tests.md.
 - **No new harnesses in Python or shell.**  A test is a self-checking program
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake/CTest and C++, not a script.  (The
@@ -629,7 +630,7 @@ argument in the thread.
 - C++ library: only the header-only, non-allocating headers that
   `vtest --check std-headers` allows (`<utility>`, `<bit>`, `<type_traits>`,
   `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
-  `<array>`, `<algorithm>`, `<atomic>`), and only in C++-only code (code that
+  `<array>`, `<algorithm>`, `<atomic>`, `<ranges>`), and only in C++-only code (code that
   is still C stays C).  Containers, strings, streams,
   `std::function`, smart pointers and `std::stable_sort` allocate and stay
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its

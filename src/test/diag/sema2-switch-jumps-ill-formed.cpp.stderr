@@ -1,0 +1,9 @@
+sema2-switch-jumps-ill-formed.cpp:16:5: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-switch-jumps-ill-formed.cpp:15:13: note: jump bypasses variable initialization
+sema2-switch-jumps-ill-formed.cpp:25:5: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-switch-jumps-ill-formed.cpp:24:13: note: jump bypasses variable initialization
+sema2-switch-jumps-ill-formed.cpp:35:5: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-switch-jumps-ill-formed.cpp:34:19: note: jump bypasses variable with a non-trivial destructor
+sema2-switch-jumps-ill-formed.cpp:44:5: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-switch-jumps-ill-formed.cpp:43:21: note: jump bypasses variable initialization
+sema2-switch-jumps-ill-formed.cpp:75:10: error: case value evaluates to -1, which cannot be narrowed to type 'unsigned int' [stmt.switch]

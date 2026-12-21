@@ -74,6 +74,7 @@ class Lowering
                                   codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
@@ -96,6 +97,17 @@ class Lowering
     Optional<int64_t> constant_impl(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [expr.log.and], [expr.log.or]: the right operand evaluated only
+       when the left does not decide */
+    codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [expr.cond]/1: the chosen operand's value, or of a glvalue its
+       address; discarded: evaluated for its effects alone */
+    codegen::gen::Value conditional(Expression e, bool glvalue,
+                                    codegen::gen::FunctionBuilder &b);
+    void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
+    /* (an operand evaluated on one path only: a temporary it makes would
+       be destroyed on every path) */
+    void evaluated_on_one_path(uint32_t mark, Location at);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
     /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
        assignment */
@@ -133,6 +145,8 @@ class Lowering
         Optional<codegen::gen::Value> old_left;
     };
     Optional<AssignmentState> assignment;
+    /* the value the last compound assignment lowered read (E++'s) */
+    Optional<codegen::gen::Value> last_old_left;
     bool evaluating_initializer = false;
     bool statistics;
     uint64_t constant_visit_count = 0;
@@ -165,6 +179,28 @@ class Lowering
         codegen::gen::Value at;
     };
     OwnedArray<LiveObject> live;
+    /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
+       innermost last: where each jumps, and the live objects' mark it
+       destroys back to */
+    struct JumpTarget {
+        codegen::gen::Label break_to, continue_to;
+        bool continues;
+        uint32_t mark;
+    };
+    OwnedArray<JumpTarget> jump_targets;
+    /* [stmt.switch]: the case labels of the switches being lowered, the
+       innermost's from case_base on */
+    struct CaseLabel {
+        Statement label;
+        codegen::gen::Label at;
+    };
+    OwnedArray<CaseLabel> case_labels;
+    uint32_t case_base = 0;
+    /* the next of them to be placed */
+    uint32_t case_next = 0;
+    void loop(Statement s, codegen::gen::FunctionBuilder &b);
+    void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
     void destroy(Class c, codegen::gen::Value at,
                  codegen::gen::FunctionBuilder &b);
     void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);

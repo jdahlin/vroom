@@ -263,8 +263,19 @@ struct Storage {
             BinaryOperator op{};
             bool compound = false;
         };
+        /* Logical, Comma: the operands, and of a Logical whether it is && */
+        struct Sequenced {
+            ExpressionIndex left, right;
+            bool and_ = false;
+        };
+        /* Conditional: the condition and the operands */
+        struct Choice {
+            ExpressionIndex condition, if_true, if_false;
+        };
         union Payload {
             Literal literal{};
+            Sequenced sequenced;
+            Choice choice;
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
@@ -309,6 +320,25 @@ struct Storage {
             Run<StatementIndex> statements;
             /* Declaration: its variables */
             Run<DeclarationIndex> variables;
+            /* If: its parts */
+            struct Selection {
+                Optional<StatementIndex> init;
+                ExpressionIndex condition;
+                StatementIndex then;
+                Optional<StatementIndex> otherwise;
+            } selection;
+            /* While, Do, For, Switch */
+            struct Loop {
+                Optional<StatementIndex> init;
+                Optional<ExpressionIndex> condition, increment;
+                StatementIndex body;
+            } loop;
+            /* Case: its value in two halves, unless it is default */
+            struct Labeled {
+                uint32_t low, high;
+                bool is_default;
+                StatementIndex statement;
+            } labeled;
         } payload;
         const Payload &of(StatementKind expected) const
         {
@@ -471,6 +501,11 @@ struct Storage {
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
+        /* [dcl.fct.def.delete]/1: defined as deleted */
+        bool deleted = false;
+        /* [dcl.fct.def.default]/1: explicitly defaulted on its first
+           declaration, so not user-provided (/5) */
+        bool defaulted = false;
     };
     struct VariableRecord {
         StoredType type;

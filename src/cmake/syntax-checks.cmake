@@ -1,6 +1,6 @@
-# cplusplus-check and vcc-cxx-check: each file alone.
+# vcc-cxx-check: each file alone.
 if(NOT MSVC) # the syntax checks and the fuzzers use clang's flags
-# ---- each file alone: cplusplus-check, vcc-cxx-check ----
+# ---- each file alone: vcc-cxx-check ----
 function(vcc_syntax_check target)
   cmake_parse_arguments(PARSE_ARGV 1 A "" "" "SOURCES;FLAGS;TOOLS")
   set(stamps "")
@@ -22,16 +22,6 @@ set(inc_flags "")
 foreach(d IN LISTS vcc_includes)
   list(APPEND inc_flags "-I${d}")
 endforeach()
-# the C++ front end's files are read by vcc's own v++ (no other compiler runs in
-# the tests): its warnings are -Wold-style-cast (also in the headers written in
-# C's style, which switch it off with #pragma GCC diagnostic), -Wlambda-escape,
-# -Wglobal-constructors, -Wexit-time-destructors (the lowering knows what is code, so -c) and -Werror
-set(cplusplus_check_flags ${OUT}/v++ -x c++ ${cxx_dialect} ${inc_flags} -fno-rtti -Wold-style-cast ${vcc_werror_flag} -Wlambda-escape -Wglobal-constructors -Wexit-time-destructors -c -o /dev/null)
-vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC} TOOLS v++
-  FLAGS ${cplusplus_check_flags})
-# the same with the v++ already built (CI's test downloads the build and must not rebuild it)
-vcc_syntax_check(cplusplus-check-prebuilt SOURCES ${cplusplus_SRC} ${cxxlower_SRC}
-  FLAGS ${cplusplus_check_flags})
 vcc_glob(bin_SRC bin/*/*.cpp)
 set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC}
   ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}

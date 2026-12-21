@@ -9,7 +9,7 @@
 #
 # Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
-# cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
+# vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
 if(CMAKE_HOST_WIN32)
   include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed

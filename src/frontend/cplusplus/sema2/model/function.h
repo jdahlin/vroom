@@ -7,6 +7,7 @@
 #include "declaration.h"
 #include "scope.h"
 #include "statement.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -49,9 +50,10 @@ struct FunctionParameters {
 class ParameterList
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Parameter>
     {
       public:
+        Iterator() = default;
         Iterator(const Storage *home, ParameterIndex at) : home(home), at(at)
         {
         }
@@ -61,13 +63,18 @@ class ParameterList
             at = at.after(1);
             return *this;
         }
+        Iterator &operator--()
+        {
+            at = at.before(1);
+            return *this;
+        }
         friend bool operator==(Iterator a, Iterator b)
         {
             return a.home == b.home && a.at == b.at;
         }
 
       private:
-        const Storage *home;
+        const Storage *home{};
         ParameterIndex at;
     };
     ParameterList(const Storage &home, FunctionParameters list)
@@ -133,6 +140,14 @@ class Function : public Declaration
     Optional<Statement> body() const;
     /* [dcl.constexpr]/1: the specifier all its declarations carry */
     ConstexprKind constexpr_kind() const;
+    /* [dcl.fct.def.delete]/1: "A function definition whose function-body
+       is of the form = delete ; is called a deleted definition" */
+    bool is_deleted() const;
+    /* [dcl.fct.def.default]/5: "A function is user-provided if it is
+       user-declared and not explicitly defaulted or deleted on its first
+       declaration": a special member function defaulted there, defined
+       as the implicit one would be */
+    bool is_defaulted() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* [class.mfct]: the class it is a member of, for a member function */

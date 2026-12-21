@@ -109,6 +109,10 @@ class OverloadResolution
     conversion_note(Function f,
                     const ScratchFrame<ConversionSequence> &sequences,
                     uint32_t row);
+    /* [dcl.fct.def.delete]/2: the best viable function is deleted */
+    [[gnu::cold, gnu::noinline]] Failed
+    deleted_chosen(Function chosen,
+                   const ScratchFrame<ConversionSequence> &sequences);
     /* no viable function, and why each candidate is not (by its row of
        `sequences` when it has one) */
     [[gnu::cold, gnu::noinline]] Failed

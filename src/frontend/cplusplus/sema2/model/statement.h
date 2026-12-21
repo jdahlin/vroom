@@ -6,6 +6,7 @@
 #include "expression.h"
 #include "variable.h"
 #include "frontend/cplusplus/optional.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -20,6 +21,26 @@ enum class StatementKind : uint8_t {
     /* [stmt.expr]: an expression statement, or a null statement (no
        operand) */
     Expression,
+    /* [stmt.if]: an init-statement, a condition contextually converted to
+       bool, the substatement, and the one after else */
+    If,
+    /* [stmt.while], [stmt.do], [stmt.for]: a condition (none: a for
+       without one), the body, and of a for its init-statement and
+       increment expression */
+    While,
+    Do,
+    For,
+    /* [stmt.switch]: an init-statement, the promoted condition and the
+       body, which holds its Case statements */
+    Switch,
+    /* [stmt.label]: case constant-expression : statement, or default :
+       statement */
+    Case,
+    /* [dcl.attr.fallthrough]: a null statement of the attribute
+       fallthrough, which directly precedes a case label */
+    Fallthrough,
+    Break,    /* [stmt.break] */
+    Continue, /* [stmt.cont] */
 };
 
 class Statement : public Handle<StatementIndex>
@@ -41,6 +62,22 @@ class Statement : public Handle<StatementIndex>
     /* [stmt.dcl]: the variables a declaration statement declares */
     class Variables;
     Variables variables() const;
+    /* [stmt.if]: its init-statement, condition (a bool prvalue), first
+       substatement and the else one */
+    /* (also a For's or a Switch's init-statement) */
+    Optional<Statement> init_statement() const;
+    Expression condition() const;
+    /* a While's, Do's, For's or Switch's condition (none: a for without
+       one), body and a For's increment */
+    Optional<Expression> loop_condition() const;
+    Statement body() const;
+    Optional<Expression> increment() const;
+    /* a Case's value (the switch condition's type's, as its bits), none
+       of default, and the statement it labels */
+    Optional<uint64_t> case_value() const;
+    Statement labeled() const;
+    Statement then_statement() const;
+    Optional<Statement> else_statement() const;
 
   private:
     uint32_t statement_count() const;
@@ -53,31 +90,37 @@ class Statement : public Handle<StatementIndex>
 class Statement::Variables
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Variable>
     {
       public:
+        Iterator() = default;
         Iterator(Statement declaration, uint32_t at)
             : declaration(declaration), at(at)
         {
         }
         Variable operator*() const
         {
-            return declaration.variable(at);
+            return declaration->variable(at);
         }
         Iterator &operator++()
         {
             at++;
             return *this;
         }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
         /* (iterators of one range: the same declaration) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.declaration == b.declaration && a.at == b.at;
+            return a.at == b.at;
         }
 
       private:
-        Statement declaration;
-        uint32_t at;
+        Optional<Statement> declaration;
+        uint32_t at = 0;
     };
     explicit Variables(Statement declaration) : declaration(declaration)
     {
@@ -107,30 +150,36 @@ class Statement::Variables
 class Statement::Statements
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Statement>
     {
       public:
+        Iterator() = default;
         Iterator(Statement compound, uint32_t at) : compound(compound), at(at)
         {
         }
         Statement operator*() const
         {
-            return compound.statement(at);
+            return compound->statement(at);
         }
         Iterator &operator++()
         {
             at++;
             return *this;
         }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
         /* (iterators of one range: the same compound) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.compound == b.compound && a.at == b.at;
+            return a.at == b.at;
         }
 
       private:
-        Statement compound;
-        uint32_t at;
+        Optional<Statement> compound;
+        uint32_t at = 0;
     };
     explicit Statements(Statement compound) : compound(compound)
     {
@@ -164,6 +213,26 @@ inline Statement::Statements Statement::statements() const
 inline Statement::Variables Statement::variables() const
 {
     return Variables(*this);
+}
+
+/* [stmt.switch]/2: the case and default labels of a switch's body, in
+   order, to `visit` (each in the body or in a block of it: one in a
+   nested statement other than a block is not analysed yet, and a nested
+   switch has its own) */
+template <class Visit> void each_case(Statement s, Visit &visit)
+{
+    switch (s.kind()) {
+    case StatementKind::Case:
+        visit(s);
+        each_case(s.labeled(), visit);
+        return;
+    case StatementKind::Compound:
+        for (Statement inner : s.statements())
+            each_case(inner, visit);
+        return;
+    default:
+        return;
+    }
 }
 
 } // namespace cplusplus::sema2

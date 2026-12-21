@@ -1,0 +1,4 @@
+sema2-auto-ill-formed.cpp:4:1: error: 'auto' deduced as 'int' in declaration of 'a' and deduced as 'double' in declaration of 'b' [dcl.spec.auto]
+sema2-auto-ill-formed.cpp:5:6: error: declaration of variable 'c' with deduced type 'auto' requires an initializer [dcl.spec.auto]
+sema2-auto-ill-formed.cpp:6:7: error: variable 'e' with type 'auto *' has incompatible initializer of type 'int' [dcl.type.auto.deduct]
+sema2-auto-ill-formed.cpp:8:6: error: variable has incomplete type 'void' [basic.def]

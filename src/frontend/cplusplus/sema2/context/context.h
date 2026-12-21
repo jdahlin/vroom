@@ -154,6 +154,46 @@ class Context : public Diagnostics
     /* [stmt.block] */
     Statement compound_statement(Location at,
                                  const ScratchFrame<Statement> &statements);
+    /* [stmt.iter], [stmt.switch]: kind While, Do, For or Switch */
+    Statement loop_statement(StatementKind kind, Location at,
+                             Optional<Statement> init,
+                             Optional<Expression> condition,
+                             Optional<Expression> increment, Statement body);
+    /* [stmt.label]: a case label of `value` (none: default) */
+    Statement case_statement(Location at, Optional<uint64_t> value,
+                             Statement labeled);
+    /* [stmt.break], [stmt.cont] */
+    Statement jump(StatementKind kind, Location at);
+    /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
+       being analysed a break, a continue or a case label is in */
+    struct Nesting {
+        uint32_t loops = 0;
+        uint32_t breakable = 0;
+        /* a case label here belongs to the innermost switch, directly
+           (in its body, not in a nested if or loop) */
+        bool case_here = false;
+        /* the innermost switch's promoted condition's type */
+        Optional<Type> switch_type;
+        /* the scope its body is entered from ([stmt.dcl]/3) */
+        Optional<Scope> switch_outer;
+        /* [basic.scope.block]/3: the block scope of the innermost
+           controlled statement, which the controlling statement's own
+           block scope encloses */
+        Optional<Scope> controlled;
+    };
+    Nesting nesting;
+    /* [basic.scope.pdecl]/1: a variable whose placeholder type its
+       initializer, being analysed, deduces: its name, declared before the
+       initializer, in `scope` ([dcl.spec.auto]/11) */
+    struct Deducing {
+        Name name;
+        Scope scope;
+    };
+    Optional<Deducing> deducing;
+    /* [stmt.if] */
+    Statement if_statement(Location at, Optional<Statement> init,
+                           Expression condition, Statement then,
+                           Optional<Statement> otherwise);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -220,6 +260,9 @@ class Context : public Diagnostics
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
+    /* [dcl.fct.def.delete]/1: a deleted definition, a definition with
+       no body */
+    void delete_function(Function function);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
@@ -288,6 +331,11 @@ class Context : public Diagnostics
     void make_constructor(Function function, Class of);
     /* [class.dtor]: `function` is the destructor of class `of` */
     void make_destructor(Function function, Class of);
+    /* [dcl.fct.def.default]/5: the default constructor or destructor
+       `function` of `of`, explicitly defaulted on its first declaration:
+       trivial as the implicit one would be ([class.default.ctor]/3,
+       [class.dtor]/8, decided with the class's subobjects) */
+    void make_defaulted(Function function, Class of);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void member_initializers(Function constructor,
@@ -465,7 +513,7 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function)
         : returns(context.return_type), function_(context.function_),
-          current(context.current)
+          current(context.current), nesting(context.nesting, {})
     {
         context.enter_function(return_type, parameters);
         context.function_ = function;
@@ -475,6 +523,8 @@ class FunctionScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
+    /* (a function's body is in no loop nor switch) */
+    Restore<Context::Nesting> nesting;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

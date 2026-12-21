@@ -131,16 +131,22 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         bool implicit =
             !op.compound && left->type().as_class() &&
             left->type().unqualified() == right->type().unqualified() &&
-            !declared.copy && !declared.move;
+            !declared.copy && !declared.move && !declared.defaulted;
         if (implicit)
             return class_assignment(parts.op, *left, *right);
-        if (!op.compound && left->type().as_class() && !declared.any)
+        if (!op.compound && left->type().as_class() && !declared.any &&
+            !declared.defaulted)
             return context.not_yet(parts.op, "over.match.oper",
                                    "an assignment of an operand of class "
                                    "type");
         auto called = overloaded_operator(parts.op, op.token, *left, *right);
         if (!called)
             return called.failure();
+        /* [class.copy.assign]/12: a defaulted operator chosen (viable
+           and accessible) assigns as the implicit one does */
+        if (*called && (*called)->kind() == ExpressionKind::MemberCall &&
+            (*called)->called().is_defaulted())
+            return class_assignment(parts.op, *left, *right);
         if (*called)
             return **called;
         return context.not_yet(parts.op, "over.match.oper",
@@ -243,6 +249,57 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
         return bound.failure();
     return new (context)
         AssignmentExpression(op, left, right, *bound, none_value);
+}
+
+/* [expr.pre.incr]/1: "The operand of prefix ++ is modified by adding 1.
+   The operand shall be a modifiable lvalue.  The type of the operand
+   shall be an arithmetic type other than cv bool, or a pointer to a
+   completely-defined object type. ... The result is the updated operand;
+   it is an lvalue ...  The expression ++x is equivalent to x+=1."  /2:
+   "The operand of prefix -- is modified by subtracting 1."
+   [expr.post.incr]/1: "The value of a postfix ++ expression is the value
+   of its operand. ... The result is a prvalue."  /2: postfix -- */
+Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
+                                                SyntaxElement written_operand,
+                                                bool postfix)
+{
+    auto operand = expression(written_operand);
+    if (!operand)
+        return operand.failure();
+    bool adds = op.is(PreprocessingOpOrPunc::PlusPlus);
+    Type type = operand->type();
+    if (type.as_class())
+        return context.not_yet(op, "over.match.oper",
+                               "++ or -- of an operand of class type");
+    if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
+        return context.not_yet(op, "expr.pre.incr", "++ or -- of a bool");
+    if (!operand->is_lvalue() || type.is_const() || type.as_array() ||
+        type.as_function_type())
+        return not_modifiable(op, *operand);
+    if (type.as_reference())
+        return context.not_yet(op, "expr.ass",
+                               "an assignment to a reference's type");
+    Type target = type.unqualified();
+    Location at = context.location(op);
+    BinaryOperator binary = BinaryOperator::Subtract;
+    if (adds)
+        binary = BinaryOperator::Add;
+    Expression one = new (context)
+        LiteralExpression(at, Type::fundamental(FundamentalType::Int), 1,
+                          LiteralCategory::Integer);
+    Expression old = new (context) AssignedValue(at, target);
+    auto computed = binary_values(op, binary, old, one);
+    if (!computed)
+        return computed.failure();
+    auto value =
+        InitializationRules(context).copy_initialize(target, *computed);
+    if (!value)
+        return value.failure();
+    Expression assigned =
+        new (context) AssignmentExpression(at, *operand, one, *value, binary);
+    if (!postfix)
+        return assigned;
+    return new (context) PostIncrementExpression(at, assigned);
 }
 
 } // namespace cplusplus::sema2

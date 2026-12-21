@@ -155,11 +155,12 @@ void Context::make_constructor(Function function, Class of)
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
        class X, a non-explicit constructor having no parameters is
        implicitly declared as defaulted"; a declared one is not trivial
-       (/3: "not user-provided") */
-    record.nontrivial_default_constructor = true;
+       (/3: "not user-provided"; make_defaulted's is) */
     ParameterList parameters = function.parameters();
-    if (parameters.empty() && !parameters.variadic())
+    if (parameters.empty() && !parameters.variadic()) {
         record.default_constructor = function.index();
+        record.nontrivial_default_constructor = true;
+    }
     /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other
@@ -186,6 +187,44 @@ void Context::make_destructor(Function function, Class of)
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     record.destructor = function.index();
     record.nontrivial_destructor = true;
+}
+
+void Context::make_defaulted(Function function, Class of)
+{
+    Storage::DeclarationRecord &d = storage.declarations[function.index()];
+    d.defined = true;
+    storage.functions[d.detail.function_record()].defaulted = true;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    /* [class.dtor]/8: trivial "if it is not user-provided and if: the
+       destructor is not virtual" and its subobjects' are */
+    if (function.name().is_destructor()) {
+        record.nontrivial_destructor = function.is_virtual();
+        return;
+    }
+    if (!function.is_constructor())
+        return;
+    if (function.parameters().empty()) {
+        record.nontrivial_default_constructor = false;
+        return;
+    }
+    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
+       is not user-provided" (and its subobjects' are, decided at the
+       class's closing brace): not trivial while another is user-provided */
+    bool provided = false;
+    for (Declaration member : of.members()) {
+        auto other = member.as_function();
+        if (!other || !other->is_constructor() || other->is_defaulted())
+            continue;
+        ParameterList parameters = other->parameters();
+        if (parameters.size() != 1 || parameters.variadic())
+            continue;
+        auto reference = (*parameters.begin()).type.as_reference();
+        provided = provided ||
+                   (reference &&
+                    reference->referred().unqualified() == Type::of_class(of));
+    }
+    record.nontrivial_copy = provided;
 }
 
 void Context::member_initializers(Function constructor,
@@ -241,6 +280,69 @@ Statement Context::return_statement(Location at, Optional<Expression> operand)
                                   {.kind = StatementKind::Return,
                                    .where = at,
                                    .payload = {.operand = index_of(operand)}}));
+}
+
+Statement Context::loop_statement(StatementKind kind, Location at,
+                                  Optional<Statement> init,
+                                  Optional<Expression> condition,
+                                  Optional<Expression> increment,
+                                  Statement body)
+{
+    Optional<StatementIndex> init_index;
+    if (init)
+        init_index = init->index();
+    return Statement(storage,
+                     storage.statements.append(
+                         {.kind = kind,
+                          .where = at,
+                          .payload = {.loop = {.init = init_index,
+                                               .condition = index_of(condition),
+                                               .increment = index_of(increment),
+                                               .body = body.index()}}}));
+}
+
+Statement Context::case_statement(Location at, Optional<uint64_t> value,
+                                  Statement labeled)
+{
+    uint64_t bits = value.value_or(0);
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = StatementKind::Case,
+             .where = at,
+             .payload = {.labeled = {.low = static_cast<uint32_t>(bits),
+                                     .high = static_cast<uint32_t>(bits >> 32),
+                                     .is_default = !value,
+                                     .statement = labeled.index()}}}));
+}
+
+Statement Context::jump(StatementKind kind, Location at)
+{
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = kind, .where = at, .payload = {.operand = none_value}}));
+}
+
+Statement Context::if_statement(Location at, Optional<Statement> init,
+                                Expression condition, Statement then,
+                                Optional<Statement> otherwise)
+{
+    Optional<StatementIndex> init_index;
+    if (init)
+        init_index = init->index();
+    Optional<StatementIndex> otherwise_index;
+    if (otherwise)
+        otherwise_index = otherwise->index();
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = StatementKind::If,
+             .where = at,
+             .payload = {.selection = {.init = init_index,
+                                       .condition = condition.index(),
+                                       .then = then.index(),
+                                       .otherwise = otherwise_index}}}));
 }
 
 Statement Context::compound_statement(Location at,
@@ -603,6 +705,13 @@ void Context::define_function(Function function, Statement body,
     f.body = body.index();
     f.definition_parameters = parameters;
     f.parameter_scope = parameter_scope.index();
+}
+
+void Context::delete_function(Function function)
+{
+    Storage::DeclarationRecord &d = storage.declarations[function.index()];
+    d.defined = true;
+    storage.functions[d.detail.function_record()].deleted = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,

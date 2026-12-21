@@ -1,0 +1,12 @@
+sema2-deleted-ill-formed.cpp:9:12: error: deleted definition must be first declaration [dcl.fct.def.delete]
+sema2-deleted-ill-formed.cpp:8:6: note: previous declaration is here
+sema2-deleted-ill-formed.cpp:11:15: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-deleted-ill-formed.cpp:10:6: note: 'k' has been explicitly marked deleted here
+sema2-deleted-ill-formed.cpp:18:5: error: call to deleted function 'f' [dcl.fct.def.delete]
+sema2-deleted-ill-formed.cpp:4:6: note: candidate function has been explicitly deleted
+sema2-deleted-ill-formed.cpp:5:6: note: candidate function
+sema2-deleted-ill-formed.cpp:7:6: note: candidate function not viable: no known conversion from 'int' to 'char *' for 1st argument
+sema2-deleted-ill-formed.cpp:6:6: note: candidate function not viable: requires 2 arguments, but 1 was provided
+sema2-deleted-ill-formed.cpp:22:7: error: call to deleted member function 'm' [dcl.fct.def.delete]
+sema2-deleted-ill-formed.cpp:13:10: note: candidate function has been explicitly deleted
+sema2-deleted-ill-formed.cpp:14:10: note: candidate function

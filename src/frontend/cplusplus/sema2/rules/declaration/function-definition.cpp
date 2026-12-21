@@ -95,15 +95,19 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
-    if (qualified_id && !(context.scope().last() == last))
+    bool redeclared = context.scope().last() == last;
+    if (qualified_id && !redeclared)
         return no_previous_declaration(meaning->id, true, true);
-    if (Checked checked = parameters_complete(*function); !checked)
-        return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
+    if (written.function_body().deleted())
+        return deleted_definition(written.function_body(), *function,
+                                  redeclared);
+    if (Checked checked = parameters_complete(*function); !checked)
+        return checked.failure();
 
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);
@@ -143,6 +147,31 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
                               "outermost block");
 }
 
+/* [basic.scope.block]/3: "Names declared in the init-statement, the
+   for-range-declaration, and in the condition of if, while, for, and
+   switch statements are local to the if, while, for, or switch statement
+   (including the controlled statement), and shall not be redeclared ...
+   in the outermost block (or, for the if statement, any of the outermost
+   blocks) of the controlled statement": the controlled statement's block
+   scope, or the compound statement's directly in it (clang's message) */
+Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
+{
+    Optional<Scope> controlled = context.nesting.controlled;
+    if (!controlled)
+        return done;
+    Scope block = context.scope();
+    if (!(block == *controlled) &&
+        !(block.kind() == ScopeKind::Block && block.enclosing() == controlled))
+        return done;
+    auto previous = controlled->enclosing()->find(context.name(id));
+    if (!previous)
+        return done;
+    Failed failed = context.ill_formed(
+        id, "basic.scope.block", "redefinition of '{}'", context.name(id));
+    context.note(previous->where(), "previous definition is here");
+    return failed;
+}
+
 /* (a class type, or an array of one: its class) */
 static Optional<Class> destroyed_class(Type type)
 {
@@ -167,6 +196,83 @@ Checked DeclarationRules::subobject_destructors(Class c)
             !checked)
             return checked;
     return done;
+}
+
+/* [dcl.fct.def.delete]/4: "The deleted definition of a function shall be
+   the first declaration of the function"; /2: the parameters' and the
+   return type's classes may be incomplete */
+Analysed<Function>
+DeclarationRules::deleted_definition(syntax::FunctionBody written,
+                                     Function function, bool redeclared)
+{
+    /* [class.dtor]/6, [class.default.ctor]/2: a special member function
+       is also used implicitly (by a variable's destruction, a
+       subobject's construction); those uses are not checked yet */
+    if (function.is_constructor() || function.name().is_destructor())
+        return context.not_yet(syntax::deleted_keyword(written),
+                               "dcl.fct.def.delete",
+                               "a deleted constructor or destructor");
+    if (SyntaxElement message = syntax::deleted_message(written))
+        return context.not_yet(message, "ext:clang_deleted_function_message",
+                               "a deleted function's message");
+    if (redeclared) {
+        Failed failed = context.ill_formed(
+            syntax::deleted_keyword(written), "dcl.fct.def.delete",
+            "deleted definition must be first declaration");
+        context.note(function.where(), "previous declaration is here");
+        return failed;
+    }
+    context.delete_function(function);
+    return function;
+}
+
+/* the class `of` itself, referred to by a reference type `type` (cv
+   ignored): a copy or move member's parameter or return type
+   ([class.copy.ctor]/2, [class.copy.assign]/1) */
+static Optional<ReferenceType> reference_to_class(Type type, Class of)
+{
+    auto reference = type.as_reference();
+    if (!reference)
+        return none_value;
+    auto c = reference->referred().as_class();
+    if (!c || !(*c == of))
+        return none_value;
+    return reference;
+}
+
+/* [dcl.fct.def.default]/1: "A function definition whose function-body is
+   of the form = default ; is called an explicitly-defaulted definition";
+   /2.1: it shall "be a special member function or a comparison operator
+   function".  Of them, a default constructor, a copy or move constructor,
+   a copy assignment operator and a destructor defaulted in their class,
+   defined as the implicit ones ([class.default.ctor]/4,
+   [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
+Analysed<Function>
+DeclarationRules::defaulted_definition(syntax::FunctionBody written,
+                                       Function function, Class of)
+{
+    ParameterList parameters = function.parameters();
+    bool one = parameters.size() == 1 && !parameters.variadic();
+    Optional<ReferenceType> parameter;
+    if (one)
+        parameter = reference_to_class((*parameters.begin()).type, of);
+    bool constructor =
+        function.is_constructor() &&
+        ((parameters.empty() && !parameters.variadic()) || parameter);
+    /* [class.copy.assign]/1: X& X::operator=(const X&) (or X&); a move
+       assignment operator, which deletes the implicit copy, is not
+       modelled yet */
+    auto returned = reference_to_class(function.return_type(), of);
+    bool copy_assignment =
+        function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal) &&
+        parameter && parameter->is_lvalue() && returned &&
+        returned->is_lvalue() && !returned->referred().qualifiers().any();
+    if (!constructor && !copy_assignment && !function.name().is_destructor())
+        return context.not_yet(written, "dcl.fct.def.default",
+                               "a defaulted move assignment or comparison "
+                               "function");
+    context.make_defaulted(function, of);
+    return function;
 }
 
 Analysed<Statement>

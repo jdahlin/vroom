@@ -150,6 +150,217 @@ inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
 }
+/* [stmt.select]/1:
+ *     selection-statement:
+ *         if constexpr_opt ( init-statement_opt condition ) statement
+ *         if constexpr_opt ( init-statement_opt condition ) statement else statement
+ *         switch ( init-statement_opt condition ) statement
+ * its parts ({} for those it has not; C++23's `if !_opt consteval`
+ * has no condition) */
+struct SelectionParts {
+    bool is_switch = false;
+    /* constexpr, or ! and consteval: the first of them */
+    SyntaxElement qualifier;
+    SyntaxElement init, condition, then, otherwise;
+};
+inline SelectionParts selection_parts(SelectionStatement s)
+{
+    SelectionParts parts;
+    parts.is_switch = s[0].is(StandardKeyword::Switch);
+    uint32_t at = 1;
+    if (!s[at].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+        parts.qualifier = s[at];
+        while (at < s.size() &&
+               !s[at].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+               s[at].is_token())
+            at++;
+    }
+    if (at < s.size() && s[at].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+        at++;
+        if (!s[at + 1].is(PreprocessingOpOrPunc::RightParenthesis))
+            parts.init = s[at++];
+        parts.condition = s[at++];
+        at++;
+    }
+    parts.then = s[at++];
+    if (at + 1 < s.size() && s[at].is(StandardKeyword::Else))
+        parts.otherwise = s[at + 1];
+    return parts;
+}
+/* [stmt.iter]/1:
+ *     iteration-statement:
+ *         while ( condition ) statement
+ *         do statement while ( expression ) ;
+ *         for ( init-statement condition_opt ; expression_opt ) statement
+ *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
+ * its parts ({} for those it has not; a range-based for's only `range`
+ * and `body`) */
+struct IterationParts {
+    StandardKeyword keyword = StandardKeyword::While;
+    bool range = false;
+    SyntaxElement init, condition, increment, body;
+};
+inline IterationParts iteration_parts(IterationStatement s)
+{
+    IterationParts parts;
+    parts.keyword = s[0].keyword();
+    uint32_t n = s.size();
+    if (parts.keyword == StandardKeyword::Do) {
+        parts.body = s[1];
+        parts.condition = s[4];
+        return parts;
+    }
+    parts.body = s[n - 1];
+    if (parts.keyword == StandardKeyword::While) {
+        parts.condition = s[2];
+        return parts;
+    }
+    for (uint32_t i = 2; i < n; i++)
+        if (s[i].is(PreprocessingOpOrPunc::Colon))
+            parts.range = true;
+    if (parts.range)
+        return parts;
+    parts.init = s[2];
+    uint32_t at = 3;
+    if (!s[at].is(PreprocessingOpOrPunc::Semicolon))
+        parts.condition = s[at++];
+    at++;
+    if (!s[at].is(PreprocessingOpOrPunc::RightParenthesis))
+        parts.increment = s[at];
+    return parts;
+}
+/* [stmt.label]/1: which label a labeled-statement has: `case`,
+   `default`, or an identifier (Goto stands for it), after its
+   attribute-specifier-seq; a GNU case range `case low ... high :` */
+struct LabelKind {
+    StandardKeyword keyword = StandardKeyword::Goto;
+    bool range = false;
+    /* a case label's constant-expression */
+    SyntaxElement value;
+};
+inline LabelKind label_kind(LabeledStatement s)
+{
+    LabelKind kind;
+    for (uint32_t i = 0; i < s.size(); i++) {
+        if (s[i].is(StandardKeyword::Case, StandardKeyword::Default) &&
+            kind.keyword == StandardKeyword::Goto) {
+            kind.keyword = s[i].keyword();
+            if (kind.keyword == StandardKeyword::Case)
+                kind.value = s[i + 1];
+        }
+        kind.range |= s[i].is(PreprocessingOpOrPunc::Ellipsis);
+    }
+    return kind;
+}
+/* [dcl.attr.grammar]/1 (an attribute's name is a token; `other` set
+ * instead for any other shape):
+ *     attribute-specifier:
+ *         [ [ attribute-using-prefix_opt attribute-list ] ]
+ *         alignment-specifier
+ *     attribute:
+ *         attribute-token attribute-argument-clause_opt
+ * and GNU's __attribute__ (( ... )): one attribute, its attribute-token
+ * (the namespace of an attribute-scoped-token or of the
+ * attribute-using-prefix, {} without one, and the identifier) and its
+ * attribute-argument-clause ({} without one); `other`: an
+ * alignment-specifier or another kind of specifier, as it is */
+struct SyntaxAttribute {
+    SyntaxElement scope, name, arguments, other;
+    bool gnu = false;
+};
+/* (an attribute, an attribute-scoped-token or an identifier, in a list
+   whose prefix is `scope`) */
+template <class Visit>
+void each_attribute_item(SyntaxElement item, SyntaxElement scope, bool gnu,
+                         Visit &visit)
+{
+    SyntaxAttribute a{.scope = scope, .gnu = gnu};
+    SyntaxElement token = item;
+    if (!item.is_token() &&
+        item.is(SyntaxKind::Attribute, SyntaxKind::GnuAttribute)) {
+        token = item[0];
+        if (item.size() > 1)
+            a.arguments = item[1];
+    }
+    if (!token.is_token() && token.is(SyntaxKind::AttributeScopedToken)) {
+        a.scope = token[0];
+        token = token[2];
+    }
+    /* (any other shape, or a keyword as the identifier, [[msvc::constexpr]]:
+       as it is) */
+    if (!token.is_token() || !token.is_identifier()) {
+        visit(SyntaxAttribute{.other = item});
+        return;
+    }
+    a.name = token;
+    visit(a);
+}
+template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
+{
+    if (seq.is_token())
+        return;
+    if (seq.is(SyntaxKind::AttributeSpecifierSeq)) {
+        for (uint32_t i = 0; i < seq.size(); i++)
+            each_attribute(seq[i], visit);
+        return;
+    }
+    bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier);
+    if (!gnu && !seq.is(SyntaxKind::AttributeSpecifier)) {
+        visit(SyntaxAttribute{.other = seq});
+        return;
+    }
+    /* [ [ using N : list ] ], __attribute__ ( ( list ) ) */
+    SyntaxElement scope;
+    uint32_t first = 2;
+    if (gnu)
+        first = 3;
+    for (uint32_t i = first; i + 2 < seq.size(); i++) {
+        SyntaxElement item = seq[i];
+        if (item.is_token() && item.is(PreprocessingOpOrPunc::Comma))
+            continue;
+        if (!item.is_token() && item.is(SyntaxKind::AttributeUsingPrefix)) {
+            scope = item[1];
+            continue;
+        }
+        if (!item.is_token() &&
+            item.is(SyntaxKind::AttributeList, SyntaxKind::GnuAttributeList)) {
+            for (uint32_t j = 0; j < item.size(); j++)
+                if (!item[j].is(PreprocessingOpOrPunc::Comma))
+                    each_attribute_item(item[j], scope, gnu, visit);
+            continue;
+        }
+        each_attribute_item(item, scope, gnu, visit);
+    }
+}
+/* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
+   attribute-specifier-seq (or its one attribute-specifier) and the
+   statement */
+struct AttributedParts {
+    SyntaxElement attributes, statement;
+};
+inline AttributedParts attributed_parts(AttributedStatement s)
+{
+    return {.attributes = s[0], .statement = s[s.size() - 1]};
+}
+/* [expr.cond]: the `?` of `condition ? then : otherwise` */
+inline SyntaxElement conditional_question(ConditionalOperation e)
+{
+    return e[1];
+}
+/* [dcl.fct.def.delete]/1: the `delete` of a function-body
+   `= delete ;` */
+inline SyntaxElement deleted_keyword(FunctionBody body)
+{
+    return body[1];
+}
+/* [ext:clang_deleted_function_message] the string-literal of
+   `= delete ( string-literal ) ;`, {} without one */
+inline SyntaxElement deleted_message(FunctionBody body)
+{
+    if (body.size() == 6)
+        return body[3];
+    return {};
+}
 /* return's expr-or-braced-init-list, {} without one */
 inline SyntaxElement return_operand(Jump jump)
 {

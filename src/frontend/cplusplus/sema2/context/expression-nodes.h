@@ -97,6 +97,60 @@ struct BinaryExpression : ExpressionNode {
     }
 };
 
+/* [expr.log.and]/1, [expr.log.or]/1: `left` && `right` (else ||), of
+   two bool prvalues, "The result is a bool" prvalue */
+struct LogicalExpression : ExpressionNode {
+    template <class At>
+    LogicalExpression(At at, bool and_, Expression left, Expression right)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Logical,
+                         {.sequenced = {.left = left.index(),
+                                        .right = right.index(),
+                                        .and_ = and_}})
+    {
+    }
+};
+
+/* [expr.comma]/1: "The type and value of the result are the type and
+   value of the right operand; the result is of the same value category
+   as its right operand" */
+struct CommaResult : ExpressionNode {
+    template <class At>
+    CommaResult(At at, Expression left, Expression right)
+        : ExpressionNode(
+              at, right.type(), right.category(), ExpressionKind::Comma,
+              {.sequenced = {.left = left.index(), .right = right.index()}})
+    {
+    }
+};
+
+/* [expr.post.incr]/1: "The value of a postfix ++ expression is the value
+   of its operand", whose object `assignment` then modifies */
+struct PostIncrementExpression : ExpressionNode {
+    template <class At>
+    PostIncrementExpression(At at, Expression assignment)
+        : ExpressionNode(at, assignment.type().unqualified(),
+                         ValueCategory::Prvalue, ExpressionKind::PostIncrement,
+                         {.unary = {.glvalue = assignment.index()}})
+    {
+    }
+};
+
+/* [expr.cond]: `condition` ? `if_true` : `if_false`, the operands already
+   of the result's type and value category */
+struct ConditionalChoice : ExpressionNode {
+    template <class At>
+    ConditionalChoice(At at, Expression condition, Expression if_true,
+                      Expression if_false)
+        : ExpressionNode(at, if_true.type(), if_true.category(),
+                         ExpressionKind::Conditional,
+                         {.choice = {.condition = condition.index(),
+                                     .if_true = if_true.index(),
+                                     .if_false = if_false.index()}})
+    {
+    }
+};
+
 /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `result` */
 struct UnaryExpression : ExpressionNode {
     template <class At>

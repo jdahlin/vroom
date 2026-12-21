@@ -845,6 +845,169 @@ an opaque unscoped declaration that declares, an enumeration named in its
 own enumerator-list, `_BitInt` bases, enumerations of a template
 specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
 
+### Placeholders and decltype
+
+A variable's `auto` ([dcl.type.auto.deduct]): the decl-specifiers mark
+where it was written, the declarator builds its type around
+`Type::placeholder()`, and the variable's initializer (`= E` or `(E)`),
+analysed once, replaces it as a call `f(E)` would deduce `U`: cv `auto`
+decays and drops the top-level cv-qualifiers, cv `auto *` takes the
+pointee, cv `auto &` the type itself, `auto &&` an lvalue reference for an
+lvalue.  Every declarator of the declaration must deduce one type
+([dcl.spec.auto.general]/7).  `decltype(E)` ([dcl.type.decltype]/1): the
+named variable's, function's or data member's declared type for an
+unparenthesized name or member access, otherwise the expression's type
+with `&&` for an xvalue and `&` for an lvalue.  Not yet: a function's
+deduced return type, a parameter's `auto`, `decltype(auto)`, a braced
+initializer (`std::initializer_list`), a type-constraint, and `auto n =
+n;` ([dcl.spec.auto.general]/11: the initializer is analysed before the
+variable is declared, so an outer `n` is found).  Tests:
+`src/test/cxx/run/sema2-auto.cpp`, `src/test/diag/sema2-auto-ill-formed.cpp`.
+vtest sema2: 18,925 -> 18,800 refusals; runs first refused at
+[dcl.spec.auto] 73 -> 59, at [dcl.type.decltype] 36 -> under 13.
+
+### Deleted definitions
+
+`= delete` ([dcl.fct.def.delete]): a function record is marked deleted
+and defined without a body (no symbol).  Its definition must be the first
+declaration (/4); its parameters' classes may be incomplete (/2).  A
+deleted function takes part in overload resolution; when it is chosen,
+the call is ill-formed with clang's notes on every candidate.  Naming it
+anywhere else is ill-formed too (/2).  Not yet: `= delete("reason")`.
+A deleted constructor or destructor stays refused: their implicit uses
+([class.dtor]/6, [class.default.ctor]/2) are not checked yet.  Tests:
+`src/test/diag/sema2-deleted-ill-formed.cpp`,
+`src/test/cxx/run/sema2-deleted.cpp`.  vtest sema2 (measured before
+#1504, which added constructors): 18,800 -> 18,783 refusals; after it,
+with both: 28 agree, 0 wrong, 16,016 refusals.
+
+### Defaulted definitions
+
+`= default` ([dcl.fct.def.default]) of a default constructor or a
+destructor in its class: not user-provided (/5), so the class's record
+keeps them trivial as the implicit ones would be ([class.default.ctor]/3,
+[class.dtor]/8: subobjects and virtualness decide at the closing brace),
+default- and value-initialization do what the implicit default
+constructor does (`Class::default_constructor_is_implicit`), and the
+implicit-deletion rule of [class.default.ctor]/2 applies at a use, with
+clang's "explicitly defaulted function was implicitly deleted here".
+Lowering calls the implicit members (`Class::provided_destructor` is none
+for a defaulted destructor).  `__is_trivially_destructible` now asks the
+class (it answered true for every class).  A defaulted copy or move
+constructor is chosen by overload resolution as a declared one (so a
+move constructor still deletes the implicit copy, [class.copy.ctor]/6)
+and copies the object's bytes as the trivial implicit one; a defaulted
+copy assignment operator is not counted as declared, so the implicit
+assignment's rules apply ([class.copy.assign]/12).  Copy constructors
+stay trivial unless another is user-provided ([class.copy.ctor]/11).
+Not yet: a defaulted move assignment, comparison operators
+([class.compare.default]), a definition defaulted outside its class
+(user-provided), clang's -Wdefaulted-function-deleted.  Tests:
+`src/test/cxx/run/sema2-defaulted.cpp`,
+`src/test/cxx/run/sema2-defaulted-copy.cpp`,
+`src/test/diag/sema2-defaulted-ill-formed.cpp`.  vtest sema2: 16,016 ->
+15,918 refusals (default constructor and destructor) -> 15,878 (copy and
+move); runs first refused at [dcl.fct.def.default] 29 -> 18 -> 12.
+
+### Logical operators, the conditional operator, comma and if
+
+`&&` and `||` ([expr.log.and], [expr.log.or]) contextually convert both
+operands to bool ([conv]/5) and are a `Logical` node; `?:` ([expr.cond])
+is a `Conditional` node of operands already of the result's type: two
+glvalues of one type and category (/5), two void operands (/2.2), the
+same type (/7.1) or arithmetic and enumeration operands after the usual
+arithmetic conversions (/7.2); `,` ([expr.comma]) is a `Comma` node of
+the right operand's type and category.  All three are constant
+expressions when their evaluated operands are, and lowering branches
+(the value through a slot that `promote` makes SSA).  The `if`
+statement ([stmt.if]) with an init-statement and an else part is a
+`StatementKind::If`; each substatement is a block scope
+([stmt.select]/2), the init-statement's objects end with the statement.
+clang's messages: "value of type '{}' is not contextually convertible to
+'bool'", "invalid operands to binary expression", "right/left operand to
+? is void, but ...", and -Wunused-value's "left operand of comma
+operator has no effect" (of a literal, a variable or an enumerator).
+Not yet: an operand of class type (a conversion function to bool, an
+overloaded `&&`, `||` or `,` is called when it exists), pointer operands
+of `?:` (/7.3-/7.5), a temporary of an operand only one path evaluates,
+a condition that declares a variable, `if constexpr`, `switch`.  Tests:
+`src/test/cxx/run/sema2-logical-operators.cpp`,
+`src/test/cxx/run/sema2-if.cpp`,
+`src/test/diag/sema2-logical-operators-ill-formed.cpp`.  vtest sema2:
+15,878 -> 15,611 refusals; 28 -> 31 runs agree with clang.
+
+### Loops, switch, break, continue, ++ and --
+
+`while`, `do` and `for` ([stmt.iter]) are `While`, `Do` and `For`
+statements of a bool condition (none of a `for` without one), a body
+that is its own block scope and of a `for` its init-statement and
+expression; `switch` ([stmt.switch]) is a `Switch` of the promoted
+condition (a scoped enumeration's stays) and a body whose `Case`
+statements (`each_case`) carry their values converted to that type;
+`Break` and `Continue` are checked against `Context::nesting`.  Lowering
+keeps a stack of jump targets (each with the live objects' mark it
+destroys back to) and lowers a switch to VIR's `switch`.  `++` and `--`
+([expr.pre.incr]) are `x += 1` and `x -= 1`; the postfix forms
+([expr.post.incr]) a `PostIncrement` of the old value.  clang's messages
+for a break or continue outside a loop, a case outside a switch,
+duplicate case values and default labels, and a condition of other than
+integer type.  Not yet: a range-based for, a condition that declares a
+variable, a case label in a nested if or loop (Duff's device), GNU case
+ranges, attributes on statements (`[[fallthrough]]`), a case value of
+another enumeration, ++ of a bool, a pointer or a class.  Found on the
+way: an unqualified name of a member was not access checked (now as a
+qualified one, protected through the implicit object), and clang's note
+for a private member named through a derived class is the member's own
+access.  Tests: `src/test/cxx/run/sema2-loops.cpp`,
+`src/test/cxx/run/sema2-switch.cpp`,
+`src/test/diag/sema2-loops-ill-formed.cpp`,
+`src/test/diag/sema2-access-unqualified.cpp`.  vtest sema2: 15,611 ->
+15,496 refusals; 31 -> 32 runs agree with clang.
+
+### Statement attributes
+
+A statement's attribute-specifier-seq ([dcl.attr.grammar]/5) is read by
+`syntax::each_attribute` (`[[...]]`, `using` prefixes, scoped tokens and
+GNU's `__attribute__`).  `fallthrough` (std, `clang::`, `gnu::`, GNU's)
+makes a `Fallthrough` null statement: outside a switch, with arguments,
+or on a statement that is not null, it is clang's error; a block's
+fallthrough statement followed by a statement that is not a case label,
+or last in the switch's body, gives "fallthrough annotation does not
+directly precede switch label" ([dcl.attr.fallthrough]/1; one last in
+another block is not checked).  `likely` and `unlikely` are accepted as
+hints (VIR's `brif` could carry them; the builder has no way yet).  The
+parser leaves out attributes clang does not know, and rejects
+`[[fallthrough(1)]]` and likely with unlikely itself, in its own words
+rather than clang's.  Not yet: any other attribute on a statement
+(`assume`, `musttail`, ...).  Tests: `src/test/cxx/run/sema2-switch.cpp`,
+`src/test/diag/sema2-statement-attributes-ill-formed.cpp`,
+`src/test/diag/sema2-fallthrough-placement-ill-formed.cpp`,
+`src/test/diag/sema2-fallthrough-last-ill-formed.cpp`.  vtest sema2:
+32 -> 33 runs agree (statement attributes are rarely what the suite
+first refuses: the bodies of its functions are refused earlier).
+
+### Review fixes on #1511
+
+Twelve findings of the review, each checked against clang and fixed:
+a discarded temporary (a comma's left operand) joins the full-expression's
+live temporaries ([class.temporary]/4); multi-declarator `auto` compares
+U, the type that replaces the placeholder, and uses T' for the variable
+([dcl.spec.auto]/7); a deduced variable named in its own initializer is
+found through lookup ([basic.scope.pdecl]/1, [dcl.spec.auto]/11); a case
+label past an initialized declaration ([stmt.dcl]/3) and a case value
+the switch's type cannot represent ([stmt.switch]/2) are errors; a
+controlling statement's names redeclared in the controlled statement's
+outermost block ([basic.scope.block]/3); a defaulted constructor or
+assignment operator keeps its declaration's access and parameter type
+through overload resolution before the implicit path is taken; scoped
+enumerations in `?:` ([expr.arith.conv]/1.1); a fallthrough statement
+last in a nested block or an if is checked against what follows, and in
+a loop's body it is an error; attribute names are classified by
+`SourceReader::attribute_kind`; duplicate case values are found by one
+sort, and lowering places case labels by a cursor (a 20,000-case switch:
+0.47 s to 0.10 s).  The block redefinition and constructor access
+messages are clang's now.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

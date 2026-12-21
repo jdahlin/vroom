@@ -12,6 +12,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -178,6 +179,18 @@ class ReferenceType;
 class Type
 {
   public:
+    /* [dcl.spec.auto]/1: the placeholder auto stands for, in a
+       declared type until the initializer has replaced it
+       ([dcl.type.auto.deduct]); no type an entity is given */
+    static constexpr Type placeholder()
+    {
+        return Type(FundamentalType::None);
+    }
+    constexpr bool is_placeholder() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which == FundamentalType::None;
+    }
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {
@@ -443,9 +456,10 @@ class FunctionType
 class FunctionType::ParameterTypes
 {
   public:
-    class Iterator
+    class Iterator : public ForwardIterator<Iterator, Type>
     {
       public:
+        Iterator() = default;
         Type operator*() const;
         Iterator &operator++();
         friend bool operator==(Iterator a, Iterator b)
@@ -459,9 +473,9 @@ class FunctionType::ParameterTypes
             : storage(storage), link(link)
         {
         }
-        const Storage *storage;
+        const Storage *storage{};
         /* the link to the next parameter type; 0 after the last */
-        uint32_t link;
+        uint32_t link = 0;
     };
     Iterator begin() const
     {

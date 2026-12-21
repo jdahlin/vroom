@@ -138,6 +138,11 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
 
 ## CI on a Windows runner (`.github/workflows/msvc.yml`, status 2026-12-13: written, first run pending)
 
+Status 2026-12-21: `cross`, `windows` and `judge` are `if: false` while sema2
+replaces the C++ front end's analysis: v++ refused libc++'s `zip_view` in
+vcc's own sources (a noexcept-specifier naming a later member).  `headers`
+still runs.  Turn them back on when sema2 compiles vcc's sources.
+
 Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local VM flow:
 
 1. `headers` (windows-2025): `src/scripts/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories

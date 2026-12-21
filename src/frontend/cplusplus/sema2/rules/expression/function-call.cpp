@@ -52,6 +52,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         return type_conversion(written, conversion.type(),
                                conversion.arguments());
     }
+    if (auto incremented = written.increment())
+        return increment(incremented.op(), incremented.operand(), true);
     return context.not_yet(written, "expr.post", "a postfix-expression");
 }
 
@@ -468,6 +470,21 @@ Analysed<bool> ExpressionRules::pass_arguments(
         converted->append(*promoted);
     }
     return true;
+}
+
+/* [dcl.fct.def.delete]/2: "A program that refers to a deleted function
+   implicitly or explicitly, other than to declare it, is ill-formed" (a
+   call's is overload resolution's) */
+Checked ExpressionRules::not_deleted(SyntaxElement at, Function function)
+{
+    if (!function.is_deleted())
+        return done;
+    Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
+                                       "attempt to use a deleted function");
+    context.note(function.where(),
+                 "'{}' has been explicitly marked deleted here",
+                 Declaration(function));
+    return failed;
 }
 
 } // namespace cplusplus::sema2

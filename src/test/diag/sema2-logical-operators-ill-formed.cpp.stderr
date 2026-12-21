@@ -1,0 +1,6 @@
+sema2-logical-operators-ill-formed.cpp:9:17: error: value of type 'void' is not contextually convertible to 'bool' [conv]
+sema2-logical-operators-ill-formed.cpp:9:14: error: invalid operands to binary expression ('int' and 'void') [expr.compound]
+sema2-logical-operators-ill-formed.cpp:10:11: error: right operand to ? is void, but left operand is of type 'int' [expr.cond]
+sema2-logical-operators-ill-formed.cpp:16:16: error: incompatible operand types ('Scoped' and 'int') [expr.cond]
+sema2-logical-operators-ill-formed.cpp:20:16: error: incompatible operand types ('int' and 'Scoped') [expr.cond]
+sema2-logical-operators-ill-formed.cpp:24:16: error: incompatible operand types ('Scoped' and 'Other') [expr.cond]

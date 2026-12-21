@@ -27,21 +27,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](CompoundStatement s) -> Result { return compound_statement(s); },
         [&](Jump s) -> Result { return jump_statement(s); },
         [&](AttributedStatement s) -> Result {
-            return context.not_yet(s, "dcl.attr.grammar",
-                                   "an attribute on a statement");
+            return attributed_statement(s);
         },
-        [&](LabeledStatement s) -> Result {
-            return context.not_yet(s, "stmt.label", "a labeled-statement");
-        },
+        [&](LabeledStatement s) -> Result { return labeled_statement(s); },
         [&](ExpressionStatement s) -> Result {
             return expression_statement(s);
         },
-        [&](SelectionStatement s) -> Result {
-            return context.not_yet(s, "stmt.select", "a selection-statement");
-        },
-        [&](IterationStatement s) -> Result {
-            return context.not_yet(s, "stmt.iter", "an iteration-statement");
-        },
+        [&](SelectionStatement s) -> Result { return selection_statement(s); },
+        [&](IterationStatement s) -> Result { return iteration_statement(s); },
         [&](CoroutineReturnStatement s) -> Result {
             return context.not_yet(s, "stmt.return.coroutine", "co_return");
         },

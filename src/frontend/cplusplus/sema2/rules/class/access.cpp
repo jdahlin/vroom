@@ -229,10 +229,21 @@ Checked AccessRules::accessible(SyntaxElement at, Declaration member,
     MemberAccess effective = MemberAccess::Private;
     if (access)
         effective = *access;
-    Failed failed = context.ill_formed(
-        at, "class.access", "'{}' is a {} member of '{}'", member.name(),
-        spelled(effective), Declaration(owner));
-    if (Declaration(naming) == Declaration(owner)) {
+    /* (clang: a constructor is called, not named) */
+    Optional<Failed> reported;
+    if (member.name().is_constructor())
+        reported = context.ill_formed(at, "class.access",
+                                      "calling a {} constructor of class '{}'",
+                                      spelled(effective), Declaration(owner));
+    else
+        reported = context.ill_formed(
+            at, "class.access", "'{}' is a {} member of '{}'", member.name(),
+            spelled(effective), Declaration(owner));
+    Failed failed = *reported;
+    /* (clang's note: the member's own access when it is private in its
+       class, else the inheritance that constrains it) */
+    if (Declaration(naming) == Declaration(owner) ||
+        declared == MemberAccess::Private) {
         declared_here(member, declared);
         return failed;
     }

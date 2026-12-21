@@ -98,13 +98,13 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](ExclusiveOrOperation e) -> Result { return binary_operation(e); },
         [&](InclusiveOrOperation e) -> Result { return binary_operation(e); },
         [&](LogicalAndOperation e) -> Result {
-            return context.not_yet(e, "expr.log.and", "&&");
+            return logical_operation(e, true);
         },
         [&](LogicalOrOperation e) -> Result {
-            return context.not_yet(e, "expr.log.or", "||");
+            return logical_operation(e, false);
         },
         [&](ConditionalOperation e) -> Result {
-            return context.not_yet(e, "expr.cond", "?:");
+            return conditional_operation(e);
         },
         [&](YieldExpression e) -> Result {
             return context.not_yet(e, "expr.yield", "co_yield");
@@ -114,7 +114,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
-            return context.not_yet(e, "expr.comma", "a comma operator");
+            auto parts = e.comma();
+            return comma_operation(e, {.left = parts.left(),
+                                       .op = parts.op(),
+                                       .right = parts.right()});
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {
@@ -168,6 +171,8 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     if (!looked_up)
         return looked_up.failure();
     auto found = looked_up->first();
+    if (Checked checked = not_being_deduced(identifier, name, found); !checked)
+        return checked.failure();
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
@@ -176,23 +181,64 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
-    return named_entity(identifier, *looked_up);
+    return named_entity(identifier, *looked_up, true);
+}
+
+/* [basic.scope.pdecl]/1: "The point of declaration for a name is
+   immediately after its complete declarator and before its initializer
+   (if any)"; [dcl.spec.auto]/11: "If the name of an entity with an
+   undeduced placeholder type appears in an expression, the program is
+   ill-formed": the variable being deduced is what the lookup of its name
+   finds unless it found a declaration in a scope inside the variable's
+   (one that hides it) */
+Checked ExpressionRules::not_being_deduced(SyntaxElement identifier, Name name,
+                                           Optional<Declaration> found)
+{
+    Optional<Context::Deducing> deducing = context.deducing;
+    if (!deducing || !(deducing->name == name))
+        return done;
+    if (found) {
+        Scope home = found->scope();
+        bool hidden = false;
+        for (Optional<Scope> s = deducing->scope; s; s = s->enclosing())
+            if (*s == home)
+                hidden = true;
+        if (!hidden)
+            return done;
+    }
+    return context.ill_formed(identifier, "dcl.spec.auto",
+                              "variable '{}' declared with deduced type "
+                              "'auto' cannot appear in its own initializer",
+                              name);
 }
 
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
    found for the name `identifier` */
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
-                                                   LookupResult found)
+                                                   LookupResult found,
+                                                   bool unqualified)
 {
     /* [class.mfct.non-static]/3: a non-static data member's name is
-       (*this).name */
+       (*this).name, named in the object's class ([class.access.base]/5,
+       [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
         auto object = implicit_object(identifier, *data_member);
         if (!object)
             return object.failure();
+        if (auto naming = object->type().as_class(); unqualified && naming)
+            if (Checked checked = AccessRules(context).accessible(
+                    identifier, *data_member, *naming);
+                !checked)
+                return checked.failure();
         return data_member_access(context.location(identifier), *object,
                                   *data_member, false);
     }
+    /* [class.access]/4: the other members by the lookup's entry */
+    if (unqualified)
+        if (Checked checked =
+                AccessRules(context).accessible_found(identifier, found);
+            !checked)
+            return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable)
         return new (context) VariableName(identifier, *variable);
@@ -212,6 +258,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of anything but a variable or one "
                                "function");
+    if (Checked checked = not_deleted(identifier, *function); !checked)
+        return checked.failure();
     return new (context) FunctionName(identifier, *function);
 }
 
@@ -291,6 +339,9 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return arithmetic_unary(written, UnaryOperator::Not);
     if (op.is(PreprocessingOpOrPunc::Tilde))
         return arithmetic_unary(written, UnaryOperator::Complement);
+    if (op.is(PreprocessingOpOrPunc::PlusPlus,
+              PreprocessingOpOrPunc::MinusMinus))
+        return increment(op, syntax::unary_operand(written), false);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
     auto operand = expression(syntax::unary_operand(written));

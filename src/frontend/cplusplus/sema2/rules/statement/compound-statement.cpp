@@ -25,7 +25,11 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     }
     if (context.binary_count() != operators)
         unused_values(statements);
-    return context.compound_statement(context.location(written), statements);
+    Statement compound =
+        context.compound_statement(context.location(written), statements);
+    if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
+        return checked.failure();
+    return compound;
 }
 
 } // namespace cplusplus::sema2

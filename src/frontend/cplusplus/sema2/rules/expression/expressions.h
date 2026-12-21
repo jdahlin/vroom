@@ -34,6 +34,11 @@ class ExpressionRules
        for a primary-expression) */
     Analysed<Expression> expression(SyntaxElement written);
 
+    /* [conv]/5: `e` contextually converted to bool; none when it is not */
+    Analysed<Optional<Expression>> contextually_converted(SyntaxElement at,
+                                                          Expression e);
+    Failed not_contextually_bool(SyntaxElement at, Expression e);
+
   private:
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
@@ -42,9 +47,14 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
+    /* (unqualified: its access is checked here, a qualified-id's by
+       qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
-                                      LookupResult found);
+                                      LookupResult found,
+                                      bool unqualified = false);
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    Checked not_being_deduced(SyntaxElement identifier, Name name,
+                              Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
@@ -76,6 +86,21 @@ class ExpressionRules
                                        Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left,
                             Expression right);
+    /* [expr.log.and], [expr.log.or] */
+    template <class Operation>
+    Analysed<Expression> logical_operation(Operation written, bool and_)
+    {
+        auto parts = written.binary();
+        return logical_operation(
+            written, {parts.left(), parts.op(), parts.right()}, and_);
+    }
+    Analysed<Expression> logical_operation(SyntaxElement written,
+                                           BinaryOperands parts, bool and_);
+    /* [expr.comma] */
+    Analysed<Expression> comma_operation(SyntaxElement written,
+                                         BinaryOperands parts);
+    /* [expr.cond] */
+    Analysed<Expression> conditional_operation(ConditionalOperation written);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        resolution chooses; none when there is no candidate */
@@ -91,8 +116,13 @@ class ExpressionRules
     [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,
                                      uint32_t given);
     [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
+    /* [expr.pre.incr], [expr.post.incr]: ++ or -- (op) of the operand */
+    Analysed<Expression> increment(SyntaxElement op, SyntaxElement operand,
+                                   bool postfix);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
+    /* [dcl.fct.def.delete]/2: no reference to a deleted function */
+    Checked not_deleted(SyntaxElement at, Function function);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */

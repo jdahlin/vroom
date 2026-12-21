@@ -1,0 +1,8 @@
+sema2-defaulted-access-ill-formed.cpp:19:24: error: calling a private constructor of class 'PrivateConstructor' [class.access]
+sema2-defaulted-access-ill-formed.cpp:8:5: note: declared private here
+sema2-defaulted-access-ill-formed.cpp:27:17: error: calling a private constructor of class 'Constructed' [class.access]
+sema2-defaulted-access-ill-formed.cpp:23:5: note: declared private here
+sema2-defaulted-access-ill-formed.cpp:35:7: error: 'operator=' is a private member of 'PrivateAssignment' [class.access]
+sema2-defaulted-access-ill-formed.cpp:31:24: note: declared private here
+sema2-defaulted-access-ill-formed.cpp:42:7: error: no viable overloaded '=' [over.match.oper]
+sema2-defaulted-access-ill-formed.cpp:38:21: note: candidate function not viable: 1st argument ('const NonConstSource') would lose const qualifier

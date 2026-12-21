@@ -87,6 +87,14 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
+    /* [dcl.spec.auto]/1: where auto was written, when the
+       declaration may have one (a simple-declaration's variables) */
+    bool placeholder_allowed = false;
+    SyntaxElement placeholder;
+    /* [dcl.spec.auto]/7: the type the first declarator deduced
+       (each declarator is analysed through a const view of these) */
+    mutable Optional<Type> first_deduced;
+    mutable SyntaxElement first_id;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -241,6 +249,22 @@ class DeclarationRules
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
+    Analysed<Expression> initial_value(InitializationRules &initialization,
+                                       Type type, Optional<Expression> analysed,
+                                       SyntaxElement initializer);
+    /* [dcl.type.decltype]/1 */
+    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
+    Analysed<Expression> placeholder_initializer(SyntaxElement id,
+                                                 SyntaxElement placeholder,
+                                                 SyntaxElement initializer);
+    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
+       placeholder, and T', the variable's type: T with U for it */
+    struct Deduction {
+        Type replacement, completed;
+    };
+    Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
+                                     Expression initial);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
@@ -250,6 +274,13 @@ class DeclarationRules
     /* [dcl.stc]/1 */
     Checked storage_class_specifier(SyntaxElement specifier,
                                     Optional<DeclSpecifiers &> specifiers);
+    /* [dcl.fct.def.delete]/1: `function` defined as deleted */
+    Analysed<Function> deleted_definition(syntax::FunctionBody written,
+                                          Function function, bool redeclared);
+    /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
+       its class */
+    Analysed<Function> defaulted_definition(syntax::FunctionBody written,
+                                            Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,
@@ -259,6 +290,7 @@ class DeclarationRules
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);
+    Checked controlling_not_redeclared(SyntaxElement id);
 
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */

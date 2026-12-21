@@ -551,6 +551,35 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
             return none_value;
         return static_cast<int64_t>(value.value);
     }
+    /* [expr.log.and]/1: "the second operand is not evaluated if the first
+       operand is false"; [expr.log.or]/1: "if the first operand evaluates
+       to true" */
+    case ExpressionKind::Logical: {
+        auto left = constant(e.left());
+        if (!left)
+            return none_value;
+        if ((*left != 0) != e.is_logical_and())
+            return static_cast<int64_t>(*left != 0);
+        auto right = constant(e.right());
+        if (!right)
+            return none_value;
+        return static_cast<int64_t>(*right != 0);
+    }
+    /* [expr.cond]/1: "only one of the second and third expressions is
+       evaluated"; a glvalue's is no constant value */
+    case ExpressionKind::Conditional: {
+        if (!e.is_prvalue())
+            return none_value;
+        auto condition = constant(e.condition());
+        if (!condition)
+            return none_value;
+        if (*condition)
+            return constant(e.if_true());
+        return constant(e.if_false());
+    }
+    case ExpressionKind::Comma:
+    case ExpressionKind::PostIncrement:
+        return none_value;
     case ExpressionKind::Binary: {
         auto left = constant(e.left());
         if (!left)
@@ -588,8 +617,12 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
 
 void Lowering::statement(Statement s, FunctionBuilder &b)
 {
-    /* (what follows a jump is not reached: not built) */
-    if (b.is_terminated() || failed)
+    /* (what follows a jump is not reached: not built, but for a case label
+       a switch jumps to, in it or in a block of it) */
+    if (failed)
+        return;
+    if (b.is_terminated() && s.kind() != StatementKind::Case &&
+        s.kind() != StatementKind::Compound)
         return;
     switch (s.kind()) {
     case StatementKind::Compound: {
@@ -611,6 +644,73 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         block_stack = outer;
         return;
     }
+    /* [stmt.if]/1: "If the condition yields true the first substatement
+       is executed.  If the else part of the selection statement is present
+       and the condition yields false, the second substatement is
+       executed."  /3: the init-statement's objects are the statement's,
+       destroyed after it; the condition is a full-expression
+       ([intro.execution]/5) */
+    case StatementKind::If: {
+        using codegen::gen::Label;
+        uint32_t mark = live.size();
+        if (auto init = s.init_statement())
+            statement(*init, b);
+        uint32_t condition_mark = live.size();
+        Value condition = expression(s.condition(), b);
+        end_full_expression(condition_mark, b);
+        if (b.is_terminated() || failed)
+            return;
+        Label then = b.label();
+        Label otherwise = b.label();
+        Label joined = b.label();
+        b.branch_if(condition, then, otherwise);
+        b.place(then);
+        substatement(s.then_statement(), b);
+        if (!b.is_terminated())
+            b.branch(joined);
+        b.place(otherwise);
+        if (auto second = s.else_statement())
+            substatement(*second, b);
+        b.place(joined);
+        destroy_live(mark, b);
+        live.resize(mark);
+        return;
+    }
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+        loop(s, b);
+        return;
+    case StatementKind::Switch:
+        switch_statement(s, b);
+        return;
+    /* [stmt.switch]/5: "control is passed to the statement following the
+       matched case label" */
+    case StatementKind::Case: {
+        /* (a jump past the declaration of an object with a destructor
+           would destroy one never made: [stmt.dcl]/3 allows it of none) */
+        if (live.size() != jump_targets[jump_targets.size() - 1].mark)
+            refuse(s.where(), "stmt.dcl",
+                   "a case label past an object with a destructor");
+        /* (each_case collected the labels in the order they are lowered
+           in) */
+        if (case_next >= case_labels.size() ||
+            !(case_labels[case_next].label == s))
+            VBUG("a case label out of its switch's order");
+        b.place(case_labels[case_next].at);
+        case_next++;
+        statement(s.labeled(), b);
+        return;
+    }
+    /* [dcl.attr.fallthrough]: a null statement */
+    case StatementKind::Fallthrough:
+        return;
+    case StatementKind::Break:
+        jump_out(true, b);
+        return;
+    case StatementKind::Continue:
+        jump_out(false, b);
+        return;
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
     case StatementKind::Declaration:
@@ -672,6 +772,160 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     }
     }
+}
+
+/* [stmt.while]/1, [stmt.do]/2, [stmt.for]/1: the condition tested before
+   each execution of the body (after it, of a do), a for's expression
+   evaluated after the body and before the next test; continue jumps to
+   that test or expression, break past the loop ([stmt.cont]/1,
+   [stmt.break]/1) */
+void Lowering::loop(Statement s, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    uint32_t mark = live.size();
+    if (auto init = s.init_statement())
+        statement(*init, b);
+    if (b.is_terminated() || failed)
+        return;
+    Label test = b.label();
+    Label body = b.label();
+    Label next = b.label();
+    Label exit = b.label();
+    bool is_do = s.kind() == StatementKind::Do;
+    if (is_do)
+        b.branch(body);
+    b.place(test);
+    if (auto condition = s.loop_condition()) {
+        uint32_t condition_mark = live.size();
+        Value value = expression(*condition, b);
+        end_full_expression(condition_mark, b);
+        if (b.is_terminated() || failed)
+            return;
+        b.branch_if(value, body, exit);
+    }
+    b.place(body);
+    jump_targets.append({.break_to = exit,
+                         .continue_to = next,
+                         .continues = true,
+                         .mark = live.size()});
+    substatement(s.body(), b);
+    jump_targets.resize(jump_targets.size() - 1);
+    b.place(next);
+    if (auto increment = s.increment()) {
+        uint32_t increment_mark = live.size();
+        discarded(*increment, b);
+        end_full_expression(increment_mark, b);
+    }
+    if (!b.is_terminated())
+        b.branch(test);
+    b.place(exit);
+    destroy_live(mark, b);
+    live.resize(mark);
+}
+
+/* [stmt.switch]/5: the condition evaluated, then a jump to the matching
+   case label, else to the default label, else past the statement */
+void Lowering::switch_statement(Statement s, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    using codegen::gen::SwitchArm;
+    uint32_t mark = live.size();
+    if (auto init = s.init_statement())
+        statement(*init, b);
+    if (b.is_terminated() || failed)
+        return;
+    Expression condition = *s.loop_condition();
+    Optional<Scalar> scalar = scalar_of(condition.type());
+    if (!scalar) {
+        refuse(condition.where(), "stmt.switch", "a condition of this type");
+        return;
+    }
+    uint32_t condition_mark = live.size();
+    Value value = expression(condition, b);
+    end_full_expression(condition_mark, b);
+    if (b.is_terminated() || failed)
+        return;
+    uint32_t bytes = scalar_bytes(*scalar);
+    Scalar selector_scalar = Scalar::I32;
+    if (bytes == 8)
+        selector_scalar = Scalar::I64;
+    Value selector = value;
+    if (*scalar != selector_scalar)
+        selector = b.convert(value, *scalar, selector_scalar);
+    uint64_t mask = ~uint64_t{0};
+    if (bytes < 8)
+        mask = (uint64_t{1} << 32) - 1;
+    uint32_t outer_base = case_base;
+    uint32_t outer_next = case_next;
+    case_base = case_labels.size();
+    case_next = case_base;
+    Label exit = b.label();
+    Label fallback = exit;
+    struct Collect {
+        OwnedArray<CaseLabel> &labels;
+        FunctionBuilder &b;
+        Label *fallback;
+        void operator()(Statement label)
+        {
+            Label at = b.label();
+            labels.append({.label = label, .at = at});
+            if (!label.case_value())
+                *fallback = at;
+        }
+    };
+    Collect collect{.labels = case_labels, .b = b, .fallback = &fallback};
+    each_case(s.body(), collect);
+    OwnedArray<SwitchArm> arms;
+    for (uint32_t i = case_base; i < case_labels.size(); i++)
+        if (auto v = case_labels[i].label.case_value())
+            arms.append({.lo = *v & mask,
+                         .hi = *v & mask,
+                         .target = case_labels[i].at});
+    std::sort(
+        arms.begin(), arms.end(),
+        [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
+    b.switch_on(selector, fallback, arms.begin(), arms.size());
+    jump_targets.append({.break_to = exit,
+                         .continue_to = exit,
+                         .continues = false,
+                         .mark = live.size()});
+    substatement(s.body(), b);
+    jump_targets.resize(jump_targets.size() - 1);
+    case_labels.resize(case_base);
+    case_base = outer_base;
+    case_next = outer_next;
+    b.place(exit);
+    destroy_live(mark, b);
+    live.resize(mark);
+}
+
+/* [stmt.jump]/2: on exit from the loop's or switch's scopes, their live
+   objects are destroyed; then the jump */
+void Lowering::jump_out(bool is_break, FunctionBuilder &b)
+{
+    for (uint32_t i = jump_targets.size(); i > 0; i--) {
+        const JumpTarget &target = jump_targets[i - 1];
+        if (!is_break && !target.continues)
+            continue;
+        destroy_live(target.mark, b);
+        if (is_break)
+            b.branch(target.break_to);
+        else
+            b.branch(target.continue_to);
+        return;
+    }
+}
+
+/* [stmt.select]/2: "The substatement in a selection-statement (each
+   substatement, in the else form of the if statement) implicitly defines
+   a block scope": its objects end with it */
+void Lowering::substatement(Statement s, FunctionBuilder &b)
+{
+    uint32_t mark = live.size();
+    statement(s, b);
+    if (!b.is_terminated())
+        destroy_live(mark, b);
+    live.resize(mark);
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of its scalar (an
@@ -742,7 +996,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
    called */
 void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
 {
-    if (c.has_constructors()) {
+    if (!c.default_constructor_is_implicit()) {
         call_default_constructor(c, at, b);
         return;
     }
@@ -771,7 +1025,7 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
 {
     if (!c.has_nontrivial_destructor())
         return;
-    if (auto declared = c.destructor())
+    if (auto declared = c.provided_destructor())
         call_constructor(function_symbol(*declared), at, b);
     else
         call_constructor(implicit_member(c, true), at, b);
@@ -1088,13 +1342,25 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Aggregate: {
         Value object = temporary(e.type(), b);
         initialize_object(e, object, b);
-        /* [class.temporary]/4: destroyed at the end of the full-expression */
-        destroy(*e.type().as_class(), object, b);
+        /* [class.temporary]/4: destroyed as the last step of the
+           full-expression (after a comma's right operand,
+           [expr.comma]/1): the statement's end_full_expression */
+        Class c = *e.type().as_class();
+        if (c.has_nontrivial_destructor())
+            live.append({.of = c, .at = object});
         return;
     }
+    /* (and [expr.comma]/1: the left operand, then the right) */
     case ExpressionKind::Binary:
+    case ExpressionKind::Comma:
         discarded(e.left(), b);
         discarded(e.right(), b);
+        return;
+    case ExpressionKind::Logical:
+        (void)logical(e, b);
+        return;
+    case ExpressionKind::Conditional:
+        discarded_conditional(e, b);
         return;
     /* [expr.ref]/1: "The postfix expression before the dot or arrow is
        evaluated" */
@@ -1103,6 +1369,9 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         return;
     case ExpressionKind::Assignment:
         (void)assign(e, b);
+        return;
+    case ExpressionKind::PostIncrement:
+        (void)assign(e.operand(), b);
         return;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
@@ -1394,6 +1663,18 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return binary(e, b);
     case ExpressionKind::Unary:
         return unary(e, b);
+    case ExpressionKind::Logical:
+        return logical(e, b);
+    /* [expr.post.incr]/1: "The value computation of the ++ expression is
+       sequenced before the modification of the operand object" */
+    case ExpressionKind::PostIncrement:
+        (void)assign(e.operand(), b);
+        return last_old_left.value_or(Value{});
+    case ExpressionKind::Conditional:
+        return conditional(e, false, b);
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        return expression(e.right(), b);
     /* [class.this]/1: the object pointer the function was called with */
     case ExpressionKind::This:
         return *this_value;
@@ -1419,6 +1700,100 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     refuse(e.where(), "expr", "lowering this prvalue");
     return b.integer(vir::Type::I32, 0);
+}
+
+void Lowering::evaluated_on_one_path(uint32_t mark, Location at)
+{
+    if (live.size() != mark)
+        refuse(at, "class.temporary",
+               "a temporary of a conditionally evaluated operand");
+}
+
+Value Lowering::logical(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    codegen::gen::Place result{
+        .address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
+    Value left = expression(e.left(), b);
+    Label right = b.label();
+    Label decided = b.label();
+    Label joined = b.label();
+    if (e.is_logical_and())
+        b.branch_if(left, right, decided);
+    else
+        b.branch_if(left, decided, right);
+    b.place(right);
+    uint32_t mark = live.size();
+    b.store(result, expression(e.right(), b));
+    evaluated_on_one_path(mark, e.right().where());
+    b.branch(joined);
+    b.place(decided);
+    b.store(result, b.integer(vir::Type::I32,
+                              static_cast<int64_t>(!e.is_logical_and())));
+    b.branch(joined);
+    b.place(joined);
+    return b.load(result);
+}
+
+Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    Optional<Scalar> scalar = Scalar::Ptr;
+    if (!glvalue)
+        scalar = scalar_of(e.type());
+    if (!scalar) {
+        refuse(e.where(), "expr.cond", "lowering a conditional of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    codegen::gen::Place result{
+        .address = b.slot(scalar_bytes(*scalar), scalar_bytes(*scalar)),
+        .scalar = *scalar,
+        .align = scalar_bytes(*scalar)};
+    Value condition = expression(e.condition(), b);
+    Label if_true = b.label();
+    Label if_false = b.label();
+    Label joined = b.label();
+    b.branch_if(condition, if_true, if_false);
+    for (bool first : {true, false}) {
+        Expression operand = e.if_false();
+        if (first)
+            operand = e.if_true();
+        if (first)
+            b.place(if_true);
+        else
+            b.place(if_false);
+        uint32_t mark = live.size();
+        Value value;
+        if (glvalue)
+            value = address(operand, b);
+        else
+            value = expression(operand, b);
+        evaluated_on_one_path(mark, operand.where());
+        b.store(result, value);
+        b.branch(joined);
+    }
+    b.place(joined);
+    return b.load(result);
+}
+
+void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    Value condition = expression(e.condition(), b);
+    Label if_true = b.label();
+    Label if_false = b.label();
+    Label joined = b.label();
+    b.branch_if(condition, if_true, if_false);
+    b.place(if_true);
+    uint32_t mark = live.size();
+    discarded(e.if_true(), b);
+    evaluated_on_one_path(mark, e.if_true().where());
+    b.branch(joined);
+    b.place(if_false);
+    discarded(e.if_false(), b);
+    evaluated_on_one_path(mark, e.if_false().where());
+    b.branch(joined);
+    b.place(joined);
 }
 
 /* [expr.unary.op]/7-/10: +, -, ! and ~ of the (promoted) operand's
@@ -1660,7 +2035,16 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
+    case ExpressionKind::Logical:
+    case ExpressionKind::PostIncrement:
         break;
+    /* [expr.comma]/1: the right operand's object; [expr.cond]/7.1: the
+       chosen operand's */
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        return address(e.right(), b);
+    case ExpressionKind::Conditional:
+        return conditional(e, true, b);
     }
     refuse(e.where(), "basic.lval", "lowering this glvalue");
     return b.integer(vir::Type::Ptr, 0);
@@ -1708,6 +2092,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         Optional<Value> old_left;
         if (e.compound_operator())
             old_left = bit_field_value(*field, unit, is_volatile, b);
+        last_old_left = old_left;
         Restore<Optional<AssignmentState>> active(
             assignment, AssignmentState{.operand = e.assigned_operand(),
                                         .right = right,
@@ -1729,6 +2114,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     Optional<Value> old_left;
     if (e.compound_operator())
         old_left = b.load(access);
+    last_old_left = old_left;
     Restore<Optional<AssignmentState>> active(
         assignment, AssignmentState{.operand = e.assigned_operand(),
                                     .right = right,

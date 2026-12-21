@@ -152,6 +152,23 @@ void OverloadResolution::conversion_note(
             suffix = "rd";
     }
     ModelInteger ordinal{.value = n, .is_signed = false};
+    /* (clang: a reference to the argument's class less qualified than
+       the argument) */
+    Type from = arguments[argument].type();
+    if (auto reference = (*parameter).type.as_reference()) {
+        Type referred = reference->referred();
+        CvQualifiers lost = from.qualifiers();
+        lost.const_ = lost.const_ && !referred.qualifiers().const_;
+        lost.volatile_ = lost.volatile_ && !referred.qualifiers().volatile_;
+        if (lost.any() && referred.unqualified() == from.unqualified()) {
+            context.note(f.where(),
+                         "candidate {} not viable: {}{} argument ('{}') would "
+                         "lose {} qualifier",
+                         candidate_kind(), ordinal, suffix, from,
+                         cv_spelling(lost));
+            return;
+        }
+    }
     context.note(f.where(),
                  "candidate {} not viable: no known conversion from "
                  "'{}' to '{}' for {}{} argument",
@@ -159,12 +176,39 @@ void OverloadResolution::conversion_note(
                  (*parameter).type, ordinal, suffix);
 }
 
+/* [expr.ass]/1: = and the compound assignment operators (clang names the
+   operator when none is viable) */
+static bool is_assignment_operator(PreprocessingOpOrPunc op)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::BarEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
-    if (operator_form && arguments.size() == 2)
+    if (operator_form && arguments.size() == 2 &&
+        is_assignment_operator(name.operator_token()))
+        operator_failed = context.ill_formed(
+            at, "over.match.oper", "no viable overloaded '{}'",
+            preprocessing_op_or_punc_spelling(name.operator_token()));
+    else if (operator_form && arguments.size() == 2)
         operator_failed = context.ill_formed(
             at, "over.match.oper",
             "invalid operands to binary expression ('{}' and '{}')",
@@ -243,6 +287,41 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
+/* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
+   viable function is deleted ([over.match.best]/3 has chosen it); clang
+   notes every candidate, the viable ones first */
+Failed OverloadResolution::deleted_chosen(
+    Function chosen, const ScratchFrame<ConversionSequence> &sequences)
+{
+    const char *message = "call to deleted function '{}'";
+    if (object)
+        message = "call to deleted member function '{}'";
+    Failed failed = context.ill_formed(at, "dcl.fct.def.delete", message, name);
+    context.note(chosen.where(),
+                 "candidate function has been explicitly deleted");
+    uint32_t row = 0;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        bool converts = sequences.empty() || has_sequences(sequences, row);
+        if (!(f == chosen) && converts)
+            context.note(f.where(), "candidate function");
+        row++;
+    }
+    row = 0;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        if (!sequences.empty() && !has_sequences(sequences, row))
+            conversion_note(f, sequences, row);
+        row++;
+    }
+    for (Function f : candidates)
+        if (!viable_by_count(f))
+            count_note(f);
+    return failed;
+}
+
 Function OverloadResolution::viable(uint32_t row) const
 {
     for (Function f : candidates)
@@ -297,6 +376,8 @@ Analysed<Function> OverloadResolution::best_viable_function(
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
+        if (only.is_deleted())
+            return deleted_chosen(only, sequences);
         return only;
     }
     /* [over.match.viable]/3: "for F to be a viable function, there shall
@@ -342,6 +423,8 @@ Analysed<Function> OverloadResolution::best_viable_function(
         if (f != *best && has_sequences(sequences, f) &&
             !better(sequences, *best, f))
             unique = false;
+    if (unique && viable(*best).is_deleted())
+        return deleted_chosen(viable(*best), sequences);
     if (unique) {
         /* the chosen row alone is kept, for initialization */
         uint32_t width = this->width();

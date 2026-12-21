@@ -86,6 +86,48 @@ Location SourceReader::last_location(SyntaxRef written) const
     return Location(written.end_token() - 1);
 }
 
+SourceReader::AttributeKind
+SourceReader::attribute_kind(const syntax::SyntaxAttribute &a)
+{
+    if (a.other)
+        return AttributeKind::Other;
+    size_t length = 0;
+    const char *spelled = spelling(name(a.name), &length);
+    if (length > 4 && spelled[0] == '_' && spelled[1] == '_' &&
+        spelled[length - 1] == '_' && spelled[length - 2] == '_') {
+        spelled += 2;
+        length -= 4;
+    }
+    bool vendor = a.gnu;
+    if (a.scope && !a.gnu)
+        vendor = a.scope.is_identifier() &&
+                 (spells(a.scope, "clang") || spells(a.scope, "gnu"));
+    struct Row {
+        const char *identifier;
+        AttributeKind kind;
+        /* (likely and unlikely: the standard's, unscoped) */
+        bool vendor_too;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.identifier = "fallthrough",
+         .kind = AttributeKind::Fallthrough,
+         .vendor_too = true},
+        {.identifier = "likely",
+         .kind = AttributeKind::Likely,
+         .vendor_too = false},
+        {.identifier = "unlikely",
+         .kind = AttributeKind::Unlikely,
+         .vendor_too = false},
+    });
+    bool unscoped = !a.scope && !a.gnu;
+    for (const Row &row : rows)
+        if (length == strlen(row.identifier) &&
+            !memcmp(spelled, row.identifier, length) &&
+            (unscoped || (row.vendor_too && vendor)))
+            return row.kind;
+    return AttributeKind::Other;
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
     /* [over.oper]/1: operator @ (refused before for new, delete and

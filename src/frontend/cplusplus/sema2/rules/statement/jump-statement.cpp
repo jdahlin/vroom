@@ -21,9 +21,9 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     case StandardKeyword::Return:
         return return_statement(written);
     case StandardKeyword::Break:
-        return context.not_yet(written, "stmt.break", "break");
+        return break_or_continue(written, true);
     case StandardKeyword::Continue:
-        return context.not_yet(written, "stmt.cont", "continue");
+        return break_or_continue(written, false);
     case StandardKeyword::Goto:
         return context.not_yet(written, "stmt.goto", "goto");
     default:

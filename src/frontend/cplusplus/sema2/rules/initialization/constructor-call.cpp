@@ -30,7 +30,16 @@ InitializationRules::construct(SyntaxElement at, Class c,
     if (arguments.size() == 1 && arguments[0].type().unqualified() == type &&
         !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
-    if (!c.has_constructors()) {
+    /* [dcl.fct.def.default]/5: a defaulted default constructor is called
+       as the implicit one is (none written to call), once [class.access]/4
+       allows calling the declared one */
+    if (!c.has_constructors() ||
+        (arguments.empty() && c.default_constructor_is_implicit())) {
+        if (auto declared = c.default_constructor())
+            if (Checked checked =
+                    AccessRules(context).accessible(at, *declared);
+                !checked)
+                return checked.failure();
         /* [dcl.init]/8.2: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
@@ -74,6 +83,16 @@ InitializationRules::construct(SyntaxElement at, Class c,
     /* [class.access]/4: "access control is applied to it" */
     if (Checked checked = AccessRules(context).accessible(at, *best); !checked)
         return checked.failure();
+    /* [class.copy.ctor]/14: a defaulted copy or move constructor (the
+       default constructor's is handled above) copies as the implicit one:
+       a trivial one, the object's bytes */
+    if (best->is_defaulted()) {
+        if (c.has_nontrivial_copy())
+            return context.not_yet(at, "class.copy.ctor",
+                                   "an implicitly-defined non-trivial copy "
+                                   "constructor");
+        return new (context) LvalueToRvalue{arguments[0]};
+    }
     if (best->parameters().variadic())
         return context.not_yet(at, "class.ctor",
                                "a call of a variadic constructor");
@@ -110,7 +129,11 @@ InitializationRules::construct(SyntaxElement at, Class c,
 Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement at, Class c)
 {
-    if (c.has_constructors()) {
+    if (auto declared = c.default_constructor())
+        if (Checked checked = AccessRules(context).accessible(at, *declared);
+            !checked)
+            return checked.failure();
+    if (!c.default_constructor_is_implicit()) {
         ScratchFrame<Expression> none(context.scratch);
         auto made = construct(at, c, none);
         if (!made)

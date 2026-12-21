@@ -43,6 +43,7 @@ Expression Expression::operand() const
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
+        record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
@@ -65,14 +66,44 @@ BinaryOperator Expression::binary_operator() const
 
 Expression Expression::left() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Binary).binary.left};
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+        return {*home, e.payload.sequenced.left};
+    return {*home, e.of(ExpressionKind::Binary).binary.left};
 }
 
 Expression Expression::right() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Binary).binary.right};
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+        return {*home, e.payload.sequenced.right};
+    return {*home, e.of(ExpressionKind::Binary).binary.right};
+}
+
+bool Expression::is_logical_and() const
+{
+    return home->expressions[slot].of(ExpressionKind::Logical).sequenced.and_;
+}
+
+Expression Expression::condition() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Conditional)
+                       .choice.condition};
+}
+
+Expression Expression::if_true() const
+{
+    return {
+        *home,
+        home->expressions[slot].of(ExpressionKind::Conditional).choice.if_true};
+}
+
+Expression Expression::if_false() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Conditional)
+                       .choice.if_false};
 }
 
 Expression Expression::assigned_object() const
@@ -205,6 +236,76 @@ Optional<Expression> Statement::operand() const
         *home, home->statements[slot]
                    .of(StatementKind::Return, StatementKind::Expression)
                    .operand);
+}
+
+/* (a loop's or a switch's: the record is one of those kinds) */
+static const Storage::StatementRecord::Payload::Loop &
+loop_of(const Storage::StatementRecord &s)
+{
+    switch (s.kind) {
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::Switch:
+        return s.payload.loop;
+    default:
+        VBUG("a statement's loop read of another kind");
+    }
+}
+
+Optional<Statement> Statement::init_statement() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind != StatementKind::If)
+        return handle<Statement>(*home, loop_of(s).init);
+    return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+}
+
+Optional<Expression> Statement::loop_condition() const
+{
+    return handle<Expression>(*home, loop_of(home->statements[slot]).condition);
+}
+
+Statement Statement::body() const
+{
+    return {*home, loop_of(home->statements[slot]).body};
+}
+
+Optional<Expression> Statement::increment() const
+{
+    return handle<Expression>(*home, loop_of(home->statements[slot]).increment);
+}
+
+Optional<uint64_t> Statement::case_value() const
+{
+    const auto &l = home->statements[slot].of(StatementKind::Case).labeled;
+    if (l.is_default)
+        return none_value;
+    return (static_cast<uint64_t>(l.high) << 32) | l.low;
+}
+
+Statement Statement::labeled() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::Case).labeled.statement};
+}
+
+Expression Statement::condition() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::If).selection.condition};
+}
+
+Statement Statement::then_statement() const
+{
+    return {*home, home->statements[slot].of(StatementKind::If).selection.then};
+}
+
+Optional<Statement> Statement::else_statement() const
+{
+    return handle<Statement>(
+        *home,
+        home->statements[slot].of(StatementKind::If).selection.otherwise);
 }
 
 uint32_t Statement::statement_count() const
@@ -467,6 +568,16 @@ bool Declaration::access_written() const
 bool Declaration::has_internal_linkage() const
 {
     return home->declarations[slot].internal;
+}
+
+bool Function::is_deleted() const
+{
+    return function_record(*home, slot).deleted;
+}
+
+bool Function::is_defaulted() const
+{
+    return function_record(*home, slot).defaulted;
 }
 
 bool Function::is_main() const
@@ -865,6 +976,22 @@ Optional<Function> Class::default_constructor() const
     return Function(*home, *found);
 }
 
+bool Class::default_constructor_is_implicit() const
+{
+    if (!has_constructors())
+        return true;
+    auto constructor = default_constructor();
+    return constructor && constructor->is_defaulted();
+}
+
+Optional<Function> Class::provided_destructor() const
+{
+    auto declared = destructor();
+    if (declared && declared->is_defaulted())
+        return none_value;
+    return declared;
+}
+
 /* [dcl.init]/7: "A class type T is const-default-constructible if
    default-initialization of T would invoke a user-provided constructor of
    T (not inherited from a base class) or if" each direct non-variant
@@ -873,7 +1000,7 @@ Optional<Function> Class::default_constructor() const
    const-default-constructible (/7.4) */
 bool Class::is_const_default_constructible() const
 {
-    if (has_constructors())
+    if (!default_constructor_is_implicit())
         return static_cast<bool>(default_constructor());
     uint32_t failing = 0;
     for (BaseClass base : bases())

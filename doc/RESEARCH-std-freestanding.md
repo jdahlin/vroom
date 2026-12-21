@@ -231,6 +231,13 @@ Left alone, and why:
     `-fno-exceptions` is an abort (clang -O2 leaves no undefined symbol
     for the others).  v++ compiles it against libc++.
 
+12. `<ranges>`: the views (`reverse`, `zip`, `enumerate`, `transform`,
+    `filter`, ...) in place of index loops.  Views are lazy and allocate
+    nothing.  Allowed 2026-12-21, when the front end stopped being compiled
+    by vcc's own v++ (the `cplusplus-check` target is gone): v++ still refuses
+    libc++'s `<ranges>` (`[temp.mem]`, a constrained `auto` constructor
+    parameter in `__ranges/subrange.h`).
+
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
 compiles it against libc++.  Not allowed yet: `<span>` (v++ parses it
 since 2026-12; `CheckedSpan` checks its index, span does not),

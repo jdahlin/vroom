@@ -43,6 +43,10 @@ struct DeclaredAssignments {
     uint32_t any = 0;
     uint32_t copy = 0;
     uint32_t move = 0;
+    /* the defaulted ones, counted apart ([class.copy.assign]/12: each
+       does what the implicit one does, but its declaration, access and
+       parameter type are its own) */
+    uint32_t defaulted = 0;
 };
 
 /* [class.copy.assign]/9, /7: the implicit copy assignment operator of a

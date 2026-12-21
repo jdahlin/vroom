@@ -383,6 +383,63 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         context.format(out, "({})", e.measured_type());
         return;
     }
+    /* [expr.log.and], [expr.log.or]: && binds tighter than || (13 and
+       14 of this scale, below | at 12) */
+    case ExpressionKind::Logical: {
+        unsigned precedence = 14;
+        const char *text = " || ";
+        if (e.is_logical_and()) {
+            precedence = 13;
+            text = " && ";
+        }
+        bool parenthesized = precedence > allowed;
+        if (parenthesized)
+            out.append("(");
+        print(e.left(), precedence);
+        out.append(text);
+        print(e.right(), precedence - 1);
+        if (parenthesized)
+            out.append(")");
+        return;
+    }
+    /* [expr.cond]: a logical-or-expression, then two operands */
+    case ExpressionKind::Conditional: {
+        bool parenthesized = 15 > allowed;
+        if (parenthesized)
+            out.append("(");
+        print(e.condition(), 14);
+        out.append(" ? ");
+        print(e.if_true(), 16);
+        out.append(" : ");
+        print(e.if_false(), 15);
+        if (parenthesized)
+            out.append(")");
+        return;
+    }
+    /* [expr.post.incr]: E++ or E-- */
+    case ExpressionKind::PostIncrement: {
+        Expression assignment = e.operand();
+        print(assignment.assigned_object(), 2);
+        if (written_expression(assignment.assigned_value()).binary_operator() ==
+            BinaryOperator::Add)
+            out.append("++");
+        else
+            out.append("--");
+        return;
+    }
+    /* [expr.comma] */
+    case ExpressionKind::Comma: {
+        bool parenthesized = 16 > allowed;
+        if (parenthesized)
+            out.append("(");
+        print(e.left(), 16);
+        /* (clang's spacing) */
+        out.append(" , ");
+        print(e.right(), 15);
+        if (parenthesized)
+            out.append(")");
+        return;
+    }
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;
