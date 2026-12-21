@@ -552,7 +552,12 @@ Optional<Statement> Function::body() const
 
 Optional<Class> Function::member_of() const
 {
-    auto owner = scope().owner();
+    /* [temp.mem]/1: a member function template's pattern is in its
+       parameters' region, within the class */
+    Scope region = scope();
+    if (region.is_template_parameters() && region.enclosing())
+        region = *region.enclosing();
+    auto owner = region.owner();
     if (!owner)
         return none_value;
     return owner->as_class();

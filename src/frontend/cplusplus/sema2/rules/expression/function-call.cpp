@@ -163,12 +163,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (member) {
         bool functions = true;
         for (Declaration d : member->found)
-            functions = functions && d.as_function();
+            functions = functions && (d.as_function() || d.as_template());
         if (functions)
             return member_function_call(
                 member->member, member->place, member->name, member->object,
                 member->found, arguments, written_arguments,
-                context.last_location(written.node));
+                context.last_location(written.node), member->specified);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member())
@@ -280,9 +280,15 @@ ExpressionRules::function_call(PostfixOperationCall written)
            to class T, or a derived class of T, then the implied object
            argument is (*this)" */
         bool non_static = false;
-        for (Declaration d : found)
-            if (auto f = d.as_function())
+        for (Declaration d : found) {
+            Optional<Function> f = d.as_function();
+            /* [temp.mem]/1: a member function template, by its pattern */
+            if (auto t = d.as_template())
+                if (auto pattern = t->pattern())
+                    f = pattern->as_function();
+            if (f)
                 non_static = non_static || f->object_class();
+        }
         if (functions && non_static) {
             auto object = implicit_object(name_written, *found.first());
             if (!object)
@@ -383,6 +389,46 @@ Checked ExpressionRules::call_arguments(
     return done;
 }
 
+/* [temp.arg.explicit]/3: a template-id's arguments `specified` read for
+   each template of `found` in order, into `given`, each one's end in
+   `ends` (`items`, the arguments as written, and `given` the caller's
+   frames, opened in that order: the scratch frames are a stack) */
+Checked ExpressionRules::explicit_arguments(
+    Location place, Optional<SyntaxElement> specified,
+    const LookupResult &found, const ScratchFrame<SyntaxElement> &items,
+    ScratchFrame<TemplateArgument> &given, ExplicitEnds &ends)
+{
+    if (!specified)
+        return done;
+    uint32_t templates_given = 0;
+    for (Declaration d : found) {
+        auto t = d.as_template();
+        if (!t)
+            continue;
+        if (templates_given == ends.size())
+            return context.not_yet(place, "temp.arg.explicit",
+                                   "explicit arguments of this many "
+                                   "templates");
+        if (Checked checked = DeclarationRules(context).template_arguments(
+                *t, items, *specified, &given, true);
+            !checked)
+            return checked.failure();
+        ends[templates_given++] = given.size();
+    }
+    return done;
+}
+
+/* the explicit arguments of the `i`th template explicit_arguments read */
+CheckedSpan<const TemplateArgument>
+ExpressionRules::explicit_of(const ScratchFrame<TemplateArgument> &given,
+                             const ExplicitEnds &ends, uint32_t i)
+{
+    uint32_t start = 0;
+    if (i > 0)
+        start = ends[i - 1];
+    return {given.span().data() + start, ends[i] - start};
+}
+
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression> ExpressionRules::named_call(
     SyntaxElement callee, Location place, Name name, LookupResult found,
@@ -400,24 +446,11 @@ Analysed<Expression> ExpressionRules::named_call(
                 SimpleTemplateId(*specified).template_id().arguments())
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    std::array<uint32_t, 16> ends{};
-    uint32_t templates_given = 0;
-    if (specified) {
-        for (Declaration d : found) {
-            auto t = d.as_template();
-            if (!t)
-                continue;
-            if (templates_given == ends.size())
-                return context.not_yet(place, "temp.arg.explicit",
-                                       "explicit arguments of this many "
-                                       "templates");
-            if (Checked checked = DeclarationRules(context).template_arguments(
-                    *t, items, *specified, &given, true);
-                !checked)
-                return checked.failure();
-            ends[templates_given++] = given.size();
-        }
-    }
+    ExplicitEnds ends{};
+    if (Checked checked =
+            explicit_arguments(place, specified, found, items, given, ends);
+        !checked)
+        return checked.failure();
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
@@ -433,14 +466,8 @@ Analysed<Expression> ExpressionRules::named_call(
             /* (an instantiation's: the same for each template) */
             if (substituted)
                 mine = *substituted;
-            if (specified) {
-                uint32_t start = 0;
-                if (next_given > 0)
-                    start = ends[next_given - 1];
-                mine = CheckedSpan<const TemplateArgument>(
-                    given.span().data() + start, ends[next_given] - start);
-                next_given++;
-            }
+            if (specified)
+                mine = explicit_of(given, ends, next_given++);
             auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
@@ -499,8 +526,20 @@ Analysed<Expression> ExpressionRules::named_call(
 Analysed<Expression> ExpressionRules::member_function_call(
     SyntaxElement callee, Location place, Name name, Expression object,
     LookupResult found, const ScratchFrame<Expression> &arguments,
-    const ScratchFrame<SyntaxElement> &written, Location closing)
+    const ScratchFrame<SyntaxElement> &written, Location closing,
+    Optional<SyntaxElement> specified)
 {
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (specified)
+        if (SyntaxElement list =
+                SimpleTemplateId(*specified).template_id().arguments())
+            template_argument_items(list, &items);
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    ExplicitEnds ends{};
+    if (Checked checked =
+            explicit_arguments(place, specified, found, items, given, ends);
+        !checked)
+        return checked.failure();
     /* [class.temporary]/2: a temporary is materialized "when performing
        member access on a class prvalue" (the implicit object parameter
        binds the xvalue, [over.match.funcs]/5) */
@@ -509,8 +548,25 @@ Analysed<Expression> ExpressionRules::member_function_call(
     OverloadResolution resolution(context, place, name, arguments);
     resolution.implied_object(object);
     resolution.written(closing, written);
-    for (Declaration d : found)
-        resolution.consider(*d.as_function());
+    TemplateRules templates(context);
+    uint32_t next_given = 0;
+    for (Declaration d : found) {
+        /* [temp.mem]/1, [temp.over]/1: a member function template's
+           specialization deduction finds */
+        if (auto t = d.as_template()) {
+            CheckedSpan<const TemplateArgument> mine;
+            if (specified)
+                mine = explicit_of(given, ends, next_given++);
+            auto candidate = templates.call_candidate(*t, arguments, mine);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                resolution.consider(**candidate);
+            continue;
+        }
+        if (!specified)
+            resolution.consider(*d.as_function());
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)

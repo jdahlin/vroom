@@ -5,6 +5,7 @@
 
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
+#include <array>
 
 namespace cplusplus::sema2
 {
@@ -22,6 +23,9 @@ struct MemberLookup {
        place */
     SyntaxElement member;
     Location place;
+    /* [temp.arg.explicit]: a member named by a simple-template-id, its
+       template's explicit arguments */
+    Optional<SyntaxElement> specified;
     Name name;
     LookupResult found;
     bool arrow = false;
@@ -230,7 +234,18 @@ class ExpressionRules
     Analysed<Expression> member_function_call(
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
-        const ScratchFrame<SyntaxElement> &written, Location closing);
+        const ScratchFrame<SyntaxElement> &written, Location closing,
+        Optional<SyntaxElement> specified = none_value);
+    using ExplicitEnds = std::array<uint32_t, 16>;
+    Checked explicit_arguments(Location place,
+                               Optional<SyntaxElement> specified,
+                               const LookupResult &found,
+                               const ScratchFrame<SyntaxElement> &items,
+                               ScratchFrame<TemplateArgument> &given,
+                               ExplicitEnds &ends);
+    static CheckedSpan<const TemplateArgument>
+    explicit_of(const ScratchFrame<TemplateArgument> &given,
+                const ExplicitEnds &ends, uint32_t i);
     Analysed<Expression> member_function_call(
         SyntaxElement callee, Name name, Expression object, LookupResult found,
         const ScratchFrame<Expression> &arguments,

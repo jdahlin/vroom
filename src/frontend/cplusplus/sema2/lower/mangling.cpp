@@ -149,6 +149,15 @@ void Mangler::specialization_encoding(SpecializationIndex specialization)
     bool nested = !region.is_global() && !is_std(region);
     if (nested) {
         writer.write(itanium::Terminal::NNestedName);
+        /* [abi:mangle.name]: a member function template's
+           <CV-qualifiers> */
+        if (pattern.object_class()) {
+            CvQualifiers cv = pattern.object_qualifiers();
+            if (cv.volatile_)
+                writer.write(itanium::Terminal::VVolatileQualifier);
+            if (cv.const_)
+                writer.write(itanium::Terminal::KConstQualifier);
+        }
         prefix(*region.owner());
     } else if (is_std(region)) {
         writer.write(itanium::Terminal::StStdPrefix);

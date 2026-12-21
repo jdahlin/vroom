@@ -93,6 +93,12 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     for (MemberFunctionBody deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
+        /* [temp.local]/6: a member template's pattern in its parameters'
+           region */
+        Scope around = context.scope();
+        if (deferred.function.scope().is_template_parameters())
+            around = deferred.function.scope();
+        EnteredScope in(context, around);
         (void)function_body(deferred.body, deferred.function.return_type(),
                             deferred.parameters, deferred.function);
     }
@@ -381,6 +387,10 @@ void DeclarationRules::member_specification(
             },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
+            },
+            [&](syntax::TemplateDeclaration d) {
+                if (auto body = member_template(d))
+                    bodies->append(*body);
             },
         });
         for (Declaration member : context.scope().members_after(before)) {

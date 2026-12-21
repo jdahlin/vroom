@@ -345,6 +345,14 @@ class DeclarationRules
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
                               ScratchFrame<MemberFunctionBody> *bodies);
+    /* [temp.mem]/1: a member template of the class being defined */
+    /* (its pattern's body, for the class's caller to analyse once the
+       class is complete) */
+    Optional<MemberFunctionBody>
+    member_template(syntax::TemplateDeclaration written);
+    Optional<MemberFunctionBody>
+    member_function_template(syntax::FunctionDefinition d,
+                             const ScratchFrame<TemplateParameter> &parameters);
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);

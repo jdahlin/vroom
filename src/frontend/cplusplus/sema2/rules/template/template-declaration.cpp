@@ -55,6 +55,89 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     });
 }
 
+/* [temp.mem]/1: "A template can be declared within a class or class
+   template; such a template is called a member template"; of a member
+   function template's definition, its body analysed with the class's
+   other member functions' once the class is complete ([class.mem]/7) */
+Optional<MemberFunctionBody>
+DeclarationRules::member_template(syntax::TemplateDeclaration written)
+{
+    if (written.concept_definition()) {
+        context.not_yet(written.concept_definition(), "temp.concept",
+                        "a concept-definition");
+        return none_value;
+    }
+    /* (a class template's member template: instantiated with the class,
+       not yet) */
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        if (s->is_template_parameters()) {
+            context.not_yet(written, "temp.mem",
+                            "a member template of a templated class");
+            return none_value;
+        }
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
+    if (!template_head(written.template_head(), &parameters))
+        return none_value;
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
+    if (!default_arguments(written.template_head(), &parameters))
+        return none_value;
+    Optional<MemberFunctionBody> body;
+    written.declaration().visit(Overloaded{
+        [&](syntax::Declaration other) {
+            context.not_yet(other, "temp.mem",
+                            "a member template other than a member function "
+                            "template's definition");
+        },
+        [&](FunctionDefinition d) {
+            body = member_function_template(d, parameters);
+        },
+    });
+    return body;
+}
+
+Optional<MemberFunctionBody> DeclarationRules::member_function_template(
+    FunctionDefinition d, const ScratchFrame<TemplateParameter> &parameters)
+{
+    if (d.attribute_specifier_seq() || d.virt_specifier_seq() ||
+        d.requires_clause() || !d.decl_specifier_seq()) {
+        context.not_yet(d, "temp.mem", "this member function template");
+        return none_value;
+    }
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(d.decl_specifier_seq(), true, specifiers);
+    if (!return_type)
+        return none_value;
+    auto meaning = declarator(d.declarator(), *return_type);
+    if (!meaning)
+        return none_value;
+    /* [temp.mem]/3: "A member function template shall not be virtual" */
+    if (specifiers.virtual_) {
+        context.ill_formed(specifiers.virtual_, "temp.mem",
+                           "'virtual' cannot be specified on member function "
+                           "templates");
+        return none_value;
+    }
+    if (specifiers.typedef_ || specifiers.friend_ ||
+        specifiers.storage.kind != StorageClass::None || !meaning->function) {
+        context.not_yet(d, "temp.mem", "this member function template");
+        return none_value;
+    }
+    if (!function_template_alone(*meaning))
+        return none_value;
+    auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                   parameters, true);
+    if (!declared)
+        return none_value;
+    Function pattern =
+        function_pattern(*declared, *meaning, specifiers.constexpr_.kind);
+    context.make_inline(pattern);
+    return MemberFunctionBody{.function = pattern,
+                              .parameters = meaning->parameters,
+                              .body = d.function_body()};
+}
+
 /* [temp.param]: the position of the next parameter of the template-head
    being read: its depth the template-heads enclosing it (each a region of
    template parameters, [temp.local]/6), its index the parameters before

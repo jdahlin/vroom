@@ -30,15 +30,31 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         return context.not_yet(written.template_keyword(), "temp.names",
                                "template before a member name");
     SyntaxElement member = written.member();
-    if (!member.is_identifier())
+    /* [temp.names]/3: a member named by a simple-template-id, its
+       template's explicit arguments read at the call */
+    Optional<SyntaxElement> specified;
+    SyntaxElement id = member;
+    if (!member.is_token() && member.kind() == SyntaxKind::SimpleTemplateId) {
+        specified = member;
+        id = SimpleTemplateId(member).template_id().name();
+    }
+    if (!id.is_identifier())
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
     if (!object)
         return object.failure();
-    return member_lookup(context.location(written.op()), member,
-                         context.location(member), *object,
-                         context.name(member), arrow);
+    auto found =
+        member_lookup(context.location(written.op()), id, context.location(id),
+                      *object, context.name(id), arrow);
+    if (!found)
+        return found.failure();
+    if (specified && found->dependent)
+        return context.not_yet(member, "temp.names",
+                               "a dependent member template-id");
+    MemberLookup looked_up = *found;
+    looked_up.specified = specified;
+    return looked_up;
 }
 
 Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
@@ -131,6 +147,9 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
 Analysed<Expression>
 ExpressionRules::member_expression(const MemberLookup &member)
 {
+    if (member.specified)
+        return context.not_yet(*member.specified, "temp.arg.explicit",
+                               "a member template-id other than called");
     if (member.dependent)
         return new (context) DependentMemberNode(member.place, member.object,
                                                  member.name, member.arrow);
