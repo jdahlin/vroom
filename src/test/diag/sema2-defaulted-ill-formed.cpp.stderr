@@ -5,3 +5,5 @@ sema2-defaulted-ill-formed.cpp:8:14: error: call to implicitly-deleted default c
 sema2-defaulted-ill-formed.cpp:7:12: note: explicitly defaulted function was implicitly deleted here
 sema2-defaulted-ill-formed.cpp:7:37: note: default constructor of 'C' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
 sema2-defaulted-ill-formed.cpp:10:9: error: default initialization of an object of const type 'const P' without a user-provided default constructor [dcl.init]
+sema2-defaulted-ill-formed.cpp:12:22: error: call to implicitly-deleted copy constructor of 'M' [class.copy.ctor]
+sema2-defaulted-ill-formed.cpp:11:27: note: copy constructor is implicitly deleted because 'M' has a user-declared move constructor

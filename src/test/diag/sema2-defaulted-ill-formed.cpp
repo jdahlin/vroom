@@ -8,3 +8,5 @@ struct C { C() = default; const int c; };
 void g() { C c; }
 struct P { P() = default; int x; };
 const P p;
+struct M { M() = default; M(M &&) = default; };
+void copy() { M m; M n = m; }

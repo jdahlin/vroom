@@ -77,6 +77,16 @@ InitializationRules::construct(SyntaxElement at, Class c,
     /* [class.access]/4: "access control is applied to it" */
     if (Checked checked = AccessRules(context).accessible(at, *best); !checked)
         return checked.failure();
+    /* [class.copy.ctor]/14: a defaulted copy or move constructor (the
+       default constructor's is handled above) copies as the implicit one:
+       a trivial one, the object's bytes */
+    if (best->is_defaulted()) {
+        if (c.has_nontrivial_copy())
+            return context.not_yet(at, "class.copy.ctor",
+                                   "an implicitly-defined non-trivial copy "
+                                   "constructor");
+        return new (context) LvalueToRvalue{arguments[0]};
+    }
     if (best->parameters().variadic())
         return context.not_yet(at, "class.ctor",
                                "a call of a variadic constructor");

@@ -198,10 +198,33 @@ void Context::make_defaulted(Function function, Class of)
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     /* [class.dtor]/8: trivial "if it is not user-provided and if: the
        destructor is not virtual" and its subobjects' are */
-    if (function.name().is_destructor())
+    if (function.name().is_destructor()) {
         record.nontrivial_destructor = function.is_virtual();
-    else
+        return;
+    }
+    if (!function.is_constructor())
+        return;
+    if (function.parameters().empty()) {
         record.nontrivial_default_constructor = false;
+        return;
+    }
+    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
+       is not user-provided" (and its subobjects' are, decided at the
+       class's closing brace): not trivial while another is user-provided */
+    bool provided = false;
+    for (Declaration member : of.members()) {
+        auto other = member.as_function();
+        if (!other || !other->is_constructor() || other->is_defaulted())
+            continue;
+        ParameterList parameters = other->parameters();
+        if (parameters.size() != 1 || parameters.variadic())
+            continue;
+        auto reference = (*parameters.begin()).type.as_reference();
+        provided = provided ||
+                   (reference &&
+                    reference->referred().unqualified() == Type::of_class(of));
+    }
+    record.nontrivial_copy = provided;
 }
 
 void Context::member_initializers(Function constructor,

@@ -265,7 +265,9 @@ DeclaredAssignments SpecialMemberRules::declared_assignments(Class c)
     Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (!f || !(f->name() == name))
+        /* (a defaulted copy assignment operator is the implicit one,
+           [class.copy.assign]/12) */
+        if (!f || !(f->name() == name) || f->is_defaulted())
             continue;
         counted.any++;
         if (f->parameters().size() != 1)

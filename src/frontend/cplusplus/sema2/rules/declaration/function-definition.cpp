@@ -201,22 +201,50 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
     return function;
 }
 
+/* the class `of` itself, referred to by a reference type `type` (cv
+   ignored): a copy or move member's parameter or return type
+   ([class.copy.ctor]/2, [class.copy.assign]/1) */
+static Optional<ReferenceType> reference_to_class(Type type, Class of)
+{
+    auto reference = type.as_reference();
+    if (!reference)
+        return none_value;
+    auto c = reference->referred().as_class();
+    if (!c || !(*c == of))
+        return none_value;
+    return reference;
+}
+
 /* [dcl.fct.def.default]/1: "A function definition whose function-body is
    of the form = default ; is called an explicitly-defaulted definition";
    /2.1: it shall "be a special member function or a comparison operator
-   function".  Of them, a default constructor and a destructor defaulted
-   in their class, defined as the implicit ones ([class.default.ctor]/4,
-   [class.dtor]/10) */
+   function".  Of them, a default constructor, a copy or move constructor,
+   a copy assignment operator and a destructor defaulted in their class,
+   defined as the implicit ones ([class.default.ctor]/4,
+   [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
 Analysed<Function>
 DeclarationRules::defaulted_definition(syntax::FunctionBody written,
                                        Function function, Class of)
 {
     ParameterList parameters = function.parameters();
-    bool default_constructor = function.is_constructor() &&
-                               parameters.empty() && !parameters.variadic();
-    if (!default_constructor && !function.name().is_destructor())
+    bool one = parameters.size() == 1 && !parameters.variadic();
+    Optional<ReferenceType> parameter;
+    if (one)
+        parameter = reference_to_class((*parameters.begin()).type, of);
+    bool constructor =
+        function.is_constructor() &&
+        ((parameters.empty() && !parameters.variadic()) || parameter);
+    /* [class.copy.assign]/1: X& X::operator=(const X&) (or X&); a move
+       assignment operator, which deletes the implicit copy, is not
+       modelled yet */
+    auto returned = reference_to_class(function.return_type(), of);
+    bool copy_assignment =
+        function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal) &&
+        parameter && parameter->is_lvalue() && returned &&
+        returned->is_lvalue() && !returned->referred().qualifiers().any();
+    if (!constructor && !copy_assignment && !function.name().is_destructor())
         return context.not_yet(written, "dcl.fct.def.default",
-                               "a defaulted copy, move or comparison "
+                               "a defaulted move assignment or comparison "
                                "function");
     context.make_defaulted(function, of);
     return function;

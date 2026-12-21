@@ -893,13 +893,21 @@ implicit-deletion rule of [class.default.ctor]/2 applies at a use, with
 clang's "explicitly defaulted function was implicitly deleted here".
 Lowering calls the implicit members (`Class::provided_destructor` is none
 for a defaulted destructor).  `__is_trivially_destructible` now asks the
-class (it answered true for every class).  Not yet: defaulted copy and
-move constructors and assignments, comparison operators
+class (it answered true for every class).  A defaulted copy or move
+constructor is chosen by overload resolution as a declared one (so a
+move constructor still deletes the implicit copy, [class.copy.ctor]/6)
+and copies the object's bytes as the trivial implicit one; a defaulted
+copy assignment operator is not counted as declared, so the implicit
+assignment's rules apply ([class.copy.assign]/12).  Copy constructors
+stay trivial unless another is user-provided ([class.copy.ctor]/11).
+Not yet: a defaulted move assignment, comparison operators
 ([class.compare.default]), a definition defaulted outside its class
 (user-provided), clang's -Wdefaulted-function-deleted.  Tests:
 `src/test/cxx/run/sema2-defaulted.cpp`,
+`src/test/cxx/run/sema2-defaulted-copy.cpp`,
 `src/test/diag/sema2-defaulted-ill-formed.cpp`.  vtest sema2: 16,016 ->
-15,918 refusals; runs first refused at [dcl.fct.def.default] 29 -> 18.
+15,918 refusals (default constructor and destructor) -> 15,878 (copy and
+move); runs first refused at [dcl.fct.def.default] 29 -> 18 -> 12.
 
 ## With the parser
 
