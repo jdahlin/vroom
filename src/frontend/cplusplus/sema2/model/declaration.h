@@ -24,6 +24,26 @@ class Type;
 enum class TemplateParameterKind : uint8_t;
 class Variable;
 
+/* [temp.param]: where a template-parameter is: `depth` the number of
+   template-heads enclosing its own, `index` its place in its own
+   ([temp.param]/1's order); the identity a parameter keeps after its name
+   is gone (a redeclaration may rename it, [temp.over.link]/6) */
+struct TemplateParameterPosition {
+    uint16_t depth = 0;
+    uint16_t index = 0;
+    constexpr uint32_t packed() const
+    {
+        return uint32_t{depth} << 16 | index;
+    }
+    static constexpr TemplateParameterPosition unpacked(uint32_t packed)
+    {
+        return {.depth = static_cast<uint16_t>(packed >> 16),
+                .index = static_cast<uint16_t>(packed & 0xffff)};
+    }
+    friend constexpr bool operator==(TemplateParameterPosition,
+                                     TemplateParameterPosition) = default;
+};
+
 /* [basic.pre]/3: the kinds of entity the model declares so far */
 enum class DeclarationKind : uint8_t {
     Function,          /* [dcl.fct] */
@@ -92,6 +112,8 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Type> as_type_alias() const;
     /* [temp.param]: the kind of the template-parameter it is */
     Optional<TemplateParameterKind> as_template_parameter() const;
+    /* [temp.param]: where the template-parameter it is stands */
+    Optional<TemplateParameterPosition> template_parameter_position() const;
 };
 
 } // namespace cplusplus::sema2

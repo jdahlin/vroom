@@ -103,6 +103,11 @@ class Context : public Diagnostics
     }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
+    /* [temp.param]/3: the type of the type-parameter at `position` */
+    Type template_parameter_type(TemplateParameterPosition position)
+    {
+        return Type::template_parameter(storage, position);
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);
@@ -190,6 +195,10 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
+    /* [basic.scope.param]/1: a later parameter-declaration of a
+       parameter-declaration-clause is being read, in which an earlier
+       parameter's name is in scope (not declared there yet) */
+    bool after_first_parameter = false;
     /* [stmt.if] */
     Statement if_statement(Location at, Optional<Statement> init,
                            Expression condition, Statement then,

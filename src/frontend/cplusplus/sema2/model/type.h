@@ -163,6 +163,10 @@ enum class CompoundKind : uint8_t {
     VariadicFunction,
     NoexceptFunction,
     NoexceptVariadicFunction,
+    /* [temp.param]/3: the type a type-parameter names, not known until
+       its template is instantiated; `bound` its position, as
+       TemplateParameterPosition::packed() */
+    TemplateTypeParameter,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -228,6 +232,15 @@ class Type
        the expression `bound` */
     static Type array_of_variable_bound(Storage &storage, Type element,
                                         ExpressionIndex bound);
+    /* [temp.param]/3: the type the type-parameter at `position` names */
+    static Type template_parameter(Storage &storage,
+                                   TemplateParameterPosition position);
+    /* [temp.dep.type]/7: a dependent type: a template parameter, or a
+       type made from one */
+    bool is_dependent() const;
+    /* the position of the type-parameter it is, of a template
+       parameter's type */
+    Optional<TemplateParameterPosition> as_template_parameter() const;
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)

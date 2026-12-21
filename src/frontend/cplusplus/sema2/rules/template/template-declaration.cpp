@@ -52,6 +52,20 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     });
 }
 
+/* [temp.param]: the position of the next parameter of the template-head
+   being read: its depth the template-heads enclosing it (each a region of
+   template parameters, [temp.local]/6), its index the parameters before
+   it */
+static TemplateParameterPosition
+next_position(Scope current, const ScratchFrame<TemplateParameter> &parameters)
+{
+    uint16_t depth = 0;
+    for (Optional<Scope> s = current; s; s = s->enclosing())
+        if (s->is_template_parameters())
+            depth++;
+    return {.depth = depth, .index = static_cast<uint16_t>(parameters.size())};
+}
+
 /*
  * [temp.param]/1:
  *
@@ -137,6 +151,8 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
     TemplateParameter parameter{.kind = TemplateParameterKind::Type,
                                 .name = none_value,
                                 .where = context.location(written),
+                                .position =
+                                    next_position(context.scope(), *parameters),
                                 .pack = false,
                                 .default_argument = none_value};
     syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
@@ -181,6 +197,8 @@ Checked DeclarationRules::non_type_parameter(
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
                                 .name = none_value,
                                 .where = context.location(written),
+                                .position =
+                                    next_position(context.scope(), *parameters),
                                 .pack = false,
                                 .default_argument = none_value};
     syntax::ParameterDeclarationParts parts =

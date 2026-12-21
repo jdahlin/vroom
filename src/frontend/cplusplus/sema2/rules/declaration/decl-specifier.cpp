@@ -312,8 +312,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
        a type not known until instantiation */
     if (found->as_template_parameter() == TemplateParameterKind::Type)
-        return context.not_yet(identifier, "temp.dep.type",
-                               "a type that depends on a template parameter");
+        return context.template_parameter_type(
+            *found->template_parameter_position());
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }

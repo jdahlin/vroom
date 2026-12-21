@@ -1161,6 +1161,40 @@ Optional<TemplateParameterKind> Declaration::as_template_parameter() const
     return home->declarations[slot].detail.template_parameter_kind();
 }
 
+Optional<TemplateParameterPosition>
+Declaration::template_parameter_position() const
+{
+    if (kind() != DeclarationKind::TemplateParameter)
+        return none_value;
+    return home->declarations[slot].detail.template_parameter_position();
+}
+
+Type Type::template_parameter(Storage &storage,
+                              TemplateParameterPosition position)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::TemplateTypeParameter,
+         .bound = position.packed()});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_dependent() const
+{
+    auto record = stored_.compound_record();
+    return record && home->compound_types[*record].dependent;
+}
+
+Optional<TemplateParameterPosition> Type::as_template_parameter() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::TemplateTypeParameter)
+        return none_value;
+    return TemplateParameterPosition::unpacked(r.bound);
+}
+
 Optional<Type> Declaration::as_type_alias() const
 {
     if (kind() != DeclarationKind::TypeAlias)

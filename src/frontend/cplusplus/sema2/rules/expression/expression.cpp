@@ -306,6 +306,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
+    /* [basic.scope.param]/1: it may name an earlier parameter, whose
+       names this analysis does not declare before the body */
+    if (context.after_first_parameter)
+        return context.not_yet(identifier, "basic.scope.param",
+                               "a name in a later parameter-declaration");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

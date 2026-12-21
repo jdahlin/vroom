@@ -835,8 +835,8 @@ Scope Context::template_parameter_scope(
     for (TemplateParameter parameter : parameters)
         if (parameter.name)
             declare(*parameter.name, parameter.where,
-                    {.detail =
-                         DeclarationDetail::template_parameter(parameter.kind),
+                    {.detail = DeclarationDetail::template_parameter(
+                         parameter.kind, parameter.position),
                      .defined = true,
                      .internal = false});
     return region;

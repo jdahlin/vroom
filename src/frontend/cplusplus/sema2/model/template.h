@@ -25,6 +25,8 @@ struct TemplateParameter {
     /* [temp.param]/2: its identifier, when it has one */
     Optional<Name> name;
     Location where;
+    /* its depth and place among its template-head's parameters */
+    TemplateParameterPosition position;
     /* [temp.param]/18: a template parameter pack */
     bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this

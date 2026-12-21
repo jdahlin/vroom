@@ -69,10 +69,14 @@ class DeclarationDetail
     {
         return {DeclarationKind::Template, i.position()};
     }
-    static DeclarationDetail template_parameter(TemplateParameterKind kind)
+    /* (a parameter's position and kind in one word: 14 bits of depth
+       are more than [implimits] asks) */
+    static DeclarationDetail
+    template_parameter(TemplateParameterKind kind,
+                       TemplateParameterPosition position)
     {
         return {DeclarationKind::TemplateParameter,
-                static_cast<uint32_t>(kind)};
+                position.packed() << 2 | static_cast<uint32_t>(kind)};
     }
 
     DeclarationKind kind() const
@@ -125,7 +129,12 @@ class DeclarationDetail
     TemplateParameterKind template_parameter_kind() const
     {
         expect(kind_ == DeclarationKind::TemplateParameter);
-        return static_cast<TemplateParameterKind>(position);
+        return static_cast<TemplateParameterKind>(position & 3);
+    }
+    TemplateParameterPosition template_parameter_position() const
+    {
+        expect(kind_ == DeclarationKind::TemplateParameter);
+        return TemplateParameterPosition::unpacked(position >> 2);
     }
 
   private:

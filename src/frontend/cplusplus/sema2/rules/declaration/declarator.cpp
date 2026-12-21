@@ -600,12 +600,14 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     list.object_cv = object_cv;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
+    Restore<bool> later(context.after_first_parameter, false);
     for (syntax::ParameterDeclaration declaration : declarations) {
         if (Checked checked = parameter_declaration(declaration, list, names);
             !checked) {
             context.drop_parameters(list);
             return checked.failure();
         }
+        context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
