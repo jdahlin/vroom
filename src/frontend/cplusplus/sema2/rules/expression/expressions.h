@@ -328,6 +328,11 @@ class ExpressionRules
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,
        [temp.arg.explicit]) */
+    Analysed<Expression>
+    template_id_call(PostfixOperationCall written, SyntaxElement template_id,
+                     LookupResult found, bool argument_dependent, Scope scope,
+                     const ScratchFrame<Expression> &arguments,
+                     const ScratchFrame<SyntaxElement> &written_arguments);
     Analysed<Expression> named_call(
         SyntaxElement callee, Location place, Name name, LookupResult found,
         bool argument_dependent, const ScratchFrame<Expression> &arguments,

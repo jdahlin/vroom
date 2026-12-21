@@ -709,6 +709,17 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* [expr.prim.id.qual]/1: a qualified-id's template-id, where it ends in
+   one */
+inline SyntaxElement template_of_qualified_id(QualifiedId written)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && SimpleTemplateId::accepts(e.kind()))
+            found = e;
+    return found;
+}
+
 /* [temp.variadic]/5: a template-argument's type-id that is a pack
    expansion: its `...`, the last part (none: no expansion), and the
    pattern, a name when the type-id is a name and `...` alone */
