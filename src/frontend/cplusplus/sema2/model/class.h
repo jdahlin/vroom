@@ -125,6 +125,17 @@ class Class : public Declaration
     Optional<Function> destructor() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
+    /* [class.virtual]/1: "A class that declares or inherits a virtual
+       function is called a polymorphic class" */
+    bool is_polymorphic() const;
+    /* [class.pre]/5: marked with the class-virt-specifier final */
+    bool is_final() const;
+    /* [abi:vtable-components]: the virtual function pointers its virtual
+       table has */
+    uint32_t vtable_functions() const;
+    /* [abi:class-types]: its primary base class, the first base when that
+       one is polymorphic (sema2 refuses a polymorphic base after it) */
+    Optional<Class> primary_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
        purposes of calls: passed and returned through memory */
     bool is_nontrivial_for_calls() const

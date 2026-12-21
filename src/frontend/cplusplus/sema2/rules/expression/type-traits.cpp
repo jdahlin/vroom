@@ -60,6 +60,19 @@ enum class Completeness : uint8_t {
     BoundedElement,
     Itself,
 };
+/* [class.dtor]/12: "If a class has a base class with a virtual
+   destructor, its destructor (whether user- or implicitly-declared) is
+   virtual" */
+static bool virtual_destructor(Class c)
+{
+    if (auto declared = c.destructor())
+        return declared->is_virtual();
+    uint32_t virtual_bases = 0;
+    for (BaseClass base : c.bases())
+        virtual_bases += static_cast<uint32_t>(virtual_destructor(base.base));
+    return virtual_bases != 0;
+}
+
 static Completeness completeness(TypeTraitKind trait)
 {
     switch (trait) {
@@ -282,12 +295,18 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        (no virtual function or virtual base class in the model) */
     case TypeTraitKind::IsEmpty:
         return c && !is_union && !u.as_array() && c->is_empty();
-    /* (no virtual function, abstract class or class-virt-specifier in the
-       model) */
+    /* [meta.unary.prop] is_polymorphic: "T is a polymorphic class
+       ([class.virtual])" */
     case TypeTraitKind::IsPolymorphic:
-    case TypeTraitKind::IsAbstract:
+        return c && c->is_polymorphic();
+    /* is_final: "T is a class type marked with the class-virt-specifier
+       final"; has_virtual_destructor: "T has a virtual destructor" */
     case TypeTraitKind::IsFinal:
+        return c && c->is_final();
     case TypeTraitKind::HasVirtualDestructor:
+        return c && virtual_destructor(*c);
+    /* (no pure virtual function in the model: no abstract class) */
+    case TypeTraitKind::IsAbstract:
         return false;
     /* [meta.unary.prop] is_destructible: "Either T is a reference type, or
        T is a complete object type for which the expression

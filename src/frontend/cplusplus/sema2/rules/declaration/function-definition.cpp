@@ -43,6 +43,17 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     Scope target = context.scope();
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
+    /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
+       initial declaration of a non-static class member function" (clang: of a
+       member's definition outside its class, its own message) */
+    if (specifiers.virtual_ && qualified_id)
+        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only be specified inside "
+                                  "the class definition");
+    if (specifiers.virtual_)
+        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
     if (qualified_id) {
         auto nominated = declarator_qualifier(qualified_id);
         if (!nominated)

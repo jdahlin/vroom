@@ -80,6 +80,18 @@ struct DeclSpecifiers {
     ConstexprSpecifier constexpr_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
+    /* [dcl.fct.spec]/2: virtual, where it is written */
+    SyntaxElement virtual_;
+    /* no type-specifier, only function-specifiers: a constructor's or
+       destructor's ([class.ctor]/1, [class.dtor]/1) */
+    bool typeless = false;
+};
+
+/* [class.virtual]: what a member function's declaration says of its
+   virtualness: the virtual specifier, and the virt-specifiers override
+   and final ([class.mem]/1) */
+struct VirtualSpecifiers {
+    SyntaxElement virtual_, override_, final_;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -290,7 +302,14 @@ class DeclarationRules
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
                                        ConstexprSpecifier constexpr_,
-                                       bool static_);
+                                       bool static_,
+                                       VirtualSpecifiers virtuals = {});
+    /* [class.virtual]: whether the member function `f` is virtual, the
+       one it overrides, and their rules */
+    Checked virtual_function(SyntaxElement id, Function f, Class of,
+                             VirtualSpecifiers virtuals);
+    /* [class.mem]/1: a virt-specifier-seq's override and final */
+    void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     Checked base_clause(Class derived, BaseClause written);
     Analysed<Class> base_class(const syntax::BaseSpecifierParts &parts);

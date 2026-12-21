@@ -177,6 +177,41 @@ class Lowering
     void leave(codegen::gen::FunctionBuilder &b);
     void call_constructor(Symbol constructor, codegen::gen::Value at,
                           codegen::gen::FunctionBuilder &b);
+    /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
+       table ([abi:vtable-components]) and type_info object
+       ([abi:rtti-layout]), defined here or in the unit of its key
+       function ([abi:vague-vtable]); its deleting destructor (D0) */
+    struct ClassSymbols {
+        Class of;
+        Optional<Symbol> vtable, typeinfo, deleting;
+    };
+    OwnedArray<ClassSymbols> class_symbols;
+    ClassSymbols &symbols_of(Class c);
+    Optional<Function> key_function(Class c);
+    Symbol vtable_symbol(Class c);
+    Symbol typeinfo_symbol(Class c);
+    Symbol deleting_destructor(Class c);
+    /* the base object destructor (D2) of class `c`: its declared one's or
+       the implicit one's */
+    Symbol base_destructor(Class c);
+    /* the virtual table pointer of the object at `at` set to class `c`'s
+       table ([abi:class-types]: at offset zero) */
+    void store_vtable_pointer(Class c, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
+    /* [class.virtual]/2: the address of the final overrider of virtual
+       function `f` of the object `object` points to, read from its
+       virtual table */
+    codegen::gen::Value virtual_callee(Function f, codegen::gen::Value object,
+                                       codegen::gen::FunctionBuilder &b);
+    /* [class.dtor]/12: a deleting destructor: the complete object's
+       destructor, then operator delete(void*, size_t) of its storage */
+    struct DeletingBody {
+        Class of;
+        Symbol symbol;
+    };
+    OwnedArray<DeletingBody> deleting_bodies;
+    void deleting_body(const DeletingBody &body);
+    Optional<Symbol> abi_class_type_info, abi_si_class_type_info, sized_delete;
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;

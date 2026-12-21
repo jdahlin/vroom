@@ -93,10 +93,15 @@ void Lowering::translation_unit()
        it is walked) */
     uint32_t next = 0;
     uint32_t next_implicit = 0;
+    uint32_t next_deleting = 0;
     while (next < inline_used.size() ||
-           next_implicit < implicit_members.size()) {
+           next_implicit < implicit_members.size() ||
+           next_deleting < deleting_bodies.size()) {
         if (next < inline_used.size()) {
             function(inline_used[next++]);
+        } else if (next_deleting < deleting_bodies.size()) {
+            DeletingBody body = deleting_bodies[next_deleting++];
+            deleting_body(body);
         } else {
             /* (a copy: the body may append to the list) */
             ImplicitMember member = implicit_members[next_implicit++];
@@ -140,6 +145,9 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     live.resize(0);
     failed = false;
     this_value = b.parameter(0, Scalar::Ptr);
+    /* [class.cdtor]/4: the destructor's own class's virtual functions */
+    if (member.destructor && member.of.is_polymorphic())
+        store_vtable_pointer(member.of, *this_value, b);
     if (member.destructor)
         destroy_subobjects(member.of, *this_value, b);
     else
@@ -232,6 +240,19 @@ void Lowering::function(Function f, Optional<Symbol> as)
        members, before its compound-statement */
     if (f.is_constructor())
         initialize_subobjects(*f.object_class(), *this_value, f, b);
+    /* [class.cdtor]/4: "When a virtual function is called directly or
+       indirectly from a constructor or from a destructor ... the function
+       called is the final overrider in the constructor’s or destructor’s
+       class" */
+    Optional<Class> of = f.object_class();
+    if (f.name().is_destructor() && of->is_polymorphic())
+        store_vtable_pointer(*of, *this_value, b);
+    /* [abi:vague-vtable]: the virtual table with its key function */
+    if (of && !as) {
+        auto key = key_function(*of);
+        if (key && *key == f)
+            (void)vtable_symbol(*of);
+    }
     statement(*body, b);
     if (failed)
         return;
@@ -863,6 +884,9 @@ void Lowering::initialize_subobjects(Class c, Value at,
             default_initialize(base.base, place, b);
         end_full_expression(mark, b);
     }
+    /* [class.cdtor]/4: after the bases, before the members */
+    if (c.is_polymorphic())
+        store_vtable_pointer(c, at, b);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -1134,17 +1158,19 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     codegen::gen::Signature &signature = abi.signature;
     /* [expr.call]/7: "The postfix-expression is sequenced before each
        expression in the expression-list" */
-    Value callee;
-    if (named)
-        callee = b.symbol_address(function_symbol(*named).reference());
-    else
-        callee = expression(e.callee(), b);
     /* [class.this]/1: a member function's object pointer, `this`, comes
        before the parameters ([abi:calls]: an sret pointer is apart from
        them, SPEC-vir.md 9.2) */
     Optional<Value> object_pointer;
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
+    Value callee;
+    if (named && named->is_virtual() && e.kind() == ExpressionKind::MemberCall)
+        callee = virtual_callee(*named, *object_pointer, b);
+    else if (named)
+        callee = b.symbol_address(function_symbol(*named).reference());
+    else
+        callee = expression(e.callee(), b);
     /* [class.ctor]/2: a constructor's object is the one the prvalue
        initializes */
     if (e.kind() == ExpressionKind::Construct)
@@ -1644,6 +1670,13 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
            a materialized temporary of a prvalue among them) */
         Value right = address(e.assigned_value(), b);
         Value left = address(object, b);
+        /* [class.copy.assign]/12: the subobjects, not the virtual table
+           pointer: the left object's dynamic type stays */
+        if (object.type().as_class()->is_polymorphic()) {
+            b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8,
+                   layout.size - 8);
+            return left;
+        }
         b.copy(left, layout.alignment, right, layout.alignment, layout.size);
         return left;
     }

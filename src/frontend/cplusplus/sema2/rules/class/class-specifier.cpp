@@ -59,6 +59,12 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
+    /* [class.pre]/5: "If a class is marked with the class-virt-specifier
+       final and it appears as a class-or-decltype in a base-clause, the
+       program is ill-formed" (the base-clause's check) */
+    if (SyntaxElement virt = syntax::class_virt_specifier(head);
+        virt && context.spells(virt, "final"))
+        context.make_final(*defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
     if (BaseClause clause = head.base_clause())
@@ -229,6 +235,14 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
                                           "base class '{}' specified more "
                                           "than once as a direct base class",
                                           Declaration(*base));
+        if (base->is_final()) {
+            Failed failed = context.ill_formed(parts.identifier, "class.pre",
+                                               "base '{}' is marked 'final'",
+                                               Declaration(*base));
+            context.note(base->where(), "'{}' declared here",
+                         Declaration(*base));
+            return failed;
+        }
         /* [class.access.base]/2: "In the absence of an access-specifier
            for a base class, public is assumed when the derived class is
            defined with the class-key struct and private is assumed when the
@@ -407,6 +421,9 @@ void DeclarationRules::member_declaration(
                                    !declarators.empty(), flags);
     if (!type)
         return;
+    /* (virtual ~C(); declares a destructor, as one with no
+       decl-specifiers) */
+    Restore<bool> constructor(constructor_declarator, flags.typeless);
     /* [class.mem]/1: a member-declaration of a class and no declarator
        declares the class alone */
     if (declarators.empty() && (type->as_class() || type->is_enumeration()))
@@ -434,20 +451,22 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
 {
     syntax::MemberDeclaratorParts parts{.declarator = member};
     bool other = false;
+    VirtualSpecifiers virtuals{
+        .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
     if (!member.is_token())
         MemberDeclarator(member).visit(Overloaded{
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
                 parts = syntax::member_declarator_parts(with);
                 other = with.attribute_specifier_seq() ||
-                        with.pure_specifier() || with.requires_clause() ||
-                        with.virt_specifier_seq();
+                        with.pure_specifier() || with.requires_clause();
+                virt_specifiers(parts.virt_specifiers, virtuals);
             },
         });
     if (other) {
         context.not_yet(member, "class.mem",
-                        "a member-declarator with a virt-specifier, "
-                        "pure-specifier, requires-clause or attribute");
+                        "a member-declarator with a pure-specifier, "
+                        "requires-clause or attribute");
         return;
     }
     if (parts.bit_field) {
@@ -463,6 +482,12 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
+    if (flags.virtual_ && !meaning->function) {
+        context.ill_formed(flags.virtual_, "dcl.fct.spec",
+                           "'virtual' can only appear on non-static member "
+                           "functions");
+        return;
+    }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
     if (parts.initializer && (meaning->function || flags.typedef_)) {
@@ -472,7 +497,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     if (meaning->function) {
-        (void)member_function(*meaning, type, flags.constexpr_, static_);
+        (void)member_function(*meaning, type, flags.constexpr_, static_,
+                              virtuals);
         return;
     }
     /* [class.static.data]/3: a static data member's declaration in its
@@ -616,8 +642,7 @@ void DeclarationRules::member_function_definition(
     syntax::FunctionDefinition written,
     ScratchFrame<MemberFunctionBody> *bodies)
 {
-    if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
-        written.requires_clause()) {
+    if (written.attribute_specifier_seq() || written.requires_clause()) {
         context.not_yet(written, "class.mfct",
                         "this member function definition");
         return;
@@ -636,7 +661,8 @@ void DeclarationRules::member_function_definition(
     if (!meaning)
         return;
     Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
     if (constructor_declarator && !names_constructor(*meaning)) {
         context.not_yet(written, "class.ctor",
                         "a function definition without decl-specifiers "
@@ -657,9 +683,12 @@ void DeclarationRules::member_function_definition(
     }
     if (!member_storage(specifiers.storage, true))
         return;
-    auto declared =
-        member_function(*meaning, meaning->type, specifiers.constexpr_,
-                        specifiers.storage.kind == StorageClass::Static);
+    VirtualSpecifiers virtuals{
+        .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
+    virt_specifiers(syntax::function_virt_specifiers(written), virtuals);
+    auto declared = member_function(
+        *meaning, meaning->type, specifiers.constexpr_,
+        specifiers.storage.kind == StorageClass::Static, virtuals);
     if (!declared)
         return;
     context.make_inline(*declared);
@@ -698,9 +727,25 @@ Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
 Analysed<Function>
 DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   Type returns, ConstexprSpecifier constexpr_,
-                                  bool static_)
+                                  bool static_, VirtualSpecifiers virtuals)
 {
     SyntaxElement id = meaning.id;
+    /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
+       initial declaration of a non-static class member function"; of a
+       constructor, clang's "constructor cannot be declared 'virtual'" */
+    if (virtuals.virtual_ && static_) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(virtuals.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
+    }
+    if (virtuals.virtual_ && constructor_declarator &&
+        !context.name(id).is_destructor()) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(id, "class.ctor",
+                                  "constructor cannot be declared "
+                                  "'virtual'");
+    }
     /* [class.static.mfct]/2: "A static member function shall not be
        virtual ... and it shall not be declared const, volatile, or const
        volatile" */
@@ -749,11 +794,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  false, constexpr_.kind, false);
     if (static_)
         context.make_static_member(declared);
+    Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
-        context.make_destructor(declared, *context.scope().owner()->as_class());
+        context.make_destructor(declared, of);
     else if (constructor_declarator)
-        context.make_constructor(declared,
-                                 *context.scope().owner()->as_class());
+        context.make_constructor(declared, of);
+    if (!static_ && (!constructor_declarator || name.is_destructor()))
+        if (Checked checked = virtual_function(id, declared, of, virtuals);
+            !checked)
+            return checked.failure();
     return declared;
 }
 
@@ -795,15 +844,27 @@ void DeclarationRules::constructor_declaration(
         });
     Restore<bool> constructor(constructor_declarator, true);
     for (SyntaxElement member : declarators) {
+        /* (a destructor's virt-specifiers: ~C() override) */
+        VirtualSpecifiers virtuals;
+        SyntaxElement written_declarator = member;
         if (!member.is_token() &&
             MemberDeclaratorWithParts::accepts(member.kind())) {
-            context.not_yet(member, "class.ctor",
-                            "a constructor's declarator with an "
-                            "initializer, virt-specifier or attribute");
-            continue;
+            MemberDeclaratorWithParts with(member);
+            syntax::MemberDeclaratorParts parts =
+                syntax::member_declarator_parts(with);
+            if (with.attribute_specifier_seq() || with.pure_specifier() ||
+                with.requires_clause() || parts.initializer ||
+                parts.bit_field) {
+                context.not_yet(member, "class.ctor",
+                                "a constructor's declarator with an "
+                                "initializer or attribute");
+                continue;
+            }
+            virt_specifiers(parts.virt_specifiers, virtuals);
+            written_declarator = parts.declarator;
         }
-        auto meaning =
-            declarator(member, Type::fundamental(FundamentalType::Void));
+        auto meaning = declarator(written_declarator,
+                                  Type::fundamental(FundamentalType::Void));
         if (!meaning)
             continue;
         if (!names_constructor(*meaning)) {
@@ -812,7 +873,7 @@ void DeclarationRules::constructor_declaration(
                             "that declares no constructor");
             continue;
         }
-        (void)member_function(*meaning, meaning->type, {}, false);
+        (void)member_function(*meaning, meaning->type, {}, false, virtuals);
     }
 }
 

@@ -29,15 +29,35 @@ bool Mangler::is_exempt(Declaration entity) const
 
 void Mangler::implicit_member_symbol(Class c, bool destructor)
 {
+    if (destructor)
+        implicit_member_symbol(c, itanium::Terminal::D2BaseDestructor);
+    else
+        implicit_member_symbol(c, itanium::Terminal::C2BaseConstructor);
+}
+
+void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
+{
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::NNestedName);
     prefix(c);
-    if (destructor)
-        writer.write(itanium::Terminal::D2BaseDestructor);
-    else
-        writer.write(itanium::Terminal::C2BaseConstructor);
+    writer.write(variant);
     writer.write(itanium::Terminal::EEnd);
     writer.write(itanium::Builtin::Void);
+}
+
+/* [abi:mangling-special-vtables]: the <special-name> of a virtual table
+   (TV <type>), a typeinfo structure (TI <type>) and a typeinfo name (TS
+   <type>) */
+void Mangler::special_symbol(itanium::Terminal which, Class c)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(which);
+    type(Type::of_class(c));
+}
+
+void Mangler::type_name(Class c)
+{
+    type(Type::of_class(c));
 }
 
 void Mangler::symbol(Declaration entity)
@@ -269,7 +289,9 @@ void Mangler::unqualified_name(Declaration entity)
     /* "::= D1  # complete object destructor ::= D2  # base object
        destructor" */
     if (entity.name().is_destructor()) {
-        if (complete_constructor)
+        if (deleting_destructor)
+            writer.write(itanium::Terminal::D0DeletingDestructor);
+        else if (complete_constructor)
             writer.write(itanium::Terminal::D1CompleteDestructor);
         else
             writer.write(itanium::Terminal::D2BaseDestructor);

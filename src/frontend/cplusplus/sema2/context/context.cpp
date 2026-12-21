@@ -410,6 +410,37 @@ void Context::make_inline(Function function)
         .inline_ = true;
 }
 
+void Context::make_final(Class c)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .final_ = true;
+}
+
+void Context::make_virtual(Function function, Class of, Optional<uint32_t> slot,
+                           bool final_)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    Storage::FunctionRecord &f =
+        storage.functions[storage.declarations[function.index()]
+                              .detail.function_record()];
+    record.polymorphic = true;
+    if (auto primary = of.primary_base())
+        record.vtable_functions =
+            std::max(record.vtable_functions, primary->vtable_functions());
+    f.virtual_ = true;
+    f.final_ = final_;
+    if (slot) {
+        f.vtable_slot = *slot;
+        return;
+    }
+    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
+    f.vtable_slot = record.vtable_functions;
+    record.vtable_functions++;
+    if (function.name().is_destructor())
+        record.vtable_functions++;
+}
+
 void Context::make_static_member(Function function)
 {
     storage
@@ -710,13 +741,13 @@ static bool repeated_base(Class c)
    bit-fields in the class and its base classes first declared in the same
    class", at most one base class subobject of a type, and no base class
    of the type of its first non-static data member (M(S), its first
-   member alone here); no virtual function or virtual base, which the
-   model has not.  Each member's and base's class is complete before it,
-   so its answer is already known */
+   member alone here); "has no virtual functions" (nor a virtual base,
+   which the model has not).  Each member's and base's class is complete
+   before it, so its answer is already known */
 static bool standard_layout(Class c)
 {
     uint8_t access = c.data_member_access();
-    bool standard = (access & (access - 1)) == 0;
+    bool standard = (access & (access - 1)) == 0 && !c.is_polymorphic();
     bool first = true;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -757,6 +788,12 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     /* (a class's bases are one run, made together before its members) */
     if (record.base_count == 0)
         record.first_base = storage.bases.next();
+    /* [class.virtual]/1: a class that inherits a virtual function is
+       polymorphic; its virtual table begins with its primary base's */
+    if (record.base_count == 0 && base.is_polymorphic()) {
+        record.polymorphic = true;
+        record.vtable_functions = base.vtable_functions();
+    }
     storage.bases.append(
         {.base = base.index(), .where = where, .access = access, .offset = 0});
     record.base_count++;
@@ -782,6 +819,13 @@ void Context::define_class(Class defined)
         record.nontrivial_default_constructor =
             record.nontrivial_default_constructor ||
             !base.base.has_trivial_default_constructor();
+    /* [class.default.ctor]/3.1, [class.copy.ctor]/11.1: "its class has no
+       virtual functions"; [class.dtor]/8: a virtual destructor is not
+       trivial (made by make_destructor) */
+    if (record.polymorphic) {
+        record.nontrivial_default_constructor = true;
+        record.nontrivial_copy = true;
+    }
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -863,6 +907,14 @@ void Context::lay_out(Class c)
     /* (in bits: a bit-field ends within a byte) */
     uint64_t data_bits = 0;
     uint32_t alignment = 1;
+    /* [abi:class-types]: "If C is a dynamic class type: ... If C has
+       no primary base class, allocate the virtual table pointer for C at
+       offset zero, and set sizeof(C), align(C), and dsize(C) to the
+       appropriate values for a pointer" */
+    if (c.is_polymorphic() && !c.primary_base()) {
+        data_bits = 64;
+        alignment = 8;
+    }
     /* [abi:class-types]: the non-virtual bases first, in declaration
        order: an empty one at offset zero, another at the data size
        rounded up to its alignment, which then grows by its data size

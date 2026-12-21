@@ -382,6 +382,13 @@ struct Storage {
            not trivial (declared, or a base's or member's is not) */
         Optional<DeclarationIndex> destructor;
         bool nontrivial_destructor = false;
+        /* [class.virtual]/1: a polymorphic class: it declares or inherits
+           a virtual function; its virtual table's function slots
+           ([abi:vtable-components]), its primary base's first */
+        bool polymorphic = false;
+        uint32_t vtable_functions = 0;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ = false;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
@@ -436,6 +443,12 @@ struct Storage {
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
         bool constructor = false;
+        /* [class.virtual]/1: a virtual function, and its function slot in
+           its class's virtual table ([abi:vtable-components]: a
+           destructor's two from it); /4: marked final */
+        bool virtual_ = false;
+        bool final_ = false;
+        uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
     };

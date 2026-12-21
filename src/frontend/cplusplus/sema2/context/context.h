@@ -183,6 +183,13 @@ class Context : public Diagnostics
     void make_inline(Function function);
     /* [class.static.mfct]: the function is a static member */
     void make_static_member(Function function);
+    /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
+       slot `slot` of its virtual table (a new one past the last when
+       none: [abi:vtable-components]); /4: final */
+    /* [class.pre]/5: `c` is marked final */
+    void make_final(Class c);
+    void make_virtual(Function function, Class of, Optional<uint32_t> slot,
+                      bool final_);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);

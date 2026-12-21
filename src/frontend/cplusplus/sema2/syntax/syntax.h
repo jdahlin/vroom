@@ -93,6 +93,58 @@ inline SyntaxElement function_declarator(FunctionDefinition written)
     return {};
 }
 
+/* [dcl.fct.def.general]/1: a function-definition's virt-specifier-seq: a
+   node, or its one virt-specifier as a token (after the declarator) */
+inline SyntaxElement function_virt_specifiers(FunctionDefinition written)
+{
+    SyntaxElement declarator = function_declarator(written);
+    bool after = false;
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (!e.is_token() && VirtSpecifierSeq::accepts(e.kind()))
+            return e;
+        if (after && e.is_identifier())
+            return e;
+        if (e == declarator)
+            after = true;
+    }
+    return {};
+}
+
+/* [class.mem]/1: a virt-specifier-seq's virt-specifiers (a node, or its
+   one virt-specifier as a token); [class.mem]/14: "A virt-specifier-seq
+   shall contain at most one of each virt-specifier" (three kept) */
+struct VirtSpecifierWords {
+    std::array<SyntaxElement, 3> words{};
+    uint32_t count = 0;
+};
+inline VirtSpecifierWords virt_specifier_words(SyntaxElement seq)
+{
+    VirtSpecifierWords out;
+    if (seq.is_token()) {
+        out.words[out.count++] = seq;
+        return out;
+    }
+    for (SyntaxElement word : seq.elements())
+        if (out.count < out.words.size())
+            out.words[out.count++] = word;
+    return out;
+}
+
+/* [class.pre]/1: a class-head's class-virt-specifier, the identifier
+   after its class-head-name's */
+inline SyntaxElement class_virt_specifier(ClassHead head)
+{
+    uint32_t identifiers = 0;
+    for (SyntaxElement word : SyntaxRef(head).elements()) {
+        if (!word.is_identifier())
+            continue;
+        identifiers++;
+        if (identifiers > 1)
+            return word;
+    }
+    return {};
+}
+
 inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
@@ -850,6 +902,9 @@ inline SyntaxElements member_specification_items(MemberSpecification written)
  */
 struct MemberDeclaratorParts {
     SyntaxElement declarator, width, initializer;
+    /* the virt-specifier-seq: a node, or its one virt-specifier as a
+       token */
+    SyntaxElement virt_specifiers;
     bool bit_field = false;
 };
 inline MemberDeclaratorParts
@@ -866,7 +921,10 @@ member_declarator_parts(MemberDeclaratorWithParts d)
             parts.initializer = e;
             continue;
         }
-        if (parts.bit_field && !parts.width)
+        if ((!e.is_token() && VirtSpecifierSeq::accepts(e.kind())) ||
+            (!first && !parts.bit_field && e.is_identifier()))
+            parts.virt_specifiers = e;
+        else if (parts.bit_field && !parts.width)
             parts.width = e;
         else if (first && (e.is_identifier() ||
                            (!e.is_token() && Declarator::accepts(e.kind()))))

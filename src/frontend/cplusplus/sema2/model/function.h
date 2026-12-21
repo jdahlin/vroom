@@ -145,6 +145,11 @@ class Function : public Declaration
     bool is_inline() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
+    /* [class.virtual]/1: a virtual function; its first slot among its
+       class's virtual function pointers; /4: declared final */
+    bool is_virtual() const;
+    uint32_t vtable_slot() const;
+    bool is_final() const;
     /* [class.ctor]/1: a constructor */
     bool is_constructor() const;
     /* [class.base.init]/9: the initializer a constructor's

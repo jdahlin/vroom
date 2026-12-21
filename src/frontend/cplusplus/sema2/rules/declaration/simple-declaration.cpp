@@ -33,6 +33,12 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                    static_cast<bool>(list), specifiers);
     if (!type)
         return type.failure();
+    /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
+       initial declaration of a non-static class member function" */
+    if (specifiers.virtual_)
+        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && (type->as_class() || type->is_enumeration()))
         return done;

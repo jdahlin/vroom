@@ -367,6 +367,21 @@ bool Function::is_static_member() const
     return function_record(*home, slot).static_member;
 }
 
+bool Function::is_virtual() const
+{
+    return function_record(*home, slot).virtual_;
+}
+
+uint32_t Function::vtable_slot() const
+{
+    return function_record(*home, slot).vtable_slot;
+}
+
+bool Function::is_final() const
+{
+    return function_record(*home, slot).final_;
+}
+
 bool Function::is_constructor() const
 {
     return function_record(*home, slot).constructor;
@@ -853,7 +868,7 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    bool empty = data_member_access() == 0;
+    bool empty = data_member_access() == 0 && !is_polymorphic();
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     return empty;
@@ -911,7 +926,7 @@ bool Class::declares_copy_constructor() const
    no private or protected direct base class */
 bool Class::is_aggregate() const
 {
-    bool aggregate = !has_constructors() &&
+    bool aggregate = !has_constructors() && !is_polymorphic() &&
                      (data_member_access() &
                       ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
     for (BaseClass base : bases())
@@ -945,6 +960,31 @@ bool Class::has_nontrivial_destructor() const
 {
     return home->classes[home->declarations[slot].detail.class_record()]
         .nontrivial_destructor;
+}
+
+bool Class::is_final() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()].final_;
+}
+
+bool Class::is_polymorphic() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .polymorphic;
+}
+
+uint32_t Class::vtable_functions() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .vtable_functions;
+}
+
+Optional<Class> Class::primary_base() const
+{
+    BaseList all = bases();
+    if (all.empty() || !(*all.begin()).base.is_polymorphic())
+        return none_value;
+    return (*all.begin()).base;
 }
 
 bool Class::has_trivial_default_constructor() const

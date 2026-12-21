@@ -29,6 +29,11 @@ vir::Target BackEnd::target() const
     }
 }
 
+bool BackEnd::rtti() const
+{
+    return cc::ast_builder_options(&unit)->rtti != 0;
+}
+
 bool BackEnd::windows() const
 {
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
@@ -206,6 +211,28 @@ Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
         cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
                                bytes_type(unit, size), storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+Symbol BackEnd::defined_data(const char *name, size_t length,
+                             const uint8_t *bytes, uint32_t size,
+                             uint32_t alignment,
+                             CheckedSpan<const cc::RawRelocation> relocations,
+                             bool vague)
+{
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
+    if (vague)
+        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+                 cc::AstSymbolFlagComdat;
+    cc::AstQualifiedType type = cc::ast_builder_type_qualified(
+        &unit, bytes_type(unit, size), cc::AstQualifierConst);
+    uint32_t s =
+        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length, type,
+                               cc::AstStorageNone, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
+                                    relocations.size());
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }

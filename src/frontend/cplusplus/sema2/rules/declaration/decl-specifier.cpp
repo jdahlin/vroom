@@ -96,6 +96,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                       "storage-class-specifier since C++17");
         /* [dcl.fct.spec] */
         case StandardKeyword::Virtual:
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'virtual' can only appear on "
+                                          "non-static member functions");
+            specifiers->virtual_ = specifier;
+            continue;
         case StandardKeyword::Explicit:
             return context.not_yet(specifier, "dcl.fct.spec",
                                    "a function-specifier");
@@ -180,6 +186,14 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
+    /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
+       decl-specifier-seq has function-specifiers alone (the declarator
+       says which it is) */
+    if (!type && specifiers && specifiers->virtual_ && !cv.const_ &&
+        !cv.volatile_) {
+        specifiers->typeless = true;
+        return Type::fundamental(FundamentalType::Void);
+    }
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
