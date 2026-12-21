@@ -582,7 +582,7 @@ struct Operands {
         record = zeroed<Storage::ExpressionRecord>();
         record.kind = ExpressionKind::Assignment;
         record.payload.assignment = {
-            .object = leaves[2], .operand = leaves[1], .value = leaves[0]};
+            .object = leaves[2], .value = leaves[0], .operand = leaves[1]};
         assignment = storage.expressions.append(record);
         record = zeroed<Storage::ExpressionRecord>();
         record.kind = ExpressionKind::DependentMember;
