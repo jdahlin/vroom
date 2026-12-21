@@ -288,10 +288,12 @@ static bool may_modify(Expression e)
         e.kind() == ExpressionKind::IndirectCall ||
         e.kind() == ExpressionKind::Construct)
         modifies++;
-    if (e.kind() == ExpressionKind::Call)
-        for (Parameter parameter : e.called().parameters())
+    if (e.kind() == ExpressionKind::Call) {
+        ParameterList parameters = e.called().parameters();
+        for (Parameter parameter : parameters)
             if (parameter.type.as_reference() || parameter.type.as_pointer())
                 modifies++;
+    }
     for (Expression operand : e.operands())
         if (may_modify(operand))
             modifies++;
