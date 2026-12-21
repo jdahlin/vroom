@@ -141,7 +141,10 @@ Checked DeclarationRules::partial_class_specialization(
     if (!parameters.empty())
         depth = parameters[0].position.depth;
     /* (the primary's own list names its pack where the primary has it) */
-    if (parameters.size() == of->parameter_count() &&
+    /* (a constrained one is more specialized by its constraints) */
+    if (parameters.size() == of->parameter_count() && !constraints.joined &&
+        static_cast<bool>(of->trailing_pack()) ==
+            (!arguments.empty() && arguments.back().expansion) &&
         TemplateRules(context).own_arguments(depth, parameters.size(),
                                              arguments.span()))
         return context.ill_formed(id, "temp.class.spec",
