@@ -1003,8 +1003,92 @@ void Context::data_member_accessed(Class c, MemberAccess access)
         .data_member_access |= static_cast<uint8_t>(access);
 }
 
+Type Context::builtin_va_list(Location at)
+{
+    VaListForm form = va_list_form();
+    if (form == VaListForm::CharPointer)
+        return pointer_to(Type::fundamental(FundamentalType::Char));
+    if (!va_list_class)
+        va_list_class = declare_va_list_class(at, form);
+    Type record = Type::of_class(*va_list_class);
+    if (form == VaListForm::TagArray)
+        return array_of(record, Optional<uint32_t>(1u));
+    return record;
+}
+
+/* [impl.clang]: x86-64 System V's (its ABI, "Variable Argument Lists") and
+   AAPCS64's (its "Variable argument lists") members */
+Class Context::declare_va_list_class(Location at, VaListForm form)
+{
+    Scope outer = current;
+    current = global;
+    bool language = c_language;
+    c_language = false;
+    Scope target = global;
+    if (form == VaListForm::Struct) {
+        Name std_name = name_of("std");
+        Optional<Namespace> std_;
+        if (auto found = global.find(std_name))
+            std_ = found->as_namespace();
+        if (!std_) {
+            DeclarationIndex declared =
+                create(std_name, at,
+                       {.detail = DeclarationDetail::namespace_(
+                            storage.namespaces.next()),
+                        .defined = true,
+                        .internal = false},
+                       global);
+            storage.namespaces.append(
+                {.members = region(declared, ScopeKind::Namespace),
+                 .inline_ = false});
+            hide(declared);
+            std_ = Namespace(storage, declared);
+            implicit_std = std_;
+        }
+        target = std_->members();
+    }
+    const char *tag = "__va_list_tag";
+    FundamentalType offset_type = FundamentalType::UnsignedInt;
+    if (form == VaListForm::Struct) {
+        tag = "__va_list";
+        offset_type = FundamentalType::Int;
+    }
+    Class made =
+        declare_hidden_class(target, at, name_of(tag), ClassKey::Struct);
+    current = made.members();
+    Type address = pointer_to(Type::fundamental(FundamentalType::Void));
+    Type offset = Type::fundamental(offset_type);
+    auto member = [&](const char *spelled, Type type) {
+        (void)declare_data_member(at, name_of(spelled), type, false);
+        data_member_accessed(made, MemberAccess::Public);
+    };
+    if (form == VaListForm::Struct) {
+        member("__stack", address);
+        member("__gr_top", address);
+        member("__vr_top", address);
+        member("__gr_offs", offset);
+        member("__vr_offs", offset);
+    } else {
+        member("gp_offset", offset);
+        member("fp_offset", offset);
+        member("overflow_arg_area", address);
+        member("reg_save_area", address);
+    }
+    define_class(made);
+    current = outer;
+    c_language = language;
+    return made;
+}
+
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
+    if (implicit_std && current.index() == global.index() &&
+        name == implicit_std->name()) {
+        Namespace revealed = *implicit_std;
+        implicit_std = none_value;
+        reveal(revealed);
+        return revealed;
+    }
     /* (its region's owner is the namespace: the record follows) */
     DeclarationIndex declared = declare(
         name, at,

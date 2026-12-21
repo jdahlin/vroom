@@ -355,6 +355,11 @@ class Context : public Diagnostics
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
+    /* [impl.clang]: the type __builtin_va_list names.  Where the target's
+       is a struct, a class the compiler declares on first use (`at`), with
+       the target's members: __va_list_tag in the global namespace or
+       std::__va_list, neither found by name lookup */
+    Type builtin_va_list(Location at);
     /* [dcl.enum]: an enumeration declared, a member of the current
        scope, with its region (its enumerators' when scoped); the
        underlying type `fixed` by an enum-base, or None */
@@ -556,6 +561,11 @@ class Context : public Diagnostics
     Optional<Type> return_type;
     Optional<Function> function_;
     Optional<Class> initializer_class;
+    Optional<Class> va_list_class;
+    /* std, declared for std::__va_list alone: a namespace-definition of
+       std reveals it */
+    Optional<Namespace> implicit_std;
+    Class declare_va_list_class(Location at, VaListForm form);
     uint32_t binaries = 0;
     bool c_language = false;
     bool linkage_direct = false;

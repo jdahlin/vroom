@@ -81,6 +81,8 @@ class SourceReader
     SourcePosition position(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
+    /* ... the name spelled `spelled`: a declaration the compiler makes */
+    Name name_of(const char *spelled);
     /* the name's identifier as written, NUL terminated, and its length */
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
@@ -146,8 +148,8 @@ class SourceReader
     FundamentalType difference_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
-       targets have them); none for void, _BitInt and va_list, which the
-       model does not lay out */
+       targets have them); none for void, _BitInt and the va_list types that
+       only the old analysis makes fundamental */
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
