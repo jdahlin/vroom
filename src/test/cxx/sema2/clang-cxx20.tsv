@@ -253,7 +253,7 @@ SemaCXX/builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
 SemaCXX/builtin-constant-p.cpp	not-yet	expr.reinterpret.cast
 SemaCXX/builtin-dump-struct.cpp	not-yet	dcl.fct.spec
 SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	dcl.fct.default
-SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	lex.name
+SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	temp.res
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	over.oper
 SemaCXX/builtin-object-size-cxx14.cpp	not-yet	dcl.init.aggr
 SemaCXX/builtin-overload-resolution.cpp	not-yet	lex.name
@@ -509,7 +509,7 @@ SemaCXX/vtable_pointer_authentication_attribute.cpp	not-parsed
 SemaCXX/warn-array-comparion.cpp	agree
 SemaCXX/warn-array-comparion.cpp#2	agree
 SemaCXX/warn-assignment-condition.cpp	not-yet	class.conv.fct
-SemaCXX/warn-constant-evaluated-constexpr.cpp	not-yet	lex.name
+SemaCXX/warn-constant-evaluated-constexpr.cpp	not-yet	stmt.if
 SemaCXX/warn-exit-time-destructors.cpp	not-yet	class.local
 SemaCXX/warn-global-constructors.cpp	not-yet	lex.string
 SemaCXX/warn-implicit-unicode-conversions.cpp	not-yet	dcl.attr.grammar

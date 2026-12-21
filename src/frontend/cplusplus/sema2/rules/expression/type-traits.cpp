@@ -123,6 +123,7 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsUnsigned:
     case TypeTraitKind::ArrayRank:
     case TypeTraitKind::IsSame:
+    case TypeTraitKind::IsConstantEvaluated:
         return Completeness::None;
     }
     return Completeness::None;
@@ -350,6 +351,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsNothrowDestructible:
         return !function && !is_void && !w.unbounded;
     case TypeTraitKind::IsSame:
+    case TypeTraitKind::IsConstantEvaluated:
         break;
     }
     return false;

@@ -300,6 +300,13 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         if (prvalue.is_value_dependent())
             return unsupported(prvalue, "temp.dep.constexpr",
                                "a value-dependent constant expression");
+        /* [meta.const.eval]: true in what is manifestly constant-evaluated
+           (folding is not) */
+        if (prvalue.trait() == TypeTraitKind::IsConstantEvaluated) {
+            if (folding())
+                return not_constant();
+            return value_of(1);
+        }
         return value_of(prvalue.value());
     case ExpressionKind::Literal:
     case ExpressionKind::Noexcept:

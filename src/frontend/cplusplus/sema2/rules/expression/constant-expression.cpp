@@ -261,12 +261,6 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
         return call;
     if (call.is_value_dependent())
         return call;
-    /* /13: in a default member initializer, where and whether it is
-       evaluated is its class's use's */
-    if (context.enclosing_initializer_class())
-        return context.not_yet(place, "expr.const",
-                               "an immediate invocation in a default member "
-                               "initializer");
     Type type = call.type();
     if (!type.is_integral() && !type.is_enumeration())
         return context.not_yet(place, "expr.const",
@@ -279,7 +273,9 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
         /* (an unevaluated operand is not invoked) */
         if (context.unevaluated)
             return call;
-        if (refused_quietly())
+        /* (in a default member initializer, where and whether it is
+           evaluated is its class's use's) */
+        if (refused_quietly() || context.enclosing_initializer_class())
             return context.not_yet(place, "expr.const",
                                    "this immediate invocation");
         Failed never = context.ill_formed(
@@ -332,6 +328,23 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
         f.name());
     explain(construction, none_value);
     return never;
+}
+
+Checked ConstantExpressionRules::addressed(Location at, Expression named)
+{
+    if (named.kind() != ExpressionKind::Name || context.unevaluated)
+        return done;
+    auto f = named.named().as_function();
+    if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
+        return done;
+    auto enclosing = context.enclosing_function();
+    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+        return done;
+    return context.ill_formed(
+        at, "expr.prim.id",
+        "cannot take address of consteval function '{}' outside of an "
+        "immediate invocation",
+        f->name());
 }
 
 } // namespace cplusplus::sema2

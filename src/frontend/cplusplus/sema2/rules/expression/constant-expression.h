@@ -29,6 +29,9 @@ class ConstantExpressionRules
     /* [dcl.constexpr]/6: a function without parameters whose one
        evaluation is never constant */
     Checked definition(Function f, Statement body);
+    /* [expr.prim.id]: `named`, whose address is taken, is no consteval
+       function outside an immediate function context */
+    Checked addressed(Location at, Expression named);
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);

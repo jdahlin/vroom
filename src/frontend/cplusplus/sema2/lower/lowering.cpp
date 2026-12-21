@@ -1627,6 +1627,12 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [class.this]/1: the object pointer the function was called with */
     case ExpressionKind::This:
         return *this_value;
+    /* [meta.const.eval]: false where the value is computed at run time
+       (every other trait is a constant) */
+    case ExpressionKind::TypeTrait:
+        if (e.trait() == TypeTraitKind::IsConstantEvaluated)
+            return constant_value(Scalar::Bool, 0, b);
+        break;
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1641,7 +1647,6 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
-    case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:

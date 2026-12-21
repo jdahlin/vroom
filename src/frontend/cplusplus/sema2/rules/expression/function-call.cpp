@@ -286,6 +286,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
             ArgumentDependentLookup(context, name, found, arguments).next())
             return named_call(name_written, name, found, true, arguments,
                               written_arguments);
+        if (found.empty() && arguments.empty() &&
+            builtin_is_constant_evaluated(name_written))
+            return Expression(new (context) TypeTraitExpression(
+                name_written, Type::fundamental(FundamentalType::Bool), 0,
+                TypeTraitKind::IsConstantEvaluated, {}));
         if (found.empty()) {
             /* [lex.name]/3: a reserved name is the implementation's: a
                builtin, which sema2 declares none of yet */
@@ -448,6 +453,17 @@ Checked ExpressionRules::explicit_arguments(
     return done;
 }
 
+bool ExpressionRules::builtin_is_constant_evaluated(SyntaxElement name)
+{
+    std::array<char, 64> text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, text.data(), text.size());
+    size_t length = context.spelling(name, &spelled);
+    constexpr const char *builtin = "__builtin_is_constant_evaluated";
+    return !spelled.failed && length == strlen(builtin) &&
+           memcmp(spelled.p, builtin, length) == 0;
+}
+
 /* the explicit arguments of the `i`th template explicit_arguments read */
 CheckedSpan<const TemplateArgument>
 ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
@@ -608,8 +624,6 @@ Analysed<Expression> ExpressionRules::member_function_call(
             place, *best, *object.type().as_class());
         !checked)
         return checked.failure();
-    if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(place, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
@@ -631,13 +645,20 @@ Analysed<Expression> ExpressionRules::member_function_call(
             return context.not_yet(place, "expr.ref",
                                    "a static member function called "
                                    "through an object expression");
-        return new (context) CallExpression(place, *best, converted);
+        Expression call = new (context) CallExpression(place, *best, converted);
+        if (best->constexpr_kind() != ConstexprKind::Consteval)
+            return call;
+        return ConstantExpressionRules(context).immediate(place, call, *best);
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject */
     object = to_member_class(object, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
-    return new (context) MemberCall(place, *best, pointer, converted);
+    Expression call =
+        new (context) MemberCall(place, *best, pointer, converted);
+    if (best->constexpr_kind() != ConstexprKind::Consteval)
+        return call;
+    return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
 /* [expr.call]/1: "For a call to a non-member function or to a static

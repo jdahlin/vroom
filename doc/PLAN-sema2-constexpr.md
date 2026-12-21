@@ -121,6 +121,18 @@ only at a call.
   destructor, virtual functions, bit-fields, reference members, arrays.
 - Not lowered yet: a `constexpr` object of class type used at run time.
 
+## EC6, second part
+
+- `consteval` member functions, static member functions, constructors and
+  overloaded operators are immediate invocations.
+- `__builtin_is_constant_evaluated`: true in a constant evaluation, false in
+  what runs.
+- An immediate invocation in a default member initializer is evaluated; it
+  is refused only when it has no constant value there.
+- Taking a `consteval` function's address outside an immediate function
+  context is an error.
+- Not done: `if consteval` (C++23), "in call to" notes.
+
 ## EC7: not started
 
 Compile-time allocation and library exceptions need `new` and `delete`

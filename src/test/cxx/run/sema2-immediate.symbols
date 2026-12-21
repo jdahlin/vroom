@@ -1,0 +1,4 @@
+_Z5wherev weak comdat
+_ZN3BoxC2Ev weak comdat
+_ZZ4mainE4kept local
+main global

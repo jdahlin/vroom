@@ -59,6 +59,8 @@ enum class TypeTraitKind : uint8_t {
     IsNothrowDestructible,
     /* [meta.rel] */
     IsSame,
+    /* [meta.const.eval]: __builtin_is_constant_evaluated, of no type */
+    IsConstantEvaluated,
 };
 
 /* the keywords: clang's spellings of each trait (the first, the one its
