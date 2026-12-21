@@ -431,16 +431,20 @@ Analysed<Class> TemplateRules::class_specialization(
          partial && (!declared || !declared->as_class());
          partial = partial->next_partial())
         declared = partial->pattern();
-    if (!declared || !declared->as_class())
-        return context.not_yet(at, "temp.class",
-                               "a class template declared but not defined");
-    Class pattern = *declared->as_class();
+    /* (a template only declared: an incomplete type, its class-key not
+       kept and a definition's when one comes) */
+    Name name = of.name();
+    ClassKey key = ClassKey::Class;
+    if (declared && declared->as_class()) {
+        name = declared->as_class()->name();
+        key = declared->as_class()->key();
+    }
     /* [temp.spec]/4: the specialization is a class of the template's
        scope that no lookup finds by its name (the template is found);
        [temp.inst]/2: declared alone, defined where a complete type is
        needed (complete) */
-    Class made = context.declare_hidden_class(of.scope(), of.where(),
-                                              pattern.name(), pattern.key());
+    Class made =
+        context.declare_hidden_class(of.scope(), of.where(), name, key);
     published.add(of, arguments, made);
     return made;
 }
