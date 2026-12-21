@@ -318,7 +318,9 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
         if (g.members.size() < 2 * kShared)
             continue;
         // per header: in how many sources, and the sum of its places
-        Scanner scan(g.common);
+        // (kept: run_prefix_group asks about the same files)
+        g.scanner = std::make_shared<Scanner>(g.common);
+        Scanner &scan = *g.scanner;
         std::unordered_map<std::string, std::pair<size_t, size_t>> seen;
         for (const PrefixGroup::Member &m : g.members) {
             size_t place = 0;
@@ -445,7 +447,7 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     // are reported at once, so that they compile beside the batch.
     // (a compile that failed with the prefix is not tried again while its
     // fingerprint stands)
-    Scanner scan(g.common);
+    Scanner &scan = *g.scanner;
     std::vector<size_t> may;
     for (size_t i = 0; i < g.members.size(); i++) {
         uint64_t now = scan.fingerprint(g.members[i].source);
