@@ -371,20 +371,25 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                                    Location at, Name name, Type returns,
                                    CheckedSpan<const Type> parameters)
 {
-    Optional<Function> &made =
-        builtin_functions[static_cast<uint32_t>(builtin.id)];
-    /* (a custom-checked builtin is declared again when its operands' types
-       differ from the last call's) */
-    if (made) {
-        bool same = true;
+    /* (a custom-checked builtin is declared once for each signature) */
+    auto declared_as = [&](Function f) {
+        if (f.name() != name || f.return_type() != returns ||
+            f.parameters().size() != parameters.size())
+            return false;
         uint32_t i = 0;
-        for (Parameter parameter : made->parameters()) {
-            same = same && parameter.type == parameters[i];
-            i++;
-        }
-        if (same)
-            return *made;
-    }
+        uint32_t different = 0;
+        for (Parameter parameter : f.parameters())
+            different +=
+                static_cast<uint32_t>(parameter.type != parameters[i++]);
+        return different == 0;
+    };
+    Optional<Function> &first =
+        builtin_functions[static_cast<uint32_t>(builtin.id)];
+    if (first && declared_as(*first))
+        return *first;
+    for (Function other : builtin_overloads)
+        if (declared_as(other))
+            return other;
     FunctionParameters list = parameters_start();
     list.non_throwing = builtin.nothrow;
     for (Type parameter : parameters)
@@ -393,12 +398,16 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
     ConstexprKind constexpr_kind = ConstexprKind::None;
     if (builtin.constexpr_)
         constexpr_kind = ConstexprKind::Constexpr;
-    made = declare_hidden_function(global, at, name, returns, list,
-                                   constexpr_kind);
+    Function made = declare_hidden_function(global, at, name, returns, list,
+                                            constexpr_kind);
     storage
-        .functions[storage.declarations[made->index()].detail.function_record()]
+        .functions[storage.declarations[made.index()].detail.function_record()]
         .builtin = builtin.id;
-    return *made;
+    if (!first)
+        first = made;
+    else
+        builtin_overloads.append(made);
+    return made;
 }
 
 void Context::befriend(Class of, Declaration friend_)

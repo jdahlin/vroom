@@ -571,6 +571,8 @@ class Context : public Diagnostics
     Optional<Class> initializer_class;
     Optional<Class> va_list_class;
     std::array<Optional<Function>, builtin_id_count> builtin_functions;
+    /* (a custom-checked builtin's further signatures) */
+    OwnedArray<Function> builtin_overloads;
     /* std, declared for std::__va_list alone: a namespace-definition of
        std reveals it */
     Optional<Namespace> implicit_std;

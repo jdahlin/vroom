@@ -360,6 +360,13 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return !function && !is_void && !w.unbounded;
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
+        if (auto element = e.as_class(); element && !w.unbounded) {
+            Destruction ended = destruction(*element);
+            if (!ended.accessible ||
+                (trait == TypeTraitKind::IsNothrowDestructible &&
+                 !ended.nothrow))
+                return false;
+        }
         return !function && !is_void && !w.unbounded;
     case TypeTraitKind::IsConstructible:
     case TypeTraitKind::IsTriviallyConstructible:

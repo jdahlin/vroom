@@ -89,6 +89,36 @@ bool calls_only_trivial(Expression e)
 
 } // namespace
 
+/* [class.dtor]/7, [except.spec]/8: the declared destructor's access and
+   exception specification; an implicit one's are its subobjects' (a
+   private one of theirs deletes it) */
+Destruction destruction(Class c)
+{
+    Destruction found;
+    auto subobject = [&](Class inner, bool base) {
+        Destruction of = destruction(inner);
+        auto declared = inner.destructor();
+        bool usable = of.accessible || inner.is_friend(c) ||
+                      (base && declared &&
+                       declared->member_access() == MemberAccess::Protected);
+        found.accessible = found.accessible && usable;
+        found.nothrow = found.nothrow && of.nothrow;
+    };
+    for (BaseClass base : c.bases())
+        subobject(base.base, true);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                subobject(*inner, false);
+    if (auto declared = c.destructor()) {
+        found.accessible = declared->member_access() == MemberAccess::Public;
+        ParameterList list = declared->parameters();
+        if (list.noexcept_written())
+            found.nothrow = list.non_throwing();
+    }
+    return found;
+}
+
 /* [dcl.init]/16, direct-initialization of a T from declval<Args>()...:
    none when ill-formed */
 Analysed<Optional<Expression>>
@@ -192,8 +222,24 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
 /* [class.mem]/23, [dcl.enum]/9: layout-compatible types */
 Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
 {
-    a = unqualified(a);
-    b = unqualified(b);
+    /* (arrays: the same bounds of the same type but for cv-qualifiers) */
+    bool array = false;
+    while (a.as_array() && b.as_array()) {
+        auto x = *a.as_array();
+        auto y = *b.as_array();
+        if (x.has_bound() != y.has_bound() ||
+            (x.has_bound() && x.bound() != y.bound()))
+            return false;
+        a = x.element();
+        b = y.element();
+        array = true;
+    }
+    if (a.as_array() || b.as_array())
+        return false;
+    a = a.unqualified();
+    b = b.unqualified();
+    if (array)
+        return a == b;
     if (a == b)
         return true;
     if (a.is_enumeration() && b.is_enumeration())
@@ -311,7 +357,28 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
-    return !nothrow || !potentially_throwing(*expression);
+    if (nothrow && potentially_throwing(*expression))
+        return false;
+    /* ([impl.clang]: an object the initialization makes is destroyed; an
+       assigned one and a reference's referent are not) */
+    if (trait != TypeTraitKind::IsConstructible &&
+        trait != TypeTraitKind::IsTriviallyConstructible &&
+        trait != TypeTraitKind::IsNothrowConstructible &&
+        trait != TypeTraitKind::IsConvertible &&
+        trait != TypeTraitKind::IsNothrowConvertible)
+        return true;
+    Type object = types[0];
+    if (trait == TypeTraitKind::IsConvertible ||
+        trait == TypeTraitKind::IsNothrowConvertible)
+        object = types[1];
+    while (auto array = object.as_array())
+        object = array->element();
+    auto c = object.as_class();
+    if (!c)
+        return true;
+    Destruction ended = destruction(*c);
+    return ended.accessible && (!nothrow || ended.nothrow) &&
+           (!trivially || !c->has_nontrivial_destructor());
 }
 
 } // namespace cplusplus::sema2

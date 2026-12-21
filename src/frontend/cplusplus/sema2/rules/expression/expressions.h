@@ -34,6 +34,14 @@ struct MemberLookup {
     bool dependent = false;
 };
 
+/* [class.dtor]: what destroying an object of class `c` is, seen from a
+   context that is no friend of the trait's asker */
+struct Destruction {
+    bool accessible = true;
+    bool nothrow = true;
+};
+Destruction destruction(Class c);
+
 class ExpressionRules
 {
   public:

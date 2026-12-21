@@ -52,6 +52,9 @@ struct FunctionParameters {
     /* [except.spec]/1: a non-throwing exception specification (the
        declarator's noexcept-specifier, [dcl.fct]/8: part of the type) */
     bool non_throwing = false;
+    /* a noexcept-specifier was written ([except.spec]/8: a destructor
+       without one has its subobjects') */
+    bool noexcept_written = false;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
        its implicit object parameter's ([over.match.funcs]/4) and `this`'s
        pointee's cv ([class.this]/1) */
@@ -116,6 +119,10 @@ class ParameterList
     [[nodiscard]] bool non_throwing() const
     {
         return list.non_throwing;
+    }
+    [[nodiscard]] bool noexcept_written() const
+    {
+        return list.noexcept_written;
     }
     /* "... with the ellipsis" */
     [[nodiscard]] bool variadic() const

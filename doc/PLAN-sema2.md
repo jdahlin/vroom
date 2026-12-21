@@ -1134,6 +1134,21 @@ A `long double` literal has its type only: its value is not in the model
 (x87's 80 bits or binary128, the model's values being 64), so constant
 evaluation, conversions, operators and lowering of one are refused.
 
+Before the registry takes a SIMD family (#1526 BI5), from review of the
+scalar one, whose guards stay until then:
+
+- Signatures are parsed with their nesting: `_Vector<2, double>` is one
+  parameter (`x86_row`'s splitting, or a shared parser).  1,763 of the
+  1,801 pinned x86 vector signatures have a vector parameter and 456 more
+  than three operands (up to six): a shared parameter pool with offset,
+  count and immediate positions.  Tests: a five- and a six-operand row.
+- A spelling is a range of variants across records (283 of 1,083 in
+  `arm_neon.td`; `__builtin_neon_splat_lane_v` has 17): group by spelling,
+  look it up, then resolve the variant by its type selector and target.
+  Test: all 17 rows survive generation, in any table order.
+- `BuiltinId` (uint8_t) becomes an operation id apart from a wider
+  generated spelling index, with a generated lookup.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,
