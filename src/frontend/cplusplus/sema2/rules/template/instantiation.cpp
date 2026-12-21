@@ -68,6 +68,27 @@ Checked TemplateRules::define(Function used)
     return made;
 }
 
+Analysed<Expression>
+TemplateRules::function_default_argument(Function used, Expression pattern)
+{
+    if (Optional<Specialization> specialization = used.specialization()) {
+        Template of = specialization->of();
+        Substitution substitution(context, used.where(), of.depth(),
+                                  *specialization);
+        (void)enclose(of, substitution);
+        return substitution.expression(pattern);
+    }
+    Optional<Class> made = used.member_of();
+    if (!used.instantiated_from() || !made || !made->specialization())
+        return pattern;
+    Specialization of_class = *made->specialization();
+    Template of = of_class.of();
+    Substitution substitution(context, used.where(), of.depth(), of_class);
+    (void)enclose(of, substitution);
+    substitution.current_instantiation(*of.pattern()->as_class(), *made);
+    return substitution.expression(pattern);
+}
+
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
    template's member's */
 Checked TemplateRules::instantiate_definition(Function used)

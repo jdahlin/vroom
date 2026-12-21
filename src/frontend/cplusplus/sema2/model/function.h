@@ -40,6 +40,11 @@ struct Parameter {
     Type type;
     Location where;
     Optional<Name> name;
+    /* [dcl.fct.default]/1: it has a default argument, and the expression
+       once analysed (a member's: when its class is complete), converted
+       where a call uses it (/5) */
+    bool has_default = false;
+    Optional<Expression> default_argument;
 };
 
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of
@@ -124,6 +129,9 @@ class ParameterList
     {
         return list.noexcept_written;
     }
+    /* [over.match.viable]/2.3: the arguments a call must give: those
+       before the trailing default arguments */
+    [[nodiscard]] uint32_t required() const;
     /* "... with the ellipsis" */
     [[nodiscard]] bool variadic() const
     {

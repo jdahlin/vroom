@@ -13,13 +13,14 @@ namespace cplusplus::sema2
 
 /* [over.match.viable]/2: "If there are m arguments in the list, all
    candidate functions having exactly m parameters are viable"; with an
-   ellipsis, those of fewer (/2.2); default arguments (/2.3) are not
-   analysed yet */
+   ellipsis, those of fewer (/2.2); those of more whose further
+   parameters have default arguments (/2.3) */
 bool OverloadResolution::viable_by_count(Function f) const
 {
     ParameterList parameters = f.parameters();
     uint32_t count = parameters.size() + object_operand(f);
-    if (count == arguments.size())
+    if (arguments.size() <= count &&
+        arguments.size() >= parameters.required() + object_operand(f))
         return true;
     return parameters.variadic() && count < arguments.size();
 }
@@ -46,21 +47,35 @@ void OverloadResolution::consider(Function candidate)
 Checked
 OverloadResolution::count_matches(Context &context, Location closing,
                                   const ScratchFrame<SyntaxElement> &written,
-                                  uint32_t parameters, bool variadic,
-                                  Optional<Function> declared)
+                                  uint32_t required, uint32_t parameters,
+                                  bool variadic, Optional<Function> declared)
 {
     ModelInteger expected{.value = parameters, .is_signed = false};
     ModelInteger have{.value = written.size(), .is_signed = false};
     Optional<Failed> failed;
-    if (written.size() < parameters && variadic)
+    ModelInteger least{.value = required, .is_signed = false};
+    Optional<Name> single;
+    if (declared && required == 1 && written.empty())
+        single = (*declared->parameters().begin()).name;
+    if (single && !variadic && required < parameters)
+        failed = context.ill_formed(closing, "over.match.viable",
+                                    "too few arguments to function call, at "
+                                    "least argument '{}' must be specified",
+                                    *single);
+    else if (written.size() < required && (variadic || required < parameters))
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected at least {}, have {}",
-                                    expected, have);
-    else if (written.size() < parameters)
+                                    least, have);
+    else if (written.size() < required)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected {}, have {}",
+                                    expected, have);
+    else if (written.size() > parameters && !variadic && required < parameters)
+        failed = context.ill_formed(written[parameters], "over.match.viable",
+                                    "too many arguments to function call, "
+                                    "expected at most {}, have {}",
                                     expected, have);
     else if (written.size() > parameters && !variadic)
         failed = context.ill_formed(written[parameters], "over.match.viable",
@@ -100,12 +115,29 @@ void OverloadResolution::count_note(Function f)
             return;
         }
     }
+    if (parameters.required() == 1 && parameters.size() > 1 &&
+        !parameters.variadic() && arguments.empty()) {
+        if (Optional<Name> only = (*parameters.begin()).name) {
+            context.note(f.where(),
+                         "candidate {} not viable: requires at least argument "
+                         "'{}', but no arguments were provided",
+                         candidate_kind(), *only);
+            return;
+        }
+    }
     ModelInteger required{.value = parameters.size(), .is_signed = false};
     const char *at_least = "";
-    if (parameters.variadic())
+    uint32_t given = arguments.size() - object_operand(f);
+    bool fewer = given < parameters.required();
+    if (parameters.variadic() ||
+        (fewer && parameters.required() < parameters.size()))
         at_least = "at least ";
+    else if (parameters.required() < parameters.size())
+        at_least = "at most ";
+    if (fewer)
+        required.value = parameters.required();
     const char *noun = "arguments";
-    if (parameters.size() == 1)
+    if (required.value == 1)
         noun = "argument";
     context.note(f.where(),
                  "candidate {} not viable: requires {}{} {}, but {} {} "
@@ -418,8 +450,8 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         closing && written_arguments) {
         ParameterList parameters = candidates[0].parameters();
         if (Checked counted = count_matches(
-                context, *closing, *written_arguments, parameters.size(),
-                parameters.variadic(), candidates[0]);
+                context, *closing, *written_arguments, parameters.required(),
+                parameters.size(), parameters.variadic(), candidates[0]);
             !counted)
             return counted.failure();
     }
@@ -459,6 +491,9 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         if (i)
             sequences.append(ranking.implicit_object(arguments[0], f));
         for (Parameter parameter : f.parameters()) {
+            /* (the rest are default arguments) */
+            if (i == arguments.size())
+                break;
             auto sequence = ranking.implicit(arguments[i++], parameter.type);
             if (!sequence)
                 return sequence.failure();

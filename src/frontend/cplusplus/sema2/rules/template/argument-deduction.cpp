@@ -34,9 +34,8 @@ TemplateRules::call_candidate(Template of,
        (one without an argument would need its default argument) */
     if (arguments.size() > parameters.size() && !parameters.variadic())
         return Optional<Function>();
-    if (arguments.size() < parameters.size())
-        return context.not_yet(of.where(), "temp.deduct.call",
-                               "a function template's default argument");
+    if (arguments.size() < parameters.required())
+        return Optional<Function>();
     for (TemplateParameter parameter : of.parameters())
         if (parameter.pack)
             return context.not_yet(of.where(), "temp.variadic",
@@ -63,6 +62,10 @@ TemplateRules::call_candidate(Template of,
     depth = of.depth();
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
+        /* [temp.deduct.type]/1: nothing is deduced from a default
+           argument */
+        if (i == arguments.size())
+            break;
         if (!deduce_from_argument(parameter.type, arguments[i], deduced))
             return Optional<Function>();
         i++;

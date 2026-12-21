@@ -360,17 +360,28 @@ class ExpressionRules
                    const ScratchFrame<Expression> &arguments,
                    const ScratchFrame<SyntaxElement> &written,
                    const ScratchFrame<ConversionSequence> &chosen,
-                   uint32_t first, ScratchFrame<Expression> *converted);
+                   uint32_t first, ScratchFrame<Expression> *converted,
+                   Optional<Function> called = none_value);
     Analysed<bool>
     pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
                    const ScratchFrame<Expression> &arguments,
                    const ScratchFrame<SyntaxElement> &written,
                    const ScratchFrame<ConversionSequence> &chosen,
-                   uint32_t first, ScratchFrame<Expression> *converted)
+                   uint32_t first, ScratchFrame<Expression> *converted,
+                   Optional<Function> called = none_value)
     {
         return pass_arguments(callee, context.location(callee), parameters,
-                              arguments, written, chosen, first, converted);
+                              arguments, written, chosen, first, converted,
+                              called);
     }
+
+  public:
+    /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
+       parameter `i`, which the call does not give: its default, before
+       the conversion to the parameter's type */
+    Analysed<Expression> default_argument_of(Function called, uint32_t i);
+
+  private:
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */

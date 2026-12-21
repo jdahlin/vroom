@@ -60,8 +60,8 @@ class OverloadResolution
        the parameters) */
     static Checked count_matches(Context &context, Location closing,
                                  const ScratchFrame<SyntaxElement> &written,
-                                 uint32_t parameters, bool variadic,
-                                 Optional<Function> declared);
+                                 uint32_t required, uint32_t parameters,
+                                 bool variadic, Optional<Function> declared);
     /* [over.match.best]/3: the one viable function better than all
        others; none after a diagnostic (none viable, ambiguous) or a
        refusal.  `sequences` (a frame opened after the last consider())

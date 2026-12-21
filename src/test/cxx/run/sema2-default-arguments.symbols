@@ -1,0 +1,15 @@
+_Z10redeclaredii global
+_Z3addiii global
+_Z4madeIiET_S0_ weak comdat
+_Z4nextv global
+_Z5taken1S global
+_Z5twiceIiET_S0_i weak comdat
+_Z7countedi global
+_ZN1BIlEC2El weak comdat
+_ZN1SC2Ei weak comdat
+_ZNK1BIlE3sumEll weak comdat
+_ZNK1BIlE4findEli weak comdat
+_ZNK1S3getEi weak comdat
+_ZNK1S4lateEi global
+calls global
+main global

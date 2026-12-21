@@ -164,6 +164,13 @@ struct DeferredInitializer {
     syntax::BraceOrEqualInitializer initializer;
 };
 
+/* [class.mem]/7: a member's default argument, analysed once its class is
+   complete; `where` its parameter's */
+struct DeferredDefault {
+    Location where;
+    SyntaxElement initializer;
+};
+
 class DeclarationRules
 {
   public:
@@ -636,6 +643,15 @@ class DeclarationRules
     /* (an array of its own: they are found under the scratch frames of
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
+    Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    Analysed<Expression> default_argument(SyntaxElement written, Type type);
+    void
+    deferred_default_arguments(Class of,
+                               const OwnedArray<DeferredDefault> &deferred);
+    /* [dcl.fct.default]/4: a redeclaration's default arguments added to
+       `function`'s */
+    Checked merge_default_arguments(Function function,
+                                    FunctionParameters redeclared);
 };
 
 } // namespace cplusplus::sema2

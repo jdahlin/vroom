@@ -26,6 +26,8 @@ struct InitializedEntity {
         Assignment,
         /* a constructor's parameter, of the object `constructed` */
         ConstructorArgument,
+        /* [dcl.fct.default]/5: a parameter, of its default argument */
+        Parameter,
         /* [expr.type.conv]/2: the result object of T(expression-list) */
         Temporary
     };

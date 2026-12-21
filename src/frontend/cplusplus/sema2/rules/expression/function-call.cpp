@@ -544,7 +544,7 @@ Analysed<Expression> ExpressionRules::named_call(
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 0, &converted);
+                                 sequences, 0, &converted, *best);
     if (!passed)
         return passed.failure();
     Expression call = new (context) CallExpression(place, *best, converted);
@@ -611,7 +611,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
     ScratchFrame<Expression> converted(context.scratch);
     /* (the row's first sequence is the implied object's) */
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 1, &converted);
+                                 sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
     /* [class.static]/2: a static member function called through a class
@@ -686,7 +686,8 @@ ExpressionRules::call_through(PostfixOperationCall call,
         parameters.append(parameter);
     if (Checked counted = OverloadResolution::count_matches(
             context, context.last_location(call.node), written,
-            parameters.size(), function->is_variadic(), none_value);
+            parameters.size(), parameters.size(), function->is_variadic(),
+            none_value);
         !counted)
         return counted.failure();
     /* (no overload resolution: each argument is classified as it is
@@ -711,7 +712,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written,
     const ScratchFrame<ConversionSequence> &chosen, uint32_t first,
-    ScratchFrame<Expression> *converted)
+    ScratchFrame<Expression> *converted, Optional<Function> called)
 {
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Argument,
@@ -719,6 +720,17 @@ Analysed<bool> ExpressionRules::pass_arguments(
                   .place = place});
     uint32_t at = 0;
     for (; at < parameters.size(); at++) {
+        /* (overload resolution chose it: the rest are defaulted) */
+        if (at >= arguments.size()) {
+            auto given = default_argument_of(*called, at);
+            if (!given)
+                return given.failure();
+            auto value = initialization.copy_initialize(parameters[at], *given);
+            if (!value)
+                return value.failure();
+            converted->append(*value);
+            continue;
+        }
         /* by the sequence overload resolution chose, when it ranked them;
            else classified here, once */
         if (chosen.empty()) {
@@ -752,6 +764,24 @@ Analysed<bool> ExpressionRules::pass_arguments(
         converted->append(*promoted);
     }
     return true;
+}
+
+Analysed<Expression> ExpressionRules::default_argument_of(Function called,
+                                                          uint32_t i)
+{
+    uint32_t at = 0;
+    for (Parameter parameter : called.parameters()) {
+        if (at++ != i)
+            continue;
+        if (!parameter.default_argument)
+            return context.not_yet(parameter.where, "dcl.fct.default",
+                                   "a default argument used before it is "
+                                   "analysed");
+        return TemplateRules(context).function_default_argument(
+            called, *parameter.default_argument);
+    }
+    return context.not_yet(called.where(), "dcl.fct.default",
+                           "this default argument");
 }
 
 /* [dcl.fct.def.delete]/2: "A program that refers to a deleted function

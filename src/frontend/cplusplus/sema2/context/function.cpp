@@ -100,7 +100,7 @@ void Function::mark_constructor_of(Context &context, Class of)
        implicitly declared as defaulted"; a declared one is not trivial
        (/3: "not user-provided"; mark_defaulted_in's is) */
     ParameterList declared = parameters();
-    bool default_ = declared.empty() && !declared.variadic();
+    bool default_ = declared.required() == 0 && !declared.variadic();
     /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other

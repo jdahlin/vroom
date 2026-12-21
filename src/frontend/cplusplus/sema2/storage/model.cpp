@@ -640,9 +640,22 @@ Optional<Scope> Function::parameter_scope() const
 Parameter ParameterList::Iterator::operator*() const
 {
     const ParameterRecord &stored = home->parameters[at];
-    return {.type = Type::bound(*home, stored.type),
-            .where = stored.where,
-            .name = stored.name};
+    Parameter parameter{.type = Type::bound(*home, stored.type),
+                        .where = stored.where,
+                        .name = stored.name,
+                        .has_default = stored.has_default};
+    if (stored.default_argument)
+        parameter.default_argument =
+            Expression(*home, *stored.default_argument);
+    return parameter;
+}
+
+uint32_t ParameterList::required() const
+{
+    uint32_t n = list.count;
+    while (n && home->parameters[list.first.after(n - 1)].has_default)
+        n--;
+    return n;
 }
 
 bool operator==(ParameterList a, ParameterList b)

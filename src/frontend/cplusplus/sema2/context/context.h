@@ -228,6 +228,10 @@ class Context : public Diagnostics
        redeclaration's) back to `first` */
     FunctionParameters parameters_start() const;
     void add_parameter(FunctionParameters &list, Parameter parameter);
+    /* [dcl.fct.default]/4: `function`'s i-th parameter given a default
+       argument, its expression when analysed */
+    void set_default_argument(Function function, uint32_t i,
+                              Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
     ParameterList parameter_list(FunctionParameters list) const
     {

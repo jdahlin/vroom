@@ -21,6 +21,9 @@ class Location
     {
     }
     TokenIndex token;
+
+  public:
+    friend bool operator==(const Location &a, const Location &b) = default;
 };
 
 } // namespace cplusplus::sema2

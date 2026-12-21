@@ -147,6 +147,8 @@ struct ParameterRecord {
     StoredType type;
     Location where;
     Optional<Name> name;
+    bool has_default = false;
+    Optional<ExpressionIndex> default_argument;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */

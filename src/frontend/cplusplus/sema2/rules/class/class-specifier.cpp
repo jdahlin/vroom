@@ -92,7 +92,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
+    OwnedArray<DeferredDefault> defaults;
     {
+        Restore<Optional<OwnedArray<DeferredDefault> &>> pending(
+            deferred_defaults, defaults);
         Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
             deferred_initializers, initializers);
         if (written.member_specification())
@@ -110,6 +113,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                   "initializing multiple members of union");
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is
@@ -1153,6 +1157,46 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
         return context.not_yet(meaning.id, "dcl.type",
                                "a declaration without a type-specifier");
     return done;
+}
+
+void DeclarationRules::deferred_default_arguments(
+    Class of, const OwnedArray<DeferredDefault> &deferred)
+{
+    if (deferred.empty())
+        return;
+    ScratchFrame<Function> members(context.scratch);
+    for (Declaration member : of.members()) {
+        if (auto function = member.as_function())
+            members.append(*function);
+        else if (auto template_ = member.as_template()) {
+            auto pattern = template_->pattern();
+            if (pattern && pattern->as_function())
+                members.append(*pattern->as_function());
+        }
+    }
+    for (Function function : members) {
+        uint32_t i = 0;
+        for (Parameter parameter : function.parameters()) {
+            uint32_t at = i++;
+            if (!parameter.has_default || parameter.default_argument)
+                continue;
+            for (const DeferredDefault &pending : deferred) {
+                if (!(pending.where == parameter.where))
+                    continue;
+                /* [temp.local]/6: a member template's in its parameters'
+                   region */
+                Scope around = context.scope();
+                if (function.scope().is_template_parameters())
+                    around = function.scope();
+                EnteredScope in(context, around);
+                /* (a recovery point) */
+                if (auto value =
+                        default_argument(pending.initializer, parameter.type))
+                    context.set_default_argument(function, at, *value);
+                break;
+            }
+        }
+    }
 }
 
 } // namespace cplusplus::sema2

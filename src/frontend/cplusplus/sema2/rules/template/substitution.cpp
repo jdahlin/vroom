@@ -279,9 +279,12 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
                 return substituted.failure();
             return Optional<FunctionParameters>();
         }
-        context.add_parameter(made, {.type = **substituted,
-                                     .where = parameter.where,
-                                     .name = parameter.name});
+        context.add_parameter(made,
+                              {.type = **substituted,
+                               .where = parameter.where,
+                               .name = parameter.name,
+                               .has_default = parameter.has_default,
+                               .default_argument = parameter.default_argument});
     }
     return Optional<FunctionParameters>(made);
 }

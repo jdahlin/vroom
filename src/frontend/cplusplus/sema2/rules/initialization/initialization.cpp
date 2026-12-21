@@ -552,6 +552,8 @@ Failed InitializationRules::no_conversion(Type destination,
         at = entity_place();
         object = "a variable";
     }
+    if (entity.kind == InitializedEntity::Kind::Parameter)
+        object = "a parameter";
     const char *category = "rvalue";
     if (initializer.category() == ValueCategory::Lvalue)
         category = "lvalue";

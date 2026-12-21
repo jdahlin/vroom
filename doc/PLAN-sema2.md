@@ -1315,6 +1315,10 @@ Steps:
   refused), with [over.match.best]/2.4-/2.5 and [temp.func.order] (types
   of a call's arguments, /9's references); left: packs in ordering,
   non-deduced contexts, and expressions of forms the comparison lacks.
+- Function default arguments ([dcl.fct.default]): done for functions,
+  members (analysed when the class is complete), constructors and templates
+  (substituted where used); left: naming an earlier parameter (refused),
+  ones added by a redeclared function template.
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids

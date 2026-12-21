@@ -160,6 +160,11 @@ class TemplateRules
     Analysed<Optional<TemplateArgument>>
     default_argument(Template of, uint32_t i,
                      CheckedSpan<const TemplateArgument> earlier);
+    /* [temp.inst]/2: a default argument `pattern` of `used`, a
+       specialization's or a class specialization's member's, substituted
+       where a call uses it */
+    Analysed<Expression> function_default_argument(Function used,
+                                                   Expression pattern);
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */

@@ -325,10 +325,28 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
         }
         list.first = moved;
     }
-    storage.parameters.append({.type = parameter.type.stored(),
-                               .where = parameter.where,
-                               .name = parameter.name});
+    ParameterRecord record{.type = parameter.type.stored(),
+                           .where = parameter.where,
+                           .name = parameter.name,
+                           .has_default = parameter.has_default};
+    if (parameter.default_argument)
+        record.default_argument = parameter.default_argument->index();
+    storage.parameters.append(record);
     list.count++;
+}
+
+void Context::set_default_argument(Function function, uint32_t i,
+                                   Optional<Expression> value)
+{
+    check_element(i < function.parameters().size());
+    const Storage::DeclarationRecord &d =
+        storage.declarations[function.index()];
+    ParameterRecord &record =
+        storage.parameters[storage.functions[d.detail.function_record()]
+                               .parameters.first.after(i)];
+    record.has_default = true;
+    if (value)
+        record.default_argument = value->index();
 }
 
 void Context::drop_parameters(FunctionParameters list)

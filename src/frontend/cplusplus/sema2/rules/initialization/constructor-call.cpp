@@ -4,6 +4,7 @@
  */
 #include "../expression/constant-expression.h"
 #include "initialization.h"
+#include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/special-members.h"
@@ -116,10 +117,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     ScratchFrame<Expression> converted(context.scratch);
     for (auto [i, parameter] :
          std::views::zip(std::views::iota(0u), best->parameters())) {
-        Analysed<Expression> value = arguments[i];
-        if (sequences.empty())
-            value =
-                initialization.copy_initialize(parameter.type, arguments[i]);
+        /* [dcl.fct.default]/1: the rest are default arguments */
+        bool given = i < arguments.size();
+        Analysed<Expression> value = Failed{Failure::Diagnosed};
+        if (given)
+            value = arguments[i];
+        else
+            value = ExpressionRules(context).default_argument_of(*best, i);
+        if (!value)
+            return value.failure();
+        if (sequences.empty() || !given)
+            value = initialization.copy_initialize(parameter.type, *value);
         else
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);
