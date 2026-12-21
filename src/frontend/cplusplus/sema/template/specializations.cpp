@@ -2670,18 +2670,19 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
 void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                                                             sema::Class c)
 {
+    const Entities &entities = entity_table;
     for (sema::Declared e : declared_from(1)) {
-        if (entity_table[e].enclosing != c ||
-            entity_table[e].kind != Entity::Kind::Variable ||
-            entity_table[e].nonstatic_member || !entity_table[e].name)
+        if (entities[e].enclosing != c ||
+            entities[e].kind != Entity::Kind::Variable ||
+            entities[e].nonstatic_member || !entities[e].name)
             continue;
         /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
            an explicit instantiation of its class leaves implicit */
-        if (entity_table[e].gnu_flags.has(
+        if (entities[e].gnu_flags.has(
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
         mark_explicit_instantiation(e, false);
-        declare_name(n, e, 0, entity_table[e].type, false, n);
+        declare_name(n, e, 0, entities[e].type, false, n);
     }
 }
 

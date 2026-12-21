@@ -104,6 +104,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                                    OwnedArray<TemplateArgument> &deduced,
                                    OwnedArray<bool> &set, bool exact)
 {
+    const Entities &entities = entity_table;
     /* [ext:clang_vla] a variable length array type is deduced from no
        template argument (clang: "no matching function"); a placeholder's
        type is (auto p = (int (*)[n])q) */
@@ -118,9 +119,9 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         Qualifiers acv = cv_of(type_table, a);
         if (exact && p.cv().without(acv))
             return false;
-        auto i = static_cast<uint32_t>(entity_table[pr.entity].value);
+        auto i = static_cast<uint32_t>(entities[pr.entity].value);
         QualifiedType value = remove_cv(a, p.cv());
-        if (entity_table[pr.entity].value >= deduced.size())
+        if (entities[pr.entity].value >= deduced.size())
             return false;
         if (set[i] && !(deduced[i].type == value))
             return false;
@@ -151,7 +152,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         !(matching_partial && contains_placeholder(p)) && !function_declaration)
         return p == a;
     if (pr.kind == Type::Kind::Dependent &&
-        entity_table[pr.entity].kind == Entity::Kind::DependentMember) {
+        entities[pr.entity].kind == Entity::Kind::DependentMember) {
         /* [temp.deduct.type]/5.1: "The nested-name-specifier of a type that
            was specified using a qualified-id" is a non-deduced context;
            the argument's conversion is checked on the specialization.
@@ -168,25 +169,25 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return true;
         const struct Type &ar = type_table[a.unqualified()];
         if (ar.kind != Type::Kind::Dependent || p.cv() != a.cv() ||
-            entity_table[ar.entity].kind != Entity::Kind::DependentMember ||
-            entity_table[ar.entity].name != entity_table[pr.entity].name)
+            entities[ar.entity].kind != Entity::Kind::DependentMember ||
+            entities[ar.entity].name != entities[pr.entity].name)
             return false;
         return deduce_type(
-            QualifiedType::make(type_index_in(entity_table[pr.entity].value),
+            QualifiedType::make(type_index_in(entities[pr.entity].value),
                                 cv_none),
-            QualifiedType::make(type_index_in(entity_table[ar.entity].value),
+            QualifiedType::make(type_index_in(entities[ar.entity].value),
                                 cv_none),
             deduced, set, exact);
     }
     if (pr.kind == Type::Kind::Dependent && exact &&
-        entity_table[pr.entity].kind == Entity::Kind::DependentWritten) {
+        entities[pr.entity].kind == Entity::Kind::DependentWritten) {
         /* [temp.over.link]/5: two declarations' decltype(e) are equivalent
            when their operands are written with the same tokens and name
            the same things, the template parameters renamed: the types
            their names are bound to compared as any two are */
         const struct Type &ar = type_table[a.unqualified()];
         if (ar.kind == Type::Kind::Dependent &&
-            entity_table[ar.entity].kind == Entity::Kind::DependentWritten &&
+            entities[ar.entity].kind == Entity::Kind::DependentWritten &&
             p.cv() == a.cv() && p.unqualified() != a.unqualified() &&
             !matching_partial && !matching_substituted &&
             written_types_correspond(declared_of(pr.entity),
@@ -194,24 +195,24 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return true;
     }
     if (pr.kind == Type::Kind::Dependent && exact &&
-        entity_table[pr.entity].kind == Entity::Kind::TypeTransformation) {
+        entities[pr.entity].kind == Entity::Kind::TypeTransformation) {
         /* [temp.over.link]/6: two declarations' __add_pointer(T) are
            equivalent when their operands are, the template parameters
            renamed: the operands compared as the dependent member's
            qualifiers are */
         const struct Type &ar = type_table[a.unqualified()];
         if (ar.kind == Type::Kind::Dependent &&
-            entity_table[ar.entity].kind == Entity::Kind::TypeTransformation &&
-            entity_table[ar.entity].name == entity_table[pr.entity].name &&
+            entities[ar.entity].kind == Entity::Kind::TypeTransformation &&
+            entities[ar.entity].name == entities[pr.entity].name &&
             p.cv() == a.cv() &&
-            (entity_table[ar.entity].value >> 32) ==
-                (entity_table[pr.entity].value >> 32))
+            (entities[ar.entity].value >> 32) ==
+                (entities[pr.entity].value >> 32))
             return deduce_type(
                 QualifiedType::make(type_index_in(static_cast<uint32_t>(
-                                        entity_table[pr.entity].value)),
+                                        entities[pr.entity].value)),
                                     cv_none),
                 QualifiedType::make(type_index_in(static_cast<uint32_t>(
-                                        entity_table[ar.entity].value)),
+                                        entities[ar.entity].value)),
                                     cv_none),
                 deduced, set, exact);
     }
@@ -222,14 +223,13 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            and leaves the argument to the conversions; its template
            arguments are substituted with the parameter's type
            ([temp.alias]/4) */
-        QualifiedType expansion =
-            entity_table[pr.entity].details().alias_expansion;
+        QualifiedType expansion = entities[pr.entity].details().alias_expansion;
         if (expansion.unqualified() &&
             !depends_on_template_parameter(expansion))
             return true;
     }
     if (pr.kind == Type::Kind::Dependent &&
-        !entity_table[pr.entity].instantiation) {
+        !entities[pr.entity].instantiation) {
         /* a dependent type known by how it is written (__remove_cv(T),
            decltype(e)): [temp.deduct.type]/5.3 a non-deduced context;
            comparing two declarations, the same entity for the same
@@ -267,11 +267,11 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         /* comparing two declarations ([temp.over.link]/7), A a
            specialization in the other's template parameters */
         bool dependent = exact && ar.kind == Type::Kind::Dependent &&
-                         entity_table[ar.entity].instantiation;
+                         entities[ar.entity].instantiation;
         /* ([temp.deduct.call]/4.1: P may be more cv-qualified) */
         if ((ar.kind != Type::Kind::ClassType && !dependent) ||
             (a.cv().without(p.cv())) || (exact && p.cv() != a.cv()) ||
-            (!dependent && !entity_table[ar.entity].instantiation))
+            (!dependent && !entities[ar.entity].instantiation))
             return false;
         Optional<sema::Declared> pt = specialized_template(pr.entity);
         Optional<sema::Declared> at = specialized_template(ar.entity);
@@ -283,10 +283,10 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                deduced as A's template when their parameters match
                ([temp.arg.template]/3) */
             const FunctionTemplate x =
-                function_templates[entity_table[pt].template_record];
+                function_templates[entities[pt].template_record];
             const FunctionTemplate y =
-                function_templates[entity_table[at].template_record];
-            uint64_t k = entity_table[pt].value;
+                function_templates[entities[at].template_record];
+            uint64_t k = entities[pt].value;
             bool x_has_pack = x.parameter_count > 0 &&
                               template_parameter_is_pack(x.first_parameter +
                                                          x.parameter_count - 1);
@@ -304,7 +304,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 for (uint32_t j = fixed; j < y.parameter_count; j++) {
                     Optional<sema::Declared> pe =
                         template_parameter_entities[y.first_parameter + j];
-                    if (entity_table[pe].kind != Entity::Kind::TypedefName)
+                    if (entities[pe].kind != Entity::Kind::TypedefName)
                         return false;
                 }
                 ttp_trailing_pack = true;
@@ -452,8 +452,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                    concrete argument once U is deduced from the others */
                 const struct Type &xr = type_table[x.type.unqualified()];
                 if (!matching_declaration && xr.kind == Type::Kind::Dependent &&
-                    entity_table[xr.entity].kind ==
-                        Entity::Kind::DependentMember &&
+                    entities[xr.entity].kind == Entity::Kind::DependentMember &&
                     !depends_on_template_parameter(y.type))
                     continue;
                 if (!deduce_type(x.type, y.type, deduced, set, exact))
@@ -508,7 +507,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             /* /5.3: "A non-type template argument ... in which a
                subexpression references a template parameter" is a
                non-deduced context */
-            if (entity_table[x.template_entity].kind ==
+            if (entities[x.template_entity].kind ==
                 Entity::Kind::DependentValue) {
                 /* [temp.over.link]/5: two declarations' expressions
                    naming parameters are equivalent when their structures
@@ -523,7 +522,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                    packed_endian_specific_integral<V, E, A, PickAlignment<V,
                    A>::value> against ScalarTraits<...<V, E, A>>) */
                 if (exact && !ordering && !matching_partial &&
-                    entity_table[x.template_entity].details().expression &&
+                    entities[x.template_entity].details().expression &&
                     y.template_entity != x.template_entity)
                     return false;
                 /* (... and one naming a type parameter only, (T::v) against
@@ -533,7 +532,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (exact && !ordering && !matching_partial &&
                     y.kind == TemplateArgument::KindT::Value &&
                     y.template_entity &&
-                    entity_table[y.template_entity].kind ==
+                    entities[y.template_entity].kind ==
                         Entity::Kind::DependentValue &&
                     distinct_dependent_structures(
                         declared_of(index_of(x.template_entity)),
@@ -595,7 +594,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 x.template_entity) {
                 bool decltype_auto = false;
                 uint32_t named_concept = 0;
-                QualifiedType declared = entity_table[x.template_entity].type;
+                QualifiedType declared = entities[x.template_entity].type;
                 if (contains_placeholder(declared, decltype_auto,
                                          named_concept) &&
                     !decltype_auto)
@@ -657,8 +656,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             QualifiedType ac =
                 QualifiedType::make(type_index_in(ar.bound), cv_none);
             if (ar.entity)
-                ac = QualifiedType::make(
-                    entity_table[ar.entity].type.unqualified(), cv_none);
+                ac = QualifiedType::make(entities[ar.entity].type.unqualified(),
+                                         cv_none);
             if (!deduce_type(pc, ac, deduced, set, exact))
                 return false;
         }
@@ -670,11 +669,11 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             /* [temp.deduct.partial]: a non-type template parameter in an
                array bound deduces from the other template's synthesized
                non-type parameter */
-            auto i = static_cast<uint32_t>(entity_table[pr.entity].value);
+            auto i = static_cast<uint32_t>(entities[pr.entity].value);
             if (i >= deduced.size())
                 return false;
-            if (entity_table[pr.entity].type.unqualified() !=
-                entity_table[ar.entity].type.unqualified())
+            if (entities[pr.entity].type.unqualified() !=
+                entities[ar.entity].type.unqualified())
                 return false;
             if (set[i]) {
                 if (deduced[i].kind != TemplateArgument::KindT::Value ||
@@ -687,8 +686,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             }
         } else if (pr.entity && ar.entity && exact) {
             /* [temp.over.link]/7: the same parameter's position */
-            if (entity_table[pr.entity].value !=
-                    entity_table[ar.entity].value ||
+            if (entities[pr.entity].value != entities[ar.entity].value ||
                 pr.bound != ar.bound)
                 return false;
         } else if (pr.entity && pr.bound) {
@@ -848,7 +846,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 Optional<sema::Declared> pack_of = pack_pattern_parameter(
                     type_table[pp[i].unqualified()].operand);
                 if (i + 1 != pr.parameter_count || !pack_of ||
-                    entity_table[pack_of.value()].value >= deduced.size()) {
+                    entities[pack_of.value()].value >= deduced.size()) {
                     deduction_unknowns++;
                     return false;
                 }
@@ -883,7 +881,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             QualifiedType pattern = type_table[pp[fixed].unqualified()].operand;
             Optional<sema::Declared> pack_parameter =
                 pack_pattern_parameter(pattern);
-            uint64_t pack_slot = entity_table[pack_parameter.value()].value;
+            uint64_t pack_slot = entities[pack_parameter.value()].value;
             bool bare = type_table[pattern.unqualified()].kind ==
                             Type::Kind::TemplateParameter &&
                         !pattern.cv();
@@ -922,7 +920,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                         type_table[at.operand.unqualified()].entity);
                     element.kind = TemplateArgument::KindT::Pack;
                     element.count = UINT32_MAX;
-                    element.value = entity_table[ae].value;
+                    element.value = entities[ae].value;
                     element.template_entity = ae;
                 } else {
                     element.type = ap[i];
@@ -1609,12 +1607,13 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     CheckedSpan<const ExpressionMeaning> arguments,
     OwnedArray<TemplateArgument> &deduced, Optional<bool &> failed)
 {
+    const Entities &entities = entity_table;
     auto count = arguments.size();
     size_t explicit_count = deduced.size();
     if (failed)
         failed.value() = false;
     const struct FunctionTemplate &ft = function_templates[function_template];
-    QualifiedType type = entity_table[ft.entity].type;
+    QualifiedType type = entities[ft.entity].type;
     const struct Type f = type_table[type.unqualified()];
     /* [temp.deduct.call]/1: "When a function parameter pack appears in a
        non-deduced context ([temp.deduct.type]), the type of that pack is

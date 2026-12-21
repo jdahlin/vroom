@@ -365,6 +365,7 @@ sema::Scope SemanticAnalysis::argument_scope(
 sema::DependentValue
 SemanticAnalysis::dependent_value_entity(SyntaxElement written)
 {
+    const Entities &entities = entity_table;
     while (SyntaxElement inner =
                written.parenthesized_or_this().parenthesized().expression())
         written = inner;
@@ -404,14 +405,14 @@ SemanticAnalysis::dependent_value_entity(SyntaxElement written)
     if (structure) {
         dependent_values_by_structure.update(
             dependent_values,
-            [&](sema::Declared e) { return entity_table[e].name & 0xffff; });
+            [&](sema::Declared e) { return entities[e].name & 0xffff; });
         for (uint32_t k =
                  dependent_values_by_structure.first(structure & 0xffff);
              k; k = dependent_values_by_structure.after(k)) {
             const sema::DependentValue d =
                 dependent_value_of(dependent_values[k - 1].index());
-            if (entity_table[d].name == structure &&
-                (of_value || entity_table[d].type == type))
+            if (entities[d].name == structure &&
+                (of_value || entities[d].type == type))
                 return d;
         }
     }
