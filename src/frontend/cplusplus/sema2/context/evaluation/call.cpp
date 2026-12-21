@@ -33,8 +33,6 @@ EvaluationResult Evaluator::call(Expression call)
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
         return failed_call(Violation::NonConstexprCall, call);
-    if (f.constexpr_kind() == ConstexprKind::Consteval)
-        return unsupported_call(call, "an immediate invocation");
     if (f.object_class() || f.parameters().variadic())
         return unsupported_call(call, "the constant evaluation of a call of "
                                       "a member or variadic function");

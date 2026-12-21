@@ -460,6 +460,9 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [expr.context]/1: how many unevaluated operands enclose what is being
+       analysed, held by a Restore */
+    uint32_t unevaluated = 0;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> enclosing_initializer_class() const

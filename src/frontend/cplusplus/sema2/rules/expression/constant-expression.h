@@ -29,6 +29,9 @@ class ConstantExpressionRules
     /* [dcl.constexpr]/6: a function without parameters whose one
        evaluation is never constant */
     Checked definition(Function f, Statement body);
+    /* [expr.const]/13: `call` of the consteval function `f`: its value in
+       its place, or the call itself in an immediate function context */
+    Analysed<Expression> immediate(Location place, Expression call, Function f);
     /* a refusal was left unreported (Report::Nothing or Notes) since it was
        last forgotten: "not constant" was then not the whole answer */
     bool refused_quietly() const

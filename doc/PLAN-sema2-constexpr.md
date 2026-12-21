@@ -29,7 +29,7 @@ nothing.
 | EC3 | Statements, loops, mutation, control flow | scalars done |
 | EC4 | References, pointers, subobjects, lifetimes | scalars done |
 | EC5 | Constructors, aggregates, member functions, destruction | |
-| EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | |
+| EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | immediate invocations of scalar functions done |
 | EC7 | Transient allocation and library exceptions | |
 
 ## EC0: clients and baselines (main at c1f2f16a6a)
@@ -91,6 +91,15 @@ only at a call.
   object outside it is diagnosed at its definition.
 - Refused: arrays and pointer arithmetic, class members, addresses of static
   objects as results, temporaries bound to references.
+
+## EC6: immediate invocations
+
+- [expr.const]/13: a call of a `consteval` function outside an immediate
+  function context is evaluated where it is analysed, and a constant stands
+  in its place; `consteval` functions are not emitted.
+- Refused: member functions and operators, results that are not integral or
+  enumerations.  `is_constant_evaluated`, trial evaluation and the rest of
+  [expr.const] remain.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

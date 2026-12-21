@@ -11,6 +11,7 @@
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
+#include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../conversion/standard-conversions.h"
@@ -532,8 +533,6 @@ Analysed<Expression> ExpressionRules::named_call(
     /* [expr.const]/13: "An expression or conversion is an immediate
        invocation if it is a potentially-evaluated explicit or implicit
        invocation of an immediate function" */
-    if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(place, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
@@ -542,7 +541,10 @@ Analysed<Expression> ExpressionRules::named_call(
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) CallExpression(place, *best, converted);
+    Expression call = new (context) CallExpression(place, *best, converted);
+    if (best->constexpr_kind() != ConstexprKind::Consteval)
+        return call;
+    return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
 /* [expr.call]/2: "For a call to a non-static member function, the postfix

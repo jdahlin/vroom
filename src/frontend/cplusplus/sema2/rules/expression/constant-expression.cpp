@@ -2,6 +2,7 @@
  * constant-expression.cpp: [expr.const] (constant-expression.h).
  */
 #include "constant-expression.h"
+#include "../../context/expression-nodes.h"
 
 #include <bit>
 
@@ -242,6 +243,44 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
                            "expression");
     note(result, none_value);
     return never;
+}
+
+Analysed<Expression>
+ConstantExpressionRules::immediate(Location place, Expression call, Function f)
+{
+    /* /13: a subexpression of an immediate function context is none; a
+       dependent one is made again at instantiation ([temp.inst]) */
+    auto enclosing = context.enclosing_function();
+    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+        return call;
+    if (call.is_value_dependent())
+        return call;
+    Type type = call.type();
+    if (!type.is_integral() && !type.is_enumeration())
+        return context.not_yet(place, "expr.const",
+                               "an immediate invocation of this type");
+    forget_refusals();
+    auto value = evaluate(call, Report::Nothing);
+    if (!value)
+        return value.failure();
+    if (!*value) {
+        /* (an unevaluated operand is not invoked) */
+        if (context.unevaluated)
+            return call;
+        if (refused_quietly())
+            return context.not_yet(place, "expr.const",
+                                   "this immediate invocation");
+        Failed never = context.ill_formed(
+            place, "expr.const",
+            "call to consteval function '{}' is not a constant expression",
+            f.name());
+        explain(call, none_value);
+        return never;
+    }
+    LiteralCategory category = LiteralCategory::Integer;
+    if (type.fundamental_type() == FundamentalType::Bool)
+        category = LiteralCategory::Boolean;
+    return new (context) LiteralExpression(place, type, **value, category);
 }
 
 } // namespace cplusplus::sema2

@@ -8,6 +8,7 @@
  * A structured binding and a non-type template-parameter (/1.1, /1.2)
  * are not in the model yet: no expression names one.
  */
+#include "../../context/restore.h"
 #include "../expression/decltype-type.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
@@ -17,6 +18,7 @@ namespace cplusplus::sema2
 
 Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
 {
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* [dcl.type.decltype]/1: "The operand of the decltype specifier is an
        unevaluated operand" */
     SyntaxElement operand = written.identifier();
