@@ -74,6 +74,25 @@ using cplusplus::TypeParameter;
  *
  * the keyword
  */
+/*
+ * [dcl.fct.def.general]/1:
+ *
+ *     function-definition:
+ *         attribute-specifier-seq_opt decl-specifier-seq_opt declarator virt-specifier-seq_opt function-body
+ *
+ * its declarator, with or without a decl-specifier-seq before it (a
+ * constructor's has none, [class.ctor]/1)
+ */
+inline SyntaxElement function_declarator(FunctionDefinition written)
+{
+    if (written.decl_specifier_seq())
+        return written.declarator();
+    for (SyntaxElement e : SyntaxRef(written).elements())
+        if (e.is_token() || !AttributeSpecifierSeq::accepts(e.kind()))
+            return e;
+    return {};
+}
+
 inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
@@ -394,6 +413,65 @@ bool braced_init_list_items(BracedInitList list, Out *out)
         return false;
     expression_list_items(elements, out);
     return true;
+}
+
+/*
+ * [class.base.init]/1:
+ *
+ *     ctor-initializer:
+ *         ':' mem-initializer-list
+ *     mem-initializer:
+ *         mem-initializer-id '(' expression-list_opt ')'
+ *         mem-initializer-id braced-init-list
+ *     mem-initializer-id:
+ *         class-or-decltype
+ *         identifier
+ *
+ * one mem-initializer's parts: its id when an identifier (else `other`),
+ * and its parenthesized expression-list (the expressions, appended by
+ * mem_initializer_arguments) or braced-init-list
+ */
+struct MemInitializerParts {
+    SyntaxElement at, identifier, arguments, braced;
+    bool parenthesized = false, other = false;
+};
+inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
+{
+    MemInitializerParts parts{.at = e};
+    MemInitializer written(e);
+    SyntaxElement id;
+    if (auto with = written.parenthesized()) {
+        id = with.id();
+        parts.arguments = with.arguments();
+        parts.parenthesized = true;
+    } else if (auto braced = written.braced()) {
+        id = braced.id();
+        parts.braced = braced.list();
+    } else {
+        parts.other = true;
+    }
+    if (id && id.is_identifier())
+        parts.identifier = id;
+    else
+        parts.other = true;
+    for (SyntaxElement k : SyntaxRef(written).elements())
+        if (k.is(PreprocessingOpOrPunc::Ellipsis))
+            parts.other = true;
+    return parts;
+}
+/* the mem-initializers of a ctor-initializer, in order */
+template <typename Out> void mem_initializers(CtorInitializer written, Out *out)
+{
+    written.mem_initializer_list().visit(Overloaded{
+        [&](MemInitializerList one) {
+            out->append(mem_initializer_parts(one));
+        },
+        [&](MemInitializers many) {
+            for (SyntaxElement e : SyntaxRef(many).elements())
+                if (!e.is(PreprocessingOpOrPunc::Comma))
+                    out->append(mem_initializer_parts(e));
+        },
+    });
 }
 
 /*

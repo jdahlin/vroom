@@ -318,7 +318,7 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
         return context.not_yet(id, "basic.start.main", "main's parameters");
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
-    Name name = context.name(id);
+    Name name = declared_name(id);
     for (Declaration previous : context.declarations_here(name)) {
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
@@ -610,9 +610,22 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .defined = defines});
     }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
-       object is default-initialized." */
-    if (!initializer)
+       object is default-initialized." (/7: an object of class type by its
+       default constructor) */
+    if (!initializer) {
+        auto c = type.as_class();
+        if (!c || !defines || extern_)
+            return *defined;
+        InitializationRules initialization(
+            context,
+            {.kind = InitializedEntity::Kind::Variable, .written = id});
+        auto made = initialization.default_initialize(id, *c);
+        if (!made)
+            return made.failure();
+        if (*made)
+            context.initialize_variable(*defined, **made);
         return *defined;
+    }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .written = id});
     uint32_t binaries = context.binary_count();

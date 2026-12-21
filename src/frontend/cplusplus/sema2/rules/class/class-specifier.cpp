@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
@@ -386,8 +387,7 @@ void DeclarationRules::member_declaration(
         return;
     }
     if (!written.decl_specifier_seq()) {
-        context.not_yet(written, "class.mem",
-                        "a member-declaration without decl-specifiers");
+        constructor_declaration(written);
         return;
     }
     /* (a declarator that is an identifier alone is a token of the
@@ -554,7 +554,7 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
                                   "integral or unscoped enumeration type");
     Expression prvalue = *written_width;
     if (!prvalue.is_prvalue())
-        prvalue = context.lvalue_to_rvalue(prvalue);
+        prvalue = new (context) LvalueToRvalue(prvalue);
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
@@ -622,26 +622,35 @@ void DeclarationRules::member_function_definition(
                         "this member function definition");
         return;
     }
-    if (!written.decl_specifier_seq()) {
-        context.not_yet(written, "class.ctor",
-                        "a function definition without decl-specifiers");
-        return;
-    }
+    /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
+       return type */
     DeclSpecifiers specifiers;
-    auto return_type =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    if (written.decl_specifier_seq())
+        return_type =
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return;
-    auto meaning = declarator(written.declarator(), *return_type);
+    auto meaning =
+        declarator(syntax::function_declarator(written), *return_type);
     if (!meaning)
         return;
+    Restore<bool> constructor(constructor_declarator,
+                              !written.decl_specifier_seq());
+    if (constructor_declarator && !names_constructor(*meaning)) {
+        context.not_yet(written, "class.ctor",
+                        "a function definition without decl-specifiers "
+                        "that declares no constructor");
+        return;
+    }
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
                            "typedef in a function definition");
         return;
     }
     if (!meaning->function) {
-        context.not_yet(written.declarator(), "dcl.fct.def.general",
+        context.not_yet(syntax::function_declarator(written),
+                        "dcl.fct.def.general",
                         "a function definition whose declarator declares "
                         "no function");
         return;
@@ -703,7 +712,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   "qualifier",
                                   cv_spelling(meaning.parameters.object_cv));
     }
-    Name name = context.name(id);
+    Name name = declared_name(id);
     ParameterList parameters = context.parameter_list(meaning.parameters);
     if (Checked named = named_types(id, returns, parameters); !named) {
         context.drop_parameters(meaning.parameters);
@@ -725,7 +734,63 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  false, constexpr_.kind, false);
     if (static_)
         context.make_static_member(declared);
+    if (constructor_declarator)
+        context.make_constructor(declared,
+                                 *context.scope().owner()->as_class());
     return declared;
+}
+
+Name DeclarationRules::declared_name(SyntaxElement id)
+{
+    Name name = context.name(id);
+    if (constructor_declarator)
+        return Name::constructor_of(name);
+    return name;
+}
+
+bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
+{
+    auto owner = context.scope().owner();
+    if (!meaning.function || !owner || !owner->as_class() ||
+        !meaning.id.is_identifier())
+        return false;
+    return context.name(meaning.id) == owner->name();
+}
+
+/* [class.ctor]/1: a member-declaration without decl-specifiers declares
+   a constructor (each declarator one) */
+void DeclarationRules::constructor_declaration(
+    syntax::MemberSimpleDeclaration written)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { declarators.append(one); },
+            [&](MemberDeclarators many) {
+                syntax::list_items(many, &declarators);
+            },
+        });
+    Restore<bool> constructor(constructor_declarator, true);
+    for (SyntaxElement member : declarators) {
+        if (!member.is_token() &&
+            MemberDeclaratorWithParts::accepts(member.kind())) {
+            context.not_yet(member, "class.ctor",
+                            "a constructor's declarator with an "
+                            "initializer, virt-specifier or attribute");
+            continue;
+        }
+        auto meaning =
+            declarator(member, Type::fundamental(FundamentalType::Void));
+        if (!meaning)
+            continue;
+        if (!names_constructor(*meaning)) {
+            context.not_yet(member, "class.mem",
+                            "a member-declaration without decl-specifiers "
+                            "that declares no constructor");
+            continue;
+        }
+        (void)member_function(*meaning, meaning->type, {}, false);
+    }
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a

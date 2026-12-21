@@ -122,7 +122,8 @@ WrittenCast Expression::written_cast() const
 Function Expression::called() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::MemberCall)
+    if (record.kind == ExpressionKind::MemberCall ||
+        record.kind == ExpressionKind::Construct)
         return {*home, record.payload.call.function};
     return {*home, record.of(ExpressionKind::Call).call.function};
 }
@@ -146,7 +147,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     const Storage::ExpressionRecord &record = home.expressions[slot];
     if (record.kind == ExpressionKind::IndirectCall)
         return record.payload.call_through.arguments;
-    if (record.kind == ExpressionKind::MemberCall)
+    if (record.kind == ExpressionKind::MemberCall ||
+        record.kind == ExpressionKind::Construct)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -362,6 +364,23 @@ bool Function::is_inline() const
 bool Function::is_static_member() const
 {
     return function_record(*home, slot).static_member;
+}
+
+bool Function::is_constructor() const
+{
+    return function_record(*home, slot).constructor;
+}
+
+Optional<Expression> Function::member_initializer(Declaration target) const
+{
+    const Storage::FunctionRecord &record = function_record(*home, slot);
+    for (uint32_t i = 0; i < record.initialized.count; i++)
+        if (home->variable_lists[record.initialized.first.after(i)] ==
+            target.index())
+            return Expression(
+                *home,
+                home->expression_lists[record.initializers.first.after(i)]);
+    return none_value;
 }
 
 Optional<Class> Function::object_class() const
@@ -837,6 +856,47 @@ bool Class::is_empty() const
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     return empty;
+}
+
+bool Class::has_constructors() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+               .constructors != 0;
+}
+
+Optional<Function> Class::default_constructor() const
+{
+    auto found = home->classes[home->declarations[slot].detail.class_record()]
+                     .default_constructor;
+    if (!found)
+        return none_value;
+    return Function(*home, *found);
+}
+
+bool Class::is_default_constructible() const
+{
+    const Storage::ClassRecord &record =
+        home->classes[home->declarations[slot].detail.class_record()];
+    if (record.constructors != 0)
+        return static_cast<bool>(record.default_constructor);
+    /* [class.default.ctor]/2.5: the implicit one is deleted when a base,
+       or a member without a default member initializer, of (an array of)
+       class type cannot be default-initialized */
+    bool constructible = true;
+    for (BaseClass base : bases())
+        constructible = constructible && base.base.is_default_constructible();
+    for (Declaration d : members()) {
+        auto member = d.as_data_member();
+        if (!member || member->default_initializer())
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        auto inner = type.as_class();
+        constructible =
+            constructible && (!inner || inner->is_default_constructible());
+    }
+    return constructible;
 }
 
 bool Class::has_trivial_default_constructor() const

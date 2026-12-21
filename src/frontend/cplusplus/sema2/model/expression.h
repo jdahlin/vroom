@@ -56,6 +56,9 @@ enum class ExpressionKind : uint8_t {
     SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
                        constant, a prvalue, of a type-id or an unevaluated
                        operand */
+    Construct,      /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
+                       for the object the prvalue initializes, a prvalue
+                       of class type (called(), arguments()) */
     Materialize,    /* [conv.rval]: a prvalue of class type made into a
                        temporary object, which it initializes, an xvalue
                        (the operand() is the prvalue) */

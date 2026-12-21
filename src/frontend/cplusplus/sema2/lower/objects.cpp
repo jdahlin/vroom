@@ -148,7 +148,8 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(initializer.type());
-    if (initializer.is_call()) {
+    if (initializer.is_call() ||
+        initializer.kind() == ExpressionKind::Construct) {
         (void)call(initializer, b, at);
         return;
     }

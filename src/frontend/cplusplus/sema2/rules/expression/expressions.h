@@ -35,6 +35,9 @@ class ExpressionRules
     Analysed<Expression> expression(SyntaxElement written);
 
   private:
+    /* (a constructor's call passes its arguments as a call does) */
+    friend class InitializationRules;
+    friend class DeclarationRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */

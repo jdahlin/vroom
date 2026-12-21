@@ -143,11 +143,13 @@ static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
 }
 
 /* the answer of a trait of one type */
-/* [dcl.init.aggr]/1.1, /1.4: no private or protected direct non-static
-   data member, no private or protected direct base class */
+/* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
+   constructors", no private or protected direct non-static data member,
+   no private or protected direct base class */
 static bool aggregate_class(Class c)
 {
-    bool aggregate = (c.data_member_access() &
+    bool aggregate = !c.has_constructors() &&
+                     (c.data_member_access() &
                       ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
     for (BaseClass base : c.bases())
         aggregate = aggregate && base.access == MemberAccess::Public;
@@ -277,10 +279,10 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        type, a literal class (of the model, its members' types are) */
     case TypeTraitKind::IsLiteral:
         return !function;
-    /* [dcl.init.aggr]/1: an array, or a class with "no private or
-       protected direct non-static data members" and "no virtual, private,
-       or protected direct base classes" (and no user-declared constructor
-       or virtual function: not in the model) */
+    /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
+       inherited constructors", "no private or protected direct non-static
+       data members" and "no virtual, private, or protected direct base
+       classes" (and no virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
         if (u.as_array())
             return true;

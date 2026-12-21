@@ -62,6 +62,13 @@ class OverloadResolution
 
   private:
     bool viable_by_count(Function f) const;
+    /* clang's word for a candidate in its notes */
+    const char *candidate_kind() const
+    {
+        if (name.is_constructor())
+            return "constructor";
+        return "function";
+    }
     /* the viable function of row `row` of the sequences */
     Function viable(uint32_t row) const;
     /* [over.match.best]/2: the viable function of row `f1` of

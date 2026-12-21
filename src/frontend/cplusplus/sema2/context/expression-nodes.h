@@ -380,6 +380,21 @@ struct SizeOf : ExpressionNode {
     }
 };
 
+/* [class.ctor]/2, [dcl.init]/17.6.2: the constructor `constructor` of
+   class `of` called with `arguments`, each converted, for the object the
+   prvalue initializes */
+struct Construction : ExpressionNode {
+    template <class At>
+    Construction(At at, Function constructor, Class of,
+                 const ScratchFrame<Expression> &arguments)
+        : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
+                         ExpressionKind::Construct,
+                         {.call = {.function = constructor.index()}})
+    {
+        record.payload.call.arguments = made_in().listed(arguments.span());
+    }
+};
+
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {

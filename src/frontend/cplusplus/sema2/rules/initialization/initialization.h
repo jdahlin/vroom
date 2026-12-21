@@ -18,9 +18,17 @@ struct ConversionSequence;
    name are found only for a diagnostic: nothing is looked up on the way
    to success) */
 struct InitializedEntity {
-    enum class Kind : uint8_t { Variable, Return, Argument, Assignment };
+    enum class Kind : uint8_t {
+        Variable,
+        Return,
+        Argument,
+        Assignment,
+        /* a constructor's parameter, of the object `constructed` */
+        ConstructorArgument
+    };
     Kind kind;
     SyntaxElement written;
+    Optional<Class> constructed;
 };
 
 class InitializationRules
@@ -64,6 +72,20 @@ class InitializationRules
        by-value SyntaxElement here, doc/UPSTREAM-BUGS.md M1) */
     Analysed<Expression> initialize(Type destination,
                                     const SyntaxElement &written);
+    /* [dcl.init]/8: value-initialization, of the model's scalar types
+       zero-initialization ([dcl.init]/6.1) */
+    Analysed<Expression> value_initialize(Type destination, Location at);
+    /* [dcl.init]/17.6.2: an object of class `c` initialized by its
+       constructor chosen for these arguments ([over.match.ctor]), or a
+       copy of an argument of the class */
+    Analysed<Expression> construct(SyntaxElement at, Class c,
+                                   const ScratchFrame<Expression> &arguments);
+    /* [dcl.init]/7: an object of class `c` default-initialized: the
+       default constructor's call, or none when the implicit one runs (or
+       nothing does) */
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement at,
+                                                      Class c);
+    [[gnu::cold, gnu::noinline]] void deleted_because(Class c);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -83,9 +105,6 @@ class InitializationRules
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
     Analysed<Expression> direct_initialize(Type destination,
                                            ParenthesizedInitializer list);
-    /* [dcl.init]/8: value-initialization, of the model's scalar types
-       zero-initialization ([dcl.init]/6.1) */
-    Analysed<Expression> value_initialize(Type destination, Location at);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
        to `destination` is an error (clang's, which analysis goes on
        after); refused only where whether `source` is a constant

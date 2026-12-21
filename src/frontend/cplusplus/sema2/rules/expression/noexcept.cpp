@@ -47,6 +47,7 @@ static OperandEffects effects(Expression e)
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
         found.throwing = !e.called().parameters().non_throwing();
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));

@@ -362,6 +362,13 @@ struct Storage {
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
         bool nontrivial_default_constructor = false;
+        /* [class.ctor]: how many constructors it declares, and its default
+           constructor among them ([class.default.ctor]/1: "a constructor
+           for which each parameter that is not a function parameter pack
+           has a default argument (including the case of a constructor with
+           no parameters)") */
+        uint32_t constructors = 0;
+        Optional<DeclarationIndex> default_constructor;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
@@ -412,6 +419,12 @@ struct Storage {
         bool main = false;
         bool inline_ = false;
         bool static_member = false;
+        /* [class.ctor]: a constructor; its ctor-initializer's
+           mem-initializers ([class.base.init]): the base class or data
+           member each initializes, and its initializer, in step */
+        bool constructor = false;
+        Run<DeclarationIndex> initialized;
+        Run<ExpressionIndex> initializers;
     };
     struct VariableRecord {
         StoredType type;

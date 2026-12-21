@@ -25,6 +25,17 @@ class Mangler
     /* [abi:mangling-scope]: the symbol of a variable of static storage
        duration local to function, after earlier ones of its name there */
     void local_symbol(Function function, Declaration entity, uint32_t earlier);
+    /* [abi:mangling-special-ctor-dtor]: a constructor's complete object
+       constructor (C1) symbol; symbol() gives its base object
+       constructor's (C2) */
+    void complete_constructor_symbol(Function constructor)
+    {
+        complete_constructor = true;
+        symbol(constructor);
+    }
+    /* [class.default.ctor]/4: the implicitly-defined default constructor
+       of `c`, its base object constructor: _ZN <prefix> C2 E v */
+    void implicit_default_constructor_symbol(Class c);
 
   private:
     /* [abi:mangling-structure] */
@@ -38,6 +49,7 @@ class Mangler
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
     void source_name(Name identifier);
+    bool complete_constructor = false;
     /* [abi:mangle.function-type] */
     void bare_function_type(Function function);
     /* [abi:mangling-type] */

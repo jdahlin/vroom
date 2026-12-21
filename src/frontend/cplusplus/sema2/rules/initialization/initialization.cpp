@@ -60,12 +60,20 @@ Analysed<Expression>
 InitializationRules::direct_initialize(Type destination,
                                        ParenthesizedInitializer list)
 {
-    if (destination.as_class() || destination.as_array())
+    if (destination.as_array())
         return context.not_yet(list, "dcl.init",
-                               "a parenthesized initializer of a class or "
-                               "array");
+                               "a parenthesized initializer of an array");
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::parenthesized_initializer_items(list, &items);
+    /* /17.6.2: constructors are considered */
+    if (auto c = destination.as_class()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        if (Checked analysed =
+                ExpressionRules(context).call_arguments(items, &arguments);
+            !analysed)
+            return analysed.failure();
+        return construct(entity.written, *c, arguments);
+    }
     if (items.size() != 1)
         return excess_elements();
     ExpressionRules expressions(context);
@@ -441,6 +449,11 @@ Failed InitializationRules::no_conversion(Type destination,
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
+    if (entity.kind == InitializedEntity::Kind::ConstructorArgument)
+        return context.ill_formed(entity.written, "over.match.viable",
+                                  "no matching constructor for "
+                                  "initialization of '{}'",
+                                  Declaration(*entity.constructed));
     if (entity.kind == InitializedEntity::Kind::Assignment)
         return incompatible_assignment(destination, initializer);
     Location at = initializer.where();
@@ -1124,6 +1137,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
+    case ExpressionKind::Construct:
         return Optional<uint64_t>();
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
@@ -1399,6 +1413,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         return none_value;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
         if (e.kind() == ExpressionKind::MemberCall)
             (void)warn_operations(e.object_pointer());
         for (Expression argument : e.arguments())

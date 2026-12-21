@@ -250,6 +250,13 @@ class Context : public Diagnostics
        implementation-defined": the Itanium ABI's here, not Microsoft's
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
     bool lays_out_bit_fields() const;
+    /* [class.ctor]: `function` is a constructor of class `of` */
+    void make_constructor(Function function, Class of);
+    /* [class.base.init]: a constructor's mem-initializers: the base
+       classes and data members initialized, and their initializers */
+    void member_initializers(Function constructor,
+                             CheckedSpan<const Declaration> initialized,
+                             CheckedSpan<const Expression> initializers);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);

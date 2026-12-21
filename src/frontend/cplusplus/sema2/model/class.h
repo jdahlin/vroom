@@ -6,6 +6,7 @@
 
 #include "declaration.h"
 #include "expression.h"
+#include "function.h"
 #include "scope.h"
 #include "type.h"
 
@@ -102,6 +103,14 @@ class Class : public Declaration
     /* [class.derived]/2: `base` is a base class of it, direct or not
        (not itself) */
     bool derives_from(Class base) const;
+    /* [class.ctor]: it declares a constructor (and so no implicit default
+       constructor, [class.default.ctor]/1) */
+    bool has_constructors() const;
+    /* [class.default.ctor]/1: its declared default constructor */
+    Optional<Function> default_constructor() const;
+    /* [class.default.ctor]: it can be default-initialized: a declared
+       default constructor, or an implicit one not deleted (/2) */
+    bool is_default_constructible() const;
     /* [class.mi]/4: how many base class subobjects of class `base` it has
        (more than one: a conversion to it is ambiguous, [conv.ptr]/3) */
     uint32_t base_subobjects(Class base) const;

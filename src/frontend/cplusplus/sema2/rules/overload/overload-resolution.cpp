@@ -68,16 +68,16 @@ void OverloadResolution::count_note(Function f)
         Parameter only = *parameters.begin();
         if (only.name && arguments.empty()) {
             context.note(f.where(),
-                         "candidate function not viable: requires single "
+                         "candidate {} not viable: requires single "
                          "argument '{}', but no arguments were provided",
-                         *only.name);
+                         candidate_kind(), *only.name);
             return;
         }
         if (only.name) {
             context.note(f.where(),
-                         "candidate function not viable: requires single "
+                         "candidate {} not viable: requires single "
                          "argument '{}', but {} arguments were provided",
-                         *only.name, have);
+                         candidate_kind(), *only.name, have);
             return;
         }
     }
@@ -89,9 +89,9 @@ void OverloadResolution::count_note(Function f)
     if (parameters.size() == 1)
         noun = "argument";
     context.note(f.where(),
-                 "candidate function not viable: requires {}{} {}, but {} {} "
+                 "candidate {} not viable: requires {}{} {}, but {} {} "
                  "provided",
-                 at_least, required, noun, have, were);
+                 candidate_kind(), at_least, required, noun, have, were);
 }
 
 void OverloadResolution::conversion_note(
@@ -131,10 +131,10 @@ void OverloadResolution::conversion_note(
     }
     ModelInteger ordinal{.value = n, .is_signed = false};
     context.note(f.where(),
-                 "candidate function not viable: no known conversion from "
+                 "candidate {} not viable: no known conversion from "
                  "'{}' to '{}' for {}{} argument",
-                 arguments[argument].type(), (*parameter).type, ordinal,
-                 suffix);
+                 candidate_kind(), arguments[argument].type(),
+                 (*parameter).type, ordinal, suffix);
 }
 
 Failed OverloadResolution::none_viable(
@@ -225,6 +225,10 @@ Analysed<Function> OverloadResolution::best_viable_function(
         none_viable = "no matching member function for call to '{}'";
         ambiguous = "call to member function '{}' is ambiguous";
     }
+    if (name.is_constructor()) {
+        none_viable = "no matching constructor for initialization of '{}'";
+        ambiguous = "call to constructor of '{}' is ambiguous";
+    }
     uint32_t viable_count = 0;
     for (Function f : candidates)
         if (viable_by_count(f))
@@ -310,7 +314,7 @@ Analysed<Function> OverloadResolution::best_viable_function(
     for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))
-            context.note(viable(f).where(), "candidate function");
+            context.note(viable(f).where(), "candidate {}", candidate_kind());
     return failed;
 }
 

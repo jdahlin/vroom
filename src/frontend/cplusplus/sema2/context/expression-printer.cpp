@@ -195,8 +195,9 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         return;
     }
     case ExpressionKind::Call:
+    case ExpressionKind::Construct:
     case ExpressionKind::IndirectCall: {
-        if (e.kind() == ExpressionKind::Call) {
+        if (e.kind() != ExpressionKind::IndirectCall) {
             size_t length = 0;
             const char *name = context.spelling(e.called().name(), &length);
             out.append(name, length);

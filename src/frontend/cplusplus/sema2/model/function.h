@@ -145,6 +145,12 @@ class Function : public Declaration
     bool is_inline() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
+    /* [class.ctor]/1: a constructor */
+    bool is_constructor() const;
+    /* [class.base.init]/9: the initializer a constructor's
+       mem-initializer gives the base class or data member `target`, if
+       one does */
+    Optional<Expression> member_initializer(Declaration target) const;
     /* [class.mfct.non-static]: the class of a non-static member function,
        whose object it is called for; none of another function */
     Optional<Class> object_class() const;

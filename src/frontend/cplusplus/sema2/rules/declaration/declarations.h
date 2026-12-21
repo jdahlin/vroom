@@ -282,6 +282,7 @@ class DeclarationRules
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);
+    void constructor_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
                                        ConstexprSpecifier constexpr_,
@@ -344,6 +345,26 @@ class DeclarationRules
     /* the declaration being analysed has a qualified declarator-id, whose
        namespace analysis is in ([dcl.meaning]/1) */
     bool qualified_declarator = false;
+    /* [class.ctor]/1: the declarator being analysed declares a
+       constructor: its declarator-id names the constructors */
+    bool constructor_declarator = false;
+    /* the name a function's declarator-id declares (a constructor's,
+       [class.ctor]/1) */
+    Name declared_name(SyntaxElement id);
+    /* [class.ctor]/1: "in a member-declaration that belongs to the
+       member-specification of a class or class template but is not a
+       friend declaration ..., the id-expression is the injected-class-name
+       of the immediately-enclosing entity" (or, out of the class, a
+       qualified-id whose last name is): the declarator `meaning` declared
+       in the current scope declares a constructor */
+    bool names_constructor(const DeclaratorMeaning &meaning);
+    /* [class.base.init]: a constructor's ctor-initializer, if written */
+    Checked ctor_initializer(Function constructor, CtorInitializer written);
+    Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
+                            OwnedArray<Declaration> &initialized,
+                            OwnedArray<Expression> &initializers);
+    Analysed<Expression>
+    subobject_initializer(Type type, const syntax::MemInitializerParts &parts);
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;

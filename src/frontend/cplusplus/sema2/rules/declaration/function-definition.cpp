@@ -28,21 +28,21 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     if (written.requires_clause())
         return context.not_yet(written.requires_clause(), "temp.pre",
                                "a requires-clause");
-    if (!written.decl_specifier_seq())
-        return context.not_yet(written, "class.ctor",
-                               "a function definition without "
-                               "decl-specifiers");
-
+    /* [class.ctor]/1: a constructor's declarator has no decl-specifiers
+       (its function-specifiers are not analysed yet); [class.ctor]/7: "A
+       return type shall not be specified for a constructor" */
     DeclSpecifiers specifiers;
-    auto return_type =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    if (written.decl_specifier_seq())
+        return_type =
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return return_type.failure();
     /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
        in the namespace it names, its parameters and body among it */
     Scope target = context.scope();
     QualifiedId qualified_id =
-        syntax::qualified_declarator_id(written.declarator());
+        syntax::qualified_declarator_id(syntax::function_declarator(written));
     if (qualified_id) {
         auto nominated = declarator_qualifier(qualified_id);
         if (!nominated)
@@ -52,16 +52,25 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    auto meaning = declarator(written.declarator(), *return_type);
+    auto meaning =
+        declarator(syntax::function_declarator(written), *return_type);
     if (!meaning)
         return meaning.failure();
+    Restore<bool> constructor(constructor_declarator,
+                              !written.decl_specifier_seq());
+    if (constructor_declarator && !names_constructor(*meaning))
+        return context.not_yet(written, "class.ctor",
+                               "a function definition without "
+                               "decl-specifiers that declares no "
+                               "constructor");
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)
         return context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
                                   "typedef in a function definition");
     if (!meaning->function)
-        return context.not_yet(written.declarator(), "dcl.fct.def.general",
+        return context.not_yet(syntax::function_declarator(written),
+                               "dcl.fct.def.general",
                                "a function definition whose declarator "
                                "declares no function");
 
@@ -134,14 +143,25 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                "a member function's body");
     if (written.try_handlers())
         return context.not_yet(written, "except.pre", "a function-try-block");
-    if (written.ctor_initializer())
-        return context.not_yet(written.ctor_initializer(), "class.base.init",
-                               "a ctor-initializer");
+    bool constructor = defined && defined->is_constructor();
+    /* [class.base.init]/1: "In the definition of a constructor for a
+       class, initializers for direct and virtual base class subobjects and
+       non-static data members can be specified by a ctor-initializer" */
+    if (written.ctor_initializer() && !constructor)
+        return context.ill_formed(written.ctor_initializer(), "class.base.init",
+                                  "only constructors take base initializers");
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
     FunctionScope scope(context, return_type,
                         context.parameter_list(parameters), defined);
     Scope parameter_scope = context.scope();
+    /* [class.base.init]/9: what the ctor-initializer does not name is
+       default-initialized, which must be possible */
+    if (constructor)
+        if (Checked initialized =
+                ctor_initializer(*defined, written.ctor_initializer());
+            !initialized)
+            return initialized.failure();
     StatementRules statements(context);
     auto body = statements.compound_statement(
         syntax::CompoundStatement(written.compound_statement()));

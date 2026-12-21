@@ -20,6 +20,22 @@ class Name
     explicit constexpr Name(uint32_t identifier) : identifier(identifier)
     {
     }
+    /* [class.ctor]/1: "Constructors do not have names": the name the
+       constructors of the class named `class_name` are declared and
+       looked up by in its scope, which no identifier is */
+    static constexpr Name constructor_of(Name class_name)
+    {
+        return Name(class_name.identifier | constructor_bit);
+    }
+    constexpr bool is_constructor() const
+    {
+        return (identifier & constructor_bit) != 0;
+    }
+    /* the class name a constructor's name is made from, or itself */
+    constexpr Name identifier_name() const
+    {
+        return Name(identifier & ~constructor_bit);
+    }
     friend constexpr bool operator==(Name a, Name b)
     {
         return a.identifier == b.identifier;
@@ -30,6 +46,7 @@ class Name
     friend class NameIndex;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
+    static constexpr uint32_t constructor_bit = 0x80000000U;
     uint32_t identifier = 0;
 };
 

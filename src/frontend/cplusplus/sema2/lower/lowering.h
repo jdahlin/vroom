@@ -63,7 +63,15 @@ class Lowering
     void initialize_object(Expression initializer, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
     void scope(Scope region, bool functions);
-    void function(Function f);
+    void function(Function f, Optional<Symbol> as = none_value);
+    /* [class.base.init]/13: the bases, then the members, of the object of
+       class `c` at `at`, initialized by `constructor`'s mem-initializers
+       or as default-initialization does */
+    void initialize_subobjects(Class c, codegen::gen::Value at,
+                               Optional<Function> constructor,
+                               codegen::gen::FunctionBuilder &b);
+    void call_default_constructor(Class c, codegen::gen::Value at,
+                                  codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
@@ -139,6 +147,13 @@ class Lowering
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
        emitted where it is used, after the unit's own functions) */
     OwnedArray<Function> inline_used;
+    /* [class.default.ctor]/4: the classes whose implicitly-defined default
+       constructor a function calls, each defined once, inline */
+    OwnedArray<Class> implicit_constructors_used;
+    Symbol implicit_default_constructor(Class c);
+    void implicit_default_constructor_body(Class c);
+    void call_constructor(Symbol constructor, codegen::gen::Value at,
+                          codegen::gen::FunctionBuilder &b);
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;

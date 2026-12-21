@@ -92,8 +92,60 @@ void Lowering::translation_unit()
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
-    while (next < inline_used.size())
-        function(inline_used[next++]);
+    uint32_t next_class = 0;
+    while (next < inline_used.size() ||
+           next_class < implicit_constructors_used.size()) {
+        if (next < inline_used.size())
+            function(inline_used[next++]);
+        else
+            implicit_default_constructor_body(
+                implicit_constructors_used[next_class++]);
+    }
+}
+
+/* [class.default.ctor]/4: "A default constructor that is defaulted and
+   not defined as deleted is implicitly defined when it is odr-used", "an
+   inline public member of its class" ([class.default.ctor]/1): weak, in
+   each unit that uses it ([abi:vague]) */
+Symbol Lowering::implicit_default_constructor(Class c)
+{
+    if (auto made = symbols[c.index()])
+        return *made;
+    OwnedBuffer name;
+    Mangler(context, name.get()).implicit_default_constructor_symbol(c);
+    Symbol made = back_end.inline_function(name.data(), name.size());
+    symbols[c.index()] = made;
+    implicit_constructors_used.append(c);
+    return made;
+}
+
+void Lowering::implicit_default_constructor_body(Class c)
+{
+    AbiSignature abi;
+    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
+                  abi);
+    Symbol symbol = *symbols[c.index()];
+    vir::Function built{};
+    FunctionBuilder b(&built, back_end.target(), symbol.reference(),
+                      abi.signature, back_end.windows());
+    locals.clear();
+    locals.resize_zeroed(context.next_declaration());
+    lowered = none_value;
+    result_object = none_value;
+    static_locals.resize(0);
+    failed = false;
+    this_value = b.parameter(0, Scalar::Ptr);
+    initialize_subobjects(c, *this_value, none_value, b);
+    if (failed)
+        return;
+    b.return_void();
+    if (!b.finish()) {
+        context.not_yet(c.where(), "implimits", "a function past a VIR limit");
+        return;
+    }
+    codegen::gen::NamedBlocks named;
+    b.take_named_blocks(named);
+    back_end.function_body(symbol, built, named);
 }
 
 /* the variables, or the functions, of a namespace's or class's region,
@@ -118,7 +170,7 @@ void Lowering::scope(Scope region, bool functions)
 
 /* [dcl.fct.def.general]: a defined function's symbol and body; a function
    only declared needs no symbol until a call names it */
-void Lowering::function(Function f)
+void Lowering::function(Function f, Optional<Symbol> as)
 {
     auto body = f.body();
     if (!body)
@@ -146,7 +198,7 @@ void Lowering::function(Function f)
                         "lowering a function of this return type");
         return;
     }
-    Symbol symbol = function_symbol(f);
+    Symbol symbol = as.value_or(function_symbol(f));
     codegen::gen::Signature &signature = abi.signature;
     const Passed &result = abi.result;
     bool passed_parameters = abi.parameters_passed;
@@ -169,6 +221,10 @@ void Lowering::function(Function f)
         this_value = b.parameter(0, Scalar::Ptr);
     if (passed_parameters)
         parameter_slots(f, passed, b);
+    /* [class.base.init]/13: a constructor initializes the bases, then the
+       members, before its compound-statement */
+    if (f.is_constructor())
+        initialize_subobjects(*f.object_class(), *this_value, f, b);
     statement(*body, b);
     if (failed)
         return;
@@ -196,6 +252,17 @@ void Lowering::function(Function f)
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     back_end.function_body(symbol, built, named);
+    /* [abi:mangling-special-ctor-dtor]: of a class without virtual bases
+       the complete object constructor (C1) is the base object
+       constructor's (C2) body ([impl.clang]: an alias of it; another copy
+       here, the back end making no alias); an inline one's C1 is made
+       where it is used, which calls only C2 */
+    if (f.is_constructor() && !as && !f.is_inline()) {
+        OwnedBuffer name;
+        Mangler(context, name.get()).complete_constructor_symbol(f);
+        function(f, back_end.defined_function(name.data(), name.size(),
+                                              f.has_internal_linkage()));
+    }
 }
 
 /* [basic.scope.param]/1: each named parameter is a variable of the
@@ -455,6 +522,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
+    case ExpressionKind::Construct:
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
@@ -587,17 +655,72 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
 /* [class.default.ctor]/4: "the implicitly-defined default constructor
    performs the set of initializations of the class that would be performed
    by a user-written default constructor for that class with no
-   ctor-initializer and an empty compound-statement": [class.base.init]/9,
-   each member with a default member initializer is initialized by it, in
-   declaration order, a member of class type by its own default
-   constructor, another left indeterminate.  `this` is the object's
-   address while the initializers are evaluated */
+   ctor-initializer and an empty compound-statement"; a declared one is
+   called */
 void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
 {
+    if (c.has_constructors()) {
+        call_default_constructor(c, at, b);
+        return;
+    }
     if (c.has_trivial_default_constructor())
         return;
+    call_constructor(implicit_default_constructor(c), at, b);
+}
+
+/* [class.default.ctor]/1: the class's default constructor, called for the
+   object at `at` (the analysis found it exists, [class.default.ctor]/2) */
+void Lowering::call_default_constructor(Class c, Value at, FunctionBuilder &b)
+{
+    auto constructor = c.default_constructor();
+    if (!constructor) {
+        refuse(c.where(), "class.default.ctor",
+               "lowering a class without a default constructor");
+        return;
+    }
+    call_constructor(function_symbol(*constructor), at, b);
+}
+
+/* a call of a constructor without parameters for the object at `at` */
+void Lowering::call_constructor(Symbol constructor, Value at,
+                                FunctionBuilder &b)
+{
+    AbiSignature abi;
+    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
+                  abi);
+    Value callee = b.symbol_address(constructor.reference());
+    Value object = b.to_piece(at, Scalar::Ptr);
+    (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+}
+
+/* [class.base.init]/9: "In a non-delegating constructor, if a given
+   potentially constructed subobject is not designated by a
+   mem-initializer-id ... then if the entity is a non-static data member
+   that has a default member initializer, the entity is initialized from
+   its default member initializer; otherwise ... the entity is
+   default-initialized"; /13: "direct base classes are initialized in
+   declaration order as they appear in the base-specifier-list ... Then,
+   non-static data members are initialized in the order they were declared
+   in the class definition".  `this` is the object's address while the
+   initializers are evaluated */
+void Lowering::initialize_subobjects(Class c, Value at,
+                                     Optional<Function> constructor,
+                                     FunctionBuilder &b)
+{
     Optional<Value> outer = this_value;
     this_value = at;
+    for (BaseClass base : c.bases()) {
+        Value place = at;
+        if (base.offset)
+            place = b.offset(at, static_cast<int64_t>(base.offset));
+        Optional<Expression> initializer;
+        if (constructor)
+            initializer = constructor->member_initializer(base.base);
+        if (initializer)
+            initialize_object(*initializer, place, b);
+        else
+            default_initialize(base.base, place, b);
+    }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -606,7 +729,16 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
         if (member->offset())
             place = b.offset(at, static_cast<int64_t>(member->offset()));
         Type type = member->type();
-        if (auto initializer = member->default_initializer()) {
+        Optional<Expression> initializer;
+        if (constructor)
+            initializer = constructor->member_initializer(*member);
+        if (!initializer)
+            initializer = member->default_initializer();
+        if (initializer && member->bit_width()) {
+            store_bit_field(*member, place,
+                            initial_value(type, *initializer, b),
+                            type.is_volatile(), b);
+        } else if (initializer) {
             if (type.as_class()) {
                 initialize_object(*initializer, place, b);
             } else if (auto scalar = scalar_of(type)) {
@@ -617,7 +749,7 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
                         initial_value(type, *initializer, b));
             } else {
                 refuse(member->where(), "class.base.init",
-                       "lowering a default member initializer of this type");
+                       "lowering a member initializer of this type");
             }
         } else if (auto inner = type.as_class()) {
             default_initialize(*inner, place, b);
@@ -728,6 +860,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Materialize:
         discarded(e.operand(), b);
         return;
+    /* [class.temporary]/2: a temporary the constructor initializes */
+    case ExpressionKind::Construct:
+        (void)call(e, b, temporary(e.type(), b));
+        return;
     case ExpressionKind::Binary:
         discarded(e.left(), b);
         discarded(e.right(), b);
@@ -783,8 +919,9 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     /* [abi:calls]: scalars, and objects of class type as the target
        classifies them, as the definition is */
     AbiSignature abi;
-    abi_signature(returns, parameter_types, variadic,
-                  e.kind() == ExpressionKind::MemberCall, abi);
+    bool member = e.kind() == ExpressionKind::MemberCall ||
+                  e.kind() == ExpressionKind::Construct;
+    abi_signature(returns, parameter_types, variadic, member, abi);
     if (!abi.result_passed || !abi.parameters_passed) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
@@ -806,6 +943,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     Optional<Value> object_pointer;
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
+    /* [class.ctor]/2: a constructor's object is the one the prvalue
+       initializes */
+    if (e.kind() == ExpressionKind::Construct)
+        object_pointer = *into;
     /* [stmt.return]: a result of class type is made in `into` or a
        temporary, whose address an sret result is passed first
        (SPEC-vir.md 9.2) */
@@ -1034,6 +1175,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
     case ExpressionKind::Materialize:
+    case ExpressionKind::Construct:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
@@ -1263,6 +1405,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::SizeOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Construct:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:

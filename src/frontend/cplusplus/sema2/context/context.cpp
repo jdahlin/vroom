@@ -143,6 +143,36 @@ static Run<Element> list(List<Element> &elements,
     return list(elements, handles.span());
 }
 
+void Context::make_constructor(Function function, Class of)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .constructor = true;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    record.constructors++;
+    /* [class.default.ctor]/1: "If there is no user-declared constructor for
+       class X, a non-explicit constructor having no parameters is
+       implicitly declared as defaulted"; a declared one is not trivial
+       (/3: "not user-provided") */
+    record.nontrivial_default_constructor = true;
+    ParameterList parameters = function.parameters();
+    if (parameters.empty() && !parameters.variadic())
+        record.default_constructor = function.index();
+}
+
+void Context::member_initializers(Function constructor,
+                                  CheckedSpan<const Declaration> initialized,
+                                  CheckedSpan<const Expression> initializers)
+{
+    Storage::FunctionRecord &record =
+        storage.functions[storage.declarations[constructor.index()]
+                              .detail.function_record()];
+    record.initialized = list(storage.variable_lists, initialized);
+    record.initializers = list(storage.expression_lists, initializers);
+}
+
 /* an operand's index, or none */
 static Optional<ExpressionIndex> index_of(Optional<Expression> e)
 {
@@ -717,6 +747,15 @@ void Context::define_class(Class defined)
        (or array thereof), each such class has a trivial default
        constructor" (/3.3, its own default member initializers, comes as
        they are analysed) */
+    /* /3.2: "all the direct base classes of its class have trivial
+       default constructors" */
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[defined.index()]
+                            .detail.class_record()];
+    for (BaseClass base : defined.bases())
+        record.nontrivial_default_constructor =
+            record.nontrivial_default_constructor ||
+            !base.base.has_trivial_default_constructor();
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -724,12 +763,10 @@ void Context::define_class(Class defined)
         Type type = member->type();
         while (auto array = type.as_array())
             type = array->element();
-        if (auto inner = type.as_class();
-            inner && !inner->has_trivial_default_constructor())
-            storage
-                .classes[storage.declarations[defined.index()]
-                             .detail.class_record()]
-                .nontrivial_default_constructor = true;
+        auto inner = type.as_class();
+        record.nontrivial_default_constructor =
+            record.nontrivial_default_constructor ||
+            (inner && !inner->has_trivial_default_constructor());
     }
 }
 
