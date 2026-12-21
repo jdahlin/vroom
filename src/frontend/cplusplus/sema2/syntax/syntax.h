@@ -19,6 +19,7 @@ namespace cplusplus::sema2::syntax
 using cplusplus::AliasDeclaration;
 using cplusplus::Assignment;
 using cplusplus::BracedInitList;
+using cplusplus::BraceOrEqualInitializer;
 using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
@@ -901,7 +902,9 @@ inline SyntaxElements member_specification_items(MemberSpecification written)
  * initializer, the rest named by the view
  */
 struct MemberDeclaratorParts {
-    SyntaxElement declarator, width, initializer;
+    SyntaxElement declarator, width;
+    /* [class.mem]/10: its default member initializer, or none */
+    BraceOrEqualInitializer initializer;
     /* the virt-specifier-seq: a node, or its one virt-specifier as a
        token */
     SyntaxElement virt_specifiers;
@@ -918,7 +921,7 @@ member_declarator_parts(MemberDeclaratorWithParts d)
             continue;
         }
         if (!e.is_token() && BraceOrEqualInitializer::accepts(e.kind())) {
-            parts.initializer = e;
+            parts.initializer = BraceOrEqualInitializer(e);
             continue;
         }
         if ((!e.is_token() && VirtSpecifierSeq::accepts(e.kind())) ||

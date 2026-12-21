@@ -93,8 +93,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     for (MemberFunctionBody deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
-        (void)function_body(syntax::FunctionBody(deferred.body),
-                            deferred.function.return_type(),
+        (void)function_body(deferred.body, deferred.function.return_type(),
                             deferred.parameters, deferred.function);
     }
     return defined;

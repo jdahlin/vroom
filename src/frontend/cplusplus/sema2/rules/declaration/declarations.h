@@ -97,18 +97,19 @@ struct VirtualSpecifiers {
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
-   complete */
+   complete (the declaration's analysis is done; the body is kept as the
+   grammar's production) */
 struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
-    SyntaxElement body;
+    syntax::FunctionBody body;
 };
 
 /* [class.mem]/10: a default member initializer, analysed once its class
    is complete ([class.mem]/6) */
 struct DeferredInitializer {
     DataMember member;
-    SyntaxElement initializer;
+    syntax::BraceOrEqualInitializer initializer;
 };
 
 class DeclarationRules
