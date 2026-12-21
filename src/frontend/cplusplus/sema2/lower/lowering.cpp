@@ -138,7 +138,7 @@ void Lowering::function(Function f)
     OwnedArray<Type> parameter_types;
     for (Parameter parameter : parameters)
         parameter_types.append(parameter.type);
-    bool member = static_cast<bool>(f.member_of());
+    bool member = static_cast<bool>(f.object_class());
     AbiSignature abi;
     abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
     if (!abi.result_passed) {
@@ -213,7 +213,7 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
         first.append(incoming.size());
         /* (a member function's object pointer is group 0) */
         uint32_t slot = group;
-        if (f.member_of())
+        if (f.object_class())
             slot++;
         if (!p.aggregate) {
             incoming.append(b.parameter(slot, p.scalar));

@@ -310,32 +310,67 @@ void DeclarationRules::member_declaration(
 void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                                          const DeclSpecifiers &flags)
 {
-    bool parts = false;
+    syntax::MemberDeclaratorParts parts{.declarator = member};
+    bool other = false;
     if (!member.is_token())
         MemberDeclarator(member).visit(Overloaded{
             [&](MemberDeclarator) {},
-            [&](MemberDeclaratorWithParts) { parts = true; },
+            [&](MemberDeclaratorWithParts with) {
+                parts = syntax::member_declarator_parts(with);
+                other = with.attribute_specifier_seq() ||
+                        with.pure_specifier() || with.requires_clause() ||
+                        with.virt_specifier_seq();
+            },
         });
-    if (parts) {
+    if (other) {
         context.not_yet(member, "class.mem",
-                        "a bit-field or a member with an initializer");
+                        "a member-declarator with a virt-specifier, "
+                        "pure-specifier, requires-clause or attribute");
+        return;
+    }
+    /* [class.bit] */
+    if (parts.bit_field) {
+        context.not_yet(member, "class.bit", "a bit-field");
         return;
     }
     /* (a recovery point, as each member declarator below: its failure is
        reported, and the next member is analysed) */
-    if (flags.typedef_) {
-        (void)typedef_name(member, type);
+    if (flags.typedef_ && !parts.initializer) {
+        (void)typedef_name(parts.declarator, type);
         return;
     }
-    auto meaning = declarator(member, type);
+    auto meaning = declarator(parts.declarator, type);
     if (!meaning || !member_storage(flags.storage, meaning->function))
         return;
     type = meaning->type;
-    if (meaning->function)
-        (void)member_function(*meaning, type, flags.constexpr_);
+    bool static_ = flags.storage.kind == StorageClass::Static;
+    if (parts.initializer && (meaning->function || flags.typedef_)) {
+        context.not_yet(parts.initializer, "dcl.fct.def",
+                        "an initializer of a member function or typedef "
+                        "declarator");
+        return;
+    }
+    if (meaning->function) {
+        (void)member_function(*meaning, type, flags.constexpr_, static_);
+        return;
+    }
+    /* [class.static.data]/3: a static data member's declaration in its
+       class is not a definition (unless inline or constexpr) */
+    if (static_) {
+        Restore<bool> in_class(static_member_declaration, true);
+        (void)variable_definition(meaning->id, type, flags, parts.initializer);
+        return;
+    }
+    /* [class.mem]/10: a brace-or-equal-initializer of a non-static data
+       member is its default member initializer */
+    if (parts.initializer) {
+        context.not_yet(parts.initializer, "class.mem",
+                        "a default member initializer");
+        return;
+    }
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
        non-static one */
-    else if (flags.constexpr_.kind != ConstexprKind::None)
+    if (flags.constexpr_.kind != ConstexprKind::None)
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
     else
@@ -382,7 +417,8 @@ void DeclarationRules::member_function_definition(
     if (!member_storage(specifiers.storage, true))
         return;
     auto declared =
-        member_function(*meaning, meaning->type, specifiers.constexpr_);
+        member_function(*meaning, meaning->type, specifiers.constexpr_,
+                        specifiers.storage.kind == StorageClass::Static);
     if (!declared)
         return;
     context.make_inline(*declared);
@@ -396,11 +432,11 @@ Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
                                          bool function)
 {
     switch (storage.kind) {
+    /* [class.static]/1: "A static member s of class X may be referred to
+       using the qualified-id expression X::s" */
     case StorageClass::None:
-        return done;
-    /* [class.static] */
     case StorageClass::Static:
-        return context.not_yet(storage.at, "class.static", "a static member");
+        return done;
     /* [dcl.stc]/5: "The extern specifier shall not be used in the
        declaration of a class member" */
     case StorageClass::Extern:
@@ -420,9 +456,21 @@ Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
 /* [class.mfct]: a member function the member-specification declares */
 Analysed<Function>
 DeclarationRules::member_function(const DeclaratorMeaning &meaning,
-                                  Type returns, ConstexprSpecifier constexpr_)
+                                  Type returns, ConstexprSpecifier constexpr_,
+                                  bool static_)
 {
     SyntaxElement id = meaning.id;
+    /* [class.static.mfct]/2: "A static member function shall not be
+       virtual ... and it shall not be declared const, volatile, or const
+       volatile" */
+    if (static_ && meaning.parameters.object_cv.any()) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(meaning.object_cv_written,
+                                  "class.static.mfct",
+                                  "static member function cannot have '{}' "
+                                  "qualifier",
+                                  cv_spelling(meaning.parameters.object_cv));
+    }
     Name name = context.name(id);
     ParameterList parameters = context.parameter_list(meaning.parameters);
     if (Checked named = named_types(id, returns, parameters); !named) {
@@ -440,9 +488,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.mem", "a member declared twice");
     }
-    return context.declare_function(context.location(id), name, returns,
-                                    meaning.parameters, false, constexpr_.kind,
-                                    false);
+    Function declared = context.declare_function(context.location(id), name,
+                                                 returns, meaning.parameters,
+                                                 false, constexpr_.kind, false);
+    if (static_)
+        context.make_static_member(declared);
+    return declared;
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a

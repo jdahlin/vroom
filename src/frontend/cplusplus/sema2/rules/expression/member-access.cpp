@@ -152,7 +152,7 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
     Optional<Function> function = context.enclosing_function();
     Optional<Class> class_;
     if (function)
-        class_ = function->member_of();
+        class_ = function->object_class();
     if (!class_)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
@@ -179,7 +179,7 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
     Optional<Function> function = context.enclosing_function();
     Optional<Class> class_;
     if (function)
-        class_ = function->member_of();
+        class_ = function->object_class();
     Declaration owner = *member.scope().owner();
     if (!class_ || !(Declaration(*class_) == owner)) {
         if (member.as_function())

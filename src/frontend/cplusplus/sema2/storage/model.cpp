@@ -359,6 +359,18 @@ bool Function::is_inline() const
     return function_record(*home, slot).inline_;
 }
 
+bool Function::is_static_member() const
+{
+    return function_record(*home, slot).static_member;
+}
+
+Optional<Class> Function::object_class() const
+{
+    if (is_static_member())
+        return none_value;
+    return member_of();
+}
+
 ConstexprKind Function::constexpr_kind() const
 {
     return function_record(*home, slot).constexpr_kind;

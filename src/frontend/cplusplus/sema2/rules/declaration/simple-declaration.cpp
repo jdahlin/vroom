@@ -494,8 +494,21 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (!block && type.as_array())
         type = earlier_bound(id, type);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
-       unless it contains the extern specifier and has no initializer" */
+       unless it contains the extern specifier and has no initializer";
+       [class.static.data]/3: "The declaration of a non-inline static data
+       member in its class definition is not a definition" (a constexpr
+       one is inline, [dcl.constexpr]/1) */
     bool defines = !extern_ || initializer;
+    if (static_member_declaration)
+        defines = constexpr_.kind != ConstexprKind::None;
+    /* (a static data member is of its class's linkage, not of static's:
+       [basic.link]/5, in its class or defined out of it) */
+    Optional<Declaration> owner = context.scope().owner();
+    bool class_member = owner && owner->as_class();
+    if (Checked checked =
+            in_class_initializer(id, type, constexpr_, initializer);
+        !checked)
+        return checked.failure();
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
@@ -533,7 +546,17 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        unless it is declared in the scope of a module interface unit ...
        or explicitly declared extern" (no inline variable yet:
        [dcl.inline]) */
-    bool const_internal = type.is_const() && !type.is_volatile() && !extern_;
+    bool const_internal =
+        type.is_const() && !type.is_volatile() && !extern_ && !class_member;
+    /* [depr.static.constexpr]/1: "For compatibility with prior C++
+       International Standards, a constexpr static data member may be
+       redundantly redeclared outside the class with no initializer" */
+    if (class_member && !static_member_declaration && !initializer)
+        if (auto previous = context.scope().find(context.name(id)))
+            if (auto earlier = previous->as_variable();
+                earlier && earlier->is_constexpr() &&
+                constexpr_.kind == ConstexprKind::Constexpr)
+                return *earlier;
     if (Checked checked =
             constexpr_variable(id, constexpr_, static_cast<bool>(initializer));
         !checked)
@@ -559,8 +582,13 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "redefinition of a variable");
         /* (a redeclaration keeps the first's linkage: [basic.link]/3.2's
            "not ... previously declared to have external linkage") */
-        auto again =
-            variable_redeclaration(id, *earlier, type, static_, defines);
+        /* [class.static.data]/3: a static data member is declared once in
+           its class ([class.mem]/5), defined once out of it */
+        if (static_member_declaration)
+            return context.ill_formed(id, "class.mem",
+                                      "a member declared twice");
+        auto again = variable_redeclaration(id, *earlier, type,
+                                            static_ && !class_member, defines);
         if (!again || !defines)
             return again;
         defined = *again;
@@ -578,7 +606,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             context.location(id), name, type,
             {.duration = duration,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
-             .internal = (static_ || const_internal) && !block,
+             .internal = (static_ || const_internal) && !block && !class_member,
              .defined = defines});
     }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
@@ -604,6 +632,30 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [class.static.data]/4: "If a non-volatile non-inline const static data
+   member is of integral or enumeration type, its declaration in the class
+   definition can specify a brace-or-equal-initializer"; /3: an inline
+   (constexpr) one may have one too; another is initialized out of line */
+Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
+                                               ConstexprSpecifier constexpr_,
+                                               SyntaxElement initializer)
+{
+    if (!static_member_declaration || !initializer ||
+        constexpr_.kind != ConstexprKind::None)
+        return done;
+    if (!type.is_const() || type.is_volatile())
+        return context.ill_formed(id, "class.static.data",
+                                  "non-const static data member must be "
+                                  "initialized out of line");
+    if (!type.is_integral() && !type.is_enumeration())
+        return context.ill_formed(id, "class.static.data",
+                                  "in-class initializer for static data "
+                                  "member of type '{}' requires 'constexpr' "
+                                  "specifier",
+                                  type);
+    return done;
 }
 
 /* [dcl.constexpr]/10: clang's error, and its note of why */

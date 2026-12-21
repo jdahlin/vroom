@@ -135,7 +135,7 @@ void Mangler::nested_name(Declaration entity)
 {
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
-        function && function->member_of()) {
+        function && function->object_class()) {
         CvQualifiers cv = function->object_qualifiers();
         if (cv.volatile_)
             writer.write(itanium::Terminal::VVolatileQualifier);

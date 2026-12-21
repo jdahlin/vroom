@@ -1,0 +1,8 @@
+sema2-class-members-ill-formed.cpp:5:5: error: incomplete type 'Incomplete' named in nested name specifier [dcl.meaning]
+sema2-class-members-ill-formed.cpp:7:16: error: non-const static data member must be initialized out of line [class.static.data]
+sema2-class-members-ill-formed.cpp:8:25: error: in-class initializer for static data member of type 'const double' requires 'constexpr' specifier [class.static.data]
+sema2-class-members-ill-formed.cpp:9:20: error: static member function cannot have 'const' qualifier [class.static.mfct]
+sema2-class-members-ill-formed.cpp:11:16: error: a member declared twice [class.mem]
+sema2-class-members-ill-formed.cpp:14:1: error: 'static' can only be specified inside the class definition [dcl.stc]
+sema2-class-members-ill-formed.cpp:15:8: error: out-of-line definition of 'h' does not match any declaration in 'S' [dcl.meaning]
+sema2-class-members-ill-formed.cpp:16:23: error: call to non-static member function without an object argument [class.mfct.non-static]

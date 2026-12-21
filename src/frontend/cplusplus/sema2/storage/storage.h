@@ -391,6 +391,7 @@ struct Storage {
         Optional<StatementIndex> body;
         bool main = false;
         bool inline_ = false;
+        bool static_member = false;
     };
     struct VariableRecord {
         StoredType type;

@@ -212,6 +212,9 @@ class DeclarationRules
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
+    Checked in_class_initializer(SyntaxElement id, Type type,
+                                 ConstexprSpecifier constexpr_,
+                                 SyntaxElement initializer);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
@@ -274,7 +277,8 @@ class DeclarationRules
     Checked function_template_alone(const DeclaratorMeaning &meaning);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
-                                       ConstexprSpecifier constexpr_);
+                                       ConstexprSpecifier constexpr_,
+                                       bool static_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     void member_declarator(SyntaxElement member, Type type,
                            const DeclSpecifiers &flags);
@@ -327,6 +331,9 @@ class DeclarationRules
     /* the declaration being analysed has a qualified declarator-id, whose
        namespace analysis is in ([dcl.meaning]/1) */
     bool qualified_declarator = false;
+    /* the variable being analysed is a static data member declared in its
+       class ([class.static.data]/3) */
+    bool static_member_declaration = false;
 };
 
 } // namespace cplusplus::sema2

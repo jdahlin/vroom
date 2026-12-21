@@ -208,7 +208,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         (void)d;
         declarations++;
     }
-    if (!function || declarations != 1 || function->member_of())
+    if (!function || declarations != 1 || function->object_class())
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of anything but a variable or one "
                                "function");
@@ -246,10 +246,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             AccessRules(context).accessible_found(identifier, *found);
         !checked)
         return checked.failure();
-    /* [class.qual]: a class's member named so waits for C3's static
-       members */
+    /* [class.static]/1: a static data member is named X::s; a class's
+       other members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
-        !found->first()->as_enumerator())
+        !found->first()->as_enumerator() && !found->first()->as_variable())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     return named_entity(identifier, *found);

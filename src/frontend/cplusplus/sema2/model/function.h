@@ -143,6 +143,11 @@ class Function : public Declaration
     /* [dcl.inline]/2: an inline function (of sema2's: a member function
        defined in its class, [class.mfct]/1) */
     bool is_inline() const;
+    /* [class.static.mfct]: a static member function, of no object */
+    bool is_static_member() const;
+    /* [class.mfct.non-static]: the class of a non-static member function,
+       whose object it is called for; none of another function */
+    Optional<Class> object_class() const;
 };
 
 } // namespace cplusplus::sema2

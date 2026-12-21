@@ -211,6 +211,15 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
 Sequence ConversionSequenceRules::implicit_object(Expression object,
                                                   Function function)
 {
+    /* [over.match.funcs]/4: "For static member functions, the implicit
+       object parameter is considered to match any object (since if the
+       function is selected, the object is discarded)" */
+    if (function.is_static_member()) {
+        Sequence s;
+        s.form = Sequence::Form::Standard;
+        s.target = object.type();
+        return s;
+    }
     CvQualifiers cv1 = function.object_qualifiers();
     CvQualifiers cv2 = object.type().qualifiers();
     if (!within(cv2, cv1))

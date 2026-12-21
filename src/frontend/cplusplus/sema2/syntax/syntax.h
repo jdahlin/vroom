@@ -719,6 +719,47 @@ inline SyntaxElements member_specification_items(MemberSpecification written)
 }
 
 /*
+ * [class.mem]/1:
+ *
+ *     member-declarator:
+ *         declarator virt-specifier-seq_opt pure-specifier_opt
+ *         declarator requires-clause
+ *         declarator brace-or-equal-initializer_opt
+ *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
+ *
+ * of one with more than a declarator: its declarator (an identifier alone
+ * is a token; none of an unnamed bit-field), a bit-field's width and its
+ * initializer, the rest named by the view
+ */
+struct MemberDeclaratorParts {
+    SyntaxElement declarator, width, initializer;
+    bool bit_field = false;
+};
+inline MemberDeclaratorParts
+member_declarator_parts(MemberDeclaratorWithParts d)
+{
+    MemberDeclaratorParts parts{};
+    bool first = true;
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Colon)) {
+            parts.bit_field = true;
+            continue;
+        }
+        if (!e.is_token() && BraceOrEqualInitializer::accepts(e.kind())) {
+            parts.initializer = e;
+            continue;
+        }
+        if (parts.bit_field && !parts.width)
+            parts.width = e;
+        else if (first && (e.is_identifier() ||
+                           (!e.is_token() && Declarator::accepts(e.kind()))))
+            parts.declarator = e;
+        first = false;
+    }
+    return parts;
+}
+
+/*
  * [dcl.link]/2:
  *
  *     linkage-specification:

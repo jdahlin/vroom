@@ -145,8 +145,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
         /* [over.call.func]/3: "If the keyword this is in scope and refers
            to class T, or a derived class of T, then the implied object
            argument is (*this)" */
-        if (functions && found.first()->as_function() &&
-            found.first()->as_function()->member_of()) {
+        bool non_static = false;
+        for (Declaration d : found)
+            if (auto f = d.as_function())
+                non_static = non_static || f->object_class();
+        if (functions && non_static) {
             auto object = implicit_object(name_written, *found.first());
             if (!object)
                 return object.failure();
@@ -181,13 +184,30 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return found.failure();
             if (found->empty())
                 return not_found_in(context, identifier, *region, "member");
-            if (region->kind() == QualifiedRegion::Kind::Class)
-                return context.not_yet(identifier, "class.qual",
-                                       "a qualified call of a member of a "
-                                       "class");
+            /* [class.static]/1: "A static member s of class X may be
+               referred to using the qualified-id expression X::s"; a
+               non-static one is called through (*this) (not yet) */
             bool functions = true;
-            for (Declaration d : *found)
-                functions = functions && (d.as_function() || d.as_template());
+            for (Declaration d : *found) {
+                auto f = d.as_function();
+                /* [class.mfct.non-static]/1: of no object where there
+                   is no this */
+                Optional<Function> enclosing = context.enclosing_function();
+                if (region->kind() == QualifiedRegion::Kind::Class && f &&
+                    f->object_class() &&
+                    (!enclosing || !enclosing->object_class()))
+                    return context.ill_formed(identifier,
+                                              "class.mfct.non-static",
+                                              "call to non-static member "
+                                              "function without an object "
+                                              "argument");
+                if (region->kind() == QualifiedRegion::Kind::Class &&
+                    (!f || f->object_class()))
+                    return context.not_yet(identifier, "class.qual",
+                                           "a qualified call of a "
+                                           "non-static member of a class");
+                functions = functions && (f || d.as_template());
+            }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
                                   written_arguments);
@@ -316,6 +336,20 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                  sequences, 1, &converted);
     if (!passed)
         return passed.failure();
+    /* [class.static]/2: a static member function called through a class
+       member access: "the object expression is evaluated" ([expr.ref]/2,
+       not lowered yet but for a name or *this, which do nothing), the
+       call of no object */
+    if (best->is_static_member()) {
+        bool plain = object.kind() == ExpressionKind::Name ||
+                     (object.kind() == ExpressionKind::Indirection &&
+                      object.operand().kind() == ExpressionKind::This);
+        if (!plain)
+            return context.not_yet(callee, "expr.ref",
+                                   "a static member function called "
+                                   "through an object expression");
+        return new (context) CallExpression(callee, *best, converted);
+    }
     Expression pointer = new (context) AddressOf(object.where(), object);
     return new (context) MemberCall(callee, *best, pointer, converted);
 }

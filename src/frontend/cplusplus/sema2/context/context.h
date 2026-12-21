@@ -181,6 +181,8 @@ class Context : public Diagnostics
     FunctionParameters parameters_of(FunctionType type, Location at);
     /* [dcl.inline]/2: the function is inline */
     void make_inline(Function function);
+    /* [class.static.mfct]: the function is a static member */
+    void make_static_member(Function function);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
