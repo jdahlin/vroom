@@ -163,7 +163,7 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
     if (!returns)
         return returns.failure();
     if (specifiers.storage.kind != StorageClass::None || specifiers.typedef_ ||
-        specifiers.friend_ || specifiers.virtual_ ||
+        specifiers.friend_ || specifiers.virtual_ || specifiers.typeless ||
         specifiers.constexpr_.kind != ConstexprKind::None)
         return context.not_yet(written.decl_specifier_seq(), "temp.expl.spec",
                                "an explicit specialization with these "

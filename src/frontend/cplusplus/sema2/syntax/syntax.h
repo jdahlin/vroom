@@ -946,6 +946,12 @@ templated_member_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [ext:gnu_extension_keyword]: what follows __extension__ */
+inline SyntaxElement extended(SyntaxElement written)
+{
+    return written[1];
+}
+
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
    the extern keyword" */
 inline bool explicit_instantiation_declaration(ExplicitInstantiation written)

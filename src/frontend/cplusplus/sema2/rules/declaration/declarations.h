@@ -125,6 +125,8 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
+    /* [dcl.fct.spec]/3: explicit, where it is written */
+    SyntaxElement explicit_;
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
@@ -332,6 +334,8 @@ class DeclarationRules
     /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
        `function`, among `leading` and its declarator's, is its first
        declaration's too */
+    Checked constructor_specifiers(const DeclSpecifiers &specifiers,
+                                   const DeclaratorMeaning &meaning);
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);

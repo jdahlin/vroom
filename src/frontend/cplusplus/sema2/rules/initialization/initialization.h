@@ -134,7 +134,8 @@ class InitializationRules
 
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,
        [dcl.init.list] */
-    Analysed<Expression> list_initialize(Type destination, BracedInitList list);
+    Analysed<Expression> list_initialize(Type destination, BracedInitList list,
+                                         bool copy = false);
 
   private:
     /* [dcl.init.list]/3: a class's object from the braced-init-list's
@@ -142,7 +143,7 @@ class InitializationRules
     Analysed<Expression>
     class_list_initialize(Type destination, Class c,
                           const ScratchFrame<SyntaxElement> &items,
-                          SyntaxElement at);
+                          SyntaxElement at, bool copy);
     /* [dcl.init.aggr]: an aggregate's, the first element already
        analysed when `first` is given */
     Analysed<Expression>

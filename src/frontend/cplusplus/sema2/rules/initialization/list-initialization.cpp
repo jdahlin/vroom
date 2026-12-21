@@ -21,7 +21,7 @@ static bool braced(SyntaxElement item)
    type T is defined as follows", of a class */
 Analysed<Expression> InitializationRules::class_list_initialize(
     Type destination, Class c, const ScratchFrame<SyntaxElement> &items,
-    SyntaxElement at)
+    SyntaxElement at, bool copy)
 {
     for (SyntaxElement item : items)
         if (item.is(PreprocessingOpOrPunc::Ellipsis))
@@ -81,6 +81,12 @@ Analysed<Expression> InitializationRules::class_list_initialize(
     auto made = construct(initialized, c, arguments, true);
     if (!made || made->kind() != ExpressionKind::Construct)
         return made;
+    /* [over.match.list]/1: "In copy-list-initialization, if an explicit
+       constructor is chosen, the initialization is ill-formed." */
+    if (copy && made->called().is_explicit())
+        return context.ill_formed(initialized, "over.match.list",
+                                  "chosen constructor is explicit in "
+                                  "copy-initialization");
     /* "If a narrowing conversion (see below) is required to convert any of
        the arguments, the program is ill-formed." */
     uint32_t i = 0;
@@ -211,7 +217,7 @@ InitializationRules::aggregate_element(DataMember member, SyntaxElement item,
         return context.not_yet(item, "dcl.init.aggr",
                                "aggregate initialization of an array member");
     if (braced(item))
-        return list_initialize(type, BracedInitList(item));
+        return list_initialize(type, BracedInitList(item), true);
     if (!analysed) {
         auto value = ExpressionRules(context).expression(item);
         if (!value)
@@ -248,7 +254,7 @@ Analysed<Expression> InitializationRules::aggregate_member(
                                "initializer list");
     if (auto inner = type.as_class()) {
         ScratchFrame<SyntaxElement> none(context.scratch);
-        return class_list_initialize(type, *inner, none, at);
+        return class_list_initialize(type, *inner, none, at, true);
     }
     /* [dcl.init.list]/3.11: "if the initializer list has no elements, the
        object is value-initialized" */

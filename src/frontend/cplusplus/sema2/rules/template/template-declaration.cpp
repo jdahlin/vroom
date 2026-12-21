@@ -167,7 +167,7 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
-        !meaning->function) {
+        specifiers.typeless || specifiers.explicit_ || !meaning->function) {
         context.not_yet(d, "temp.mem", "this member function template");
         return none_value;
     }
@@ -622,6 +622,11 @@ void DeclarationRules::templated_simple_declaration(
     if (!type)
         return;
     /* [temp.pre]/2: a template declares no typedef-name */
+    /* (a constructor template is not analysed yet) */
+    if (specifiers.typeless || specifiers.explicit_) {
+        context.not_yet(written, "temp.mem", "a constructor template");
+        return;
+    }
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "temp.pre",
                            "a typedef in a template-declaration");
@@ -826,6 +831,11 @@ void DeclarationRules::templated_function_definition(
     auto meaning = declarator(written.declarator(), *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
+    /* (a constructor template is not analysed yet) */
+    if (specifiers.typeless || specifiers.explicit_) {
+        context.not_yet(written, "temp.mem", "a constructor template");
+        return;
+    }
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
                            "typedef in a function definition");

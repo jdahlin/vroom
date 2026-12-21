@@ -162,8 +162,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             specifiers->virtual_ = specifier;
             continue;
         case StandardKeyword::Explicit:
-            return context.not_yet(specifier, "dcl.fct.spec",
-                                   "a function-specifier");
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'explicit' can only appear on "
+                                          "non-static member functions");
+            specifiers->explicit_ = specifier;
+            continue;
         /* [class.friend] (a member-declaration's: of another declaration,
            its rules say) */
         case StandardKeyword::Friend:
@@ -295,10 +299,11 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return context.qualified(*named, cv);
     auto type = keywords.type();
     /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
-       decl-specifier-seq has function-specifiers alone (the declarator
-       says which it is) */
-    if (!type && specifiers && specifiers->virtual_ && !cv.const_ &&
-        !cv.volatile_) {
+       decl-specifier-seq has function-specifiers, inline or constexpr
+       alone (the declarator says which it is) */
+    if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
+        (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
+         specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
     }

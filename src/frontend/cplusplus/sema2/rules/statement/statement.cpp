@@ -97,8 +97,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         },
         /* extensions */
         [&](GnuExtensionDeclaration s) -> Result {
-            return context.not_yet(s, "ext:gnu_extension_keyword",
-                                   "__extension__");
+            return statement(syntax::Statement(syntax::extended(s)));
         },
         [&](GnuAsmStatement s) -> Result {
             return context.not_yet(s, "ext:gnu_asm", "an asm statement");

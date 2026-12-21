@@ -607,6 +607,8 @@ struct Storage {
         bool main = false;
         bool inline_ = false;
         bool static_member = false;
+        /* [dcl.fct.spec]/3: a constructor declared explicit */
+        bool explicit_ = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */

@@ -55,6 +55,10 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     if (specifiers.friend_)
         return context.ill_formed(specifiers.friend_, "class.friend",
                                   "'friend' used outside of class");
+    if (specifiers.explicit_)
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only be specified inside "
+                                  "the class definition");
     if (specifiers.virtual_ && qualified_id)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only be specified inside "

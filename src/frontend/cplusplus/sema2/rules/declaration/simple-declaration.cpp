@@ -48,6 +48,13 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                   "'friend' used outside of class");
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" */
+    if (specifiers.explicit_)
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only be specified inside "
+                                  "the class definition");
+    if (specifiers.typeless)
+        return context.not_yet(written, "dcl.type",
+                               "a declaration without a type-specifier");
     if (specifiers.virtual_)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only appear on non-static "

@@ -120,8 +120,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {
-            return context.not_yet(e, "ext:gnu_extension_keyword",
-                                   "__extension__");
+            return expression(syntax::extended(e));
         },
         [&](GnuCompoundLiteral e) -> Result {
             return context.not_yet(e, "ext:gnu_compound_literal",
