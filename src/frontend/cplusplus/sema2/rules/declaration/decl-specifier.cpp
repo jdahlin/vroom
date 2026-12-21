@@ -80,6 +80,14 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                            syntax_kind_name(s.kind()));
                 },
                 [&](ClassSpecifier s) -> Analysed<Type> {
+                    /* [class.union.anon]/1: an unnamed union with no
+                       declarator is an anonymous union (an unnamed struct
+                       so, clang's extension) */
+                    if (!declarators && !s.class_head().identifier() &&
+                        !s.class_head().class_head_name())
+                        return context.not_yet(s, "class.union.anon",
+                                               "an anonymous union or "
+                                               "struct");
                     auto c = class_specifier(s);
                     if (!c)
                         return c.failure();

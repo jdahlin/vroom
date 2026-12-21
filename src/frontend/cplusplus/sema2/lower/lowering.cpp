@@ -1218,10 +1218,31 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     for (Expression element : aggregate.arguments())
         elements.append(element);
     Optional<Value> outer = this_value;
+    /* [dcl.init.aggr]/5: a union's one element initializes its first
+       member, or the one whose default member initializer it is */
+    bool union_ = c.key() == ClassKey::Union;
+    Optional<DataMember> chosen;
+    if (union_ && !elements.empty()) {
+        for (Declaration d : c.members()) {
+            auto member = d.as_data_member();
+            if (!member)
+                continue;
+            if (!chosen)
+                chosen = *member;
+            if (Optional<Expression> initializer =
+                    member->default_initializer();
+                initializer && *initializer == elements[0])
+                chosen = *member;
+        }
+    }
     uint32_t i = 0;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
+            continue;
+        if (i == elements.size())
+            break;
+        if (union_ && !(Declaration(*member) == Declaration(*chosen)))
             continue;
         Expression element = elements[i++];
         /* a default member initializer's `this` is the aggregate's

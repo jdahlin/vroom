@@ -287,7 +287,7 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.spec.partial]/1: a partial specialization of `primary`,
+    /* [temp.class.spec]/1: a partial specialization of `primary`,
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
     Template declare_partial_specialization(

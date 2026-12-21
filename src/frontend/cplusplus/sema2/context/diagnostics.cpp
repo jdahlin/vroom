@@ -242,6 +242,35 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
             out.append("::");
         }
     }
+    /* clang: an unnamed class or enumeration is "(unnamed struct at
+       FILE:LINE:COL)" */
+    if (d.name() == Name(0)) {
+        const char *kind = "enum";
+        if (auto class_ = d.as_class()) {
+            switch (class_->key()) {
+            case ClassKey::Class:
+                kind = "class";
+                break;
+            case ClassKey::Struct:
+                kind = "struct";
+                break;
+            case ClassKey::Union:
+                kind = "union";
+                break;
+            }
+        }
+        SourcePosition p = position(d.where());
+        out.append("(unnamed ");
+        out.append(kind);
+        out.append(" at ");
+        out.append(p.file_name);
+        out.append(":");
+        out.append_integer(p.line, false);
+        out.append(":");
+        out.append_integer(p.column, false);
+        out.append(")");
+        return;
+    }
     size_t length = 0;
     const char *name = spelling(d.name(), &length);
     out.append(name, length);

@@ -118,11 +118,11 @@ class Template : public Declaration
     {
         return Parameters(*this);
     }
-    /* [temp.spec.partial]/1: a class template's first partial
+    /* [temp.class.spec]/1: a class template's first partial
        specialization, and the one after this one */
     Optional<Template> first_partial() const;
     Optional<Template> next_partial() const;
-    /* [temp.spec.partial]/1: a partial specialization's template-id, its
+    /* [temp.class.spec]/1: a partial specialization's template-id, its
        arguments dependent on its own parameters (none: a primary
        template) */
     Optional<Type> partial_of() const;

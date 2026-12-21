@@ -785,7 +785,7 @@ void Mangler::compound_type(Type written)
         name(s.of(), s);
         return;
     }
-    /* [abi:mangle.nested-name]: "<nested-name> ::= N <prefix>
+    /* [abi:mangle.name]: "<nested-name> ::= N <prefix>
        <unqualified-name> E", "<prefix> ::= <template-param>" (and a
        dependent template-id's class, its <template-prefix> and
        <template-args>): typename T::type is NT_4typeE */

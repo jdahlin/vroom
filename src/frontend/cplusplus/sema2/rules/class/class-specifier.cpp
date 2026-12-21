@@ -49,14 +49,21 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
                                      AttributeSubject::Class);
         !checked)
         return checked.failure();
-    if (!head.identifier()) {
-        return context.not_yet(head, "class.pre",
-                               "an unnamed class or a class-head-name with "
-                               "a nested-name-specifier");
-    }
     auto key = class_key(syntax::class_key(head));
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
+    }
+    if (head.class_head_name())
+        return context.not_yet(head, "class.pre",
+                               "a class-head-name with a "
+                               "nested-name-specifier");
+    /* [class.pre]/1: "A class-specifier whose class-head omits the
+       class-head-name defines an unnamed class"; a typedef may name it for
+       linkage ([dcl.typedef]/9) */
+    if (!head.identifier()) {
+        Class unnamed =
+            context.declare_class(context.location(head), Name(0), *key);
+        return class_body(written, unnamed);
     }
     auto defined =
         class_named(syntax::class_key(head), head.identifier(), *key, true);

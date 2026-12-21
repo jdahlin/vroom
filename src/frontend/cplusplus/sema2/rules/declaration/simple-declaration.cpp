@@ -181,6 +181,10 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
             enumeration && enumeration->name() == Name(0) &&
             enumeration->scope() == context.scope())
             context.name_for_linkage(*enumeration, name);
+        if (auto class_ = type.as_class(); class_ &&
+                                           class_->name() == Name(0) &&
+                                           class_->scope() == context.scope())
+            context.name_for_linkage(*class_, name);
         context.declare_type_alias(context.location(id), name, type);
         return done;
     }
@@ -472,29 +476,42 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                     constexpr_.kind, static_);
 }
 
-/* an unnamed enumeration that no typedef names for linkage, of a type
-   (through pointers) */
-static bool unnamed_enumeration(Type type)
+/* an unnamed class or enumeration that no typedef names for linkage, of
+   a type (through pointers and references) */
+static bool unnamed_type(Type type)
 {
-    while (auto pointer = type.as_pointer())
-        type = pointer->pointee();
-    auto enumeration = type.as_enumeration();
-    return enumeration && enumeration->name() == Name(0);
+    while (true) {
+        if (auto pointer = type.as_pointer()) {
+            type = pointer->pointee();
+            continue;
+        }
+        if (auto reference = type.as_reference()) {
+            type = reference->referred();
+            continue;
+        }
+        break;
+    }
+    if (auto enumeration = type.as_enumeration())
+        return enumeration->name() == Name(0);
+    if (auto class_ = type.as_class())
+        return class_->name() == Name(0);
+    return false;
 }
 
-/* [basic.link]/4: an unnamed enumeration has linkage only through a
+/* [basic.link]/4: an unnamed class or enumeration has linkage only through a
    typedef-name or an enumerator for linkage purposes; a function of one
    that has neither clang gives internal linkage and a symbol of its own
    (`_Z1f3$_0`, [impl.clang]): refused */
 Checked DeclarationRules::named_types(SyntaxElement id, Type returns,
                                       ParameterList parameters)
 {
-    bool unnamed = unnamed_enumeration(returns);
+    bool unnamed = unnamed_type(returns);
     for (Parameter parameter : parameters)
-        unnamed = unnamed || unnamed_enumeration(parameter.type);
+        unnamed = unnamed || unnamed_type(parameter.type);
     if (unnamed)
         return context.not_yet(id, "basic.link",
-                               "a function of an unnamed enumeration type");
+                               "a function of an unnamed class or enumeration "
+                               "type");
     return done;
 }
 
@@ -518,7 +535,7 @@ Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
     return failed;
 }
 
-Checked DeclarationRules::constexpr_variable(SyntaxElement id,
+Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
                                              ConstexprSpecifier constexpr_,
                                              bool initialized)
 {
@@ -531,6 +548,13 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id,
     /* [dcl.constexpr]/10: "Such an object shall have literal type and
        shall be initialized" (every type of the model but void, refused
        before, is a literal type) */
+    /* (an object of class type is initialized by its default constructor,
+       [dcl.init]/7: not analysed yet for a constexpr one) */
+    if (constexpr_.kind == ConstexprKind::Constexpr && !initialized &&
+        type.as_class())
+        return context.not_yet(id, "dcl.constexpr",
+                               "a constexpr object of class type "
+                               "default-initialized");
     if (constexpr_.kind == ConstexprKind::Constexpr && !initialized) {
         return context.ill_formed(
             id, "dcl.constexpr", "a constexpr variable without an initializer");
@@ -718,8 +742,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 earlier && earlier->is_constexpr() &&
                 constexpr_.kind == ConstexprKind::Constexpr)
                 return *earlier;
-    if (Checked checked =
-            constexpr_variable(id, constexpr_, static_cast<bool>(initializer));
+    if (Checked checked = constexpr_variable(id, type, constexpr_,
+                                             static_cast<bool>(initializer));
         !checked)
         return checked.failure();
     if (Checked checked = parameter_not_redeclared(id); !checked)

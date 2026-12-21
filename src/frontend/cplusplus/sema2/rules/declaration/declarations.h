@@ -301,8 +301,8 @@ class DeclarationRules
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
        initialized, never consteval */
-    Checked constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
-                               bool initialized);
+    Checked constexpr_variable(SyntaxElement id, Type type,
+                               ConstexprSpecifier constexpr_, bool initialized);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);

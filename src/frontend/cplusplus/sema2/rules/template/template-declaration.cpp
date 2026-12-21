@@ -649,7 +649,7 @@ void DeclarationRules::templated_simple_declaration(
                            "variable has incomplete type '{}'", *type);
         return;
     }
-    if (!constexpr_variable(meaning->id, specifiers.constexpr_,
+    if (!constexpr_variable(meaning->id, *type, specifiers.constexpr_,
                             static_cast<bool>(parts.initializer)))
         return;
     /* [temp.pre]/3: a variable template; its initializer analysed as far
