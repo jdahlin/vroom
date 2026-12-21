@@ -590,10 +590,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
             cv.const_ = true;
         else if (qualifier.is(StandardKeyword::Volatile))
             cv.volatile_ = true;
-        /* an extension's qualifier: __restrict is part of the type
-           ([ext:gnu_restrict]: `int *__restrict` is not `int *`),
-           nullability is not ([ext:clang_nullability]); neither is
-           analysed yet */
+        /* [ext:gnu_restrict]: __restrict is part of the type (`int
+           *__restrict` is not `int *`) */
+        else if (qualifier.extension_keyword() == ExtensionKeyword::Restrict)
+            cv.restrict_ = true;
+        /* nullability is not ([ext:clang_nullability]), not analysed
+           yet */
         else
             return context.not_yet(qualifier, "dcl.ptr",
                                    "a qualifier of a pointer other than "

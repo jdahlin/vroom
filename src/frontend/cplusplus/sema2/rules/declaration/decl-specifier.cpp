@@ -31,6 +31,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
     CvQualifiers cv;
+    SyntaxElement restrict_written;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
@@ -221,6 +222,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         default:
             break;
         }
+        /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
+           the pointer a typedef-name names */
+        if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
+            cv.restrict_ = true;
+            restrict_written = specifier;
+            continue;
+        }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
            deduced from an initializer: of a variable's declaration only
            so far (a function's, a parameter's and decltype(auto) are
@@ -263,6 +271,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
        ..., in which case the cv-qualifiers are ignored" */
     if (named && named->as_reference())
         return *named;
+    /* [ext:gnu_restrict]: of a pointer alone (clang's words) */
+    if (restrict_written && !(named && named->as_pointer())) {
+        Type invalid = Type::fundamental(FundamentalType::Int);
+        if (named)
+            invalid = *named;
+        else if (auto keyword_type = keywords.type())
+            invalid = Type::fundamental(*keyword_type);
+        return context.ill_formed(restrict_written, "ext:gnu_restrict",
+                                  "restrict requires a pointer or reference "
+                                  "('{}' is invalid)",
+                                  invalid);
+    }
     /* [dcl.type]/2: "at most one defining-type-specifier": auto is one */
     if (specifiers && specifiers->placeholder) {
         if (named || keywords.type())

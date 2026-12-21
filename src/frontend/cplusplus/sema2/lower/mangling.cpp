@@ -697,7 +697,7 @@ static itanium::Builtin builtin(FundamentalType which)
 void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
-    bool qualified = (cv.const_ || cv.volatile_) && !written.as_array();
+    bool qualified = cv.any() && !written.as_array();
     if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;
@@ -719,6 +719,9 @@ void Mangler::type(Type written)
     if (substitution(written))
         return;
     if (qualified) {
+        /* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
+        if (cv.restrict_)
+            writer.write(itanium::Terminal::RRestrictQualifier);
         if (cv.volatile_)
             writer.write(itanium::Terminal::VVolatileQualifier);
         if (cv.const_)

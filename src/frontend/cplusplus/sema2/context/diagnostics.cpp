@@ -73,12 +73,7 @@ void Diagnostics::note(Location at, const char *message)
    declarator's * ("const", "const volatile") */
 static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
 {
-    if (cv.const_)
-        out.append("const");
-    if (cv.const_ && cv.volatile_)
-        out.append(" ");
-    if (cv.volatile_)
-        out.append("volatile");
+    out.append(cv_spelling(cv));
 }
 
 /* a fundamental type's spelling (std::nullptr_t's is the caller's) */

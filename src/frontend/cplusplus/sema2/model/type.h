@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <array>
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
@@ -38,33 +39,45 @@ enum class TypeForm : uint8_t {
 /* [basic.type.qualifier]/1: the cv-qualifiers of a type, at the level
    they qualify: of `const int *` the pointee's, of `int *const` the
    pointer's */
+/* (bit-fields: a StoredType keeps them in one byte of its padding) */
 struct CvQualifiers {
-    bool const_ = false;
-    bool volatile_ = false;
+    bool const_ : 1 = false;
+    bool volatile_ : 1 = false;
+    /* [ext:gnu_restrict] __restrict, a qualifier of a pointer: part of its
+       type, dropped with the others from a parameter's ([dcl.fct]/5) */
+    bool restrict_ : 1 = false;
     constexpr bool any() const
     {
-        return const_ || volatile_;
+        return const_ || volatile_ || restrict_;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
     constexpr CvQualifiers operator|(CvQualifiers other) const
     {
         return {.const_ = const_ || other.const_,
-                .volatile_ = volatile_ || other.volatile_};
+                .volatile_ = volatile_ || other.volatile_,
+                .restrict_ = restrict_ || other.restrict_};
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
 
-/* the qualifiers as clang names them in a message ("const volatile") */
+/* the qualifiers as clang names them in a message ("const volatile
+   __restrict") */
 constexpr const char *cv_spelling(CvQualifiers cv)
 {
-    if (cv.const_ && cv.volatile_)
-        return "const volatile";
-    if (cv.const_)
-        return "const";
-    if (cv.volatile_)
-        return "volatile";
-    return "";
+    constexpr std::array<const char *, 8> spellings = {
+        "",
+        "const",
+        "volatile",
+        "const volatile",
+        "__restrict",
+        "const __restrict",
+        "volatile __restrict",
+        "const volatile __restrict",
+    };
+    return spellings[static_cast<size_t>(cv.const_) |
+                     (static_cast<size_t>(cv.volatile_) << 1) |
+                     (static_cast<size_t>(cv.restrict_) << 2)];
 }
 
 /* a type as storage's records hold it, without the storage a Type
