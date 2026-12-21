@@ -57,6 +57,10 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!type.as_class())
         return false;
+    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
+       is passed and returned through memory, not lowered yet */
+    if (type.as_class()->is_nontrivial_for_calls())
+        return false;
     auto layout = context.layout(type);
     if (!layout)
         return false;
@@ -148,14 +152,30 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(initializer.type());
-    if (initializer.is_call()) {
+    if (initializer.is_call() ||
+        initializer.kind() == ExpressionKind::Construct) {
         (void)call(initializer, b, at);
         return;
     }
     switch (initializer.kind()) {
+    case ExpressionKind::Aggregate:
+        initialize_aggregate(initializer, at, b);
+        return;
+    /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
+       base, padding as zero bits), then default-initialized */
+    case ExpressionKind::ValueInitialize: {
+        b.fill(at, layout.alignment, 0, layout.size);
+        default_initialize(*initializer.type().as_class(), at, b);
+        return;
+    }
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        /* [class.copy.ctor]/14: the subobjects are copied; the virtual
+           table pointer is the new object's class's (a base subobject's
+           copy, [class.cdtor]/4) */
+        if (auto c = initializer.type().as_class(); c && c->is_polymorphic())
+            store_vtable_pointer(*c, at, b);
         return;
     }
     default:

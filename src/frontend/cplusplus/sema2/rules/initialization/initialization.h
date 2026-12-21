@@ -18,9 +18,22 @@ struct ConversionSequence;
    name are found only for a diagnostic: nothing is looked up on the way
    to success) */
 struct InitializedEntity {
-    enum class Kind : uint8_t { Variable, Return, Argument, Assignment };
+    enum class Kind : uint8_t {
+        Variable,
+        Return,
+        Argument,
+        Assignment,
+        /* a constructor's parameter, of the object `constructed` */
+        ConstructorArgument,
+        /* [expr.type.conv]/2: the result object of T(expression-list) */
+        Temporary
+    };
     Kind kind;
     SyntaxElement written;
+    Optional<Class> constructed;
+    /* [dcl.init.list]/3.7: a constructor's argument from a list's
+       element, whose narrowing is the list's error */
+    bool from_list = false;
 };
 
 class InitializationRules
@@ -48,6 +61,8 @@ class InitializationRules
                                          Expression initializer);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to
        `initializer`: the glvalue it refers to */
+    Analysed<Expression> bind_to_base(ReferenceType reference,
+                                      Expression initializer);
     Analysed<Expression> bind_reference(ReferenceType reference,
                                         Expression initializer);
     /* [expr.call]/7: the parameter of type `parameter` initialized from
@@ -62,6 +77,20 @@ class InitializationRules
        by-value SyntaxElement here, doc/UPSTREAM-BUGS.md M1) */
     Analysed<Expression> initialize(Type destination,
                                     const SyntaxElement &written);
+    /* [dcl.init]/8: value-initialization, of the model's scalar types
+       zero-initialization ([dcl.init]/6.1) */
+    Analysed<Expression> value_initialize(Type destination, Location at);
+    /* [dcl.init]/17.6.2: an object of class `c` initialized by its
+       constructor chosen for these arguments ([over.match.ctor]), or a
+       copy of an argument of the class */
+    Analysed<Expression> construct(SyntaxElement at, Class c,
+                                   const ScratchFrame<Expression> &arguments,
+                                   bool list_arguments = false);
+    /* [dcl.init]/7: an object of class `c` default-initialized: the
+       default constructor's call, or none when the implicit one runs (or
+       nothing does) */
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement at,
+                                                      Class c);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -74,16 +103,38 @@ class InitializationRules
        shift count out of range, an overflow ([expr.pre]/4) */
     void check_full_expression(Expression full);
 
-  private:
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,
        [dcl.init.list] */
     Analysed<Expression> list_initialize(Type destination, BracedInitList list);
+
+  private:
+    /* [dcl.init.list]/3: a class's object from the braced-init-list's
+       `items` (written at `at`) */
+    Analysed<Expression>
+    class_list_initialize(Type destination, Class c,
+                          const ScratchFrame<SyntaxElement> &items,
+                          SyntaxElement at);
+    /* [dcl.init.aggr]: an aggregate's, the first element already
+       analysed when `first` is given */
+    Analysed<Expression>
+    aggregate_initialize(Class c, const ScratchFrame<SyntaxElement> &items,
+                         SyntaxElement at, Optional<Expression> first);
+    /* [dcl.init.aggr]/4.2, /5: the member initialized by the i-th element
+       (`analysed` if it is), or, past them, by its default member
+       initializer or an empty initializer list */
+    Analysed<Expression> aggregate_element(DataMember member,
+                                           SyntaxElement item,
+                                           Optional<Expression> analysed);
+    Analysed<Expression>
+    aggregate_member(DataMember member, SyntaxElement at, uint32_t i,
+                     const ScratchFrame<SyntaxElement> &items,
+                     Optional<Expression> analysed);
+    /* [dcl.init.list]/3.9: an object from a list's single element,
+       narrowing checked */
+    Analysed<Expression> list_element(Type destination, Expression value);
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
     Analysed<Expression> direct_initialize(Type destination,
                                            ParenthesizedInitializer list);
-    /* [dcl.init]/8: value-initialization, of the model's scalar types
-       zero-initialization ([dcl.init]/6.1) */
-    Analysed<Expression> value_initialize(Type destination, Location at);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
        to `destination` is an error (clang's, which analysis goes on
        after); refused only where whether `source` is a constant
@@ -97,6 +148,10 @@ class InitializationRules
     Analysed<Expression> class_copy(Expression glvalue);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
+    /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
+       base class `base` a program necessitates, at `at` */
+    Checked base_conversion(Location at, Class derived, Class base);
+    Checked pointer_base_conversion(Expression value, Type destination);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
                                             Expression initializer);
     /* [dcl.init]/17.9: no standard conversion sequence converts the

@@ -19,6 +19,7 @@ namespace cplusplus::sema2::syntax
 using cplusplus::AliasDeclaration;
 using cplusplus::Assignment;
 using cplusplus::BracedInitList;
+using cplusplus::BraceOrEqualInitializer;
 using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
@@ -74,6 +75,77 @@ using cplusplus::TypeParameter;
  *
  * the keyword
  */
+/*
+ * [dcl.fct.def.general]/1:
+ *
+ *     function-definition:
+ *         attribute-specifier-seq_opt decl-specifier-seq_opt declarator virt-specifier-seq_opt function-body
+ *
+ * its declarator, with or without a decl-specifier-seq before it (a
+ * constructor's has none, [class.ctor]/1)
+ */
+inline SyntaxElement function_declarator(FunctionDefinition written)
+{
+    if (written.decl_specifier_seq())
+        return written.declarator();
+    for (SyntaxElement e : SyntaxRef(written).elements())
+        if (e.is_token() || !AttributeSpecifierSeq::accepts(e.kind()))
+            return e;
+    return {};
+}
+
+/* [dcl.fct.def.general]/1: a function-definition's virt-specifier-seq: a
+   node, or its one virt-specifier as a token (after the declarator) */
+inline SyntaxElement function_virt_specifiers(FunctionDefinition written)
+{
+    SyntaxElement declarator = function_declarator(written);
+    bool after = false;
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (!e.is_token() && VirtSpecifierSeq::accepts(e.kind()))
+            return e;
+        if (after && e.is_identifier())
+            return e;
+        if (e == declarator)
+            after = true;
+    }
+    return {};
+}
+
+/* [class.mem]/1: a virt-specifier-seq's virt-specifiers (a node, or its
+   one virt-specifier as a token); [class.mem]/14: "A virt-specifier-seq
+   shall contain at most one of each virt-specifier" (three kept) */
+struct VirtSpecifierWords {
+    std::array<SyntaxElement, 3> words{};
+    uint32_t count = 0;
+};
+inline VirtSpecifierWords virt_specifier_words(SyntaxElement seq)
+{
+    VirtSpecifierWords out;
+    if (seq.is_token()) {
+        out.words[out.count++] = seq;
+        return out;
+    }
+    for (SyntaxElement word : seq.elements())
+        if (out.count < out.words.size())
+            out.words[out.count++] = word;
+    return out;
+}
+
+/* [class.pre]/1: a class-head's class-virt-specifier, the identifier
+   after its class-head-name's */
+inline SyntaxElement class_virt_specifier(ClassHead head)
+{
+    uint32_t identifiers = 0;
+    for (SyntaxElement word : SyntaxRef(head).elements()) {
+        if (!word.is_identifier())
+            continue;
+        identifiers++;
+        if (identifiers > 1)
+            return word;
+    }
+    return {};
+}
+
 inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
@@ -193,6 +265,45 @@ inline SyntaxElement declarator_id(SyntaxElement d)
         }
     }
     return d;
+}
+
+/* [over.oper]/1: a declarator-id that is an operator-function-id */
+inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
+/* [over.oper]/1: the operator an operator-function-id names, by its
+   primary spelling: the punctuator after `operator` (the first of `()`
+   and `[]`); none for new, delete and co_await */
+inline Optional<PreprocessingOpOrPunc>
+operator_function_operator(OperatorFunctionId id)
+{
+    SyntaxElement token = id[1];
+    if (!token || !token.is_token())
+        return none_value;
+    for (uint32_t i = 0;
+         i < static_cast<uint32_t>(PreprocessingOpOrPunc::Count); i++) {
+        auto op = static_cast<PreprocessingOpOrPunc>(i);
+        if (token.is(op))
+            return preprocessing_op_or_punc_primary(op);
+    }
+    return none_value;
+}
+
+/* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
+   nested-name-specifier ({} for another) */
+inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token())
+        return {};
+    if (QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
+    if (!id || id.is_token() || !DestructorTypeId::accepts(id.kind()))
+        return {};
+    return {id};
 }
 
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
@@ -394,6 +505,65 @@ bool braced_init_list_items(BracedInitList list, Out *out)
         return false;
     expression_list_items(elements, out);
     return true;
+}
+
+/*
+ * [class.base.init]/1:
+ *
+ *     ctor-initializer:
+ *         ':' mem-initializer-list
+ *     mem-initializer:
+ *         mem-initializer-id '(' expression-list_opt ')'
+ *         mem-initializer-id braced-init-list
+ *     mem-initializer-id:
+ *         class-or-decltype
+ *         identifier
+ *
+ * one mem-initializer's parts: its id when an identifier (else `other`),
+ * and its parenthesized expression-list (the expressions, appended by
+ * mem_initializer_arguments) or braced-init-list
+ */
+struct MemInitializerParts {
+    SyntaxElement at, identifier, arguments, braced;
+    bool parenthesized = false, other = false;
+};
+inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
+{
+    MemInitializerParts parts{.at = e};
+    MemInitializer written(e);
+    SyntaxElement id;
+    if (auto with = written.parenthesized()) {
+        id = with.id();
+        parts.arguments = with.arguments();
+        parts.parenthesized = true;
+    } else if (auto braced = written.braced()) {
+        id = braced.id();
+        parts.braced = braced.list();
+    } else {
+        parts.other = true;
+    }
+    if (id && id.is_identifier())
+        parts.identifier = id;
+    else
+        parts.other = true;
+    for (SyntaxElement k : SyntaxRef(written).elements())
+        if (k.is(PreprocessingOpOrPunc::Ellipsis))
+            parts.other = true;
+    return parts;
+}
+/* the mem-initializers of a ctor-initializer, in order */
+template <typename Out> void mem_initializers(CtorInitializer written, Out *out)
+{
+    written.mem_initializer_list().visit(Overloaded{
+        [&](MemInitializerList one) {
+            out->append(mem_initializer_parts(one));
+        },
+        [&](MemInitializers many) {
+            for (SyntaxElement e : SyntaxRef(many).elements())
+                if (!e.is(PreprocessingOpOrPunc::Comma))
+                    out->append(mem_initializer_parts(e));
+        },
+    });
 }
 
 /*
@@ -716,6 +886,138 @@ inline SyntaxElement class_key(ElaboratedClassSpecifier written)
 inline SyntaxElements member_specification_items(MemberSpecification written)
 {
     return written.elements();
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-declarator:
+ *         declarator virt-specifier-seq_opt pure-specifier_opt
+ *         declarator requires-clause
+ *         declarator brace-or-equal-initializer_opt
+ *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
+ *
+ * of one with more than a declarator: its declarator (an identifier alone
+ * is a token; none of an unnamed bit-field), a bit-field's width and its
+ * initializer, the rest named by the view
+ */
+struct MemberDeclaratorParts {
+    SyntaxElement declarator, width;
+    /* [class.mem]/10: its default member initializer, or none */
+    BraceOrEqualInitializer initializer;
+    /* the virt-specifier-seq: a node, or its one virt-specifier as a
+       token */
+    SyntaxElement virt_specifiers;
+    bool bit_field = false;
+};
+inline MemberDeclaratorParts
+member_declarator_parts(MemberDeclaratorWithParts d)
+{
+    MemberDeclaratorParts parts{};
+    bool first = true;
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Colon)) {
+            parts.bit_field = true;
+            continue;
+        }
+        if (!e.is_token() && BraceOrEqualInitializer::accepts(e.kind())) {
+            parts.initializer = BraceOrEqualInitializer(e);
+            continue;
+        }
+        if ((!e.is_token() && VirtSpecifierSeq::accepts(e.kind())) ||
+            (!first && !parts.bit_field && e.is_identifier()))
+            parts.virt_specifiers = e;
+        else if (parts.bit_field && !parts.width)
+            parts.width = e;
+        else if (first && (e.is_identifier() ||
+                           (!e.is_token() && Declarator::accepts(e.kind()))))
+            parts.declarator = e;
+        first = false;
+    }
+    return parts;
+}
+
+/*
+ * [class.derived]/1:
+ *
+ *     base-clause:
+ *         : base-specifier-list
+ *     base-specifier:
+ *         attribute-specifier-seq_opt class-or-decltype
+ *         attribute-specifier-seq_opt virtual access-specifier_opt class-or-decltype
+ *         attribute-specifier-seq_opt access-specifier virtual_opt class-or-decltype
+ *     class-or-decltype:
+ *         nested-name-specifier_opt type-name
+ *         nested-name-specifier template simple-template-id
+ *         decltype-specifier
+ *
+ * one base-specifier's parts: its access-specifier (a keyword token, or
+ * none), virtual, and a class named by an identifier after a
+ * nested-name-specifier or none; `other` for any other form (an
+ * attribute, a template-id, decltype, a pack expansion)
+ */
+struct BaseSpecifierParts {
+    SyntaxElement at, access, nested_name_specifier, identifier;
+    bool virtual_ = false, other = false;
+};
+inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
+{
+    BaseSpecifierParts parts{.at = e};
+    if (e.is_token()) {
+        if (e.is_identifier())
+            parts.identifier = e;
+        else
+            parts.other = true;
+        return parts;
+    }
+    BaseSpecifier(e).visit(Overloaded{
+        [&](BaseSpecifier) { parts.other = true; },
+        [&](QualifiedClassName named) {
+            parts.nested_name_specifier = named.nested_name_specifier();
+            parts.identifier = named.identifier();
+        },
+        [&](AnnotatedBaseSpecifier annotated) {
+            if (annotated.attribute_specifier_seq())
+                parts.other = true;
+            for (SyntaxElement k : annotated.elements()) {
+                if (!k.is_token())
+                    continue;
+                if (k.keyword() == StandardKeyword::Virtual)
+                    parts.virtual_ = true;
+                else if (k.keyword() == StandardKeyword::Public ||
+                         k.keyword() == StandardKeyword::Protected ||
+                         k.keyword() == StandardKeyword::Private)
+                    parts.access = k;
+                else if (k.is(PreprocessingOpOrPunc::Ellipsis))
+                    parts.other = true;
+            }
+            parts.identifier = annotated.identifier();
+            if (ClassOrDecltype named = annotated.class_or_decltype()) {
+                BaseSpecifierParts inner = base_specifier_parts(named);
+                parts.nested_name_specifier = inner.nested_name_specifier;
+                parts.identifier = inner.identifier;
+                parts.other = parts.other || inner.other;
+            }
+        },
+    });
+    return parts;
+}
+/* the base-specifiers of a base-clause, in order */
+template <typename Out> void base_specifiers(BaseClause clause, Out *out)
+{
+    if (SyntaxElement one = clause.identifier()) {
+        out->append(base_specifier_parts(one));
+        return;
+    }
+    BaseSpecifierList list = clause.base_specifier_list();
+    list.visit(Overloaded{
+        [&](BaseSpecifierList one) { out->append(base_specifier_parts(one)); },
+        [&](BaseSpecifiers many) {
+            for (SyntaxElement e : many.elements())
+                if (!e.is(PreprocessingOpOrPunc::Comma))
+                    out->append(base_specifier_parts(e));
+        },
+    });
 }
 
 /*

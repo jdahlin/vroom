@@ -122,7 +122,8 @@ WrittenCast Expression::written_cast() const
 Function Expression::called() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::MemberCall)
+    if (record.kind == ExpressionKind::MemberCall ||
+        record.kind == ExpressionKind::Construct)
         return {*home, record.payload.call.function};
     return {*home, record.of(ExpressionKind::Call).call.function};
 }
@@ -146,7 +147,9 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     const Storage::ExpressionRecord &record = home.expressions[slot];
     if (record.kind == ExpressionKind::IndirectCall)
         return record.payload.call_through.arguments;
-    if (record.kind == ExpressionKind::MemberCall)
+    if (record.kind == ExpressionKind::MemberCall ||
+        record.kind == ExpressionKind::Construct ||
+        record.kind == ExpressionKind::Aggregate)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -352,6 +355,55 @@ Optional<Class> Function::member_of() const
 CvQualifiers Function::object_qualifiers() const
 {
     return function_record(*home, slot).parameters.object_cv;
+}
+
+bool Function::is_inline() const
+{
+    return function_record(*home, slot).inline_;
+}
+
+bool Function::is_static_member() const
+{
+    return function_record(*home, slot).static_member;
+}
+
+bool Function::is_virtual() const
+{
+    return function_record(*home, slot).virtual_;
+}
+
+uint32_t Function::vtable_slot() const
+{
+    return function_record(*home, slot).vtable_slot;
+}
+
+bool Function::is_final() const
+{
+    return function_record(*home, slot).final_;
+}
+
+bool Function::is_constructor() const
+{
+    return function_record(*home, slot).constructor;
+}
+
+Optional<Expression> Function::member_initializer(Declaration target) const
+{
+    const Storage::FunctionRecord &record = function_record(*home, slot);
+    for (uint32_t i = 0; i < record.initialized.count; i++)
+        if (home->variable_lists[record.initialized.first.after(i)] ==
+            target.index())
+            return Expression(
+                *home,
+                home->expression_lists[record.initializers.first.after(i)]);
+    return none_value;
+}
+
+Optional<Class> Function::object_class() const
+{
+    if (is_static_member())
+        return none_value;
+    return member_of();
 }
 
 ConstexprKind Function::constexpr_kind() const
@@ -748,6 +800,177 @@ bool Class::is_standard_layout() const
         .standard_layout;
 }
 
+BaseClass BaseList::Iterator::operator*() const
+{
+    const BaseRecord &stored = home->bases[at];
+    return {.base = Class(*home, stored.base),
+            .where = stored.where,
+            .access = stored.access,
+            .offset = stored.offset};
+}
+
+BaseList Class::bases() const
+{
+    const Storage::ClassRecord &c =
+        home->classes[home->declarations[slot].detail.class_record()];
+    return {*home, c.first_base, c.base_count};
+}
+
+Class::BaseSubobjects Class::find_base(Class base) const
+{
+    BaseSubobjects found;
+    for (BaseClass direct : bases()) {
+        BaseSubobjects inner{.count = 1, .first_offset = 0};
+        if (Declaration(direct.base) != Declaration(base))
+            inner = direct.base.find_base(base);
+        if (inner.count && !found.count)
+            found.first_offset = direct.offset + inner.first_offset;
+        found.count += inner.count;
+    }
+    return found;
+}
+
+uint64_t Class::data_size() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .data_size;
+}
+
+bool Class::is_pod_for_layout() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .pod_for_layout;
+}
+
+bool Class::is_empty() const
+{
+    bool empty = data_member_access() == 0 && !is_polymorphic();
+    for (BaseClass direct : bases())
+        empty = empty && direct.base.is_empty();
+    return empty;
+}
+
+bool Class::has_constructors() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+               .constructors != 0;
+}
+
+Optional<Function> Class::default_constructor() const
+{
+    auto found = home->classes[home->declarations[slot].detail.class_record()]
+                     .default_constructor;
+    if (!found)
+        return none_value;
+    return Function(*home, *found);
+}
+
+/* [dcl.init]/7: "A class type T is const-default-constructible if
+   default-initialization of T would invoke a user-provided constructor of
+   T (not inherited from a base class) or if" each direct non-variant
+   non-static data member has a default member initializer or is of a
+   const-default-constructible class type, and each direct base is
+   const-default-constructible (/7.4) */
+bool Class::is_const_default_constructible() const
+{
+    if (has_constructors())
+        return static_cast<bool>(default_constructor());
+    uint32_t failing = 0;
+    for (BaseClass base : bases())
+        failing +=
+            static_cast<uint32_t>(!base.base.is_const_default_constructible());
+    for (Declaration d : members()) {
+        auto member = d.as_data_member();
+        if (!member || member->default_initializer())
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        auto inner = type.as_class();
+        failing += static_cast<uint32_t>(
+            !inner || !inner->is_const_default_constructible());
+    }
+    return failing == 0;
+}
+
+bool Class::declares_copy_constructor() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .copy_constructor_declared;
+}
+
+/* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
+   constructors", no private or protected direct non-static data member,
+   no private or protected direct base class */
+bool Class::is_aggregate() const
+{
+    bool aggregate = !has_constructors() && !is_polymorphic() &&
+                     (data_member_access() &
+                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+    for (BaseClass base : bases())
+        aggregate = aggregate && base.access == MemberAccess::Public;
+    return aggregate;
+}
+
+Optional<Function> Class::deleting_move_constructor() const
+{
+    const Storage::ClassRecord &record =
+        home->classes[home->declarations[slot].detail.class_record()];
+    if (record.lvalue_copy_constructor)
+        return none_value;
+    return handle<Function>(*home, record.move_constructor);
+}
+
+bool Class::has_nontrivial_copy() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .nontrivial_copy;
+}
+
+Optional<Function> Class::destructor() const
+{
+    return handle<Function>(
+        *home, home->classes[home->declarations[slot].detail.class_record()]
+                   .destructor);
+}
+
+bool Class::has_nontrivial_destructor() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .nontrivial_destructor;
+}
+
+bool Class::is_final() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()].final_;
+}
+
+bool Class::is_polymorphic() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .polymorphic;
+}
+
+uint32_t Class::vtable_functions() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .vtable_functions;
+}
+
+Optional<Class> Class::primary_base() const
+{
+    BaseList all = bases();
+    if (all.empty() || !(*all.begin()).base.is_polymorphic())
+        return none_value;
+    return (*all.begin()).base;
+}
+
+bool Class::has_trivial_default_constructor() const
+{
+    return !home->classes[home->declarations[slot].detail.class_record()]
+                .nontrivial_default_constructor;
+}
+
 uint64_t Class::size() const
 {
     return home->classes[home->declarations[slot].detail.class_record()].size;
@@ -768,6 +991,33 @@ bool DataMember::is_mutable() const
 {
     return home->variables[home->declarations[slot].detail.variable_record()]
         .mutable_;
+}
+
+uint8_t DataMember::bit_width() const
+{
+    return variable_record(*home, slot).bit_width;
+}
+
+uint8_t DataMember::bit_shift() const
+{
+    return variable_record(*home, slot).bit_shift;
+}
+
+Optional<DataMember> designated_bit_field(Expression lvalue)
+{
+    while (lvalue.kind() == ExpressionKind::Assignment)
+        lvalue = lvalue.assigned_object();
+    if (lvalue.kind() != ExpressionKind::Member)
+        return none_value;
+    DataMember member = lvalue.accessed_member();
+    if (!member.bit_width())
+        return none_value;
+    return member;
+}
+
+Optional<Expression> DataMember::default_initializer() const
+{
+    return handle<Expression>(*home, variable_record(*home, slot).initializer);
 }
 
 Type DataMember::type() const

@@ -143,6 +143,62 @@ static Run<Element> list(List<Element> &elements,
     return list(elements, handles.span());
 }
 
+void Context::make_constructor(Function function, Class of)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .constructor = true;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    record.constructors++;
+    /* [class.default.ctor]/1: "If there is no user-declared constructor for
+       class X, a non-explicit constructor having no parameters is
+       implicitly declared as defaulted"; a declared one is not trivial
+       (/3: "not user-provided") */
+    record.nontrivial_default_constructor = true;
+    ParameterList parameters = function.parameters();
+    if (parameters.empty() && !parameters.variadic())
+        record.default_constructor = function.index();
+    /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
+       a copy constructor if its first parameter is of type X&, const X&,
+       volatile X& or const volatile X&, and either there are no other
+       parameters or else all other parameters have default arguments";
+       /2, a move constructor's, is X&& (default arguments are not
+       analysed yet: one parameter) */
+    if (parameters.size() != 1 || parameters.variadic())
+        return;
+    auto reference = (*parameters.begin()).type.as_reference();
+    if (reference &&
+        reference->referred().unqualified() == Type::of_class(of)) {
+        record.copy_constructor_declared = true;
+        record.nontrivial_copy = true;
+        if (reference->is_lvalue())
+            record.lvalue_copy_constructor = true;
+        else
+            record.move_constructor = function.index();
+    }
+}
+
+void Context::make_destructor(Function function, Class of)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    record.destructor = function.index();
+    record.nontrivial_destructor = true;
+}
+
+void Context::member_initializers(Function constructor,
+                                  CheckedSpan<const Declaration> initialized,
+                                  CheckedSpan<const Expression> initializers)
+{
+    Storage::FunctionRecord &record =
+        storage.functions[storage.declarations[constructor.index()]
+                              .detail.function_record()];
+    record.initialized = list(storage.variable_lists, initialized);
+    record.initializers = list(storage.expression_lists, initializers);
+}
+
 /* an operand's index, or none */
 static Optional<ExpressionIndex> index_of(Optional<Expression> e)
 {
@@ -165,6 +221,18 @@ void Context::initialize_variable(Variable variable, Expression initializer)
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
     storage.variables[d.detail.variable_record()].initializer =
         initializer.index();
+}
+
+void Context::default_member_initializer(DataMember member,
+                                         Expression initializer)
+{
+    Storage::DeclarationRecord &d = storage.declarations[member.index()];
+    storage.variables[d.detail.variable_record()].initializer =
+        initializer.index();
+    storage
+        .classes[storage.declarations[member.scope().owner()->index()]
+                     .detail.class_record()]
+        .nontrivial_default_constructor = true;
 }
 
 Statement Context::return_statement(Location at, Optional<Expression> operand)
@@ -240,43 +308,64 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
                                   .last = none_value});
 }
 
-DeclarationIndex Context::declare(Name name, Location at, Declared declared)
+DeclarationIndex Context::create(Name name, Location at, Declared declared,
+                                 Scope in)
 {
     /* [dcl.link]/5: "A C language linkage is ignored in determining the
        language linkage of the names of class members", and a local name
        has none */
-    bool namespace_member = current.kind() == ScopeKind::Namespace;
-    DeclarationIndex made = storage.declarations.append(
+    bool namespace_member = in.kind() == ScopeKind::Namespace;
+    return storage.declarations.append(
         {.name = name,
          .where = at,
          .defined = declared.defined,
          .internal = declared.internal,
          .c_language = c_language && namespace_member,
          .detail = declared.detail,
-         .scope = current.index(),
+         .scope = in.index(),
          .next = none_value,
          .same_name = none_value});
-    chain_name(name, made);
-    Storage::ScopeRecord &here = storage.scopes[current.index()];
+}
+
+void Context::publish(DeclarationIndex made)
+{
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    chain_name(record.scope, record.name, made);
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
     else
         here.first = made;
     here.last = made;
+}
+
+void Context::hide(DeclarationIndex made)
+{
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    record.hidden = true;
+    record.next = here.hidden;
+    here.hidden = made;
+}
+
+DeclarationIndex Context::declare(Name name, Location at, Declared declared)
+{
+    DeclarationIndex made = create(name, at, declared, current);
+    publish(made);
     return made;
 }
 
-/* its name's chain in the current scope: an overload set, or a
-   declaration a later one hides */
-void Context::chain_name(Name name, DeclarationIndex made)
+/* its name's chain in scope `in`: an overload set, or a declaration a
+   later one hides */
+void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
-    if (auto same = storage.names.first(current.index(), name)) {
+    if (auto same = storage.names.first(in, name)) {
         DeclarationIndex tail = *same;
         while (auto after = storage.declarations[tail].same_name)
             tail = *after;
         storage.declarations[tail].same_name = made;
     } else
-        storage.names.add(current.index(), name, made);
+        storage.names.add(in, name, made);
 }
 
 Declaration Context::declare_using(Location at, Declaration target)
@@ -292,7 +381,7 @@ Declaration Context::declare_using(Location at, Declaration target)
          .scope = current.index(),
          .next = none_value,
          .same_name = none_value});
-    chain_name(name, made);
+    chain_name(current.index(), name, made);
     return {storage, made};
 }
 
@@ -315,23 +404,193 @@ void Context::drop_parameters(FunctionParameters list)
         storage.parameters.truncate(list.first);
 }
 
+FunctionRecordIndex Context::function_record(Type returns,
+                                             FunctionParameters parameters,
+                                             bool main,
+                                             ConstexprKind constexpr_kind)
+{
+    return storage.functions.append({.return_type = returns.stored(),
+                                     .parameters = parameters,
+                                     .definition_parameters = parameters,
+                                     .parameter_scope = none_value,
+                                     .constexpr_kind = constexpr_kind,
+                                     .body = none_value,
+                                     .main = main});
+}
+
 Function Context::declare_function(Location at, Name name, Type returns,
                                    FunctionParameters parameters, bool main,
                                    ConstexprKind constexpr_kind, bool internal)
 {
     FunctionRecordIndex record =
-        storage.functions.append({.return_type = returns.stored(),
-                                  .parameters = parameters,
-                                  .definition_parameters = parameters,
-                                  .parameter_scope = none_value,
-                                  .constexpr_kind = constexpr_kind,
-                                  .body = none_value,
-                                  .main = main});
+        function_record(returns, parameters, main, constexpr_kind);
     return Function(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::function(record),
                              .defined = false,
                              .internal = internal}));
+}
+
+void Context::make_inline(Function function)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .inline_ = true;
+}
+
+Function Context::declare_hidden_function(Scope target, Location at, Name name,
+                                          Type returns,
+                                          FunctionParameters parameters,
+                                          ConstexprKind constexpr_kind)
+{
+    FunctionRecordIndex record =
+        function_record(returns, parameters, false, constexpr_kind);
+    DeclarationIndex made = create(
+        name, at, {.detail = DeclarationDetail::function(record)}, target);
+    hide(made);
+    return {storage, made};
+}
+
+void Context::befriend(Class of, Declaration friend_)
+{
+    if (is_friend(of, friend_))
+        return;
+    Storage::ClassRecord &c =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    c.friends = storage.friends.append(
+        {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
+}
+
+Optional<FriendIndex> Context::first_friend(Class of) const
+{
+    return storage
+        .classes[storage.declarations[of.index()].detail.class_record()]
+        .friends;
+}
+
+bool Context::is_friend(Class of, Declaration d) const
+{
+    for (Optional<FriendIndex> f = first_friend(of); f;
+         f = storage.friends[*f].next)
+        if (storage.friends[*f].friend_ == d.index())
+            return true;
+    return false;
+}
+
+Optional<Function> Context::hidden_friend(Scope target, Name name,
+                                          ParameterList parameters) const
+{
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        auto function = Declaration(storage, *d).as_function();
+        if (function && function->name() == name &&
+            function->parameters() == parameters)
+            return function;
+    }
+    return none_value;
+}
+
+Class Context::declare_hidden_class(Scope target, Location at, Name name,
+                                    ClassKey key)
+{
+    DeclarationIndex declared = create(
+        name, at,
+        {.detail = DeclarationDetail::class_type(storage.classes.next())},
+        target);
+    /* (its region is enclosed by the namespace's) */
+    Scope outer = current;
+    current = target;
+    storage.classes.append({.members = region(declared, ScopeKind::Class),
+                            .key = key,
+                            .first_base = storage.bases.next()});
+    current = outer;
+    hide(declared);
+    return {storage, declared};
+}
+
+Optional<Class> Context::hidden_class(Scope target, Name name) const
+{
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        Declaration declared(storage, *d);
+        if (declared.name() == name)
+            if (auto c = declared.as_class())
+                return c;
+    }
+    return none_value;
+}
+
+void Context::reveal(Declaration hidden)
+{
+    DeclarationIndex made = hidden.index();
+    Storage::DeclarationRecord &record = storage.declarations[made];
+    Storage::ScopeRecord &here = storage.scopes[record.scope];
+    /* off the hidden list */
+    if (here.hidden == made) {
+        here.hidden = record.next;
+    } else {
+        DeclarationIndex before = *here.hidden;
+        while (storage.declarations[before].next != made)
+            before = *storage.declarations[before].next;
+        storage.declarations[before].next = record.next;
+    }
+    record.hidden = false;
+    record.next = none_value;
+    publish(made);
+}
+
+Optional<Function>
+Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
+{
+    while (cursor) {
+        const FriendRecord &f = storage.friends[*cursor];
+        cursor = f.next;
+        const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
+        if (d.hidden && d.name == name)
+            if (auto function = Declaration(storage, f.friend_).as_function())
+                return function;
+    }
+    return none_value;
+}
+
+void Context::make_final(Class c)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .final_ = true;
+}
+
+void Context::make_virtual(Function function, Class of, Optional<uint32_t> slot,
+                           bool final_)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    Storage::FunctionRecord &f =
+        storage.functions[storage.declarations[function.index()]
+                              .detail.function_record()];
+    record.polymorphic = true;
+    if (auto primary = of.primary_base())
+        record.vtable_functions =
+            std::max(record.vtable_functions, primary->vtable_functions());
+    f.virtual_ = true;
+    f.final_ = final_;
+    if (slot) {
+        f.vtable_slot = *slot;
+        return;
+    }
+    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
+    f.vtable_slot = record.vtable_functions;
+    record.vtable_functions++;
+    if (function.name().is_destructor())
+        record.vtable_functions++;
+}
+
+void Context::make_static_member(Function function)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .static_member = true;
 }
 
 void Context::define_function(Function function, Statement body,
@@ -496,8 +755,9 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
         {.detail = DeclarationDetail::class_type(storage.classes.next()),
          .defined = false,
          .internal = false});
-    storage.classes.append(
-        {.members = region(declared, ScopeKind::Class), .key = key});
+    storage.classes.append({.members = region(declared, ScopeKind::Class),
+                            .key = key,
+                            .first_base = storage.bases.next()});
     return {storage, declared};
 }
 
@@ -566,6 +826,19 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
                                .internal = false}));
 }
 
+void Context::make_bit_field(DataMember member, uint8_t width)
+{
+    storage
+        .variables[storage.declarations[member.index()]
+                       .detail.variable_record()]
+        .bit_width = width;
+}
+
+bool Context::lays_out_bit_fields() const
+{
+    return width(FundamentalType::LongInt) == 64;
+}
+
 void Context::name_for_linkage(Declaration unnamed, Name name)
 {
     storage.declarations[unnamed.index()].name = name;
@@ -581,15 +854,45 @@ void Context::declare_type_alias(Location at, Name name, Type type)
              .internal = false});
 }
 
+/* each base class subobject of `c`, by its class, depth first */
+static void base_subobjects(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        out.append(base.base);
+        base_subobjects(base.base, out);
+    }
+}
+
+/* [class.prop]/3: "S has at most one base class subobject of any given
+   type": no class is a base of `c` along two paths */
+static bool repeated_base(Class c)
+{
+    OwnedArray<Class> subobjects;
+    base_subobjects(c, subobjects);
+    for (const Class &later : subobjects)
+        for (const Class &earlier : subobjects) {
+            if (&earlier == &later)
+                break;
+            if (Declaration(earlier) == Declaration(later))
+                return true;
+        }
+    return false;
+}
+
 /* [class.prop]/3: a standard-layout class "has the same access control
-   ([class.access]) for all non-static data members" and members of
-   standard-layout types (its other conditions: no virtual function or
-   base class, which the model has not); each member's class is complete
+   ([class.access]) for all non-static data members", members and base
+   classes of standard-layout types, "has all non-static data members and
+   bit-fields in the class and its base classes first declared in the same
+   class", at most one base class subobject of a type, and no base class
+   of the type of its first non-static data member (M(S), its first
+   member alone here); "has no virtual functions" (nor a virtual base,
+   which the model has not).  Each member's and base's class is complete
    before it, so its answer is already known */
 static bool standard_layout(Class c)
 {
     uint8_t access = c.data_member_access();
-    bool standard = (access & (access - 1)) == 0;
+    bool standard = (access & (access - 1)) == 0 && !c.is_polymorphic();
+    bool first = true;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -597,10 +900,47 @@ static bool standard_layout(Class c)
         Type e = member->type();
         while (auto array = e.as_array())
             e = array->element();
-        if (auto inner = e.unqualified().as_class())
+        auto inner = e.unqualified().as_class();
+        if (inner)
             standard = standard && inner->is_standard_layout();
+        if (inner && first)
+            for (BaseClass base : c.bases())
+                if (Declaration(base.base) == Declaration(*inner) ||
+                    base.base.derives_from(*inner))
+                    standard = false;
+        first = false;
     }
-    return standard;
+    /* (the classes with non-static data members: itself, and each base
+       that is not empty) */
+    uint32_t with_members = 0;
+    if (access)
+        with_members++;
+    for (BaseClass base : c.bases()) {
+        standard = standard && base.base.is_standard_layout();
+        if (!base.base.is_empty())
+            with_members++;
+    }
+    return standard && with_members <= 1 && !repeated_base(c);
+}
+
+void Context::add_base(Class derived, Class base, MemberAccess access,
+                       Location where)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[derived.index()]
+                            .detail.class_record()];
+    /* (a class's bases are one run, made together before its members) */
+    if (record.base_count == 0)
+        record.first_base = storage.bases.next();
+    /* [class.virtual]/1: a class that inherits a virtual function is
+       polymorphic; its virtual table begins with its primary base's */
+    if (record.base_count == 0 && base.is_polymorphic()) {
+        record.polymorphic = true;
+        record.vtable_functions = base.vtable_functions();
+    }
+    storage.bases.append(
+        {.base = base.index(), .where = where, .access = access, .offset = 0});
+    record.base_count++;
 }
 
 void Context::define_class(Class defined)
@@ -609,6 +949,53 @@ void Context::define_class(Class defined)
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
     lay_out(defined);
+    /* [class.default.ctor]/3: "A default constructor is trivial if ... for
+       all the non-static data members of its class that are of class type
+       (or array thereof), each such class has a trivial default
+       constructor" (/3.3, its own default member initializers, comes as
+       they are analysed) */
+    /* /3.2: "all the direct base classes of its class have trivial
+       default constructors" */
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[defined.index()]
+                            .detail.class_record()];
+    for (BaseClass base : defined.bases())
+        record.nontrivial_default_constructor =
+            record.nontrivial_default_constructor ||
+            !base.base.has_trivial_default_constructor();
+    /* [class.default.ctor]/3.1, [class.copy.ctor]/11.1: "its class has no
+       virtual functions"; [class.dtor]/8: a virtual destructor is not
+       trivial (made by make_destructor) */
+    if (record.polymorphic) {
+        record.nontrivial_default_constructor = true;
+        record.nontrivial_copy = true;
+    }
+    for (Declaration d : defined.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        auto inner = type.as_class();
+        record.nontrivial_default_constructor =
+            record.nontrivial_default_constructor ||
+            (inner && !inner->has_trivial_default_constructor());
+        /* [class.copy.ctor]/11.3, [class.dtor]/8.3: a member's (a copy
+       constructor "selected" is the declared one or the implicit one) */
+        record.nontrivial_copy =
+            record.nontrivial_copy || (inner && inner->has_nontrivial_copy());
+        record.nontrivial_destructor =
+            record.nontrivial_destructor ||
+            (inner && inner->has_nontrivial_destructor());
+    }
+    /* [class.copy.ctor]/11.2, [class.dtor]/8.2: a base's */
+    for (BaseClass base : defined.bases()) {
+        record.nontrivial_copy =
+            record.nontrivial_copy || base.base.has_nontrivial_copy();
+        record.nontrivial_destructor = record.nontrivial_destructor ||
+                                       base.base.has_nontrivial_destructor();
+    }
 }
 
 Optional<ObjectLayout> Context::layout(Type type) const
@@ -645,11 +1032,64 @@ Optional<ObjectLayout> Context::layout(Type type) const
  * ([intro.object]/8: a complete object has a nonzero size).  Ported from
  * abi/itanium/layout.cpp's data_member and finalization.
  */
+/* [abi:class-types]: a subobject of class `placed` at offset zero would
+   share it with an empty base there of a related type (the same, a base
+   of it, or one derived from it): Itanium moves it, the model does not
+   lay it out */
+static bool overlaps_empty(const OwnedArray<Class> &empty_at_zero, Class placed)
+{
+    bool overlaps = false;
+    for (const Class &empty : empty_at_zero)
+        overlaps = overlaps || Declaration(empty) == Declaration(placed) ||
+                   placed.derives_from(empty) || empty.derives_from(placed);
+    return overlaps;
+}
+
 void Context::lay_out(Class c)
 {
     bool union_ = c.key() == ClassKey::Union;
-    uint64_t data_size = 0;
+    /* (in bits: a bit-field ends within a byte) */
+    uint64_t data_bits = 0;
     uint32_t alignment = 1;
+    /* [abi:class-types]: "If C is a dynamic class type: ... If C has
+       no primary base class, allocate the virtual table pointer for C at
+       offset zero, and set sizeof(C), align(C), and dsize(C) to the
+       appropriate values for a pointer" */
+    if (c.is_polymorphic() && !c.primary_base()) {
+        data_bits = 64;
+        alignment = 8;
+    }
+    /* [abi:class-types]: the non-virtual bases first, in declaration
+       order: an empty one at offset zero, another at the data size
+       rounded up to its alignment, which then grows by its data size
+       (dsize: a base's tail padding is reused unless it is a POD for
+       layout).  An empty base that a subobject of a related type at
+       offset zero would move is not laid out (the model refuses it) */
+    OwnedArray<Class> empty_at_zero;
+    BaseIndex at =
+        storage.classes[storage.declarations[c.index()].detail.class_record()]
+            .first_base;
+    for (BaseClass base : c.bases()) {
+        BaseRecord &record = storage.bases[at];
+        at = at.after(1);
+        /* (a base the model did not lay out leaves this one unlaid too) */
+        if (base.base.alignment() == 0)
+            return;
+        alignment = std::max(alignment, base.base.alignment());
+        if (base.base.is_empty()) {
+            if (overlaps_empty(empty_at_zero, base.base))
+                return;
+            empty_at_zero.append(base.base);
+            record.offset = 0;
+            continue;
+        }
+        uint64_t offset = ((data_bits + 7) / 8 + base.base.alignment() - 1) /
+                          base.base.alignment() * base.base.alignment();
+        if (offset == 0 && overlaps_empty(empty_at_zero, base.base))
+            return;
+        record.offset = offset;
+        data_bits = (offset + base.base.data_size()) * 8;
+    }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -657,17 +1097,41 @@ void Context::lay_out(Class c)
         auto placed = layout(member->type());
         if (!placed)
             return;
+        Storage::VariableRecord &record =
+            storage.variables[storage.declarations[member->index()]
+                                  .detail.variable_record()];
+        alignment = std::max(alignment, placed->alignment);
+        /* [abi:class-types]: a bit-field "is allocated starting at the
+           next available bit" when it fits in a unit of its type's size
+           aligned to it, else at the next such unit (its width is at most
+           its type's: [class.bit]) */
+        if (uint8_t width = member->bit_width()) {
+            uint64_t unit = placed->size * 8;
+            uint64_t start = 0;
+            if (!union_)
+                start = data_bits;
+            if (start / unit != (start + width - 1) / unit)
+                start = (start + unit - 1) / unit * unit;
+            uint64_t unit_start = start / unit * unit;
+            record.value = unit_start / 8;
+            record.bit_shift = static_cast<uint8_t>(start - unit_start);
+            data_bits = std::max(data_bits, start + width);
+            continue;
+        }
         uint64_t offset = 0;
         if (!union_)
-            offset = (data_size + placed->alignment - 1) / placed->alignment *
-                     placed->alignment;
-        storage
-            .variables[storage.declarations[member->index()]
-                           .detail.variable_record()]
-            .value = offset;
-        data_size = std::max(data_size, offset + placed->size);
-        alignment = std::max(alignment, placed->alignment);
+            offset = ((data_bits + 7) / 8 + placed->alignment - 1) /
+                     placed->alignment * placed->alignment;
+        Type element = member->type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto inner = element.as_class();
+            inner && offset == 0 && overlaps_empty(empty_at_zero, *inner))
+            return;
+        record.value = offset;
+        data_bits = std::max(data_bits, (offset + placed->size) * 8);
     }
+    uint64_t data_size = (data_bits + 7) / 8;
     uint64_t size = (data_size + alignment - 1) / alignment * alignment;
     if (!size)
         size = alignment;
@@ -675,6 +1139,27 @@ void Context::lay_out(Class c)
         storage.classes[storage.declarations[c.index()].detail.class_record()];
     record.size = size;
     record.alignment = alignment;
+    /* [abi:class-types] "POD for the purpose of layout": C++03's POD, an
+       aggregate of no base class, no private or protected non-static data
+       member, no default member initializer, its members' classes PODs */
+    bool pod = c.bases().empty() &&
+               (c.data_member_access() &
+                ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
+               c.has_trivial_default_constructor();
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type element = member->type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto inner = element.as_class())
+            pod = pod && inner->is_pod_for_layout();
+    }
+    record.pod_for_layout = pod;
+    record.data_size = data_size;
+    if (pod)
+        record.data_size = size;
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

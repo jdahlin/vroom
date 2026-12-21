@@ -140,6 +140,25 @@ class Function : public Declaration
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
        function is declared with */
     CvQualifiers object_qualifiers() const;
+    /* [dcl.inline]/2: an inline function (of sema2's: a member function
+       defined in its class, [class.mfct]/1) */
+    bool is_inline() const;
+    /* [class.static.mfct]: a static member function, of no object */
+    bool is_static_member() const;
+    /* [class.virtual]/1: a virtual function; its first slot among its
+       class's virtual function pointers; /4: declared final */
+    bool is_virtual() const;
+    uint32_t vtable_slot() const;
+    bool is_final() const;
+    /* [class.ctor]/1: a constructor */
+    bool is_constructor() const;
+    /* [class.base.init]/9: the initializer a constructor's
+       mem-initializer gives the base class or data member `target`, if
+       one does */
+    Optional<Expression> member_initializer(Declaration target) const;
+    /* [class.mfct.non-static]: the class of a non-static member function,
+       whose object it is called for; none of another function */
+    Optional<Class> object_class() const;
 };
 
 } // namespace cplusplus::sema2

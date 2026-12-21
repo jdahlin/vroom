@@ -27,6 +27,39 @@ bool Mangler::is_exempt(Declaration entity) const
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
+void Mangler::implicit_member_symbol(Class c, bool destructor)
+{
+    if (destructor)
+        implicit_member_symbol(c, itanium::Terminal::D2BaseDestructor);
+    else
+        implicit_member_symbol(c, itanium::Terminal::C2BaseConstructor);
+}
+
+void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::NNestedName);
+    prefix(c);
+    writer.write(variant);
+    writer.write(itanium::Terminal::EEnd);
+    writer.write(itanium::Builtin::Void);
+}
+
+/* [abi:mangling-special-vtables]: the <special-name> of a virtual table
+   (TV <type>), a typeinfo structure (TI <type>) and a typeinfo name (TS
+   <type>) */
+void Mangler::special_symbol(itanium::Terminal which, Class c)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(which);
+    type(Type::of_class(c));
+}
+
+void Mangler::type_name(Class c)
+{
+    type(Type::of_class(c));
+}
+
 void Mangler::symbol(Declaration entity)
 {
     if (is_exempt(entity)) {
@@ -135,7 +168,7 @@ void Mangler::nested_name(Declaration entity)
 {
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
-        function && function->member_of()) {
+        function && function->object_class()) {
         CvQualifiers cv = function->object_qualifiers();
         if (cv.volatile_)
             writer.write(itanium::Terminal::VVolatileQualifier);
@@ -244,9 +277,71 @@ bool Mangler::is_std(Declaration entity) const
  */
 void Mangler::unqualified_name(Declaration entity)
 {
+    /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
+       complete object constructor ::= C2  # base object constructor" */
+    if (entity.name().is_constructor()) {
+        if (complete_constructor)
+            writer.write(itanium::Terminal::C1CompleteConstructor);
+        else
+            writer.write(itanium::Terminal::C2BaseConstructor);
+        return;
+    }
+    /* "::= D1  # complete object destructor ::= D2  # base object
+       destructor" */
+    if (entity.name().is_destructor()) {
+        if (deleting_destructor)
+            writer.write(itanium::Terminal::D0DeletingDestructor);
+        else if (complete_constructor)
+            writer.write(itanium::Terminal::D1CompleteDestructor);
+        else
+            writer.write(itanium::Terminal::D2BaseDestructor);
+        return;
+    }
     if (entity.has_internal_linkage())
         writer.write(itanium::Terminal::LInternalLinkage);
+    /* [abi:mangling-operator]: "<operator-name>": an operator function's
+       name, by its operator and (of + - * &) whether it is unary */
+    if (entity.name().is_operator()) {
+        writer.write(operator_name(*entity.as_function()));
+        return;
+    }
     source_name(entity.name());
+}
+
+/* the <operator-name> of the operator function `f`: the row of
+   operators.inc of its operator and operand count (the object operand of
+   a non-static member function counted); () and [] by their first
+   token */
+itanium::OperatorName Mangler::operator_name(Function f)
+{
+    struct Row {
+        itanium::OperatorName name;
+        uint32_t arity;
+        PreprocessingOpOrPunc token;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): operators.inc's rows
+#define ITANIUM_OPERATOR(name, code, arity, token)                             \
+    {itanium::OperatorName::name, arity, PreprocessingOpOrPunc::token},
+#include "frontend/itanium/operators.inc"
+#undef ITANIUM_OPERATOR
+    });
+    uint32_t operands = f.parameters().size();
+    if (f.member_of() && !f.is_static_member())
+        operands++;
+    PreprocessingOpOrPunc token = f.name().operator_token();
+    Optional<itanium::OperatorName> any;
+    for (const Row &row : rows) {
+        if (row.token != token)
+            continue;
+        if (row.arity == operands)
+            return row.name;
+        if (!any)
+            any = row.name;
+    }
+    if (!any)
+        VBUG("an operator function of no operator name");
+    return *any;
 }
 
 /*

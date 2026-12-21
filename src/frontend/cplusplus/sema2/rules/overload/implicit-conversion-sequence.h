@@ -13,6 +13,10 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.init.ref]/4: "T1 is a base class of T2": class `to` a base class of
+   class `from` */
+bool derived_to_base(Type from, Type to);
+
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
        [over.match.viable]/3), a standard conversion sequence or an

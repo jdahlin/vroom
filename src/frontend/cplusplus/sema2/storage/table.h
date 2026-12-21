@@ -57,6 +57,24 @@ template <typename I, typename Record> class Table
         records.resize_zeroed(end.position());
     }
 
+    /* every record, in order (a table read as a whole) */
+    Record *begin()
+    {
+        return records.data();
+    }
+    Record *end()
+    {
+        return records.data() + records.size();
+    }
+    const Record *begin() const
+    {
+        return records.data();
+    }
+    const Record *end() const
+    {
+        return records.data() + records.size();
+    }
+
   private:
     OwnedArray<Record> records;
 };

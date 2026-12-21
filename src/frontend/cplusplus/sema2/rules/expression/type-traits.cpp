@@ -6,9 +6,10 @@
  * types sema2's model has: the traits of a type's category, __is_same,
  * and the properties of [class.prop] and [basic.types] of a scalar, an
  * array and a class.  A class of the model has only implicitly-declared
- * special members, no virtual function, base class, default member
- * initializer, or cv-qualified or reference member: it is trivial, and
- * its other properties are its members' and their accesses.
+ * special members, no virtual function, base class, or cv-qualified or
+ * reference member: it is trivially copyable, trivial unless a default
+ * member initializer makes its default constructor non-trivial, and its
+ * other properties are its members' and their accesses.
  *
  *     clang-type-trait-expression:
  *         clang-type-trait ( clang-type-trait-argument-list )
@@ -59,6 +60,19 @@ enum class Completeness : uint8_t {
     BoundedElement,
     Itself,
 };
+/* [class.dtor]/12: "If a class has a base class with a virtual
+   destructor, its destructor (whether user- or implicitly-declared) is
+   virtual" */
+static bool virtual_destructor(Class c)
+{
+    if (auto declared = c.destructor())
+        return declared->is_virtual();
+    uint32_t virtual_bases = 0;
+    for (BaseClass base : c.bases())
+        virtual_bases += static_cast<uint32_t>(virtual_destructor(base.base));
+    return virtual_bases != 0;
+}
+
 static Completeness completeness(TypeTraitKind trait)
 {
     switch (trait) {
@@ -142,6 +156,7 @@ static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
 }
 
 /* the answer of a trait of one type */
+
 static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
 {
     /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
@@ -246,7 +261,13 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     }
     /* [class.prop]/1, /2: trivially copyable and trivial classes; a scalar
        is ([basic.types]/9) */
+    /* [class.prop]/2: "A trivial class is a class that is trivially
+       copyable and has one or more eligible default constructors, all of
+       which are trivial" */
     case TypeTraitKind::IsTrivial:
+        if (c)
+            return object && c->has_trivial_default_constructor();
+        return object;
     case TypeTraitKind::IsTriviallyCopyable:
         return object;
     case TypeTraitKind::IsStandardLayout:
@@ -259,27 +280,33 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        type, a literal class (of the model, its members' types are) */
     case TypeTraitKind::IsLiteral:
         return !function;
-    /* [dcl.init.aggr]/1: an array, or a class with "no private or
-       protected direct non-static data members" (and no user-declared
-       constructor, virtual function or base class: not in the model) */
+    /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
+       inherited constructors", "no private or protected direct non-static
+       data members" and "no virtual, private, or protected direct base
+       classes" (and no virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
         if (u.as_array())
             return true;
         if (auto k = u.as_class())
-            return (k->data_member_access() &
-                    ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+            return k->is_aggregate();
         return false;
     /* [meta.unary.prop] is_empty: "T is a class type, but not a union type,
        with no non-static data members other than subobjects of zero size"
-       (no virtual function or base class in the model) */
+       (no virtual function or virtual base class in the model) */
     case TypeTraitKind::IsEmpty:
-        return c && !is_union && !u.as_array() && c->data_member_access() == 0;
-    /* (no virtual function, abstract class or class-virt-specifier in the
-       model) */
+        return c && !is_union && !u.as_array() && c->is_empty();
+    /* [meta.unary.prop] is_polymorphic: "T is a polymorphic class
+       ([class.virtual])" */
     case TypeTraitKind::IsPolymorphic:
-    case TypeTraitKind::IsAbstract:
+        return c && c->is_polymorphic();
+    /* is_final: "T is a class type marked with the class-virt-specifier
+       final"; has_virtual_destructor: "T has a virtual destructor" */
     case TypeTraitKind::IsFinal:
+        return c && c->is_final();
     case TypeTraitKind::HasVirtualDestructor:
+        return c && virtual_destructor(*c);
+    /* (no pure virtual function in the model: no abstract class) */
+    case TypeTraitKind::IsAbstract:
         return false;
     /* [meta.unary.prop] is_destructible: "Either T is a reference type, or
        T is a complete object type for which the expression

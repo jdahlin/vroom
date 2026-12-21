@@ -5,6 +5,8 @@
 #pragma once
 
 #include "declaration.h"
+#include "expression.h"
+#include "function.h"
 #include "scope.h"
 #include "type.h"
 
@@ -16,6 +18,65 @@ enum class ClassKey : uint8_t {
     Class,
     Struct,
     Union,
+};
+
+class Class;
+
+/* [class.derived]/2: a direct base class of a class, its access
+   ([class.access.base]) and its offset ([abi:class-types]) */
+struct BaseClass;
+
+/* a class's direct base classes, in the order of its base-clause (a range
+   of the model, valid while tables grow) */
+class BaseList
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const Storage *home, BaseIndex at) : home(home), at(at)
+        {
+        }
+        BaseClass operator*() const;
+        Iterator &operator++()
+        {
+            at = at.after(1);
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.home == b.home && a.at == b.at;
+        }
+
+      private:
+        const Storage *home;
+        BaseIndex at;
+    };
+    BaseList(const Storage &home, BaseIndex first, uint32_t count)
+        : home(&home), first(first), count(count)
+    {
+    }
+    Iterator begin() const
+    {
+        return {home, first};
+    }
+    Iterator end() const
+    {
+        return {home, first.after(count)};
+    }
+    [[nodiscard]] bool empty() const
+    {
+        return count == 0;
+    }
+    [[nodiscard]] uint32_t size() const
+    {
+        return count;
+    }
+
+  private:
+    const Storage *home;
+    BaseIndex first;
+    uint32_t count;
 };
 
 class Class : public Declaration
@@ -34,10 +95,85 @@ class Class : public Declaration
     uint8_t data_member_access() const;
     /* [class.prop]/3: a standard-layout class (once it is complete) */
     bool is_standard_layout() const;
+    /* [class.default.ctor]/3: its default constructor is trivial: no
+       default member initializer, in it or in a member of class type */
+    bool has_trivial_default_constructor() const;
+    /* [class.derived]/2: its direct base classes */
+    BaseList bases() const;
+    /* [class.derived]/2, [class.mi]/4: its base class subobjects of class
+       `base` (direct or not; not itself): how many (more than one: a
+       conversion to it is ambiguous, [conv.ptr]/3) and where the first
+       one is ([abi:class-types]); the one walk of the base graph, which
+       access ([class.access.base]) walks by its own rules */
+    struct BaseSubobjects {
+        uint32_t count = 0;
+        uint64_t first_offset = 0;
+    };
+    BaseSubobjects find_base(Class base) const;
+    bool derives_from(Class base) const
+    {
+        return find_base(base).count != 0;
+    }
+    /* [class.ctor]: it declares a constructor (and so no implicit default
+       constructor, [class.default.ctor]/1) */
+    bool has_constructors() const;
+    /* [class.default.ctor]/1: its declared default constructor */
+    Optional<Function> default_constructor() const;
+    /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
+       overload resolution chooses the copy, /6) */
+    bool declares_copy_constructor() const;
+    /* [dcl.init.aggr]/1: an aggregate class (no virtual function is
+       analysed yet) */
+    bool is_aggregate() const;
+    /* [class.copy.ctor]/6: "If the class definition declares a move
+       constructor ..., the implicitly declared copy constructor is defined
+       as deleted": that move constructor, when it declares no copy
+       constructor */
+    Optional<Function> deleting_move_constructor() const;
+    /* [class.copy.ctor]/11: its copy constructor is not trivial */
+    bool has_nontrivial_copy() const;
+    /* [class.dtor]: its declared destructor */
+    Optional<Function> destructor() const;
+    /* [class.dtor]/8: its destructor is not trivial */
+    bool has_nontrivial_destructor() const;
+    /* [class.virtual]/1: "A class that declares or inherits a virtual
+       function is called a polymorphic class" */
+    bool is_polymorphic() const;
+    /* [class.pre]/5: marked with the class-virt-specifier final */
+    bool is_final() const;
+    /* [dcl.init]/7: a const object of it may be default-initialized */
+    bool is_const_default_constructible() const;
+    /* [abi:vtable-components]: the virtual function pointers its virtual
+       table has */
+    uint32_t vtable_functions() const;
+    /* [abi:class-types]: its primary base class, the first base when that
+       one is polymorphic (sema2 refuses a polymorphic base after it) */
+    Optional<Class> primary_base() const;
+    /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
+       purposes of calls: passed and returned through memory */
+    bool is_nontrivial_for_calls() const
+    {
+        return has_nontrivial_copy() || has_nontrivial_destructor();
+    }
+    /* [abi:class-types]: its data size (dsize: its size less tail padding
+       another class may reuse; its size when a POD for layout) */
+    uint64_t data_size() const;
+    /* [abi:class-types]: "POD for the purpose of layout" */
+    bool is_pod_for_layout() const;
+    /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
+       member, and only empty base classes */
+    bool is_empty() const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+};
+
+struct BaseClass {
+    Class base;
+    Location where;
+    MemberAccess access{};
+    uint64_t offset = 0;
 };
 
 /* [class.mem]/3: a non-static data member */
@@ -54,6 +190,19 @@ class DataMember : public Declaration
     uint64_t offset() const;
     /* [dcl.stc]/8: declared mutable */
     bool is_mutable() const;
+    /* [class.bit]/1: a bit-field's width in bits (0: not a bit-field);
+       [abi:class-types]: its bits begin `bit_shift()` bits into the unit
+       of its type at offset() (little-endian: from the least significant
+       bit) */
+    uint8_t bit_width() const;
+    uint8_t bit_shift() const;
+    /* [class.mem]/10: its default member initializer, once analysed */
+    Optional<Expression> default_initializer() const;
 };
+
+/* [class.bit]/1: the bit-field an lvalue designates: a class member
+   access of one, or an assignment to one ([expr.ass]/1: "The result in all
+   cases is a bit-field if the left operand is a bit-field") */
+Optional<DataMember> designated_bit_field(Expression lvalue);
 
 } // namespace cplusplus::sema2

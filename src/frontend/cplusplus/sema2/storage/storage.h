@@ -150,6 +150,24 @@ struct ParameterRecord {
     Optional<Name> name;
 };
 
+/* [class.derived]/2: a direct base class, in its class's run */
+struct BaseRecord {
+    DeclarationIndex base;
+    Location where;
+    MemberAccess access{};
+    /* [abi:class-types]: its offset in the derived class */
+    uint64_t offset = 0;
+};
+
+/* [class.friend]/1: a friend of a class, a function or a class */
+/* [class.friend]/1: `friend_` is a friend of the class `of`; the next
+   friend of the same class (ClassRecord::friends) */
+struct FriendRecord {
+    DeclarationIndex of;
+    DeclarationIndex friend_;
+    Optional<FriendIndex> next;
+};
+
 struct Storage {
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
@@ -319,6 +337,12 @@ struct Storage {
         /* [class.access]: a member's MemberAccess, and 8 when an
            access-specifier gave it (0: public, of no class) */
         uint8_t access = 0;
+        /* [namespace.memdef]/3: a friend declaration first declared it, a
+           member of the innermost enclosing namespace that no lookup of
+           that namespace finds (argument-dependent lookup does,
+           [basic.lookup.argdep]/4.3) until it is declared there: on its
+           scope's hidden list, not its member list or name index */
+        bool hidden = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -334,6 +358,9 @@ struct Storage {
         ScopeKind kind{};
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
+        /* its hidden members ([namespace.memdef]/3), a list through
+           DeclarationRecord::next */
+        Optional<DeclarationIndex> hidden;
         /* [namespace.def]/7: one of them is an inline namespace (its
            inline namespace set is searched with it) */
         bool inline_namespaces = false;
@@ -344,11 +371,51 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [class.friend]: its friends, a list through FriendRecord::next */
+        Optional<FriendIndex> friends;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
         bool standard_layout = false;
+        /* [class.default.ctor]/3: its implicit default constructor is not
+           trivial: a non-static data member has a default member
+           initializer, or is of (an array of) a class whose is not */
+        bool nontrivial_default_constructor = false;
+        /* [class.ctor]: how many constructors it declares, and its default
+           constructor among them ([class.default.ctor]/1: "a constructor
+           for which each parameter that is not a function parameter pack
+           has a default argument (including the case of a constructor with
+           no parameters)") */
+        uint32_t constructors = 0;
+        Optional<DeclarationIndex> default_constructor;
+        /* [class.copy.ctor]/1: it declares a copy or move constructor;
+           /11: its copy constructor is not trivial (declared, or a base's
+           or member's is not) */
+        bool copy_constructor_declared = false;
+        bool nontrivial_copy = false;
+        /* /2: a move constructor it declares; /6: with no copy constructor
+           declared the implicit one is deleted */
+        bool lvalue_copy_constructor = false;
+        Optional<DeclarationIndex> move_constructor;
+        /* [class.dtor]: its declared destructor; /8: its destructor is
+           not trivial (declared, or a base's or member's is not) */
+        Optional<DeclarationIndex> destructor;
+        bool nontrivial_destructor = false;
+        /* [class.virtual]/1: a polymorphic class: it declares or inherits
+           a virtual function; its virtual table's function slots
+           ([abi:vtable-components]), its primary base's first */
+        bool polymorphic = false;
+        uint32_t vtable_functions = 0;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ = false;
+        /* [class.derived]/2: its direct base classes, a run of `bases` */
+        BaseIndex first_base;
+        uint32_t base_count = 0;
+        /* [abi:class-types]: "POD for the purpose of layout" (C++03's
+           POD); its data size, dsize (its size when a POD) */
+        bool pod_for_layout = false;
+        uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
@@ -390,6 +457,20 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
+        bool inline_ = false;
+        bool static_member = false;
+        /* [class.ctor]: a constructor; its ctor-initializer's
+           mem-initializers ([class.base.init]): the base class or data
+           member each initializes, and its initializer, in step */
+        bool constructor = false;
+        /* [class.virtual]/1: a virtual function, and its function slot in
+           its class's virtual table ([abi:vtable-components]: a
+           destructor's two from it); /4: marked final */
+        bool virtual_ = false;
+        bool final_ = false;
+        uint32_t vtable_slot = 0;
+        Run<DeclarationIndex> initialized;
+        Run<ExpressionIndex> initializers;
     };
     struct VariableRecord {
         StoredType type;
@@ -402,6 +483,9 @@ struct Storage {
            non-static data member, its offset in bytes in its class
            ([abi:class-types]) */
         ConstantState constant = ConstantState::Unknown;
+        /* of a bit-field ([class.bit]): its width (0: not one), and where
+           its bits begin in the unit of its type at `value` */
+        uint8_t bit_width = 0, bit_shift = 0;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
@@ -418,6 +502,8 @@ struct Storage {
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
+    Table<BaseIndex, BaseRecord> bases;
+    Table<FriendIndex, FriendRecord> friends;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */

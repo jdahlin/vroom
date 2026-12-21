@@ -42,6 +42,10 @@ namespace cplusplus::sema2
 Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
 {
     SyntaxElement identifier = written.identifier();
+    /* [class.dtor]/1: ~ class-name, the destructor's name */
+    DestructorTypeId destructor = syntax::destructor_declarator_id(written);
+    if (destructor)
+        identifier = destructor.identifier();
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -50,9 +54,16 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
-    if (region->kind() == QualifiedRegion::Kind::Class)
-        return context.not_yet(written, "class.mfct",
-                               "a member of a class declared out of it");
+    /* [class.mfct]/2: "a member function definition that appears outside
+       of the class definition shall appear in a namespace scope enclosing
+       the class definition" (the loop below); [dcl.meaning]/1: the class
+       is complete there, its members declared */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !region->members().owner()->as_class()->is_defined())
+        return context.ill_formed(written, "dcl.meaning",
+                                  "incomplete type '{}' named in nested name "
+                                  "specifier",
+                                  *region->members().owner());
     if (region->kind() == QualifiedRegion::Kind::Enumeration)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id naming an "
@@ -64,6 +75,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id outside namespace "
                                "scope");
     Name name = context.name(identifier);
+    if (destructor)
+        name = Name::destructor_of(name);
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();
@@ -90,10 +103,12 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
                                                  bool function, bool definition)
 {
     Scope here = context.scope();
-    Name name = context.name(id);
+    Name name = declared_name(id);
     if (!function) {
         Optional<QualifiedRegion> region;
-        if (auto owner = here.owner())
+        if (auto owner = here.owner(); owner && owner->as_class())
+            region = QualifiedRegion::of_class(*owner->as_class());
+        else if (owner)
             region = QualifiedRegion::of_namespace(*owner->as_namespace());
         else
             region = QualifiedRegion::global(here);
@@ -102,6 +117,13 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
     const char *what = "declaration";
     if (definition)
         what = "definition";
+    /* clang: "out-of-line definition of 'f' does not match any
+       declaration in 'C'" */
+    if (auto owner = here.owner(); owner && owner->as_class())
+        return context.ill_formed(id, "dcl.meaning",
+                                  "out-of-line {} of '{}' does not match any "
+                                  "declaration in '{}'",
+                                  what, name, *owner);
     if (auto owner = here.owner())
         return context.ill_formed(id, "dcl.meaning",
                                   "out-of-line {} of '{}' does not match any "
@@ -190,7 +212,21 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (qualified_declarator && !d1.is_token() &&
                 QualifiedId::accepts(d1.kind()))
                 id = QualifiedId(d1).identifier();
-            if (!id || !id.is_identifier()) {
+            /* [class.dtor]/1: ~ class-name names a destructor */
+            if (DestructorTypeId destructor =
+                    syntax::destructor_declarator_id(d1))
+                id = destructor;
+            /* [over.oper]/1: operator @ names an operator function (of
+               new, delete and co_await not yet) */
+            if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
+                if (!syntax::operator_function_operator(op))
+                    return context.not_yet(op, "over.oper",
+                                           "this operator function");
+                id = op;
+            }
+            if (!id ||
+                (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
+                 !syntax::operator_declarator_id(id))) {
                 if (parameters->object_cv.any()) {
                     context.drop_parameters(*parameters);
                     return context.not_yet(d, "dcl.fct",

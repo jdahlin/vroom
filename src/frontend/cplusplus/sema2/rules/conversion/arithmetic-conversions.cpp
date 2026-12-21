@@ -104,8 +104,8 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
     }
     /* "Otherwise, the integral promotions ([conv.prom]) shall be performed
        on both operands." */
-    FundamentalType x = promoted(a.fundamental_type());
-    FundamentalType y = promoted(b.fundamental_type());
+    FundamentalType x = promoted(left);
+    FundamentalType y = promoted(right);
     FundamentalType common = x;
     bool x_signed = context.is_signed(x);
     bool y_signed = context.is_signed(y);

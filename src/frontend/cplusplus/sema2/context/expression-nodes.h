@@ -338,6 +338,16 @@ struct IndirectCall : ExpressionNode {
     }
 };
 
+/* [dcl.init]/8.2: a value-initialized object of class type `type` */
+struct ValueInitialized : ExpressionNode {
+    template <class At>
+    ValueInitialized(At at, Type type)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::ValueInitialize, {})
+    {
+    }
+};
+
 /* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
 struct ThisPointer : ExpressionNode {
     template <class At>
@@ -377,6 +387,50 @@ struct SizeOf : ExpressionNode {
     {
         if (operand)
             record.payload.measured.of.operand = operand->index();
+    }
+};
+
+/* [class.ctor]/2, [dcl.init]/17.6.2: the constructor `constructor` of
+   class `of` called with `arguments`, each converted, for the object the
+   prvalue initializes */
+struct Construction : ExpressionNode {
+    template <class At>
+    Construction(At at, Function constructor, Class of,
+                 const ScratchFrame<Expression> &arguments)
+        : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
+                         ExpressionKind::Construct,
+                         {.call = {.function = constructor.index()}})
+    {
+        record.payload.call.arguments = made_in().listed(arguments.span());
+    }
+};
+
+/* [dcl.init.aggr]: the aggregate `of` initialized member by member by
+   `elements` (one a non-static data member, in order) */
+struct AggregateInitialization : ExpressionNode {
+    template <class At>
+    AggregateInitialization(At at, Class of,
+                            const ScratchFrame<Expression> &elements)
+        : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate,
+                         {.call = {.function = of.index()}})
+    {
+        record.payload.call.arguments = made_in().listed(elements.span());
+    }
+};
+
+/* [class.derived]/2: the base class subobject of class `base` of the
+   object the glvalue `derived` designates, of its category and cv */
+struct BaseSubobject : ExpressionNode {
+    BaseSubobject(Expression derived, Class base)
+        : ExpressionNode(
+              derived.where(),
+              Type::of_class(base).qualified(derived.type().qualifiers()),
+              derived.category(), ExpressionKind::Conversion,
+              {.conversion = {.prvalue = derived.index(),
+                              .conversion = ConversionKind::DerivedToBase,
+                              .written = WrittenCast::Implicit}})
+    {
     }
 };
 

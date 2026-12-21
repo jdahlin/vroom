@@ -243,6 +243,31 @@ ExpressionRules::named_cast(PostfixOperation at,
     return explicit_conversion(at, *to, *operand, kinds);
 }
 
+/* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
+   specified type whose result object is direct-initialized ([dcl.init])
+   with the initializer.": T{...}, list-initialization ([dcl.init.list]) */
+Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
+                                                             SyntaxElement type,
+                                                             SyntaxElement list)
+{
+    auto to = DeclarationRules(context).simple_type_specifier(type);
+    if (!to)
+        return to.failure();
+    if (to->is_void())
+        return context.not_yet(at, "expr.type.conv", "void{}");
+    if (auto c = to->as_class(); c && !to->is_complete()) {
+        Failed failed = context.ill_formed(at, "expr.type.conv",
+                                           "'{}' is an incomplete type", *to);
+        context.note(c->where(), "forward declaration of '{}'",
+                     Declaration(*c));
+        return failed;
+    }
+    return InitializationRules(
+               context,
+               {.kind = InitializedEntity::Kind::Temporary, .written = at})
+        .list_initialize(*to, BracedInitList(list));
+}
+
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
    expression, the type conversion expression is equivalent to the
    corresponding cast expression ([expr.cast])." (`T(e)` of a keyword's
@@ -260,6 +285,26 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
                                    "a pack expansion");
+    /* /2: "the expression is a prvalue of the specified type whose result
+       object is direct-initialized ([dcl.init]) with the initializer": of
+       a class, by its constructors ([dcl.init]/17.6.2; one expression's
+       cast notation is the same, [expr.static.cast]/4) */
+    if (auto c = to->as_class()) {
+        if (!to->is_complete()) {
+            Failed failed = context.ill_formed(
+                at, "expr.type.conv", "'{}' is an incomplete type", *to);
+            context.note(c->where(), "forward declaration of '{}'",
+                         Declaration(*c));
+            return failed;
+        }
+        ScratchFrame<Expression> values(context.scratch);
+        if (Checked analysed = call_arguments(arguments, &values); !analysed)
+            return analysed.failure();
+        return InitializationRules(
+                   context,
+                   {.kind = InitializedEntity::Kind::Temporary, .written = at})
+            .construct(at, *c, values);
+    }
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
        initializer": a scalar of more than one expression, in clang's

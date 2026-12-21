@@ -52,6 +52,28 @@ unsigned integer_rank(FundamentalType type)
     }
 }
 
+FundamentalType ConversionRules::promoted(Expression prvalue) const
+{
+    FundamentalType type = prvalue.type().fundamental_type();
+    /* [conv.prom]/5: "A prvalue for an integral bit-field can be converted
+       to a prvalue of type int if int can represent all the values of the
+       bit-field; otherwise, it can be converted to unsigned int if
+       unsigned int can represent all the values of the bit-field" (bool's
+       is /6's) */
+    if (prvalue.kind() == ExpressionKind::LvalueToRvalue &&
+        prvalue.type().is_integral() && type != FundamentalType::Bool)
+        if (auto field = designated_bit_field(prvalue.operand())) {
+            unsigned width = field->bit_width();
+            unsigned int_width = context.width(FundamentalType::Int);
+            if (width < int_width ||
+                (width == int_width && context.is_signed(type)))
+                return FundamentalType::Int;
+            if (width == int_width)
+                return FundamentalType::UnsignedInt;
+        }
+    return promoted(type);
+}
+
 FundamentalType ConversionRules::promoted(FundamentalType type) const
 {
     switch (type) {
@@ -362,10 +384,24 @@ ConversionRules::classify_pointer(Expression value, Type source,
             return Optional<StandardConversion>();
         kind = ConversionKind::PointerToVoid;
         classified.qualification_after = !(cv1 == cv2);
-    } else if (from_pointee.as_class() || to_pointee.as_class()) {
-        /* [conv.ptr]/3: a pointer to a derived class to one to its base */
-        return context.not_yet(value.where(), "conv.ptr",
-                               "a conversion of pointers to classes");
+    } else if (from_pointee.as_class() && to_pointee.as_class()) {
+        /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D is a
+           complete class type, can be converted to a prvalue of type
+           "pointer to cv B", where B is a base class of D.  If B is an
+           inaccessible or ambiguous base class of D, a program that
+           necessitates this conversion is ill-formed.": a conversion for
+           ranking; InitializationRules::base_conversion judges the one
+           a program necessitates */
+        Class derived = *from_pointee.as_class();
+        Class base = *to_pointee.as_class();
+        CvQualifiers cv1 = from_pointee.qualifiers();
+        CvQualifiers cv2 = to_pointee.qualifiers();
+        bool within =
+            (!cv1.const_ || cv2.const_) && (!cv1.volatile_ || cv2.volatile_);
+        if (!within || !derived.derives_from(base))
+            return Optional<StandardConversion>();
+        kind = ConversionKind::DerivedToBase;
+        classified.qualification_after = !(cv1 == cv2);
     } else {
         return Optional<StandardConversion>();
     }
@@ -457,7 +493,7 @@ Analysed<Expression> ConversionRules::promote(Expression prvalue)
             ConversionKind::FloatingPromotion);
     if (!source.is_integral())
         return prvalue;
-    FundamentalType to = promoted(source.fundamental_type());
+    FundamentalType to = promoted(prvalue);
     if (to == source.fundamental_type())
         return prvalue;
     return new (context) ConversionExpression(

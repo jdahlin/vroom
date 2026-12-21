@@ -16,6 +16,7 @@
 #include "qualified-lookup.h"
 #include "name-lookup.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -40,8 +41,13 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
 {
     /* [class.qual], [dcl.enum]/11: a class's members, an enumeration's
        enumerators (no inline namespaces) */
-    if (region.kind() == QualifiedRegion::Kind::Class)
-        return context.lookup_in(region.members(), name);
+    if (region.kind() == QualifiedRegion::Kind::Class) {
+        auto found = MemberLookupRules(context).lookup(
+            *region.members().owner()->as_class(), name, at);
+        if (!found)
+            return found.failure();
+        return found->found;
+    }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {
         auto enumerator = region.lookup(name);
         if (!enumerator)

@@ -25,6 +25,32 @@ class Mangler
     /* [abi:mangling-scope]: the symbol of a variable of static storage
        duration local to function, after earlier ones of its name there */
     void local_symbol(Function function, Declaration entity, uint32_t earlier);
+    /* [abi:mangling-special-ctor-dtor]: a constructor's complete object
+       constructor (C1) symbol, a destructor's complete object destructor
+       (D1); symbol() gives the base object one's (C2, D2) */
+    void complete_constructor_symbol(Function constructor)
+    {
+        complete_constructor = true;
+        symbol(constructor);
+    }
+    /* [class.default.ctor]/4, [class.dtor]/10: the implicitly-defined
+       default constructor or destructor of `c`, its base object one:
+       _ZN <prefix> C2 E v, _ZN <prefix> D2 E v */
+    void implicit_member_symbol(Class c, bool destructor);
+    /* ... of `variant`: C2, D2, D1 or D0 */
+    void implicit_member_symbol(Class c, itanium::Terminal variant);
+    /* [abi:mangling-special-ctor-dtor]: a virtual destructor's deleting
+       destructor (D0) symbol */
+    void deleting_destructor_symbol(Function destructor)
+    {
+        deleting_destructor = true;
+        symbol(destructor);
+    }
+    /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
+       <type> of class `c` (`which` TV, TI or TS) */
+    void special_symbol(itanium::Terminal which, Class c);
+    /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
+    void type_name(Class c);
 
   private:
     /* [abi:mangling-structure] */
@@ -37,7 +63,11 @@ class Mangler
     void nested_name(Declaration entity);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    /* [abi:mangling-operator] */
+    itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);
+    bool complete_constructor = false;
+    bool deleting_destructor = false;
     /* [abi:mangle.function-type] */
     void bare_function_type(Function function);
     /* [abi:mangling-type] */

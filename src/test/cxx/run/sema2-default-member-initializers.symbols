@@ -1,0 +1,4 @@
+_ZN5InnerC2Ev weak comdat
+_ZN5Outer5widthEv weak comdat
+_ZN5OuterC2Ev weak comdat
+main global

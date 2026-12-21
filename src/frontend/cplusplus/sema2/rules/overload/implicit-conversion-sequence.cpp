@@ -110,11 +110,14 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
 
 /* [over.best.ics]/6: "When the parameter has a class type and the
    argument expression has the same type, the implicit conversion sequence
-   is an identity conversion."  Of another type, a sequence that converts
-   to or from a class is user-defined ([over.ics.user]) or derived-to-base,
-   and the model's classes declare nothing either needs: there is none.
-   Otherwise it is the standard conversion sequence the conversion rules
-   classify ([over.ics.scs]) */
+   is an identity conversion.  When the parameter has a class type and the
+   argument expression has a derived class type, the implicit conversion
+   sequence is a derived-to-base conversion from the derived class to the
+   base class" ([over.ics.scs]/3: of Conversion rank); of another type, a sequence that converts
+   to a class is user-defined ([over.ics.user]: by a converting
+   constructor, not ranked yet; sema2 declares no conversion function, so
+   none converts from one).  Otherwise it is the standard conversion
+   sequence the conversion rules classify ([over.ics.scs]) */
 Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                                      Type to)
 {
@@ -126,6 +129,14 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
     if (from.as_class() || to.as_class()) {
         if (from == to)
             return s;
+        if (derived_to_base(from, to)) {
+            s.conversion.operation = ConversionKind::DerivedToBase;
+            s.conversion.rank = ConversionRank::Conversion;
+            return s;
+        }
+        if (to.as_class() && to.as_class()->has_constructors())
+            return context.not_yet(argument.where(), "over.ics.user",
+                                   "ranking a user-defined conversion");
         return bad();
     }
     auto classified = ConversionRules(context).sequence(argument, to);
@@ -160,12 +171,22 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     /* a const lvalue reference or an rvalue reference: one that binds to
        an rvalue (or a temporary) */
     bool binds_rvalues = rvalue_reference || (cv1.const_ && !cv1.volatile_);
-    /* [dcl.init.ref]/4: reference-related and reference-compatible (of
-       the model's types: the same type but for cv) */
+    /* [dcl.init.ref]/4: reference-related and reference-compatible (the
+       same type but for cv, or T1 a base class of T2) */
     bool related = t1.unqualified() == t2.unqualified();
+    bool to_base = !related && derived_to_base(t2, t1);
+    related = related || to_base;
     bool compatible = related && within(cv2, cv1);
     bool function_lvalue = t2.as_function_type() && lvalue;
     Sequence s;
+    /* [over.ics.ref]/1: "If the parameter binds directly to the result of
+       applying a conversion function to the argument expression ... a
+       derived-to-base conversion" ... "the implicit conversion sequence
+       is a derived-to-base conversion": of Conversion rank */
+    if (to_base) {
+        s.conversion.operation = ConversionKind::DerivedToBase;
+        s.conversion.rank = ConversionRank::Conversion;
+    }
     if (compatible && ((!rvalue_reference && lvalue) ||
                        (binds_rvalues && (!lvalue || function_lvalue)))) {
         /* [dcl.init.ref]/5.1, /5.3: bound directly (5.3.1: a class
@@ -173,6 +194,7 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         s.form = Sequence::Form::Standard;
         s.function_lvalue = function_lvalue;
     } else {
+        s = {};
         /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
            user-defined conversion, which the model's classes have none
            of */
@@ -201,6 +223,15 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     return s;
 }
 
+/* [dcl.init.ref]/4: "T1 is a base class of T2": class `to` a base class of
+   class `from` */
+bool derived_to_base(Type from, Type to)
+{
+    auto derived = from.as_class();
+    auto base = to.as_class();
+    return derived && base && derived->derives_from(*base);
+}
+
 /* [over.match.funcs]/5: "For non-static member functions declared without
    a ref-qualifier, even if the implicit object parameter is not
    const-qualified, an rvalue can be bound to the parameter as long as in
@@ -211,6 +242,15 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
 Sequence ConversionSequenceRules::implicit_object(Expression object,
                                                   Function function)
 {
+    /* [over.match.funcs]/4: "For static member functions, the implicit
+       object parameter is considered to match any object (since if the
+       function is selected, the object is discarded)" */
+    if (function.is_static_member()) {
+        Sequence s;
+        s.form = Sequence::Form::Standard;
+        s.target = object.type();
+        return s;
+    }
     CvQualifiers cv1 = function.object_qualifiers();
     CvQualifiers cv2 = object.type().qualifiers();
     if (!within(cv2, cv1))

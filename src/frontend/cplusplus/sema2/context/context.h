@@ -179,6 +179,44 @@ class Context : public Diagnostics
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);
+    /* [dcl.inline]/2: the function is inline */
+    void make_inline(Function function);
+    /* [class.static.mfct]: the function is a static member */
+    void make_static_member(Function function);
+    /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
+       slot `slot` of its virtual table (a new one past the last when
+       none: [abi:vtable-components]); /4: final */
+    /* [namespace.memdef]/3: a function a friend declaration first
+       declares, a member of `target` its name is not introduced in */
+    Function declare_hidden_function(Scope target, Location at, Name name,
+                                     Type returns,
+                                     FunctionParameters parameters,
+                                     ConstexprKind constexpr_kind);
+    /* [class.friend]/1: `friend_` (a function or class) made a friend of
+       `of` */
+    void befriend(Class of, Declaration friend_);
+    bool is_friend(Class of, Declaration d) const;
+    /* [namespace.memdef]/3: the hidden function of `target` named `name`
+       of these parameters, if a friend declaration declared one */
+    Optional<Function> hidden_friend(Scope target, Name name,
+                                     ParameterList parameters) const;
+    /* ... a class a friend declaration first declared */
+    Class declare_hidden_class(Scope target, Location at, Name name,
+                               ClassKey key);
+    Optional<Class> hidden_class(Scope target, Name name) const;
+    /* ... declared in its namespace: ordinary lookup finds it from here
+       on */
+    void reveal(Declaration hidden);
+    /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
+       named `name`: `cursor` starts at first_friend(the class), and each
+       call returns the next one and moves `cursor` past it */
+    Optional<FriendIndex> first_friend(Class of) const;
+    Optional<Function> next_hidden_friend(Name name,
+                                          Optional<FriendIndex> &cursor) const;
+    /* [class.pre]/5: `c` is marked final */
+    void make_final(Class c);
+    void make_virtual(Function function, Class of, Optional<uint32_t> slot,
+                      bool final_);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
@@ -240,12 +278,31 @@ class Context : public Diagnostics
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type,
                                    bool mutable_);
+    /* [class.bit]/1: the data member is a bit-field of `width` bits */
+    void make_bit_field(DataMember member, uint8_t width);
+    /* [class.bit]/1: "Allocation of bit-fields within a class object is
+       implementation-defined": the Itanium ABI's here, not Microsoft's
+       (Windows x64, whose long is 32 bits wide, is not laid out yet) */
+    bool lays_out_bit_fields() const;
+    /* [class.ctor]: `function` is a constructor of class `of` */
+    void make_constructor(Function function, Class of);
+    /* [class.dtor]: `function` is the destructor of class `of` */
+    void make_destructor(Function function, Class of);
+    /* [class.base.init]: a constructor's mem-initializers: the base
+       classes and data members initialized, and their initializers */
+    void member_initializers(Function constructor,
+                             CheckedSpan<const Declaration> initialized,
+                             CheckedSpan<const Expression> initializers);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
+    /* [class.derived]/2: `base` is the next direct base class of
+       `derived`, of `access` ([class.access.base]/1) */
+    void add_base(Class derived, Class base, MemberAccess access,
+                  Location where);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);
@@ -307,12 +364,21 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
+       initializer is being analysed, where `this` is of it */
+    Optional<Class> enclosing_initializer_class() const
+    {
+        return initializer_class;
+    }
+    /* [class.mem]/10: `member`'s default member initializer */
+    void default_member_initializer(DataMember member, Expression initializer);
 
   private:
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
     friend class LinkageSpecified;
@@ -326,7 +392,19 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
-    void chain_name(Name name, DeclarationIndex made);
+    /* a declaration's record, a member of `in` that no lookup finds yet */
+    DeclarationIndex create(Name name, Location at, Declared declared,
+                            Scope in);
+    /* ... made a member lookup finds: on its scope's member list and in
+       its name's chain there */
+    void publish(DeclarationIndex made);
+    /* ... or kept from lookup on its scope's hidden list */
+    void hide(DeclarationIndex made);
+    void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    FunctionRecordIndex function_record(Type returns,
+                                        FunctionParameters parameters,
+                                        bool main,
+                                        ConstexprKind constexpr_kind);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);
@@ -342,6 +420,7 @@ class Context : public Diagnostics
     Scope global;
     Optional<Type> return_type;
     Optional<Function> function_;
+    Optional<Class> initializer_class;
     uint32_t binaries = 0;
     bool c_language = false;
     bool linkage_direct = false;
@@ -396,6 +475,26 @@ class FunctionScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
+};
+
+/* [class.mem]/10: while it lives, a default member initializer of `of` is
+   analysed: in no function, `this` of the class ([expr.prim.this]/2) */
+class MemberInitializerScope
+{
+  public:
+    MemberInitializerScope(Context &context, Class of)
+        : returns(context.return_type), function_(context.function_),
+          class_(context.initializer_class)
+    {
+        context.return_type = none_value;
+        context.function_ = none_value;
+        context.initializer_class = of;
+    }
+
+  private:
+    Restore<Optional<Type>> returns;
+    Restore<Optional<Function>> function_;
+    Restore<Optional<Class>> class_;
 };
 
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */

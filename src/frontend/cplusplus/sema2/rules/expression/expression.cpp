@@ -208,7 +208,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         (void)d;
         declarations++;
     }
-    if (!function || declarations != 1 || function->member_of())
+    if (!function || declarations != 1 || function->object_class())
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of anything but a variable or one "
                                "function");
@@ -246,10 +246,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             AccessRules(context).accessible_found(identifier, *found);
         !checked)
         return checked.failure();
-    /* [class.qual]: a class's member named so waits for C3's static
-       members */
+    /* [class.static]/1: a static data member is named X::s; a class's
+       other members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
-        !found->first()->as_enumerator())
+        !found->first()->as_enumerator() && !found->first()->as_variable())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     return named_entity(identifier, *found);
@@ -260,6 +260,19 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
+}
+
+/* the punctuator of a unary operator */
+static PreprocessingOpOrPunc unary_token(SyntaxElement op)
+{
+    static constexpr std::array tokens = {
+        PreprocessingOpOrPunc::Plus,        PreprocessingOpOrPunc::Minus,
+        PreprocessingOpOrPunc::Exclamation, PreprocessingOpOrPunc::Tilde,
+        PreprocessingOpOrPunc::Star,        PreprocessingOpOrPunc::Ampersand};
+    for (PreprocessingOpOrPunc token : tokens)
+        if (op.is(token))
+            return token;
+    VBUG("a unary operator of no punctuator");
 }
 
 /* [expr.unary.op]: the unary * and & (the other unary operators come
@@ -290,9 +303,19 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
        functions, then the operator is assumed to be the built-in
        operator" (sema2 declares no operator function yet: none is
        viable) */
-    if (star && operand->type().as_class())
-        return context.not_yet(written, "over.match.oper",
-                               "an operator on an operand of class type");
+    if (operand->type().as_class()) {
+        auto called =
+            overloaded_operator(op, unary_token(op), *operand, none_value);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        if (star)
+            return context.ill_formed(op, "expr.unary.op",
+                                      "indirection requires pointer operand "
+                                      "('{}' invalid)",
+                                      operand->type());
+    }
     if (!star) {
         /* /3: "The operand of the unary & operator shall be an lvalue of
            some type T.  The result is a prvalue ... of type 'pointer to
@@ -301,6 +324,12 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
             return context.ill_formed(syntax::unary_operand(written),
                                       "expr.unary.op",
                                       "the address of an rvalue");
+        /* [class.bit]/3: "The address-of operator & shall not be applied
+           to a bit-field" */
+        if (auto field = designated_bit_field(*operand))
+            return context.ill_formed(syntax::unary_operand(written),
+                                      "class.bit",
+                                      "address of bit-field requested");
         return new (context) AddressOf(at, *operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall
@@ -331,9 +360,23 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
-    if (operand->type().as_class())
-        return context.not_yet(written, "over.match.oper",
-                               "an operator on an operand of class type");
+    /* [over.match.oper]/2: an operand of class type finds an operator
+       function, or none: with no conversion function, no built-in
+       candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
+       "operator@(x)") */
+    if (operand->type().as_class()) {
+        SyntaxElement token = syntax::unary_operator(written);
+        auto called = overloaded_operator(token, unary_token(token), *operand,
+                                          none_value);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        return context.ill_formed(token, "expr.unary.op",
+                                  "invalid argument type '{}' to unary "
+                                  "expression",
+                                  operand->type());
+    }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(*operand);
     if (!value)
@@ -374,7 +417,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         return invalid_argument(written, *operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
-    FundamentalType promoted = conversions.promoted(type.fundamental_type());
+    FundamentalType promoted = conversions.promoted(operand_value);
     return new (context)
         UnaryExpression(at, op, conversions.integral(operand_value, promoted),
                         Type::fundamental(promoted));

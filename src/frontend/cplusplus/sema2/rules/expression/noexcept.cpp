@@ -31,6 +31,37 @@ struct OperandEffects {
         side_effects = side_effects || inner.side_effects;
     }
 };
+static OperandEffects effects(Expression e);
+
+/* [except.spec]/7: the implicit default constructor of `c` is
+   potentially-throwing when a subobject's default construction or a
+   default member initializer is */
+static bool default_construction_throws(Class c)
+{
+    if (auto declared = c.default_constructor())
+        return !declared->parameters().non_throwing();
+    uint32_t throwing = 0;
+    for (BaseClass base : c.bases())
+        throwing +=
+            static_cast<uint32_t>(default_construction_throws(base.base));
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (auto initializer = member->default_initializer()) {
+            throwing += static_cast<uint32_t>(effects(*initializer).throwing);
+            continue;
+        }
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto inner = type.as_class())
+            throwing +=
+                static_cast<uint32_t>(default_construction_throws(*inner));
+    }
+    return throwing != 0;
+}
+
 static OperandEffects effects(Expression e)
 {
     OperandEffects found;
@@ -47,11 +78,21 @@ static OperandEffects effects(Expression e)
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
         found.throwing = !e.called().parameters().non_throwing();
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));
         for (Expression argument : e.arguments())
             found.add(effects(argument));
+        return found;
+    /* [dcl.init]/8.2: the implicit default constructor's */
+    case ExpressionKind::ValueInitialize:
+        found.throwing = default_construction_throws(*e.type().as_class());
+        return found;
+    /* [dcl.init.aggr]: its elements' */
+    case ExpressionKind::Aggregate:
+        for (Expression element : e.arguments())
+            found.add(effects(element));
         return found;
     /* [except.spec]/13: a call through a pointer to a function whose type
        is not non-throwing is potentially-throwing */

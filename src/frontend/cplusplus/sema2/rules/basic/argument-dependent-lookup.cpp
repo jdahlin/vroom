@@ -68,9 +68,11 @@ void ArgumentDependentLookup::associate(Type type)
         return;
     }
     Optional<Declaration> declared;
-    if (auto class_ = type.as_class())
-        declared = *class_;
-    else if (auto enumeration = type.as_enumeration())
+    if (auto class_ = type.as_class()) {
+        associate_class(*class_);
+        return;
+    }
+    if (auto enumeration = type.as_enumeration())
         declared = *enumeration;
     if (!declared)
         return;
@@ -83,14 +85,47 @@ void ArgumentDependentLookup::associate(Type type)
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
    "All names except those of (possibly overloaded) functions and
    function templates are ignored." */
+void ArgumentDependentLookup::associate_class(Class c)
+{
+    Scope members = c.members();
+    for (Scope known : namespaces)
+        if (known == members)
+            return;
+    namespaces.append(members);
+    for (BaseClass base : c.bases())
+        associate_class(base.base);
+    Scope region = c.scope();
+    while (region.kind() != ScopeKind::Namespace)
+        region = *region.enclosing();
+    NameLookup::associated_namespace(region, namespaces);
+}
+
 Optional<Declaration> ArgumentDependentLookup::next()
 {
     for (;;) {
+        /* [basic.lookup.argdep]/4.3: "Any namespace-scope friend functions
+           or friend function templates ([class.friend]) declared in classes with reachable
+           definitions in the set of associated entities are visible within
+           their respective namespaces even if they are not visible during
+           an ordinary lookup" */
+        if (befriending) {
+            if (auto hidden = context.next_hidden_friend(name, friend_at))
+                return Declaration(*hidden);
+            befriending = none_value;
+        }
         while (at == LookupResult().end()) {
             if (searched == namespaces.size())
                 return none_value;
-            at = context.lookup_in(namespaces[searched++], name).begin();
+            Scope region = namespaces[searched++];
+            if (region.kind() == ScopeKind::Class) {
+                befriending = region.owner()->as_class();
+                friend_at = context.first_friend(*befriending);
+                break;
+            }
+            at = context.lookup_in(region, name).begin();
         }
+        if (befriending)
+            continue;
         Declaration d = *at;
         ++at;
         if (!d.as_function() && !d.as_template())

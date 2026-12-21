@@ -2,6 +2,7 @@
  * source.cpp: the translation unit as written: the lexer's answers.
  */
 #include "source.h"
+#include "../syntax/syntax.h"
 
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
@@ -21,10 +22,34 @@ SourcePosition SourceReader::position(Location at) const
     return tokens.position(at.token);
 }
 
+/* [over.oper]/1: an operator-function-id's spelling, operator and the
+   operator's (of () and [], both tokens) */
+static const char *operator_spelling(PreprocessingOpOrPunc op)
+{
+    static constexpr auto spellings = std::to_array<const char *>({
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the lexer's table
+#define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
+    "operator" spelling,
+#include "../../lexer/operator-or-punctuator.inc"
+#undef PREPROCESSING_OP_OR_PUNC
+    });
+    if (op == PreprocessingOpOrPunc::LeftParenthesis)
+        return "operator()";
+    if (op == PreprocessingOpOrPunc::LeftBracket)
+        return "operator[]";
+    return spellings[static_cast<size_t>(op)];
+}
+
 const char *SourceReader::spelling(Name name, size_t *length) const
 {
+    if (name.is_operator()) {
+        const char *text = operator_spelling(name.operator_token());
+        *length = strlen(text);
+        return text;
+    }
     /* (the table's number is one less than the token's, 0 being none) */
-    return tokens.files.identifiers.spelling(name.identifier - 1, length);
+    return tokens.files.identifiers.spelling(
+        name.identifier_name().identifier - 1, length);
 }
 
 bool SourceReader::is_reserved(Name name) const
@@ -63,6 +88,16 @@ Location SourceReader::last_location(SyntaxRef written) const
 
 Name SourceReader::name(SyntaxElement identifier)
 {
+    /* [over.oper]/1: operator @ (refused before for new, delete and
+       co_await) */
+    if (!identifier.is_token() &&
+        OperatorFunctionId::accepts(identifier.kind()))
+        return Name::operator_of(*syntax::operator_function_operator(
+            OperatorFunctionId(identifier)));
+    /* [class.dtor]/1: ~ class-name, a destructor's name */
+    if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
+        return Name::destructor_of(
+            name(DestructorTypeId(identifier).identifier()));
     return Name(tokens.identifier(identifier.token()));
 }
 

@@ -1,0 +1,13 @@
+sema2-constructors-ill-formed.cpp:9:5: error: constructor for 'Member' must explicitly initialize the member 'm' which does not have a default constructor [class.base.init]
+sema2-constructors-ill-formed.cpp:8:15: note: member is declared here
+sema2-constructors-ill-formed.cpp:4:8: note: 'NoDefault' declared here
+sema2-constructors-ill-formed.cpp:12:5: error: constructor for 'Base' must explicitly initialize the base class 'NoDefault' which does not have a default constructor [class.base.init]
+sema2-constructors-ill-formed.cpp:4:8: note: 'NoDefault' declared here
+sema2-constructors-ill-formed.cpp:16:21: error: multiple initializations given for non-static member 'a' [class.base.init]
+sema2-constructors-ill-formed.cpp:20:18: error: member initializer 'b' does not name a non-static data member or base class [class.base.init]
+sema2-constructors-ill-formed.cpp:25:27: error: call to implicitly-deleted default constructor of 'Implicit' [class.default.ctor]
+sema2-constructors-ill-formed.cpp:23:15: note: default constructor of 'Implicit' is implicitly deleted because field 'm' has no default constructor
+sema2-constructors-ill-formed.cpp:26:25: error: no matching constructor for initialization of 'NoDefault' [over.match.viable]
+sema2-constructors-ill-formed.cpp:5:5: note: candidate constructor not viable: requires 1 argument, but 0 were provided
+sema2-constructors-ill-formed.cpp:31:20: error: no matching constructor for initialization of 'Two' [over.match.viable]
+sema2-constructors-ill-formed.cpp:32:9: error: only constructors take base initializers [class.base.init]

@@ -80,14 +80,36 @@ struct DeclSpecifiers {
     ConstexprSpecifier constexpr_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
+    /* [dcl.fct.spec]/2: virtual, where it is written */
+    SyntaxElement virtual_;
+    /* [class.friend]: friend, where it is written */
+    SyntaxElement friend_;
+    /* no type-specifier, only function-specifiers: a constructor's or
+       destructor's ([class.ctor]/1, [class.dtor]/1) */
+    bool typeless = false;
+};
+
+/* [class.virtual]: what a member function's declaration says of its
+   virtualness: the virtual specifier, and the virt-specifiers override
+   and final ([class.mem]/1) */
+struct VirtualSpecifiers {
+    SyntaxElement virtual_, override_, final_;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
-   complete */
+   complete (the declaration's analysis is done; the body is kept as the
+   grammar's production) */
 struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
-    SyntaxElement body;
+    syntax::FunctionBody body;
+};
+
+/* [class.mem]/10: a default member initializer, analysed once its class
+   is complete ([class.mem]/6) */
+struct DeferredInitializer {
+    DataMember member;
+    syntax::BraceOrEqualInitializer initializer;
 };
 
 class DeclarationRules
@@ -121,6 +143,10 @@ class DeclarationRules
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
                         ParameterList parameters);
+    /* [over.oper]: an operator function's declaration */
+    Checked operator_function(SyntaxElement id, Name name,
+                              ParameterList parameters, bool member,
+                              bool static_);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -212,6 +238,9 @@ class DeclarationRules
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
+    Checked in_class_initializer(SyntaxElement id, Type type,
+                                 ConstexprSpecifier constexpr_,
+                                 SyntaxElement initializer);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
@@ -272,10 +301,36 @@ class DeclarationRules
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);
+    void constructor_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
-                                       ConstexprSpecifier constexpr_);
+                                       ConstexprSpecifier constexpr_,
+                                       bool static_,
+                                       VirtualSpecifiers virtuals = {});
+    /* [class.virtual]: whether the member function `f` is virtual, the
+       one it overrides, and their rules */
+    Checked virtual_function(SyntaxElement id, Function f, Class of,
+                             VirtualSpecifiers virtuals);
+    /* [class.mem]/1: a virt-specifier-seq's override and final */
+    void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
+    /* [class.friend] (friends.cpp) */
+    void friend_declaration(syntax::MemberSimpleDeclaration written, Type type,
+                            const DeclSpecifiers &flags,
+                            const ScratchFrame<SyntaxElement> &declarators);
+    Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
+                                       Class befriending,
+                                       const DeclSpecifiers &flags);
+    Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    /* [class.dtor]/15: the destructors a destructor of `c` invokes are
+       accessible */
+    Checked subobject_destructors(Class c);
+    Checked base_clause(Class derived, BaseClause written);
+    Analysed<Class> base_class(const syntax::BaseSpecifierParts &parts);
+    Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
+                      const DeclSpecifiers &flags);
+    Checked default_member_initializer(Class of,
+                                       const DeferredInitializer &deferred);
     void member_declarator(SyntaxElement member, Type type,
                            const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
@@ -327,6 +382,33 @@ class DeclarationRules
     /* the declaration being analysed has a qualified declarator-id, whose
        namespace analysis is in ([dcl.meaning]/1) */
     bool qualified_declarator = false;
+    /* [class.ctor]/1: the declarator being analysed declares a
+       constructor: its declarator-id names the constructors */
+    bool constructor_declarator = false;
+    /* the name a function's declarator-id declares (a constructor's,
+       [class.ctor]/1) */
+    Name declared_name(SyntaxElement id);
+    /* [class.ctor]/1: "in a member-declaration that belongs to the
+       member-specification of a class or class template but is not a
+       friend declaration ..., the id-expression is the injected-class-name
+       of the immediately-enclosing entity" (or, out of the class, a
+       qualified-id whose last name is): the declarator `meaning` declared
+       in the current scope declares a constructor */
+    bool names_constructor(const DeclaratorMeaning &meaning);
+    /* [class.base.init]: a constructor's ctor-initializer, if written */
+    Checked ctor_initializer(Function constructor, CtorInitializer written);
+    Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
+                            OwnedArray<Declaration> &initialized,
+                            OwnedArray<Expression> &initializers);
+    Analysed<Expression>
+    subobject_initializer(Type type, const syntax::MemInitializerParts &parts);
+    /* the variable being analysed is a static data member declared in its
+       class ([class.static.data]/3) */
+    bool static_member_declaration = false;
+    /* the class being defined's default member initializers, deferred */
+    /* (an array of its own: they are found under the scratch frames of
+       the declarations that give them) */
+    Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
 };
 
 } // namespace cplusplus::sema2

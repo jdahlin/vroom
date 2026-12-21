@@ -13,51 +13,63 @@
 namespace cplusplus::sema2
 {
 
+struct Spelling {
+    PreprocessingOpOrPunc punctuator;
+    BinaryOperator op;
+};
+
+/* the operators of the expression's form, by punctuator */
+static constexpr std::array binary_spellings = {
+    Spelling{.punctuator = PreprocessingOpOrPunc::Star,
+             .op = BinaryOperator::Multiply},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Slash,
+             .op = BinaryOperator::Divide},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Percent,
+             .op = BinaryOperator::Remainder},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Plus,
+             .op = BinaryOperator::Add},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Minus,
+             .op = BinaryOperator::Subtract},
+    Spelling{.punctuator = PreprocessingOpOrPunc::LessLess,
+             .op = BinaryOperator::ShiftLeft},
+    Spelling{.punctuator = PreprocessingOpOrPunc::GreaterGreater,
+             .op = BinaryOperator::ShiftRight},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Less,
+             .op = BinaryOperator::Less},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Greater,
+             .op = BinaryOperator::Greater},
+    Spelling{.punctuator = PreprocessingOpOrPunc::LessEqual,
+             .op = BinaryOperator::LessEqual},
+    Spelling{.punctuator = PreprocessingOpOrPunc::GreaterEqual,
+             .op = BinaryOperator::GreaterEqual},
+    Spelling{.punctuator = PreprocessingOpOrPunc::EqualEqual,
+             .op = BinaryOperator::Equal},
+    Spelling{.punctuator = PreprocessingOpOrPunc::ExclamationEqual,
+             .op = BinaryOperator::NotEqual},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Ampersand,
+             .op = BinaryOperator::BitAnd},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Caret,
+             .op = BinaryOperator::BitXor},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
+             .op = BinaryOperator::BitOr},
+};
+
 /* the operator a punctuator spells, of the expression's form */
 static Optional<BinaryOperator> binary_operator(SyntaxElement op)
 {
-    struct Spelling {
-        PreprocessingOpOrPunc punctuator;
-        BinaryOperator op;
-    };
-    static constexpr std::array spellings = {
-        Spelling{.punctuator = PreprocessingOpOrPunc::Star,
-                 .op = BinaryOperator::Multiply},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Slash,
-                 .op = BinaryOperator::Divide},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Percent,
-                 .op = BinaryOperator::Remainder},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Plus,
-                 .op = BinaryOperator::Add},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Minus,
-                 .op = BinaryOperator::Subtract},
-        Spelling{.punctuator = PreprocessingOpOrPunc::LessLess,
-                 .op = BinaryOperator::ShiftLeft},
-        Spelling{.punctuator = PreprocessingOpOrPunc::GreaterGreater,
-                 .op = BinaryOperator::ShiftRight},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Less,
-                 .op = BinaryOperator::Less},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Greater,
-                 .op = BinaryOperator::Greater},
-        Spelling{.punctuator = PreprocessingOpOrPunc::LessEqual,
-                 .op = BinaryOperator::LessEqual},
-        Spelling{.punctuator = PreprocessingOpOrPunc::GreaterEqual,
-                 .op = BinaryOperator::GreaterEqual},
-        Spelling{.punctuator = PreprocessingOpOrPunc::EqualEqual,
-                 .op = BinaryOperator::Equal},
-        Spelling{.punctuator = PreprocessingOpOrPunc::ExclamationEqual,
-                 .op = BinaryOperator::NotEqual},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Ampersand,
-                 .op = BinaryOperator::BitAnd},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Caret,
-                 .op = BinaryOperator::BitXor},
-        Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
-                 .op = BinaryOperator::BitOr},
-    };
-    for (const Spelling &s : spellings)
+    for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
             return s.op;
     return none_value;
+}
+
+/* the punctuator of the operator, its primary spelling */
+static PreprocessingOpOrPunc binary_token(BinaryOperator op)
+{
+    for (const Spelling &s : binary_spellings)
+        if (s.op == op)
+            return s.punctuator;
+    VBUG("a binary operator of no punctuator");
 }
 
 /* [expr.rel]/1: "The relational operators group left-to-right"; [expr.eq]:
@@ -102,11 +114,18 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
                                                     Expression left,
                                                     Expression right)
 {
-    /* [over.match.oper]/1: an operand of class type may find an operator
-       function */
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "over.match.oper",
-                               "an operator on an operand of class type");
+    /* [over.match.oper]/2: "If either operand has a type that is a class
+       or an enumeration, a user-defined operator function might be
+       declared that implements this operator" (of an enumeration, not
+       yet) */
+    if (left.type().as_class() || right.type().as_class()) {
+        auto called = overloaded_operator(at, binary_token(op), left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        return invalid_operands(at, left, right);
+    }
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -155,9 +174,9 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     if (op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight) {
         /* [expr.shift]/1: "integral promotions are performed.  The type of
            the result is that of the promoted left operand." */
-        FundamentalType promoted = conversions.promoted(x.fundamental_type());
+        FundamentalType promoted = conversions.promoted(l);
         l = conversions.integral(l, promoted);
-        r = conversions.integral(r, conversions.promoted(y.fundamental_type()));
+        r = conversions.integral(r, conversions.promoted(r));
         type = Type::fundamental(promoted);
     } else {
         /* [expr.mul]/2 and the others: "The usual arithmetic conversions

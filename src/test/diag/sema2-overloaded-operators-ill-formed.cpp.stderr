@@ -1,0 +1,15 @@
+sema2-overloaded-operators-ill-formed.cpp:7:9: error: overloaded 'operator/' must be a binary operator (has 3 parameters) [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:8:16: error: overloaded 'operator-' cannot be a static member function [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:9:9: error: overloaded 'operator~' must be a unary operator (has 2 parameters) [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:12:5: error: overloaded 'operator%' must have at least one parameter of class or enumeration type [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:13:5: error: overloaded 'operator=' must be a non-static member function [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:14:5: error: overloaded 'operator!' must be a unary operator (has 2 parameters) [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:15:5: error: overloaded 'operator*' must be a unary or binary operator (has 3 parameters) [over.oper]
+sema2-overloaded-operators-ill-formed.cpp:20:38: error: invalid operands to binary expression ('Plain' and 'Plain') [expr.compound]
+sema2-overloaded-operators-ill-formed.cpp:21:30: error: invalid argument type 'Plain' to unary expression [expr.unary.op]
+sema2-overloaded-operators-ill-formed.cpp:22:29: error: indirection requires pointer operand ('Plain' invalid) [expr.unary.op]
+sema2-overloaded-operators-ill-formed.cpp:25:41: error: invalid operands to binary expression ('const Vec' and 'Vec') [over.match.oper]
+sema2-overloaded-operators-ill-formed.cpp:10:9: note: candidate function not viable: 'this' argument has type 'const Vec', but method is not marked const
+sema2-overloaded-operators-ill-formed.cpp:32:32: error: use of overloaded operator '*' is ambiguous (with operand types 'Amount' and 'int') [over.match.best]
+sema2-overloaded-operators-ill-formed.cpp:30:5: note: candidate function
+sema2-overloaded-operators-ill-formed.cpp:31:5: note: candidate function

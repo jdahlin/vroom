@@ -33,6 +33,17 @@ class OverloadResolution
     {
         object = implied;
     }
+    /* [over.match.oper]/7: "The argument list contains all of the
+       operands of the operator": a member candidate's implicit object
+       parameter is matched by the first ([over.match.funcs]/2) */
+    void operands()
+    {
+        operator_form = true;
+    }
+    bool has_candidates() const
+    {
+        return !candidates.empty();
+    }
     /* the call's closing parenthesis and its arguments as written, where
        clang reports a lone member function's argument count */
     void written(Location parenthesis, const ScratchFrame<SyntaxElement> &list)
@@ -62,6 +73,13 @@ class OverloadResolution
 
   private:
     bool viable_by_count(Function f) const;
+    /* clang's word for a candidate in its notes */
+    const char *candidate_kind() const
+    {
+        if (name.is_constructor())
+            return "constructor";
+        return "function";
+    }
     /* the viable function of row `row` of the sequences */
     Function viable(uint32_t row) const;
     /* [over.match.best]/2: the viable function of row `f1` of
@@ -74,6 +92,11 @@ class OverloadResolution
                        uint32_t f) const;
     /* a row's sequences: the implied object's first, when there is one */
     uint32_t width() const;
+    /* of an operator's operands, 1 for a member candidate (the first
+       operand is its implied object), else 0 */
+    uint32_t object_operand(Function f) const;
+    /* the implied object argument of `f`, if it has one */
+    Optional<Expression> object_of(Function f) const;
     /* clang: "'this' argument to member function 'f' has type 'const S',
        but function is not marked const" */
     [[gnu::cold, gnu::noinline]] Failed object_not_bound(Function f);
@@ -99,6 +122,7 @@ class OverloadResolution
     Optional<Expression> object;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
+    bool operator_form = false;
     /* every candidate considered (the viable ones are chosen from them
        when the best is asked for) */
     ScratchFrame<Function> candidates;

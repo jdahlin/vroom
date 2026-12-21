@@ -35,6 +35,9 @@ class ExpressionRules
     Analysed<Expression> expression(SyntaxElement written);
 
   private:
+    /* (a constructor's call passes its arguments as a call does) */
+    friend class InitializationRules;
+    friend class DeclarationRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
@@ -73,6 +76,12 @@ class ExpressionRules
                                        Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left,
                             Expression right);
+    /* [over.match.oper]: the operator `op` written at `at`, of an operand
+       of class type, as the call of the operator function overload
+       resolution chooses; none when there is no candidate */
+    Analysed<Optional<Expression>>
+    overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
+                        Expression left, Optional<Expression> right);
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
@@ -90,6 +99,9 @@ class ExpressionRules
     Analysed<Expression> cast_notation(CastNotation written);
     Analysed<Expression> named_cast(PostfixOperation at,
                                     PostfixOperationNamedCast written);
+    Analysed<Expression> braced_type_conversion(SyntaxElement at,
+                                                SyntaxElement type,
+                                                SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
@@ -110,6 +122,7 @@ class ExpressionRules
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
     Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
     Analysed<Expression> member_function_call(

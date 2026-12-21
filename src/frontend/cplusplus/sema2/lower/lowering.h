@@ -63,13 +63,25 @@ class Lowering
     void initialize_object(Expression initializer, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
     void scope(Scope region, bool functions);
-    void function(Function f);
+    void function(Function f, Optional<Symbol> as = none_value);
+    /* [class.base.init]/13: the bases, then the members, of the object of
+       class `c` at `at`, initialized by `constructor`'s mem-initializers
+       or as default-initialization does */
+    void initialize_subobjects(Class c, codegen::gen::Value at,
+                               Optional<Function> constructor,
+                               codegen::gen::FunctionBuilder &b);
+    void call_default_constructor(Class c, codegen::gen::Value at,
+                                  codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
                          codegen::gen::FunctionBuilder &b);
+    /* [class.default.ctor]/4: the implicit default constructor of a class
+       with default member initializers, run on the object at `at` */
+    void default_initialize(Class c, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void local_array(Variable v, ArrayType array,
                      codegen::gen::FunctionBuilder &b);
@@ -85,6 +97,17 @@ class Lowering
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
+       assignment */
+    codegen::gen::Value bit_field_value(DataMember field,
+                                        codegen::gen::Value unit,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    derived_to_base_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    void store_bit_field(DataMember field, codegen::gen::Value unit,
+                         codegen::gen::Value value, bool is_volatile,
+                         codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
@@ -124,6 +147,71 @@ class Lowering
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
        emitted where it is used, after the unit's own functions) */
     OwnedArray<Function> inline_used;
+    /* [class.default.ctor]/4: the classes whose implicitly-defined default
+       constructor a function calls, each defined once, inline */
+    struct ImplicitMember {
+        Class of;
+        bool destructor = false;
+        Symbol symbol;
+    };
+    OwnedArray<ImplicitMember> implicit_members;
+    Symbol implicit_member(Class c, bool destructor);
+    void implicit_member_body(const ImplicitMember &member);
+    /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
+       duration with a destructor to call, in the order made; a block
+       destroys back to its mark as it ends, a return all of them */
+    struct LiveObject {
+        Class of;
+        codegen::gen::Value at;
+    };
+    OwnedArray<LiveObject> live;
+    void destroy(Class c, codegen::gen::Value at,
+                 codegen::gen::FunctionBuilder &b);
+    void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
+    void destroy_subobjects(Class c, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
+    /* before a return: the live objects, then a destructor's subobjects */
+    void leave(codegen::gen::FunctionBuilder &b);
+    void call_constructor(Symbol constructor, codegen::gen::Value at,
+                          codegen::gen::FunctionBuilder &b);
+    /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
+       table ([abi:vtable-components]) and type_info object
+       ([abi:rtti-layout]), defined here or in the unit of its key
+       function ([abi:vague-vtable]); its deleting destructor (D0) */
+    struct ClassSymbols {
+        Class of;
+        Optional<Symbol> vtable, typeinfo, deleting;
+    };
+    OwnedArray<ClassSymbols> class_symbols;
+    ClassSymbols &symbols_of(Class c);
+    Optional<Function> key_function(Class c);
+    Symbol vtable_symbol(Class c);
+    Symbol typeinfo_symbol(Class c);
+    Symbol deleting_destructor(Class c);
+    /* the base object destructor (D2) of class `c`: its declared one's or
+       the implicit one's */
+    Symbol base_destructor(Class c);
+    /* the virtual table pointer of the object at `at` set to class `c`'s
+       table ([abi:class-types]: at offset zero) */
+    void store_vtable_pointer(Class c, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
+    /* [class.virtual]/2: the address of the final overrider of virtual
+       function `f` of the object `object` points to, read from its
+       virtual table */
+    codegen::gen::Value virtual_callee(Function f, codegen::gen::Value object,
+                                       codegen::gen::FunctionBuilder &b);
+    /* [class.dtor]/12: a deleting destructor: the complete object's
+       destructor, then operator delete(void*, size_t) of its storage */
+    struct DeletingBody {
+        Class of;
+        Symbol symbol;
+    };
+    OwnedArray<DeletingBody> deleting_bodies;
+    void deleting_body(const DeletingBody &body);
+    Optional<Symbol> abi_class_type_info, abi_si_class_type_info, sized_delete;
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;

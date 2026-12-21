@@ -22,16 +22,71 @@ class AccessRules
     }
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
-       [namespace.udecl]/19) named at `at` from the scope of the use */
+       [namespace.udecl]/19) named at `at` from the scope of the use, in
+       its own class */
     Checked accessible(SyntaxElement at, LookupEntry found);
     /* the same of a member found by its own declaration (a member
-       function selected by overload resolution, a data member) */
+       function selected by overload resolution), named in its own class */
     Checked accessible(SyntaxElement at, Declaration member);
+    /* [class.access.base]/5: `member` named in class `naming` (an object
+       expression's class, or the class whose scope an unqualified name was
+       found from), which may reach it through bases; [class.protected]/1:
+       a protected non-static member through an object of `naming` */
+    Checked accessible(SyntaxElement at, Declaration member, Class naming);
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
     Checked accessible_found(SyntaxElement at, const LookupResult &found);
+    /* [class.access.base]/4, /5: "If a base class is accessible, one can
+       implicitly convert a pointer to a derived class to a pointer to that
+       base class": the conversion at `at` from `derived` to `base`, with
+       clang's error when it is not */
+    Checked base_accessible(Location at, Class derived, Class base);
+    /* [class.dtor]/15: "A program is ill-formed if a destructor that is
+       potentially invoked is deleted or not accessible from the context
+       of the invocation": of a variable, a member subobject or a base
+       class subobject (whose protected destructor a derived class's may
+       call, [class.protected]) of class `c`, at `at` */
+    enum class Destroyed : uint8_t { Variable, Field, Base };
+    Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
+    Checked destructor_accessible(Location at, Class c, Destroyed what);
+    /* [class.default.ctor]/2.8, [class.base.init]/9: a subobject's special
+       member `member` (of the subobject's class) usable by the implicit or
+       a written constructor of `of`: from a member of `of`, a base's
+       protected one too */
+    bool subobject_member_usable(Class of, Declaration member, bool base);
 
   private:
+    /* where the name is used: the scopes it is in, and the function
+       whose body it is in (a friend of a class, [class.friend]/1) */
+    struct Site {
+        Optional<Scope> scope;
+        Optional<Function> function;
+    };
+    Site here() const;
+    /* [class.access.base]/1: the access of `declared`, a member of
+       `owner`, as a member of `n` (the most permissive path; none when
+       every path passes a private member of a base) */
+    static Optional<MemberAccess> as_member_of(Class n, Class owner,
+                                               MemberAccess declared);
+    /* R occurs in a member or friend of class `n`
+       ([class.access.base]/4) */
+    bool in_member_or_friend(const Site &r, Class n) const;
+    /* [class.access]/1: `access` as a member of `n` permits a use at `r`;
+       a protected one from a class P derived from `n` (when `object`: an
+       object of P or of a class derived from it, [class.protected]/1) */
+    bool granted(const Site &r, MemberAccess access, Class n,
+                 Optional<Class> object) const;
+    /* [class.access.base]/5: `member` named in `naming` is accessible */
+    bool named_accessible(const Site &r, Declaration member, Class naming,
+                          Optional<Class> object) const;
+    /* [class.access.base]/4: `base` is an accessible base of `derived` */
+    bool is_base_accessible(const Site &r, Class derived, Class base) const;
+    template <typename At>
+    Checked destructor_access(At at, Class c, Destroyed what);
+    void declared_here(Declaration member, MemberAccess access);
+    /* the note on the base-specifier that makes `member`, or `base`, less
+       accessible as a member of `naming` (clang's) */
+    void constrained_here(Class naming, Class owner);
     Context &context;
 };
 

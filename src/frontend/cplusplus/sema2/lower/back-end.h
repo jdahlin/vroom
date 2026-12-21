@@ -11,6 +11,8 @@
 #include <stdint.h>
 
 #include "codegen/gen.h"
+#include "frontend/c/cc.h"
+#include "frontend/cplusplus/owned.h"
 
 namespace cc
 {
@@ -48,6 +50,9 @@ class BackEnd
     }
     vir::Target target() const;
     bool windows() const;
+    /* -frtti (clang's default): type_info objects, which the virtual
+       tables point to ([abi:rtti]) */
+    bool rtti() const;
     /* [basic.link]/4: a function of external linkage, `int name()`,
        defined in this unit; name is its symbol (Mangler) */
     /* (internal: [basic.link]/2.2, a symbol local to the object) */
@@ -81,6 +86,13 @@ class BackEnd
     /* the same defined in another translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
                           uint32_t alignment);
+    /* read-only data of `size` bytes, `alignment`, with the addresses in
+       `relocations` stored in it: global, or (`vague`) in each unit that
+       needs it, one kept ([abi:vague]) */
+    Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
+                        uint32_t size, uint32_t alignment,
+                        CheckedSpan<const cc::RawRelocation> relocations,
+                        bool vague);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

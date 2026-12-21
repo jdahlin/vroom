@@ -72,6 +72,9 @@ using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
 struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
+struct BaseTag;
+using BaseIndex = Index<BaseTag>;
+using FriendIndex = Index<struct FriendTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
@@ -91,6 +94,7 @@ template <typename Element> using ListIndex = Index<ListTag<Element>>;
 template <typename Element>
 inline constexpr bool made_in_runs<ListTag<Element>> = true;
 template <> inline constexpr bool made_in_runs<ParameterTag> = true;
+template <> inline constexpr bool made_in_runs<BaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;

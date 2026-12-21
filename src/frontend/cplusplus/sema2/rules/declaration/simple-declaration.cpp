@@ -10,6 +10,7 @@
 #include "declarations.h"
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
+#include "../class/access.h"
 
 namespace cplusplus::sema2
 {
@@ -33,6 +34,17 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                    static_cast<bool>(list), specifiers);
     if (!type)
         return type.failure();
+    /* [class.friend]/1: "A class specifies its friends, if any, by way of
+       friend declarations" (clang: of a declaration out of a class) */
+    if (specifiers.friend_)
+        return context.ill_formed(specifiers.friend_, "class.friend",
+                                  "'friend' used outside of class");
+    /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
+       initial declaration of a non-static class member function" */
+    if (specifiers.virtual_)
+        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && (type->as_class() || type->is_enumeration()))
         return done;
@@ -282,7 +294,16 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
        ref-qualifier (including a type named by typedef-name ([dcl.typedef],
        [temp.param])) shall appear only as: the function type for a
        non-static member function, ..." */
-    if (meaning.parameters.object_cv.any())
+    Optional<Declaration> owner = context.scope().owner();
+    bool member = owner && owner->as_class();
+    /* [class.static.mfct]/... (clang: "'static' can only be specified
+       inside the class definition"): a member declared out of its class
+       ([dcl.stc]/4 has static on class members alone) */
+    if (static_ && member)
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "'static' can only be specified inside "
+                                  "the class definition");
+    if (meaning.parameters.object_cv.any() && !member)
         return context.ill_formed(meaning.object_cv_written, "dcl.fct",
                                   "non-member function cannot have '{}' "
                                   "qualifier",
@@ -309,7 +330,12 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
         return context.not_yet(id, "basic.start.main", "main's parameters");
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
-    Name name = context.name(id);
+    Name name = declared_name(id);
+    if (name.is_operator())
+        if (Checked checked =
+                operator_function(id, name, parameters, false, false);
+            !checked)
+            return checked.failure();
     for (Declaration previous : context.declarations_here(name)) {
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
@@ -360,6 +386,25 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
         /* [basic.def]/1: a redeclaration of the function (its parameters
            are kept: a definition's names are its own) */
         return *function;
+    }
+    /* [namespace.memdef]/3: a function a friend declaration first
+       declared: this declaration introduces its name */
+    if (auto hidden =
+            context.hidden_friend(context.scope(), name, parameters)) {
+        if (!(hidden->return_type() == returns))
+            return context.ill_formed(id, "over.load",
+                                      "functions that differ only in their "
+                                      "return type cannot be overloaded");
+        if (hidden->constexpr_kind() != constexpr_.kind)
+            return context.ill_formed(id, "dcl.constexpr",
+                                      "a redeclaration that differs in "
+                                      "constexpr or consteval");
+        if (static_)
+            return context.ill_formed(id, "dcl.stc",
+                                      "a static declaration after a "
+                                      "non-static one");
+        context.reveal(*hidden);
+        return *hidden;
     }
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
@@ -485,8 +530,21 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (!block && type.as_array())
         type = earlier_bound(id, type);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
-       unless it contains the extern specifier and has no initializer" */
+       unless it contains the extern specifier and has no initializer";
+       [class.static.data]/3: "The declaration of a non-inline static data
+       member in its class definition is not a definition" (a constexpr
+       one is inline, [dcl.constexpr]/1) */
     bool defines = !extern_ || initializer;
+    if (static_member_declaration)
+        defines = constexpr_.kind != ConstexprKind::None;
+    /* (a static data member is of its class's linkage, not of static's:
+       [basic.link]/5, in its class or defined out of it) */
+    Optional<Declaration> owner = context.scope().owner();
+    bool class_member = owner && owner->as_class();
+    if (Checked checked =
+            in_class_initializer(id, type, constexpr_, initializer);
+        !checked)
+        return checked.failure();
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
@@ -506,13 +564,24 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
     if (defines && !initializer && type.is_const()) {
-        if (type.as_class())
-            return context.not_yet(id, "dcl.init",
-                                   "a const object of class type "
-                                   "default-initialized");
-        return context.ill_formed(id, "dcl.init",
-                                  "default initialization of an object of "
-                                  "const type");
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        auto class_ = element.as_class();
+        /* (clang names the missing constructor for a class object, not
+           for an array of them) */
+        if (class_ && type.as_class() &&
+            !class_->is_const_default_constructible())
+            return context.ill_formed(
+                id, "dcl.init",
+                "default initialization of an object of const type '{}' "
+                "without a user-provided default constructor",
+                type);
+        if (!class_ || !class_->is_const_default_constructible())
+            return context.ill_formed(id, "dcl.init",
+                                      "default initialization of an object "
+                                      "of const type '{}'",
+                                      type);
     }
     /* [dcl.constexpr]/10: "A constexpr specifier used in an object
        declaration declares the object as const" (before its linkage and
@@ -524,7 +593,17 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        unless it is declared in the scope of a module interface unit ...
        or explicitly declared extern" (no inline variable yet:
        [dcl.inline]) */
-    bool const_internal = type.is_const() && !type.is_volatile() && !extern_;
+    bool const_internal =
+        type.is_const() && !type.is_volatile() && !extern_ && !class_member;
+    /* [depr.static.constexpr]/1: "For compatibility with prior C++
+       International Standards, a constexpr static data member may be
+       redundantly redeclared outside the class with no initializer" */
+    if (class_member && !static_member_declaration && !initializer)
+        if (auto previous = context.scope().find(context.name(id)))
+            if (auto earlier = previous->as_variable();
+                earlier && earlier->is_constexpr() &&
+                constexpr_.kind == ConstexprKind::Constexpr)
+                return *earlier;
     if (Checked checked =
             constexpr_variable(id, constexpr_, static_cast<bool>(initializer));
         !checked)
@@ -550,8 +629,13 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "redefinition of a variable");
         /* (a redeclaration keeps the first's linkage: [basic.link]/3.2's
            "not ... previously declared to have external linkage") */
-        auto again =
-            variable_redeclaration(id, *earlier, type, static_, defines);
+        /* [class.static.data]/3: a static data member is declared once in
+           its class ([class.mem]/5), defined once out of it */
+        if (static_member_declaration)
+            return context.ill_formed(id, "class.mem",
+                                      "a member declared twice");
+        auto again = variable_redeclaration(id, *earlier, type,
+                                            static_ && !class_member, defines);
         if (!again || !defines)
             return again;
         defined = *again;
@@ -569,13 +653,38 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             context.location(id), name, type,
             {.duration = duration,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
-             .internal = (static_ || const_internal) && !block,
+             .internal = (static_ || const_internal) && !block && !class_member,
              .defined = defines});
     }
+    /* [class.dtor]/15: a variable's definition potentially invokes its
+       destructor */
+    if (defines && !extern_) {
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto destroyed = element.as_class())
+            if (Checked checked = AccessRules(context).destructor_accessible(
+                    id, *destroyed, AccessRules::Destroyed::Variable);
+                !checked)
+                return checked.failure();
+    }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
-       object is default-initialized." */
-    if (!initializer)
+       object is default-initialized." (/7: an object of class type by its
+       default constructor) */
+    if (!initializer) {
+        auto c = type.as_class();
+        if (!c || !defines || extern_)
+            return *defined;
+        InitializationRules initialization(
+            context,
+            {.kind = InitializedEntity::Kind::Variable, .written = id});
+        auto made = initialization.default_initialize(id, *c);
+        if (!made)
+            return made.failure();
+        if (*made)
+            context.initialize_variable(*defined, **made);
         return *defined;
+    }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .written = id});
     uint32_t binaries = context.binary_count();
@@ -585,6 +694,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
     if (defined->is_constexpr()) {
+        /* (the constant evaluator has no values of class type yet) */
+        if (defined->type().as_class())
+            return context.not_yet(id, "expr.const",
+                                   "a constexpr object of class type");
         auto constant = initialization.is_constant(*value);
         if (!constant)
             return constant.failure();
@@ -595,6 +708,30 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [class.static.data]/4: "If a non-volatile non-inline const static data
+   member is of integral or enumeration type, its declaration in the class
+   definition can specify a brace-or-equal-initializer"; /3: an inline
+   (constexpr) one may have one too; another is initialized out of line */
+Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
+                                               ConstexprSpecifier constexpr_,
+                                               SyntaxElement initializer)
+{
+    if (!static_member_declaration || !initializer ||
+        constexpr_.kind != ConstexprKind::None)
+        return done;
+    if (!type.is_const() || type.is_volatile())
+        return context.ill_formed(id, "class.static.data",
+                                  "non-const static data member must be "
+                                  "initialized out of line");
+    if (!type.is_integral() && !type.is_enumeration())
+        return context.ill_formed(id, "class.static.data",
+                                  "in-class initializer for static data "
+                                  "member of type '{}' requires 'constexpr' "
+                                  "specifier",
+                                  type);
+    return done;
 }
 
 /* [dcl.constexpr]/10: clang's error, and its note of why */

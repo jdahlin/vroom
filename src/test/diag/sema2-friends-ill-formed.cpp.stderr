@@ -1,0 +1,8 @@
+sema2-friends-ill-formed.cpp:7:16: error: friends can only be classes or functions [class.friend]
+sema2-friends-ill-formed.cpp:8:12: error: 'virtual' is invalid in friend declarations [class.friend]
+sema2-friends-ill-formed.cpp:9:12: error: 'static' is invalid in friend declarations [class.friend]
+sema2-friends-ill-formed.cpp:14:16: error: functions that differ only in their return type cannot be overloaded [over.load]
+sema2-friends-ill-formed.cpp:13:17: note: previous declaration is here
+sema2-friends-ill-formed.cpp:22:5: error: use of undeclared identifier 'nothing' [basic.lookup.unqual]
+sema2-friends-ill-formed.cpp:32:42: error: 'key' is a private member of 'Locked' [class.access]
+sema2-friends-ill-formed.cpp:25:9: note: implicitly declared private here

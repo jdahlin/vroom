@@ -31,6 +31,15 @@ changes survive failure and where the first diagnostic belongs.
   its position and no node's raw `elements()`; a list is a named reader of
   its items, a child a named reader of it (`vtest --check syntax-audit`,
   check `vcc-sema2-raw-syntax`, no baseline).
+- Consume a node's heterogeneous children in `syntax/` as soon as the
+  production is known: a reader returns typed views, a `Location` for a
+  diagnostic, or the semantic value, never a bare `SyntaxElement` that its
+  caller must classify again. Work deferred to later (a member function's
+  body, a default member initializer: complete-class contexts) keeps the
+  grammar's view (`syntax::FunctionBody`, `syntax::BraceOrEqualInitializer`)
+  so the consumer does not rebuild it. Use the existing grammar views
+  first; introduce a constrained choice only for a token/node alternative
+  that recurs.
 - Use `Name` for identity and `Location` for where something was written.
   Keep both when a later diagnostic needs the original declaration.
 - Keep sema2 independent of legacy analysis. A proven corner case belongs
