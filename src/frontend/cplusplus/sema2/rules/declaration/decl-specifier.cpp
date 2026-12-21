@@ -338,6 +338,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!looked_up)
         return looked_up.failure();
     auto found = looked_up->first();
+    /* [lex.name]/3: a reserved name no declaration has is the
+       implementation's (clang's __builtin_va_list, __float128's kin) */
+    if (!found && context.is_reserved(context.name(identifier)))
+        return context.not_yet(identifier, "lex.name",
+                               "a builtin type of the implementation");
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");

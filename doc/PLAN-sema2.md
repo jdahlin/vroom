@@ -245,6 +245,18 @@ substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
 
+A declaration in which a refusal was reported declares nothing, so its
+names would be reported as undeclared at every use, an error clang does
+not give and a count that buries the refusal that caused it.  At each
+recovery point the context keeps the identifiers of such a declaration
+(not of its function bodies, initializers or members, which are recovery
+points of their own) with the scope it is in (`Context::names_refused`);
+an unqualified, qualified or member lookup that finds nothing, of a name
+so kept in a scope it searched (a class template specialization's: its
+pattern's too), is refused with no diagnostic of its own.  The
+identifiers are an over-approximation (the names a declaration uses
+besides), harmless: a translation unit with a refusal is not judged.
+
 ## Context
 
 A rule asks one `Context` (`context/context.h`), made of parts that each

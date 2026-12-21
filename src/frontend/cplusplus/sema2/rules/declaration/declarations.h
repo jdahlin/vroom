@@ -170,6 +170,7 @@ class DeclarationRules
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
     void declaration(syntax::Declaration written);
+    void analyse_declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.pre]/6: a static_assert-declaration */

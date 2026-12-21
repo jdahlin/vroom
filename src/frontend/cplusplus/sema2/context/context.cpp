@@ -1026,3 +1026,49 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 }
 
 } // namespace cplusplus::sema2
+
+namespace cplusplus::sema2
+{
+
+/* (the identifiers of a declaration but its function bodies and
+   initializers: those it would declare, an over-approximation: the
+   names it uses besides) */
+void Context::name_refused_in(SyntaxElement e)
+{
+    if (e.is_identifier()) {
+        refused_names.append({.scope = current.index(), .name = name(e)});
+        return;
+    }
+    if (e.is_token())
+        return;
+    /* (a class's members and a namespace's are recorded in their own
+       scopes, each a recovery point) */
+    if (FunctionBody::accepts(e.kind()) || Initializer::accepts(e.kind()) ||
+        e.kind() == SyntaxKind::MemberSpecification ||
+        e.kind() == SyntaxKind::DeclarationSeq)
+        return;
+    for (SyntaxElement child : e.elements())
+        name_refused_in(child);
+}
+
+void Context::names_refused(SyntaxElement declaration)
+{
+    name_refused_in(declaration);
+}
+
+bool Context::refused(Scope region, Name name) const
+{
+    for (RefusedName r : refused_names)
+        if (r.name == name && r.scope == region.index())
+            return true;
+    /* (a specialization's members are made from its pattern's) */
+    if (auto owner = region.owner())
+        if (auto class_ = owner->as_class())
+            if (auto s = class_->specialization())
+                if (auto pattern = s->of().pattern())
+                    if (auto patterned = pattern->as_class())
+                        return refused(patterned->members(), name);
+    return false;
+}
+
+} // namespace cplusplus::sema2

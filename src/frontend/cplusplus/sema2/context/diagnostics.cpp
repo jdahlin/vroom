@@ -35,6 +35,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
             p.file_name, p.line, p.column, what, subclause);
     error_count++;
+    refusal_count++;
     return {Failure::Unsupported};
 }
 

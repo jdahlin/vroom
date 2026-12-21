@@ -105,6 +105,11 @@ class Diagnostics : public SourceReader
     {
         return error_count;
     }
+    /* how many refusals (not_yet) were reported */
+    uint32_t refusals() const
+    {
+        return refusal_count;
+    }
 
   private:
     template <typename Argument>
@@ -156,6 +161,7 @@ class Diagnostics : public SourceReader
     }
     int errfd;
     uint32_t error_count = 0;
+    uint32_t refusal_count = 0;
 };
 
 } // namespace cplusplus::sema2

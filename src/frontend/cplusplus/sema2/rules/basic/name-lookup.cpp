@@ -22,6 +22,11 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         if (!found->empty())
             return found;
     }
+    /* [impl.sema2]: a name whose declaration was refused */
+    for (Optional<Scope> region = context.scope(); region;
+         region = region->enclosing())
+        if (context.refused(*region, name))
+            return Failed{Failure::Unsupported};
     return LookupResult();
 }
 

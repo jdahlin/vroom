@@ -48,6 +48,9 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             *region.members().owner()->as_class(), name, at);
         if (!found)
             return found.failure();
+        /* [impl.sema2]: a member whose declaration was refused */
+        if (found->found.empty() && context.refused(region.members(), name))
+            return Failed{Failure::Unsupported};
         return found->found;
     }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {
@@ -56,7 +59,10 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return LookupResult();
         return context.lookup_in(enumerator->scope(), name);
     }
-    return NameLookup(context).in_scope(region.members(), name, at);
+    auto found = NameLookup(context).in_scope(region.members(), name, at);
+    if (found && found->empty() && context.refused(region.members(), name))
+        return Failed{Failure::Unsupported};
+    return found;
 }
 
 /* the region a declaration found before a :: nominates */

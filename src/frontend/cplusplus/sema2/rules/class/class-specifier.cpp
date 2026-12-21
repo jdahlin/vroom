@@ -453,6 +453,7 @@ void DeclarationRules::member_specification(
             continue;
         }
         Optional<Declaration> before = context.scope().last();
+        uint32_t refusals = context.refusals();
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -484,6 +485,8 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
+        if (context.refusals() != refusals)
+            context.names_refused(e);
         for (Declaration member : context.scope().members_after(before)) {
             context.member_accessed(member, access, access_written);
             if (member.kind() == DeclarationKind::DataMember)

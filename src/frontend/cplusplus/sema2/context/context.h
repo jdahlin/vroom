@@ -419,6 +419,14 @@ class Context : public Diagnostics
     {
         return current;
     }
+    /* [impl.sema2] a declaration whose analysis was refused declares
+       nothing: the names it would have declared in the current scope are
+       kept, so that a lookup that finds nothing of one is refused too, and
+       not reported as ill-formed (an undeclared name) */
+    void names_refused(SyntaxElement declaration);
+    /* `name` was so refused in `region` (or, of a class template
+       specialization's scope, in its pattern's) */
+    bool refused(Scope region, Name name) const;
 
     /* ---- where analysis is ---- */
 
@@ -454,6 +462,12 @@ class Context : public Diagnostics
     void default_member_initializer(DataMember member, Expression initializer);
 
   private:
+    struct RefusedName {
+        ScopeIndex scope;
+        Name name;
+    };
+    OwnedArray<RefusedName> refused_names;
+    void name_refused_in(SyntaxElement e);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;

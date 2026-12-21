@@ -85,7 +85,7 @@ CXX/drs/cwg24xx.cpp	not-yet	class.conv.fct
 CXX/drs/cwg2504.cpp	not-yet	class.mi
 CXX/drs/cwg25xx.cpp	not-yet	dcl.type.simple
 CXX/drs/cwg26xx.cpp	not-parsed
-CXX/drs/cwg273.cpp	not-yet	dcl.attr.grammar
+CXX/drs/cwg273.cpp	not-yet	lex.name
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg2881.cpp	agree

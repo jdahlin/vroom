@@ -26,6 +26,20 @@ namespace cplusplus::sema2
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
+    uint32_t refusals = context.refusals();
+    analyse_declaration(written);
+    /* (a namespace's and a linkage-specification's declarations are
+       recovery points of their own) */
+    if (context.refusals() != refusals &&
+        written.kind() != SyntaxKind::NamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::NestedNamespaceDefinition &&
+        written.kind() != SyntaxKind::UnnamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::LinkageSpecification)
+        context.names_refused(written);
+}
+
+void DeclarationRules::analyse_declaration(syntax::Declaration written)
+{
     written.visit(Overloaded{
         /* what the parser kept as tokens: its reason is in its note */
         [&](syntax::Declaration d) {
