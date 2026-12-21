@@ -26,6 +26,7 @@
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -87,10 +88,11 @@ static Optional<FundamentalType> wider_type(Context &context,
     };
     unsigned width = context.width(type);
     bool is_signed = context.is_signed(type);
-    for (size_t i = 0; i < signed_types.size(); i++) {
-        FundamentalType candidate = unsigned_types[i];
+    for (auto [signed_type, unsigned_type] :
+         std::views::zip(signed_types, unsigned_types)) {
+        FundamentalType candidate = unsigned_type;
         if (is_signed)
-            candidate = signed_types[i];
+            candidate = signed_type;
         if (context.width(candidate) > width)
             return candidate;
     }
