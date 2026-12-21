@@ -167,6 +167,14 @@ const lex::File *file_digit_separators_join(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
+/* OPTIMIZATION: the token arrays of the files lexed so far handed back to
+   the host, once the process will lex and preprocess nothing more (its one
+   unit is parsed); only diagnostics read them after that, through
+   tokens_ensure.  A sixth of a parse's peak memory on Stockfish. */
+void tokens_release();
+/* every file's tokens readable again (lexed again, in place, the first time
+   after tokens_release): before a diagnostic reads them */
+void tokens_ensure();
 /* The cache epoch: an answer of an older epoch is checked against the file system once before it is used again. */
 uint32_t vcache_epoch();
 /*

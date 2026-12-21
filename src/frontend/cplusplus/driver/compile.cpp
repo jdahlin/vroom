@@ -571,6 +571,10 @@ static int analyse_translation_unit(
         parse.prefix_declarations(&prefix_nodes);
     else
         parse.translation_unit();
+    /* the unit's every token is read: the lexer's are only diagnostics' now
+       (lex::tokens_release) */
+    if (process_ends_after_job && !*prefix)
+        lex::tokens_release();
     if (request.phase() == DumpPhase::Parsing) {
         dump_parsing(request, tree, tokens, parse, out);
         return 0;

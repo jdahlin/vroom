@@ -207,6 +207,7 @@ VPRIV uint8_t *diag_source_line_colors(const pp::Context *p,
                                        const pp::FileEntry *e, uint32_t ls,
                                        uint32_t le)
 {
+    lex::tokens_ensure();
     const lex::File *f = e->lex_file;
     const lex::Token *end = f->tok + f->ntok;
 

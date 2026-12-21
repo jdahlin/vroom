@@ -2535,6 +2535,81 @@ void cache_flush()
         std::atomic_store_explicit(&i, nullptr, std::memory_order_release);
 }
 
+/* the files whose token pages tokens_release handed back, for
+   tokens_ensure (nullptr-free: count 0 before the first release) */
+static lex::File **released_files;
+static uint32_t released_count;
+static std::atomic<bool> tokens_released;
+static port::Mutex released_lock = PORT_MUTEX_INIT;
+
+/* the whole pages inside [p, p + n) */
+static void pages_inside(const void *p, size_t n, uintptr_t *first,
+                         uintptr_t *end)
+{
+    const uintptr_t page = port::page_size();
+    *first = (std::bit_cast<uintptr_t>(p) + page - 1) & ~(page - 1);
+    *end = (std::bit_cast<uintptr_t>(p) + n) & ~(page - 1);
+}
+
+void tokens_release()
+{
+    uint32_t count = 0;
+    for (auto &i : lex::cache_table)
+        for (lex::CacheEntry *e = i.load(std::memory_order_acquire); e;
+             e = e->next)
+            count++;
+    released_files = static_cast<lex::File **>(
+        lex::region_allocate(count * sizeof(lex::File *) + 1));
+    for (auto &i : lex::cache_table)
+        for (lex::CacheEntry *e = i.load(std::memory_order_acquire); e;
+             e = e->next) {
+            if (e->state.load(std::memory_order_acquire) != lex::LexCacheOk ||
+                !e->f.tok)
+                continue;
+            uintptr_t first = 0, end = 0;
+            lex::pages_inside(e->f.tok, (e->f.ntok + 1) * sizeof(lex::Token),
+                              &first, &end);
+            if (end <= first)
+                continue;
+            port::memory_reset(std::bit_cast<void *>(first), end - first);
+            released_files[released_count++] = &e->f;
+        }
+    tokens_released.store(true, std::memory_order_release);
+}
+
+void tokens_ensure()
+{
+    if (!tokens_released.load(std::memory_order_acquire)) [[likely]]
+        return;
+    port::mutex_lock(&released_lock);
+    if (!tokens_released.load(std::memory_order_relaxed)) {
+        port::mutex_unlock(&released_lock);
+        return;
+    }
+    for (uint32_t i = 0; i < released_count; i++) {
+        lex::File *f = released_files[i];
+        /* the lexer writes ahead of its last token: lexed aside, then the
+           tokens copied back over the pages handed back */
+        size_t bytes = (f->size + 2) * sizeof(lex::Token);
+        auto *aside = static_cast<lex::Token *>(port::memory_map(bytes));
+        if (!aside)
+            common::out_of_memory();
+        size_t need = lex::scratch_size(f->size);
+        void *work = port::memory_map(need);
+        if (!work)
+            common::out_of_memory();
+        uint32_t n = lex::tokenize_mode(f->src, f->size, aside, work, true);
+        if (n != f->ntok)
+            VBUG("tokens lexed again differ in number");
+        memcpy(const_cast<lex::Token *>(f->tok), aside,
+               (n + 1) * sizeof(lex::Token));
+        port::memory_unmap(work, need);
+        port::memory_unmap(aside, bytes);
+    }
+    tokens_released.store(false, std::memory_order_release);
+    port::mutex_unlock(&released_lock);
+}
+
 const lex::File *file_get(const char *path, size_t len)
 {
     bool ins = false;

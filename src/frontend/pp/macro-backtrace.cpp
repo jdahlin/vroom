@@ -75,6 +75,7 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
 /* loc is in the expansion of an object-like macro (-Wexpansion-to-defined) */
 VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc)
 {
+    lex::tokens_ensure();
     uint32_t b, ee;
     const pp::FileEntry *e;
     const pp::Macro *m;
@@ -623,6 +624,7 @@ static void expansion_note_add(pp::Context *p, pp::DiagRecord *top,
 
 VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
 {
+    lex::tokens_ensure();
     const pp::FileEntry *f;
     const char *s;
     uint32_t i, j, n, at;
@@ -653,6 +655,7 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
 VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
                                   pp::DiagRecord *d)
 {
+    lex::tokens_ensure();
     const pp::Macro *xm;
     uint32_t b, ee;
     bool any = false;

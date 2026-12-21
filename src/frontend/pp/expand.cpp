@@ -26,6 +26,7 @@ struct MacroArguments {
 VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                          const char *msg)
 {
+    lex::tokens_ensure();
     uint32_t loc = 0, len = 0;
     const char *src = nullptr;
 
