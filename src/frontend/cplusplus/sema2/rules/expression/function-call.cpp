@@ -473,14 +473,23 @@ Checked ExpressionRules::consider_found(
 {
     TemplateRules templates(context);
     uint32_t next_given = 0;
+    /* (the arguments may lie in a scratch frame below, which a candidate's
+       deduction may move: copied before the first) */
+    OwnedArray<TemplateArgument> written;
+    if (specified)
+        for (TemplateArgument argument : specified->given)
+            written.append(argument);
+    if (substituted)
+        for (TemplateArgument argument : *substituted)
+            written.append(argument);
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
             if (substituted)
-                mine = *substituted;
+                mine = {written.data(), written.size()};
             if (specified)
-                mine = explicit_of(specified->given, specified->ends,
-                                   next_given++);
+                mine = explicit_of({written.data(), written.size()},
+                                   specified->ends, next_given++);
             auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
