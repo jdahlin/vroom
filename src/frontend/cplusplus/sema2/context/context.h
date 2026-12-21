@@ -220,6 +220,9 @@ class Context : public Diagnostics
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);
+    /* [dcl.fct.def.delete]/1: a deleted definition, a definition with
+       no body */
+    void delete_function(Function function);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);

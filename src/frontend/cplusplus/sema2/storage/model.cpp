@@ -469,6 +469,11 @@ bool Declaration::has_internal_linkage() const
     return home->declarations[slot].internal;
 }
 
+bool Function::is_deleted() const
+{
+    return function_record(*home, slot).deleted;
+}
+
 bool Function::is_main() const
 {
     return function_record(*home, slot).main;

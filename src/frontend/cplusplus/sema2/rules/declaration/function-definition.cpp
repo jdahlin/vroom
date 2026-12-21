@@ -95,15 +95,19 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
-    if (qualified_id && !(context.scope().last() == last))
+    bool redeclared = context.scope().last() == last;
+    if (qualified_id && !redeclared)
         return no_previous_declaration(meaning->id, true, true);
-    if (Checked checked = parameters_complete(*function); !checked)
-        return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of a function");
+    if (written.function_body().deleted())
+        return deleted_definition(written.function_body(), *function,
+                                  redeclared);
+    if (Checked checked = parameters_complete(*function); !checked)
+        return checked.failure();
 
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);
@@ -167,6 +171,34 @@ Checked DeclarationRules::subobject_destructors(Class c)
             !checked)
             return checked;
     return done;
+}
+
+/* [dcl.fct.def.delete]/4: "The deleted definition of a function shall be
+   the first declaration of the function"; /2: the parameters' and the
+   return type's classes may be incomplete */
+Analysed<Function>
+DeclarationRules::deleted_definition(syntax::FunctionBody written,
+                                     Function function, bool redeclared)
+{
+    /* [class.dtor]/6, [class.default.ctor]/2: a special member function
+       is also used implicitly (by a variable's destruction, a
+       subobject's construction); those uses are not checked yet */
+    if (function.is_constructor() || function.name().is_destructor())
+        return context.not_yet(syntax::deleted_keyword(written),
+                               "dcl.fct.def.delete",
+                               "a deleted constructor or destructor");
+    if (SyntaxElement message = syntax::deleted_message(written))
+        return context.not_yet(message, "ext:clang_deleted_function_message",
+                               "a deleted function's message");
+    if (redeclared) {
+        Failed failed = context.ill_formed(
+            syntax::deleted_keyword(written), "dcl.fct.def.delete",
+            "deleted definition must be first declaration");
+        context.note(function.where(), "previous declaration is here");
+        return failed;
+    }
+    context.delete_function(function);
+    return function;
 }
 
 Analysed<Statement>

@@ -150,6 +150,20 @@ inline StandardKeyword jump_keyword(Jump jump)
 {
     return jump[0].keyword();
 }
+/* [dcl.fct.def.delete]/1: the `delete` of a function-body
+   `= delete ;` */
+inline SyntaxElement deleted_keyword(FunctionBody body)
+{
+    return body[1];
+}
+/* [ext:clang_deleted_function_message] the string-literal of
+   `= delete ( string-literal ) ;`, {} without one */
+inline SyntaxElement deleted_message(FunctionBody body)
+{
+    if (body.size() == 6)
+        return body[3];
+    return {};
+}
 /* return's expr-or-braced-init-list, {} without one */
 inline SyntaxElement return_operand(Jump jump)
 {

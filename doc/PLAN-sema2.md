@@ -866,6 +866,21 @@ variable is declared, so an outer `n` is found).  Tests:
 vtest sema2: 18,925 -> 18,800 refusals; runs first refused at
 [dcl.spec.auto] 73 -> 59, at [dcl.type.decltype] 36 -> under 13.
 
+### Deleted definitions
+
+`= delete` ([dcl.fct.def.delete]): a function record is marked deleted
+and defined without a body (no symbol).  Its definition must be the first
+declaration (/4); its parameters' classes may be incomplete (/2).  A
+deleted function takes part in overload resolution; when it is chosen,
+the call is ill-formed with clang's notes on every candidate.  Naming it
+anywhere else is ill-formed too (/2).  Not yet: `= delete("reason")`.
+A deleted constructor or destructor stays refused: their implicit uses
+([class.dtor]/6, [class.default.ctor]/2) are not checked yet.  Tests:
+`src/test/diag/sema2-deleted-ill-formed.cpp`,
+`src/test/cxx/run/sema2-deleted.cpp`.  vtest sema2 (measured before
+#1504, which added constructors): 18,800 -> 18,783 refusals; after it,
+with both: 28 agree, 0 wrong, 16,016 refusals.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

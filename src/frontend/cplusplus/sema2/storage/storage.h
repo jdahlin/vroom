@@ -471,6 +471,8 @@ struct Storage {
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
+        /* [dcl.fct.def.delete]/1: defined as deleted */
+        bool deleted = false;
     };
     struct VariableRecord {
         StoredType type;

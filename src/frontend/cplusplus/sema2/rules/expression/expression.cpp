@@ -212,6 +212,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of anything but a variable or one "
                                "function");
+    if (Checked checked = not_deleted(identifier, *function); !checked)
+        return checked.failure();
     return new (context) FunctionName(identifier, *function);
 }
 

@@ -270,6 +270,9 @@ class DeclarationRules
     /* [dcl.stc]/1 */
     Checked storage_class_specifier(SyntaxElement specifier,
                                     Optional<DeclSpecifiers &> specifiers);
+    /* [dcl.fct.def.delete]/1: `function` defined as deleted */
+    Analysed<Function> deleted_definition(syntax::FunctionBody written,
+                                          Function function, bool redeclared);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,

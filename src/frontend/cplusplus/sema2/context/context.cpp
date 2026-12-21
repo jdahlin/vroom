@@ -605,6 +605,13 @@ void Context::define_function(Function function, Statement body,
     f.parameter_scope = parameter_scope.index();
 }
 
+void Context::delete_function(Function function)
+{
+    Storage::DeclarationRecord &d = storage.declarations[function.index()];
+    d.defined = true;
+    storage.functions[d.detail.function_record()].deleted = true;
+}
+
 Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {

@@ -93,6 +93,8 @@ class ExpressionRules
     [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
+    /* [dcl.fct.def.delete]/2: no reference to a deleted function */
+    Checked not_deleted(SyntaxElement at, Function function);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */

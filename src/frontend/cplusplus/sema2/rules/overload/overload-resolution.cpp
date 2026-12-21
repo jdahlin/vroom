@@ -243,6 +243,41 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
+/* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
+   viable function is deleted ([over.match.best]/3 has chosen it); clang
+   notes every candidate, the viable ones first */
+Failed OverloadResolution::deleted_chosen(
+    Function chosen, const ScratchFrame<ConversionSequence> &sequences)
+{
+    const char *message = "call to deleted function '{}'";
+    if (object)
+        message = "call to deleted member function '{}'";
+    Failed failed = context.ill_formed(at, "dcl.fct.def.delete", message, name);
+    context.note(chosen.where(),
+                 "candidate function has been explicitly deleted");
+    uint32_t row = 0;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        bool converts = sequences.empty() || has_sequences(sequences, row);
+        if (!(f == chosen) && converts)
+            context.note(f.where(), "candidate function");
+        row++;
+    }
+    row = 0;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        if (!sequences.empty() && !has_sequences(sequences, row))
+            conversion_note(f, sequences, row);
+        row++;
+    }
+    for (Function f : candidates)
+        if (!viable_by_count(f))
+            count_note(f);
+    return failed;
+}
+
 Function OverloadResolution::viable(uint32_t row) const
 {
     for (Function f : candidates)
@@ -297,6 +332,8 @@ Analysed<Function> OverloadResolution::best_viable_function(
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
+        if (only.is_deleted())
+            return deleted_chosen(only, sequences);
         return only;
     }
     /* [over.match.viable]/3: "for F to be a viable function, there shall
@@ -342,6 +379,8 @@ Analysed<Function> OverloadResolution::best_viable_function(
         if (f != *best && has_sequences(sequences, f) &&
             !better(sequences, *best, f))
             unique = false;
+    if (unique && viable(*best).is_deleted())
+        return deleted_chosen(viable(*best), sequences);
     if (unique) {
         /* the chosen row alone is kept, for initialization */
         uint32_t width = this->width();

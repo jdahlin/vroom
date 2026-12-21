@@ -133,6 +133,9 @@ class Function : public Declaration
     Optional<Statement> body() const;
     /* [dcl.constexpr]/1: the specifier all its declarations carry */
     ConstexprKind constexpr_kind() const;
+    /* [dcl.fct.def.delete]/1: "A function definition whose function-body
+       is of the form = delete ; is called a deleted definition" */
+    bool is_deleted() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* [class.mfct]: the class it is a member of, for a member function */
