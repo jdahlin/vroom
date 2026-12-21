@@ -106,8 +106,7 @@ class Evaluator
         if (bindings)
             return run();
         ScratchFrame<Binding> objects(context.scratch);
-        Restore<ScratchFrame<Binding> *> active(bindings);
-        bindings = &objects;
+        Restore<Optional<ScratchFrame<Binding> &>> active(bindings, objects);
         Restore<uint32_t> base(frame_base, 0);
         steps = 0;
         return run();
@@ -219,7 +218,7 @@ class Evaluator
     uint64_t visit_count = 0;
     /* the outermost call's: the objects of the active calls, the current
        call's from frame_base on */
-    ScratchFrame<Binding> *bindings = nullptr;
+    Optional<ScratchFrame<Binding> &> bindings;
     uint32_t frame_base = 0;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
