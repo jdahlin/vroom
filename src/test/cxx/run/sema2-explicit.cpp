@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [dcl.fct.spec]/3: explicit and inline constructors, direct
 // initialization of them; [ext:gnu_extension_keyword]: __extension__.
 struct A {

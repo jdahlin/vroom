@@ -526,8 +526,8 @@ void DeclarationRules::member_declaration(
         });
     else if (SyntaxElement id = written.identifier())
         declarators.append(id);
-    DeclSpecifiers flags{.placeholder_allowed = true,
-                         .attributes = written.attribute_specifier_seq()};
+    DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
+                         .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
     if (!type)

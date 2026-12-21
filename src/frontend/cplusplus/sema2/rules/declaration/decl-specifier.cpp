@@ -244,6 +244,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             specifiers->placeholder = specifier;
             continue;
         }
+        /* (clang's words) */
+        if (specifier.extension_keyword() == ExtensionKeyword::Float128 &&
+            !context.has_float128())
+            return context.ill_formed(specifier, "ext:gnu_float128",
+                                      "__float128 is not supported on this "
+                                      "target");
         bool added = keywords.add(specifier.keyword());
         if (specifier.extension_keyword() != ExtensionKeyword::None)
             added = keywords.add(specifier.extension_keyword());
@@ -389,6 +395,9 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!looked_up)
         return looked_up.failure();
     auto found = looked_up->first();
+    if (!found)
+        if (auto predeclared = predeclared_type(context, identifier))
+            return *predeclared;
     /* [lex.name]/3: a reserved name no declaration has is the
        implementation's (clang's __builtin_va_list, __float128's kin) */
     if (!found && context.is_reserved(context.name(identifier)))

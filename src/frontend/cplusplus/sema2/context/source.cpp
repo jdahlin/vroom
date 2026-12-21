@@ -289,6 +289,11 @@ SourceReader::fundamental_layout(FundamentalType type) const
     return ObjectLayout{.size = bytes, .alignment = bytes};
 }
 
+bool SourceReader::has_float128() const
+{
+    return tokens.files.behavior.long_double_fraction_bits == 63;
+}
+
 VaListForm SourceReader::va_list_form() const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;

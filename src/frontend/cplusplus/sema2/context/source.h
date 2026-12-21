@@ -151,6 +151,8 @@ class SourceReader
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
+    /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
+    bool has_float128() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the
