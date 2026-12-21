@@ -23,7 +23,7 @@ int main()
         return 1;
     if (seven<int> != 7 || read(&three<long>) != 3)
         return 2;
-    if (read(&size<long>) != 8 || number<9> != 9)
+    if (read(&size<long long>) != 8 || number<9> != 9)
         return 3;
     ns::nested<int>++;
     return ns::nested<int> - 6;
