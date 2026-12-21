@@ -57,6 +57,8 @@ class Mangler
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
+    void specialization_encoding(SpecializationIndex specialization);
+    void template_args(CheckedSpan<const TemplateArgument> arguments);
     /* [abi:mangle.name] */
     void name(Declaration entity);
     void unscoped_name(Declaration entity);

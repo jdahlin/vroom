@@ -118,9 +118,86 @@ void Mangler::mangled_name(Declaration entity)
  */
 void Mangler::encoding(Declaration entity)
 {
+    if (auto function = entity.as_function())
+        if (auto specialization = context.specialization_of(*function)) {
+            specialization_encoding(*specialization);
+            return;
+        }
     name(entity);
     if (auto function = entity.as_function())
         bare_function_type(*function);
+}
+
+/*
+ * [abi:mangle.name]:
+ *
+ *     <name> ::= <unscoped-template-name> <template-args>
+ *     <nested-name> ::= N <template-prefix> <template-args> E
+ *     <unscoped-template-name> ::= <unscoped-name>
+ *                              ::= <substitution>
+ *
+ * [abi:mangle.function-type]: "the return types of template functions
+ * are encoded" (the first <type> of the <bare-function-type>); the
+ * signature is the template's, its parameters written T_, T0_, ...
+ * ([abi:mangle.template-param])
+ */
+void Mangler::specialization_encoding(SpecializationIndex specialization)
+{
+    Template of = context.specialization_of(specialization);
+    Function pattern = *of.pattern()->as_function();
+    Scope region = of.scope();
+    bool nested = !region.is_global() && !is_std(region);
+    if (nested) {
+        writer.write(itanium::Terminal::NNestedName);
+        prefix(*region.owner());
+    } else if (is_std(region)) {
+        writer.write(itanium::Terminal::StStdPrefix);
+    }
+    unqualified_name(pattern);
+    /* [abi:mangling-compression]: "<unscoped-template-name>" and
+       "<template-prefix>" are substitution candidates */
+    candidates.append({.declaration = of.index()});
+    template_args(context.specialization_arguments(specialization));
+    if (nested)
+        writer.write(itanium::Terminal::EEnd);
+    type(pattern.return_type());
+    bare_function_type(pattern);
+}
+
+/*
+ * [abi:mangle.template-args]:
+ *
+ *     <template-args> ::= I <template-arg>+ E
+ *     <template-arg> ::= <type>
+ *                    ::= <expr-primary>
+ *
+ * [abi:mangle.literal]: "<expr-primary> ::= L <type> <value number> E",
+ * "false and true ... are encoded as 0 and 1"
+ */
+void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)
+{
+    writer.write(itanium::Terminal::ITemplateArgs);
+    for (const TemplateArgument &argument : arguments) {
+        Type argument_type = context.bound_type(argument.type);
+        if (argument.kind == TemplateArgumentKind::Type) {
+            type(argument_type);
+            continue;
+        }
+        writer.write(itanium::Terminal::LExprPrimary);
+        type(argument_type);
+        FundamentalType representation = argument_type.representation();
+        uint64_t value = argument.value();
+        unsigned width = context.width(representation);
+        if (context.is_signed(representation) && width < 64 &&
+            (value >> (width - 1) & 1) != 0)
+            value |= ~uint64_t{0} << width;
+        if (context.is_signed(representation))
+            writer.signed_number(static_cast<int64_t>(value));
+        else
+            writer.number(value);
+        writer.write(itanium::Terminal::EEnd);
+    }
+    writer.write(itanium::Terminal::EEnd);
 }
 
 /*
@@ -534,6 +611,16 @@ void Mangler::compound_type(Type written)
     }
     if (auto function = written.as_function_type()) {
         function_type(*function);
+        return;
+    }
+    /* [abi:mangle.template-param]:
+     *
+     *     <template-param> ::= T_       # first template parameter
+     *                      ::= T <parameter-2 non-negative number> _
+     */
+    if (auto position = written.as_template_parameter()) {
+        writer.write(itanium::Terminal::TTemplateParam);
+        writer.ordinal_underscore(position->index);
         return;
     }
     VBUG("a compound type the mangler has no production for");
