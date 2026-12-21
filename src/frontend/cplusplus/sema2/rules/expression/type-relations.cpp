@@ -131,6 +131,10 @@ ExpressionRules::direct_initialization(Location at,
         return Optional<Expression>(Expression(new (context) LiteralExpression(
             at, Type::fundamental(FundamentalType::Int), 0,
             LiteralCategory::Integer)));
+    /* [conv.bool]/1: direct-initialization alone converts nullptr_t */
+    if (destination.unqualified() == Type::fundamental(FundamentalType::Bool) &&
+        arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
+        return Optional<Expression>(arguments[0]);
     return well_formed(context, [&] {
         return initialization.copy_initialize(destination, arguments[0]);
     });

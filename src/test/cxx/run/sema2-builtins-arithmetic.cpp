@@ -20,6 +20,8 @@ template <class T> int ones(T x)
 }
 int main()
 {
+    int array[1];
+    wrong += __builtin_mul_overflow(2, 3, array) || array[0] != 6;
     volatile int minus = -1;
     volatile unsigned big = 0x80000000u;
     int m = minus;

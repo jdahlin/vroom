@@ -284,7 +284,7 @@ Evaluator::Located Evaluator::assign(Expression assignment)
         return object;
     }
     Binding target = (*bindings)[*object.slot];
-    if (target.constant)
+    if (target.constant || *object.slot < probe_floor)
         return {.failure = violation_of(Violation::Modification,
                                         assignment.assigned_object())};
     if (target.union_member && !target.initialized &&
@@ -351,7 +351,7 @@ Evaluator::Located Evaluator::assign_class(Expression assignment, Class c)
     Located object = locate(assignment.assigned_object());
     if (!object.slot)
         return object;
-    if ((*bindings)[*object.slot].constant)
+    if ((*bindings)[*object.slot].constant || *object.slot < probe_floor)
         return {.failure = violation_of(Violation::Modification,
                                         assignment.assigned_object())};
     copy_slots(*object.slot, *source.slot, *count);

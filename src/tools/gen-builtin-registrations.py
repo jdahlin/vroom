@@ -315,6 +315,8 @@ def generate_sema2(reader):
                 or set(row['attributes']) != attributes or row['features']
                 or (row['alias_of'], row['header']) != alias):
             raise ValueError(f'{record}: its contract changed')
+        if (custom is not None) != ('CustomTypeChecking' in row['attributes']):
+            raise ValueError(f'{record}: arity and CustomTypeChecking disagree')
         result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
                                           prototype).groups()
         parameters = [p.strip() for p in parameters.split(',') if p.strip()]
@@ -337,6 +339,9 @@ def generate_sema2(reader):
             f'                      {{BuiltinType::{types[0]}, '
             f'BuiltinType::{types[1]}, BuiltinType::{types[2]}}},\n'
             f'                      {count}, {", ".join(flags)}, "{library}"}},')
+    # (BuiltinId is uint8_t, None its first)
+    if len(SEMA2_BUILTINS) > 255:
+        raise ValueError('more builtins than BuiltinId holds')
     ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
     types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
     return f'''{GENERATED}

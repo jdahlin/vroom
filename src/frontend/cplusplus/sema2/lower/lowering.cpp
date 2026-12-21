@@ -22,7 +22,9 @@ using codegen::gen::Value;
    type, not lowered yet */
 Optional<Scalar> Lowering::scalar_of(Type type) const
 {
-    if (type.as_pointer() || type.as_reference())
+    /* [basic.fundamental]/14: std::nullptr_t has a pointer's size */
+    if (type.as_pointer() || type.as_reference() ||
+        type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
     /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
        binary64 on the targets (long double is not lowered yet) */
@@ -1698,6 +1700,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         switch (e.conversion()) {
         /* [conv.ptr]/1: "the null pointer value of that type" */
         case ConversionKind::NullPointer:
+            /* (the operand's effects: a call returning std::nullptr_t) */
+            if (e.operand().kind() != ExpressionKind::Literal)
+                discarded(e.operand(), b);
             return b.integer(vir::Type::Ptr, 0);
         /* [conv.qual], [conv.ptr]/2: the same address */
         case ConversionKind::Qualification:

@@ -2,3 +2,4 @@ sema2-builtin-arithmetic.cpp:4:29: error: __builtin_popcountg of 'int', no unsig
 sema2-builtin-arithmetic.cpp:5:57: error: __builtin_mul_overflow's result in 'const int *', no pointer to a non-const integer [expr.call]
 sema2-builtin-arithmetic.cpp:6:49: error: __builtin_mul_overflow of 'double', no integer type [expr.call]
 sema2-builtin-arithmetic.cpp:7:15: error: -fsema2 does not analyse the constant evaluation of this builtin yet [expr.const]
+sema2-builtin-arithmetic.cpp:8:38: error: __builtin_mul_overflow's result in 'const int[1]', no pointer to a non-const integer [expr.call]

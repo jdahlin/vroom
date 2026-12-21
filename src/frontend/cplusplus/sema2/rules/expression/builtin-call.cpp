@@ -175,19 +175,23 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                           operand);
             types.append(operand.unqualified());
         }
-        auto result = arguments[2].type().as_pointer();
-        if (!result || !result->pointee().is_integral() ||
-            result->pointee().is_const())
+        /* [conv.array]/1: an array is its first element's address */
+        Optional<Type> pointee;
+        if (auto pointer = arguments[2].type().as_pointer())
+            pointee = pointer->pointee();
+        else if (auto array = arguments[2].type().as_array())
+            pointee = array->element();
+        if (!pointee || !pointee->is_integral() || pointee->is_const())
             return context.ill_formed(place, "expr.call",
                                       "__builtin_mul_overflow's result in "
                                       "'{}', no pointer to a non-const "
                                       "integer",
                                       arguments[2].type());
-        if (is_int128(result->pointee()) ||
-            result->pointee().representation() == FundamentalType::Bool)
+        if (is_int128(*pointee) ||
+            pointee->representation() == FundamentalType::Bool)
             return context.not_yet(place, "expr.call",
                                    "__builtin_mul_overflow into this type");
-        types.append(context.pointer_to(result->pointee()));
+        types.append(context.pointer_to(*pointee));
         returns = Type::fundamental(FundamentalType::Bool);
         break;
     }

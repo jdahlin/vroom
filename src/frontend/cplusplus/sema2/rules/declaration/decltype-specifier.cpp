@@ -21,9 +21,7 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* [dcl.type.decltype]/1: "The operand of the decltype specifier is an
        unevaluated operand" */
-    SyntaxElement operand = written.identifier();
-    if (!operand)
-        operand = written.expression();
+    SyntaxElement operand = syntax::decltype_operand(written);
     ExpressionRules expressions(context);
     auto e = expressions.expression(operand);
     if (!e)

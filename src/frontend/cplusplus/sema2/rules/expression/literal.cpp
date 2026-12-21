@@ -26,8 +26,12 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
         return floating_literal(token);
     case LiteralKind::StringLiteral:
         return string_literal(token);
+    /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
+       a prvalue of type std::nullptr_t" */
     case LiteralKind::PointerLiteral:
-        return context.not_yet(token, "lex.nullptr", "a pointer-literal");
+        return new (context) LiteralExpression(
+            token, Type::fundamental(FundamentalType::StdNullptrT), 0,
+            LiteralCategory::Pointer);
     case LiteralKind::UserDefinedLiteral:
         return context.not_yet(token, "lex.ext", "a user-defined-literal");
     case LiteralKind::None:

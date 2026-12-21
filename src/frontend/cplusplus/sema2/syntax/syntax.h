@@ -1727,6 +1727,23 @@ inline TypeParameterParts type_parameter_parts(TypeParameter written)
     return parts;
 }
 
+/* [dcl.type.decltype]: decltype ( expression ): the operand, a token when
+   it is a literal or keyword alone */
+inline SyntaxElement decltype_operand(DecltypeSpecifier written)
+{
+    if (SyntaxElement name = written.identifier())
+        return name;
+    if (SyntaxElement node = written.expression())
+        return node;
+    bool open = false;
+    for (SyntaxElement element : written.elements()) {
+        if (open)
+            return element;
+        open = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+
 /*
  * [ext:clang_type_traits]: a clang-type-trait-argument is a type-id,
  * written alone or as the first element of a node (a type-id followed by

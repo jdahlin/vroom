@@ -222,6 +222,8 @@ class Evaluator
        call's from frame_base on */
     Optional<ScratchFrame<Binding> &> bindings;
     uint32_t frame_base = 0;
+    /* inside a __builtin_constant_p probe: the first object it may write */
+    uint32_t probe_floor = 0;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
     uint32_t steps = 0;

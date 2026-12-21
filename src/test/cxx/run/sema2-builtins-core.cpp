@@ -13,6 +13,18 @@ constexpr int known(int x)
     return __builtin_constant_p(x);
 }
 static_assert(known(42) == 1);
+constexpr int skipped(int x)
+{
+    return __builtin_constant_p(false && ++x);
+}
+static_assert(skipped(3) == 1);
+/* (a write it reaches: 0, and x as it was) */
+constexpr int reached(int x)
+{
+    int known = __builtin_constant_p(++x);
+    return 10 * x + known;
+}
+static_assert(reached(3) == 30);
 int may_throw();
 int no_throw() noexcept;
 static_assert(!noexcept(__builtin_constant_p(may_throw())));

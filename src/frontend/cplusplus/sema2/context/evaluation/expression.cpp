@@ -277,29 +277,6 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
     return evaluate(prvalue.operand());
 }
 
-/* whether evaluating `e` may change an object of the evaluation around
-   it: an assignment, or a call that is given a way to one */
-static bool may_modify(Expression e)
-{
-    uint32_t modifies = 0;
-    if (e.kind() == ExpressionKind::Assignment ||
-        e.kind() == ExpressionKind::PostIncrement ||
-        e.kind() == ExpressionKind::MemberCall ||
-        e.kind() == ExpressionKind::IndirectCall ||
-        e.kind() == ExpressionKind::Construct)
-        modifies++;
-    if (e.kind() == ExpressionKind::Call) {
-        ParameterList parameters = e.called().parameters();
-        for (Parameter parameter : parameters)
-            if (parameter.type.as_reference() || parameter.type.as_pointer())
-                modifies++;
-    }
-    for (Expression operand : e.operands())
-        if (may_modify(operand))
-            modifies++;
-    return modifies != 0;
-}
-
 /* [impl.clang]: __builtin_constant_p inside a constexpr function's
    evaluation asks of the operand with the call's bindings; elsewhere the
    analysis has answered */
@@ -312,9 +289,9 @@ EvaluationResult Evaluator::probe(Expression prvalue)
     if (folding() || !bindings || operand.type().as_class() ||
         operand.kind() == ExpressionKind::StringLiteral)
         return value_of(prvalue.value());
-    /* (a probe with side effects answers 0, and has none) */
-    if (may_modify(operand))
-        return value_of(0);
+    /* (the objects there are now may not be written: a probe that reaches
+       a write of one answers 0, and has no effect) */
+    Restore<uint32_t> isolated(probe_floor, bindings->size());
     EvaluationResult result = evaluate(operand);
     if (result.status == EvaluationStatus::Unsupported)
         return result;

@@ -857,9 +857,16 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     Type source = initializer.type();
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
-    if (initializer.is_null_pointer_constant())
-        return new (context) ConversionExpression(initializer, destination,
+    bool nullptr_type =
+        source.fundamental_type() == FundamentalType::StdNullptrT;
+    if (nullptr_type || initializer.is_null_pointer_constant()) {
+        /* (an object of std::nullptr_t is read, [conv.lval]) */
+        auto null = prvalue(initializer);
+        if (!null)
+            return null.failure();
+        return new (context) ConversionExpression(*null, destination,
                                                   ConversionKind::NullPointer);
+    }
     /* [conv.array]/1, [conv.func]/1: an array or a function as a value is
        a pointer to it, which the conversions below may convert further */
     if (source.as_array() || source.as_function_type()) {

@@ -120,7 +120,7 @@ CXX/drs/cwg658.cpp	not-yet	expr.static.cast
 CXX/drs/cwg661.cpp	agree
 CXX/drs/cwg672.cpp	not-yet	expr.new
 CXX/drs/cwg6xx.cpp	not-parsed
-CXX/drs/cwg722.cpp	not-yet	expr.pre
+CXX/drs/cwg722.cpp	not-yet	basic.link
 CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	not-yet	class.local
 CXX/drs/cwg8xx.cpp	not-yet	namespace.def
@@ -670,7 +670,7 @@ SemaTemplate/template-args-deduction-aggregates.cpp	not-yet	temp.variadic
 SemaTemplate/trailing-return-short-circuit.cpp	not-yet	abi:mangle.template-arg
 SemaTemplate/undeclared-template.cpp	not-yet	temp.names
 SemaTemplate/using-decl.cpp	not-yet	expr.prim.lambda
-src/test/cxx/sema/gram/abi.symbols.cpp	not-yet	expr.pre
+src/test/cxx/sema/gram/abi.symbols.cpp	agree
 src/test/cxx/sema/gram/basic.def.odr-local-unevaluated.cpp	not-yet	class.local
 src/test/cxx/sema/gram/basic.lookup.cpp	not-yet	namespace.unnamed
 src/test/cxx/sema/gram/basic.lookup.ill-formed.cpp	not-parsed
@@ -695,7 +695,7 @@ src/test/cxx/sema/gram/clang-gnu-traits.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-is-convertible-abstract.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/clang-layout-compatible.cpp	not-yet	dcl.attr.nouniqueaddr
 src/test/cxx/sema/gram/clang-literal-union.cpp	not-yet	class.base.init
-src/test/cxx/sema/gram/clang-nothrow-convertible.cpp	not-yet	expr.pre
+src/test/cxx/sema/gram/clang-nothrow-convertible.cpp	agree
 src/test/cxx/sema/gram/clang-pointer-interconvertible.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/clang-reference-temporary.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp	not-yet	class.bit
@@ -793,7 +793,7 @@ src/test/cxx/sema/gram/expr.const-builtin-object-size-unevaluated.cpp	not-yet	le
 src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	not-yet	expr.static.cast
 src/test/cxx/sema/gram/expr.const-const-cast-volatile.ill-formed.cpp	not-yet	expr.const.cast
 src/test/cxx/sema/gram/expr.const-consteval-copy-non-constexpr-local.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-consteval-nullptr-temporary.cpp	not-yet	expr.pre
+src/test/cxx/sema/gram/expr.const-consteval-nullptr-temporary.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-constexpr-ref-member.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-constexpr-reference.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-construct-at-heap.cpp	not-yet	dcl.decl
@@ -840,7 +840,7 @@ src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	agree
 src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	over.oper
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	over.oper
-src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	not-yet	expr.pre
+src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-opaque-array-bounds.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-opaque-element-reference.cpp	not-yet	expr.static.cast
 src/test/cxx/sema/gram/expr.const-ordering-equivalent.cpp	not-yet	dcl.fct.def.default
