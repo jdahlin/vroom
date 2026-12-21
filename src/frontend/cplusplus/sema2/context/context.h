@@ -443,6 +443,7 @@ class Context : public Diagnostics
     friend class FunctionScope;
     friend class Specializations;
     friend class FunctionWriter;
+    friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
@@ -480,8 +481,6 @@ class Context : public Diagnostics
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     Scope current;
-    /* [abi:class-types]: the class's members' offsets, size and alignment */
-    void lay_out(Class c);
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
