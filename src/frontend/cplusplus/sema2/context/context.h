@@ -215,6 +215,8 @@ class Context : public Diagnostics
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */
     bool after_first_parameter = false;
+    /* [temp.inst]/16: the instantiations being made, one inside another */
+    uint32_t instantiation_depth = 0;
     /* [stmt.if] */
     Statement if_statement(Location at, Optional<Statement> init,
                            Expression condition, Statement then,
@@ -332,6 +334,8 @@ class Context : public Diagnostics
                        CheckedSpan<const TemplateArgument> arguments,
                        Declaration made);
     Declaration specialization_made(SpecializationIndex s) const;
+    /* the specialization a function is, if one */
+    Optional<SpecializationIndex> specialization_of(Function f) const;
     Template specialization_of(SpecializationIndex s) const;
     CheckedSpan<const TemplateArgument>
     specialization_arguments(SpecializationIndex s) const;

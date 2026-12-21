@@ -30,6 +30,9 @@ struct InitializedEntity {
     };
     Kind kind;
     SyntaxElement written;
+    /* [temp.inst]: an instantiation's, which has no syntax: where it is
+       (when `written` is empty) */
+    Optional<Location> place;
     Optional<Class> constructed;
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
@@ -41,6 +44,13 @@ class InitializationRules
   public:
     explicit InitializationRules(Context &context) : context(context)
     {
+    }
+    /* where a diagnostic of the entity is */
+    Location entity_place() const
+    {
+        if (entity.written)
+            return context.location(entity.written);
+        return *entity.place;
     }
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)

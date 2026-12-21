@@ -1,0 +1,222 @@
+/*
+ * argument-deduction.cpp: [temp.deduct] template argument deduction from
+ * a function call ([temp.deduct.call]) and a type ([temp.deduct.type]),
+ * and the specialization of a function template it names.
+ *
+ * The rules are sema1's (sema/template/argument-deduction.cpp:
+ * deduce_type, deduce_from_call), restated on sema2's model: a parameter
+ * type P of the pattern, of dependent types, against the argument's type
+ * A.  Not yet: packs, a template template-parameter, deduction from a
+ * function type, a braced list or a base class of A.
+ */
+#include "templates.h"
+
+namespace cplusplus::sema2
+{
+
+/* [temp.deduct.call]/1: "Template argument deduction is done by comparing
+   each function template parameter type (call it P) ... with the type of
+   the corresponding argument of the call (call it A)"; [temp.over]/1: a
+   specialization deduction finds is a candidate, else there is none of
+   the template ([temp.deduct]/8: a failure is no error) */
+Analysed<Optional<Function>>
+TemplateRules::call_candidate(Template of,
+                              const ScratchFrame<Expression> &arguments)
+{
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern || !pattern->as_function())
+        return Optional<Function>();
+    Function function = *pattern->as_function();
+    ParameterList parameters = function.parameters();
+    /* [temp.deduct.call]/1: of the parameters a call's arguments match
+       (one without an argument would need its default argument) */
+    if (arguments.size() > parameters.size() && !parameters.variadic())
+        return Optional<Function>();
+    if (arguments.size() < parameters.size())
+        return context.not_yet(of.where(), "temp.deduct.call",
+                               "a function template's default argument");
+    for (TemplateParameter parameter : of.parameters())
+        if (parameter.pack)
+            return context.not_yet(of.where(), "temp.variadic",
+                                   "a call of a variadic function template");
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < of.parameter_count(); i++)
+        deduced.append({});
+    depth = of.depth();
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        if (!deduce_from_argument(parameter.type, arguments[i], deduced))
+            return Optional<Function>();
+        i++;
+    }
+    /* [temp.deduct]/5: "When all template arguments have been deduced or
+       obtained from default template arguments, all uses of template
+       parameters in the template parameter list of the template are
+       replaced with the corresponding deduced or default argument
+       values"; one neither is a failure (default arguments not yet) */
+    ScratchFrame<TemplateArgument> found(context.scratch);
+    for (Deduced d : deduced) {
+        if (!d.found)
+            return Optional<Function>();
+        found.append(d.argument);
+    }
+    auto made = function_specialization(of, found.span());
+    if (!made)
+        return made.failure();
+    return *made;
+}
+
+/* [temp.deduct.call]/2-/4: P and A adjusted, then matched */
+bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
+                                         ScratchFrame<Deduced> &deduced)
+{
+    Type p = parameter;
+    Type a = argument.type();
+    if (auto reference = p.as_reference()) {
+        /* /3: "If P is a reference type, the type referred to by P is
+           used for type deduction"; "If P is a forwarding reference and
+           the argument is an lvalue, the type 'lvalue reference to A' is
+           used in place of A for type deduction" */
+        Type referred = reference->referred();
+        bool forwarding = !reference->is_lvalue() &&
+                          referred.as_template_parameter() &&
+                          referred.qualifiers() == CvQualifiers{};
+        if (forwarding && argument.category() == ValueCategory::Lvalue)
+            a = context.reference_to(a, true);
+        p = referred;
+    } else {
+        /* /2: "If P is not a reference type: If A is an array type, the
+           pointer type produced by the array-to-pointer standard
+           conversion is used in place of A for type deduction; otherwise,
+           If A is a function type, the pointer type produced by the
+           function-to-pointer standard conversion ...; If A is a
+           cv-qualified type, the top-level cv-qualifiers of A's type are
+           ignored for type deduction"; "If P is a cv-qualified type, the
+           top-level cv-qualifiers of P's type are ignored" */
+        if (auto array = a.as_array())
+            a = context.pointer_to(array->element());
+        else if (a.as_function_type())
+            a = context.pointer_to(a);
+        a = a.unqualified();
+        p = p.unqualified();
+    }
+    return deduce_type(p, a, deduced);
+}
+
+/* [temp.deduct.type]/8: the forms of P a template argument is deduced
+   from, matched against A; /5: a non-deduced context (P that does not
+   depend, or of a form not deduced from) deduces nothing and fails
+   nothing here (the conversion overload resolution checks) */
+bool TemplateRules::deduce_type(Type parameter, Type argument,
+                                ScratchFrame<Deduced> &deduced)
+{
+    if (!parameter.is_dependent())
+        return true;
+    if (auto position = parameter.unqualified().as_template_parameter()) {
+        /* (an enclosing template's parameter is known here) */
+        if (position->depth != depth)
+            return true;
+        /* [temp.deduct.call]/4.1: "the deduced A can be more
+           cv-qualified than the transformed A": P's cv-qualifiers are
+           taken from A's, T is the rest */
+        Type t = argument;
+        /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
+           T is the array) */
+        if (!argument.as_array() && !argument.as_reference()) {
+            CvQualifiers p = parameter.qualifiers();
+            CvQualifiers a = argument.qualifiers();
+            t = argument.unqualified().qualified(
+                {.const_ = a.const_ && !p.const_,
+                 .volatile_ = a.volatile_ && !p.volatile_});
+        }
+        TemplateArgument found = TemplateArgument::of_type(t);
+        Deduced earlier = deduced[position->index];
+        /* /2: "if a template parameter is used only in non-deduced
+           contexts ..."; [temp.deduct.call]/1: each deduction of one
+           parameter must give the same argument */
+        if (earlier.found)
+            return earlier.argument == found;
+        deduced.set(position->index, {.argument = found, .found = true});
+        return true;
+    }
+    /* /8: T*, T&, T&&, T[i] */
+    if (auto pointer = parameter.as_pointer()) {
+        auto a = argument.as_pointer();
+        if (!a)
+            return false;
+        return deduce_type(pointer->pointee(), a->pointee(), deduced);
+    }
+    if (auto reference = parameter.as_reference()) {
+        auto a = argument.as_reference();
+        if (!a || a->is_lvalue() != reference->is_lvalue())
+            return false;
+        return deduce_type(reference->referred(), a->referred(), deduced);
+    }
+    if (auto array = parameter.as_array()) {
+        auto a = argument.as_array();
+        if (!a)
+            return false;
+        if (!deduce_type(array->element(), a->element(), deduced))
+            return false;
+        /* [temp.deduct.type]/8: T[i], i a non-type parameter */
+        if (!array->has_dependent_bound() || !a->has_bound())
+            return true;
+        Expression bound = context.expression(array->dependent_bound());
+        if (bound.kind() != ExpressionKind::TemplateParameterValue)
+            return true;
+        TemplateParameterPosition position = bound.template_parameter();
+        if (position.depth != depth)
+            return true;
+        TemplateArgument found =
+            TemplateArgument::of_value(bound.type(), a->bound());
+        Deduced earlier = deduced[position.index];
+        if (earlier.found)
+            return earlier.argument == found;
+        deduced.set(position.index, {.argument = found, .found = true});
+        return true;
+    }
+    return true;
+}
+
+/* [temp.spec]/4: "An instantiated template specialization can be either
+   implicitly instantiated for a given argument list or be explicitly
+   instantiated"; [temp.inst]/1: its declaration first, the pattern's types
+   with the arguments in place; [temp.deduct]/8: a type invalid with them
+   is a deduction failure, not an error */
+Analysed<Optional<Function>> TemplateRules::function_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments)
+{
+    if (auto made = context.find_specialization(of, arguments))
+        return context.specialization_made(*made).as_function();
+    Function pattern = *of.pattern()->as_function();
+    Substitution substitution(context, of.depth(), arguments);
+    Optional<Type> returns = substitution.type(pattern.return_type());
+    if (!returns)
+        return Optional<Function>();
+    FunctionParameters declared = context.declared_parameters(pattern);
+    FunctionParameters parameters = context.parameters_start();
+    parameters.variadic = declared.variadic;
+    parameters.non_throwing = declared.non_throwing;
+    parameters.object_cv = declared.object_cv;
+    for (Parameter parameter : pattern.parameters()) {
+        Optional<Type> type = substitution.type(parameter.type);
+        if (!type) {
+            context.drop_parameters(parameters);
+            return Optional<Function>();
+        }
+        context.add_parameter(
+            parameters,
+            {.type = *type, .where = parameter.where, .name = parameter.name});
+    }
+    /* [temp.spec]/4: the specialization is a function of the template's
+       scope that no lookup finds by its name (the template is found);
+       [temp.inst]/4: defined where used, as an inline function is */
+    Function made = context.declare_hidden_function(
+        of.scope(), pattern.where(), pattern.name(), *returns, parameters,
+        pattern.constexpr_kind());
+    context.make_inline(made);
+    context.add_specialization(of, arguments, made);
+    return Optional<Function>(made);
+}
+
+} // namespace cplusplus::sema2

@@ -17,7 +17,7 @@ namespace cplusplus::sema2
    no standard conversion converts it (of a class, its conversion
    function is not chosen yet) */
 Analysed<Optional<Expression>>
-ExpressionRules::contextually_converted(SyntaxElement at, Expression e)
+ExpressionRules::contextually_converted(Location at, Expression e)
 {
     /* [temp.dep.expr]: converted at instantiation */
     if (e.is_type_dependent())

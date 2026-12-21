@@ -542,6 +542,8 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
     };
     struct VariableRecord {
         StoredType type;

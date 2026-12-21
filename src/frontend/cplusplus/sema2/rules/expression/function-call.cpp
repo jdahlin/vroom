@@ -4,6 +4,7 @@
  *     postfix-expression:
  *         postfix-expression ( expression-list_opt )
  */
+#include "../template/templates.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -318,26 +319,38 @@ Checked ExpressionRules::call_arguments(
 
 /* [over.call.func]/3: a call of the functions `found` names */
 Analysed<Expression>
-ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
-                            bool argument_dependent,
+ExpressionRules::named_call(SyntaxElement callee, Location place, Name name,
+                            LookupResult found, bool argument_dependent,
                             const ScratchFrame<Expression> &arguments,
                             const ScratchFrame<SyntaxElement> &written)
 {
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
-    OverloadResolution resolution(context, context.location(callee), name,
-                                  arguments);
+    OverloadResolution resolution(context, place, name, arguments);
+    TemplateRules templates(context);
     for (Declaration d : found) {
-        if (d.as_template())
-            return context.not_yet(callee, "temp.over",
-                                   "a call of a function template");
+        if (auto t = d.as_template()) {
+            /* [temp.over]/1: a function template's candidate is the
+               specialization deduction finds, if it does */
+            auto candidate = templates.call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                resolution.consider(**candidate);
+            continue;
+        }
         resolution.consider(*d.as_function());
     }
     while (Optional<Declaration> d = dependent.next()) {
-        if (d->as_template())
-            return context.not_yet(callee, "temp.over",
-                                   "a call of a function template");
+        if (auto t = d->as_template()) {
+            auto candidate = templates.call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                resolution.consider(**candidate);
+            continue;
+        }
         resolution.consider(*d->as_function());
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
@@ -348,16 +361,19 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
        invocation if it is a potentially-evaluated explicit or implicit
        invocation of an immediate function" */
     if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(callee, "expr.const", "an immediate invocation");
+        return context.not_yet(place, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(callee, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) CallExpression(callee, *best, converted);
+    /* [temp.inst]/4: the specialization called is defined */
+    if (Checked defined = templates.define(*best); !defined)
+        return defined.failure();
+    return new (context) CallExpression(place, *best, converted);
 }
 
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
@@ -491,15 +507,16 @@ ExpressionRules::call_through(PostfixOperationCall call,
    ([conv.func]) standard conversions are performed on the argument
    expression", then the integral promotion */
 Analysed<bool> ExpressionRules::pass_arguments(
-    SyntaxElement callee, const ScratchFrame<Type> &parameters,
+    SyntaxElement callee, Location place, const ScratchFrame<Type> &parameters,
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written,
     const ScratchFrame<ConversionSequence> &chosen, uint32_t first,
     ScratchFrame<Expression> *converted)
 {
     InitializationRules initialization(
-        context,
-        {.kind = InitializedEntity::Kind::Argument, .written = callee});
+        context, {.kind = InitializedEntity::Kind::Argument,
+                  .written = callee,
+                  .place = place});
     uint32_t at = 0;
     for (; at < parameters.size(); at++) {
         /* by the sequence overload resolution chose, when it ranked them;
@@ -524,7 +541,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
         Type type = argument.type();
         if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
             !type.as_function_type())
-            return context.not_yet(written[at], "expr.call",
+            return context.not_yet(place, "expr.call",
                                    "passing this type through an ellipsis");
         auto value = initialization.pointer_value(argument);
         if (!value)

@@ -38,8 +38,13 @@ class ExpressionRules
     Analysed<Expression> expression(SyntaxElement written);
 
     /* [conv]/5: `e` contextually converted to bool; none when it is not */
-    Analysed<Optional<Expression>> contextually_converted(SyntaxElement at,
+    Analysed<Optional<Expression>> contextually_converted(Location at,
                                                           Expression e);
+    Analysed<Optional<Expression>> contextually_converted(SyntaxElement at,
+                                                          Expression e)
+    {
+        return contextually_converted(context.location(at), e);
+    }
     Failed not_contextually_bool(SyntaxElement at, Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
@@ -62,6 +67,8 @@ class ExpressionRules
                               Optional<Type> type);
 
   private:
+    /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class Substitution;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
@@ -146,7 +153,16 @@ class ExpressionRules
     Analysed<Expression> noexcept_expression(NoexceptExpression written);
     [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,
                                      uint32_t given);
-    [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
+    [[gnu::cold]] Failed not_modifiable(Location op, Expression left);
+    [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left)
+    {
+        return not_modifiable(context.location(op), left);
+    }
+    Analysed<Expression> assignment_values(Location at,
+                                           Optional<BinaryOperator> compound,
+                                           Expression left, Expression right);
+    Analysed<Expression> increment_values(Location at, uint8_t how,
+                                          Expression operand);
     /* [expr.pre.incr], [expr.post.incr]: ++ or -- (op) of the operand */
     Analysed<Expression> increment(SyntaxElement op, SyntaxElement operand,
                                    bool postfix);
@@ -201,10 +217,21 @@ class ExpressionRules
                                                     Type type);
     Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
                                           Expression right);
+    /* (`callee` empty and `place` its place: an instantiation's call,
+       [temp.dep.candidate]) */
+    Analysed<Expression> named_call(SyntaxElement callee, Location place,
+                                    Name name, LookupResult found,
+                                    bool argument_dependent,
+                                    const ScratchFrame<Expression> &arguments,
+                                    const ScratchFrame<SyntaxElement> &written);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,
                                     LookupResult found, bool argument_dependent,
                                     const ScratchFrame<Expression> &arguments,
-                                    const ScratchFrame<SyntaxElement> &written);
+                                    const ScratchFrame<SyntaxElement> &written)
+    {
+        return named_call(callee, context.location(callee), name, found,
+                          argument_dependent, arguments, written);
+    }
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:
@@ -218,11 +245,22 @@ class ExpressionRules
     /* [expr.call]/7, /12: each argument passed to its parameter, of
        `parameters`, or through the ellipsis, appended to `converted` */
     Analysed<bool>
-    pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
+    pass_arguments(SyntaxElement callee, Location place,
+                   const ScratchFrame<Type> &parameters,
                    const ScratchFrame<Expression> &arguments,
                    const ScratchFrame<SyntaxElement> &written,
                    const ScratchFrame<ConversionSequence> &chosen,
                    uint32_t first, ScratchFrame<Expression> *converted);
+    Analysed<bool>
+    pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
+                   const ScratchFrame<Expression> &arguments,
+                   const ScratchFrame<SyntaxElement> &written,
+                   const ScratchFrame<ConversionSequence> &chosen,
+                   uint32_t first, ScratchFrame<Expression> *converted)
+    {
+        return pass_arguments(callee, context.location(callee), parameters,
+                              arguments, written, chosen, first, converted);
+    }
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */

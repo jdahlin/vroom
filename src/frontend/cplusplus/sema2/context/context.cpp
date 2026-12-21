@@ -893,7 +893,19 @@ Context::add_specialization(Template of,
                                         .made = made.index(),
                                         .next = t.specializations});
     t.specializations = s;
+    if (auto f = made.as_function())
+        storage
+            .functions[storage.declarations[f->index()]
+                           .detail.function_record()]
+            .specialization = s;
     return s;
+}
+
+Optional<SpecializationIndex> Context::specialization_of(Function f) const
+{
+    return storage
+        .functions[storage.declarations[f.index()].detail.function_record()]
+        .specialization;
 }
 
 Declaration Context::specialization_made(SpecializationIndex s) const

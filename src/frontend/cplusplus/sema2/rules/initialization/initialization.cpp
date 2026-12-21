@@ -206,7 +206,7 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
 /* clang: "excess elements in scalar initializer", at the declarator-id */
 Failed InitializationRules::excess_elements()
 {
-    return context.ill_formed(entity.written, "dcl.init",
+    return context.ill_formed(entity_place(), "dcl.init",
                               "excess elements in scalar initializer");
 }
 
@@ -502,12 +502,15 @@ InitializationRules::converted_value(Type destination, Expression initializer)
 Failed InitializationRules::no_conversion(Type destination,
                                           Expression initializer)
 {
+    if (entity.kind == InitializedEntity::Kind::Argument && !entity.written)
+        return context.ill_formed(*entity.place, "over.match.viable",
+                                  "no matching function for call");
     if (entity.kind == InitializedEntity::Kind::Argument)
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
     if (entity.kind == InitializedEntity::Kind::ConstructorArgument)
-        return context.ill_formed(entity.written, "over.match.viable",
+        return context.ill_formed(entity_place(), "over.match.viable",
                                   "no matching constructor for "
                                   "initialization of '{}'",
                                   Declaration(*entity.constructed));
@@ -516,7 +519,7 @@ Failed InitializationRules::no_conversion(Type destination,
     Location at = initializer.where();
     const char *object = "return object";
     if (entity.kind != InitializedEntity::Kind::Return) {
-        at = context.location(entity.written);
+        at = entity_place();
         object = "a variable";
     }
     const char *category = "rvalue";
