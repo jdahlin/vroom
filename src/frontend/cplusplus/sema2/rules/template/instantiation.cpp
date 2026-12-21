@@ -42,9 +42,8 @@ Checked TemplateRules::define(Function used)
     if (specialization) {
         Template of = context.specialization_of(*specialization);
         Function pattern = *of.pattern()->as_function();
-        Substitution substitution(
-            context, of.depth(),
-            context.specialization_arguments(*specialization));
+        Substitution substitution(context, of.depth(),
+                                  context.specialization(*specialization));
         /* [temp.mem]/1: of a class template specialization's member
            template, the body is the class template's member template's,
            with the class's arguments too */
@@ -58,7 +57,7 @@ Checked TemplateRules::define(Function used)
     SpecializationIndex of_class = *context.specialization_of(made);
     Template of = context.specialization_of(of_class);
     Substitution substitution(context, of.depth(),
-                              context.specialization_arguments(of_class));
+                              context.specialization(of_class));
     (void)enclose(of, substitution);
     substitution.current_instantiation(*of.pattern()->as_class(), made);
     return instantiate_body(substitution, used, *member->as_function());
@@ -140,7 +139,7 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
         return false;
     Template class_template = context.specialization_of(*of_class);
     substitution.enclosing(class_template.depth(),
-                           context.specialization_arguments(*of_class));
+                           context.specialization(*of_class));
     substitution.current_instantiation(*class_template.pattern()->as_class(),
                                        made);
     return true;

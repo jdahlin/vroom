@@ -113,12 +113,10 @@ Optional<Type> Substitution::type(Type pattern)
 bool Substitution::substituted_arguments(SpecializationIndex written,
                                          ScratchFrame<TemplateArgument> &made)
 {
-    /* (each read again: a specialization made below appends to their
-       table) */
-    uint32_t count = context.specialization_arguments(written).size();
-    for (uint32_t i = 0; i < count; i++) {
-        TemplateArgument argument =
-            context.specialization_arguments(written)[i];
+    /* (each read by position: a specialization made below appends to
+       their table) */
+    for (TemplateArgument argument :
+         context.specialization(written).arguments()) {
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;

@@ -242,20 +242,19 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!s || !(Declaration(context.specialization_of(*s)) ==
                     Declaration(context.specialization_of(*written))))
             return false;
-        CheckedSpan<const TemplateArgument> ps =
-            context.specialization_arguments(*written);
-        CheckedSpan<const TemplateArgument> as =
-            context.specialization_arguments(*s);
-        for (uint32_t i = 0; i < ps.size(); i++) {
-            const TemplateArgument &p = ps[i];
+        Specialization ps = context.specialization(*written);
+        Specialization as = context.specialization(*s);
+        for (uint32_t i = 0; i < ps.argument_count(); i++) {
+            TemplateArgument p = ps.argument(i);
             if (p.kind == TemplateArgumentKind::Type) {
                 if (!deduce_type(context.bound_type(p.type),
-                                 context.bound_type(as[i].type), deduced))
+                                 context.bound_type(as.argument(i).type),
+                                 deduced))
                     return false;
                 continue;
             }
             if (p.kind == TemplateArgumentKind::Value) {
-                if (!(p == as[i]))
+                if (!(p == as.argument(i)))
                     return false;
                 continue;
             }
@@ -269,11 +268,12 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             if (earlier.explicit_)
                 continue;
             if (earlier.found) {
-                if (!(earlier.argument == as[i]))
+                if (!(earlier.argument == as.argument(i)))
                     return false;
                 continue;
             }
-            deduced.set(position.index, {.argument = as[i], .found = true});
+            deduced.set(position.index,
+                        {.argument = as.argument(i), .found = true});
         }
         return true;
     }

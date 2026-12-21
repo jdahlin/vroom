@@ -30,6 +30,40 @@ void template_argument_items(SyntaxElement list,
 
 class Substitution;
 
+/* the template arguments a substitution reads: a specialization's, read
+   from its table at each use (specializations made during the
+   substitution grow it), or a copy of the operation's own (a scratch
+   frame moves as frames above it grow) */
+class SubstitutedArguments
+{
+  public:
+    SubstitutedArguments() = default;
+    explicit SubstitutedArguments(Specialization stored) : stored(stored)
+    {
+    }
+    explicit SubstitutedArguments(CheckedSpan<const TemplateArgument> local)
+    {
+        for (const TemplateArgument &argument : local)
+            copied.append(argument);
+    }
+    TemplateArgument operator[](uint32_t i) const
+    {
+        if (stored)
+            return stored->argument(i);
+        return copied[i];
+    }
+    uint32_t size() const
+    {
+        if (stored)
+            return stored->argument_count();
+        return copied.size();
+    }
+
+  private:
+    Optional<Specialization> stored;
+    OwnedArray<TemplateArgument> copied;
+};
+
 struct Deduced {
     TemplateArgument argument;
     bool found = false;
@@ -128,6 +162,11 @@ class Substitution
           mark(context.substitution_mark())
     {
     }
+    Substitution(Context &context, uint16_t depth, Specialization arguments)
+        : context(context), depth(depth), arguments(arguments),
+          mark(context.substitution_mark())
+    {
+    }
     ~Substitution()
     {
         context.release_substitutions(mark);
@@ -162,11 +201,10 @@ class Substitution
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
-    void enclosing(uint16_t outer_depth,
-                   CheckedSpan<const TemplateArgument> outer_arguments)
+    void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
         outer = outer_depth;
-        outers = outer_arguments;
+        outers = SubstitutedArguments(outer_arguments);
     }
     /* the argument of the parameter at `position` (none: a parameter
        this substitution leaves) */
@@ -183,7 +221,7 @@ class Substitution
   private:
     Context &context;
     uint16_t depth;
-    CheckedSpan<const TemplateArgument> arguments;
+    SubstitutedArguments arguments;
     Context::SubstitutionMark mark;
     /* (a member class template's: its own and its enclosing class's) */
     std::array<Optional<Class>, 2> from_classes, to_classes;
@@ -191,7 +229,7 @@ class Substitution
     /* the instance of `pattern` when it is a current instantiation */
     Optional<Class> instance_of(Declaration pattern) const;
     Optional<uint16_t> outer;
-    CheckedSpan<const TemplateArgument> outers;
+    SubstitutedArguments outers;
     Analysed<Expression> dependent(Expression pattern,
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);

@@ -989,6 +989,28 @@ Optional<Declaration> Template::pattern() const
     return handle<Declaration>(*home, template_record(*home, slot).pattern);
 }
 
+Template Specialization::of() const
+{
+    return {*home, home->specializations[slot].of};
+}
+
+Declaration Specialization::declaration() const
+{
+    return {*home, home->specializations[slot].made};
+}
+
+uint32_t Specialization::argument_count() const
+{
+    return home->specializations[slot].arguments.count;
+}
+
+TemplateArgument Specialization::argument(uint32_t i) const
+{
+    Run<TemplateArgument> run = home->specializations[slot].arguments;
+    check_element(i < run.count);
+    return home->template_arguments[run.first.after(i)];
+}
+
 uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);

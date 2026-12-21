@@ -365,6 +365,10 @@ class Context : public Diagnostics
     Declaration initialized_at(Function constructor, uint32_t i) const;
     Expression initializer_at(Function constructor, uint32_t i) const;
     Template specialization_of(SpecializationIndex s) const;
+    Specialization specialization(SpecializationIndex s) const
+    {
+        return {storage, s};
+    }
     CheckedSpan<const TemplateArgument>
     specialization_arguments(SpecializationIndex s) const;
     /* [temp.inst]/4: its definition is instantiated (or being) */

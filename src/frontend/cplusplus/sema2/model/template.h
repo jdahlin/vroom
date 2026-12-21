@@ -119,4 +119,30 @@ class Template : public Declaration
     }
 };
 
+/* [temp.spec]/4: a specialization of a template: the template, its
+   arguments and the declaration made for them.  Its arguments are read by
+   position from their table at each read, so a range over them stays
+   valid while specializations made meanwhile grow the table */
+class Specialization : public Handle<SpecializationIndex>
+{
+    SEMA2_HANDLE_OPTIONAL(Specialization)
+    Specialization(const Storage &storage, SpecializationIndex record)
+        : Handle<SpecializationIndex>(storage, record)
+    {
+    }
+    Template of() const;
+    /* the class or function made (a dependent specialization's: the
+       template, never defined) */
+    Declaration declaration() const;
+    uint32_t argument_count() const;
+    TemplateArgument argument(uint32_t i) const;
+    using Arguments =
+        Positions<Specialization, TemplateArgument, &Specialization::argument,
+                  &Specialization::argument_count>;
+    Arguments arguments() const
+    {
+        return Arguments(*this);
+    }
+};
+
 } // namespace cplusplus::sema2
