@@ -291,6 +291,11 @@ class Context : public Diagnostics
     void make_constructor(Function function, Class of);
     /* [class.dtor]: `function` is the destructor of class `of` */
     void make_destructor(Function function, Class of);
+    /* [dcl.fct.def.default]/5: the default constructor or destructor
+       `function` of `of`, explicitly defaulted on its first declaration:
+       trivial as the implicit one would be ([class.default.ctor]/3,
+       [class.dtor]/8, decided with the class's subobjects) */
+    void make_defaulted(Function function, Class of);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void member_initializers(Function constructor,

@@ -473,6 +473,9 @@ struct Storage {
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted = false;
+        /* [dcl.fct.def.default]/1: explicitly defaulted on its first
+           declaration, so not user-provided (/5) */
+        bool defaulted = false;
     };
     struct VariableRecord {
         StoredType type;

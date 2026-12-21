@@ -742,7 +742,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
    called */
 void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
 {
-    if (c.has_constructors()) {
+    if (!c.default_constructor_is_implicit()) {
         call_default_constructor(c, at, b);
         return;
     }
@@ -771,7 +771,7 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
 {
     if (!c.has_nontrivial_destructor())
         return;
-    if (auto declared = c.destructor())
+    if (auto declared = c.provided_destructor())
         call_constructor(function_symbol(*declared), at, b);
     else
         call_constructor(implicit_member(c, true), at, b);

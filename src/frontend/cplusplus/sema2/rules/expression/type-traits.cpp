@@ -311,8 +311,14 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     /* [meta.unary.prop] is_destructible: "Either T is a reference type, or
        T is a complete object type for which the expression
        declval<U&>().~U() is well-formed"; a class of the model's
-       destructor is trivial and does not throw */
+       destructor does not throw; is_trivially_destructible: "the
+       destructor is known to be trivial" ([class.dtor]/8, of an array's
+       element) */
     case TypeTraitKind::IsTriviallyDestructible:
+        if (auto element = e.as_class();
+            element && element->has_nontrivial_destructor())
+            return false;
+        return !function && !is_void && !w.unbounded;
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         return !function && !is_void && !w.unbounded;

@@ -474,6 +474,11 @@ bool Function::is_deleted() const
     return function_record(*home, slot).deleted;
 }
 
+bool Function::is_defaulted() const
+{
+    return function_record(*home, slot).defaulted;
+}
+
 bool Function::is_main() const
 {
     return function_record(*home, slot).main;
@@ -870,6 +875,22 @@ Optional<Function> Class::default_constructor() const
     return Function(*home, *found);
 }
 
+bool Class::default_constructor_is_implicit() const
+{
+    if (!has_constructors())
+        return true;
+    auto constructor = default_constructor();
+    return constructor && constructor->is_defaulted();
+}
+
+Optional<Function> Class::provided_destructor() const
+{
+    auto declared = destructor();
+    if (declared && declared->is_defaulted())
+        return none_value;
+    return declared;
+}
+
 /* [dcl.init]/7: "A class type T is const-default-constructible if
    default-initialization of T would invoke a user-provided constructor of
    T (not inherited from a base class) or if" each direct non-variant
@@ -878,7 +899,7 @@ Optional<Function> Class::default_constructor() const
    const-default-constructible (/7.4) */
 bool Class::is_const_default_constructible() const
 {
-    if (has_constructors())
+    if (!default_constructor_is_implicit())
         return static_cast<bool>(default_constructor());
     uint32_t failing = 0;
     for (BaseClass base : bases())

@@ -66,7 +66,7 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
 
 bool SpecialMemberRules::default_constructible(Class c)
 {
-    if (c.has_constructors())
+    if (!c.default_constructor_is_implicit())
         return c.default_constructor().has_value();
     return !uninitialized_subobject(c, {}, true);
 }
@@ -131,6 +131,11 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
     auto why = uninitialized_subobject(c, {}, true);
     if (!why)
         return;
+    /* (clang: where a defaulted one was declared, first) */
+    if (auto defaulted = c.default_constructor())
+        context.note(defaulted->where(),
+                     "explicitly defaulted function was implicitly deleted "
+                     "here");
     const Subobject &s = why->subobject;
     Location at = where_of(s);
     Declaration of(c);

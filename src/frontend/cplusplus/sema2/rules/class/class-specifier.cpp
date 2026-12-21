@@ -739,6 +739,11 @@ void DeclarationRules::member_function_definition(
         (void)deleted_definition(body, *declared, false);
         return;
     }
+    if (body.defaulted()) {
+        (void)defaulted_definition(body, *declared,
+                                   *context.scope().owner()->as_class());
+        return;
+    }
     context.make_inline(*declared);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,

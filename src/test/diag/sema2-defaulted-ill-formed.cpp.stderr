@@ -1,0 +1,7 @@
+sema2-defaulted-ill-formed.cpp:6:3: error: call to implicitly-deleted default constructor of 'R' [class.default.ctor]
+sema2-defaulted-ill-formed.cpp:5:12: note: explicitly defaulted function was implicitly deleted here
+sema2-defaulted-ill-formed.cpp:5:32: note: default constructor of 'R' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+sema2-defaulted-ill-formed.cpp:8:14: error: call to implicitly-deleted default constructor of 'C' [class.default.ctor]
+sema2-defaulted-ill-formed.cpp:7:12: note: explicitly defaulted function was implicitly deleted here
+sema2-defaulted-ill-formed.cpp:7:37: note: default constructor of 'C' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+sema2-defaulted-ill-formed.cpp:10:9: error: default initialization of an object of const type 'const P' without a user-provided default constructor [dcl.init]

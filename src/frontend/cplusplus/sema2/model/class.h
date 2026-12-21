@@ -119,6 +119,10 @@ class Class : public Declaration
     bool has_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
+    /* [class.default.ctor]/4: default-initialization does what the
+       implicit default constructor does: none is declared, or the declared
+       one is defaulted ([dcl.fct.def.default]/5) */
+    bool default_constructor_is_implicit() const;
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
     bool declares_copy_constructor() const;
@@ -134,6 +138,9 @@ class Class : public Declaration
     bool has_nontrivial_copy() const;
     /* [class.dtor]: its declared destructor */
     Optional<Function> destructor() const;
+    /* [class.dtor]/10: its declared destructor when user-provided (none:
+       the implicit one is called, or the defaulted one, defined as it) */
+    Optional<Function> provided_destructor() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual

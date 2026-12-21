@@ -155,11 +155,12 @@ void Context::make_constructor(Function function, Class of)
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
        class X, a non-explicit constructor having no parameters is
        implicitly declared as defaulted"; a declared one is not trivial
-       (/3: "not user-provided") */
-    record.nontrivial_default_constructor = true;
+       (/3: "not user-provided"; make_defaulted's is) */
     ParameterList parameters = function.parameters();
-    if (parameters.empty() && !parameters.variadic())
+    if (parameters.empty() && !parameters.variadic()) {
         record.default_constructor = function.index();
+        record.nontrivial_default_constructor = true;
+    }
     /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other
@@ -186,6 +187,21 @@ void Context::make_destructor(Function function, Class of)
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     record.destructor = function.index();
     record.nontrivial_destructor = true;
+}
+
+void Context::make_defaulted(Function function, Class of)
+{
+    Storage::DeclarationRecord &d = storage.declarations[function.index()];
+    d.defined = true;
+    storage.functions[d.detail.function_record()].defaulted = true;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    /* [class.dtor]/8: trivial "if it is not user-provided and if: the
+       destructor is not virtual" and its subobjects' are */
+    if (function.name().is_destructor())
+        record.nontrivial_destructor = function.is_virtual();
+    else
+        record.nontrivial_default_constructor = false;
 }
 
 void Context::member_initializers(Function constructor,

@@ -77,7 +77,7 @@ static void put_address(OwnedArray<cc::RawRelocation> &relocations,
 
 Symbol Lowering::base_destructor(Class c)
 {
-    if (auto declared = c.destructor())
+    if (auto declared = c.provided_destructor())
         return function_symbol(*declared);
     return implicit_member(c, true);
 }
@@ -256,7 +256,7 @@ Symbol Lowering::deleting_destructor(Class c)
     if (auto made = symbols_of(c).deleting)
         return *made;
     OwnedBuffer name;
-    auto declared = c.destructor();
+    auto declared = c.provided_destructor();
     if (declared)
         Mangler(context, name.get()).deleting_destructor_symbol(*declared);
     else

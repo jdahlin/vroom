@@ -201,6 +201,27 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
     return function;
 }
 
+/* [dcl.fct.def.default]/1: "A function definition whose function-body is
+   of the form = default ; is called an explicitly-defaulted definition";
+   /2.1: it shall "be a special member function or a comparison operator
+   function".  Of them, a default constructor and a destructor defaulted
+   in their class, defined as the implicit ones ([class.default.ctor]/4,
+   [class.dtor]/10) */
+Analysed<Function>
+DeclarationRules::defaulted_definition(syntax::FunctionBody written,
+                                       Function function, Class of)
+{
+    ParameterList parameters = function.parameters();
+    bool default_constructor = function.is_constructor() &&
+                               parameters.empty() && !parameters.variadic();
+    if (!default_constructor && !function.name().is_destructor())
+        return context.not_yet(written, "dcl.fct.def.default",
+                               "a defaulted copy, move or comparison "
+                               "function");
+    context.make_defaulted(function, of);
+    return function;
+}
+
 Analysed<Statement>
 DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 FunctionParameters parameters,

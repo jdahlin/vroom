@@ -273,6 +273,10 @@ class DeclarationRules
     /* [dcl.fct.def.delete]/1: `function` defined as deleted */
     Analysed<Function> deleted_definition(syntax::FunctionBody written,
                                           Function function, bool redeclared);
+    /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
+       its class */
+    Analysed<Function> defaulted_definition(syntax::FunctionBody written,
+                                            Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     Analysed<Statement> function_body(syntax::FunctionBody written,

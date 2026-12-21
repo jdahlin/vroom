@@ -136,6 +136,11 @@ class Function : public Declaration
     /* [dcl.fct.def.delete]/1: "A function definition whose function-body
        is of the form = delete ; is called a deleted definition" */
     bool is_deleted() const;
+    /* [dcl.fct.def.default]/5: "A function is user-provided if it is
+       user-declared and not explicitly defaulted or deleted on its first
+       declaration": a special member function defaulted there, defined
+       as the implicit one would be */
+    bool is_defaulted() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* [class.mfct]: the class it is a member of, for a member function */
