@@ -1346,6 +1346,13 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
                    "lowering __builtin_alloca where a variable length array "
                    "is in scope");
         return b.stack_allocate(arguments[0]);
+    case BuiltinId::MemCmp:
+    case BuiltinId::MemChr:
+    case BuiltinId::MemCpy:
+    case BuiltinId::MemMove:
+    case BuiltinId::MemSet:
+    case BuiltinId::StrCmp:
+    case BuiltinId::StrLen:
     case BuiltinId::None:
     case BuiltinId::AddressOf:
     case BuiltinId::ConstantP:
@@ -1362,7 +1369,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     bool variadic = false;
     OwnedArray<Type> parameter_types;
     if (e.kind() == ExpressionKind::Call &&
-        e.called().builtin() != BuiltinId::None)
+        (e.called().builtin() == BuiltinId::Expect ||
+         e.called().builtin() == BuiltinId::Alloca))
         return builtin_call(e, b);
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
@@ -1501,6 +1509,14 @@ Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
         return *made;
+    /* a builtin of the C library's is a call of its function */
+    if (f.builtin() != BuiltinId::None) {
+        const char *library =
+            builtin_table[static_cast<uint32_t>(f.builtin()) - 1].library;
+        Symbol made = back_end.declared_function(library, strlen(library));
+        symbols[f.index()] = made;
+        return made;
+    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());

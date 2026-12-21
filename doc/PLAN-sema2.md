@@ -1109,6 +1109,10 @@ variable it cannot evaluate (clang folds some), and lowering
 `__builtin_alloca` where a variable length array is in scope (the
 array's end would give the block back, as GCC documents of its own).
 
+The memory and string builtins (`memcpy`, `memmove`, `memset`, `memcmp`,
+`memchr`, `strcmp`, `strlen`) are calls of the C library's functions.
+Not yet: their constant evaluation, which needs addresses.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,

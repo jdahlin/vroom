@@ -1,0 +1,2 @@
+sema2-builtin-memory-not-yet.cpp:4:15: error: -fsema2 does not analyse the constant evaluation of this builtin yet [expr.const]
+sema2-builtin-memory-not-yet.cpp:5:15: error: -fsema2 does not analyse __builtin_constant_p of this operand yet [expr.const]

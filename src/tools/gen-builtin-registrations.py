@@ -237,13 +237,32 @@ SEMA2_BUILTINS = (
     ('IsConstantEvaluated', 'IsConstantEvaluated',
      '__builtin_is_constant_evaluated', 'bool()', {'NoThrow', 'Constexpr'},
      None),
+    ('BuiltinMemCmp', 'MemCmp', '__builtin_memcmp',
+     'int(void const*, void const*, size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow', 'Constexpr'}, None),
+    ('MemChr', 'MemChr', '__builtin_memchr', 'void*(void const*, int, size_t)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('MemCpy', 'MemCpy', '__builtin_memcpy', 'void*(void*, void const*, size_t)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('MemMove', 'MemMove', '__builtin_memmove',
+     'void*(void*, void const*, size_t)', {'NoThrow', 'Constexpr'}, None),
+    ('MemSet', 'MemSet', '__builtin_memset', 'void*(void*, int, size_t)',
+     {'NoThrow'}, None),
+    ('StrCmp', 'StrCmp', '__builtin_strcmp', 'int(char const*, char const*)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('StrLen', 'StrLen', '__builtin_strlen', 'size_t(char const*)',
+     {'NoThrow', 'Constexpr'}, None),
 )
+# the builtins that are calls of the C library's function of the same name
+SEMA2_LIBRARY = ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen')
 SEMA2_TYPES = {
     'bool': 'Bool',
     'int': 'Int',
     'long int': 'LongInt',
     'size_t': 'Size',
     'void*': 'VoidPointer',
+    'void const*': 'ConstVoidPointer',
+    'char const*': 'ConstCharPointer',
 }
 
 
@@ -258,11 +277,17 @@ def generate_sema2(reader):
         if len(found) != 1:
             raise ValueError(f'{record}: expected one {name}, got {len(found)}')
         row, = found
-        # __builtin_alloca alone is a library function's alias
-        library = (('alloca', 'stdlib.h') if id_ == 'Alloca' else ('', ''))
+        short = name.removeprefix('__builtin_')
+        # the record's alias of a library function, and its header
+        alias = ('', '')
+        if id_ == 'Alloca':
+            alias = ('alloca', 'stdlib.h')
+        elif short in SEMA2_LIBRARY:
+            alias = (short, 'string.h')
+        library = short if short in (*SEMA2_LIBRARY, 'memcmp') else ''
         if (row['prototype_template'] != prototype
                 or set(row['attributes']) != attributes or row['features']
-                or (row['alias_of'], row['header']) != library):
+                or (row['alias_of'], row['header']) != alias):
             raise ValueError(f'{record}: its contract changed')
         result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
                                           prototype).groups()
@@ -282,7 +307,7 @@ def generate_sema2(reader):
             f'BuiltinType::{returns},\n'
             f'                      {{BuiltinType::{types[0]}, '
             f'BuiltinType::{types[1]}, BuiltinType::{types[2]}}},\n'
-            f'                      {count}, {", ".join(flags)}}},')
+            f'                      {count}, {", ".join(flags)}, "{library}"}},')
     ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
     types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
     return f'''{GENERATED}
@@ -316,6 +341,8 @@ struct BuiltinDescriptor {{
     bool constexpr_;
     bool custom_checked;
     bool unevaluated;
+    /* the C library's function it calls, or "" */
+    const char *library;
 }};
 
 inline constexpr std::array builtin_table = {{

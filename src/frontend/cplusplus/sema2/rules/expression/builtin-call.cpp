@@ -37,6 +37,12 @@ static Type builtin_type(Context &context, BuiltinType type)
         return Type::fundamental(context.size_type());
     case BuiltinType::VoidPointer:
         return context.pointer_to(Type::fundamental(FundamentalType::Void));
+    case BuiltinType::ConstVoidPointer:
+        return context.pointer_to(Type::fundamental(FundamentalType::Void)
+                                      .qualified({.const_ = true}));
+    case BuiltinType::ConstCharPointer:
+        return context.pointer_to(Type::fundamental(FundamentalType::Char)
+                                      .qualified({.const_ = true}));
     case BuiltinType::None:
         break;
     }
@@ -103,6 +109,10 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                 return value.failure();
             if (*value)
                 constant = 1;
+            else if (rules.refused_quietly())
+                return context.not_yet(place, "expr.const",
+                                       "__builtin_constant_p of this "
+                                       "operand");
             else if (reads_const_variable(operand))
                 return context.not_yet(place, "expr.const",
                                        "__builtin_constant_p of a const "
@@ -119,6 +129,13 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             TypeTraitKind::IsConstantEvaluated, {}));
     case BuiltinId::Expect:
     case BuiltinId::Alloca:
+    case BuiltinId::MemCmp:
+    case BuiltinId::MemChr:
+    case BuiltinId::MemCpy:
+    case BuiltinId::MemMove:
+    case BuiltinId::MemSet:
+    case BuiltinId::StrCmp:
+    case BuiltinId::StrLen:
         break;
     case BuiltinId::None:
         VBUG("no builtin in the table");

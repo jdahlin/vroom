@@ -27,6 +27,15 @@ static EvaluationResult unsupported_call(Expression call, const char *what)
    evaluated */
 EvaluationResult Evaluator::builtin_call(Expression call, BuiltinId builtin)
 {
+    const BuiltinDescriptor &described =
+        builtin_table[static_cast<uint32_t>(builtin) - 1];
+    /* (a constexpr library function reads through addresses) */
+    if (builtin != BuiltinId::Expect && described.constexpr_) {
+        if (folding())
+            return {.status = EvaluationStatus::NotConstant};
+        return unsupported_call(call, "the constant evaluation of this "
+                                      "builtin");
+    }
     if (builtin != BuiltinId::Expect)
         return failed_call(Violation::NonConstexprCall, call);
     Expression::Arguments arguments = call.arguments();
