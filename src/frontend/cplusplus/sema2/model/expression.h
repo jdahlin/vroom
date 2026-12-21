@@ -7,6 +7,7 @@
 #include "location.h"
 #include "type-trait.h"
 #include "type.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -286,30 +287,36 @@ class Expression : public Handle<ExpressionIndex>
 class Expression::Arguments
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Expression>
     {
       public:
+        Iterator() = default;
         Iterator(Expression call, uint32_t at) : call(call), at(at)
         {
         }
         Expression operator*() const
         {
-            return call.argument(at);
+            return call->argument(at);
         }
         Iterator &operator++()
         {
             at++;
             return *this;
         }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
         /* (iterators of one range: the same call) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.call == b.call && a.at == b.at;
+            return a.at == b.at;
         }
 
       private:
-        Expression call;
-        uint32_t at;
+        Optional<Expression> call;
+        uint32_t at = 0;
     };
     explicit Arguments(Expression call) : call(call)
     {

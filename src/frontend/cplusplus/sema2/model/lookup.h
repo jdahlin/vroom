@@ -9,6 +9,7 @@
 #pragma once
 
 #include "scope.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -52,9 +53,10 @@ class LookupResult
   public:
     /* the declarations found, for a range-for: the first, then the
        others of the name in its scope, in declaration order */
-    class Iterator
+    class Iterator : public ForwardIterator<Iterator, Declaration>
     {
       public:
+        Iterator() = default;
         /* the entity found (an introduction's target) */
         Declaration operator*() const;
         LookupEntry entry() const;
@@ -70,7 +72,7 @@ class LookupResult
             : home(home), at(at)
         {
         }
-        const Storage *home;
+        const Storage *home{};
         Optional<DeclarationIndex> at;
     };
     /* nothing found */

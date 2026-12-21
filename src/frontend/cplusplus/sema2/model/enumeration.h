@@ -7,6 +7,7 @@
 #include "declaration.h"
 #include "scope.h"
 #include "type.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -70,9 +71,10 @@ class Enumerator : public Declaration
 class Enumeration::Enumerators
 {
   public:
-    class Iterator
+    class Iterator : public ForwardIterator<Iterator, Enumerator>
     {
       public:
+        Iterator() = default;
         Enumerator operator*() const;
         Iterator &operator++();
         friend bool operator==(Iterator a, Iterator b)
@@ -87,9 +89,9 @@ class Enumeration::Enumerators
             : storage(storage), at(at), left(left)
         {
         }
-        const Storage *storage;
+        const Storage *storage{};
         Optional<DeclarationIndex> at;
-        uint32_t left;
+        uint32_t left = 0;
     };
     Iterator begin() const
     {

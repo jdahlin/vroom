@@ -9,6 +9,7 @@
 #include "function.h"
 #include "scope.h"
 #include "type.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -31,9 +32,10 @@ struct BaseClass;
 class BaseList
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, BaseClass>
     {
       public:
+        Iterator() = default;
         Iterator(const Storage *home, BaseIndex at) : home(home), at(at)
         {
         }
@@ -43,13 +45,18 @@ class BaseList
             at = at.after(1);
             return *this;
         }
+        Iterator &operator--()
+        {
+            at = at.before(1);
+            return *this;
+        }
         friend bool operator==(Iterator a, Iterator b)
         {
             return a.home == b.home && a.at == b.at;
         }
 
       private:
-        const Storage *home;
+        const Storage *home{};
         BaseIndex at;
     };
     BaseList(const Storage &home, BaseIndex first, uint32_t count)

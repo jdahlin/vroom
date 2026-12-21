@@ -12,6 +12,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -455,9 +456,10 @@ class FunctionType
 class FunctionType::ParameterTypes
 {
   public:
-    class Iterator
+    class Iterator : public ForwardIterator<Iterator, Type>
     {
       public:
+        Iterator() = default;
         Type operator*() const;
         Iterator &operator++();
         friend bool operator==(Iterator a, Iterator b)
@@ -471,9 +473,9 @@ class FunctionType::ParameterTypes
             : storage(storage), link(link)
         {
         }
-        const Storage *storage;
+        const Storage *storage{};
         /* the link to the next parameter type; 0 after the last */
-        uint32_t link;
+        uint32_t link = 0;
     };
     Iterator begin() const
     {

@@ -7,6 +7,7 @@
 #include "declaration.h"
 #include "scope.h"
 #include "statement.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -49,9 +50,10 @@ struct FunctionParameters {
 class ParameterList
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Parameter>
     {
       public:
+        Iterator() = default;
         Iterator(const Storage *home, ParameterIndex at) : home(home), at(at)
         {
         }
@@ -61,13 +63,18 @@ class ParameterList
             at = at.after(1);
             return *this;
         }
+        Iterator &operator--()
+        {
+            at = at.before(1);
+            return *this;
+        }
         friend bool operator==(Iterator a, Iterator b)
         {
             return a.home == b.home && a.at == b.at;
         }
 
       private:
-        const Storage *home;
+        const Storage *home{};
         ParameterIndex at;
     };
     ParameterList(const Storage &home, FunctionParameters list)

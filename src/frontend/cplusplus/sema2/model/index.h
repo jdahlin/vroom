@@ -37,6 +37,14 @@ template <typename Tag> class Index
         check_element(offset <= UINT32_MAX - 1 - from);
         return at(from + offset);
     }
+    /* the record offset places before it, in the same run */
+    constexpr Index before(uint32_t offset) const
+        requires made_in_runs<Tag>
+    {
+        uint32_t from = position();
+        check_element(offset <= from);
+        return at(from - offset);
+    }
     friend constexpr bool operator==(Index, Index) = default;
 
   private:

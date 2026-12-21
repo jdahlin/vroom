@@ -6,6 +6,7 @@
 #include "expression.h"
 #include "variable.h"
 #include "frontend/cplusplus/optional.h"
+#include "iterator.h"
 
 namespace cplusplus::sema2
 {
@@ -62,31 +63,37 @@ class Statement : public Handle<StatementIndex>
 class Statement::Variables
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Variable>
     {
       public:
+        Iterator() = default;
         Iterator(Statement declaration, uint32_t at)
             : declaration(declaration), at(at)
         {
         }
         Variable operator*() const
         {
-            return declaration.variable(at);
+            return declaration->variable(at);
         }
         Iterator &operator++()
         {
             at++;
             return *this;
         }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
         /* (iterators of one range: the same declaration) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.declaration == b.declaration && a.at == b.at;
+            return a.at == b.at;
         }
 
       private:
-        Statement declaration;
-        uint32_t at;
+        Optional<Statement> declaration;
+        uint32_t at = 0;
     };
     explicit Variables(Statement declaration) : declaration(declaration)
     {
@@ -116,30 +123,36 @@ class Statement::Variables
 class Statement::Statements
 {
   public:
-    class Iterator
+    class Iterator : public BidirectionalIterator<Iterator, Statement>
     {
       public:
+        Iterator() = default;
         Iterator(Statement compound, uint32_t at) : compound(compound), at(at)
         {
         }
         Statement operator*() const
         {
-            return compound.statement(at);
+            return compound->statement(at);
         }
         Iterator &operator++()
         {
             at++;
             return *this;
         }
+        Iterator &operator--()
+        {
+            at--;
+            return *this;
+        }
         /* (iterators of one range: the same compound) */
         friend bool operator==(Iterator a, Iterator b)
         {
-            return a.compound == b.compound && a.at == b.at;
+            return a.at == b.at;
         }
 
       private:
-        Statement compound;
-        uint32_t at;
+        Optional<Statement> compound;
+        uint32_t at = 0;
     };
     explicit Statements(Statement compound) : compound(compound)
     {
