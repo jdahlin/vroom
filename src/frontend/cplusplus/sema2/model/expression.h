@@ -12,6 +12,7 @@ namespace cplusplus::sema2
 {
 
 class Function;
+class DataMember;
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -25,6 +26,13 @@ enum class ExpressionKind : uint8_t {
                        variable or a function, an lvalue */
     LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
     Call,           /* [expr.call]: a call of a named function */
+    MemberCall,     /* [expr.call]/2: a call of a non-static member function
+                       for an object, its address the first of the
+                       arguments ([class.this]/1) */
+    This,           /* [expr.prim.this]/2: the object a non-static member
+                       function is called for, a prvalue pointer */
+    IndirectCall,   /* [expr.call]/1: a call through a prvalue of function
+                       pointer type */
     Conversion,     /* [conv]: a prvalue converted to another type, a
                        prvalue */
     AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
@@ -42,6 +50,14 @@ enum class ExpressionKind : uint8_t {
                        of an unevaluated operand */
     Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
                        enumerator, a prvalue ([dcl.enum]/2: a constant) */
+    Member,         /* [expr.ref]: a non-static data member of the object a
+                       glvalue designates, an lvalue or an xvalue */
+    SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
+                       constant, a prvalue, of a type-id or an unevaluated
+                       operand */
+    Materialize,    /* [conv.rval]: a prvalue of class type made into a
+                       temporary object, which it initializes, an xvalue
+                       (the operand() is the prvalue) */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -154,6 +170,11 @@ class Expression : public Handle<ExpressionIndex>
     Type trait_argument(uint32_t i) const;
     /* [lex.literal]: a Literal's kind */
     LiteralCategory literal_category() const;
+    /* SizeOf: an alignof; the unevaluated operand of an expression's
+       (none of a type-id's); the type measured */
+    bool measures_alignment() const;
+    Optional<Expression> measured_operand() const;
+    Type measured_type() const;
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t" */
     bool is_null_pointer_constant() const;
@@ -161,8 +182,23 @@ class Expression : public Handle<ExpressionIndex>
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
        operand a Conversion converts; [expr.unary.op]: the operand of &, *
-       or a Unary; [expr.unary.noexcept]: noexcept's */
+       or a Unary; [expr.unary.noexcept]: noexcept's; [conv.rval]: the
+       prvalue a Materialize makes an object of */
     Expression operand() const;
+    /* [expr.call]: a call, of whatever callee (a function named, a member
+       function for an object, a pointer's): the view of consumers that
+       need no more than the call (arguments(), its result) */
+    bool is_call() const
+    {
+        return kind() == ExpressionKind::Call ||
+               kind() == ExpressionKind::MemberCall ||
+               kind() == ExpressionKind::IndirectCall;
+    }
+    /* Member: the object expression (of E1->E2, *E1), the member, and
+       whether it was written with -> */
+    Expression object() const;
+    DataMember accessed_member() const;
+    bool through_arrow() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
     /* a Conversion a cast wrote, and which ([expr.cast],
@@ -189,9 +225,17 @@ class Expression : public Handle<ExpressionIndex>
        operand" */
     Expression assigned_operand() const;
     Optional<BinaryOperator> compound_operator() const;
-    /* [expr.call]/1: the function a Call calls */
+    /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
-    /* [expr.call]/7: a Call's arguments, each converted to its parameter's
+    /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
+       of `this` in the call, [class.this]/1) */
+    Expression object_pointer() const;
+    /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
+       calls through, and the function type it points to */
+    Expression callee() const;
+    FunctionType callee_type() const;
+    /* [expr.call]/7: a call's arguments (of a MemberCall, after its
+       object), each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
     class Arguments;
     Arguments arguments() const;

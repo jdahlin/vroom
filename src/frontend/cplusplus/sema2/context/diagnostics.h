@@ -10,6 +10,7 @@
 
 #include "common/fail.h"
 
+#include "../model/declaration.h"
 #include "../model/type.h"
 #include "analysed.h"
 #include "diagnostic-text.h"
@@ -96,6 +97,9 @@ class Diagnostics : public SourceReader
     /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
        `const int *const`, `int[3]`, `int (*)(int)` */
     void append_type(DiagnosticText &out, Type type) const;
+    /* [impl.clang] a declaration's name as clang prints it, qualified by
+       the namespaces and classes it is a member of: `N::J`, `N::S` */
+    void append_qualified_name(DiagnosticText &out, Declaration d) const;
     /* how many errors were reported */
     uint32_t errors() const
     {
@@ -126,6 +130,10 @@ class Diagnostics : public SourceReader
         size_t length = 0;
         const char *text = spelling(name, &length);
         out.append(text, length);
+    }
+    void append_argument(DiagnosticText &out, Declaration d) const
+    {
+        append_qualified_name(out, d);
     }
     void append_argument(DiagnosticText &out, common::Int128 value) const
     {

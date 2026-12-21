@@ -317,8 +317,15 @@ One resolution is an object (`rules/overload/`, `OverloadResolution`,
 `function-call.cpp`) passes each to `consider` ([over.match.viable]), then
 asks `best_viable_function` ([over.match.best]), which ranks, finds an
 ambiguity and reports it; the caller initializes the parameters from the
-arguments after.  It ranks what the subset has (identity and the
-ellipsis); a resolution needing more is refused.  Templates, constraints,
+arguments after.  When more than one candidate is viable by its
+parameter count, it forms each argument's implicit conversion sequence
+(`implicit-conversion-sequence.cpp`, [over.best.ics], ported from
+`sema/overload/`: standard conversion sequences, reference binding, the
+ellipsis) into one row per candidate on the scratch stack, and compares
+them by [over.ics.rank]; one candidate alone is returned without them, so
+its parameters' initialization says why an argument does not convert.  A
+sequence the model cannot form yet (a class type: derived-to-base and
+user-defined conversions) is refused.  Templates, constraints,
 user-defined conversions and deduction guides come with their rules.
 
 ## Names and locations
@@ -847,6 +854,45 @@ specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
 - Substitution failure, speculation and recovery after an error: their
   rules decide whether they are a third `Failure` or a context of their
   own ("Results of analysis").
+
+### One authority per semantic question (reviews of #1501, 2026-12-20/21)
+
+The reviews of #1501 found the same question answered in several places,
+and work repeated.  Three invariants hold for new rules, each with a
+check that does not depend on the machine's speed:
+
+1. **Each expression is analysed once per semantic context.**  A rule
+   that consumes an analysed child never goes back to its syntax for the
+   same answer (a call's callee: the object and the member's lookup are
+   kept and the callee is built from them).  Speculative analysis and a
+   different evaluation context are explicit exceptions.  Checked by
+   sema2-model's workloads (records against N; the chain workload bounds
+   p->next()->self()... to linear).
+2. **Each conversion is classified once and the result kept.**
+   `ConversionRules::sequence` (over `classify` and `classify_pointer`)
+   answers a `StandardConversion` (the operation, its rank from one
+   table, the [over.ics.rank] tie-breakers).  Overload resolution ranks
+   the sequences that hold it and returns the chosen function's;
+   initialization applies them (`convert_argument`) without classifying
+   again.  A lone viable function is not ranked: initialization
+   classifies its arguments, once.  Casts use the same classification.
+3. **Lowering consumes semantic decisions; it never rebuilds them from an
+   expression's shape.**  A reference bound to a class prvalue is a
+   `Materialize` node ([conv.rval]); a class assignment's value is the
+   glvalue its `const X&` binds to.
+
+Each question has one owner:
+
+| Question | Owner | Done | Left |
+|---|---|---|---|
+| Lookup | `rules/basic/name-lookup`, `qualified-lookup`, `argument-dependent-lookup` | ADL as one rule (associated types, /3's suppression, the functions of Y not in X), the inline closure of its namespaces; a lookup answers `LookupEntry`s (introduction, target, the scope searched) | member lookup reads a class's scope directly; the inline namespace relation is found by scanning declarations (store it in the model before large headers; not measured) |
+| Access | `rules/class/access` | every qualified lookup into a class, E1.E2, the member function selected; a using-declaration's own access | friends, bases, the naming class through inheritance |
+| Conversions | `rules/conversion` | standard conversion sequences classified once, ranked by overload resolution, applied by initialization; class arguments ranked (identity, direct reference binding) | reference binding is decided twice: `ConversionSequenceRules::reference` for ranking and `bind_reference` for a lone function or a declaration; one owner before user-defined conversions |
+| Calls | `Expression::is_call()` | the consumers that need only the call (object initialization, constant evaluation) | switches still list Call, MemberCall and IndirectCall where they differ |
+| Temporaries and copies | the model | `Materialize`; class assignment binds its parameter | temporaries of scalar type, destruction, copy elision's cases |
+| Class properties | class completion | | copyability, triviality, deleted members computed when the class is completed (`deleted_assignment()` walks the members per use); before constructors |
+| Call signatures | `Lowering::abi_signature` (`lower/objects.cpp`) | a function's definition and its calls take one `AbiSignature`: the result's passing, the object pointer, each parameter's, the VIR signature in that order | constructors, destructors, other calling conventions add to it, not to either path |
+| ABI classification | `lower/objects.cpp`, `codegen::gen::classify_by_size` | an aggregate over 64 bytes is in memory by its size alone: no field is expanded (`struct S { char x[1000000]; }` passed by value: peak RSS 24.9 MiB before, 12.9 MiB after, as for 10 bytes) | a completed class's classification is not cached (each use classifies at most 64 bytes of fields) |
 
 ## Steps
 

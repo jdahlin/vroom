@@ -73,6 +73,10 @@ class LookupResult
         const Storage *home;
         Optional<DeclarationIndex> at;
     };
+    /* nothing found */
+    LookupResult() : found(none_value)
+    {
+    }
     Iterator begin() const;
     Iterator end() const
     {

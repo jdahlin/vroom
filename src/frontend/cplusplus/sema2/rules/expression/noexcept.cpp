@@ -37,13 +37,26 @@ static OperandEffects effects(Expression e)
     /* (a noexcept-expression's own operand is unevaluated: a leaf) */
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::This:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return found;
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
         found.throwing = !e.called().parameters().non_throwing();
+        if (e.kind() == ExpressionKind::MemberCall)
+            found.add(effects(e.object_pointer()));
+        for (Expression argument : e.arguments())
+            found.add(effects(argument));
+        return found;
+    /* [except.spec]/13: a call through a pointer to a function whose type
+       is not non-throwing is potentially-throwing */
+    case ExpressionKind::IndirectCall:
+        found = effects(e.callee());
+        found.throwing = !e.callee_type().is_noexcept();
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
@@ -52,7 +65,10 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
+    case ExpressionKind::Materialize:
         return effects(e.operand());
+    case ExpressionKind::Member:
+        return effects(e.object());
     case ExpressionKind::Binary:
         found = effects(e.left());
         found.add(effects(e.right()));

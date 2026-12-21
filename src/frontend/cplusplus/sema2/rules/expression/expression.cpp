@@ -2,7 +2,10 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../class/access.h"
+#include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
@@ -160,7 +163,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
     Name name = context.name(identifier);
-    auto found = context.unqualified_lookup(name).first();
+    auto looked_up = NameLookup(context).unqualified(name, identifier);
+    if (!looked_up)
+        return looked_up.failure();
+    auto found = looked_up->first();
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
@@ -169,19 +175,36 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
-    auto variable = found->as_variable();
+    return named_entity(identifier, *looked_up);
+}
+
+/* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
+   found for the name `identifier` */
+Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
+                                                   LookupResult found)
+{
+    /* [class.mfct.non-static]/3: a non-static data member's name is
+       (*this).name */
+    if (auto data_member = found.first()->as_data_member()) {
+        auto object = implicit_object(identifier, *data_member);
+        if (!object)
+            return object.failure();
+        return data_member_access(context.location(identifier), *object,
+                                  *data_member, false);
+    }
+    auto variable = found.first()->as_variable();
     if (variable)
         return context.name_expression(context.location(identifier), *variable);
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
-    if (auto enumerator = found->as_enumerator())
+    if (auto enumerator = found.first()->as_enumerator())
         return context.enumerator_expression(context.location(identifier),
                                              *enumerator);
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
-    auto function = found->as_function();
+    auto function = found.first()->as_function();
     uint32_t declarations = 0;
-    for (Declaration d : context.unqualified_lookup(name)) {
+    for (Declaration d : found) {
         (void)d;
         declarations++;
     }
@@ -214,19 +237,22 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = region->lookup(name);
+    auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
+        return found.failure();
+    if (found->empty())
         return not_found_in(context, identifier, *region, "member");
-    Location at = context.location(written);
-    if (auto enumerator = found->as_enumerator())
-        return context.enumerator_expression(at, *enumerator);
-    if (auto variable = found->as_variable();
-        variable && (region->kind() == QualifiedRegion::Kind::Global ||
-                     region->kind() == QualifiedRegion::Kind::Namespace))
-        return context.name_expression(at, *variable);
-    return context.not_yet(written, "expr.prim.id.qual",
-                           "a qualified-id naming other than a variable of "
-                           "a namespace or an enumerator");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *found);
+        !checked)
+        return checked.failure();
+    /* [class.qual]: a class's member named so waits for C3's static
+       members */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !found->first()->as_enumerator())
+        return context.not_yet(written, "expr.prim.id.qual",
+                               "a qualified-id naming a member of a class");
+    return named_entity(identifier, *found);
 }
 
 /* clang: "use of undeclared identifier 'x'" */
@@ -240,6 +266,8 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
+    if (written.of_type() || written.of_expression())
+        return size_or_alignment(written);
     SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
     if (op.is(PreprocessingOpOrPunc::Plus))
@@ -257,8 +285,12 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return operand.failure();
     Location at = context.location(written);
     /* [over.match.oper]/1: an operand of class type may find an
-       operator function */
-    if (operand->type().as_class())
+       operator function; /12: "If the operator is the operator ,, the
+       unary operator &, or the operator ->, and there are no viable
+       functions, then the operator is assumed to be the built-in
+       operator" (sema2 declares no operator function yet: none is
+       viable) */
+    if (star && operand->type().as_class())
         return context.not_yet(written, "over.match.oper",
                                "an operator on an operand of class type");
     if (!star) {
@@ -363,7 +395,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return context.not_yet(token, "expr.prim.this", "this");
+        return this_expression(token);
     /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
        a prvalue of type std::nullptr_t" */
     case StandardKeyword::Nullptr:

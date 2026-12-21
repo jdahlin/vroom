@@ -1,0 +1,8 @@
+sema2-access-names.cpp:17:15: error: 'T' is a private member of 'A' [class.access]
+sema2-access-names.cpp:8:11: note: implicitly declared private here
+sema2-access-names.cpp:18:39: error: 'v' is a private member of 'A' [class.access]
+sema2-access-names.cpp:9:16: note: implicitly declared private here
+sema2-access-names.cpp:19:39: error: 'N' is a private member of 'A' [class.access]
+sema2-access-names.cpp:10:16: note: implicitly declared private here
+sema2-access-names.cpp:20:22: error: 'u' is a private member of 'A' [class.access]
+sema2-access-names.cpp:11:12: note: implicitly declared private here

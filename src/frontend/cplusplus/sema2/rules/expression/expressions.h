@@ -11,6 +11,19 @@ namespace cplusplus::sema2
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
+class OverloadResolution;
+struct ConversionSequence;
+
+/* [expr.ref]: E1.E2 or E1->E2 looked up: the object glvalue (of E1->E2,
+   *E1), the member as written, and what its name finds in the class */
+struct MemberLookup {
+    Expression object;
+    SyntaxElement member;
+    Name name;
+    LookupResult found;
+    bool arrow = false;
+};
+
 class ExpressionRules
 {
   public:
@@ -25,9 +38,17 @@ class ExpressionRules
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
-    Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> qualified_id(QualifiedId written);
+    Analysed<Expression> named_entity(SyntaxElement identifier,
+                                      LookupResult found);
+    Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    /* [expr.sizeof], [expr.alignof] */
+    Analysed<Expression> size_or_alignment(UnaryOperation written);
+    [[gnu::cold, gnu::noinline]] Failed incomplete_operand(SyntaxElement at,
+                                                           const char *label,
+                                                           const char *spelled,
+                                                           Type type);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);
     Failed invalid_argument(UnaryOperation written, Expression operand);
@@ -80,6 +101,50 @@ class ExpressionRules
     no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    Expression data_member_access(Location at, Expression object,
+                                  DataMember member, bool arrow);
+    /* [expr.prim.this] */
+    Analysed<Expression> this_expression(SyntaxElement at);
+    /* [class.mfct.non-static]/3: the object *this a member's name in a
+       member function implies */
+    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    /* [over.call.func]/2: a call of the member functions `found` for
+       `object` (a glvalue of class type) */
+    Analysed<Expression> member_function_call(
+        SyntaxElement callee, Name name, Expression object, LookupResult found,
+        const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<SyntaxElement> &written, Location closing);
+    /* [expr.call]/7: the arguments as written, analysed into `out` */
+    Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
+                           ScratchFrame<Expression> *out);
+    [[gnu::cold, gnu::noinline]] Failed not_a_class(SyntaxElement op,
+                                                    Type type);
+    Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
+                                          Expression right);
+    Analysed<Expression> named_call(SyntaxElement callee, Name name,
+                                    LookupResult found, bool argument_dependent,
+                                    const ScratchFrame<Expression> &arguments,
+                                    const ScratchFrame<SyntaxElement> &written);
+    /* [expr.call]/1: a call of a function lvalue or through a prvalue of
+       function pointer type */
+    /* (`analysed`: the callee, when the call's rule analysed it already:
+       each expression is analysed once) */
+    Analysed<Expression>
+    call_through(PostfixOperationCall call, Optional<Expression> analysed,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
+    /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
+    Analysed<Expression> member_expression(const MemberLookup &member);
+    /* [expr.call]/7, /12: each argument passed to its parameter, of
+       `parameters`, or through the ellipsis, appended to `converted` */
+    Analysed<bool>
+    pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
+                   const ScratchFrame<Expression> &arguments,
+                   const ScratchFrame<SyntaxElement> &written,
+                   const ScratchFrame<ConversionSequence> &chosen,
+                   uint32_t first, ScratchFrame<Expression> *converted);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */

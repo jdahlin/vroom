@@ -4,6 +4,8 @@
  */
 #include "context.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -64,6 +66,40 @@ Expression Context::noexcept_result(Location at, Type type, Expression operand,
                            .where = at,
                            .payload = {.noexcept_ = {.operand = operand.index(),
                                                      .value = value}}}));
+}
+
+Expression Context::size_of(Location at, Type type, uint32_t value,
+                            bool alignof_, Optional<Expression> operand,
+                            Type measured)
+{
+    Storage::ExpressionRecord::Measured payload{
+        .value = value,
+        .of = {.type = measured.stored()},
+        .alignof_ = alignof_,
+        .of_expression = static_cast<bool>(operand)};
+    if (operand)
+        payload.of.operand = operand->index();
+    return Expression(storage, storage.expressions.append(
+                                   {.type = type.stored(),
+                                    .category = ValueCategory::Prvalue,
+                                    .kind = ExpressionKind::SizeOf,
+                                    .where = at,
+                                    .payload = {.measured = payload}}));
+}
+
+Expression Context::member_access(Location at, Expression object,
+                                  DataMember member, Type type,
+                                  ValueCategory category, bool arrow)
+{
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = category,
+                           .kind = ExpressionKind::Member,
+                           .where = at,
+                           .payload = {.member = {.object = object.index(),
+                                                  .member = member.index(),
+                                                  .arrow = arrow}}}));
 }
 
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
@@ -243,6 +279,17 @@ Expression Context::binary(Location at, BinaryOperator op, Expression left,
                                                   .op = op}}}));
 }
 
+Expression Context::materialize(Expression prvalue)
+{
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = prvalue.type().stored(),
+                      .category = ValueCategory::Xvalue,
+                      .kind = ExpressionKind::Materialize,
+                      .where = prvalue.where(),
+                      .payload = {.unary = {.glvalue = prvalue.index()}}}));
+}
+
 Expression Context::indirection(Location at, Expression operand, Type object)
 {
     return Expression(
@@ -282,7 +329,40 @@ Expression Context::call(Location at, Function function,
        cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T" (a class's cv stays) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
-    Type result = function.return_type();
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::Call, at);
+    record.payload = {.call = {.function = function.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
+}
+
+Expression Context::member_call(Location at, Function function,
+                                Expression object_pointer,
+                                const ScratchFrame<Expression> &arguments)
+{
+    /* (the object's pointer first, then the arguments: one run) */
+    ScratchFrame<Expression> all(scratch);
+    all.append(object_pointer);
+    for (Expression argument : arguments)
+        all.append(argument);
+    Run<ExpressionIndex> run = list(storage.expression_lists, all.span());
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::MemberCall, at);
+    record.payload = {.call = {.function = function.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
+}
+
+Expression Context::this_pointer(Location at, Type pointer)
+{
+    return Expression(
+        storage, storage.expressions.append({.type = pointer.stored(),
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::This,
+                                             .where = at}));
+}
+
+Storage::ExpressionRecord Context::call_result(Type result, ExpressionKind kind,
+                                               Location at)
+{
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
         category = ValueCategory::Xvalue;
@@ -292,14 +372,25 @@ Expression Context::call(Location at, Function function,
     } else if (!result.as_class()) {
         result = result.unqualified();
     }
-    return Expression(storage,
-                      storage.expressions.append(
-                          {.type = result.stored(),
-                           .category = category,
-                           .kind = ExpressionKind::Call,
-                           .where = at,
-                           .payload = {.call = {.function = function.index(),
-                                                .arguments = run}}}));
+    return {.type = result.stored(),
+            .category = category,
+            .kind = kind,
+            .where = at};
+}
+
+/* [expr.call]/14, as of a call of a named function: of the function type
+   `callee` points to */
+Expression Context::call_through(Location at, Expression callee,
+                                 const ScratchFrame<Expression> &arguments)
+{
+    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
+    FunctionType function =
+        *callee.type().as_pointer()->pointee().as_function_type();
+    Storage::ExpressionRecord record =
+        call_result(function.return_type(), ExpressionKind::IndirectCall, at);
+    record.payload = {
+        .call_through = {.callee = callee.index(), .arguments = run}};
+    return {storage, storage.expressions.append(record)};
 }
 
 /* an operand's index, or none */
@@ -438,7 +529,7 @@ void Context::chain_name(Name name, DeclarationIndex made)
         storage.names.add(current.index(), name, made);
 }
 
-void Context::declare_using(Location at, Declaration target)
+Declaration Context::declare_using(Location at, Declaration target)
 {
     Name name = target.name();
     DeclarationIndex made = storage.declarations.append(
@@ -452,6 +543,7 @@ void Context::declare_using(Location at, Declaration target)
          .next = none_value,
          .same_name = none_value});
     chain_name(name, made);
+    return {storage, made};
 }
 
 FunctionParameters Context::parameters_start() const
@@ -710,10 +802,13 @@ void Context::define_enumeration(Enumeration defined,
     e.signed_values = completed.signed_values;
 }
 
-DataMember Context::declare_data_member(Location at, Name name, Type type)
+DataMember Context::declare_data_member(Location at, Name name, Type type,
+                                        bool mutable_)
 {
-    VariableRecordIndex record = storage.variables.append(
-        {.type = type.stored(), .initializer = none_value});
+    VariableRecordIndex record =
+        storage.variables.append({.type = type.stored(),
+                                  .initializer = none_value,
+                                  .mutable_ = mutable_});
     return DataMember(storage,
                       declare(name, at,
                               {.detail = DeclarationDetail::data_member(record),
@@ -763,20 +858,89 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
+    lay_out(defined);
+}
+
+Optional<ObjectLayout> Context::layout(Type type) const
+{
+    if (type.as_pointer() || type.as_reference())
+        return pointer_layout();
+    if (auto array = type.as_array()) {
+        if (!array->has_bound() || array->is_variable())
+            return none_value;
+        auto element = layout(array->element());
+        if (!element)
+            return none_value;
+        return ObjectLayout{.size = element->size * array->bound(),
+                            .alignment = element->alignment};
+    }
+    if (auto class_ = type.as_class()) {
+        if (!class_->is_defined() || !class_->size())
+            return none_value;
+        return ObjectLayout{.size = class_->size(),
+                            .alignment = class_->alignment()};
+    }
+    if (type.as_function_type())
+        return none_value;
+    return fundamental_layout(type.fundamental_type());
+}
+
+/*
+ * [abi:class-types] II, IV for a class of no base class and no virtual
+ * function (what the model has): each non-static data member in
+ * declaration order at the next offset its alignment allows after the
+ * ones before it (a union's all at 0), a reference as a pointer; the size
+ * the end of the last, rounded up to the class's alignment, the largest
+ * of its members'; a class of no data member takes one byte
+ * ([intro.object]/8: a complete object has a nonzero size).  Ported from
+ * abi/itanium/layout.cpp's data_member and finalization.
+ */
+void Context::lay_out(Class c)
+{
+    bool union_ = c.key() == ClassKey::Union;
+    uint64_t data_size = 0;
+    uint32_t alignment = 1;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto placed = layout(member->type());
+        if (!placed)
+            return;
+        uint64_t offset = 0;
+        if (!union_)
+            offset = (data_size + placed->alignment - 1) / placed->alignment *
+                     placed->alignment;
+        storage
+            .variables[storage.declarations[member->index()]
+                           .detail.variable_record()]
+            .value = offset;
+        data_size = std::max(data_size, offset + placed->size);
+        alignment = std::max(alignment, placed->alignment);
+    }
+    uint64_t size = (data_size + alignment - 1) / alignment * alignment;
+    if (!size)
+        size = alignment;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[c.index()].detail.class_record()];
+    record.size = size;
+    record.alignment = alignment;
+}
+
+void Context::member_accessed(Declaration member, MemberAccess access,
+                              bool written)
+{
+    /* (8: written, the bit beside the access's) */
+    auto bits = static_cast<uint8_t>(access);
+    if (written)
+        bits |= 8;
+    storage.declarations[member.index()].access = bits;
 }
 
 void Context::data_member_accessed(Class c, MemberAccess access)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]
         .data_member_access |= static_cast<uint8_t>(access);
-}
-
-LookupResult Context::unqualified_lookup(Name name) const
-{
-    for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (auto found = region->introduction(name))
-            return LookupResult(found);
-    return LookupResult(none_value);
 }
 
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
@@ -790,6 +954,8 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});
+    if (inline_)
+        storage.scopes[current.index()].inline_namespaces = true;
     return {storage, declared};
 }
 

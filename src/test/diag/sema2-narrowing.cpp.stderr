@@ -1,0 +1,26 @@
+sema2-narrowing.cpp:9:8: error: type 'double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:9:8: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:10:9: error: constant expression evaluates to 300 which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-narrowing.cpp:10:9: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:10:9: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-narrowing.cpp:11:9: error: non-constant-expression cannot be narrowed from type 'long' to 'char' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:11:9: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:12:10: error: non-constant-expression cannot be narrowed from type 'double' to 'float' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:12:10: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:13:10: error: constant expression evaluates to 1.000000e+300 which cannot be narrowed to type 'float' [dcl.init.list]
+sema2-narrowing.cpp:13:10: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:14:8: error: type 'double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:14:8: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:15:10: error: non-constant-expression cannot be narrowed from type 'int' to 'float' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:15:10: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:16:10: error: constant expression evaluates to 16777217 which cannot be narrowed to type 'float' [dcl.init.list]
+sema2-narrowing.cpp:16:10: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:17:13: error: constant expression evaluates to -1 which cannot be narrowed to type 'unsigned int' [dcl.init.list]
+sema2-narrowing.cpp:17:13: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:18:10: error: type 'int *' cannot be narrowed to 'bool' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:18:10: note: insert an explicit cast to silence this issue
+sema2-narrowing.cpp:19:5: error: excess elements in scalar initializer [dcl.init]
+sema2-narrowing.cpp:20:5: error: excess elements in scalar initializer [dcl.init]
+sema2-narrowing.cpp:21:5: error: excess elements in scalar initializer [dcl.init]
+sema2-narrowing.cpp:22:12: error: type 'double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-narrowing.cpp:22:12: note: insert an explicit cast to silence this issue

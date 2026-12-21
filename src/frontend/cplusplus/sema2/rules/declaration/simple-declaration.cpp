@@ -182,10 +182,27 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return context.not_yet(parts.requires_clause, "temp.pre",
                                "a requires-clause");
     }
+    /* [dcl.meaning]/1: a qualified declarator-id's declaration is
+       analysed in the namespace it names */
+    Scope target = context.scope();
+    QualifiedId qualified_id =
+        syntax::qualified_declarator_id(parts.declarator);
+    if (qualified_id) {
+        auto nominated = declarator_qualifier(qualified_id);
+        if (!nominated)
+            return nominated.failure();
+        target = *nominated;
+    }
+    EnteredScope entered(context, target);
+    Restore<bool> qualified(qualified_declarator,
+                            static_cast<bool>(qualified_id));
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
     type = meaning->type;
+    if (qualified_id && !meaning->function && !type.as_function_type() &&
+        !context.declarations_here(context.name(meaning->id)).first())
+        return no_previous_declaration(meaning->id, false, false);
     /* [dcl.fct]/12: "A typedef of function type may be used to declare a
        function but shall not be used to define a function": a declarator
        of function type that is no function declarator declares a function
@@ -229,10 +246,13 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         return context.not_yet(parts.initializer, "dcl.fct.def",
                                "an initializer of a function declarator");
     }
+    Optional<Declaration> last = context.scope().last();
     Analysed<Function> declared =
         function_declaration(meaning, meaning.type, specifiers);
     if (!declared)
         return declared.failure();
+    if (qualified_declarator && !(context.scope().last() == last))
+        return no_previous_declaration(meaning.id, true, false);
     return done;
 }
 
@@ -258,6 +278,15 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (context.scope().is_block())
         return context.not_yet(id, "basic.link",
                                "a block-scope function declaration");
+    /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a
+       ref-qualifier (including a type named by typedef-name ([dcl.typedef],
+       [temp.param])) shall appear only as: the function type for a
+       non-static member function, ..." */
+    if (meaning.parameters.object_cv.any())
+        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
+                                  "non-member function cannot have '{}' "
+                                  "qualifier",
+                                  cv_spelling(meaning.parameters.object_cv));
     ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);

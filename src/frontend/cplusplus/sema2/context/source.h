@@ -36,6 +36,13 @@ enum class OperationFault : uint8_t {
                     mathematically defined" (clang: a NaN) */
 };
 
+/* [basic.types]/4, [basic.align]/1: an object type's size and alignment in
+   bytes on the target */
+struct ObjectLayout {
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+};
+
 struct OperationValue {
     uint64_t value;
     OperationFault fault;
@@ -54,6 +61,8 @@ class SourceReader
     Location location(SyntaxRef written) const;
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
+    /* a node's last token (a call's closing parenthesis) */
+    Location last_location(SyntaxRef written) const;
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
@@ -94,6 +103,13 @@ class SourceReader
        implementation-defined unsigned integer type": unsigned long, or
        unsigned long long where long is narrower than 64 bits (Windows) */
     FundamentalType size_type() const;
+    /* [basic.fundamental], [impl.defined]: a fundamental type's size and
+       alignment on the target (each the size, as the LP64 and LLP64
+       targets have them); none for void, _BitInt and va_list, which the
+       model does not lay out */
+    Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
+    /* [basic.compound]: a pointer's */
+    ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the
        destination type that is congruent to the source integer modulo 2^N,
        where N is the width of the destination type"; [conv.bool]/1: zero

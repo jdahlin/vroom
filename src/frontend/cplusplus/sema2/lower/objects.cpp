@@ -1,0 +1,168 @@
+/*
+ * objects.cpp: objects of class type in the lowering (doc/PLAN-sema2.md,
+ * "Lowering"): their frame objects, their initialization by a copy or a
+ * call, and how they are passed and returned ([abi:calls]: the target's
+ * classification of their scalars, codegen::gen::classify).  Ported from
+ * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
+ * function-body.cpp).
+ */
+#include "lowering.h"
+#include "../model/class.h"
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Field;
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Passing;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+/* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
+   in order of their offsets: of a class, its data members' ([abi:class-
+   types] offsets), of an array, each element's; false for one holding a
+   scalar the lowering has none for */
+bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
+{
+    if (auto scalar = scalar_of(type)) {
+        out.append({.offset = base, .scalar = *scalar});
+        return true;
+    }
+    if (auto array = type.as_array()) {
+        auto element = context.layout(array->element());
+        auto whole = context.layout(type);
+        if (!element || !whole)
+            return false;
+        for (uint64_t at = 0; at < whole->size; at += element->size)
+            if (!fields_of(array->element(), base + at, out))
+                return false;
+        return true;
+    }
+    auto class_ = type.as_class();
+    if (!class_)
+        return false;
+    for (Declaration d : class_->members()) {
+        auto member = d.as_data_member();
+        if (member && !fields_of(member->type(), base + member->offset(), out))
+            return false;
+    }
+    return true;
+}
+
+bool Lowering::passed_as(Type type, bool result, Passed &out) const
+{
+    if (auto scalar = scalar_of(type)) {
+        out = {.aggregate = false, .scalar = *scalar, .passing = {}};
+        return true;
+    }
+    if (!type.as_class())
+        return false;
+    auto layout = context.layout(type);
+    if (!layout)
+        return false;
+    out.aggregate = true;
+    /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
+       integer register, any other by the address of a copy (a result
+       through a pointer in rcx), whatever its members (ported from
+       vir-build's passing_of, layout.cpp) */
+    if (back_end.windows()) {
+        uint64_t size = layout->size;
+        if (size == 1 || size == 2 || size == 4 || size == 8) {
+            out.passing = {.kind = Passing::Kind::Registers,
+                           .pieces = 1,
+                           .classes = {vir::VirClassInt},
+                           .size = size,
+                           .align = layout->alignment};
+            return true;
+        }
+        Passing::Kind kind = Passing::Kind::Memory;
+        if (result)
+            kind = Passing::Kind::Result;
+        out.passing = {.kind = kind, .size = size, .align = layout->alignment};
+        return true;
+    }
+    /* (an aggregate too large for registers is in memory whatever its
+       members: its fields are not expanded, an array member's elements
+       each one, nor sorted) */
+    if (codegen::gen::classify_by_size(back_end.target(), layout->size,
+                                       layout->alignment, result, out.passing))
+        return true;
+    OwnedArray<Field> fields;
+    if (!fields_of(type, 0, fields))
+        return false;
+    /* (sorted by offset, as classify wants: a union's members all start at
+       its own; an insertion sort, the members are few) */
+    for (uint32_t i = 1; i < fields.size(); i++)
+        for (uint32_t j = i; j > 0 && fields[j - 1].offset > fields[j].offset;
+             j--) {
+            Field moved = fields[j];
+            fields[j] = fields[j - 1];
+            fields[j - 1] = moved;
+        }
+    return codegen::gen::classify(back_end.target(), fields.data(),
+                                  fields.size(), layout->size,
+                                  layout->alignment, result, out.passing);
+}
+
+void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
+                             bool variadic, bool member,
+                             AbiSignature &out) const
+{
+    out.has_result = !returns.is_void();
+    out.result_passed = !out.has_result || passed_as(returns, true, out.result);
+    if (out.has_result && out.result.aggregate)
+        out.signature.result(out.result.passing);
+    else if (out.has_result)
+        out.signature.result(out.result.scalar);
+    if (member)
+        out.signature.parameter(Scalar::Ptr);
+    out.parameters_passed = !variadic;
+    for (Type parameter : parameters) {
+        Passed p;
+        out.parameters_passed =
+            out.parameters_passed && passed_as(parameter, false, p);
+        out.parameters.append(p);
+    }
+    if (!out.parameters_passed)
+        return;
+    for (const Passed &p : out.parameters) {
+        if (p.aggregate)
+            out.signature.parameter(p.passing);
+        else
+            out.signature.parameter(p.scalar);
+    }
+}
+
+Value Lowering::temporary(Type type, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(type);
+    return b.slot(layout.size, layout.alignment);
+}
+
+/* [dcl.init]/17.6.1: "If the initializer is a prvalue and the
+   cv-unqualified version of the source type is the same class as the class
+   of the destination, the initializer expression is used to initialize
+   the destination object" (a call's result is made there, [stmt.return]);
+   a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
+void Lowering::initialize_object(Expression initializer, Value at,
+                                 FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(initializer.type());
+    if (initializer.is_call()) {
+        (void)call(initializer, b, at);
+        return;
+    }
+    switch (initializer.kind()) {
+    case ExpressionKind::LvalueToRvalue: {
+        Value from = address(initializer.operand(), b);
+        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        return;
+    }
+    default:
+        refuse(initializer.where(), "dcl.init",
+               "lowering this initializer of an object of class type");
+        return;
+    }
+}
+
+} // namespace cplusplus::sema2

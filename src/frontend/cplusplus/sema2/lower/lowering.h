@@ -29,13 +29,47 @@ class Lowering
     void translation_unit();
 
   private:
-    void scope(Scope region);
+    /* [abi:calls]: how an argument or a result of a type is passed: a
+       scalar, or an object of class type as the target classifies it */
+    struct Passed {
+        bool aggregate = false;
+        codegen::gen::Scalar scalar = codegen::gen::Scalar::I32;
+        codegen::gen::Passing passing;
+    };
+    bool passed_as(Type type, bool result, Passed &out) const;
+    /* [abi:calls]: how a function is called, the same for its definition
+       and each call of it: its result, the object pointer of a member
+       function ([class.this]/1), each parameter, and the signature VIR
+       is given in that order */
+    struct AbiSignature {
+        bool has_result = false;
+        /* the result is passed as the target classifies it */
+        bool result_passed = false;
+        Passed result;
+        /* every parameter is (none of a variadic function yet), and
+           `signature` has them */
+        bool parameters_passed = false;
+        OwnedArray<Passed> parameters;
+        codegen::gen::Signature signature;
+    };
+    void abi_signature(Type returns, const OwnedArray<Type> &parameters,
+                       bool variadic, bool member, AbiSignature &out) const;
+    bool fields_of(Type type, uint64_t base,
+                   OwnedArray<codegen::gen::Field> &out) const;
+    /* a frame object for an object of `type` (one with a layout) */
+    codegen::gen::Value temporary(Type type, codegen::gen::FunctionBuilder &b);
+    /* [dcl.init]/17.6: the object of class type at `at` initialized by
+       `initializer`, a prvalue of its class */
+    void initialize_object(Expression initializer, codegen::gen::Value at,
+                           codegen::gen::FunctionBuilder &b);
+    void scope(Scope region, bool functions);
     void function(Function f);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
-    void parameter_slots(Function f, codegen::gen::FunctionBuilder &b);
+    void parameter_slots(Function f, const OwnedArray<Passed> &passed,
+                         codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void local_array(Variable v, ArrayType array,
                      codegen::gen::FunctionBuilder &b);
@@ -54,7 +88,9 @@ class Lowering
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b);
+    /* (a result of class type into `into`, or a temporary: its address) */
+    codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
+                             Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     void static_local(Variable v);
@@ -83,6 +119,15 @@ class Lowering
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
+    /* [class.this]/1: of a member function, its object pointer */
+    Optional<codegen::gen::Value> this_value;
+    /* [dcl.inline]/6: inline functions used and not lowered yet (each is
+       emitted where it is used, after the unit's own functions) */
+    OwnedArray<Function> inline_used;
+    /* how the function being lowered returns its result, and of one
+       returned in memory the caller's object (SPEC-vir.md 9.2) */
+    Passed returned;
+    Optional<codegen::gen::Value> result_object;
     OwnedArray<Name> static_locals;
     /* a refusal in the function being lowered */
     bool failed = false;

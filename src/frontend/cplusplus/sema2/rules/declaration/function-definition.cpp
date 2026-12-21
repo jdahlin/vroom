@@ -38,6 +38,20 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return return_type.failure();
+    /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
+       in the namespace it names, its parameters and body among it */
+    Scope target = context.scope();
+    QualifiedId qualified_id =
+        syntax::qualified_declarator_id(written.declarator());
+    if (qualified_id) {
+        auto nominated = declarator_qualifier(qualified_id);
+        if (!nominated)
+            return nominated.failure();
+        target = *nominated;
+    }
+    EnteredScope entered(context, target);
+    Restore<bool> qualified(qualified_declarator,
+                            static_cast<bool>(qualified_id));
     auto meaning = declarator(written.declarator(), *return_type);
     if (!meaning)
         return meaning.failure();
@@ -52,9 +66,12 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
                                "declares no function");
 
     /* the function, perhaps declared before */
+    Optional<Declaration> last = context.scope().last();
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
+    if (qualified_id && !(context.scope().last() == last))
+        return no_previous_declaration(meaning->id, true, true);
     if (Checked checked = parameters_complete(*function); !checked)
         return checked.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
@@ -123,7 +140,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
     FunctionScope scope(context, return_type,
-                        context.parameter_list(parameters));
+                        context.parameter_list(parameters), defined);
     Scope parameter_scope = context.scope();
     StatementRules statements(context);
     auto body = statements.compound_statement(

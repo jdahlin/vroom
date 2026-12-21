@@ -18,6 +18,7 @@ namespace cplusplus::sema2::syntax
 /* the syntax views sema2 names as syntax::X */
 using cplusplus::AliasDeclaration;
 using cplusplus::Assignment;
+using cplusplus::BracedInitList;
 using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
@@ -32,22 +33,27 @@ using cplusplus::ElaboratedClassSpecifier;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
+using cplusplus::InitializerList;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
 using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NestedNameSpecifier;
 using cplusplus::NoexceptExpression;
 using cplusplus::NoexceptSpecifier;
 using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::ParenthesizedInitializer;
 using cplusplus::ParenthesizedOrThis;
 using cplusplus::PointerAbstractDeclarator;
 using cplusplus::PtrAbstractDeclarator;
 using cplusplus::PtrOperator;
+using cplusplus::QualifiedId;
 using cplusplus::SimpleDeclaration;
+using cplusplus::SimpleTypeName;
 using cplusplus::Statement;
 using cplusplus::StaticAssertDeclaration;
 using cplusplus::TemplateDeclaration;
@@ -189,6 +195,28 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
+/* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
+   ({} for another declarator-id) */
+inline QualifiedId qualified_declarator_id(SyntaxElement d)
+{
+    while (d && !d.is_token()) {
+        if (QualifiedId::accepts(d.kind()))
+            return {d};
+        if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            d = inner;
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            d = PointerDeclarator(d).ptr_declarator();
+        } else {
+            return {};
+        }
+    }
+    return {};
+}
+
 /*
  * [dcl.pre]/1:
  *
@@ -323,6 +351,49 @@ template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
         [&](ExpressionList one) { out->append(one); },
         [&](InitializerClauses many) { list_items(many, out); },
     });
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     initializer:
+ *         brace-or-equal-initializer
+ *         '(' expression-list ')'
+ *
+ * the expressions between the parentheses, in order (a literal is a
+ * token, which the view's typed reader does not give)
+ */
+template <typename Out>
+void parenthesized_initializer_items(ParenthesizedInitializer list, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(list).elements())
+        if (!e.is(PreprocessingOpOrPunc::LeftParenthesis) &&
+            !e.is(PreprocessingOpOrPunc::RightParenthesis))
+            expression_list_items(e, out);
+}
+
+/*
+ * [dcl.init]/1:
+ *
+ *     braced-init-list:
+ *         '{' initializer-list ','_opt '}'
+ *         '{' designated-initializer-list ','_opt '}'
+ *         '{' '}'
+ *
+ * the initializer-clauses of the first form, in order (none of { });
+ * false for a designated-initializer-list ([ext:gnu_designated_initializers]
+ * a GNU one too), whose items are not appended
+ */
+template <typename Out>
+bool braced_init_list_items(BracedInitList list, Out *out)
+{
+    SyntaxElement elements = list.braced().elements();
+    if (!elements)
+        return true;
+    if (!elements.is_token() && !InitializerList::accepts(elements.kind()))
+        return false;
+    expression_list_items(elements, out);
+    return true;
 }
 
 /*
@@ -710,6 +781,44 @@ inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
             e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
             return e;
     return {};
+}
+
+/*
+ * [dcl.fct]/1: parameters-and-qualifiers' cv-qualifier-seq: a
+ * cv-qualifier-seq node, or its one cv-qualifier, which the parse keeps as
+ * a token of parameters-and-qualifiers (none without one)
+ */
+inline SyntaxElement cv_qualifier_seq(ParametersAndQualifiers written)
+{
+    bool closed = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis)) {
+            closed = true;
+            continue;
+        }
+        if (closed && e.kind() == SyntaxKind::CvQualifierSeq)
+            return e;
+        if (closed && e.is_token() &&
+            (e.is(StandardKeyword::Const) || e.is(StandardKeyword::Volatile)))
+            return e;
+    }
+    return {};
+}
+
+/* the cv-qualifiers of parameters-and-qualifiers' cv-qualifier-seq, in
+   order, into `out` */
+inline void cv_qualifiers(ParametersAndQualifiers written,
+                          ScratchFrame<SyntaxElement> *out)
+{
+    SyntaxElement seq = cv_qualifier_seq(written);
+    if (!seq)
+        return;
+    if (seq.is_token()) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement qualifier : SyntaxRef(seq).elements())
+        out->append(qualifier);
 }
 
 /*

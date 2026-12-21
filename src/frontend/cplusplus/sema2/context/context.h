@@ -86,8 +86,16 @@ class Context : public Diagnostics
     /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
        answer is `value`, a prvalue of `type` */
     /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
+    /* [expr.ref]/6.2: `member` of the object `object` designates, of
+       `type` and `category` (written E1->E2 when `arrow`) */
+    Expression member_access(Location at, Expression object, DataMember member,
+                             Type type, ValueCategory category, bool arrow);
     Expression noexcept_result(Location at, Type type, Expression operand,
                                bool value);
+    /* [expr.sizeof], [expr.alignof]: `value`, of type `type`, measured of
+       `operand` (unevaluated) or of the type-id's `measured` */
+    Expression size_of(Location at, Type type, uint32_t value, bool alignof_,
+                       Optional<Expression> operand, Type measured);
     Expression type_trait(Location at, Type type, uint32_t value,
                           TypeTraitKind trait,
                           CheckedSpan<const Type> arguments);
@@ -105,6 +113,9 @@ class Context : public Diagnostics
     Type type_of(Function function);
     /* [expr.unary.op]/3: &operand, a prvalue of type `pointer` */
     Expression address_of(Location at, Expression operand, Type pointer);
+    /* [conv.rval]: the temporary materialization conversion of a prvalue
+       of class type, an xvalue of its type */
+    Expression materialize(Expression prvalue);
     /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
@@ -178,6 +189,18 @@ class Context : public Diagnostics
     /* [expr.call]: a call of function, its arguments converted */
     Expression call(Location at, Function function,
                     const ScratchFrame<Expression> &arguments);
+    /* [expr.call]/2: a call of the non-static member function `function`
+       for the object `object_pointer` points to, its arguments
+       converted */
+    Expression member_call(Location at, Function function,
+                           Expression object_pointer,
+                           const ScratchFrame<Expression> &arguments);
+    /* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
+    Expression this_pointer(Location at, Type pointer);
+    /* [expr.call]/1: a call through `callee`, a prvalue of function
+       pointer type, its arguments converted */
+    Expression call_through(Location at, Expression callee,
+                            const ScratchFrame<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
@@ -265,7 +288,7 @@ class Context : public Diagnostics
        `initial` before the closing brace, a member of the current scope */
     /* [namespace.udecl]/1: `target`'s name in the current scope, which
        lookup finds as `target` */
-    void declare_using(Location at, Declaration target);
+    Declaration declare_using(Location at, Declaration target);
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
@@ -273,28 +296,39 @@ class Context : public Diagnostics
     void define_enumeration(Enumeration defined,
                             const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
-    DataMember declare_data_member(Location at, Name name, Type type);
+    DataMember declare_data_member(Location at, Name name, Type type,
+                                   bool mutable_);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
-    /* [class.mem]/7: the class is complete at the closing } */
+    /* [class.mem]/7: the class is complete at the closing }, where it is
+       laid out ([abi:class-types]) */
     void define_class(Class defined);
+    /* [basic.types]/4, [basic.align]/1: the size and alignment of an
+       object of `type` (a reference's: the pointer that holds it); none
+       for an incomplete type, a function type, and one the model does
+       not lay out */
+    Optional<ObjectLayout> layout(Type type) const;
     /* [class.access]: a non-static data member of `c` has `access` */
     void data_member_accessed(Class c, MemberAccess access);
-    /* [basic.lookup.unqual]/1: the declarations of this name in the
-       current scope or, outward, the first scope enclosing it that has
-       one ([basic.lookup]/1: lookup stops there), a function's overloads
-       among them ([over.load]) */
-    LookupResult unqualified_lookup(Name name) const;
+    /* [class.access]/1: `member` has `access`, given by an
+       access-specifier when `written` */
+    void member_accessed(Declaration member, MemberAccess access, bool written);
     /* [basic.scope.declarative]/4: the declarations of this name in the
        current scope alone, none of an enclosing one: what a new
        declaration redeclares or overloads */
     LookupResult declarations_here(Name name) const
     {
         return LookupResult(current.introduction(name));
+    }
+    /* [namespace.qual]/2: "the set of all declarations of m in X", the
+       declarations of this name in `region` alone */
+    LookupResult lookup_in(Scope region, Name name) const
+    {
+        return LookupResult(region.introduction(name));
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
@@ -326,8 +360,18 @@ class Context : public Diagnostics
     {
         return return_type;
     }
+    /* ... the function itself, when the body is a declared one's */
+    Optional<Function> enclosing_function() const
+    {
+        return function_;
+    }
 
   private:
+    /* [expr.call]/14: the record of a call (of `kind`, at `at`) of a
+       function returning `result`, by its type and value category; the
+       payload is the caller's */
+    static Storage::ExpressionRecord
+    call_result(Type result, ExpressionKind kind, Location at);
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;
@@ -352,9 +396,12 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Scope current;
+    /* [abi:class-types]: the class's members' offsets, size and alignment */
+    void lay_out(Class c);
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
+    Optional<Function> function_;
     uint32_t binaries = 0;
     bool c_language = false;
     bool linkage_direct = false;
@@ -396,14 +443,18 @@ class EnteredScope
 class FunctionScope
 {
   public:
-    FunctionScope(Context &context, Type return_type, ParameterList parameters)
-        : returns(context.return_type), current(context.current)
+    FunctionScope(Context &context, Type return_type, ParameterList parameters,
+                  Optional<Function> function)
+        : returns(context.return_type), function_(context.function_),
+          current(context.current)
     {
         context.enter_function(return_type, parameters);
+        context.function_ = function;
     }
 
   private:
     Restore<Optional<Type>> returns;
+    Restore<Optional<Function>> function_;
     Restore<Scope> current;
 };
 

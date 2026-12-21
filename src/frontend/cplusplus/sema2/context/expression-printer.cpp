@@ -194,7 +194,44 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         out.append(name, length);
         return;
     }
-    case ExpressionKind::Call: {
+    case ExpressionKind::Call:
+    case ExpressionKind::IndirectCall: {
+        if (e.kind() == ExpressionKind::Call) {
+            size_t length = 0;
+            const char *name = context.spelling(e.called().name(), &length);
+            out.append(name, length);
+        } else {
+            print(e.callee());
+        }
+        out.append("(");
+        bool first = true;
+        for (Expression argument : e.arguments()) {
+            if (!first)
+                out.append(", ");
+            first = false;
+            print(argument);
+        }
+        out.append(")");
+        return;
+    }
+    /* [conv.rval]: as written, its prvalue */
+    case ExpressionKind::Materialize:
+        print(e.operand());
+        return;
+    /* [expr.prim.this] */
+    case ExpressionKind::This:
+        out.append("this");
+        return;
+    /* [expr.call]/2: obj.f(args), or this->f(args) of an implicit object */
+    case ExpressionKind::MemberCall: {
+        Expression object = e.object_pointer().operand();
+        if (object.kind() == ExpressionKind::Indirection) {
+            print(object.operand());
+            out.append("->");
+        } else {
+            print(object);
+            out.append(".");
+        }
         size_t length = 0;
         const char *name = context.spelling(e.called().name(), &length);
         out.append(name, length);
@@ -293,6 +330,17 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         out.append(")");
         return;
+    /* [expr.ref]: E1.E2 and E1->E2 (whose object is *E1) */
+    case ExpressionKind::Member:
+        if (e.through_arrow()) {
+            print(e.object().operand());
+            out.append("->");
+        } else {
+            print(e.object());
+            out.append(".");
+        }
+        context.format(out, "{}", Declaration(e.accessed_member()).name());
+        return;
     /* [expr.unary.noexcept] */
     case ExpressionKind::Noexcept:
         out.append("noexcept(");
@@ -303,6 +351,21 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Enumerator:
         context.format(out, "{}", e.named().name());
         return;
+    /* [expr.sizeof], [expr.alignof]: clang's `sizeof a`, `sizeof (a)`,
+       `sizeof(int *)` */
+    case ExpressionKind::SizeOf: {
+        if (e.measures_alignment())
+            out.append("alignof");
+        else
+            out.append("sizeof");
+        if (auto operand = e.measured_operand()) {
+            out.append(" ");
+            print(*operand);
+            return;
+        }
+        context.format(out, "({})", e.measured_type());
+        return;
+    }
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;

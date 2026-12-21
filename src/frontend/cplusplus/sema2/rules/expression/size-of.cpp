@@ -1,0 +1,100 @@
+/*
+ * size-of.cpp: [expr.sizeof] Sizeof and [expr.alignof] Alignof.
+ */
+#include "expressions.h"
+#include "../declaration/declarations.h"
+
+namespace cplusplus::sema2
+{
+
+/*
+ * [expr.sizeof]/1: "The sizeof operator yields the number of bytes
+ * occupied by a non-potentially-overlapping object of the type of its
+ * operand.  The operand is either an expression, which is an unevaluated
+ * operand ([expr.prop]), or a parenthesized type-id.  The sizeof operator
+ * shall not be applied to an expression that has function or incomplete
+ * type, to the parenthesized name of such types"; /2: "When applied to a
+ * reference type, the result is the size of the referenced type";
+ * /5: "The result of sizeof and sizeof... is a prvalue of type
+ * std::size_t."  [expr.alignof]/1: "An alignof expression yields the
+ * alignment requirement of its operand type.  The operand shall be a
+ * type-id representing a complete object type, or an array thereof, or a
+ * reference to one of those types"; /3: "When alignof is applied to a
+ * reference type, the result is the alignment of the referenced type.
+ * When alignof is applied to an array type, the result is the alignment
+ * of the element type."  (The operand expression is analysed but never
+ * evaluated: the result is a literal of its value.)
+ */
+Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
+{
+    SyntaxElement keyword;
+    SyntaxElement at = written;
+    Optional<Type> operand;
+    Optional<Expression> measured;
+    if (auto of_type = written.of_type()) {
+        keyword = of_type.keyword();
+        auto type = DeclarationRules(context).type_id(of_type.type());
+        if (!type)
+            return type.failure();
+        operand = *type;
+    } else {
+        auto of_expression = written.of_expression();
+        keyword = of_expression.keyword();
+        at = of_expression.operand();
+        /* [ext:gnu_alignof_expression] alignof of an expression */
+        if (keyword.keyword() == StandardKeyword::Alignof)
+            return context.not_yet(written, "ext:gnu_alignof_expression",
+                                   "alignof of an expression");
+        auto e = expression(at);
+        if (!e)
+            return e.failure();
+        operand = e->type();
+        measured = *e;
+    }
+    const char *spelled = "sizeof";
+    const char *label = "expr.sizeof";
+    bool alignof_ = keyword.keyword() == StandardKeyword::Alignof;
+    if (alignof_) {
+        spelled = "alignof";
+        label = "expr.alignof";
+    }
+    Type type = *operand;
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    /* clang: "invalid application of 'sizeof' to a function type" */
+    if (type.as_function_type())
+        return context.ill_formed(at, label,
+                                  "invalid application of '{}' to a "
+                                  "function type",
+                                  spelled);
+    if (!type.is_complete())
+        return incomplete_operand(at, label, spelled, type);
+    auto layout = context.layout(type);
+    if (!layout)
+        return context.not_yet(at, label, "the size of an object of this type");
+    uint64_t value = layout->size;
+    if (alignof_)
+        value = layout->alignment;
+    if (value > UINT32_MAX)
+        return context.not_yet(at, "expr.sizeof", "a size of 4 GiB or more");
+    return context.size_of(
+        context.location(written), Type::fundamental(context.size_type()),
+        static_cast<uint32_t>(value), alignof_, measured, *operand);
+}
+
+/* clang: "invalid application of 'sizeof' to an incomplete type 'S'", and
+   where a class was declared */
+Failed ExpressionRules::incomplete_operand(SyntaxElement at, const char *label,
+                                           const char *spelled, Type type)
+{
+    Failed failed = context.ill_formed(at, label,
+                                       "invalid application of '{}' to an "
+                                       "incomplete type '{}'",
+                                       spelled, type);
+    if (auto class_ = type.as_class())
+        context.note(class_->where(), "forward declaration of '{}'",
+                     Declaration(*class_));
+    return failed;
+}
+
+} // namespace cplusplus::sema2

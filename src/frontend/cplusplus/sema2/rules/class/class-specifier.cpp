@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -101,10 +102,12 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
-    if (!declaration_alone)
-        if (auto found =
-                context.unqualified_lookup(context.name(written.identifier()))
-                    .first())
+    if (!declaration_alone) {
+        auto looked_up = NameLookup(context).unqualified(
+            context.name(written.identifier()), written.identifier());
+        if (!looked_up)
+            return looked_up.failure();
+        if (auto found = looked_up->first())
             if (auto named = found->as_class()) {
                 if ((*key == ClassKey::Union) !=
                     (named->key() == ClassKey::Union))
@@ -115,6 +118,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                               "declaration");
                 return *named;
             }
+    }
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -188,9 +192,11 @@ void DeclarationRules::member_specification(
     MemberAccess access = MemberAccess::Public;
     if (defined.key() == ClassKey::Class)
         access = MemberAccess::Private;
+    bool access_written = false;
     for (SyntaxElement e : syntax::member_specification_items(written)) {
         /* (an access-specifier and its colon) */
         if (e.is_token()) {
+            access_written = true;
             switch (e.keyword()) {
             case StandardKeyword::Public:
                 access = MemberAccess::Public;
@@ -225,14 +231,20 @@ void DeclarationRules::member_specification(
                member-declaration */
             [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
             /* [enum.udecl]/3: its enumerators become members */
-            [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
+            [&](UsingEnumDeclaration d) {
+                (void)using_enum_declaration(
+                    d, MemberAccessGiven{.access = access,
+                                         .written = access_written});
+            },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },
         });
-        for (Declaration member : context.scope().members_after(before))
+        for (Declaration member : context.scope().members_after(before)) {
+            context.member_accessed(member, access, access_written);
             if (member.kind() == DeclarationKind::DataMember)
                 context.data_member_accessed(defined, access);
+        }
     }
 }
 
@@ -327,7 +339,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
     else
-        (void)data_member(meaning->id, type);
+        (void)data_member(meaning->id, type,
+                          flags.storage.kind == StorageClass::Mutable);
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class
@@ -432,7 +445,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
 
 /* [class.mem]/3: a member-declarator of an object type declares a
    non-static data member */
-Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
+Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
+                                                   bool mutable_)
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
@@ -457,7 +471,8 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type)
        member-specification" */
     if (context.scope().find(name))
         return context.ill_formed(id, "class.mem", "a member declared twice");
-    return context.declare_data_member(context.location(id), name, type);
+    return context.declare_data_member(context.location(id), name, type,
+                                       mutable_);
 }
 
 } // namespace cplusplus::sema2

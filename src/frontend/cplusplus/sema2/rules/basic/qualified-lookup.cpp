@@ -14,6 +14,8 @@
  * decltype-specifier is refused.
  */
 #include "qualified-lookup.h"
+#include "name-lookup.h"
+#include "../class/access.h"
 
 namespace cplusplus::sema2
 {
@@ -26,6 +28,27 @@ Optional<Declaration> QualifiedRegion::lookup(Name name) const
         return none_value;
     }
     return scope->find(name);
+}
+
+/* [namespace.qual]/2: "Let S'(X, m) be the set of all declarations of m in
+   X and the inline namespace set of X ([namespace.def]) ... If S'(X, m) is
+   not empty, S(X, m) is S'(X, m); otherwise, S(X, m) is the union of
+   S(Ni, m) for all namespaces Ni nominated by using-directives in X and its
+   inline namespace set" (sema2 has no using-directive yet) */
+Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
+                                                  Name name, SyntaxElement at)
+{
+    /* [class.qual], [dcl.enum]/11: a class's members, an enumeration's
+       enumerators (no inline namespaces) */
+    if (region.kind() == QualifiedRegion::Kind::Class)
+        return context.lookup_in(region.members(), name);
+    if (region.kind() == QualifiedRegion::Kind::Enumeration) {
+        auto enumerator = region.lookup(name);
+        if (!enumerator)
+            return LookupResult();
+        return context.lookup_in(enumerator->scope(), name);
+    }
+    return NameLookup(context).in_scope(region.members(), name, at);
 }
 
 /* the region a declaration found before a :: nominates */
@@ -95,8 +118,16 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                       "'{}' is not a class, namespace, or "
                                       "enumeration",
                                       name);
-        else
-            found = region->lookup(name);
+        else {
+            auto in = QualifiedNameRules(context).lookup(*region, name, id);
+            if (!in)
+                return in.failure();
+            if (Checked checked =
+                    AccessRules(context).accessible_found(id, *in);
+                !checked)
+                return checked.failure();
+            found = in->first();
+        }
         if (!found && region)
             return not_found_in(context, id, *region, "member");
         if (!found)
@@ -109,11 +140,22 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                    "a nested-name-specifier naming a "
                                    "template");
         auto next = region_of(*found);
-        if (!next)
+        /* clang: "'x' is not a class, namespace, or enumeration", a
+           typedef-name's type after it, and where a variable or function
+           was declared */
+        if (!next && found->as_type_alias())
             return context.ill_formed(id, "basic.lookup.qual",
-                                      "'{}' is not a class, namespace, or "
-                                      "enumeration",
-                                      name);
+                                      "'{}' (aka '{}') is not a class, "
+                                      "namespace, or enumeration",
+                                      name, *found->as_type_alias());
+        if (!next) {
+            Failed failed = context.ill_formed(id, "basic.lookup.qual",
+                                               "'{}' is not a class, "
+                                               "namespace, or enumeration",
+                                               name);
+            context.note(found->where(), "'{}' declared here", name);
+            return failed;
+        }
         region = *next;
     }
     /* (a nested-name-specifier is :: or names one at least) */
@@ -132,12 +174,11 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
     if (region.kind() == QualifiedRegion::Kind::Namespace)
         return context.ill_formed(id, "basic.lookup.qual",
                                   "no {} named '{}' in namespace '{}'", what,
-                                  name, owner->name());
-    /* (by name: an enumeration is named in its own enumerator-list,
-       before it has a type) */
+                                  name, *owner);
+    /* (by its declaration: an enumeration is named in its own
+       enumerator-list, before it has a type) */
     return context.ill_formed(id, "basic.lookup.qual",
-                              "no {} named '{}' in '{}'", what, name,
-                              owner->name());
+                              "no {} named '{}' in '{}'", what, name, *owner);
 }
 
 } // namespace cplusplus::sema2

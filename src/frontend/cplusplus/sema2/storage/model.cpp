@@ -42,6 +42,7 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Conversion)
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
+        record.kind == ExpressionKind::Materialize ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
@@ -120,23 +121,64 @@ WrittenCast Expression::written_cast() const
 
 Function Expression::called() const
 {
-    return {*home,
-            home->expressions[slot].of(ExpressionKind::Call).call.function};
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::MemberCall)
+        return {*home, record.payload.call.function};
+    return {*home, record.of(ExpressionKind::Call).call.function};
+}
+
+Expression Expression::callee() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::IndirectCall)
+                       .call_through.callee};
+}
+
+FunctionType Expression::callee_type() const
+{
+    return *callee().type().as_pointer()->pointee().as_function_type();
+}
+
+/* a Call's or an IndirectCall's arguments */
+static Run<ExpressionIndex> call_arguments(const Storage &home,
+                                           ExpressionIndex slot)
+{
+    const Storage::ExpressionRecord &record = home.expressions[slot];
+    if (record.kind == ExpressionKind::IndirectCall)
+        return record.payload.call_through.arguments;
+    if (record.kind == ExpressionKind::MemberCall)
+        return record.payload.call.arguments;
+    return record.of(ExpressionKind::Call).call.arguments;
+}
+
+/* a MemberCall's object pointer comes first in its run */
+static uint32_t arguments_after_object(const Storage &home,
+                                       ExpressionIndex slot)
+{
+    if (home.expressions[slot].kind == ExpressionKind::MemberCall)
+        return 1;
+    return 0;
 }
 
 uint32_t Expression::argument_count() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::Call)
-        .call.arguments.count;
+    return call_arguments(*home, slot).count -
+           arguments_after_object(*home, slot);
 }
 
 Expression Expression::argument(uint32_t i) const
 {
-    Run<ExpressionIndex> arguments =
-        home->expressions[slot].of(ExpressionKind::Call).call.arguments;
+    Run<ExpressionIndex> arguments = call_arguments(*home, slot);
+    i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+Expression Expression::object_pointer() const
+{
+    Run<ExpressionIndex> arguments =
+        home->expressions[slot].of(ExpressionKind::MemberCall).call.arguments;
+    return {*home, home->expression_lists[arguments.first]};
 }
 
 Location Expression::where() const
@@ -281,7 +323,8 @@ Parameter ParameterList::Iterator::operator*() const
 
 bool operator==(ParameterList a, ParameterList b)
 {
-    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic ||
+        !(a.list.object_cv == b.list.object_cv))
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
@@ -304,6 +347,11 @@ Optional<Class> Function::member_of() const
     if (!owner)
         return none_value;
     return owner->as_class();
+}
+
+CvQualifiers Function::object_qualifiers() const
+{
+    return function_record(*home, slot).parameters.object_cv;
 }
 
 ConstexprKind Function::constexpr_kind() const
@@ -348,6 +396,22 @@ bool Declaration::has_c_language_linkage() const
     return home->declarations[slot].c_language;
 }
 
+/* (the bit beside a MemberAccess's that marks it written) */
+static constexpr uint8_t access_written_bit = 8;
+
+MemberAccess Declaration::member_access() const
+{
+    uint8_t access = home->declarations[slot].access & 7;
+    if (!access)
+        return MemberAccess::Public;
+    return static_cast<MemberAccess>(access);
+}
+
+bool Declaration::access_written() const
+{
+    return (home->declarations[slot].access & access_written_bit) != 0;
+}
+
 bool Declaration::has_internal_linkage() const
 {
     return home->declarations[slot].internal;
@@ -379,9 +443,51 @@ uint64_t Expression::value() const
         return Declaration(*home, record.payload.name.declaration)
             .as_enumerator()
             ->value();
+    if (record.kind == ExpressionKind::SizeOf)
+        return record.payload.measured.value;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+Expression Expression::object() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Member).member.object};
+}
+
+DataMember Expression::accessed_member() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Member).member.member};
+}
+
+bool Expression::through_arrow() const
+{
+    return home->expressions[slot].of(ExpressionKind::Member).member.arrow;
+}
+
+bool Expression::measures_alignment() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
+}
+
+Optional<Expression> Expression::measured_operand() const
+{
+    const Storage::ExpressionRecord::Measured &measured =
+        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+    if (!measured.of_expression)
+        return none_value;
+    return Expression(*home, measured.of.operand);
+}
+
+Type Expression::measured_type() const
+{
+    const Storage::ExpressionRecord::Measured &measured =
+        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+    if (measured.of_expression)
+        return Expression(*home, measured.of.operand).type();
+    return Type::bound(*home, measured.of.type);
 }
 
 LiteralCategory Expression::literal_category() const
@@ -426,6 +532,11 @@ Type Expression::trait_argument(uint32_t i) const
 bool Scope::is_global() const
 {
     return !home->scopes[slot].enclosing;
+}
+
+bool Scope::has_inline_namespaces() const
+{
+    return home->scopes[slot].inline_namespaces;
 }
 
 bool Scope::is_template_parameters() const
@@ -635,6 +746,28 @@ bool Class::is_standard_layout() const
 {
     return home->classes[home->declarations[slot].detail.class_record()]
         .standard_layout;
+}
+
+uint64_t Class::size() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()].size;
+}
+
+uint32_t Class::alignment() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .alignment;
+}
+
+uint64_t DataMember::offset() const
+{
+    return variable_record(*home, slot).value;
+}
+
+bool DataMember::is_mutable() const
+{
+    return home->variables[home->declarations[slot].detail.variable_record()]
+        .mutable_;
 }
 
 Type DataMember::type() const

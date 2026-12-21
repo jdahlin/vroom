@@ -77,8 +77,14 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     /* [expr.static.cast]/4: an unscoped enumeration's implicit
        conversions ([conv.prom], [conv.integral], [conv.bool],
        [conv.fpint]) */
-    if (from.is_unscoped_enumeration())
-        return ConversionRules(context).arithmetic_kind(value, result);
+    if (from.is_unscoped_enumeration()) {
+        auto classified = ConversionRules(context).classify(value, result);
+        if (!classified)
+            return classified.failure();
+        if (!*classified)
+            return Optional<ConversionKind>();
+        return Optional<ConversionKind>((*classified)->operation);
+    }
     /* /9: "A value of a scoped enumeration type can be explicitly
        converted to an integral type; the result is the same as that of
        converting to the enumeration's underlying type and then to the
@@ -157,13 +163,13 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
         if (!by_static)
             return no_cast(at, kinds, *value, to);
         /* (classified first: the cast's conversion is the one record) */
-        auto kind = ConversionRules(context).arithmetic_kind(*value, result);
-        if (!kind)
-            return kind.failure();
-        if (!*kind)
+        auto classified = ConversionRules(context).classify(*value, result);
+        if (!classified)
+            return classified.failure();
+        if (!*classified)
             return no_cast(at, kinds, *value, to);
-        return context.cast(context.location(at), *value, result, **kind,
-                            kinds);
+        return context.cast(context.location(at), *value, result,
+                            (*classified)->operation, kinds);
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */

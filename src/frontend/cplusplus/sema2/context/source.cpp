@@ -56,6 +56,11 @@ Location SourceReader::location_after(SyntaxRef written) const
     return Location(written.end_token());
 }
 
+Location SourceReader::last_location(SyntaxRef written) const
+{
+    return Location(written.end_token() - 1);
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
     return Name(tokens.identifier(identifier.token()));
@@ -147,6 +152,53 @@ unsigned SourceReader::width(FundamentalType type) const
     default:
         return 0;
     }
+}
+
+Optional<ObjectLayout>
+SourceReader::fundamental_layout(FundamentalType type) const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    uint32_t bytes = 0;
+    switch (type) {
+    case FundamentalType::Bool:
+        bytes = 1;
+        break;
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+        bytes = 2;
+        break;
+    case FundamentalType::Float:
+        bytes = 4;
+        break;
+    case FundamentalType::Double:
+        bytes = 8;
+        break;
+    /* [basic.fundamental]/12: binary64 where long double is double
+       (Windows, Apple's arm64), else binary128 or x87's 80 bits, kept in
+       16 bytes */
+    case FundamentalType::LongDouble:
+        bytes = 16;
+        if (target.long_double_fraction_bits == 52)
+            bytes = 8;
+        break;
+    case FundamentalType::Float128:
+        bytes = 16;
+        break;
+    case FundamentalType::StdNullptrT:
+        return pointer_layout();
+    default:
+        bytes = width(type) / 8;
+        break;
+    }
+    if (!bytes)
+        return none_value;
+    return ObjectLayout{.size = bytes, .alignment = bytes};
+}
+
+ObjectLayout SourceReader::pointer_layout() const
+{
+    uint32_t bytes = tokens.files.behavior.pointer_width / 8u;
+    return {.size = bytes, .alignment = bytes};
 }
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is

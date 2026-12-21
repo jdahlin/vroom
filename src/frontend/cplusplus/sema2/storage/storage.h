@@ -192,6 +192,11 @@ struct Storage {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
         };
+        /* IndirectCall: the function pointer and the arguments */
+        struct CalledThrough {
+            ExpressionIndex callee;
+            Run<ExpressionIndex> arguments;
+        };
         /* Binary: the operands and the operator */
         struct Operands {
             ExpressionIndex left, right;
@@ -213,6 +218,24 @@ struct Storage {
             ExpressionIndex operand;
             bool value;
         };
+        /* Member: the object expression, the data member, and whether ->
+           was written (the object is then the pointer's Indirection) */
+        struct MemberOf {
+            ExpressionIndex object;
+            DeclarationIndex member;
+            bool arrow;
+        };
+        /* SizeOf: the result, and what was measured: a type-id's type, or
+           the unevaluated operand (of_expression) */
+        struct Measured {
+            uint32_t value;
+            union {
+                StoredType type;
+                ExpressionIndex operand;
+            } of;
+            bool alignof_;
+            bool of_expression;
+        };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
         struct Assigning {
@@ -227,6 +250,7 @@ struct Storage {
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
+            CalledThrough call_through;
             ConvertedValue conversion;
             /* AddressOf, Indirection: the operand */
             Converted unary;
@@ -235,6 +259,8 @@ struct Storage {
             Assigning assignment;
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
+            Measured measured;
+            MemberOf member;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -290,6 +316,9 @@ struct Storage {
         bool internal = false;
         /* [dcl.link]/1: C language linkage (of a function or variable) */
         bool c_language = false;
+        /* [class.access]: a member's MemberAccess, and 8 when an
+           access-specifier gave it (0: public, of no class) */
+        uint8_t access = 0;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -305,6 +334,9 @@ struct Storage {
         ScopeKind kind{};
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
+        /* [namespace.def]/7: one of them is an inline namespace (its
+           inline namespace set is searched with it) */
+        bool inline_namespaces = false;
     };
     struct NamespaceRecord {
         ScopeIndex members;
@@ -317,6 +349,11 @@ struct Storage {
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
         bool standard_layout = false;
+        /* [abi:class-types]: its size and alignment in bytes, laid out
+           when it is completed (0: not laid out, a member's type has no
+           layout in the model) */
+        uint32_t alignment = 0;
+        uint64_t size = 0;
     };
     struct EnumerationRecord {
         ScopeIndex members;
@@ -358,8 +395,12 @@ struct Storage {
         StoredType type;
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
+        /* [dcl.stc]/8: a data member declared mutable */
+        bool mutable_ = false;
         StorageDuration duration{};
-        /* its initializer's constant value, once evaluated */
+        /* its initializer's constant value, once evaluated; of a
+           non-static data member, its offset in bytes in its class
+           ([abi:class-types]) */
         ConstantState constant = ConstantState::Unknown;
         uint64_t value = 0;
     };

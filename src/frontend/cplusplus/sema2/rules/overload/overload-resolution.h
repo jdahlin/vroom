@@ -7,7 +7,7 @@
  */
 #pragma once
 
-#include "../../context/context.h"
+#include "implicit-conversion-sequence.h"
 
 namespace cplusplus::sema2
 {
@@ -15,34 +15,94 @@ namespace cplusplus::sema2
 class OverloadResolution
 {
   public:
-    /* a resolution of a call written at `at` with these arguments */
-    OverloadResolution(Context &context, Location at,
+    /* a resolution of a call of `name` written at `at` with these
+       arguments */
+    OverloadResolution(Context &context, Location at, Name name,
                        const ScratchFrame<Expression> &arguments)
-        : context(context), at(at), arguments(arguments),
-          viable(context.scratch)
+        : context(context), at(at), name(name), arguments(arguments),
+          candidates(context.scratch), ranking(context)
     {
     }
     OverloadResolution(const OverloadResolution &) = delete;
     OverloadResolution &operator=(const OverloadResolution &) = delete;
 
-    /* [over.match.viable]: a candidate function, kept when viable */
+    /* [over.match.funcs]/2: the candidates are non-static member
+       functions, called for `object` (the implied object argument, before
+       the arguments) */
+    void implied_object(Expression implied)
+    {
+        object = implied;
+    }
+    /* the call's closing parenthesis and its arguments as written, where
+       clang reports a lone member function's argument count */
+    void written(Location parenthesis, const ScratchFrame<SyntaxElement> &list)
+    {
+        closing = parenthesis;
+        written_arguments = &list;
+    }
+    /* [over.match.viable]: a candidate function */
     void consider(Function candidate);
+    /* [over.match.viable]/2 of a call's one function type (as clang: too
+       few at the closing parenthesis, too many at the first argument past
+       the parameters) */
+    static Checked count_matches(Context &context, Location closing,
+                                 const ScratchFrame<SyntaxElement> &written,
+                                 uint32_t parameters, bool variadic,
+                                 Optional<Function> declared);
     /* [over.match.best]/3: the one viable function better than all
        others; none after a diagnostic (none viable, ambiguous) or a
-       refusal */
-    Analysed<Function> best_viable_function();
+       refusal.  `sequences` (a frame opened after the last consider())
+       is left holding the chosen function's implicit conversion
+       sequences, the implied object's first: what initialization applies
+       to the arguments.  It is left empty when a lone viable function is
+       taken without ranking: initialization classifies its arguments
+       itself (once), and says why one does not convert */
+    Analysed<Function>
+    best_viable_function(ScratchFrame<ConversionSequence> &sequences);
 
   private:
     bool viable_by_count(Function f) const;
-    bool exact_match(Function f);
-    bool uses_ellipsis(Function f) const;
+    /* the viable function of row `row` of the sequences */
+    Function viable(uint32_t row) const;
+    /* [over.match.best]/2: the viable function of row `f1` of
+       `sequences` is better than that of row `f2` */
+    bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
+                uint32_t f2);
+    /* [over.match.viable]/3: row `f` has an implicit conversion sequence
+       for each argument */
+    bool has_sequences(const ScratchFrame<ConversionSequence> &sequences,
+                       uint32_t f) const;
+    /* a row's sequences: the implied object's first, when there is one */
+    uint32_t width() const;
+    /* clang: "'this' argument to member function 'f' has type 'const S',
+       but function is not marked const" */
+    [[gnu::cold, gnu::noinline]] Failed object_not_bound(Function f);
+    /* clang: "candidate function not viable: requires 2 arguments, but 1
+       was provided" */
+    [[gnu::cold, gnu::noinline]] void count_note(Function f);
+    /* clang: "candidate function not viable: no known conversion from
+       'float *' to 'int *' for 1st argument", of row `row` */
+    [[gnu::cold, gnu::noinline]] void
+    conversion_note(Function f,
+                    const ScratchFrame<ConversionSequence> &sequences,
+                    uint32_t row);
+    /* no viable function, and why each candidate is not (by its row of
+       `sequences` when it has one) */
+    [[gnu::cold, gnu::noinline]] Failed
+    none_viable(const char *message,
+                const ScratchFrame<ConversionSequence> &sequences);
 
     Context &context;
     Location at;
+    Name name;
     const ScratchFrame<Expression> &arguments;
-    ScratchFrame<Function> viable;
-    /* a parameter of a reference type met in exact_match */
-    bool reference_parameter = false;
+    Optional<Expression> object;
+    Optional<Location> closing;
+    const ScratchFrame<SyntaxElement> *written_arguments = {};
+    /* every candidate considered (the viable ones are chosen from them
+       when the best is asked for) */
+    ScratchFrame<Function> candidates;
+    ConversionSequenceRules ranking;
 };
 
 } // namespace cplusplus::sema2

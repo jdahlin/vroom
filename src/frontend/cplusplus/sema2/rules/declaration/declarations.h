@@ -22,6 +22,8 @@ struct DeclaratorMeaning {
     bool function = false; /* [dcl.fct]/1 */
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
+    /* [dcl.fct]/1: its cv-qualifier-seq as written, when it has one */
+    SyntaxElement object_cv_written;
 };
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a
@@ -108,7 +110,15 @@ class DeclarationRules
     Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
-    Checked using_enum_declaration(UsingEnumDeclaration written);
+    /* (`member`: in a member-specification, the access its
+       using-declarators get, [class.access]/1, and whether an
+       access-specifier wrote it) */
+    struct MemberAccessGiven {
+        MemberAccess access;
+        bool written;
+    };
+    Checked using_enum_declaration(UsingEnumDeclaration written,
+                                   Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
                         ParameterList parameters);
     /* [dcl.fct.def.general] */
@@ -268,7 +278,8 @@ class DeclarationRules
     void member_declaration(syntax::MemberSimpleDeclaration written);
     void member_declarator(SyntaxElement member, Type type,
                            const DeclSpecifiers &flags);
-    Analysed<DataMember> data_member(SyntaxElement id, Type type);
+    Analysed<DataMember> data_member(SyntaxElement id, Type type,
+                                     bool mutable_);
     /* [temp.param] */
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);
@@ -301,7 +312,21 @@ class DeclarationRules
     bool same_template_head(Template earlier,
                             const ScratchFrame<TemplateParameter> &parameters);
 
+    /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
+       qualified declarator-id's nested-name-specifier nominates, which
+       the declaration is analysed in */
+    Analysed<Scope> declarator_qualifier(QualifiedId written);
+    /* [dcl.meaning]/1: "When the declarator-id is qualified, the
+       declaration shall refer to a previously declared member of the
+       class or namespace to which the qualifier refers": clang's errors
+       when it does not, `declared` a new declaration of `id` */
+    [[gnu::cold, gnu::noinline]] Failed
+    no_previous_declaration(SyntaxElement id, bool function, bool definition);
+
     Context &context;
+    /* the declaration being analysed has a qualified declarator-id, whose
+       namespace analysis is in ([dcl.meaning]/1) */
+    bool qualified_declarator = false;
 };
 
 } // namespace cplusplus::sema2

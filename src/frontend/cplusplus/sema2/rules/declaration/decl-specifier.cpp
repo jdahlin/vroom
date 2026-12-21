@@ -14,7 +14,10 @@
  *         inline
  */
 #include "declarations.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../class/access.h"
+#include "../../model/namespace.h"
 
 #include <array>
 
@@ -224,7 +227,11 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 {
-    auto found = context.unqualified_lookup(context.name(identifier)).first();
+    auto looked_up =
+        NameLookup(context).unqualified(context.name(identifier), identifier);
+    if (!looked_up)
+        return looked_up.failure();
+    auto found = looked_up->first();
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
@@ -272,8 +279,18 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!region)
         return region.failure();
     Name name = context.name(identifier);
-    auto found = region->lookup(name);
-    if (!found)
+    auto in = QualifiedNameRules(context).lookup(*region, name, identifier);
+    if (!in)
+        return in.failure();
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *in);
+        !checked)
+        return checked.failure();
+    /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
+       or no type */
+    Optional<Declaration> found = in->first();
+    if (!found || found->as_variable() || found->as_function() ||
+        found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",

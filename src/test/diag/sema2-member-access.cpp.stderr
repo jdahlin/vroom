@@ -1,0 +1,14 @@
+sema2-member-access.cpp:7:11: error: no member named 'z' in 'S' [expr.ref]
+sema2-member-access.cpp:8:10: error: member reference type 'S *' is a pointer; did you mean to use '->'? [expr.ref]
+sema2-member-access.cpp:9:10: error: member reference type 'S' is not a pointer; did you mean to use '.'? [expr.ref]
+sema2-member-access.cpp:10:10: error: member reference base type 'int' is not a structure or union [expr.ref]
+sema2-member-access.cpp:11:10: error: member access into incomplete type 'T' [expr.ref]
+sema2-member-access.cpp:5:8: note: forward declaration of 'T'
+sema2-member-access.cpp:12:12: error: no member named 'z' in 'S' [expr.ref]
+sema2-member-access.cpp:20:18: error: cannot assign to variable 'cm' with const-qualified type 'const M' [expr.ass]
+sema2-member-access.cpp:16:16: note: variable 'cm' declared const here
+sema2-member-access.cpp:21:20: error: cannot assign to variable 'co' with const-qualified type 'const O' [expr.ass]
+sema2-member-access.cpp:17:16: note: variable 'co' declared const here
+sema2-member-access.cpp:22:18: error: cannot assign to variable 'q' with const-qualified type 'const M *' [expr.ass]
+sema2-member-access.cpp:18:10: note: variable 'q' declared const here
+sema2-member-access.cpp:24:22: error: expression is not assignable [expr.ass]

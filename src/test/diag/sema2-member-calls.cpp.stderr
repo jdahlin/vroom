@@ -1,0 +1,33 @@
+sema2-member-calls.cpp:14:29: error: 'this' argument to member function 'g' has type 'const S', but function is not marked const [over.match.funcs]
+sema2-member-calls.cpp:9:9: note: 'g' declared here
+sema2-member-calls.cpp:15:25: error: call to member function 'f' is ambiguous [over.match.best]
+sema2-member-calls.cpp:7:9: note: candidate function
+sema2-member-calls.cpp:8:9: note: candidate function
+sema2-member-calls.cpp:16:27: error: too few arguments to function call, expected 1, have 0 [over.match.viable]
+sema2-member-calls.cpp:10:9: note: 'h' declared here
+sema2-member-calls.cpp:17:25: error: 'p' is a private member of 'S' [class.access]
+sema2-member-calls.cpp:12:9: note: declared private here
+sema2-member-calls.cpp:18:25: error: no member named 'nope' in 'S' [expr.ref]
+sema2-member-calls.cpp:19:20: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+sema2-member-calls.cpp:20:10: error: non-member function cannot have 'const' qualifier [dcl.fct]
+sema2-member-calls.cpp:24:17: error: no matching function for call to 'h1' [over.match.viable]
+sema2-member-calls.cpp:21:5: note: candidate function not viable: requires 1 argument, but 2 were provided
+sema2-member-calls.cpp:25:17: error: no matching function for call to 'v' [over.match.viable]
+sema2-member-calls.cpp:22:5: note: candidate function not viable: requires at least 2 arguments, but 1 was provided
+sema2-member-calls.cpp:26:27: error: too many arguments to function call, expected 1, have 2 [over.match.viable]
+sema2-member-calls.cpp:23:16: note: 'm' declared here
+sema2-member-calls.cpp:27:25: error: too few arguments to function call, expected 1, have 0 [over.match.viable]
+sema2-member-calls.cpp:23:16: note: 'm' declared here
+sema2-member-calls.cpp:31:17: error: no matching function for call to 'h2' [over.match.viable]
+sema2-member-calls.cpp:28:5: note: candidate function not viable: requires single argument 'x', but 2 arguments were provided
+sema2-member-calls.cpp:32:17: error: no matching function for call to 'z' [over.match.viable]
+sema2-member-calls.cpp:29:5: note: candidate function not viable: requires 0 arguments, but 1 was provided
+sema2-member-calls.cpp:33:17: error: no matching function for call to 't' [over.match.viable]
+sema2-member-calls.cpp:30:5: note: candidate function not viable: requires 2 arguments, but 1 was provided
+sema2-member-calls.cpp:34:17: error: no matching function for call to 'h2' [over.match.viable]
+sema2-member-calls.cpp:28:5: note: candidate function not viable: requires single argument 'x', but no arguments were provided
+sema2-member-calls.cpp:38:17: error: call to 'f3' is ambiguous [over.match.best]
+sema2-member-calls.cpp:35:5: note: candidate function
+sema2-member-calls.cpp:36:5: note: candidate function
+sema2-member-calls.cpp:39:17: error: no matching function for call to 'h3' [over.match.viable]
+sema2-member-calls.cpp:37:5: note: candidate function not viable: requires 1 argument, but 0 were provided

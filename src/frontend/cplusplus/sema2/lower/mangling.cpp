@@ -128,11 +128,20 @@ void Mangler::unscoped_name(Declaration entity)
  *
  *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
  *
- * no qualifiers: those are a member function's
+ * the <CV-qualifiers> of a non-static member function ("<CV-qualifiers> ::=
+ * [r] [V] [K]"), no ref-qualifier yet
  */
 void Mangler::nested_name(Declaration entity)
 {
     writer.write(itanium::Terminal::NNestedName);
+    if (auto function = entity.as_function();
+        function && function->member_of()) {
+        CvQualifiers cv = function->object_qualifiers();
+        if (cv.volatile_)
+            writer.write(itanium::Terminal::VVolatileQualifier);
+        if (cv.const_)
+            writer.write(itanium::Terminal::KConstQualifier);
+    }
     prefix(*entity.scope().owner());
     unqualified_name(entity);
     writer.write(itanium::Terminal::EEnd);

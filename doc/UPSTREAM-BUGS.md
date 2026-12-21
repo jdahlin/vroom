@@ -66,3 +66,26 @@ Met in clang's SemaCXX/inline-namespace-redeclarations.cpp:32, while
 checking vcc's [dcl.enum]/4 against a second compiler
 (doc/audit/dcl.enum.md).  No harness runs GCC on it.
 
+# MSVC
+
+## M1. A view of an 8-byte by-value argument indexes with all 64 bits
+
+Found 2026-12-21, cl 19.52.37032 for x64 (`/O2`, vcc's Windows host build),
+under Wine and on the CI's windows2025 runner.  `SyntaxElement` is 8 bytes,
+a node index and a child word, passed by value in one register.
+`InitializationRules::initialize(Type, SyntaxElement written)` made the
+4-byte view `Initializer(written)` (the node index alone) and called
+`visit` on it.  After the view's inlined kind check, the code indexed the
+syntax tree's nodes with `lea (%r9,%r9,4)` on the whole 64-bit register, as
+if it held the zero-extended index.  Its high half is the child word, so
+for every node the address is non-canonical and the read faults (Wine
+reports `FFFFFFFFFFFFFFFF`, vtest "signal 5": exit 0xC0000005).  On the
+path where the check fails, the compiler zeroes the register with
+`xor %r9d, %r9d`; it seems to assume the same of the other path.
+
+Making the view in a local first faults the same way.  Taking `written` as
+`const SyntaxElement &` loads the index with a 32-bit `mov`, and the fault
+goes away.  No standalone reproducer yet; the instance is vcc's tree at
+`7bd2a8333f`, with `initialize` taking `written` by value.  Every `-fsema2`
+compile with an initializer crashes the MSVC-built `v++`; clang's and GCC's
+builds are correct.

@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+struct ConversionSequence;
+
 /* [dcl.init]/15: what copy-initialization initializes: a variable, a
    function's return object or a parameter from a call's argument, which
    names it in the diagnostic when no conversion exists: the
@@ -48,10 +50,18 @@ class InitializationRules
        `initializer`: the glvalue it refers to */
     Analysed<Expression> bind_reference(ReferenceType reference,
                                         Expression initializer);
+    /* [expr.call]/7: the parameter of type `parameter` initialized from
+       `argument` by the implicit conversion sequence overload resolution
+       chose ([over.best.ics]), applied as it was classified */
+    Analysed<Expression> convert_argument(Type parameter, Expression argument,
+                                          const ConversionSequence &sequence);
 
     /* [dcl.init]/16: an object of type `destination` from the initializer
-       as written (a brace-or-equal-initializer or ( expression-list )) */
-    Analysed<Expression> initialize(Type destination, SyntaxElement written);
+       as written (a brace-or-equal-initializer or ( expression-list )).
+       (`written` by reference: cl 19.52 /O2 miscompiles the view of a
+       by-value SyntaxElement here, doc/UPSTREAM-BUGS.md M1) */
+    Analysed<Expression> initialize(Type destination,
+                                    const SyntaxElement &written);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -65,7 +75,26 @@ class InitializationRules
     void check_full_expression(Expression full);
 
   private:
+    /* [dcl.init]/16.1: an object initialized from a braced-init-list,
+       [dcl.init.list] */
+    Analysed<Expression> list_initialize(Type destination, BracedInitList list);
+    /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
+    Analysed<Expression> direct_initialize(Type destination,
+                                           ParenthesizedInitializer list);
+    /* [dcl.init]/8: value-initialization, of the model's scalar types
+       zero-initialization ([dcl.init]/6.1) */
+    Analysed<Expression> value_initialize(Type destination, Location at);
+    /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
+       to `destination` is an error (clang's, which analysis goes on
+       after); refused only where whether `source` is a constant
+       expression decides and is not known */
+    Checked check_narrowing(Type destination, Expression source);
+    /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
+       what is initialized */
+    [[gnu::cold, gnu::noinline]] Failed excess_elements();
     Analysed<Expression> prvalue(Expression e);
+    /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
+    Analysed<Expression> class_copy(Expression glvalue);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
@@ -113,6 +142,8 @@ class InitializationRules
     /* a refusal left unreported (Report::Nothing or Notes) since it was
        last cleared: "not constant" was then not the whole answer */
     bool refused_quietly = false;
+    /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */
+    bool narrowed = false;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
     /* the variable's type, in explain_not_constant's notes (of an implicit

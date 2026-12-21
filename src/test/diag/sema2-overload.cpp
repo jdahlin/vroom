@@ -3,7 +3,8 @@
    One viable candidate of two (f(int) cannot take two arguments); an
    exact match beats the ellipsis (h); a variadic function with and
    without arguments past its parameters (m); a function declared twice
-   is one candidate (k) */
+   is one candidate (k); of two that both use the ellipsis, the one that
+   matches more arguments by its parameters (p) */
 int f(int);
 int f(int, ...);
 int c()
@@ -30,4 +31,10 @@ int n()
 int o()
 {
     return m(1, 2, 3);
+}
+int p(int, ...);
+int p(int, int, ...);
+int q()
+{
+    return p(1, 2, 3);
 }

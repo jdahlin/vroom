@@ -4,12 +4,14 @@
 #include "lowering.h"
 #include "mangling.h"
 
+#include <array>
 #include <bit>
 
 namespace cplusplus::sema2
 {
 
 using codegen::gen::FunctionBuilder;
+using codegen::gen::Passing;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
@@ -82,20 +84,32 @@ void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
-    scope(context.global_scope());
+    /* (every variable's object first: a function's body may name one of
+       a namespace declared after the function, [dcl.meaning]/1's
+       out-of-line definition) */
+    scope(context.global_scope(), false);
+    scope(context.global_scope(), true);
+    /* (a function lowered may use another inline one: the list grows as
+       it is walked) */
+    uint32_t next = 0;
+    while (next < inline_used.size())
+        function(inline_used[next++]);
 }
 
-/* the members of a namespace's region, those of the namespaces among them
-   in turn */
-void Lowering::scope(Scope region)
+/* the variables, or the functions, of a namespace's region, those of the
+   namespaces among them in turn */
+void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
-        if (auto f = d.as_function())
-            function(*f);
-        else if (auto v = d.as_variable())
-            variable(*v);
-        else if (auto n = d.as_namespace())
-            scope(n->members());
+        if (auto f = d.as_function()) {
+            if (functions)
+                function(*f);
+        } else if (auto v = d.as_variable()) {
+            if (!functions)
+                variable(*v);
+        } else if (auto n = d.as_namespace()) {
+            scope(n->members(), functions);
+        }
     }
 }
 
@@ -111,38 +125,47 @@ void Lowering::function(Function f)
        calls one yet */
     if (f.constexpr_kind() != ConstexprKind::None)
         return;
-    /* [dcl.fct]: void, int, pointer or reference results */
+    /* [dcl.fct]: a void result, a scalar's, or an object of class type
+       ([abi:calls]); [class.this]/1: a member function's object pointer
+       first.  The parameters are passed as the signature says when each is
+       a scalar or an object of class type the target classifies; of
+       another function, a body may not read one (refused there) */
     Type returns = f.return_type();
-    Optional<Scalar> result = scalar_of(returns);
-    if (!result && !returns.is_void()) {
+    ParameterList parameters = f.definition_parameters();
+    OwnedArray<Type> parameter_types;
+    for (Parameter parameter : parameters)
+        parameter_types.append(parameter.type);
+    bool member = static_cast<bool>(f.member_of());
+    AbiSignature abi;
+    abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
+    if (!abi.result_passed) {
         context.not_yet(f.where(), "abi:calls",
                         "lowering a function of this return type");
         return;
     }
     Symbol symbol = function_symbol(f);
-    codegen::gen::Signature signature;
-    if (result)
-        signature.result(*result);
-    /* the parameters are passed as the signature says when each is a
-       scalar; of another function, a body may not read one (refused
-       there) */
-    ParameterList parameters = f.definition_parameters();
-    bool scalar_parameters = !parameters.variadic();
-    for (Parameter parameter : parameters)
-        scalar_parameters = scalar_parameters && scalar_of(parameter.type);
-    if (scalar_parameters)
-        for (Parameter parameter : parameters)
-            signature.parameter(*scalar_of(parameter.type));
+    codegen::gen::Signature &signature = abi.signature;
+    const Passed &result = abi.result;
+    bool passed_parameters = abi.parameters_passed;
+    const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
     locals.clear();
     locals.resize_zeroed(context.next_declaration());
     lowered = f;
+    returned = result;
+    result_object = none_value;
     static_locals.resize(0);
     failed = false;
-    if (scalar_parameters)
-        parameter_slots(f, b);
+    this_value = none_value;
+    /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
+    if (result.aggregate && result.passing.kind == Passing::Kind::Result)
+        result_object = b.result_pointer();
+    if (member)
+        this_value = b.parameter(0, Scalar::Ptr);
+    if (passed_parameters)
+        parameter_slots(f, passed, b);
     statement(*body, b);
     if (failed)
         return;
@@ -175,20 +198,58 @@ void Lowering::function(Function f)
 /* [basic.scope.param]/1: each named parameter is a variable of the
    function parameter scope, in order: its incoming value stored in its
    own slot (every parameter is read before any other instruction) */
-void Lowering::parameter_slots(Function f, FunctionBuilder &b)
+void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
+                               FunctionBuilder &b)
 {
+    /* each group's pieces: a scalar's, an object's in registers, or the
+       address of one passed in memory (SPEC-vir.md 9.3) */
     OwnedArray<Value> incoming;
-    uint32_t group = 0;
-    for (Parameter parameter : f.definition_parameters())
-        incoming.append(b.parameter(group++, *scalar_of(parameter.type)));
+    OwnedArray<uint32_t> first;
+    for (uint32_t group = 0; group < passed.size(); group++) {
+        const Passed &p = passed[group];
+        first.append(incoming.size());
+        /* (a member function's object pointer is group 0) */
+        uint32_t slot = group;
+        if (f.member_of())
+            slot++;
+        if (!p.aggregate) {
+            incoming.append(b.parameter(slot, p.scalar));
+        } else if (p.passing.kind == Passing::Kind::Registers) {
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                incoming.append(
+                    b.parameter_piece(slot, k, p.passing.classes[k]));
+        } else {
+            incoming.append(b.parameter(slot, Scalar::Ptr));
+        }
+    }
     /* (the named parameters' variables, in the order of the list) */
     Scope::Members variable = f.parameter_scope()->begin();
     uint32_t at = 0;
     for (Parameter parameter : f.definition_parameters()) {
-        Value piece = incoming[at++];
+        const Passed &p = passed[at];
+        uint32_t pieces = first[at++];
         if (!parameter.name)
             continue;
-        Scalar scalar = *scalar_of(parameter.type);
+        /* an object of class type: the caller's copy in memory, or a
+           frame object the pieces (none of an empty class's) are stored
+           to */
+        if (p.aggregate) {
+            Value object;
+            if (p.passing.kind == Passing::Kind::Registers) {
+                object = temporary(parameter.type, b);
+                if (p.passing.pieces)
+                    b.store_pieces(p.passing, object,
+                                   context.layout(parameter.type)->alignment,
+                                   &incoming[pieces]);
+            } else {
+                object = incoming[pieces];
+            }
+            locals[(*variable).index()] = object;
+            ++variable;
+            continue;
+        }
+        Value piece = incoming[pieces];
+        Scalar scalar = p.scalar;
         Value slot = local_slot(*(*variable).as_variable(), scalar, b);
         b.store({.address = slot,
                  .scalar = scalar,
@@ -223,6 +284,18 @@ void Lowering::variable(Variable v)
     /* (a reference's object, the address bound, is a dynamic or an
        address constant: not lowered yet) */
     Optional<Scalar> scalar = scalar_of(v.type());
+    /* [basic.start.static]/2: an object of class type (or an array) with
+       no initializer is zero-initialized: bytes of zero */
+    if (!scalar && !v.initializer()) {
+        if (auto layout = context.layout(v.type())) {
+            OwnedBuffer name;
+            Mangler(context, name.get()).symbol(v);
+            symbols[v.index()] = back_end.defined_bytes(
+                name.data(), name.size(), layout->size, layout->alignment,
+                v.has_internal_linkage());
+            return;
+        }
+    }
     if (!scalar || v.type().as_reference()) {
         context.not_yet(v.where(), "basic.start.static",
                         "lowering a variable of this type");
@@ -268,6 +341,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return static_cast<int64_t>(e.value());
     case ExpressionKind::LvalueToRvalue: {
         /* (a call's lvalue, of a function returning a reference, is no
@@ -356,9 +430,14 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
         return static_cast<int64_t>(value.value);
     }
     case ExpressionKind::Name:
+    case ExpressionKind::This:
+    case ExpressionKind::Materialize:
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
     case ExpressionKind::Assignment:
     case ExpressionKind::Assigned:
         return none_value;
@@ -409,6 +488,21 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
                 b.return_void();
             return;
         }
+        /* [dcl.init]/17.6.1: an object of class type is made in the
+           caller's object, or in a frame object whose pieces are returned */
+        if (returned.aggregate) {
+            const Passing &p = returned.passing;
+            Value at = result_object.value_or(Value{});
+            if (!result_object)
+                at = temporary(lowered->return_type(), b);
+            initialize_object(*operand, at, b);
+            std::array<Value, 4> pieces{};
+            if (p.kind == Passing::Kind::Registers)
+                b.load_pieces(p, at, p.align, pieces.data());
+            if (!failed)
+                b.return_pieces(p, pieces.data());
+            return;
+        }
         /* [dcl.init.ref]: a reference result is bound to the operand's
            glvalue: its address is returned */
         Scalar scalar = *scalar_of(lowered->return_type());
@@ -424,8 +518,21 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
    object of class type is not read: no copy yet) */
 void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
-    if (v.type().as_class())
+    /* an object of class type: a frame object, initialized by a copy or
+       a call's result (none: [dcl.init]/7.1, a trivial default
+       constructor, an indeterminate value) */
+    if (v.type().as_class()) {
+        if (v.storage_duration() == StorageDuration::Static) {
+            refuse(v.where(), "stmt.dcl",
+                   "lowering a static local of class type");
+            return;
+        }
+        Value object = temporary(v.type(), b);
+        locals[v.index()] = object;
+        if (auto initializer = v.initializer())
+            initialize_object(*initializer, object, b);
         return;
+    }
     if (auto array = v.type().as_array();
         array && v.storage_duration() != StorageDuration::Static) {
         local_array(v, *array, b);
@@ -522,6 +629,8 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
         call(e, b);
         return;
     /* (a volatile object is read: the analysis converted it for that,
@@ -537,69 +646,144 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
+    case ExpressionKind::Materialize:
         discarded(e.operand(), b);
         return;
     case ExpressionKind::Binary:
         discarded(e.left(), b);
         discarded(e.right(), b);
         return;
+    /* [expr.ref]/1: "The postfix expression before the dot or arrow is
+       evaluated" */
+    case ExpressionKind::Member:
+        discarded(e.object(), b);
+        return;
     case ExpressionKind::Assignment:
         (void)assign(e, b);
         return;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::This:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return;
     }
 }
 
-/* [expr.call]: a call of a function whose parameters are all int, and
-   whose result is int or void: the result's value, if it has one */
-Value Lowering::call(Expression e, FunctionBuilder &b)
+/* [expr.call]: a call of a function, named or through a pointer, whose
+   parameters and result are scalars: the result's value, if it has one */
+Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 {
-    Function f = e.called();
-    /* (a constexpr function's definition is not emitted yet) */
-    if (f.constexpr_kind() != ConstexprKind::None) {
-        refuse(e.where(), "dcl.constexpr", "a call of a constexpr function");
-        return b.integer(vir::Type::I32, 0);
+    Optional<Function> named;
+    Type returns = Type::fundamental(FundamentalType::Void);
+    bool variadic = false;
+    OwnedArray<Type> parameter_types;
+    if (e.kind() != ExpressionKind::IndirectCall) {
+        Function f = e.called();
+        /* (a constexpr function's definition is not emitted yet) */
+        if (f.constexpr_kind() != ConstexprKind::None) {
+            refuse(e.where(), "dcl.constexpr",
+                   "a call of a constexpr function");
+            return b.integer(vir::Type::I32, 0);
+        }
+        named = f;
+        returns = f.return_type();
+        variadic = f.parameters().variadic();
+        for (Parameter parameter : f.parameters())
+            parameter_types.append(parameter.type);
+    } else {
+        FunctionType f = e.callee_type();
+        returns = f.return_type();
+        variadic = f.is_variadic();
+        for (Type parameter : f.parameter_types())
+            parameter_types.append(parameter);
     }
-    Type returns = f.return_type();
-    Optional<Scalar> result = scalar_of(returns);
-    bool scalar_parameters = !f.parameters().variadic();
-    for (Parameter parameter : f.parameters())
-        scalar_parameters = scalar_parameters && scalar_of(parameter.type);
-    if (!scalar_parameters || !(result || returns.is_void())) {
+    /* [abi:calls]: scalars, and objects of class type as the target
+       classifies them, as the definition is */
+    AbiSignature abi;
+    abi_signature(returns, parameter_types, variadic,
+                  e.kind() == ExpressionKind::MemberCall, abi);
+    if (!abi.result_passed || !abi.parameters_passed) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
     }
-    codegen::gen::Signature signature;
-    if (result)
-        signature.result(*result);
+    bool has_result = abi.has_result;
+    Passed &result = abi.result;
+    const OwnedArray<Passed> &passed = abi.parameters;
+    codegen::gen::Signature &signature = abi.signature;
+    /* [expr.call]/7: "The postfix-expression is sequenced before each
+       expression in the expression-list" */
+    Value callee;
+    if (named)
+        callee = b.symbol_address(function_symbol(*named).reference());
+    else
+        callee = expression(e.callee(), b);
+    /* [class.this]/1: a member function's object pointer, `this`, comes
+       before the parameters ([abi:calls]: an sret pointer is apart from
+       them, SPEC-vir.md 9.2) */
+    Optional<Value> object_pointer;
+    if (e.kind() == ExpressionKind::MemberCall)
+        object_pointer = expression(e.object_pointer(), b);
+    /* [stmt.return]: a result of class type is made in `into` or a
+       temporary, whose address an sret result is passed first
+       (SPEC-vir.md 9.2) */
     OwnedArray<Value> arguments;
+    Value destination{};
+    if (has_result && result.aggregate) {
+        destination = into.value_or(Value{});
+        if (!into)
+            destination = temporary(returns, b);
+        if (result.passing.kind == Passing::Kind::Result)
+            arguments.append(destination);
+    }
+    if (object_pointer)
+        arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
-       unspecified: left to right here) */
-    ParameterList parameters = f.parameters();
-    auto parameter = parameters.begin();
+       unspecified: left to right here); a parameter of class type is a
+       temporary the argument initializes, passed by its pieces or its
+       address */
+    uint32_t at = 0;
     for (Expression argument : e.arguments()) {
-        Type type = (*parameter).type;
-        Scalar scalar = *scalar_of(type);
-        signature.parameter(scalar);
-        arguments.append(b.to_piece(initial_value(type, argument, b), scalar));
-        ++parameter;
+        Type type = parameter_types[at];
+        const Passed &p = passed[at++];
+        if (!p.aggregate) {
+            arguments.append(
+                b.to_piece(initial_value(type, argument, b), p.scalar));
+            continue;
+        }
+        Value object = temporary(type, b);
+        initialize_object(argument, object, b);
+        if (p.passing.kind != Passing::Kind::Registers) {
+            arguments.append(object);
+            continue;
+        }
+        std::array<Value, 4> pieces{};
+        b.load_pieces(p.passing, object, context.layout(type)->alignment,
+                      pieces.data());
+        for (uint32_t k = 0; k < p.passing.pieces; k++)
+            arguments.append(pieces[k]);
     }
-    Value callee = b.symbol_address(function_symbol(f).reference());
-    Scalar returned = Scalar::I32;
-    if (result)
-        returned = *result;
+    if (has_result && result.aggregate) {
+        std::array<Value, 4> pieces{};
+        b.call(callee, signature, arguments.data(), arguments.size(),
+               &result.passing, pieces.data());
+        if (result.passing.kind == Passing::Kind::Registers)
+            b.store_pieces(result.passing, destination,
+                           context.layout(returns)->alignment, pieces.data());
+        return destination;
+    }
+    Scalar result_scalar = Scalar::I32;
+    if (has_result)
+        result_scalar = result.scalar;
     Value value = b.call(callee, signature, arguments.data(), arguments.size(),
-                         returned, static_cast<bool>(result));
-    if (!result)
+                         result_scalar, has_result);
+    if (!has_result)
         return b.integer(vir::Type::I32, 0);
-    return b.from_piece(value, returned);
+    return b.from_piece(value, result_scalar);
 }
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
@@ -611,9 +795,15 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
-    if (f.body())
+    /* [class.mfct]/1: a member function defined in its class is inline,
+       emitted where it is used ([dcl.inline]/6) */
+    if (f.body() && f.member_of()) {
+        made = back_end.inline_function(name.data(), name.size());
+        inline_used.append(f);
+    } else if (f.body()) {
         made = back_end.defined_function(name.data(), name.size(),
                                          f.has_internal_linkage());
+    }
     symbols[f.index()] = made;
     return made;
 }
@@ -630,8 +820,15 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     Optional<Scalar> scalar = scalar_of(v.type());
-    if (!scalar)
-        return none_value;
+    if (!scalar) {
+        auto layout = context.layout(v.type());
+        if (!layout || v.type().as_reference())
+            return none_value;
+        Symbol declared = back_end.declared_bytes(
+            name.data(), name.size(), layout->size, layout->alignment);
+        symbols[v.index()] = declared;
+        return declared;
+    }
     Symbol declared =
         back_end.declared_object(name.data(), name.size(), *scalar);
     symbols[v.index()] = declared;
@@ -682,6 +879,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     }
     switch (e.kind()) {
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
     case ExpressionKind::LvalueToRvalue: {
@@ -740,6 +939,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return binary(e, b);
     case ExpressionKind::Unary:
         return unary(e, b);
+    /* [class.this]/1: the object pointer the function was called with */
+    case ExpressionKind::This:
+        return *this_value;
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -747,11 +949,14 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         break;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::Materialize:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
     case ExpressionKind::Assignment:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -928,18 +1133,37 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/1: the object the pointer points to */
     case ExpressionKind::Indirection:
         return expression(e.operand(), b);
+    /* [expr.ref]/6.2: the member subobject, at its offset in the object
+       ([abi:class-types]) */
+    case ExpressionKind::Member: {
+        Value object = address(e.object(), b);
+        uint64_t offset = e.accessed_member().offset();
+        if (!offset)
+            return object;
+        return b.offset(object, static_cast<int64_t>(offset));
+    }
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
         return call(e, b);
     /* [expr.ass]/1: "their result is an lvalue referring to the left
        operand" */
     case ExpressionKind::Assignment:
         return assign(e, b);
+    /* [conv.rval]: a temporary the prvalue initializes */
+    case ExpressionKind::Materialize: {
+        Value object = temporary(e.type(), b);
+        initialize_object(e.operand(), object, b);
+        return object;
+    }
     case ExpressionKind::Assigned:
+    case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:
@@ -958,6 +1182,21 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
 Value Lowering::assign(Expression e, FunctionBuilder &b)
 {
     Expression object = e.assigned_object();
+    /* [class.copy.assign]/12: of a class, its trivial copy assignment,
+       whose parameter is a reference ([class.copy.assign]/2): the right
+       operand is evaluated first to the object the reference binds to,
+       then the left; the bytes are read only by the copy after both (a
+       left operand that changes the right object, as a call may, is
+       seen) */
+    if (object.type().as_class()) {
+        ObjectLayout layout = *context.layout(object.type());
+        /* (the analysis bound the parameter: the value is the glvalue,
+           a materialized temporary of a prvalue among them) */
+        Value right = address(e.assigned_value(), b);
+        Value left = address(object, b);
+        b.copy(left, layout.alignment, right, layout.alignment, layout.size);
+        return left;
+    }
     Optional<Scalar> scalar = scalar_of(object.type());
     if (!scalar) {
         refuse(e.where(), "expr.ass", "lowering an assignment of this type");
