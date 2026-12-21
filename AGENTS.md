@@ -95,8 +95,9 @@ Major directories have a `README.md`; update it when what it says changes.
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows.
 - `PLAN-sema2.md` (steps S2-0..): the C++ semantic rules rewritten from
-  nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; zero code from
-  the old analysis (`sema/`, `sema.h`), no fallback to it.
+  nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; no dependency on
+  the old analysis (`sema/`, `sema.h`), no fallback to it; its rules are
+  ported onto sema2's own APIs.
 - `STYLE-sema.md`: how sema2 code is written and reviewed.  Read it before
   any change under `frontend/cplusplus/sema2/` (rules, model, storage,
   measurements); new sema2 code follows it.

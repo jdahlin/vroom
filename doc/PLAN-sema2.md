@@ -10,7 +10,7 @@ own lowering; next the rules `vtest sema2` ranks first.
 13.5k in `sema.h`, 31 files outside sema that name it.  We know what we
 want instead; this plan writes it from nothing, one rule at a time.
 
-## The rule: zero code from the old analysis
+## The rule: no dependency on the old analysis
 
 sema2 (`src/frontend/cplusplus/sema2/`) includes nothing of `sema/` or
 `sema.h` and calls none of it: not its storage, its tables, its result
@@ -19,15 +19,16 @@ what comes before analysis: the parser's syntax tree read through the
 grammar views (`syntax.h`, `syntax-views.inc`) and the token stream.  The
 hazards of the old code (output parameters, `VTRY`, sentinel indexes,
 positional child access, manual state restoration, raw table indexing) do
-not come across, because nothing comes across.
+not come across.
 
-What may come across is knowledge: the old analysis, lowering and
-mangler hold logic that real programs and clang's tests have proven
-(an ABI rule's corner, clang's behaviour where the standard leaves room,
-a case that once miscompiled).  Reading it and writing that logic again
-in sema2's terms is welcome, with its tests and a note of where it came
-from; calling the old code, including its headers or holding its types
-is not.
+The old analysis's rules do come across (since 2026-12-21): its rule
+code, the logic real programs and clang's tests have proven (an ABI
+rule's corner, clang's behaviour where the standard leaves room, a case
+that once miscompiled), may be copied into sema2 when it is rewritten
+onto sema2's existing APIs (`Context`, `Type`, `LookupResult`, the views
+and the rest) and follows STYLE-sema.md, with its tests.  Porting is
+preferred to deriving a rule anew.  Calling the old code, including its
+headers or holding its types is not allowed.
 
 With `-fsema2` the driver (`driver/compile.cpp`) runs sema2 in place of the
 old analysis, right after the parse.  There is no fallback: what sema2 has
