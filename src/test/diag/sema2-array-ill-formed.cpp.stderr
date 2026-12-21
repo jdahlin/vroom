@@ -9,8 +9,8 @@ sema2-array-ill-formed.cpp:12:12: error: an array initialized by an expression [
 sema2-array-ill-formed.cpp:14:12: error: a variable redeclared with another type [basic.link]
 sema2-array-ill-formed.cpp:16:13: error: a variable redeclared with another type [basic.link]
 sema2-array-ill-formed.cpp:18:12: error: variable has incomplete type 'Incomplete' [basic.def]
-sema2-array-ill-formed.cpp:19:11: error: default initialization of an object of const type [dcl.init]
-sema2-array-ill-formed.cpp:20:12: error: default initialization of an object of const type [dcl.init]
+sema2-array-ill-formed.cpp:19:11: error: default initialization of an object of const type 'const int[2]' [dcl.init]
+sema2-array-ill-formed.cpp:20:12: error: default initialization of an object of const type 'const int[2]' [dcl.init]
 sema2-array-ill-formed.cpp:21:15: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
 sema2-array-ill-formed.cpp:21:19: note: read of object outside its lifetime is not allowed in a constant expression
 sema2-array-ill-formed.cpp:21:15: note: declared here
