@@ -199,6 +199,29 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return new (context)
             LiteralExpression(at, value_type, argument.value(), category);
     }
+    case ExpressionKind::SizeOf: {
+        /* [temp.dep.constexpr]/3: measured again, of the substituted type
+           or operand */
+        if (!pattern.measured_type().is_dependent())
+            return pattern;
+        Optional<Expression> measured;
+        Optional<Type> operand;
+        if (auto e = pattern.measured_operand()) {
+            auto made = expression(*e);
+            if (!made)
+                return made.failure();
+            measured = *made;
+            operand = made->type();
+        } else {
+            operand = type(pattern.measured_type());
+        }
+        if (!operand)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return ExpressionRules(context).measure(
+            at, at, pattern.measures_alignment(), *operand, measured);
+    }
     case ExpressionKind::Name: {
         /* the pattern's parameter or local variable is the
            instantiation's */

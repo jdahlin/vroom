@@ -303,6 +303,11 @@ bool Expression::is_value_dependent() const
             if (argument.is_value_dependent())
                 return true;
         return false;
+    /* [temp.dep.constexpr]/3: "sizeof unary-expression", "sizeof (
+       type-id )", "alignof ( type-id )" of a type-dependent expression or
+       dependent type */
+    case ExpressionKind::SizeOf:
+        return measured_type().is_dependent();
     default:
         return false;
     }

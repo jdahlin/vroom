@@ -58,14 +58,30 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
         operand = e->type();
         measured = *e;
     }
+    return measure(context.location(at), context.location(written),
+                   keyword.keyword() == StandardKeyword::Alignof, *operand,
+                   measured);
+}
+
+/* [expr.sizeof]/1, [expr.alignof]/1: the size or alignment of `operand`,
+   the type measured (of the expression `measured`, unevaluated) */
+Analysed<Expression> ExpressionRules::measure(Location at, Location written,
+                                              bool alignof_, Type operand,
+                                              Optional<Expression> measured)
+{
     const char *spelled = "sizeof";
     const char *label = "expr.sizeof";
-    bool alignof_ = keyword.keyword() == StandardKeyword::Alignof;
     if (alignof_) {
         spelled = "alignof";
         label = "expr.alignof";
     }
-    Type type = *operand;
+    /* [temp.dep.constexpr]/3: of a dependent type, its value at
+       instantiation */
+    if (operand.is_dependent())
+        return new (context)
+            SizeOf(written, Type::fundamental(context.size_type()), 0, alignof_,
+                   measured, operand);
+    Type type = operand;
     if (auto reference = type.as_reference())
         type = reference->referred();
     /* clang: "invalid application of 'sizeof' to a function type" */
@@ -86,12 +102,12 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
         return context.not_yet(at, "expr.sizeof", "a size of 4 GiB or more");
     return new (context)
         SizeOf(written, Type::fundamental(context.size_type()),
-               static_cast<uint32_t>(value), alignof_, measured, *operand);
+               static_cast<uint32_t>(value), alignof_, measured, operand);
 }
 
 /* clang: "invalid application of 'sizeof' to an incomplete type 'S'", and
    where a class was declared */
-Failed ExpressionRules::incomplete_operand(SyntaxElement at, const char *label,
+Failed ExpressionRules::incomplete_operand(Location at, const char *label,
                                            const char *spelled, Type type)
 {
     Failed failed = context.ill_formed(at, label,

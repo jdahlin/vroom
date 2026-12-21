@@ -90,7 +90,9 @@ class ExpressionRules
     Analysed<Expression> unary_operation(UnaryOperation written);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
-    [[gnu::cold, gnu::noinline]] Failed incomplete_operand(SyntaxElement at,
+    Analysed<Expression> measure(Location at, Location written, bool alignof_,
+                                 Type operand, Optional<Expression> measured);
+    [[gnu::cold, gnu::noinline]] Failed incomplete_operand(Location at,
                                                            const char *label,
                                                            const char *spelled,
                                                            Type type);
