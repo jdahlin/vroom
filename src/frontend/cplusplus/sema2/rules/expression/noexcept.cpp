@@ -6,6 +6,7 @@
  *
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
+#include "../../context/restore.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 
@@ -158,6 +159,7 @@ static OperandEffects effects(Expression e)
 Analysed<Expression>
 ExpressionRules::noexcept_expression(NoexceptExpression written)
 {
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     SyntaxElement written_operand = syntax::noexcept_operand(written);
     if (!written_operand)
         return context.not_yet(written, "expr.unary.noexcept",

@@ -3,6 +3,7 @@
  * of class type, as a call of the operator function overload resolution
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
+#include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -13,6 +14,18 @@
 
 namespace cplusplus::sema2
 {
+
+/* [expr.const]/13: an overloaded operator's call may be immediate */
+static Analysed<Optional<Expression>>
+called_operator(Context &context, Location at, Expression call, Function f)
+{
+    if (f.constexpr_kind() != ConstexprKind::Consteval)
+        return Optional<Expression>(call);
+    auto value = ConstantExpressionRules(context).immediate(at, call, f);
+    if (!value)
+        return value.failure();
+    return Optional<Expression>(*value);
+}
 
 /* [over.match.oper]/3: "If T1 is a complete class type or a class
    currently being defined, the set of member candidates is the result of
@@ -132,8 +145,9 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
             object = new (context) Materialize(object);
         object = to_member_class(object, *best);
         Expression pointer = new (context) AddressOf(object.where(), object);
-        return Optional<Expression>(
-            new (context) MemberCall(at, *best, pointer, converted));
+        return called_operator(
+            context, context.location(at),
+            new (context) MemberCall(at, *best, pointer, converted), *best);
     }
     /* "Otherwise, if a non-member function is selected, the expression is
        interpreted as operator @ ( x , y )" */
@@ -141,8 +155,9 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
                                  0, &converted);
     if (!passed)
         return passed.failure();
-    return Optional<Expression>(new (context)
-                                    CallExpression(at, *best, converted));
+    return called_operator(context, context.location(at),
+                           new (context) CallExpression(at, *best, converted),
+                           *best);
 }
 
 } // namespace cplusplus::sema2

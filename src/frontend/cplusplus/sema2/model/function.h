@@ -229,6 +229,10 @@ class Function : public Declaration
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;
+    /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
+       argument is not a constant expression */
+    void mark_nonnull(Context &context);
+    bool is_nonnull() const;
     /* [class.static.mfct]: a static member */
     void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of

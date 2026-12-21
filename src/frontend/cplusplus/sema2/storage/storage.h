@@ -625,6 +625,7 @@ struct Storage {
         bool deleted = false;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ = false;
+        bool nonnull_ = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;

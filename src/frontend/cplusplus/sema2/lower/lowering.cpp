@@ -81,6 +81,13 @@ static uint32_t scalar_bytes(Scalar s)
     return codegen::gen::scalar_size(s);
 }
 
+/* [dcl.constexpr]/1: a constexpr function is inline, its definition emitted
+   where it is used ([dcl.inline]/6) */
+static bool defined_where_used(Function f)
+{
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -178,7 +185,7 @@ void Lowering::scope(Scope region, bool functions)
                member: emitted where used, or as its explicit declaration
                says) */
             bool instantiated = f->specialization() || f->instantiated_from();
-            if (functions && !f->is_inline() && !instantiated)
+            if (functions && !defined_where_used(*f) && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
@@ -198,10 +205,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
     auto body = f.body();
     if (!body)
         return;
-    /* [dcl.constexpr]/1: a constexpr or consteval function is inline, its
-       definition emitted only where it is used ([dcl.inline]); nothing
-       calls one yet */
-    if (f.constexpr_kind() != ConstexprKind::None)
+    /* [expr.const]/13: an immediate function is only evaluated, never
+       emitted */
+    if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
@@ -297,7 +303,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
        here, the back end making no alias); an inline one's C1 is made
        where it is used, which calls only C2 */
     if ((f.is_constructor() || f.name().is_destructor()) && !as &&
-        !f.is_inline()) {
+        !defined_where_used(f)) {
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
         function(f, back_end.defined_function(name.data(), name.size(),
@@ -476,7 +482,7 @@ void Lowering::variable(Variable v)
     Optional<Expression> literal;
     if (auto initializer = v.initializer()) {
         literal = string_pointer(*initializer);
-        auto known = constant(*initializer);
+        auto known = static_value(*initializer);
         if (!known && !literal) {
             context.not_yet(v.where(), "basic.start.dynamic",
                             "a dynamic initialization");
@@ -507,176 +513,26 @@ Symbol Lowering::static_object(Variable v, const OwnedBuffer &name,
                                    *scalar_of(v.type()), value, linkage);
 }
 
-/* A failed fold is probed again as expression() emits each child.
-   Remember the failure on this node so that a chain such as x+1+1
-   costs one descent. Inside a variable initializer, a failed read may
-   depend on which variable is currently being evaluated ([expr.const]/5.8). */
-Optional<int64_t> Lowering::constant(Expression e)
+/* the fold of `e`, the value its code would compute (no diagnostics; a
+   node with none is not walked again) */
+Optional<int64_t> Lowering::static_value(Expression e)
 {
-    if (statistics)
-        ++constant_visit_count;
-    if (!evaluating_initializer && e.lowering_nonconstant())
+    if (auto known = constant(e))
+        return known;
+    /* [basic.start.static]/2: constant initialization is that of a constant
+       expression, which may call constexpr functions */
+    EvaluationResult result = initialization.evaluate(e);
+    if (result.status != EvaluationStatus::Value)
         return none_value;
-    auto result = constant_impl(e);
-    if (!result && !evaluating_initializer)
-        context.mark_lowering_nonconstant(e);
-    return result;
+    return static_cast<int64_t>(result.value);
 }
 
-Optional<int64_t> Lowering::constant_impl(Expression e)
+Optional<int64_t> Lowering::constant(Expression e)
 {
-    switch (e.kind()) {
-    case ExpressionKind::Literal:
-    case ExpressionKind::TypeTrait:
-    case ExpressionKind::Noexcept:
-    case ExpressionKind::Enumerator:
-    case ExpressionKind::SizeOf:
-        return static_cast<int64_t>(e.value());
-    case ExpressionKind::LvalueToRvalue: {
-        /* (a call's lvalue, of a function returning a reference, is no
-           constant: [expr.const]/5.2) */
-        if (e.operand().kind() != ExpressionKind::Name)
-            return none_value;
-        /* [expr.const]/4: a variable usable in constant expressions
-           (its initializer is not, when constant() gives none) */
-        auto variable = e.operand().named().as_variable();
-        if (!variable || !variable->is_potentially_constant() ||
-            !variable->initializer())
-            return none_value;
-        /* (the analysis's value, evaluated once) */
-        if (variable->constant_state() == ConstantState::Constant)
-            return static_cast<int64_t>(variable->constant_value());
-        if (variable->constant_state() != ConstantState::Unknown)
-            return none_value;
-        /* (lowering's fold is no answer of the analysis: kept only while
-           it runs, so that `const int a = a;` ends) */
-        context.begin_constant(*variable);
-        Restore<bool> evaluating(evaluating_initializer, true);
-        Optional<int64_t> folded = constant(*variable->initializer());
-        context.end_constant(*variable, none_value);
-        return folded;
-    }
-    /* [conv.ptr]/1: a null pointer's value is zero (on the targets) */
-    case ExpressionKind::Conversion:
-        switch (e.conversion()) {
-        case ConversionKind::NullPointer:
-            return 0;
-        case ConversionKind::Qualification:
-        case ConversionKind::Identity:
-        case ConversionKind::FunctionPointer:
-        case ConversionKind::PointerToVoid:
-            return constant(e.operand());
-        /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
-           [conv.double], [conv.fpint]: the destination type's value of the
-           operand's */
-        case ConversionKind::IntegralPromotion:
-        case ConversionKind::Integral:
-        case ConversionKind::Boolean:
-        case ConversionKind::FloatingPromotion:
-        case ConversionKind::FloatingConversion:
-        case ConversionKind::FloatingIntegral: {
-            auto operand = constant(e.operand());
-            if (!operand)
-                return none_value;
-            OperationValue value = context.converted_value(
-                static_cast<uint64_t>(*operand),
-                e.operand().type().representation(), e.type().representation());
-            if (value.fault != OperationFault::None)
-                return none_value;
-            return static_cast<int64_t>(value.value);
-        }
-        case ConversionKind::ArrayToPointer:
-        case ConversionKind::FunctionToPointer:
-        case ConversionKind::ToVoid:
-        case ConversionKind::DerivedToBase:
-            break;
-        }
+    EvaluationResult result = folding.evaluate(e);
+    if (result.status != EvaluationStatus::Value)
         return none_value;
-    case ExpressionKind::Unary: {
-        auto operand = constant(e.operand());
-        if (!operand)
-            return none_value;
-        OperationValue value = context.unary_value(
-            e.unary_operator(), static_cast<uint64_t>(*operand),
-            e.type().representation());
-        if (value.fault != OperationFault::None)
-            return none_value;
-        return static_cast<int64_t>(value.value);
-    }
-    /* [expr.log.and]/1: "the second operand is not evaluated if the first
-       operand is false"; [expr.log.or]/1: "if the first operand evaluates
-       to true" */
-    case ExpressionKind::Logical: {
-        auto left = constant(e.left());
-        if (!left)
-            return none_value;
-        if ((*left != 0) != e.is_logical_and())
-            return static_cast<int64_t>(*left != 0);
-        auto right = constant(e.right());
-        if (!right)
-            return none_value;
-        return static_cast<int64_t>(*right != 0);
-    }
-    /* [expr.cond]/1: "only one of the second and third expressions is
-       evaluated"; a glvalue's is no constant value */
-    case ExpressionKind::Conditional: {
-        if (!e.is_prvalue())
-            return none_value;
-        auto condition = constant(e.condition());
-        if (!condition)
-            return none_value;
-        if (*condition)
-            return constant(e.if_true());
-        return constant(e.if_false());
-    }
-    case ExpressionKind::Comma:
-    case ExpressionKind::TemplateParameterValue:
-    case ExpressionKind::Dependent:
-    case ExpressionKind::UnresolvedName:
-    case ExpressionKind::DependentMember:
-    case ExpressionKind::DependentScopeName:
-    case ExpressionKind::VariableTemplateId:
-    case ExpressionKind::Requires:
-    case ExpressionKind::Requirement:
-    case ExpressionKind::PostIncrement:
-    case ExpressionKind::StringLiteral:
-        return none_value;
-    case ExpressionKind::Binary: {
-        /* (an address is not a constant the lowering folds) */
-        if (e.left().type().as_pointer() || e.right().type().as_pointer())
-            return none_value;
-        auto left = constant(e.left());
-        if (!left)
-            return none_value;
-        auto right = constant(e.right());
-        if (!right)
-            return none_value;
-        OperationValue value = context.binary_value(
-            e.binary_operator(), static_cast<uint64_t>(*left),
-            e.left().type().unqualified().representation(),
-            static_cast<uint64_t>(*right),
-            e.right().type().unqualified().representation());
-        if (value.fault != OperationFault::None)
-            return none_value;
-        return static_cast<int64_t>(value.value);
-    }
-    case ExpressionKind::Name:
-    case ExpressionKind::This:
-    case ExpressionKind::Materialize:
-    case ExpressionKind::Construct:
-    case ExpressionKind::ValueInitialize:
-    case ExpressionKind::Aggregate:
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::IndirectCall:
-    case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
-    case ExpressionKind::Member:
-    case ExpressionKind::Assignment:
-    case ExpressionKind::Assigned:
-        return none_value;
-    }
-    return none_value;
+    return static_cast<int64_t>(result.value);
 }
 
 void Lowering::statement(Statement s, FunctionBuilder &b)
@@ -1479,10 +1335,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     OwnedArray<Type> parameter_types;
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
-        /* (a constexpr function's definition is not emitted yet) */
-        if (f.constexpr_kind() != ConstexprKind::None) {
-            refuse(e.where(), "dcl.constexpr",
-                   "a call of a constexpr function");
+        /* [expr.const]/13: an immediate invocation is a constant, not a
+           call */
+        if (f.constexpr_kind() == ConstexprKind::Consteval) {
+            refuse(e.where(), "expr.const", "an immediate invocation");
             return b.integer(vir::Type::I32, 0);
         }
         named = f;
@@ -1628,7 +1484,7 @@ Symbol Lowering::function_symbol(Function f)
        instantiation likewise, in each unit that uses it */
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
-    if (f.body() && (f.is_inline() || instantiated)) {
+    if (f.body() && (defined_where_used(f) || instantiated)) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
@@ -1683,7 +1539,7 @@ void Lowering::static_local(Variable v)
     Optional<Expression> literal;
     if (auto initializer = v.initializer()) {
         literal = string_pointer(*initializer);
-        auto known = constant(*initializer);
+        auto known = static_value(*initializer);
         if (!known && !literal) {
             refuse(v.where(), "stmt.dcl",
                    "a static local's dynamic initialization");
@@ -1810,6 +1666,12 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [class.this]/1: the object pointer the function was called with */
     case ExpressionKind::This:
         return *this_value;
+    /* [meta.const.eval]: false where the value is computed at run time
+       (every other trait is a constant) */
+    case ExpressionKind::TypeTrait:
+        if (e.trait() == TypeTraitKind::IsConstantEvaluated)
+            return constant_value(Scalar::Bool, 0, b);
+        break;
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1825,7 +1687,6 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
-    case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:

@@ -75,6 +75,8 @@ attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 
 /* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
 bool has_noreturn(Context &context, SyntaxElement seq);
+/* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
+bool has_nonnull(Context &context, SyntaxElement seq);
 
 } // namespace cplusplus::sema2
 

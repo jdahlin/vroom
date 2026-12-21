@@ -251,6 +251,7 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
+    bool builtin_is_constant_evaluated(SyntaxElement name);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,

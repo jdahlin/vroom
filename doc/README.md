@@ -13,6 +13,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-emit.md](PLAN-cxx-emit.md): Plan: the unit layer of the C++ front end (steps U0-U6)
 - [PLAN-sema2.md](PLAN-sema2.md): Plan: the C++ semantic rules rewritten from nothing behind -fsema2 (steps S2-0..)
+- [PLAN-sema2-constexpr.md](PLAN-sema2-constexpr.md): Plan: constant evaluation in sema2, [expr.const] (steps EC0-EC7)
 - [PLAN-sema-handles.md](PLAN-sema-handles.md): Sema handles for parameters of more than one kind (steps H1-H5, a proposal)
 - [PLAN-sema-rules.md](PLAN-sema-rules.md): Making C++ semantic analysis read like the standard (a proposal)
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser, written against the standard

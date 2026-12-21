@@ -322,14 +322,15 @@ Checked InitializationRules::check_narrowing(Type destination,
         context.width(f) > 64 || context.width(t) > 64)
         return context.not_yet(at, "dcl.init.list",
                                "a narrowing check of this type");
-    refused_quietly = false;
-    auto value = evaluate(source, Report::Nothing);
+    constants.forget_refusals();
+    auto value =
+        constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
     if (!value)
         return value.failure();
     if (!*value) {
         /* (whether a call or an address is a constant expression is not
            analysed yet: no claim that it is none) */
-        if (refused_quietly)
+        if (constants.refused_quietly())
             return context.not_yet(at, "dcl.init.list",
                                    "a narrowing check of a value whose "
                                    "constancy is not analysed");
@@ -592,17 +593,13 @@ Failed InitializationRules::incompatible_assignment(Type destination,
 /* the function type a type is or points to */
 /* [impl.clang] the significant digits clang prints of a float's or a
    double's value, p the bits of its significand: in a note, APFloat's
-   default (2 + p * 59 / 196), and in a -Wliteral-conversion warning
-   ((p * 59 + 195) / 196) */
+   default (rules/expression/constant-expression.cpp), and in a
+   -Wliteral-conversion warning ((p * 59 + 195) / 196) */
 static unsigned significand_bits(FundamentalType type)
 {
     if (type == FundamentalType::Float)
         return 24;
     return 53;
-}
-static unsigned note_digits(FundamentalType type)
-{
-    return 2 + significand_bits(type) * 59 / 196;
 }
 static unsigned warning_digits(FundamentalType type)
 {
@@ -691,7 +688,8 @@ void InitializationRules::warn_changed_value(Type destination,
     if (converted.conversion() == ConversionKind::FloatingIntegral) {
         if (narrowed)
             return;
-        auto known = evaluate(converted.operand(), Report::Nothing);
+        auto known = constants.evaluate(
+            converted.operand(), ConstantExpressionRules::Report::Nothing);
         if (!known || !*known)
             return;
         FundamentalType from = converted.operand().type().representation();
@@ -714,7 +712,8 @@ void InitializationRules::warn_changed_value(Type destination,
     }
     if (converted.conversion() != ConversionKind::Integral)
         return;
-    auto known = evaluate(converted.operand(), Report::Nothing);
+    auto known = constants.evaluate(converted.operand(),
+                                    ConstantExpressionRules::Report::Nothing);
     if (!known || !*known)
         return;
     FundamentalType from = converted.operand().type().representation();
@@ -754,7 +753,8 @@ void InitializationRules::warn_literal_conversion(Type destination,
         literal = literal.operand();
     if (literal.kind() != ExpressionKind::Literal)
         return;
-    auto known = evaluate(source, Report::Nothing);
+    auto known =
+        constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
     if (!known || !*known)
         return;
     FundamentalType from = source.type().representation();
@@ -788,20 +788,6 @@ void InitializationRules::warn_literal_conversion(Type destination,
         source.where(), "literal-conversion", pattern, source.type(),
         destination.unqualified(), shown,
         ModelInteger{.value = value.value, .is_signed = context.is_signed(to)});
-}
-
-/* the refusal of what constant evaluation does not analyse yet, unless
-   the evaluation is silent: then no value */
-Analysed<Optional<uint64_t>> InitializationRules::refuse(Report report,
-                                                         Location at,
-                                                         const char *subclause,
-                                                         const char *what)
-{
-    if (report != Report::Refusals) {
-        refused_quietly = true;
-        return Optional<uint64_t>();
-    }
-    return context.not_yet(at, subclause, what);
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
@@ -1096,7 +1082,8 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
    variable */
 Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 {
-    auto value = evaluate(prvalue, Report::Refusals);
+    auto value =
+        constants.evaluate(prvalue, ConstantExpressionRules::Report::Refusals);
     if (!value)
         return value.failure();
     return value->has_value();
@@ -1105,7 +1092,8 @@ Analysed<bool> InitializationRules::is_constant(Expression prvalue)
 Analysed<Optional<uint64_t>>
 InitializationRules::constant_value(Expression prvalue)
 {
-    return evaluate(prvalue, Report::Refusals);
+    return constants.evaluate(prvalue,
+                              ConstantExpressionRules::Report::Refusals);
 }
 
 /* [expr.const]/10: "A converted constant expression of type T is an
@@ -1159,448 +1147,10 @@ InitializationRules::converted_constant(Type destination, Expression value,
     return constant_value(*converted);
 }
 
-/* [expr.const]/5.7: "an operation that would have undefined behavior":
-   [expr.static.cast]/10, of an enumeration whose underlying type is not
-   fixed, "the value is unchanged if the original value is within the
-   range of the enumeration values ([dcl.enum]), and otherwise, the
-   behavior is undefined" (/8: the values of a hypothetical integer type
-   of M bits); false, and clang's note, of one outside them */
-bool InitializationRules::within_enumeration(Expression conversion,
-                                             uint64_t operand, Report report)
-{
-    auto e = conversion.type().as_enumeration();
-    if (!e || e->has_fixed_underlying_type())
-        return true;
-    Type from = conversion.operand().type();
-    bool from_signed =
-        !from.is_floating_point() && context.is_signed(from.representation());
-    if (from.is_floating_point())
-        return true;
-    unsigned m = e->value_bits();
-    /* (M of 65 bits is refused before: the shifts below need M <= 64) */
-    VCHECK(m <= 64);
-    bool negative = from_signed && static_cast<int64_t>(operand) < 0;
-    uint64_t low = 0, high = UINT64_MAX;
-    if (e->has_signed_values()) {
-        high = (uint64_t{1} << (m - 1)) - 1;
-        low = ~high;
-    } else if (m < 64) {
-        high = (uint64_t{1} << m) - 1;
-    }
-    bool within = false;
-    if (negative)
-        within = e->has_signed_values() &&
-                 static_cast<int64_t>(operand) >= static_cast<int64_t>(low);
-    else
-        within = operand <= high;
-    if (within)
-        return true;
-    if (report == Report::Notes)
-        context.note(
-            conversion.where(),
-            "integer value {} is outside the valid range of values "
-            "[{}, {}] for the enumeration type '{}'",
-            ModelInteger{.value = operand, .is_signed = from_signed},
-            ModelInteger{.value = low, .is_signed = e->has_signed_values()},
-            ModelInteger{.value = high, .is_signed = e->has_signed_values()},
-            conversion.type());
-    return false;
-}
-
-Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
-                                                           Report report)
-{
-    switch (prvalue.kind()) {
-    /* [temp.dep.constexpr]: its value is the instantiation's */
-    case ExpressionKind::TemplateParameterValue:
-    case ExpressionKind::Dependent:
-    case ExpressionKind::UnresolvedName:
-    case ExpressionKind::DependentMember:
-    case ExpressionKind::DependentScopeName:
-    case ExpressionKind::VariableTemplateId:
-    case ExpressionKind::Requires:
-    case ExpressionKind::Requirement:
-        return refuse(report, prvalue.where(), "temp.dep.constexpr",
-                      "a value-dependent constant expression");
-    /* [temp.dep.constexpr]: of a dependent type, the instantiation's */
-    case ExpressionKind::TypeTrait:
-        if (prvalue.is_value_dependent())
-            return refuse(report, prvalue.where(), "temp.dep.constexpr",
-                          "a value-dependent constant expression");
-        return Optional<uint64_t>(prvalue.value());
-    case ExpressionKind::Literal:
-    case ExpressionKind::Noexcept:
-    case ExpressionKind::Enumerator:
-    case ExpressionKind::SizeOf:
-        return Optional<uint64_t>(prvalue.value());
-    case ExpressionKind::LvalueToRvalue: {
-        /* a call's glvalue (of a function returning a reference): the
-           call's own rule, /5.2 */
-        if (prvalue.operand().is_call() ||
-            prvalue.operand().kind() == ExpressionKind::Assignment)
-            return evaluate(prvalue.operand(), report);
-        /* /5.8: through a pointer, the object it points to (addresses are
-           not modelled yet) */
-        if (prvalue.operand().kind() == ExpressionKind::Indirection)
-            return refuse(report, prvalue.where(), "expr.const",
-                          "a read through a pointer");
-        /* a member of a constant object waits for the objects' values
-           (aggregate initialization) */
-        if (prvalue.operand().kind() == ExpressionKind::Member)
-            return refuse(report, prvalue.where(), "expr.const",
-                          "a read of a class member");
-        auto variable = prvalue.operand().named().as_variable();
-        if (!variable)
-            return Optional<uint64_t>();
-        if (!variable->is_potentially_constant()) {
-            if (report == Report::Notes)
-                note_not_constant(prvalue.operand(), *variable);
-            return Optional<uint64_t>();
-        }
-        /* (none in its own initializer, `constexpr int b = b;`, nor before
-           its definition: /5.8 asks an object "initialized with a constant
-           expression", /4 its initializing declaration reachable; a const
-           one initialized by a call is not constant-initialized, /2) */
-        auto initializer = variable->initializer();
-        if (!initializer) {
-            /* [basic.life]/1: a defined variable whose initializer is not
-               yet known is read inside it, before its lifetime begins;
-               [expr.const]/5.8 asks one "whose lifetime began within the
-               evaluation" or that is usable in constant expressions */
-            if (report == Report::Notes && variable->is_defined()) {
-                context.note(prvalue.operand().where(),
-                             "read of object outside its lifetime is not "
-                             "allowed in a {}",
-                             "constant expression");
-                context.note(variable->where(), "declared here");
-            } else if (report == Report::Notes)
-                note_read(prvalue.operand(), *variable,
-                          "initializer of '{}' is unknown");
-            return Optional<uint64_t>();
-        }
-        /* (a note is of this expression's operations, not of the
-           variable's initializer) */
-        if (variable->constant_state() == ConstantState::Unknown) {
-            Report inner = report;
-            if (report == Report::Notes)
-                inner = Report::Nothing;
-            bool outer_refused = refused_quietly;
-            refused_quietly = false;
-            context.begin_constant(*variable);
-            auto value = evaluate(*initializer, inner);
-            bool refused = refused_quietly;
-            refused_quietly = outer_refused || refused;
-            /* (a value is final; "not constant" only where no refusal
-               was left unreported) */
-            Optional<Optional<uint64_t>> found;
-            if (value && (value->has_value() || !refused))
-                found = *value;
-            context.end_constant(*variable, found);
-            if (!value)
-                return value;
-            if (*value || report != Report::Notes)
-                return value;
-        }
-        if (variable->constant_state() == ConstantState::Constant)
-            return Optional<uint64_t>(variable->constant_value());
-        if (report == Report::Notes)
-            note_read(prvalue.operand(), *variable,
-                      "initializer of '{}' is not a constant expression");
-        return Optional<uint64_t>();
-    }
-    /* /5.2: "an invocation of a non-constexpr function" is not a core
-       constant expression; of a constexpr function, its evaluation
-       decides */
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-        /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
-        if (prvalue.called().constexpr_kind() == ConstexprKind::None) {
-            if (report == Report::Notes) {
-                context.note(prvalue.where(),
-                             "non-constexpr function '{}' cannot be used in "
-                             "a constant expression",
-                             prvalue.called().name());
-                context.note(prvalue.called().where(), "declared here");
-            }
-            return Optional<uint64_t>();
-        }
-        return refuse(report, prvalue.where(), "expr.const",
-                      "the constant evaluation of a call");
-    /* (addresses are not modelled yet: no pointer's value is known) */
-    case ExpressionKind::IndirectCall:
-        return refuse(report, prvalue.where(), "expr.const",
-                      "the constant evaluation of a call through a pointer");
-    /* /5.1: "this ([expr.prim.this]), except in a constexpr function
-       ([dcl.constexpr]) that is being evaluated as part of E" (no constexpr
-       function's body is evaluated yet); a temporary of class type has no
-       value of the model's */
-    case ExpressionKind::Name:
-    case ExpressionKind::This:
-    case ExpressionKind::Materialize:
-    case ExpressionKind::ValueInitialize:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-        return Optional<uint64_t>();
-    /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
-       [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
-       literal type that refers to a non-volatile object whose lifetime
-       began within the evaluation of E" (no object's lifetime begins in
-       the expressions evaluated here: a constexpr function's body is not
-       yet) */
-    case ExpressionKind::Assignment:
-    case ExpressionKind::PostIncrement:
-        if (report == Report::Notes)
-            context.note(prvalue.where(),
-                         "a constant expression cannot modify an object "
-                         "that is visible outside that {}",
-                         "expression");
-        return Optional<uint64_t>();
-    case ExpressionKind::Assigned:
-        return Optional<uint64_t>();
-    /* a null pointer's value is the constant's; a qualification or void
-       conversion keeps its operand's */
-    case ExpressionKind::Conversion:
-        /* /5.15: "a reinterpret_cast" is not a core constant expression */
-        if (prvalue.written_cast() == WrittenCast::Reinterpret) {
-            if (report == Report::Notes)
-                context.note(prvalue.where(),
-                             "{} is not allowed in a constant expression",
-                             "reinterpret_cast");
-            return Optional<uint64_t>();
-        }
-        switch (prvalue.conversion()) {
-        case ConversionKind::ArrayToPointer:
-        case ConversionKind::FunctionToPointer:
-        case ConversionKind::DerivedToBase:
-            return refuse(report, prvalue.where(), "expr.const",
-                          "an address constant");
-        /* (a void expression has no value to be constant) */
-        case ConversionKind::ToVoid:
-            return Optional<uint64_t>();
-        /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
-           [conv.double], [conv.fpint]: the value of the destination
-           type */
-        case ConversionKind::IntegralPromotion:
-        case ConversionKind::Integral:
-        case ConversionKind::Boolean:
-        case ConversionKind::FloatingPromotion:
-        case ConversionKind::FloatingConversion:
-        case ConversionKind::FloatingIntegral: {
-            auto operand = evaluate(prvalue.operand(), report);
-            if (!operand || !*operand)
-                return operand;
-            OperationValue value = context.converted_value(
-                **operand, prvalue.operand().type().representation(),
-                prvalue.type().representation());
-            /* [dcl.enum]/8: values of a negative one and one of 2^63 or
-               more need M of 65 bits, which no 64-bit value models
-               ([impl.clang]'s range wraps there): refused */
-            if (auto e = prvalue.type().as_enumeration();
-                e && !e->has_fixed_underlying_type() && e->value_bits() > 64)
-                return refuse(report, prvalue.where(), "dcl.enum",
-                              "a cast to an enumeration whose values need "
-                              "more than 64 bits");
-            if (value.fault == OperationFault::None &&
-                !within_enumeration(prvalue, **operand, report))
-                return Optional<uint64_t>();
-            if (value.fault == OperationFault::None)
-                return Optional<uint64_t>(value.value);
-            if (value.fault == OperationFault::NotModelled)
-                return refuse(report, prvalue.where(), "expr.const",
-                              "a conversion to a type of more than 64 bits");
-            if (report == Report::Notes)
-                note_fault(prvalue, value, **operand);
-            return Optional<uint64_t>();
-        }
-        case ConversionKind::NullPointer:
-        case ConversionKind::PointerToVoid:
-        case ConversionKind::Qualification:
-        case ConversionKind::Identity:
-        case ConversionKind::FunctionPointer:
-            break;
-        }
-        return evaluate(prvalue.operand(), report);
-    /* /11: an address of an object of static storage duration or of a
-       function is a constant (addresses are not modelled yet) */
-    case ExpressionKind::StringLiteral:
-    case ExpressionKind::AddressOf:
-        return refuse(report, prvalue.where(), "expr.const",
-                      "an address constant");
-    /* (a glvalue, never a prvalue) */
-    case ExpressionKind::Indirection:
-    case ExpressionKind::Member:
-        return Optional<uint64_t>();
-    case ExpressionKind::Unary: {
-        auto operand = evaluate(prvalue.operand(), report);
-        if (!operand || !*operand)
-            return operand;
-        OperationValue value =
-            context.unary_value(prvalue.unary_operator(), **operand,
-                                prvalue.type().representation());
-        if (value.fault == OperationFault::None)
-            return Optional<uint64_t>(value.value);
-        if (value.fault == OperationFault::NotModelled)
-            return refuse(report, prvalue.where(), "expr.const",
-                          "an operation on a type of more than 64 bits");
-        if (report == Report::Notes)
-            note_fault(prvalue, value, 0);
-        return Optional<uint64_t>();
-    }
-    /* /5.7: "an operation that would have undefined behavior as specified
-       in [intro] through [cpp]" is not a core constant expression */
-    case ExpressionKind::Binary: {
-        auto left = evaluate(prvalue.left(), report);
-        if (!left || !*left)
-            return left;
-        auto right = evaluate(prvalue.right(), report);
-        if (!right || !*right)
-            return right;
-        OperationValue value = context.binary_value(
-            prvalue.binary_operator(), **left,
-            prvalue.left().type().unqualified().representation(), **right,
-            prvalue.right().type().unqualified().representation());
-        if (value.fault == OperationFault::None)
-            return Optional<uint64_t>(value.value);
-        if (value.fault == OperationFault::NotModelled)
-            return refuse(report, prvalue.where(), "expr.const",
-                          "an operation on a type of more than 64 bits");
-        if (report == Report::Notes)
-            note_fault(prvalue, value, **right);
-        return Optional<uint64_t>();
-    }
-    /* [expr.log.and]/1: "the second operand is not evaluated if the first
-       operand is false"; [expr.log.or]/1: "if the first operand evaluates
-       to true" */
-    case ExpressionKind::Logical: {
-        auto left = evaluate(prvalue.left(), report);
-        if (!left || !*left)
-            return left;
-        if ((**left != 0) != prvalue.is_logical_and())
-            return Optional<uint64_t>(static_cast<uint64_t>(**left != 0));
-        auto right = evaluate(prvalue.right(), report);
-        if (!right || !*right)
-            return right;
-        return Optional<uint64_t>(static_cast<uint64_t>(**right != 0));
-    }
-    /* [expr.cond]/1: "only one of the second and third expressions is
-       evaluated" */
-    case ExpressionKind::Conditional: {
-        if (!prvalue.is_prvalue() || prvalue.type().is_void())
-            return refuse(report, prvalue.where(), "expr.const",
-                          "a conditional glvalue");
-        auto condition = evaluate(prvalue.condition(), report);
-        if (!condition || !*condition)
-            return condition;
-        if (**condition)
-            return evaluate(prvalue.if_true(), report);
-        return evaluate(prvalue.if_false(), report);
-    }
-    /* [expr.comma]/1: the left operand, then the right's value (of a
-       left operand that is not a prvalue, its evaluation is not modelled) */
-    case ExpressionKind::Comma: {
-        Expression left = prvalue.left();
-        if (left.kind() == ExpressionKind::Conversion &&
-            left.conversion() == ConversionKind::ToVoid)
-            left = left.operand();
-        if (!left.is_prvalue())
-            return refuse(report, prvalue.where(), "expr.const",
-                          "a comma operator of a glvalue operand");
-        auto value = evaluate(left, report);
-        if (!value || !*value)
-            return value;
-        return evaluate(prvalue.right(), report);
-    }
-    }
-    return Optional<uint64_t>();
-}
-
 void InitializationRules::explain_not_constant(Expression prvalue,
                                                Type declared)
 {
-    variable_type = declared;
-    (void)evaluate(prvalue, Report::Notes);
-}
-
-/* clang's notes of an operation that is no constant expression */
-void InitializationRules::note_fault(Expression binary,
-                                     const OperationValue &value,
-                                     uint64_t right)
-{
-    Location at = binary.where();
-    switch (value.fault) {
-    case OperationFault::DivisionByZero:
-        context.note(at, "division by zero");
-        return;
-    case OperationFault::Overflow:
-        context.note(at,
-                     "value {} is outside the range of representable values "
-                     "of type '{}'",
-                     value.exact, binary.type());
-        return;
-    case OperationFault::ShiftCountNegative:
-        context.note(at, "negative shift count {}",
-                     ModelInteger{.value = right, .is_signed = true});
-        return;
-    case OperationFault::ShiftCountTooLarge: {
-        Type left = binary.left().type();
-        context.note(at, "shift count {} >= width of type '{}' ({} bits)",
-                     common::Int128{right}, left,
-                     common::Int128{context.width(left.representation())});
-        return;
-    }
-    /* (a conversion's: `right` is its operand's value, the type the
-       declared one's, cv-qualifiers kept, as clang's) */
-    case OperationFault::OutOfRange: {
-        FundamentalType from = binary.operand().type().representation();
-        Type shown = binary.type();
-        if (variable_type && !binary.is_explicit())
-            shown = *variable_type;
-        context.note(at,
-                     "value {} is outside the range of representable values "
-                     "of type '{}'",
-                     FloatingValue{.value = std::bit_cast<double>(right),
-                                   .digits = note_digits(from)},
-                     shown);
-        return;
-    }
-    case OperationFault::NotANumber:
-        context.note(at, "floating point arithmetic produces a NaN");
-        return;
-    case OperationFault::None:
-    case OperationFault::NotModelled:
-        return;
-    }
-}
-
-/* clang's notes of a variable read that is no constant expression: why,
-   at the read, then where the variable was declared */
-void InitializationRules::note_read(Expression name, Variable variable,
-                                    const char *pattern)
-{
-    context.note(name.where(), pattern, variable.name());
-    context.note(variable.where(), "declared here");
-}
-
-/* clang's notes of a read of a variable that is not usable in constant
-   expressions ([expr.const]/4) */
-void InitializationRules::note_not_constant(Expression name, Variable variable)
-{
-    if (variable.type().is_volatile()) {
-        context.note(name.where(),
-                     "read of volatile-qualified type '{}' is not allowed in "
-                     "a constant expression",
-                     variable.type());
-        return;
-    }
-    if (variable.scope().kind() == ScopeKind::FunctionParameters) {
-        note_read(name, variable,
-                  "function parameter '{}' with unknown value cannot be "
-                  "used in a constant expression");
-        return;
-    }
-    note_read(name, variable,
-              "read of non-const variable '{}' is not allowed in a constant "
-              "expression");
+    constants.explain(prvalue, declared);
 }
 
 void InitializationRules::check_full_expression(Expression full)
@@ -1633,7 +1183,8 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {
-            auto value = evaluate(e, Report::Nothing);
+            auto value =
+                constants.evaluate(e, ConstantExpressionRules::Report::Nothing);
             if (!value)
                 return none_value;
             return *value;

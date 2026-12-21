@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -509,6 +510,10 @@ Analysed<Expression> ExpressionRules::address_or_indirection(Location at,
         if (auto field = designated_bit_field(operand))
             return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
+        if (Checked checked = ConstantExpressionRules(context).addressed(
+                operand.where(), operand);
+            !checked)
+            return checked.failure();
         return new (context) AddressOf(at, operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall

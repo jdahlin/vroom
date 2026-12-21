@@ -1,6 +1,7 @@
 /*
  * size-of.cpp: [expr.sizeof] Sizeof and [expr.alignof] Alignof.
  */
+#include "../../context/restore.h"
 #include "expressions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -29,6 +30,7 @@ namespace cplusplus::sema2
  */
 Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
 {
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     SyntaxElement keyword;
     SyntaxElement at = written;
     Optional<Type> operand;

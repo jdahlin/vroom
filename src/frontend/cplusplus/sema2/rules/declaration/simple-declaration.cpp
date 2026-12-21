@@ -327,6 +327,9 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
+    if (has_nonnull(context, leading) ||
+        has_nonnull(context, meaning.attributes))
+        function.mark_nonnull(context);
     if (!has_noreturn(context, leading) &&
         !has_noreturn(context, meaning.attributes))
         return done;
@@ -911,11 +914,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool dependent = value->is_type_dependent() ||
                      value->is_value_dependent() || type.is_dependent();
     if (defined->is_constexpr() && !dependent) {
-        /* (the constant evaluator has no values of class type yet) */
+        Analysed<bool> constant(false);
         if (defined->type().as_class())
-            return context.not_yet(id, "expr.const",
-                                   "a constexpr object of class type");
-        auto constant = initialization.is_constant(*value);
+            constant =
+                initialization.is_constant_object(defined->type(), *value);
+        else
+            constant = initialization.is_constant(*value);
         if (!constant)
             return constant.failure();
         if (!*constant)

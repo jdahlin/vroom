@@ -1,0 +1,7 @@
+_Z5loopsi weak comdat
+_Z5picksi weak comdat
+_Z6nestedi weak comdat
+_Z8branchesi weak comdat
+_Z8modifiesi weak comdat
+_Z9long_loopv weak comdat
+main global

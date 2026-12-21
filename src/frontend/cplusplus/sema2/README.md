@@ -16,6 +16,9 @@ reviewing rules, model changes and measurements.
   `Declaration`, `Function`, ...: one class a header, handles on storage.
 - `context/`: what a rule may ask: diagnostics, the lexer's answers, the
   model's constructors, where analysis is (`FunctionScope`).
+  `evaluation/`: the execution of constant evaluation (`Evaluator`),
+  asked by the rules (`rules/expression/constant-expression.h`, which owns
+  the diagnostics) and by lowering's fold.
   `statistics.cpp`: `-fcxx-sema2-statistics` (sizes, records, growths,
   the scratch and the heap calls), which `vtest sema2-model` reads.
   `expression-printer.cpp`: expressions and values as clang prints them,

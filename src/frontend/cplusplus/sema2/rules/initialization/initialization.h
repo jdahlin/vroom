@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../expression/constant-expression.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -42,7 +43,8 @@ struct InitializedEntity {
 class InitializationRules
 {
   public:
-    explicit InitializationRules(Context &context) : context(context)
+    explicit InitializationRules(Context &context)
+        : context(context), constants(context)
     {
     }
     /* where a diagnostic of the entity is */
@@ -54,7 +56,7 @@ class InitializationRules
     }
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
-        : context(context), entity(entity)
+        : context(context), constants(context), entity(entity)
     {
     }
     /* [dcl.init]/15: "The initialization that occurs in the = form of a
@@ -65,6 +67,11 @@ class InitializationRules
     /* [expr.const]/11: a prvalue that is a constant expression */
     /* (none: a call, whose constant evaluation is not analysed yet) */
     Analysed<bool> is_constant(Expression prvalue);
+    /* ... of an object of class type, initialized from `prvalue` */
+    Analysed<bool> is_constant_object(Type type, Expression prvalue)
+    {
+        return constants.object(type, prvalue);
+    }
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type
@@ -205,39 +212,17 @@ class InitializationRules
        value the conversion `converted` changes */
     [[gnu::cold, gnu::noinline]] void
     warn_literal_conversion(Type destination, Expression converted);
-    /* [expr.const]: the value of a constant expression, reporting what
-       is not analysed yet (or, silent, giving no value for it; or with a
-       note at the first operation that has no value, as clang's) */
-    enum class Report : uint8_t { Refusals, Nothing, Notes };
-    Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
-    bool within_enumeration(Expression conversion, uint64_t operand,
-                            Report report);
-    Analysed<Optional<uint64_t>>
-    refuse(Report report, Location at, const char *subclause, const char *what);
-    [[gnu::cold, gnu::noinline]] void note_not_constant(Expression name,
-                                                        Variable variable);
-    /* a note at the read, `pattern`'s {} the variable's name, then "declared
-       here" at the variable */
-    [[gnu::cold, gnu::noinline]] void
-    note_read(Expression name, Variable variable, const char *pattern);
-    [[gnu::cold, gnu::noinline]] void
-    note_fault(Expression binary, const OperationValue &value, uint64_t right);
     /* the walk of check_full_expression: the value of `e` when it is
        known */
     Optional<uint64_t> warn_operations(Expression e);
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
-    /* a refusal left unreported (Report::Nothing or Notes) since it was
-       last cleared: "not constant" was then not the whole answer */
-    bool refused_quietly = false;
+    ConstantExpressionRules constants;
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */
     bool narrowed = false;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
-    /* the variable's type, in explain_not_constant's notes (of an implicit
-       conversion; a cast's shows its own type, as clang) */
-    Optional<Type> variable_type;
 };
 
 } // namespace cplusplus::sema2
