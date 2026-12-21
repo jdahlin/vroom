@@ -297,8 +297,11 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
        decl-specifier-seq has function-specifiers alone (the declarator
        says which it is) */
-    if (!type && specifiers && specifiers->virtual_ && !cv.const_ &&
-        !cv.volatile_) {
+    auto owner = context.scope().owner();
+    bool in_class = owner && owner->as_class();
+    if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
+        (specifiers->virtual_ ||
+         (in_class && specifiers->constexpr_.kind != ConstexprKind::None))) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
     }

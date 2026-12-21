@@ -34,14 +34,19 @@ EvaluationResult Evaluator::call(Expression call)
     if (f.constexpr_kind() == ConstexprKind::None)
         return failed_call(Violation::NonConstexprCall, call);
     bool member = call.kind() == ExpressionKind::MemberCall;
-    if ((f.object_class() && !member) || f.is_virtual() || f.is_constructor() ||
+    if ((f.object_class() && !member) || f.is_virtual() ||
         f.parameters().variadic())
         return unsupported_call(call, "the constant evaluation of a call of "
                                       "this function");
-    bool scalars = f.return_type().is_void() || holds_value(f.return_type());
-    for (Parameter parameter : f.definition_parameters())
-        scalars = scalars && holds_value(parameter.type);
-    if (!scalars)
+    Type returned = f.return_type();
+    bool laid_out =
+        returned.is_void() || static_cast<bool>(slot_count(returned));
+    for (Parameter parameter : f.definition_parameters()) {
+        auto c = parameter.type.as_class();
+        laid_out = laid_out && slot_count(parameter.type) &&
+                   !(c && c->has_nontrivial_destructor());
+    }
+    if (!laid_out)
         return unsupported_call(call, "the constant evaluation of a call "
                                       "with these types");
     auto body = f.body();
@@ -60,7 +65,7 @@ EvaluationResult Evaluator::call(Expression call)
         return out_of_steps();
     bool outermost = !bindings;
     EvaluationResult result =
-        with_objects([&] { return invoke(call, f, *body); });
+        with_objects([&] { return called(call, f, *body); });
     /* [expr.const]/11: a pointer that outlives the evaluation (to an object
        of static storage duration, not modelled yet) */
     if (outermost && result.status == EvaluationStatus::Value &&
@@ -91,7 +96,28 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
     });
 }
 
-EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
+/* a call of `f`, of a class result in an object of its own when nothing
+   else is to hold it */
+EvaluationResult Evaluator::called(Expression call, Function f, Statement body)
+{
+    auto c = f.return_type().as_class();
+    Optional<uint64_t> into;
+    if (c) {
+        into = result_object;
+        if (!into) {
+            if (c->has_nontrivial_destructor())
+                return unsupported_call(call, "a temporary of this type");
+            uint32_t slot = bindings->size();
+            push_object(*class_slot_count(*c), {}, false);
+            into = designator(slot);
+        }
+    }
+    Restore<Optional<uint64_t>> result(result_object, into);
+    return invoke(call, f, body, true);
+}
+
+EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body,
+                                   bool arguments)
 {
     uint32_t base = bindings->size();
     /* [expr.call]/7: the object, then the arguments, converted, in the
@@ -108,43 +134,52 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
         object = pointer.value;
     }
     ParameterList parameters = f.definition_parameters();
+    uint32_t given = 0;
+    if (arguments)
+        given = call.arguments().size();
     uint32_t first = bindings->size();
-    for (uint32_t i = 0; i < call.arguments().size(); i++)
-        push({});
-    uint32_t at = first;
     auto parameter = parameters.begin();
-    for (Expression argument : call.arguments()) {
+    for (uint32_t i = 0; i < given; i++, ++parameter) {
         if (parameter == parameters.end()) {
             bindings->truncate(base);
             return unsupported_call(call, "the constant evaluation of a call "
                                           "with these arguments");
         }
-        bool reference = static_cast<bool>((*parameter).type.as_reference());
+        push_object(*slot_count((*parameter).type), {}, false);
+    }
+    uint32_t end = bindings->size();
+    uint32_t at = first;
+    parameter = parameters.begin();
+    Expression::Arguments passed = call.arguments();
+    auto next = passed.begin();
+    for (uint32_t i = 0; i < given; i++, ++parameter, ++next) {
+        Expression argument = *next;
+        Type type = (*parameter).type;
+        bool reference = static_cast<bool>(type.as_reference());
         EvaluationResult value;
         if (reference)
             value = address(argument);
         else
-            value = evaluate(argument);
+            value = initialize(at, type, argument);
         if (value.status != EvaluationStatus::Value) {
             bindings->truncate(base);
             return value;
         }
         /* (a call of a nonnull function) */
-        if (f.is_nonnull() && (*parameter).type.as_pointer() && !value.value) {
+        if (f.is_nonnull() && type.as_pointer() && !(*bindings)[at].value) {
             bindings->truncate(base);
             return failed_call(Violation::NullArgument, call);
         }
-        Binding binding = (*bindings)[at];
-        binding.initialized = true;
-        binding.reference = reference;
-        binding.value = value.value;
-        bindings->set(at, binding);
-        at++;
-        ++parameter;
+        if (reference) {
+            Binding binding = (*bindings)[at];
+            binding.reference = true;
+            bindings->set(at, binding);
+            set_value(at, value.value);
+        }
+        at += *slot_count(type);
     }
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope, in order */
-    uint32_t end = first + call.arguments().size();
     at = first;
     Scope::Members variable = f.parameter_scope()->begin();
     for (Parameter declared : parameters) {
@@ -159,7 +194,12 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
             bindings->set(at, binding);
             ++variable;
         }
-        at++;
+        at += *slot_count(declared.type);
+    }
+    Optional<uint64_t> made;
+    if (f.is_constructor()) {
+        made = constructing;
+        object = made;
     }
     EvaluationResult result;
     {
@@ -173,10 +213,24 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
         Restore<Optional<Statement>> label(seeking, none_value);
         Restore<Optional<Expression>> innermost(calling, call);
         Restore<Optional<Assignment>> assignment(assigning, none_value);
-        Flow flow = execute(body);
+        Flow flow;
+        if (made) {
+            Restore<Optional<uint64_t>> none(result_object, none_value);
+            Located target = designated(*made, call);
+            if (target.slot)
+                flow = failed_flow(member_initializers(f, *f.object_class(),
+                                                       *target.slot, call));
+            else
+                flow = failed_flow(target.failure);
+            if (flow.result.status == EvaluationStatus::Value)
+                flow = execute(body);
+        } else {
+            flow = execute(body);
+        }
+        flow = leave(first, flow);
         if (flow.jump == Jump::Done)
             result = flow.result;
-        else if (!f.return_type().is_void())
+        else if (!f.return_type().is_void() && !made)
             result = failed_call(Violation::NoReturn, call);
     }
     bindings->truncate(base);

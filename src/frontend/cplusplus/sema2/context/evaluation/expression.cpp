@@ -216,7 +216,25 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
     switch (prvalue.conversion()) {
     case ConversionKind::ArrayToPointer:
     case ConversionKind::FunctionToPointer:
-    case ConversionKind::DerivedToBase:
+        return unsupported(prvalue, "expr.const", "an address constant");
+    /* [conv.ptr]/3: the base class subobject's address */
+    case ConversionKind::DerivedToBase: {
+        auto from = prvalue.operand().type().as_pointer();
+        auto to = prvalue.type().as_pointer();
+        if (bindings && !folding() && from && to) {
+            EvaluationResult pointer = evaluate(prvalue.operand());
+            if (!has_value(pointer) || !pointer.value)
+                return pointer;
+            Located object = designated(pointer.value, prvalue);
+            if (!object.slot)
+                return object.failure;
+            auto derived = from->pointee().as_class();
+            auto base = to->pointee().as_class();
+            if (derived && base)
+                if (auto offset = base_slot(*derived, *base))
+                    return value_of(designator(*object.slot + *offset));
+        }
+    }
         return unsupported(prvalue, "expr.const", "an address constant");
     /* (a void expression has no value to be constant) */
     case ConversionKind::ToVoid:

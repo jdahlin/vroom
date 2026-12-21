@@ -8,6 +8,7 @@
 #pragma once
 
 #include "../context.h"
+#include "layout.h"
 #include "../restore.h"
 
 namespace cplusplus::sema2
@@ -51,6 +52,7 @@ enum class Violation : uint8_t {
     NullDereference,        /* [expr.unary.op]/1 */
     Expired,                /* [basic.life]: through a pointer or reference */
     NullArgument,           /* a nonnull function's */
+    MutableRead,            /* /5.9 */
 };
 
 struct EvaluationResult {
@@ -72,16 +74,6 @@ struct EvaluationResult {
     const char *subclause = "";
     const char *what = "";
 };
-
-/* the types of the objects whose values an EvaluationResult holds: a
-   scalar, or a reference to one */
-inline bool holds_value(Type type)
-{
-    if (auto reference = type.as_reference())
-        type = reference->referred();
-    return type.is_integral() || type.is_enumeration() ||
-           type.is_floating_point() || type.as_pointer();
-}
 
 class Evaluator
 {
@@ -127,6 +119,13 @@ class Evaluator
         bool reference = false;
         /* a scalar of an object of static storage duration, read in */
         bool constant = false;
+        /* a mutable member of one: not read ([expr.const]/5.9) */
+        bool unreadable = false;
+        /* a union member's: a write through a pointer does not make it the
+           active one ([class.union]/6) */
+        bool union_member = false;
+        /* the first slot of an object to destroy when its scope ends */
+        Optional<Class> destroyed_class;
         /* which object of the slot: a designator of an earlier one is of
            an object that has ended */
         uint32_t serial = 0;
@@ -155,7 +154,23 @@ class Evaluator
         uint32_t slot;
     };
     EvaluationResult call(Expression call);
-    EvaluationResult invoke(Expression call, Function f, Statement body);
+    EvaluationResult called(Expression call, Function f, Statement body);
+    EvaluationResult invoke(Expression call, Function f, Statement body,
+                            bool arguments);
+    void set_value(uint32_t slot, uint64_t value);
+    void copy_slots(uint32_t to, uint32_t from, uint32_t count);
+    void end_lifetime(uint32_t slot, uint32_t count);
+    void activate(uint32_t object, Class c, Declaration member);
+    void mark_mutable(uint32_t slot, Class c);
+    void mark_union(uint32_t slot, Class c);
+    EvaluationResult aggregate(uint32_t slot, Class c, Expression init);
+    EvaluationResult construct(uint32_t slot, Expression init);
+    EvaluationResult default_initialize(uint32_t slot, Class c, Expression at);
+    EvaluationResult member_initializers(Function f, Class c, uint32_t slot,
+                                         Expression at);
+    EvaluationResult destroy(uint32_t slot, Class c);
+    Flow leave(uint32_t mark, Flow flow);
+    Located temporary(Expression materialize);
     EvaluationResult out_of_steps() const;
     Flow execute(Statement s);
     static Flow failed_flow(const EvaluationResult &result);
@@ -185,6 +200,8 @@ class Evaluator
     /* the designator of a glvalue's object, to bind or to point to */
     EvaluationResult address(Expression glvalue);
     Located assign(Expression assignment);
+    Located assign_class(Expression assignment, Class c);
+    void activate_assigned(Expression object, uint32_t slot);
     EvaluationResult conversion(Expression prvalue);
     EvaluationResult within_enumeration(Expression conversion, uint64_t operand,
                                         uint64_t converted);
@@ -215,6 +232,10 @@ class Evaluator
     bool returns_reference = false;
     /* [class.this]: the innermost member function's object */
     Optional<uint64_t> this_value;
+    /* the object a call returning a class initializes, and the one the
+       constructor being entered makes */
+    Optional<uint64_t> result_object;
+    Optional<uint64_t> constructing;
     uint32_t serials = 0;
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;

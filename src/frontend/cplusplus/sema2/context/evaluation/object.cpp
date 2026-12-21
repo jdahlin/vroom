@@ -23,36 +23,6 @@ static EvaluationResult violation_of(Violation violation, Expression at)
             .at = at};
 }
 
-/* the scalars of an object of `type`: one, or those of an aggregate class
-   without bases, bit-fields or a destructor to run, in order; none of
-   another */
-static Optional<uint32_t> scalar_count(Type type)
-{
-    if (holds_value(type))
-        return 1U;
-    auto c = type.as_class();
-    if (!c || !c->is_aggregate() || c->key() == ClassKey::Union ||
-        c->bases().begin() != c->bases().end() || c->is_polymorphic() ||
-        c->has_nontrivial_destructor())
-        return none_value;
-    uint32_t count = 0;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        /* (a mutable member of an outer object is not read, /5.9: not
-           told apart yet) */
-        if (member->bit_width() || member->type().as_reference() ||
-            member->is_mutable())
-            return none_value;
-        auto inner = scalar_count(member->type());
-        if (!inner || *inner > 64 - count)
-            return none_value;
-        count += *inner;
-    }
-    return count;
-}
-
 void Evaluator::push_object(uint32_t count, DeclarationIndex variable,
                             bool constant)
 {
@@ -61,93 +31,50 @@ void Evaluator::push_object(uint32_t count, DeclarationIndex variable,
         push({.constant = constant});
 }
 
-EvaluationResult Evaluator::object(Type type, Expression init)
-{
-    auto count = scalar_count(type);
-    if (!count || !*count)
-        return unsupported_object(init.where(),
-                                  "a constexpr object of this class");
-    return with_objects([&] {
-        uint32_t slot = bindings->size();
-        push_object(*count, {}, false);
-        EvaluationResult result = initialize(slot, type, init);
-        bindings->truncate(slot);
-        return result;
-    });
-}
-
-/* [dcl.init.aggr]: each member of an aggregate from its element */
-EvaluationResult Evaluator::initialize(uint32_t slot, Type type,
-                                       Expression init)
-{
-    auto c = type.as_class();
-    if (!c) {
-        EvaluationResult value = evaluate(init);
-        if (value.status != EvaluationStatus::Value)
-            return value;
-        Binding binding = (*bindings)[slot];
-        binding.initialized = true;
-        binding.value = value.value;
-        bindings->set(slot, binding);
-        return {};
-    }
-    if (init.kind() != ExpressionKind::Aggregate)
-        return unsupported_object(init.where(),
-                                  "this initialization of a class object");
-    /* (a default member initializer's `this` is the aggregate's,
-       [class.mem]/9) */
-    uint64_t object = designator(slot);
-    Expression::Arguments elements = init.arguments();
-    auto element = elements.begin();
-    uint32_t offset = 0;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (element == elements.end())
-            break;
-        Restore<Optional<uint64_t>> outer(this_value);
-        auto by_default = member->default_initializer();
-        if (by_default && *by_default == *element)
-            this_value = object;
-        EvaluationResult result =
-            initialize(slot + offset, member->type(), *element);
-        if (result.status != EvaluationStatus::Value)
-            return result;
-        offset += *scalar_count(member->type());
-        ++element;
-    }
-    return {};
-}
-
 /* [expr.ref]: the member's slots within its object's */
 Evaluator::Located Evaluator::locate_member(Expression glvalue)
 {
     Located object = locate(glvalue.object());
     if (!object.slot)
         return object;
-    auto c = glvalue.object().type().as_class();
-    if (c && scalar_count(glvalue.object().type())) {
-        uint32_t offset = 0;
-        for (Declaration d : c->members()) {
-            auto member = d.as_data_member();
-            if (!member)
-                continue;
-            if (Declaration(*member) == Declaration(glvalue.accessed_member()))
-                return {.slot = *object.slot + offset};
-            offset += *scalar_count(member->type());
-        }
-    }
+    if (auto c = glvalue.object().type().as_class())
+        if (auto offset = member_slot(*c, glvalue.accessed_member()))
+            return {.slot = *object.slot + *offset};
     return {.failure =
                 unsupported_object(glvalue.where(), "a member of this class")};
+}
+
+void Evaluator::mark_mutable(uint32_t slot, Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto offset = member_slot(c, d);
+        auto count = slot_count(member->type());
+        if (!offset || !count)
+            continue;
+        if (member->is_mutable()) {
+            for (uint32_t i = 0; i < *count; i++) {
+                Binding binding = (*bindings)[slot + *offset + i];
+                binding.unreadable = true;
+                bindings->set(slot + *offset + i, binding);
+            }
+        } else if (auto inner = member->type().as_class()) {
+            mark_mutable(slot + *offset, *inner);
+        }
+    }
 }
 
 Optional<Evaluator::Located> Evaluator::constant_object(Expression glvalue,
                                                         Variable variable)
 {
-    auto count = scalar_count(variable.type());
+    auto c = variable.type().as_class();
+    if (!c)
+        return none_value;
+    auto count = class_slot_count(*c);
     auto initializer = variable.initializer();
-    if (!variable.type().as_class() || !count || !*count)
+    if (!count)
         return none_value;
     if (!variable.is_constexpr() || !initializer)
         return Located{.failure = {.status = EvaluationStatus::NotConstant,
@@ -155,11 +82,35 @@ Optional<Evaluator::Located> Evaluator::constant_object(Expression glvalue,
                                    .at = glvalue,
                                    .variable = variable}};
     uint32_t slot = bindings->size();
-    push_object(*count, variable.index(), true);
+    push_object(*count, variable.index(), false);
     EvaluationResult result = initialize(slot, variable.type(), *initializer);
     if (result.status != EvaluationStatus::Value)
         return Located{.failure = result};
+    /* (made: from here on an object from outside the evaluation) */
+    for (uint32_t i = 0; i < *count; i++) {
+        Binding binding = (*bindings)[slot + i];
+        binding.constant = true;
+        bindings->set(slot + i, binding);
+    }
+    mark_mutable(slot, *c);
     return Located{.slot = slot};
+}
+
+/* [class.temporary]: an object for a prvalue, until its scope ends */
+Evaluator::Located Evaluator::temporary(Expression materialize)
+{
+    Expression prvalue = materialize.operand();
+    auto c = prvalue.type().as_class();
+    auto count = slot_count(prvalue.type());
+    if (!count || (c && c->has_nontrivial_destructor()))
+        return {.failure = unsupported_object(materialize.where(),
+                                              "a temporary of this type")};
+    uint32_t slot = bindings->size();
+    push_object(*count, {}, false);
+    EvaluationResult result = initialize(slot, prvalue.type(), prvalue);
+    if (result.status != EvaluationStatus::Value)
+        return {.failure = result};
+    return {.slot = slot};
 }
 
 uint32_t Evaluator::push(Binding binding)
@@ -208,6 +159,8 @@ EvaluationResult Evaluator::load(Expression glvalue, uint32_t slot)
     Binding binding = (*bindings)[slot];
     if (glvalue.type().is_volatile())
         return violation_of(Violation::None, glvalue);
+    if (binding.unreadable)
+        return violation_of(Violation::MutableRead, glvalue);
     if (!binding.initialized) {
         EvaluationResult result =
             violation_of(Violation::OutsideLifetime, glvalue);
@@ -254,6 +207,9 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
             return *object;
         if (auto object = constant_object(glvalue, *variable))
             return *object;
+        if (variable->type().as_reference() && variable->initializer())
+            return {.failure = unsupported_object(
+                        glvalue.where(), "a reference of an outer scope")};
         return {.failure = violation_of(Violation::Modification, glvalue)};
     }
     case ExpressionKind::Member:
@@ -264,6 +220,8 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
             return {.failure = pointer};
         return designated(pointer.value, glvalue);
     }
+    case ExpressionKind::Materialize:
+        return temporary(glvalue);
     case ExpressionKind::Call: {
         EvaluationResult reference = evaluate(glvalue);
         if (reference.status != EvaluationStatus::Value)
@@ -274,6 +232,16 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
             return locate(glvalue.operand());
+        if (glvalue.conversion() == ConversionKind::DerivedToBase) {
+            Located object = locate(glvalue.operand());
+            if (!object.slot)
+                return object;
+            auto derived = glvalue.operand().type().as_class();
+            auto base = glvalue.type().as_class();
+            if (derived && base)
+                if (auto offset = base_slot(*derived, *base))
+                    return {.slot = *object.slot + *offset};
+        }
         break;
     case ExpressionKind::Assignment:
         return assign(glvalue);
@@ -304,6 +272,8 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
 Evaluator::Located Evaluator::assign(Expression assignment)
 {
     Expression operand = assignment.assigned_operand();
+    if (auto c = assignment.assigned_object().type().as_class())
+        return assign_class(assignment, *c);
     EvaluationResult right = evaluate(operand);
     if (right.status != EvaluationStatus::Value)
         return {.failure = right};
@@ -313,8 +283,13 @@ Evaluator::Located Evaluator::assign(Expression assignment)
             object.failure.violation = Violation::Modification;
         return object;
     }
-    if ((*bindings)[*object.slot].constant)
+    Binding target = (*bindings)[*object.slot];
+    if (target.constant)
         return {.failure = violation_of(Violation::Modification,
+                                        assignment.assigned_object())};
+    if (target.union_member && !target.initialized &&
+        assignment.assigned_object().kind() != ExpressionKind::Member)
+        return {.failure = violation_of(Violation::OutsideLifetime,
                                         assignment.assigned_object())};
     if (assignment.assigned_object().type().is_volatile())
         return {.failure = violation_of(Violation::None,
@@ -336,6 +311,50 @@ Evaluator::Located Evaluator::assign(Expression assignment)
     binding.initialized = true;
     binding.value = value.value;
     bindings->set(*object.slot, binding);
+    activate_assigned(assignment.assigned_object(), *object.slot);
+    return object;
+}
+
+/* [class.union]/6: an assignment to a member makes it the active one */
+void Evaluator::activate_assigned(Expression object, uint32_t slot)
+{
+    if (object.kind() != ExpressionKind::Member)
+        return;
+    auto c = object.object().type().as_class();
+    if (!c || c->key() != ClassKey::Union)
+        return;
+    if (auto offset = member_slot(*c, object.accessed_member()))
+        activate(slot - *offset, *c, object.accessed_member());
+}
+
+/* [class.copy.assign]/12: a trivial copy assignment */
+Evaluator::Located Evaluator::assign_class(Expression assignment, Class c)
+{
+    Expression operand = assignment.assigned_operand();
+    auto count = class_slot_count(c);
+    if (!count)
+        return {.failure = unsupported_object(assignment.where(),
+                                              "an assignment of this class")};
+    Located source;
+    if (operand.is_prvalue()) {
+        uint32_t slot = bindings->size();
+        push_object(*count, {}, false);
+        EvaluationResult result = initialize(slot, operand.type(), operand);
+        if (result.status != EvaluationStatus::Value)
+            return {.failure = result};
+        source = {.slot = slot};
+    } else {
+        source = locate(operand);
+    }
+    if (!source.slot)
+        return source;
+    Located object = locate(assignment.assigned_object());
+    if (!object.slot)
+        return object;
+    if ((*bindings)[*object.slot].constant)
+        return {.failure = violation_of(Violation::Modification,
+                                        assignment.assigned_object())};
+    copy_slots(*object.slot, *source.slot, *count);
     return object;
 }
 
@@ -345,22 +364,31 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
                                    bool initialize)
 {
     Type type = variable.type();
-    auto count = scalar_count(type);
-    if (variable.storage_duration() != StorageDuration::Automatic || !count ||
-        !*count)
+    auto count = slot_count(type);
+    if (variable.storage_duration() != StorageDuration::Automatic || !count)
         return {.jump = Jump::Done,
                 .result = unsupported_object(at, "a variable of this kind in a "
                                                  "constexpr function")};
     bool reference = static_cast<bool>(type.as_reference());
     auto initializer = variable.initializer();
-    if (type.as_class()) {
+    if (auto c = type.as_class()) {
         uint32_t object = bindings->size();
         push_object(*count, variable.index(), false);
-        if (!initializer || !initialize)
+        if (!initialize)
             return {};
-        EvaluationResult result = this->initialize(object, type, *initializer);
+        EvaluationResult result;
+        if (initializer)
+            result = this->initialize(object, type, *initializer);
+        else if (calling)
+            result = default_initialize(object, *c, *calling);
         if (result.status != EvaluationStatus::Value)
             return {.jump = Jump::Done, .result = result};
+        /* (destroyed once it is made) */
+        if (c->has_nontrivial_destructor()) {
+            Binding binding = (*bindings)[object];
+            binding.destroyed_class = c;
+            bindings->set(object, binding);
+        }
         return {};
     }
     uint32_t slot =
@@ -374,10 +402,7 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
         value = evaluate(*initializer);
     if (value.status != EvaluationStatus::Value)
         return {.jump = Jump::Done, .result = value};
-    Binding binding = (*bindings)[slot];
-    binding.initialized = true;
-    binding.value = value.value;
-    bindings->set(slot, binding);
+    set_value(slot, value.value);
     return {};
 }
 

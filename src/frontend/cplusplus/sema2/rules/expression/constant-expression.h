@@ -29,6 +29,9 @@ class ConstantExpressionRules
     /* [dcl.constexpr]/6: a function without parameters whose one
        evaluation is never constant */
     Checked definition(Function f, Statement body);
+    /* ... of a consteval constructor's call, which stays */
+    Analysed<Expression>
+    immediate_construction(Location place, Expression construction, Function f);
     /* [dcl.constexpr]/10: whether a class object's initialization is
        constant (explain() says why not) */
     Analysed<bool> object(Type type, Expression init);

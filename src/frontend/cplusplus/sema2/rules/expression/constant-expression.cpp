@@ -73,6 +73,11 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         if (result.variable)
             context.note(result.variable->where(), "declared here");
         return;
+    case Violation::MutableRead:
+        context.note(result.at->where(),
+                     "read of mutable member is not allowed in a {}",
+                     "constant expression");
+        return;
     case Violation::NullArgument:
         context.note(result.at->where(),
                      "null passed to a callee that requires a non-null "
@@ -301,6 +306,32 @@ Analysed<bool> ConstantExpressionRules::object(Type type, Expression init)
     failed = init;
     failure = result;
     return false;
+}
+
+Analysed<Expression> ConstantExpressionRules::immediate_construction(
+    Location place, Expression construction, Function f)
+{
+    auto enclosing = context.enclosing_function();
+    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+        return construction;
+    if (construction.is_value_dependent() || context.unevaluated)
+        return construction;
+    if (context.enclosing_initializer_class())
+        return context.not_yet(place, "expr.const",
+                               "an immediate invocation in a default member "
+                               "initializer");
+    forget_refusals();
+    auto constant = object(construction.type(), construction);
+    if (!constant)
+        return constant.failure();
+    if (*constant)
+        return construction;
+    Failed never = context.ill_formed(
+        place, "expr.const",
+        "call to consteval function '{}' is not a constant expression",
+        f.name());
+    explain(construction, none_value);
+    return never;
 }
 
 } // namespace cplusplus::sema2

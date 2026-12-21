@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../expression/constant-expression.h"
 #include "initialization.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -118,7 +119,12 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             return value.failure();
         converted.append(*value);
     }
-    return new (context) Construction(at, *best, c, converted);
+    Expression construction =
+        new (context) Construction(at, *best, c, converted);
+    if (best->constexpr_kind() != ConstexprKind::Consteval)
+        return construction;
+    return ConstantExpressionRules(context).immediate_construction(
+        at, construction, *best);
 }
 
 /* [dcl.init]/7: "To default-initialize an object of type T means: If T is

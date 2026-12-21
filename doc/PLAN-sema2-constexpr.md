@@ -110,6 +110,17 @@ only at a call.
 - Refused: constructors, destructors, base classes, unions, bit-fields,
   `mutable` members, arrays, class parameters, results and copies.
 
+## EC5, second part: classes
+
+- One routine initializes a class object: from a braced list, a trivial copy,
+  a constructor, a call's result or zero-initialization.
+- `constexpr` constructors with mem-initializers, base classes, destructors at
+  the end of a block, class parameters, results, copies and assignment,
+  temporaries, unions (one active member), `mutable`.
+- Refused: a destructor of a member or base, a temporary or parameter with a
+  destructor, virtual functions, bit-fields, reference members, arrays.
+- Not lowered yet: a `constexpr` object of class type used at run time.
+
 ## EC7: not started
 
 Compile-time allocation and library exceptions need `new` and `delete`

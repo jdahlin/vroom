@@ -31,8 +31,7 @@ Evaluator::Flow Evaluator::block(Statement s)
         if (flow.jump != Jump::None)
             break;
     }
-    bindings->truncate(mark);
-    return flow;
+    return leave(mark, flow);
 }
 
 /* [stmt.if]/1: the first substatement if the condition yields true, else
@@ -52,8 +51,7 @@ Evaluator::Flow Evaluator::selection(Statement s)
         else if (auto second = s.else_statement())
             flow = execute(*second);
     }
-    bindings->truncate(mark);
-    return flow;
+    return leave(mark, flow);
 }
 
 /* [stmt.while], [stmt.do], [stmt.for] */
@@ -97,8 +95,7 @@ Evaluator::Flow Evaluator::iteration(Statement s)
             }
         }
     }
-    bindings->truncate(mark);
-    return flow;
+    return leave(mark, flow);
 }
 
 /* [stmt.switch]/5: "control is passed to the statement following the
@@ -135,8 +132,7 @@ Evaluator::Flow Evaluator::switched(Statement s)
             }
         }
     }
-    bindings->truncate(mark);
-    return flow;
+    return leave(mark, flow);
 }
 
 Evaluator::Flow Evaluator::execute(Statement s)
@@ -184,6 +180,15 @@ Evaluator::Flow Evaluator::execute(Statement s)
            expression */
         if (operand->type().is_void())
             return failed_flow(discard(*operand));
+        /* [stmt.return]/2: a class result initializes the caller's
+           object */
+        if (result_object) {
+            Located object = designated(*result_object, *calling);
+            if (!object.slot)
+                return failed_flow(object.failure);
+            return failed_flow(
+                initialize(*object.slot, operand->type(), *operand));
+        }
         if (returns_reference)
             return failed_flow(address(*operand));
         return failed_flow(evaluate(*operand));
