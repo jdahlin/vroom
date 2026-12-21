@@ -2015,8 +2015,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             signature(overload).parameter_count() !=
                 static_cast<uint32_t>(written))
             continue;
-        if (entity_table[overload].member_definition_needed ||
-            (entity_table[overload].virtual_ && !entity_table[overload].pure &&
+        if (entities[overload].member_definition_needed ||
+            (entities[overload].virtual_ && !entities[overload].pure &&
              !vtable_elsewhere) ||
             (explicit_definition &&
              explicitly_instantiated(declared_of(overload)) ==
@@ -2197,7 +2197,7 @@ bool SemanticAnalysis::emitted_functions_needed()
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
             !x.nonstatic_member && !x.automatic && !x.enclosing.is_global() &&
-            entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
+            entities[x.enclosing].kind == Entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
             continue;
         }
