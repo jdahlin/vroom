@@ -25,8 +25,23 @@ namespace cplusplus::sema2
    reference, a reference to void, an array of them or of functions) */
 Optional<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent())
+    if (!pattern.is_dependent() && !from_class)
         return pattern;
+    if (pattern.form() == TypeForm::Fundamental ||
+        pattern.form() == TypeForm::Enumeration)
+        return pattern;
+    if (pattern.form() == TypeForm::Class) {
+        /* [temp.dep.type]/1: the current instantiation */
+        if (from_class &&
+            Declaration(*pattern.as_class()) == Declaration(*from_class))
+            return Type::of_class(*to_class).qualified(pattern.qualifiers());
+        return pattern;
+    }
+    if (auto function = pattern.as_function_type()) {
+        if (!pattern.is_dependent())
+            return pattern;
+        return none_value;
+    }
     if (auto array = pattern.as_array()) {
         Optional<Type> element = type(array->element());
         if (!element || element->as_reference() || element->is_void() ||
@@ -85,6 +100,26 @@ Optional<Type> Substitution::type(Type pattern)
     return none_value;
 }
 
+Optional<FunctionParameters> Substitution::parameters(Function pattern)
+{
+    FunctionParameters declared = context.declared_parameters(pattern);
+    FunctionParameters made = context.parameters_start();
+    made.variadic = declared.variadic;
+    made.non_throwing = declared.non_throwing;
+    made.object_cv = declared.object_cv;
+    for (Parameter parameter : pattern.parameters()) {
+        Optional<Type> substituted = type(parameter.type);
+        if (!substituted) {
+            context.drop_parameters(made);
+            return none_value;
+        }
+        context.add_parameter(made, {.type = *substituted,
+                                     .where = parameter.where,
+                                     .name = parameter.name});
+    }
+    return made;
+}
+
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     Location at = pattern.where();
@@ -113,7 +148,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto renamed = context.substituted(named, mark))
             if (auto variable = renamed->as_variable())
                 return new (context) VariableName(at, *variable);
-        return pattern;
+        if (!to_class)
+            return pattern;
+        break;
     }
     case ExpressionKind::UnresolvedName:
         return context.not_yet(at, "temp.dep.candidate",
@@ -140,9 +177,37 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     if (pattern.kind() == ExpressionKind::Dependent ||
         pattern.kind() == ExpressionKind::DependentMember)
         return dependent(pattern, substituted.span());
-    if (!changed)
+    /* (a node of the current instantiation: its type and the member it
+       names are the specialization's) */
+    Optional<Declaration> named = context.expression_declaration(pattern);
+    Optional<Declaration> renamed;
+    if (named)
+        renamed = declaration(*named);
+    Optional<Type> made_type = type(pattern.type());
+    if (!made_type)
+        return context.not_yet(at, "temp.inst",
+                               "this expression's type instantiated");
+    bool same_declaration = !named || *renamed == *named;
+    if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
-    return context.with_children(pattern, substituted.span());
+    return context.with_children(pattern, substituted.span(), *made_type,
+                                 renamed);
+}
+
+Optional<Declaration> Substitution::declaration(Declaration from)
+{
+    if (auto renamed = context.substituted(from, mark))
+        return renamed;
+    if (!to_class)
+        return from;
+    auto owner = from.scope().owner();
+    if (!owner || !(*owner == Declaration(*from_class)))
+        return from;
+    for (Declaration member : to_class->members())
+        if (auto origin = context.instantiated_from(member))
+            if (*origin == from)
+                return member;
+    return from;
 }
 
 /* [temp.dep.expr]: the operation of a dependent node, analysed on its

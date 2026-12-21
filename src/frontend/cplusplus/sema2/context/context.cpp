@@ -501,6 +501,17 @@ FunctionParameters Context::parameters_start() const
 
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 {
+    /* (a list is one run: when another was made after its last parameter,
+       an instantiation's while this one's declarator is read, its
+       parameters so far are moved to the end) */
+    if (!(list.first.after(list.count) == storage.parameters.next())) {
+        ParameterIndex moved = storage.parameters.next();
+        for (uint32_t i = 0; i < list.count; i++) {
+            ParameterRecord copy = storage.parameters[list.first.after(i)];
+            storage.parameters.append(copy);
+        }
+        list.first = moved;
+    }
     storage.parameters.append({.type = parameter.type.stored(),
                                .where = parameter.where,
                                .name = parameter.name});
@@ -898,7 +909,79 @@ Context::add_specialization(Template of,
             .functions[storage.declarations[f->index()]
                            .detail.function_record()]
             .specialization = s;
+    if (auto c = made.as_class())
+        storage.classes[storage.declarations[c->index()].detail.class_record()]
+            .specialization = s;
     return s;
+}
+
+Optional<SpecializationIndex> Context::specialization_of(Class c) const
+{
+    return storage
+        .classes[storage.declarations[c.index()].detail.class_record()]
+        .specialization;
+}
+
+void Context::instantiated_from(Declaration made, Declaration pattern)
+{
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    if (made.as_function())
+        storage.functions[detail.function_record()].instantiated_from =
+            pattern.index();
+    else if (made.as_data_member() || made.as_variable())
+        storage.variables[detail.variable_record()].instantiated_from =
+            pattern.index();
+}
+
+bool Context::begin_instantiation(Function f)
+{
+    Storage::FunctionRecord &record =
+        storage.functions[storage.declarations[f.index()]
+                              .detail.function_record()];
+    if (record.instantiated)
+        return false;
+    record.instantiated = true;
+    return true;
+}
+
+uint32_t Context::member_initializer_count(Function constructor) const
+{
+    return storage
+        .functions[storage.declarations[constructor.index()]
+                       .detail.function_record()]
+        .initialized.count;
+}
+
+Declaration Context::initialized_at(Function constructor, uint32_t i) const
+{
+    const Storage::FunctionRecord &record =
+        storage.functions[storage.declarations[constructor.index()]
+                              .detail.function_record()];
+    check_element(i < record.initialized.count);
+    return {storage, storage.variable_lists[record.initialized.first.after(i)]};
+}
+
+Expression Context::initializer_at(Function constructor, uint32_t i) const
+{
+    const Storage::FunctionRecord &record =
+        storage.functions[storage.declarations[constructor.index()]
+                              .detail.function_record()];
+    check_element(i < record.initializers.count);
+    return {storage,
+            storage.expression_lists[record.initializers.first.after(i)]};
+}
+
+Optional<Declaration> Context::instantiated_from(Declaration made) const
+{
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    Optional<DeclarationIndex> pattern;
+    if (made.as_function())
+        pattern = storage.functions[detail.function_record()].instantiated_from;
+    else if (made.as_data_member() || made.as_variable())
+        pattern = storage.variables[detail.variable_record()].instantiated_from;
+    if (!pattern)
+        return none_value;
+    return Declaration(storage, *pattern);
 }
 
 Optional<SpecializationIndex> Context::specialization_of(Function f) const
@@ -1024,11 +1107,49 @@ void Context::expression_children(Expression e,
     }
 }
 
+Optional<Declaration> Context::expression_declaration(Expression e) const
+{
+    const Storage::ExpressionRecord &r = storage.expressions[e.index()];
+    switch (r.kind) {
+    case ExpressionKind::Name:
+        return Declaration(storage, r.payload.name.declaration);
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
+        return Declaration(storage, r.payload.call.function);
+    case ExpressionKind::Member:
+        return Declaration(storage, r.payload.member.member);
+    default:
+        return none_value;
+    }
+}
+
 Expression Context::with_children(Expression e,
-                                  CheckedSpan<const Expression> children)
+                                  CheckedSpan<const Expression> children,
+                                  Type type, Optional<Declaration> declaration)
 {
     Storage::ExpressionRecord r = storage.expressions[e.index()];
     Storage::ExpressionRecord::Payload &p = r.payload;
+    r.type = type.stored();
+    if (declaration) {
+        switch (r.kind) {
+        case ExpressionKind::Name:
+            p.name.declaration = declaration->index();
+            break;
+        case ExpressionKind::Call:
+        case ExpressionKind::MemberCall:
+        case ExpressionKind::Construct:
+        case ExpressionKind::Aggregate:
+            p.call.function = declaration->index();
+            break;
+        case ExpressionKind::Member:
+            p.member.member = declaration->index();
+            break;
+        default:
+            break;
+        }
+    }
     uint32_t next = 0;
     auto one = [&]() { return children[next++].index(); };
     auto rest = [&]() {

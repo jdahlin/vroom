@@ -193,26 +193,14 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Optional<Type> returns = substitution.type(pattern.return_type());
     if (!returns)
         return Optional<Function>();
-    FunctionParameters declared = context.declared_parameters(pattern);
-    FunctionParameters parameters = context.parameters_start();
-    parameters.variadic = declared.variadic;
-    parameters.non_throwing = declared.non_throwing;
-    parameters.object_cv = declared.object_cv;
-    for (Parameter parameter : pattern.parameters()) {
-        Optional<Type> type = substitution.type(parameter.type);
-        if (!type) {
-            context.drop_parameters(parameters);
-            return Optional<Function>();
-        }
-        context.add_parameter(
-            parameters,
-            {.type = *type, .where = parameter.where, .name = parameter.name});
-    }
+    Optional<FunctionParameters> parameters = substitution.parameters(pattern);
+    if (!parameters)
+        return Optional<Function>();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
        [temp.inst]/4: defined where used, as an inline function is */
     Function made = context.declare_hidden_function(
-        of.scope(), pattern.where(), pattern.name(), *returns, parameters,
+        of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         pattern.constexpr_kind());
     context.make_inline(made);
     context.add_specialization(of, arguments, made);

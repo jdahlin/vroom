@@ -164,6 +164,15 @@ class DeclarationRules
     void template_declaration(syntax::TemplateDeclaration written);
     /* [dcl.name]/1: the type a type-id names */
     Analysed<Type> type_id(SyntaxElement written);
+    /* [temp.arg]: the template-arguments `written` (of
+       template_argument_items) for `of`'s parameters, appended to `out` */
+    Checked template_arguments(Template of,
+                               const ScratchFrame<SyntaxElement> &written,
+                               SyntaxElement at,
+                               ScratchFrame<TemplateArgument> *out);
+    /* [temp.names]/1: the class a class template's template-id names */
+    Analysed<Type> template_id_type(SimpleTemplateId written);
+    Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);

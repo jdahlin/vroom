@@ -1622,9 +1622,9 @@ template <typename Out> void enumerator_definitions(SyntaxRef written, Out *out)
  *         nested-name-specifier identifier ::
  *         ...
  *
- * its identifiers in order; whether it begins with the global ::, and
- * whether it is made of identifiers alone (no template-id or
- * decltype-specifier)
+ * its identifiers and simple-template-ids in order; whether it begins with
+ * the global ::, and whether it is made of them alone (no other template-id
+ * or decltype-specifier)
  */
 struct NestedNameParts {
     bool global = false;
@@ -1646,7 +1646,10 @@ void nested_name_component(SyntaxElement e, NestedNameParts *parts, bool *first,
         return;
     }
     *first = false;
-    if (e.is_identifier()) {
+    /* (a simple-template-id is a component of its own: its template-name
+       and arguments) */
+    if (e.is_identifier() ||
+        (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)) {
         out->append(e);
         return;
     }

@@ -370,9 +370,6 @@ ExpressionRules::named_call(SyntaxElement callee, Location place, Name name,
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    /* [temp.inst]/4: the specialization called is defined */
-    if (Checked defined = templates.define(*best); !defined)
-        return defined.failure();
     return new (context) CallExpression(place, *best, converted);
 }
 

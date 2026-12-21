@@ -423,6 +423,8 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
         ClassKey key{};
@@ -544,6 +546,11 @@ struct Storage {
         bool defaulted = false;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
+        /* [temp.inst]/4: its definition is instantiated (or being) */
+        bool instantiated = false;
     };
     struct VariableRecord {
         StoredType type;
@@ -559,6 +566,9 @@ struct Storage {
         /* of a bit-field ([class.bit]): its width (0: not one), and where
            its bits begin in the unit of its type at `value` */
         uint8_t bit_width = 0, bit_shift = 0;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;

@@ -65,6 +65,7 @@ class Mangler
     void nested_name(Declaration entity);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    void entity_name(Declaration entity);
     /* [abi:mangling-operator] */
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);

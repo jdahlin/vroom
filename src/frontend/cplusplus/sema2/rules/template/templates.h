@@ -22,6 +22,13 @@ namespace cplusplus::sema2
 
 /* [temp.deduct]/1: the arguments deduced so far for a template's
    parameters, by index (none: not deduced yet) */
+/* [temp.names]: the template-arguments of a template-argument-list, in
+   order */
+void template_argument_items(SyntaxElement list,
+                             ScratchFrame<SyntaxElement> *written);
+
+class Substitution;
+
 struct Deduced {
     TemplateArgument argument;
     bool found = false;
@@ -43,8 +50,22 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
+       template `of` for `arguments`, its definition instantiated */
+    Analysed<Class>
+    class_specialization(Template of,
+                         CheckedSpan<const TemplateArgument> arguments,
+                         Location at);
 
   private:
+    /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
+    Checked instantiate_class(Template of, Class pattern, Class made,
+                              CheckedSpan<const TemplateArgument> arguments);
+    Checked instantiate_member(Substitution &substitution, Class made,
+                               Declaration member);
+    /* [temp.inst]/4: a function's body from its pattern's */
+    Checked instantiate_body(Substitution &substitution, Function used,
+                             Function pattern);
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
@@ -81,6 +102,9 @@ class Substitution
     /* [temp.inst]/1: a type of the pattern (none: invalid with these
        arguments, [temp.deduct]/8; nothing is reported) */
     Optional<Type> type(Type pattern);
+    /* [dcl.fct]/3: a function's parameters with their types substituted
+       (none: one is invalid; nothing is kept) */
+    Optional<FunctionParameters> parameters(Function pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.inst]: the pattern's declaration `from` is `to` here */
@@ -88,12 +112,23 @@ class Substitution
     {
         context.substitute_declaration(from, to);
     }
+    /* [temp.dep.type]/1: within a class template's members, the class
+       `pattern` (the current instantiation) is the specialization
+       `instance`, and its members are the specialization's */
+    void current_instantiation(Class pattern, Class instance)
+    {
+        from_class = pattern;
+        to_class = instance;
+    }
+    /* the declaration `from` of the pattern names here */
+    Optional<Declaration> declaration(Declaration from);
 
   private:
     Context &context;
     uint16_t depth;
     CheckedSpan<const TemplateArgument> arguments;
     Context::SubstitutionMark mark;
+    Optional<Class> from_class, to_class;
     Analysed<Expression> dependent(Expression pattern,
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);

@@ -42,6 +42,15 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             befriends || (specifier.is_token() &&
                           specifier.keyword() == StandardKeyword::Friend);
     for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
+        /* [temp.names]/1: a class template's template-id names a class */
+        if (specifier.is_node() &&
+            SimpleTemplateId::accepts(specifier.kind())) {
+            auto specified = template_id_type(SimpleTemplateId(specifier));
+            if (!specified)
+                return specified.failure();
+            named = *specified;
+            continue;
+        }
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Type> {
@@ -262,6 +271,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
+        return template_id_type(SimpleTemplateId(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));

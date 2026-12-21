@@ -230,7 +230,34 @@ void Mangler::unscoped_name(Declaration entity)
 {
     if (is_std(entity.scope()))
         writer.write(itanium::Terminal::StStdPrefix);
-    unqualified_name(entity);
+    entity_name(entity);
+}
+
+/*
+ * [abi:mangle.name]:
+ *
+ *     <unscoped-template-name> <template-args>
+ *     <template-prefix> <template-args>
+ *
+ * a class template specialization's name: the template's (a
+ * substitution candidate, [abi:mangling-compression]) and its arguments;
+ * another entity's <unqualified-name>
+ */
+void Mangler::entity_name(Declaration entity)
+{
+    Optional<SpecializationIndex> specialization;
+    if (auto c = entity.as_class())
+        specialization = context.specialization_of(*c);
+    if (!specialization) {
+        unqualified_name(entity);
+        return;
+    }
+    Template of = context.specialization_of(*specialization);
+    if (!substitution(of)) {
+        unqualified_name(entity);
+        candidates.append({.declaration = of.index()});
+    }
+    template_args(context.specialization_arguments(*specialization));
 }
 
 /*
@@ -253,7 +280,7 @@ void Mangler::nested_name(Declaration entity)
             writer.write(itanium::Terminal::KConstQualifier);
     }
     prefix(*entity.scope().owner());
-    unqualified_name(entity);
+    entity_name(entity);
     writer.write(itanium::Terminal::EEnd);
 }
 
@@ -280,7 +307,7 @@ void Mangler::prefix(Declaration enclosing)
         return;
     if (!region.is_global())
         prefix(*region.owner());
-    unqualified_name(enclosing);
+    entity_name(enclosing);
     candidates.append({.declaration = enclosing.index()});
 }
 

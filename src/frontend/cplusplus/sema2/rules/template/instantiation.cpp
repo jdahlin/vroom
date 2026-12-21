@@ -1,46 +1,76 @@
 /*
- * instantiation.cpp: [temp.inst] the definition of a specialization,
- * instantiated from its pattern when it is used.
+ * instantiation.cpp: [temp.inst] the definitions of specializations,
+ * instantiated from their patterns.
  *
- * Order (sema1's, sema/instantiation.cpp): a specialization's
- * declaration is made where deduction names it, its definition where
- * overload resolution chooses it ([temp.inst]/4: "implicitly instantiated
- * when the specialization is referenced in a context that requires a
- * function definition to exist"), once; the instantiation is analysed in
- * the template's own scope, not the caller's.
+ * Order (sema1's, sema/instantiation.cpp): a function template
+ * specialization's declaration is made where deduction names it, its
+ * definition where overload resolution chooses it ([temp.inst]/4:
+ * "implicitly instantiated when the specialization is referenced in a
+ * context that requires a function definition to exist"), once.  A class
+ * template specialization is instantiated where it is named (clang waits
+ * until it must be complete, [temp.inst]/2), its members declared then
+ * ([temp.inst]/3), a member function's body when it is chosen; its
+ * destructor's at once (lowering calls it where nothing chooses it).  An
+ * instantiation is analysed in the template's own scope, not the
+ * user's.
  */
 #include "templates.h"
+#include "../../context/expression-nodes.h"
 
 namespace cplusplus::sema2
 {
 
+/* [temp.inst]/16: "There is an implementation-defined quantity that
+   specifies the limit on the total depth of recursive instantiations";
+   sema1's and clang's 1024 */
+static constexpr uint32_t instantiation_limit = 1024;
+
 Checked TemplateRules::define(Function used)
 {
+    if (used.body())
+        return done;
     Optional<SpecializationIndex> specialization =
         context.specialization_of(used);
-    if (!specialization || context.specialization_defined(*specialization))
+    Optional<Declaration> member = context.instantiated_from(used);
+    if (!specialization && !member)
         return done;
-    Template of = context.specialization_of(*specialization);
-    Function pattern = *of.pattern()->as_function();
+    /* (marked first: a recursive call of the same function finds it
+       defined) */
+    if (!context.begin_instantiation(used))
+        return done;
+    if (specialization) {
+        Template of = context.specialization_of(*specialization);
+        Function pattern = *of.pattern()->as_function();
+        Substitution substitution(
+            context, of.depth(),
+            context.specialization_arguments(*specialization));
+        return instantiate_body(substitution, used, pattern);
+    }
+    /* [temp.inst]/4: a member function of a class template
+       specialization, from the template's member */
+    Class made = *used.member_of();
+    SpecializationIndex of_class = *context.specialization_of(made);
+    Template of = context.specialization_of(of_class);
+    Substitution substitution(context, of.depth(),
+                              context.specialization_arguments(of_class));
+    substitution.current_instantiation(*of.pattern()->as_class(), made);
+    return instantiate_body(substitution, used, *member->as_function());
+}
+
+Checked TemplateRules::instantiate_body(Substitution &substitution,
+                                        Function used, Function pattern)
+{
     Optional<Statement> body = pattern.body();
     /* (a template defined after its use: not yet, [temp.point]/7 would
        define it at the end of the translation unit) */
     if (!body)
         return done;
-    /* (marked first: a recursive call of the same specialization finds it
-       defined) */
-    context.define_specialization(*specialization);
-    /* [temp.inst]/16: "There is an implementation-defined quantity that
-       specifies the limit on the total depth of recursive
-       instantiations"; sema1's and clang's 1024 */
-    if (context.instantiation_depth >= 1024)
+    if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
                                   "exceeded maximum depth of 1024");
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
-    Substitution substitution(
-        context, of.depth(), context.specialization_arguments(*specialization));
     /* [temp.res]/1: the definition's names were bound where it is; the
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
@@ -57,12 +87,190 @@ Checked TemplateRules::define(Function used)
         substitution.rename(parameter, *instance_parameters);
         ++instance_parameters;
     }
+    /* [class.base.init]: a constructor's mem-initializers, each
+       substituted, of the specialization's bases and members */
+    uint32_t initializers = context.member_initializer_count(pattern);
+    if (initializers) {
+        ScratchFrame<Declaration> initialized(context.scratch);
+        for (uint32_t i = 0; i < initializers; i++) {
+            Declaration target = context.initialized_at(pattern, i);
+            if (auto base = target.as_class()) {
+                Optional<Type> made = substitution.type(Type::of_class(*base));
+                if (!made || !made->as_class())
+                    return context.not_yet(pattern.where(), "temp.inst",
+                                           "a dependent base initialized");
+                initialized.append(*made->as_class());
+                continue;
+            }
+            initialized.append(*substitution.declaration(target));
+        }
+        ScratchFrame<Expression> values(context.scratch);
+        for (uint32_t i = 0; i < initializers; i++) {
+            auto value =
+                substitution.expression(context.initializer_at(pattern, i));
+            if (!value)
+                return value.failure();
+            values.append(*value);
+        }
+        context.member_initializers(used, initialized.span(), values.span());
+    }
     auto made = substitution.statement(*body);
     if (!made)
         return made.failure();
     context.define_function(used, *made, context.declared_parameters(used),
                             parameter_scope);
     return done;
+}
+
+Analysed<Class> TemplateRules::class_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    if (auto made = context.find_specialization(of, arguments))
+        return *context.specialization_made(*made).as_class();
+    Optional<Declaration> declared = of.pattern();
+    if (!declared || !declared->as_class())
+        return context.not_yet(at, "temp.class",
+                               "a class template declared but not defined");
+    Class pattern = *declared->as_class();
+    if (!Type::of_class(pattern).is_complete())
+        return context.not_yet(at, "temp.class",
+                               "a class template declared but not defined");
+    /* [temp.spec]/4: the specialization is a class of the template's
+       scope that no lookup finds by its name (the template is found) */
+    Class made = context.declare_hidden_class(of.scope(), pattern.where(),
+                                              pattern.name(), pattern.key());
+    context.add_specialization(of, arguments, made);
+    if (Checked checked = instantiate_class(of, pattern, made, arguments);
+        !checked)
+        return checked.failure();
+    return made;
+}
+
+Checked
+TemplateRules::instantiate_class(Template of, Class pattern, Class made,
+                                 CheckedSpan<const TemplateArgument> arguments)
+{
+    if (context.instantiation_depth >= instantiation_limit)
+        return context.ill_formed(pattern.where(), "temp.inst",
+                                  "recursive template instantiation "
+                                  "exceeded maximum depth of 1024");
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
+    Substitution substitution(context, of.depth(), arguments);
+    substitution.current_instantiation(pattern, made);
+    /* [class.derived]/2: the bases, substituted */
+    for (BaseClass base : pattern.bases()) {
+        Optional<Type> type = substitution.type(Type::of_class(base.base));
+        if (!type || !type->as_class())
+            return context.not_yet(base.where, "temp.inst",
+                                   "a dependent base class");
+        context.add_base(made, *type->as_class(), base.access, base.where);
+    }
+    {
+        /* [temp.inst]/3: "The implicit instantiation of a class template
+           specialization causes the implicit instantiation of the
+           declarations, but not of the definitions, ... of the class
+           member functions, member classes, scoped member enumerations,
+           static data members, member templates, and friends" */
+        EnteredScope body(context, made.members());
+        for (Declaration member : pattern.members())
+            if (Checked checked =
+                    instantiate_member(substitution, made, member);
+                !checked)
+                return checked.failure();
+    }
+    /* [class.mem]/7: complete at its closing brace */
+    context.define_class(made);
+    /* [class.mem]/10: the default member initializers, substituted */
+    for (Declaration member : made.members()) {
+        auto data = member.as_data_member();
+        if (!data)
+            continue;
+        auto origin = context.instantiated_from(member);
+        if (!origin)
+            continue;
+        Optional<Expression> initializer =
+            origin->as_data_member()->default_initializer();
+        if (!initializer)
+            continue;
+        MemberInitializerScope scope(context, made);
+        auto value = substitution.expression(*initializer);
+        if (!value)
+            return value.failure();
+        context.default_member_initializer(*data, *value);
+    }
+    /* (the destructor's body now: nothing chooses it where it is called,
+       [class.dtor]/14) */
+    if (auto destructor = made.provided_destructor())
+        if (Checked defined = define(*destructor); !defined)
+            return defined.failure();
+    return done;
+}
+
+Checked TemplateRules::instantiate_member(Substitution &substitution,
+                                          Class made, Declaration member)
+{
+    Location at = member.where();
+    if (auto data = member.as_data_member()) {
+        Optional<Type> type = substitution.type(data->type());
+        if (!type)
+            return context.ill_formed(at, "temp.inst",
+                                      "a data member's type invalid with the "
+                                      "template's arguments");
+        DataMember declared = context.declare_data_member(
+            at, member.name(), *type, data->is_mutable());
+        if (data->bit_width())
+            context.make_bit_field(declared, data->bit_width());
+        context.member_accessed(declared, member.member_access(),
+                                member.access_written());
+        context.data_member_accessed(made, member.member_access());
+        context.instantiated_from(declared, member);
+        return done;
+    }
+    if (auto function = member.as_function()) {
+        if (function->is_virtual())
+            return context.not_yet(at, "class.virtual",
+                                   "a virtual function of a class template");
+        Optional<Type> returns = substitution.type(function->return_type());
+        Optional<FunctionParameters> parameters;
+        if (returns)
+            parameters = substitution.parameters(*function);
+        if (!parameters)
+            return context.ill_formed(at, "temp.inst",
+                                      "a member function's type invalid "
+                                      "with the template's arguments");
+        Function declared =
+            context.declare_function(at, member.name(), *returns, *parameters,
+                                     false, function->constexpr_kind(), false);
+        if (function->is_static_member())
+            context.make_static_member(declared);
+        if (member.name().is_destructor())
+            context.make_destructor(declared, made);
+        else if (function->is_constructor())
+            context.make_constructor(declared, made);
+        if (function->is_defaulted())
+            context.make_defaulted(declared, made);
+        if (function->is_deleted())
+            context.delete_function(declared);
+        /* [temp.inst]/4: defined where it is used, as an inline function
+           is */
+        context.make_inline(declared);
+        context.member_accessed(declared, member.member_access(),
+                                member.access_written());
+        context.instantiated_from(declared, member);
+        return done;
+    }
+    if (auto aliased = member.as_type_alias()) {
+        Optional<Type> type = substitution.type(*aliased);
+        if (!type)
+            return context.ill_formed(at, "temp.inst",
+                                      "a member typedef's type invalid with "
+                                      "the template's arguments");
+        context.declare_type_alias(at, member.name(), *type);
+        return done;
+    }
+    return context.not_yet(at, "temp.inst",
+                           "this member of a class template instantiated");
 }
 
 } // namespace cplusplus::sema2
