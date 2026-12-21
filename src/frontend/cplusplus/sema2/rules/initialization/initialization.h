@@ -67,6 +67,11 @@ class InitializationRules
     /* [expr.const]/11: a prvalue that is a constant expression */
     /* (none: a call, whose constant evaluation is not analysed yet) */
     Analysed<bool> is_constant(Expression prvalue);
+    /* ... of an object of class type, initialized from `prvalue` */
+    Analysed<bool> is_constant_object(Type type, Expression prvalue)
+    {
+        return constants.object(type, prvalue);
+    }
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type

@@ -903,11 +903,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool dependent = value->is_type_dependent() ||
                      value->is_value_dependent() || type.is_dependent();
     if (defined->is_constexpr() && !dependent) {
-        /* (the constant evaluator has no values of class type yet) */
+        Analysed<bool> constant(false);
         if (defined->type().as_class())
-            return context.not_yet(id, "expr.const",
-                                   "a constexpr object of class type");
-        auto constant = initialization.is_constant(*value);
+            constant =
+                initialization.is_constant_object(defined->type(), *value);
+        else
+            constant = initialization.is_constant(*value);
         if (!constant)
             return constant.failure();
         if (!*constant)

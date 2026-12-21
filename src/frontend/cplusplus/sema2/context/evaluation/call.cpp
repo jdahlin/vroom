@@ -33,9 +33,11 @@ EvaluationResult Evaluator::call(Expression call)
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
         return failed_call(Violation::NonConstexprCall, call);
-    if (f.object_class() || f.parameters().variadic())
+    bool member = call.kind() == ExpressionKind::MemberCall;
+    if ((f.object_class() && !member) || f.is_virtual() || f.is_constructor() ||
+        f.parameters().variadic())
         return unsupported_call(call, "the constant evaluation of a call of "
-                                      "a member or variadic function");
+                                      "this function");
     bool scalars = f.return_type().is_void() || holds_value(f.return_type());
     for (Parameter parameter : f.definition_parameters())
         scalars = scalars && holds_value(parameter.type);
@@ -92,10 +94,24 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
 EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
 {
     uint32_t base = bindings->size();
-    /* [expr.call]/7: the arguments, converted, in the caller's objects (a
-       nested call's are gone before the next is appended); a reference is
-       bound to its argument's object */
+    /* [expr.call]/7: the object, then the arguments, converted, in the
+       caller's objects (all before the parameters' slots: evaluating one
+       may make objects of its own); a reference is bound to its
+       argument's object */
+    Optional<uint64_t> object;
+    if (call.kind() == ExpressionKind::MemberCall) {
+        EvaluationResult pointer = evaluate(call.object_pointer());
+        if (pointer.status != EvaluationStatus::Value) {
+            bindings->truncate(base);
+            return pointer;
+        }
+        object = pointer.value;
+    }
     ParameterList parameters = f.definition_parameters();
+    uint32_t first = bindings->size();
+    for (uint32_t i = 0; i < call.arguments().size(); i++)
+        push({});
+    uint32_t at = first;
     auto parameter = parameters.begin();
     for (Expression argument : call.arguments()) {
         if (parameter == parameters.end()) {
@@ -118,17 +134,21 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
             bindings->truncate(base);
             return failed_call(Violation::NullArgument, call);
         }
-        push({.initialized = true,
-              .reference = reference,
-              .value = value.value});
+        Binding binding = (*bindings)[at];
+        binding.initialized = true;
+        binding.reference = reference;
+        binding.value = value.value;
+        bindings->set(at, binding);
+        at++;
         ++parameter;
     }
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope, in order */
-    uint32_t at = base;
+    uint32_t end = first + call.arguments().size();
+    at = first;
     Scope::Members variable = f.parameter_scope()->begin();
     for (Parameter declared : parameters) {
-        if (at == bindings->size()) {
+        if (at == end) {
             bindings->truncate(base);
             return unsupported_call(call, "the constant evaluation of a call "
                                           "with these arguments");
@@ -143,7 +163,8 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
     }
     EvaluationResult result;
     {
-        Restore<uint32_t> frame(frame_base, base);
+        Restore<uint32_t> frame(frame_base, first);
+        Restore<Optional<uint64_t>> self(this_value, object);
         Restore<uint32_t> deeper(depth, depth + 1);
         Restore<bool> initializer(in_initializer, false);
         Restore<bool> referring(

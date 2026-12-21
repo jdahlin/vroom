@@ -235,7 +235,8 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     Evaluator once(context, EvaluationPurpose::Language);
     EvaluationResult result = once.definition(f, body);
     /* (only what no later declaration can make constant) */
-    if (result.violation != Violation::Modification)
+    if (result.violation != Violation::Modification &&
+        result.violation != Violation::NonConstantVariable)
         return done;
     Failed never =
         context.ill_formed(f.where(), "dcl.constexpr",
@@ -255,6 +256,12 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
         return call;
     if (call.is_value_dependent())
         return call;
+    /* /13: in a default member initializer, where and whether it is
+       evaluated is its class's use's */
+    if (context.enclosing_initializer_class())
+        return context.not_yet(place, "expr.const",
+                               "an immediate invocation in a default member "
+                               "initializer");
     Type type = call.type();
     if (!type.is_integral() && !type.is_enumeration())
         return context.not_yet(place, "expr.const",
@@ -281,6 +288,19 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     if (type.fundamental_type() == FundamentalType::Bool)
         category = LiteralCategory::Boolean;
     return new (context) LiteralExpression(place, type, **value, category);
+}
+
+Analysed<bool> ConstantExpressionRules::object(Type type, Expression init)
+{
+    EvaluationResult result = evaluator.object(type, init);
+    if (result.status == EvaluationStatus::Value)
+        return true;
+    if (result.status == EvaluationStatus::Unsupported)
+        return context.not_yet(*result.unsupported_at, result.subclause,
+                               result.what);
+    failed = init;
+    failure = result;
+    return false;
 }
 
 } // namespace cplusplus::sema2

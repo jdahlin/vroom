@@ -88,17 +88,13 @@ EvaluationResult Evaluator::read(Expression prvalue)
            /5.16) */
         if (glvalue.is_call() ||
             glvalue.kind() == ExpressionKind::Indirection ||
+            glvalue.kind() == ExpressionKind::Member ||
             (depth && (glvalue.kind() == ExpressionKind::Assignment ||
                        glvalue.kind() == ExpressionKind::Comma ||
                        glvalue.kind() == ExpressionKind::Conditional)))
             return read_designated(glvalue);
         if (glvalue.kind() == ExpressionKind::Assignment)
             return evaluate(glvalue);
-        /* a member of a constant object waits for the objects' values
-           (aggregate initialization) */
-        if (glvalue.kind() == ExpressionKind::Member)
-            return unsupported(prvalue, "expr.const",
-                               "a read of a class member");
     }
     if (glvalue.kind() != ExpressionKind::Name)
         return unsupported(prvalue, "expr.const", "a read of this glvalue");
@@ -307,7 +303,6 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
        function is evaluated yet); a temporary of class type has no value
        of the model's */
     case ExpressionKind::Name:
-    case ExpressionKind::This:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
@@ -320,6 +315,10 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         return conversion(prvalue);
     /* /11: an address of an object of static storage duration or of a
        function is a constant (addresses are not modelled yet) */
+    case ExpressionKind::This:
+        if (this_value)
+            return value_of(*this_value);
+        break;
     case ExpressionKind::AddressOf:
         if (!bindings || folding())
             return unsupported(prvalue, "expr.const", "an address constant");

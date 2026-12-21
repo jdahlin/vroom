@@ -95,6 +95,10 @@ class Evaluator
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
+    /* whether an object of class `type` initializes from `init` in a
+       constant expression (no value: the object's members are read where
+       they are used) */
+    EvaluationResult object(Type type, Expression init);
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {
@@ -121,6 +125,8 @@ class Evaluator
         bool initialized = false;
         /* a reference, whose value designates its object */
         bool reference = false;
+        /* a scalar of an object of static storage duration, read in */
+        bool constant = false;
         /* which object of the slot: a designator of an earlier one is of
            an object that has ended */
         uint32_t serial = 0;
@@ -161,6 +167,12 @@ class Evaluator
     EvaluationResult discard(Expression e);
     EvaluationResult read(Expression prvalue);
     uint32_t push(Binding binding);
+    /* a class object's scalars, one slot each; the first names it */
+    void push_object(uint32_t count, DeclarationIndex variable, bool constant);
+    EvaluationResult initialize(uint32_t slot, Type type, Expression init);
+    Located locate_member(Expression glvalue);
+    /* a constexpr object of static storage duration, for its members */
+    Optional<Located> constant_object(Expression glvalue, Variable variable);
     /* a pointer's or a reference's value: the slot and which object of it
        (0: the null pointer) */
     uint64_t designator(uint32_t slot) const;
@@ -201,6 +213,8 @@ class Evaluator
     Optional<Assignment> assigning;
     /* the innermost call returns a reference */
     bool returns_reference = false;
+    /* [class.this]: the innermost member function's object */
+    Optional<uint64_t> this_value;
     uint32_t serials = 0;
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;

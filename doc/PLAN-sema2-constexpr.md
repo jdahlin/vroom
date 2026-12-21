@@ -28,7 +28,7 @@ nothing.
 | EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | scalars done |
 | EC3 | Statements, loops, mutation, control flow | scalars done |
 | EC4 | References, pointers, subobjects, lifetimes | scalars done |
-| EC5 | Constructors, aggregates, member functions, destruction | |
+| EC5 | Constructors, aggregates, member functions, destruction | aggregates and member functions done |
 | EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | immediate invocations of scalar functions done |
 | EC7 | Transient allocation and library exceptions | |
 
@@ -100,6 +100,21 @@ only at a call.
 - Refused: member functions and operators, results that are not integral or
   enumerations.  `is_constant_evaluated`, trial evaluation and the rest of
   [expr.const] remain.
+
+## EC5: aggregates and member functions
+
+- An object of an aggregate class is one slot per scalar, so a member is its
+  object's slot plus an offset; initialization from a braced list, default
+  member initializers, non-virtual member functions with `this`, and members
+  of constexpr objects of static storage duration.
+- Refused: constructors, destructors, base classes, unions, bit-fields,
+  `mutable` members, arrays, class parameters, results and copies.
+
+## EC7: not started
+
+Compile-time allocation and library exceptions need `new` and `delete`
+expressions, which sema2 does not analyse yet ([expr.new]), and arrays in the
+evaluator.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

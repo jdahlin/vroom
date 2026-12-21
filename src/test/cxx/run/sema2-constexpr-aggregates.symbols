@@ -1,0 +1,4 @@
+_Z5locali weak comdat
+_ZN5Point4moveEi weak comdat
+_ZNK5Point3sumEv weak comdat
+main global
