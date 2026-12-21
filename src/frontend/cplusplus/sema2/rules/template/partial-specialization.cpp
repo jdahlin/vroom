@@ -89,7 +89,8 @@ static void deducible(const Context &context, Type type, uint16_t depth,
  */
 Checked DeclarationRules::partial_class_specialization(
     syntax::ClassSpecifier written, SimpleTemplateId id,
-    const ScratchFrame<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
@@ -193,8 +194,7 @@ Checked DeclarationRules::partial_class_specialization(
         *of, context.location(id), specialized, parameters);
     /* [temp.constr.decl]/3: its own template-head's constraints, which a
        match satisfies ([temp.class.spec.match]/2) */
-    partial.constrain(context, context.head_constraint);
-    context.head_constraint = {};
+    partial.constrain(context, constraints);
     /* [temp.class.spec]/2: a distinct template, defined by the
        class-specifier, in the parameters' region */
     Class pattern = context.declare_hidden_class(

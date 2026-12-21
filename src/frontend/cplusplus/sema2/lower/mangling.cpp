@@ -350,7 +350,7 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     }
-    if (!encodable_expression(e) && !encodable_constraint(e))
+    if (!encodable_expression(e) && !encodable_constraint(context, e))
         VBUG("an expression the analysis lets into a signature has no "
              "production");
     static constexpr auto binary = std::to_array<itanium::OperatorName>({

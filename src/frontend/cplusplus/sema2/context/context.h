@@ -211,10 +211,6 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
-    /* [temp.constr.decl]/3: the constraints of the template-head being
-       analysed (HeadConstraint), which the template it declares takes
-       (Template::constrain) or compares (a redeclaration) */
-    TemplateConstraints head_constraint;
     /* [basic.scope.param]/1: a later parameter-declaration of a
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */

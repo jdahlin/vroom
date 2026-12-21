@@ -245,12 +245,8 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                     return context.not_yet(written, "temp.names",
                                            "a constrained alias template "
                                            "with dependent arguments");
-            OwnedArray<TemplateArgument> stable;
-            for (TemplateArgument argument : analysed)
-                stable.append(argument);
             if (Checked checked = TemplateRules(context).constraints_hold(
-                    of, {stable.data(), stable.size()},
-                    context.location(written));
+                    of, analysed.span(), context.location(written));
                 !checked)
                 return checked.failure();
         }

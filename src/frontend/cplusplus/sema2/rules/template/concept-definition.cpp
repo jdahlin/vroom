@@ -1,6 +1,6 @@
 /*
  * concept-definition.cpp: [temp.concept] a concept's declaration, and
- * [temp.param]/4 the type-constraint that names one.
+ * [temp.constr.decl] the constraints a template declaration introduces.
  *
  *     concept-definition:
  *         concept concept-name = constraint-expression ;
@@ -15,6 +15,7 @@
 #include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../../context/encodable.h"
 
 namespace cplusplus::sema2
 {
@@ -22,11 +23,12 @@ namespace cplusplus::sema2
 /* [temp.concept]/2: its pattern a bool variable */
 void DeclarationRules::concept_definition(
     ConceptDefinition written,
-    const ScratchFrame<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
 {
     SyntaxElement name = syntax::concept_name(written);
     /* [temp.concept]/4: "A concept shall not have associated constraints." */
-    if (context.head_constraint.joined) {
+    if (constraints.joined) {
         context.ill_formed(name, "temp.concept",
                            "concept cannot have associated constraints");
         return;
@@ -39,8 +41,8 @@ void DeclarationRules::concept_definition(
     /* (an invalid one is still a concept, of no pattern: each concept-id
        of it fails without another error) */
     Checked valid = atomic_constraints_bool(context, *constraint);
-    auto declared =
-        template_named(name, DeclarationKind::Variable, parameters, true);
+    auto declared = template_named(name, DeclarationKind::Variable, parameters,
+                                   constraints, true);
     if (!declared)
         return;
     declared->mark_concept(context);
@@ -115,6 +117,124 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
         written, Type::fundamental(FundamentalType::Bool),
         Specializations(context).written(*concept_, given.span()),
         ValueCategory::Prvalue, written_qualifier);
+}
+
+/* left && right, the associated constraints so far */
+Checked DeclarationRules::conjoin(TemplateConstraints &constraints,
+                                  Expression constraint)
+{
+    if (!constraints.joined) {
+        constraints.joined = constraint;
+        return done;
+    }
+    auto joined = ExpressionRules(context).logical_values(
+        constraint.where(), true, *constraints.joined, constraint);
+    if (!joined)
+        return joined.failure();
+    constraints.joined = *joined;
+    return done;
+}
+
+/* [temp.pre]/1: a requires-clause's expression, its operators the
+   built-in && and || ([expr.log.and], [expr.log.or]) over its
+   primary-expressions (syntax::constraint_operands) */
+Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
+{
+    bool and_ = false;
+    ScratchFrame<SyntaxElement> operands(context.scratch);
+    if (!syntax::constraint_operands(written, &and_, &operands))
+        return ExpressionRules(context).expression(written);
+    Optional<Expression> joined;
+    for (SyntaxElement e : operands) {
+        auto operand = clause_expression(e);
+        if (!operand)
+            return operand;
+        if (!joined) {
+            joined = *operand;
+            continue;
+        }
+        auto made = ExpressionRules(context).logical_values(
+            operand->where(), and_, *joined, *operand);
+        if (!made)
+            return made;
+        joined = *made;
+    }
+    return *joined;
+}
+
+/* [temp.constr.decl]/3: "Otherwise, the associated constraints are the
+   normal form of a logical AND expression ([expr.log.and]) whose operands
+   are in the following order: the constraint-expression introduced by
+   each type-constraint ([temp.param]) in the declaration's
+   template-parameter-list, in order of appearance, and the
+   constraint-expression introduced by a requires-clause following a
+   template-parameter-list ([temp.pre])" (a function's later ones not
+   yet) */
+Checked
+DeclarationRules::head_constraints(syntax::TemplateHead written,
+                                   ScratchFrame<TemplateParameter> &parameters,
+                                   TemplateConstraints &constraints)
+{
+    uint32_t i = 0;
+    for (syntax::TemplateParameter p :
+         written.template_parameter_list().template_parameters()) {
+        TemplateParameter parameter = parameters[i++];
+        if (!TypeParameter::accepts(p.kind()))
+            continue;
+        TypeParameter type(p);
+        if (!type.type_constraint())
+            continue;
+        if (parameter.pack)
+            return context.not_yet(type.type_constraint(), "temp.param",
+                                   "a type-constraint of a parameter pack");
+        auto constraint = type_constraint(
+            type.type_constraint(),
+            context.template_parameter_type(parameter.position));
+        if (!constraint)
+            return constraint.failure();
+        if (!encodable_constraint(context, *constraint))
+            return context.not_yet(type.type_constraint(),
+                                   "abi:mangle.template-arg",
+                                   "a type-constraint with this argument");
+        parameter.type_constraint = constraint->index();
+        parameters.set(i - 1, parameter);
+        if (Checked joined = conjoin(constraints, *constraint); !joined)
+            return joined;
+    }
+    RequiresClause clause = written.requires_clause();
+    if (!clause)
+        return done;
+    auto constraint =
+        clause_expression(syntax::requires_clause_expression(clause));
+    if (!constraint)
+        return constraint.failure();
+    constraints.requires_clause = *constraint;
+    return conjoin(constraints, *constraint);
+}
+
+/* [temp.constr.decl]/3: "the constraint-expression introduced by a
+   trailing requires-clause ([dcl.decl]) of a function declaration
+   ([dcl.fct])", the
+   last; analysed in the template parameters' scope (one naming a
+   function parameter is refused) */
+Checked DeclarationRules::trailing_constraint(RequiresClause clause,
+                                              TemplateConstraints &constraints)
+{
+    Optional<Expression> constraint;
+    {
+        Diagnostics::Trap trap(context);
+        auto analysed =
+            clause_expression(syntax::requires_clause_expression(clause));
+        if (!analysed && trap.sprung())
+            return context.not_yet(clause, "temp.constr.decl",
+                                   "a trailing requires-clause naming a "
+                                   "function parameter");
+        if (!analysed)
+            return analysed.failure();
+        constraint = *analysed;
+    }
+    constraints.trailing = *constraint;
+    return conjoin(constraints, *constraint);
 }
 
 } // namespace cplusplus::sema2

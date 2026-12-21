@@ -690,9 +690,6 @@ void Context::redeclare_template(
         }
     if (definition)
         d.defined = true;
-    /* (taken, or compared equal: no template declared after it in the
-       template-declaration takes them) */
-    head_constraint = {};
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,

@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "../model/expression.h"
+#include "context.h"
 
 namespace cplusplus::sema2
 {
@@ -63,10 +63,17 @@ inline bool encodable_expression(Expression e)
 }
 
 /* a constraint-expression the mangler encodes (Mangler::constraint) */
-inline bool encodable_constraint(Expression e)
+inline bool encodable_constraint(const Context &context, Expression e)
 {
     switch (e.kind()) {
     case ExpressionKind::VariableTemplateId:
+        /* (its dependent non-type arguments too) */
+        for (TemplateArgument argument :
+             context.specialization(e.written_variable()).arguments())
+            if (argument.kind == TemplateArgumentKind::Expression &&
+                !encodable_expression(context.expression(*argument.dependent)))
+                return false;
+        return true;
     case ExpressionKind::TypeTrait:
         return true;
     case ExpressionKind::SizeOf:
@@ -76,10 +83,10 @@ inline bool encodable_constraint(Expression e)
         return encodable_expression(e);
     case ExpressionKind::Conversion:
         return e.written_cast() == WrittenCast::Implicit &&
-               encodable_constraint(e.operand());
+               encodable_constraint(context, e.operand());
     case ExpressionKind::Logical:
-        return encodable_constraint(e.left()) &&
-               encodable_constraint(e.right());
+        return encodable_constraint(context, e.left()) &&
+               encodable_constraint(context, e.right());
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
         break;
@@ -94,7 +101,8 @@ inline bool encodable_constraint(Expression e)
     }
     uint32_t encodable = 0;
     for (Expression operand : e.operands())
-        encodable += static_cast<uint32_t>(encodable_constraint(operand));
+        encodable +=
+            static_cast<uint32_t>(encodable_constraint(context, operand));
     return encodable == e.operand_count();
 }
 

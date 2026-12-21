@@ -189,11 +189,23 @@ class DeclarationRules
        the parameter `constrained` */
     Analysed<Expression> type_constraint(TypeConstraint written,
                                          Type constrained);
+    /* [temp.constr.decl]/3: into `constraints`, those of the
+       type-constraints of `written`'s parameters and its
+       requires-clause, and a function template's trailing one */
+    Checked head_constraints(syntax::TemplateHead written,
+                             ScratchFrame<TemplateParameter> &parameters,
+                             TemplateConstraints &constraints);
+    Checked trailing_constraint(RequiresClause clause,
+                                TemplateConstraints &constraints);
+    Analysed<Expression> clause_expression(SyntaxElement written);
+    Checked conjoin(TemplateConstraints &constraints, Expression constraint);
     /* [temp.concept]/1 */
     void concept_definition(ConceptDefinition written,
-                            const ScratchFrame<TemplateParameter> &parameters);
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            const TemplateConstraints &constraints);
     void alias_template(syntax::AliasDeclaration written,
-                        const ScratchFrame<TemplateParameter> &parameters);
+                        const ScratchFrame<TemplateParameter> &parameters,
+                        const TemplateConstraints &constraints);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
     /* (`member`: in a member-specification, the access its
@@ -433,7 +445,8 @@ class DeclarationRules
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
     Checked partial_class_specialization(
         syntax::ClassSpecifier written, SimpleTemplateId id,
-        const ScratchFrame<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,
@@ -460,10 +473,12 @@ class DeclarationRules
     Checked signature_encodable(Type type, SyntaxElement at);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
-                             const ScratchFrame<TemplateParameter> &parameters);
+                             const ScratchFrame<TemplateParameter> &parameters,
+                             const TemplateConstraints &constraints);
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
-    Checked function_template_alone(const DeclaratorMeaning &meaning);
+    Checked function_template_alone(const DeclaratorMeaning &meaning,
+                                    const TemplateConstraints &constraints);
     void constructor_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
@@ -512,34 +527,39 @@ class DeclarationRules
     /* [temp.pre]/2: the declaration a template-declaration templates */
     void templated_simple_declaration(
         syntax::SimpleDeclaration written,
-        const ScratchFrame<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters,
+        TemplateConstraints constraints);
     void templated_function_definition(
         syntax::FunctionDefinition written,
-        const ScratchFrame<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters,
+        TemplateConstraints constraints);
     /* [temp.pre]: the template a declaration of this name declares, new
        or redeclared */
     Analysed<Template>
     template_named(SyntaxElement id, DeclarationKind templated,
                    const ScratchFrame<TemplateParameter> &parameters,
-                   bool definition);
+                   const TemplateConstraints &constraints, bool definition);
     /* [temp.over.link]/7: the function template a declaration with this
        template-head and declarator declares: an equivalent one declared
        before, or a new one, which overloads the others of the name */
     Analysed<Template>
     function_template_named(const DeclaratorMeaning &meaning,
                             const ScratchFrame<TemplateParameter> &parameters,
+                            const TemplateConstraints &constraints,
                             bool definition);
     /* [temp.over.link]/7: whether `earlier` and the declaration of
        `meaning` with `parameters` are equivalent */
     Equivalence equivalent_function_template(
         Template earlier, const DeclaratorMeaning &meaning,
-        const ScratchFrame<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
     /* [temp.param]/14 */
     Checked
     defaults_in_order(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
-                        const ScratchFrame<TemplateParameter> &parameters);
+                        const ScratchFrame<TemplateParameter> &parameters,
+                        const TemplateConstraints &constraints);
     /* [temp.over.link]/6 */
     bool same_template_head(Template earlier,
                             const ScratchFrame<TemplateParameter> &parameters);
@@ -590,43 +610,6 @@ class DeclarationRules
     /* (an array of its own: they are found under the scratch frames of
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
-};
-
-/* [temp.constr.decl]/3: while it lives, the associated constraints of
-   the template the template-declaration being analysed declares (in
-   Context::head_constraint, which the template takes) */
-class HeadConstraint
-{
-  public:
-    explicit HeadConstraint(Context &context)
-        : context(context), outer(context.head_constraint)
-    {
-        context.head_constraint = {};
-    }
-    ~HeadConstraint()
-    {
-        context.head_constraint = outer;
-    }
-    HeadConstraint(const HeadConstraint &) = delete;
-    HeadConstraint &operator=(const HeadConstraint &) = delete;
-    /* the type-constraints of `written`'s parameters and its
-       requires-clause */
-    Checked analyse(DeclarationRules &rules, syntax::TemplateHead written,
-                    ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.constr.decl]/3: a trailing requires-clause's, of a function
-       template */
-    static Checked trailing(Context &context, RequiresClause clause);
-    /* a function template's: each encodable in its specializations'
-       names */
-    static Checked encodable(Context &context, SyntaxElement at);
-    /* [expr.log.and], [expr.log.or]: left && right, or left || right */
-    static Analysed<Expression> logical(Context &context, bool and_,
-                                        Expression left, Expression right);
-
-  private:
-    static Checked conjoin(Context &context, Expression constraint);
-    Context &context;
-    TemplateConstraints outer;
 };
 
 } // namespace cplusplus::sema2

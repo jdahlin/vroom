@@ -29,7 +29,6 @@
 #include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
-#include "../../context/encodable.h"
 
 namespace cplusplus::sema2
 {
@@ -38,23 +37,22 @@ namespace cplusplus::sema2
    operands"; /3 a disjunction: the && or || of a constraint-expression,
    its operands, as Logical or (of a type-dependent operand) Dependent
    nodes keep them */
-static bool connective(Expression e, bool &and_, Expression &left,
-                       Expression &right)
+struct Connective {
+    bool and_;
+    Expression left, right;
+};
+
+static Optional<Connective> connective(Expression e)
 {
-    if (e.kind() == ExpressionKind::Logical) {
-        and_ = e.is_logical_and();
-        left = e.left();
-        right = e.right();
-        return true;
-    }
+    if (e.kind() == ExpressionKind::Logical)
+        return Connective{
+            .and_ = e.is_logical_and(), .left = e.left(), .right = e.right()};
     if (e.kind() == ExpressionKind::Dependent &&
-        e.dependent_form() == DependentForm::Logical) {
-        and_ = e.dependent_operator() != 0;
-        left = e.operand(0);
-        right = e.operand(1);
-        return true;
-    }
-    return false;
+        e.dependent_form() == DependentForm::Logical)
+        return Connective{.and_ = e.dependent_operator() != 0,
+                          .left = e.operand(0),
+                          .right = e.operand(1)};
+    return {};
 }
 
 /* [temp.constr.atomic]/3: "E shall be a constant expression of type
@@ -62,13 +60,11 @@ static bool connective(Expression e, bool &and_, Expression &left,
    at the concept's definition (as clang does) */
 Checked atomic_constraints_bool(Context &context, Expression e)
 {
-    bool and_ = false;
-    Expression left = e;
-    Expression right = e;
-    if (connective(e, and_, left, right)) {
-        if (Checked checked = atomic_constraints_bool(context, left); !checked)
+    if (auto parts = connective(e)) {
+        if (Checked checked = atomic_constraints_bool(context, parts->left);
+            !checked)
             return checked;
-        return atomic_constraints_bool(context, right);
+        return atomic_constraints_bool(context, parts->right);
     }
     if (e.is_type_dependent())
         return done;
@@ -113,20 +109,17 @@ Analysed<bool> TemplateRules::constraint_satisfied(
 
 Analysed<bool> Substitution::satisfied(Expression constraint)
 {
-    bool and_ = false;
-    Expression left = constraint;
-    Expression right = constraint;
-    if (connective(constraint, and_, left, right)) {
+    if (auto parts = connective(constraint)) {
         /* [temp.constr.op]/2: "To determine if a conjunction is
            satisfied, the satisfaction of the first operand is checked.
            If that is not satisfied, the conjunction is not satisfied.";
            /3: "If that is satisfied, the disjunction is satisfied." */
-        auto first = satisfied(left);
+        auto first = satisfied(parts->left);
         if (!first)
             return first;
-        if (*first != and_)
+        if (*first != parts->and_)
             return *first;
-        return satisfied(right);
+        return satisfied(parts->right);
     }
     /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
        satisfied, the parameter mapping and template arguments are first
@@ -273,6 +266,12 @@ Checked TemplateRules::constraints_hold(
     Optional<Expression> constraint = of.constraint();
     if (!constraint)
         return done;
+    /* (kept: the evaluation may grow the caller's scratch frame, and the
+       diagnostic reads them after it) */
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : arguments)
+        kept.append(argument);
+    arguments = {kept.data(), kept.size()};
     auto satisfied =
         constraint_satisfied(*constraint, of.depth(), arguments, at);
     if (!satisfied)
@@ -292,176 +291,6 @@ Checked TemplateRules::constraints_hold(
                               "constraints not satisfied for {} template "
                               "'{}' [with {}]",
                               what, of.name(), TemplateBindings{written});
-}
-
-/* [temp.pre]/1: a requires-clause's expression, its operators the
-   built-in && and || ([expr.log.and], [expr.log.or]) over its
-   primary-expressions (syntax::constraint_operands) */
-static Analysed<Expression> requires_expression_of(Context &context,
-                                                   SyntaxElement written)
-{
-    bool and_ = false;
-    ScratchFrame<SyntaxElement> operands(context.scratch);
-    if (!syntax::constraint_operands(written, &and_, &operands))
-        return ExpressionRules(context).expression(written);
-    Optional<Expression> joined;
-    for (SyntaxElement e : operands) {
-        auto operand = requires_expression_of(context, e);
-        if (!operand)
-            return operand;
-        if (!joined) {
-            joined = *operand;
-            continue;
-        }
-        auto made = HeadConstraint::logical(context, and_, *joined, *operand);
-        if (!made)
-            return made;
-        joined = *made;
-    }
-    return *joined;
-}
-
-/* [abi:mangle.template-arg]: a concept-id's dependent non-type
-   arguments, each of the expressions the mangler encodes */
-static bool encodable_arguments(Context &context, Expression e)
-{
-    if (e.kind() == ExpressionKind::VariableTemplateId) {
-        Specialization written = context.specialization(e.written_variable());
-        bool all = true;
-        for (TemplateArgument argument : written.arguments())
-            all =
-                all &&
-                (argument.kind != TemplateArgumentKind::Expression ||
-                 encodable_expression(context.expression(*argument.dependent)));
-        return all;
-    }
-    if (e.kind() == ExpressionKind::Logical)
-        return encodable_arguments(context, e.left()) &&
-               encodable_arguments(context, e.right());
-    if (e.kind() == ExpressionKind::TypeTrait ||
-        e.kind() == ExpressionKind::SizeOf)
-        return true;
-    if (e.kind() == ExpressionKind::Conversion)
-        return encodable_arguments(context, e.operand());
-    bool all = true;
-    if (e.kind() == ExpressionKind::Binary ||
-        e.kind() == ExpressionKind::Unary ||
-        e.kind() == ExpressionKind::Dependent)
-        for (Expression operand : e.operands())
-            all = all && encodable_arguments(context, operand);
-    return all;
-}
-
-/* [temp.constr.decl]/3: "Otherwise, the associated constraints are the
-   normal form of a logical AND expression ([expr.log.and]) whose operands
-   are in the following order: the constraint-expression introduced by
-   each type-constraint ([temp.param]) in the declaration's
-   template-parameter-list, in order of appearance, and the
-   constraint-expression introduced by a requires-clause following a
-   template-parameter-list ([temp.pre])" (a function's later ones not
-   yet) */
-Checked HeadConstraint::analyse(DeclarationRules &rules,
-                                syntax::TemplateHead written,
-                                ScratchFrame<TemplateParameter> &parameters)
-{
-    uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
-        TemplateParameter parameter = parameters[i++];
-        if (!TypeParameter::accepts(p.kind()))
-            continue;
-        TypeParameter type(p);
-        if (!type.type_constraint())
-            continue;
-        if (parameter.pack)
-            return context.not_yet(type.type_constraint(), "temp.param",
-                                   "a type-constraint of a parameter pack");
-        auto constraint = rules.type_constraint(
-            type.type_constraint(),
-            context.template_parameter_type(parameter.position));
-        if (!constraint)
-            return constraint.failure();
-        if (!encodable_arguments(context, *constraint))
-            return context.not_yet(type.type_constraint(),
-                                   "abi:mangle.template-arg",
-                                   "a type-constraint with this argument");
-        parameter.type_constraint = constraint->index();
-        parameters.set(i - 1, parameter);
-        if (Checked joined = conjoin(context, *constraint); !joined)
-            return joined;
-    }
-    RequiresClause clause = written.requires_clause();
-    if (!clause)
-        return done;
-    auto constraint = requires_expression_of(
-        context, syntax::requires_clause_expression(clause));
-    if (!constraint)
-        return constraint.failure();
-    context.head_constraint.requires_clause = *constraint;
-    return conjoin(context, *constraint);
-}
-
-/* [temp.constr.decl]/3: "the constraint-expression introduced by a
-   trailing requires-clause ([dcl.decl]) of a function declaration
-   ([dcl.fct])", the
-   last; analysed in the template parameters' scope (one naming a
-   function parameter is refused) */
-Checked HeadConstraint::trailing(Context &context, RequiresClause clause)
-{
-    Optional<Expression> constraint;
-    {
-        Diagnostics::Trap trap(context);
-        auto analysed = requires_expression_of(
-            context, syntax::requires_clause_expression(clause));
-        if (!analysed && trap.sprung())
-            return context.not_yet(clause, "temp.constr.decl",
-                                   "a trailing requires-clause naming a "
-                                   "function parameter");
-        if (!analysed)
-            return analysed.failure();
-        constraint = *analysed;
-    }
-    context.head_constraint.trailing = *constraint;
-    return conjoin(context, *constraint);
-}
-
-Analysed<Expression> HeadConstraint::logical(Context &context, bool and_,
-                                             Expression left, Expression right)
-{
-    return ExpressionRules(context).logical_values(right.where(), and_, left,
-                                                   right);
-}
-
-Checked HeadConstraint::conjoin(Context &context, Expression constraint)
-{
-    if (!context.head_constraint.joined) {
-        context.head_constraint.joined = constraint;
-        return done;
-    }
-    auto joined =
-        logical(context, true, *context.head_constraint.joined, constraint);
-    if (!joined)
-        return joined.failure();
-    context.head_constraint.joined = *joined;
-    return done;
-}
-
-/* [abi:mangle.template-arg]: a function template's constraints are
-   part of its specializations' names (Mangler::constraint): of those the
-   mangler encodes alone */
-Checked HeadConstraint::encodable(Context &context, SyntaxElement at)
-{
-    Optional<Expression> clause = context.head_constraint.requires_clause;
-    Optional<Expression> trailing = context.head_constraint.trailing;
-    bool encodable = (!clause || (encodable_constraint(*clause) &&
-                                  encodable_arguments(context, *clause))) &&
-                     (!trailing || (encodable_constraint(*trailing) &&
-                                    encodable_arguments(context, *trailing)));
-    if (!encodable)
-        return context.not_yet(at, "abi:mangle.template-arg",
-                               "a function template whose constraint has "
-                               "this expression");
-    return done;
 }
 
 } // namespace cplusplus::sema2
