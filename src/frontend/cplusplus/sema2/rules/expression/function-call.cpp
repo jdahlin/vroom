@@ -347,11 +347,23 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
         QualifiedId qualified_id(name_written);
         SyntaxElement identifier = qualified_id.identifier();
+        Optional<QualifiedRegion> region;
         if (identifier) {
-            auto region = nested_name_specifier(
-                context, qualified_id.nested_name_specifier());
-            if (!region)
-                return region.failure();
+            auto named =
+                qualifier(context, qualified_id.nested_name_specifier());
+            if (!named)
+                return named.failure();
+            /* [temp.dep.expr]/3: a dependent qualifier's member is called
+               as the instantiation finds it */
+            region = named->region;
+            if (named->dependent) {
+                auto target = expression(name_written);
+                if (!target)
+                    return target.failure();
+                return dependent_call(written.node, *target, arguments);
+            }
+        }
+        if (region) {
             Name name = context.name(identifier);
             auto found =
                 QualifiedNameRules(context).lookup(*region, name, identifier);

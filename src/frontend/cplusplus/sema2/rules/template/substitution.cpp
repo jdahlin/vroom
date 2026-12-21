@@ -483,8 +483,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 pattern.dependent_form() == DependentForm::Call;
     for (Expression child : pattern.operands()) {
         if (child.kind() == ExpressionKind::UnresolvedName ||
-            (child.kind() == ExpressionKind::DependentMember && call &&
-             substituted.empty())) {
+            ((child.kind() == ExpressionKind::DependentMember ||
+              child.kind() == ExpressionKind::DependentScopeName) &&
+             call && substituted.empty())) {
             substituted.append(child);
             continue;
         }
@@ -526,6 +527,49 @@ Analysed<Expression> Substitution::expression(Expression pattern)
 
 /* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
    or enumerator the class Q names (a member function not yet) */
+/* [temp.dep.expr]/3: a call of a member of a dependent qualifier: the
+   static member functions the substituted class has by the name */
+Analysed<Expression>
+Substitution::scoped_call(Expression callee, Location at,
+                          const ScratchFrame<Expression> &operands)
+{
+    Name name = callee.unresolved_name();
+    auto enclosing = type(callee.scoped_qualifier());
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return context.ill_formed(at, "temp.inst",
+                                  "a nested-name-specifier invalid with the "
+                                  "template's arguments");
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return context.not_yet(at, "temp.dep.expr",
+                               "a call of a dependent callee");
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    if (found->empty())
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "no member named '{}' in '{}'", name,
+                                  Declaration(*c));
+    for (Declaration d : *found) {
+        auto f = d.as_function();
+        if (!f || f->object_class())
+            return context.not_yet(at, "class.qual",
+                                   "a qualified call of a non-static "
+                                   "member of a class");
+    }
+    ScratchFrame<Expression> call_arguments(context.scratch);
+    for (uint32_t i = 1; i < operands.size(); i++)
+        call_arguments.append(operands[i]);
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    return ExpressionRules(context).named_call(
+        SyntaxElement(), at, name, *found, false, call_arguments, written);
+}
+
 Analysed<Expression> Substitution::scoped_name(Expression pattern)
 {
     Location at = pattern.where();
@@ -728,6 +772,8 @@ Substitution::dependent(Expression pattern,
                 SyntaxElement(), at, member->name, member->object,
                 member->found, call_arguments, written, at);
         }
+        if (callee.kind() == ExpressionKind::DependentScopeName)
+            return scoped_call(callee, at, operands);
         if (callee.kind() != ExpressionKind::UnresolvedName)
             return context.not_yet(at, "temp.dep.expr",
                                    "a call of a dependent callee");

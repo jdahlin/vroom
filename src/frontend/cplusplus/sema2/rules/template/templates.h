@@ -365,6 +365,8 @@ class Substitution
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
+    Analysed<Expression> scoped_call(Expression callee, Location at,
+                                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
