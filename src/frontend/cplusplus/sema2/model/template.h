@@ -167,6 +167,9 @@ class Template : public Declaration
        arguments dependent on its own parameters (none: a primary
        template) */
     Optional<Type> partial_of() const;
+    /* a partial specialization's alias arguments to hold valid */
+    uint32_t obligation_count() const;
+    Type obligation(uint32_t i) const;
 
     /* its mutations (context/template.cpp) */
     /* [temp.pre]: the declaration its specializations are made from */

@@ -1439,6 +1439,22 @@ Optional<Type> Template::partial_of() const
     return Type::bound(*home, t.partial_of);
 }
 
+uint32_t Template::obligation_count() const
+{
+    uint32_t count = 0;
+    for (const Storage::Obligation &o : home->obligations)
+        count += static_cast<uint32_t>(o.partial == index());
+    return count;
+}
+
+Type Template::obligation(uint32_t i) const
+{
+    for (const Storage::Obligation &o : home->obligations)
+        if (o.partial == index() && i-- == 0)
+            return Type::bound(*home, o.type);
+    VBUG("no such obligation");
+}
+
 uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);

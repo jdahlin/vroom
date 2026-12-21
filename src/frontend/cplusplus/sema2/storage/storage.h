@@ -702,6 +702,14 @@ struct Storage {
     List<StoredType> trait_arguments;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
+    /* [temp.deduct]/8: a partial specialization's alias template arguments
+       the alias leaves out of the type, which must still be valid with the
+       deduced arguments (void_t's) */
+    struct Obligation {
+        DeclarationIndex partial;
+        StoredType type;
+    };
+    List<Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
        (storage/specialization-keys.h), open hashing: the first record of

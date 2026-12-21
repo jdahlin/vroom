@@ -687,6 +687,13 @@ Scope Context::template_parameter_scope(
     return region;
 }
 
+void Context::set_obligations(Template partial, const OwnedArray<Type> &types)
+{
+    for (Type type : types)
+        storage.obligations.append(
+            {.partial = partial.index(), .type = type.stored()});
+}
+
 Template Context::declare_partial_specialization(
     Template primary, Location at, Type written,
     const ScratchFrame<TemplateParameter> &parameters)

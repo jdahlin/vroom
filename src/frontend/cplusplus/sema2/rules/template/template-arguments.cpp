@@ -40,6 +40,23 @@ void template_argument_items(SyntaxElement list,
         written->append(list);
 }
 
+/* an alias template whose type uses no pack of its parameters: a type
+   that depends on none, or a parameter before the pack (void_t,
+   first_t) */
+static bool pack_left_out(Template of)
+{
+    if (of.templated() != DeclarationKind::TypeAlias || !of.trailing_pack())
+        return false;
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern || !pattern->as_type_alias())
+        return false;
+    Type aliased = *pattern->as_type_alias();
+    if (!aliased.is_dependent())
+        return true;
+    auto position = aliased.as_template_parameter();
+    return position && position->index < *of.trailing_pack();
+}
+
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
@@ -49,9 +66,10 @@ Checked DeclarationRules::template_arguments(
        parameter; one elsewhere (a function template's) waits */
     Optional<uint32_t> pack = of.trailing_pack();
     uint32_t position = 0;
+    bool class_like =
+        of.templated() == DeclarationKind::Class || pack_left_out(of);
     for (TemplateParameter parameter : of.parameters()) {
-        if (parameter.pack && (!pack || position != *pack ||
-                               of.templated() != DeclarationKind::Class))
+        if (parameter.pack && (!pack || position != *pack || !class_like))
             return context.not_yet(at, "temp.variadic",
                                    "a template-id of this variadic template");
         position++;
@@ -293,6 +311,22 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                 !checked)
                 return checked.failure();
         }
+        /* [temp.alias]/3: the arguments the type does not keep are still
+           substituted into when deducing ([temp.deduct]/8) */
+        if (context.collecting_obligations)
+            for (TemplateArgument argument : analysed) {
+                if (argument.kind != TemplateArgumentKind::Type ||
+                    !context.is_dependent(argument))
+                    continue;
+                Type type = context.bound_type(argument.type);
+                if (type.as_template_parameter())
+                    continue;
+                if (argument.expansion)
+                    return context.not_yet(written, "temp.variadic",
+                                           "a pack expansion an alias "
+                                           "template leaves out");
+                context.obligations.append(type);
+            }
         Substitution substitution(context, context.location(written),
                                   of.depth(), analysed.span());
         (void)TemplateRules(context).enclose(of, substitution);
