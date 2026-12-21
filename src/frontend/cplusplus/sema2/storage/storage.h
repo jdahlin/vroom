@@ -507,6 +507,10 @@ struct Storage {
         Optional<DeclarationIndex> pattern;
         /* its specializations, the last made first */
         Optional<SpecializationIndex> specializations;
+        /* [temp.dep.type]/9.6: its template-ids written with a dependent
+           argument, apart from the specializations made (the same
+           arguments may name one of each: f<int>(x), x dependent) */
+        Optional<SpecializationIndex> written;
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;

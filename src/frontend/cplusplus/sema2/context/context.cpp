@@ -845,13 +845,12 @@ void Context::set_pattern(Template declared, Declaration pattern)
         .pattern = pattern.index();
 }
 
-Optional<SpecializationIndex> Context::find_specialization(
-    Template of, CheckedSpan<const TemplateArgument> arguments) const
+/* the record of `arguments` on the chain from `first` */
+static Optional<SpecializationIndex>
+find_on(const Storage &storage, Optional<SpecializationIndex> first,
+        CheckedSpan<const TemplateArgument> arguments)
 {
-    const Storage::TemplateRecord &t =
-        storage.templates[storage.declarations[of.index()]
-                              .detail.template_record()];
-    for (Optional<SpecializationIndex> s = t.specializations; s;
+    for (Optional<SpecializationIndex> s = first; s;
          s = storage.specializations[*s].next) {
         const Storage::SpecializationRecord &r = storage.specializations[*s];
         if (r.arguments.count != arguments.size())
@@ -864,6 +863,17 @@ Optional<SpecializationIndex> Context::find_specialization(
             return *s;
     }
     return none_value;
+}
+
+Optional<SpecializationIndex> Context::find_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments) const
+{
+    return find_on(storage,
+                   storage
+                       .templates[storage.declarations[of.index()]
+                                      .detail.template_record()]
+                       .specializations,
+                   arguments);
 }
 
 SpecializationIndex
@@ -898,12 +908,26 @@ Context::add_specialization(Template of,
 Type Context::dependent_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments)
 {
-    Optional<SpecializationIndex> s = find_specialization(of, arguments);
+    Storage::TemplateRecord &t =
+        storage.templates[storage.declarations[of.index()]
+                              .detail.template_record()];
+    Optional<SpecializationIndex> s = find_on(storage, t.written, arguments);
     /* (its record's made is the template: nothing is instantiated from
        it, and it is never defined) */
     if (!s) {
-        s = add_specialization(of, arguments, of);
-        storage.specializations[*s].defined = true;
+        Run<TemplateArgument> run{.first = storage.template_arguments.next(),
+                                  .count = arguments.size()};
+        for (const TemplateArgument &argument : arguments)
+            storage.template_arguments.append(argument);
+        s = storage.specializations.append({.of = of.index(),
+                                            .arguments = run,
+                                            .made = of.index(),
+                                            .next = t.written,
+                                            .defined = true});
+        storage
+            .templates[storage.declarations[of.index()]
+                           .detail.template_record()]
+            .written = s;
     }
     return Type::dependent_specialization(storage, *s);
 }
