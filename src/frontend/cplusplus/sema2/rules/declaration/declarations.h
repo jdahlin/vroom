@@ -87,6 +87,14 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
+    /* [dcl.spec.auto.general]/1: where auto was written, when the
+       declaration may have one (a simple-declaration's variables) */
+    bool placeholder_allowed = false;
+    SyntaxElement placeholder;
+    /* [dcl.spec.auto.general]/7: the type the first declarator deduced
+       (each declarator is analysed through a const view of these) */
+    mutable Optional<Type> first_deduced;
+    mutable SyntaxElement first_id;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -241,6 +249,18 @@ class DeclarationRules
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
+    Analysed<Expression> initial_value(InitializationRules &initialization,
+                                       Type type, Optional<Expression> analysed,
+                                       SyntaxElement initializer);
+    /* [dcl.type.decltype]/1 */
+    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
+    Analysed<Expression> placeholder_initializer(SyntaxElement id,
+                                                 SyntaxElement placeholder,
+                                                 SyntaxElement initializer);
+    /* [dcl.type.auto.deduct]/4: the type that replaces T */
+    Analysed<Type> deduced_type(SyntaxElement id, Type declared,
+                                Expression initial);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,

@@ -178,6 +178,18 @@ class ReferenceType;
 class Type
 {
   public:
+    /* [dcl.spec.auto.general]/1: the placeholder auto stands for, in a
+       declared type until the initializer has replaced it
+       ([dcl.type.auto.deduct]); no type an entity is given */
+    static constexpr Type placeholder()
+    {
+        return Type(FundamentalType::None);
+    }
+    constexpr bool is_placeholder() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which == FundamentalType::None;
+    }
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {

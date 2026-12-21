@@ -845,6 +845,27 @@ an opaque unscoped declaration that declares, an enumeration named in its
 own enumerator-list, `_BitInt` bases, enumerations of a template
 specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
 
+### Placeholders and decltype
+
+A variable's `auto` ([dcl.type.auto.deduct]): the decl-specifiers mark
+where it was written, the declarator builds its type around
+`Type::placeholder()`, and the variable's initializer (`= E` or `(E)`),
+analysed once, replaces it as a call `f(E)` would deduce `U`: cv `auto`
+decays and drops the top-level cv-qualifiers, cv `auto *` takes the
+pointee, cv `auto &` the type itself, `auto &&` an lvalue reference for an
+lvalue.  Every declarator of the declaration must deduce one type
+([dcl.spec.auto.general]/7).  `decltype(E)` ([dcl.type.decltype]/1): the
+named variable's, function's or data member's declared type for an
+unparenthesized name or member access, otherwise the expression's type
+with `&&` for an xvalue and `&` for an lvalue.  Not yet: a function's
+deduced return type, a parameter's `auto`, `decltype(auto)`, a braced
+initializer (`std::initializer_list`), a type-constraint, and `auto n =
+n;` ([dcl.spec.auto.general]/11: the initializer is analysed before the
+variable is declared, so an outer `n` is found).  Tests:
+`src/test/cxx/run/sema2-auto.cpp`, `src/test/diag/sema2-auto-ill-formed.cpp`.
+vtest sema2: 18,925 -> 18,800 refusals; runs first refused at
+[dcl.spec.auto] 73 -> 59, at [dcl.type.decltype] 36 -> under 13.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

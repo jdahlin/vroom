@@ -29,7 +29,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     }
     SyntaxElement list = syntax::init_declarator_list(written);
     /* (first: an enumeration it declares is refused as such) */
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     if (!type)
@@ -230,6 +230,12 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return function_declarator(made, parts, specifiers);
         }
     }
+    /* [dcl.spec.auto.general]/3: a function's placeholder return type,
+       deduced from its return statements, is not analysed yet */
+    if (specifiers.placeholder &&
+        (meaning->function || type.as_function_type()))
+        return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
+                               "a function's placeholder return type");
     if (meaning->function)
         return function_declarator(*meaning, parts, specifiers);
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
@@ -482,6 +488,33 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       const DeclSpecifiers &specifiers,
                                       SyntaxElement initializer)
 {
+    /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
+       the type deduced from its initializer, analysed once, here */
+    Optional<Expression> deduced_from;
+    if (specifiers.placeholder) {
+        auto initial =
+            placeholder_initializer(id, specifiers.placeholder, initializer);
+        if (!initial)
+            return initial.failure();
+        auto deduced = deduced_type(id, type, *initial);
+        if (!deduced)
+            return deduced.failure();
+        /* [dcl.spec.auto.general]/7: "if the type that replaces the
+           placeholder type is not the same in each deduction, the program
+           is ill-formed" (clang compares the deduced types whole) */
+        if (specifiers.first_deduced &&
+            !(*specifiers.first_deduced == *deduced))
+            return context.ill_formed(
+                specifiers.placeholder, "dcl.spec.auto",
+                "'auto' deduced as '{}' in declaration of '{}' and deduced "
+                "as '{}' in declaration of '{}'",
+                *specifiers.first_deduced, context.name(specifiers.first_id),
+                *deduced, context.name(id));
+        specifiers.first_deduced = *deduced;
+        specifiers.first_id = id;
+        type = *deduced;
+        deduced_from = *initial;
+    }
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     /* [dcl.link]/8: "A declaration directly contained in a
@@ -688,7 +721,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .written = id});
     uint32_t binaries = context.binary_count();
-    auto value = initialization.initialize(type, initializer);
+    /* (a deduced variable's initializer is analysed already: the forms
+       deduction takes, = E and (E), copy-initialize it here) */
+    Analysed<Expression> value =
+        initial_value(initialization, type, deduced_from, initializer);
     if (!value)
         return value.failure();
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
@@ -732,6 +768,18 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
                                   "specifier",
                                   type);
     return done;
+}
+
+/* the initialization of a variable: of a deduced one, its initializer
+   analysed already */
+Analysed<Expression>
+DeclarationRules::initial_value(InitializationRules &initialization, Type type,
+                                Optional<Expression> analysed,
+                                SyntaxElement initializer)
+{
+    if (analysed)
+        return initialization.copy_initialize(type, *analysed);
+    return initialization.initialize(type, initializer);
 }
 
 /* [dcl.constexpr]/10: clang's error, and its note of why */
