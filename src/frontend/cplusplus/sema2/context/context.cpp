@@ -334,6 +334,14 @@ Function Context::declare_function(Location at, Name name, Type returns,
                              .internal = internal}));
 }
 
+void Context::make_inline(Function function)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .inline_ = true;
+}
+
 void Context::define_function(Function function, Statement body,
                               FunctionParameters parameters,
                               Scope parameter_scope)

@@ -361,8 +361,8 @@ SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.dep.type
 SemaCXX/cxx20-decomposition.cpp	not-yet	temp.names
 SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	not-yet	temp.dep.type
 SemaCXX/cxx20-designated-initializer-fixits.cpp	not-yet	class.mem
-SemaCXX/cxx20-lambda-decltype-this.cpp	not-yet	class.mfct
-SemaCXX/cxx20-lambda-decltype-this.cpp#2	not-yet	class.mfct
+SemaCXX/cxx20-lambda-decltype-this.cpp	not-yet	dcl.spec.auto
+SemaCXX/cxx20-lambda-decltype-this.cpp#2	not-yet	dcl.spec.auto
 SemaCXX/cxx20-p0388-unbound-ary.cpp	not-yet	dcl.spec.auto
 SemaCXX/cxx20-using-enum.cpp	not-parsed
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	not-yet	temp.dep.type
@@ -414,7 +414,7 @@ SemaCXX/enable_if.cpp	not-yet	class.ctor
 SemaCXX/enum-scoped.cpp	not-parsed
 SemaCXX/explicit.cpp	not-yet	class.mem
 SemaCXX/extended-usual-deallocation-functions.cpp	not-yet	dcl.type.decltype
-SemaCXX/extra-semi.cpp	not-yet	class.mfct
+SemaCXX/extra-semi.cpp	agree
 SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.dep.type
 SemaCXX/friend-default-parameters.cpp	not-yet	dcl.fct.default
 SemaCXX/gh113468.cpp	not-yet	stmt.select

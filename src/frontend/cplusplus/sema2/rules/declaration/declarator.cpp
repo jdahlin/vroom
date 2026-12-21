@@ -50,9 +50,16 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
-    if (region->kind() == QualifiedRegion::Kind::Class)
-        return context.not_yet(written, "class.mfct",
-                               "a member of a class declared out of it");
+    /* [class.mfct]/2: "a member function definition that appears outside
+       of the class definition shall appear in a namespace scope enclosing
+       the class definition" (the loop below); [dcl.meaning]/1: the class
+       is complete there, its members declared */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !region->members().owner()->as_class()->is_defined())
+        return context.ill_formed(written, "dcl.meaning",
+                                  "incomplete type '{}' named in nested name "
+                                  "specifier",
+                                  *region->members().owner());
     if (region->kind() == QualifiedRegion::Kind::Enumeration)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id naming an "
@@ -93,7 +100,9 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
     Name name = context.name(id);
     if (!function) {
         Optional<QualifiedRegion> region;
-        if (auto owner = here.owner())
+        if (auto owner = here.owner(); owner && owner->as_class())
+            region = QualifiedRegion::of_class(*owner->as_class());
+        else if (owner)
             region = QualifiedRegion::of_namespace(*owner->as_namespace());
         else
             region = QualifiedRegion::global(here);
@@ -102,6 +111,13 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
     const char *what = "declaration";
     if (definition)
         what = "definition";
+    /* clang: "out-of-line definition of 'f' does not match any
+       declaration in 'C'" */
+    if (auto owner = here.owner(); owner && owner->as_class())
+        return context.ill_formed(id, "dcl.meaning",
+                                  "out-of-line {} of '{}' does not match any "
+                                  "declaration in '{}'",
+                                  what, name, *owner);
     if (auto owner = here.owner())
         return context.ill_formed(id, "dcl.meaning",
                                   "out-of-line {} of '{}' does not match any "

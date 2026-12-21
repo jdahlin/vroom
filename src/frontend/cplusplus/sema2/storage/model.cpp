@@ -354,6 +354,11 @@ CvQualifiers Function::object_qualifiers() const
     return function_record(*home, slot).parameters.object_cv;
 }
 
+bool Function::is_inline() const
+{
+    return function_record(*home, slot).inline_;
+}
+
 ConstexprKind Function::constexpr_kind() const
 {
     return function_record(*home, slot).constexpr_kind;

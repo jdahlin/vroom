@@ -383,10 +383,12 @@ void DeclarationRules::member_function_definition(
         return;
     auto declared =
         member_function(*meaning, meaning->type, specifiers.constexpr_);
-    if (declared)
-        bodies->append({.function = *declared,
-                        .parameters = meaning->parameters,
-                        .body = written.function_body()});
+    if (!declared)
+        return;
+    context.make_inline(*declared);
+    bodies->append({.function = *declared,
+                    .parameters = meaning->parameters,
+                    .body = written.function_body()});
 }
 
 /* [dcl.stc]: a member's storage-class-specifier */

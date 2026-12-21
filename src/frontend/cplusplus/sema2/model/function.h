@@ -140,6 +140,9 @@ class Function : public Declaration
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
        function is declared with */
     CvQualifiers object_qualifiers() const;
+    /* [dcl.inline]/2: an inline function (of sema2's: a member function
+       defined in its class, [class.mfct]/1) */
+    bool is_inline() const;
 };
 
 } // namespace cplusplus::sema2

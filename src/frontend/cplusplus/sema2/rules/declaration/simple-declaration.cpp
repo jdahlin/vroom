@@ -282,7 +282,16 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
        ref-qualifier (including a type named by typedef-name ([dcl.typedef],
        [temp.param])) shall appear only as: the function type for a
        non-static member function, ..." */
-    if (meaning.parameters.object_cv.any())
+    Optional<Declaration> owner = context.scope().owner();
+    bool member = owner && owner->as_class();
+    /* [class.static.mfct]/... (clang: "'static' can only be specified
+       inside the class definition"): a member declared out of its class
+       ([dcl.stc]/4 has static on class members alone) */
+    if (static_ && member)
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "'static' can only be specified inside "
+                                  "the class definition");
+    if (meaning.parameters.object_cv.any() && !member)
         return context.ill_formed(meaning.object_cv_written, "dcl.fct",
                                   "non-member function cannot have '{}' "
                                   "qualifier",

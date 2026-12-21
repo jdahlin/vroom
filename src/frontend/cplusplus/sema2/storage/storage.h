@@ -390,6 +390,7 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
+        bool inline_ = false;
     };
     struct VariableRecord {
         StoredType type;

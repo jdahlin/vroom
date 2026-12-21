@@ -96,19 +96,22 @@ void Lowering::translation_unit()
         function(inline_used[next++]);
 }
 
-/* the variables, or the functions, of a namespace's region, those of the
-   namespaces among them in turn */
+/* the variables, or the functions, of a namespace's or class's region,
+   those of the namespaces and classes among them in turn (an inline
+   function is lowered where it is used, [dcl.inline]/6) */
 void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
         if (auto f = d.as_function()) {
-            if (functions)
+            if (functions && !f->is_inline())
                 function(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
                 variable(*v);
         } else if (auto n = d.as_namespace()) {
             scope(n->members(), functions);
+        } else if (auto c = d.as_class()) {
+            scope(c->members(), functions);
         }
     }
 }
@@ -797,7 +800,7 @@ Symbol Lowering::function_symbol(Function f)
     Symbol made = back_end.declared_function(name.data(), name.size());
     /* [class.mfct]/1: a member function defined in its class is inline,
        emitted where it is used ([dcl.inline]/6) */
-    if (f.body() && f.member_of()) {
+    if (f.body() && f.is_inline()) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
