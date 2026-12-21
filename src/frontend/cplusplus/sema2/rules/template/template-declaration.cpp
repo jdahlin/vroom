@@ -281,8 +281,11 @@ void DeclarationRules::templated_simple_declaration(
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
-        (void)template_named(meaning->id, DeclarationKind::Function, parameters,
-                             false);
+        auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                       parameters, false);
+        if (declared)
+            (void)function_pattern(*declared, *meaning,
+                                   specifiers.constexpr_.kind);
         return;
     }
     if (!defaults_in_order(parameters))
@@ -357,9 +360,14 @@ void DeclarationRules::class_template(
                 context.not_yet(s, "temp.class", "this class template's head");
                 return;
             }
-            if (template_named(s.class_head().identifier(),
-                               DeclarationKind::Class, parameters, true))
-                (void)class_specifier(s);
+            auto declared =
+                template_named(s.class_head().identifier(),
+                               DeclarationKind::Class, parameters, true);
+            if (!declared)
+                return;
+            /* [temp.class]: the class specializations are made from */
+            if (auto pattern = class_specifier(s))
+                context.set_pattern(*declared, *pattern);
         },
         [&](ElaboratedClassSpecifier s) {
             if (!s.identifier()) {
@@ -408,14 +416,38 @@ void DeclarationRules::templated_function_definition(
                         "no function");
         return;
     }
-    if (!function_template_alone(*meaning) ||
-        !template_named(meaning->id, DeclarationKind::Function, parameters,
-                        true))
+    if (!function_template_alone(*meaning))
         return;
-    /* [temp.res]/8: the definition is checked as far as it is not
-       dependent; nothing of it is kept until instantiation */
+    auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                   parameters, true);
+    if (!declared)
+        return;
+    Function pattern =
+        function_pattern(*declared, *meaning, specifiers.constexpr_.kind);
+    /* [temp.res]/8: the definition is analysed once, into the pattern's
+       body of dependent nodes ([temp.dep]) that each specialization's
+       definition is instantiated from ([temp.inst]) */
     (void)function_body(written.function_body(), meaning->type,
-                        meaning->parameters, none_value);
+                        meaning->parameters, pattern);
+}
+
+/* [temp.pre]: the function a function template's specializations are
+   made from, declared once (a later declaration's parameters are the
+   first's: [temp.over.link]) in the parameters' region, where no lookup
+   finds it */
+Function DeclarationRules::function_pattern(Template declared,
+                                            const DeclaratorMeaning &meaning,
+                                            ConstexprKind constexpr_kind)
+{
+    if (auto earlier = declared.pattern()) {
+        context.drop_parameters(meaning.parameters);
+        return *earlier->as_function();
+    }
+    Function pattern = context.declare_hidden_function(
+        context.scope(), context.location(meaning.id), context.name(meaning.id),
+        meaning.type, meaning.parameters, constexpr_kind);
+    context.set_pattern(declared, pattern);
+    return pattern;
 }
 
 /* [temp.over.link]/1: "It is possible to overload function templates so

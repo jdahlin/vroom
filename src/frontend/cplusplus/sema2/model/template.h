@@ -37,6 +37,40 @@ struct TemplateParameter {
     Optional<Location> default_argument;
 };
 
+/* [temp.arg]/1: "There are three forms of template-argument,
+   corresponding to the three forms of template-parameter: type, non-type
+   and template" (a template's not yet) */
+enum class TemplateArgumentKind : uint8_t { Type, Value };
+
+/* [temp.arg]: one template-argument: a type, or a non-type parameter's
+   value (its converted constant value, [temp.arg.nontype]/2, the bits of
+   its type) */
+struct TemplateArgument {
+    TemplateArgumentKind kind{};
+    /* a Type's type; a Value's type */
+    StoredType type;
+    uint32_t low = 0, high = 0;
+    static TemplateArgument of_type(Type type)
+    {
+        return {.kind = TemplateArgumentKind::Type, .type = type.stored()};
+    }
+    static TemplateArgument of_value(Type type, uint64_t value)
+    {
+        return {.kind = TemplateArgumentKind::Value,
+                .type = type.stored(),
+                .low = static_cast<uint32_t>(value),
+                .high = static_cast<uint32_t>(value >> 32)};
+    }
+    constexpr uint64_t value() const
+    {
+        return uint64_t{high} << 32 | low;
+    }
+    /* [temp.type]/2: "Two values are template-argument-equivalent if they
+       are of the same type and ... have the same value" */
+    friend bool operator==(const TemplateArgument &,
+                           const TemplateArgument &) = default;
+};
+
 class Template : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Template)
@@ -52,6 +86,13 @@ class Template : public Declaration
     using Parameters =
         Positions<Template, TemplateParameter, &Template::parameter,
                   &Template::parameter_count>;
+    /* [temp.pre]: the declaration its template-declarations declare, of
+       dependent types, which each specialization is made from: a
+       function, class or variable (none: not declared yet) */
+    Optional<Declaration> pattern() const;
+    /* [temp.param]: its parameters' depth, one more than the
+       template-heads around it */
+    uint16_t depth() const;
     Parameters parameters() const
     {
         return Parameters(*this);

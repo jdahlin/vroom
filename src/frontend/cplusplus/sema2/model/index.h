@@ -93,6 +93,7 @@ using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
+using SpecializationIndex = Index<struct SpecializationTag>;
 using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 
 /* a list's elements, indexes of Element's table, kept in a table of their

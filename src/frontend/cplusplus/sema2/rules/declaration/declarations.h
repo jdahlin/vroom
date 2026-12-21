@@ -307,6 +307,9 @@ class DeclarationRules
     /* [class.pre]: the class a class-specifier defines, or an
        elaborated-type-specifier names or declares (alone: the whole
        declaration, no declarator) */
+    Function function_pattern(Template declared,
+                              const DeclaratorMeaning &meaning,
+                              ConstexprKind constexpr_kind);
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);

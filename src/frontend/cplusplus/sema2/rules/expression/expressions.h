@@ -86,7 +86,9 @@ class ExpressionRules
                                                            Type type);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);
-    Failed invalid_argument(UnaryOperation written, Expression operand);
+    Analysed<Expression> unary_values(Location at, UnaryOperator op,
+                                      Expression operand);
+    Failed invalid_argument(Location at, Expression operand);
     [[gnu::cold, gnu::noinline]] Failed undeclared(SyntaxElement identifier,
                                                    Name name);
     /* [expr.mul] to [expr.or]: an operation of the form
@@ -104,10 +106,17 @@ class ExpressionRules
     Analysed<Expression> binary_operation(SyntaxElement written,
                                           BinaryOperands parts);
     /* the operator `op`, written at `at`, of two analysed operands */
+    Analysed<Expression> binary_values(Location at, BinaryOperator op,
+                                       Expression left, Expression right);
+    /* (of class operands, the operator function's call: the syntax
+       written names it in diagnostics) */
     Analysed<Expression> binary_values(SyntaxElement at, BinaryOperator op,
                                        Expression left, Expression right);
-    Failed invalid_operands(SyntaxElement op, Expression left,
-                            Expression right);
+    Failed invalid_operands(Location op, Expression left, Expression right);
+    Failed invalid_operands(SyntaxElement op, Expression left, Expression right)
+    {
+        return invalid_operands(context.location(op), left, right);
+    }
     /* [expr.log.and], [expr.log.or] */
     template <class Operation>
     Analysed<Expression> logical_operation(Operation written, bool and_)

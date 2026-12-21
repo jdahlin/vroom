@@ -117,10 +117,7 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     if (auto dependent = dependent_operation(
             at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
         return *dependent;
-    /* [over.match.oper]/2: "If either operand has a type that is a class
-       or an enumeration, a user-defined operator function might be
-       declared that implements this operator" (of an enumeration, not
-       yet) */
+    /* [over.match.oper]/2 (below) */
     if (left.type().as_class() || right.type().as_class()) {
         auto called = overloaded_operator(at, binary_token(op), left, right);
         if (!called)
@@ -129,6 +126,22 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
             return **called;
         return invalid_operands(at, left, right);
     }
+    return binary_values(context.location(at), op, left, right);
+}
+
+Analysed<Expression> ExpressionRules::binary_values(Location at,
+                                                    BinaryOperator op,
+                                                    Expression left,
+                                                    Expression right)
+{
+    /* [over.match.oper]/2: "If either operand has a type that is a class
+       or an enumeration, a user-defined operator function might be
+       declared that implements this operator" (of an enumeration, not
+       yet); an instantiation's has no syntax to name it by yet */
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "temp.inst",
+                               "an operator of a class operand in an "
+                               "instantiation");
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -200,7 +213,7 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the
    operands' types as written */
-Failed ExpressionRules::invalid_operands(SyntaxElement op, Expression left,
+Failed ExpressionRules::invalid_operands(Location op, Expression left,
                                          Expression right)
 {
     return context.ill_formed(op, "expr.compound",

@@ -501,6 +501,20 @@ struct Storage {
         /* its parameters, from first on */
         TemplateParameterIndex first;
         uint32_t count = 0;
+        /* the declaration specializations are made from */
+        Optional<DeclarationIndex> pattern;
+        /* its specializations, the last made first */
+        Optional<SpecializationIndex> specializations;
+    };
+    /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
+       declaration made */
+    struct SpecializationRecord {
+        DeclarationIndex of;
+        Run<TemplateArgument> arguments;
+        DeclarationIndex made;
+        Optional<SpecializationIndex> next;
+        /* [temp.inst]: its definition instantiated, or queued */
+        bool defined = false;
     };
     struct FunctionRecord {
         StoredType return_type;
@@ -571,6 +585,8 @@ struct Storage {
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
+    List<TemplateArgument> template_arguments;
+    Table<SpecializationIndex, SpecializationRecord> specializations;
     TypeInterner compound_types;
 };
 

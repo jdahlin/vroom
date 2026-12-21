@@ -60,6 +60,11 @@ class SourceReader
     /* where the syntax was written (a node: its first token) */
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* (a place already found: an instantiation's, from its pattern) */
+    static Location location(Location at)
+    {
+        return at;
+    }
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */

@@ -960,6 +960,19 @@ TemplateParameter Template::parameter(uint32_t i) const
     return home->template_parameters[t.first.after(i)];
 }
 
+Optional<Declaration> Template::pattern() const
+{
+    return handle<Declaration>(*home, template_record(*home, slot).pattern);
+}
+
+uint16_t Template::depth() const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    if (t.count == 0)
+        return 0;
+    return home->template_parameters[t.first].position.depth;
+}
+
 Optional<Class> Declaration::as_class() const
 {
     if (kind() != DeclarationKind::Class)

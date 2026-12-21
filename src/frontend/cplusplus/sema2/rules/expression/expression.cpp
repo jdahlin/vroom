@@ -457,11 +457,18 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
                                   "expression",
                                   operand->type());
     }
+    return unary_values(context.location(syntax::unary_operator(written)), op,
+                        *operand);
+}
+
+/* [expr.unary.op]/7-/10 of an analysed operand, not of class type */
+Analysed<Expression>
+ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
+{
     InitializationRules initialization(context);
-    auto value = initialization.pointer_value(*operand);
+    auto value = initialization.pointer_value(operand);
     if (!value)
         return value.failure();
-    Location at = context.location(syntax::unary_operator(written));
     Type type = value->type().unqualified();
     ConversionRules conversions(context);
     /* /9: "The operand of the logical negation operator ! is contextually
@@ -474,7 +481,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         if (!converted)
             return converted.failure();
         if (!*converted)
-            return invalid_argument(written, *operand);
+            return invalid_argument(at, operand);
         return new (context) UnaryExpression(at, op, **converted, boolean);
     }
     /* /7: "The operand of the unary + operator shall have arithmetic,
@@ -489,12 +496,11 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        integral or unscoped enumeration type" */
     if (type.is_floating_point() && op != UnaryOperator::Complement) {
         if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
-            return context.not_yet(written, "expr.unary.op",
-                                   unmodelled->operation);
+            return context.not_yet(at, "expr.unary.op", unmodelled->operation);
         return new (context) UnaryExpression(at, op, operand_value, type);
     }
     if (!type.is_integral())
-        return invalid_argument(written, *operand);
+        return invalid_argument(at, operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
     FundamentalType promoted = conversions.promoted(operand_value);
@@ -504,10 +510,9 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 }
 
 /* clang: "invalid argument type 'T' to unary expression" */
-Failed ExpressionRules::invalid_argument(UnaryOperation written,
-                                         Expression operand)
+Failed ExpressionRules::invalid_argument(Location at, Expression operand)
 {
-    return context.ill_formed(syntax::unary_operator(written), "expr.unary.op",
+    return context.ill_formed(at, "expr.unary.op",
                               "invalid argument type '{}' to unary expression",
                               operand.type());
 }

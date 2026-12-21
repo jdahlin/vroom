@@ -12,7 +12,7 @@ namespace cplusplus::sema2
 /* [basic.lookup.unqual]/1: the scopes from the current one outward, the
    first that has a declaration of the name ([basic.lookup]/1: lookup stops
    there), each with its inline namespace set */
-Analysed<LookupResult> NameLookup::unqualified(Name name, SyntaxElement at)
+Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
@@ -31,7 +31,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, SyntaxElement at)
    namespaces in N."  (a scope without an inline namespace, nearly every
    one, is searched alone) */
 Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
-                                            SyntaxElement at)
+                                            Location at)
 {
     /* [class.member.lookup]: a class's scope, its bases' too */
     if (auto owner = region.owner())
@@ -56,8 +56,7 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
    `found`: declarations of it in more than one of N and the namespaces of
    its set (an overload set across namespaces, or [namespace.qual]/3's
    ambiguity) are not analysed yet */
-Checked NameLookup::inline_namespace_set(Scope region, Name name,
-                                         SyntaxElement at,
+Checked NameLookup::inline_namespace_set(Scope region, Name name, Location at,
                                          Optional<Declaration> &found)
 {
     for (Declaration member : region) {

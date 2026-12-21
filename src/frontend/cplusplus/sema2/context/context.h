@@ -318,6 +318,53 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.pre]: the declaration `declared`'s specializations are made
+       from */
+    void set_pattern(Template declared, Declaration pattern);
+    /* [temp.spec]/4: the specialization of `of` for `arguments` made
+       before, if one was */
+    Optional<SpecializationIndex>
+    find_specialization(Template of,
+                        CheckedSpan<const TemplateArgument> arguments) const;
+    /* ... recorded: `made` is it */
+    SpecializationIndex
+    add_specialization(Template of,
+                       CheckedSpan<const TemplateArgument> arguments,
+                       Declaration made);
+    Declaration specialization_made(SpecializationIndex s) const;
+    Template specialization_of(SpecializationIndex s) const;
+    CheckedSpan<const TemplateArgument>
+    specialization_arguments(SpecializationIndex s) const;
+    /* [temp.inst]/4: its definition is instantiated (or being) */
+    bool specialization_defined(SpecializationIndex s) const;
+    void define_specialization(SpecializationIndex s);
+    /* the specializations made so far: an index past the last */
+    uint32_t specialization_count() const;
+    /* [temp.inst]: while an instantiation is made, the declarations of the
+       pattern (its parameters, its block's variables) and the ones made
+       for them; a lookup of one finds its counterpart, the last made
+       first.  A mark is where an instantiation's start, released when it
+       ends (instantiations nest) */
+    /* [temp.inst]: the expressions `e` is made of, in one fixed order per
+       kind (none of a leaf), and a copy of `e` made of `children` in
+       their place, its kind, type, category and payload otherwise its
+       own */
+    void expression_children(Expression e,
+                             ScratchFrame<Expression> *children) const;
+    Expression with_children(Expression e,
+                             CheckedSpan<const Expression> children);
+    /* [dcl.fct]/3: a function's parameters as its declaration lists
+       them */
+    FunctionParameters declared_parameters(Function f) const;
+    struct SubstitutionMark {
+        Index<struct SubstitutedTag> next;
+        uint32_t count = 0;
+    };
+    void substitute_declaration(Declaration from, Declaration to);
+    Optional<Declaration> substituted(Declaration from,
+                                      SubstitutionMark mark) const;
+    SubstitutionMark substitution_mark() const;
+    void release_substitutions(SubstitutionMark mark);
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -486,6 +533,11 @@ class Context : public Diagnostics
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
+    /* (substitute_declaration's pairs) */
+    struct Substituted {
+        DeclarationIndex from, to;
+    };
+    Table<Index<SubstitutedTag>, Substituted> substitutions;
     Scope current;
     /* [abi:class-types]: the class's members' offsets, size and alignment */
     void lay_out(Class c);
