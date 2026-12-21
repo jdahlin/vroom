@@ -743,6 +743,8 @@ struct ParsedUnit {
     SyntaxTree tree;
     DeclaredNames names;
     Parser parse{tokens, tree, names, diagnostics};
+    /* (the preprocessor keeps a pointer to its options until closed) */
+    pp::Opts opts{};
     pp::Context *source{};
     NodeIndex root;
     ParsedUnit()
@@ -750,7 +752,6 @@ struct ParsedUnit {
         diagnostics.files = files;
         pp_opts.predefined_macros = false;
         static const char text[] = "int f();\n";
-        pp::Opts opts{};
         opts.main_src = text;
         opts.main_len = strlen(text);
         opts.main = "<sema2-model-test>";

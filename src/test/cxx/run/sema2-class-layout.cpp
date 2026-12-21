@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
 /* sema2: [abi:class-types]: class layouts (ClassLayout), each size and
    alignment clang's for x86-64 and arm64 Linux: padding, an empty base,
    a base's tail padding reused unless it is a POD for layout, bit-fields,

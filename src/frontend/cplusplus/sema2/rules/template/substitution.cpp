@@ -304,7 +304,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     if (pattern.kind() == ExpressionKind::Dependent ||
         pattern.kind() == ExpressionKind::DependentMember)
-        return dependent(pattern, substituted.span());
+        return dependent(pattern, substituted);
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
@@ -369,7 +369,7 @@ Optional<Declaration> Substitution::declaration(Declaration from)
    substituted operands by its own rule */
 Analysed<Expression>
 Substitution::dependent(Expression pattern,
-                        CheckedSpan<const Expression> operands)
+                        const ScratchFrame<Expression> &operands)
 {
     Location at = pattern.where();
     ExpressionRules expressions(context);

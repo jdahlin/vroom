@@ -18,6 +18,6 @@ int main() {
     Pair<char, int> b;
     wrong += b.size() != 4;
     wrong += b.bytes() != 5;
-    wrong += size_of(3L) != 16;
+    wrong += size_of(3L) != 2 * sizeof(long);
     return wrong;
 }

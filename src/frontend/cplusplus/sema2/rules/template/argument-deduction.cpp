@@ -47,11 +47,16 @@ TemplateRules::call_candidate(Template of,
        parameters is no candidate ([temp.deduct]/2) */
     if (specified.size() > of.parameter_count())
         return Optional<Function>();
+    /* (`specified` may lie in a scratch frame below this one, which the
+       appends below may move: copied first) */
+    OwnedArray<TemplateArgument> given;
+    for (TemplateArgument argument : specified)
+        given.append(argument);
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < of.parameter_count(); i++) {
-        if (i < specified.size())
+        if (i < given.size())
             deduced.append(
-                {.argument = specified[i], .found = true, .explicit_ = true});
+                {.argument = given[i], .found = true, .explicit_ = true});
         else
             deduced.append({});
     }
@@ -114,11 +119,16 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
             return context.not_yet(of.where(), "temp.variadic",
                                    "a variadic function template's "
                                    "explicit instantiation");
+    /* (`specified` may lie in a scratch frame below this one, which the
+       appends below may move: copied first) */
+    OwnedArray<TemplateArgument> given;
+    for (TemplateArgument argument : specified)
+        given.append(argument);
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < of.parameter_count(); i++) {
-        if (i < specified.size())
+        if (i < given.size())
             deduced.append(
-                {.argument = specified[i], .found = true, .explicit_ = true});
+                {.argument = given[i], .found = true, .explicit_ = true});
         else
             deduced.append({});
     }
@@ -328,11 +338,17 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments,
     Optional<SpecializationDeclared> own)
 {
+    /* (`arguments` may lie in a scratch frame, which the substitution
+       below moves: copied first, as they are recorded after) */
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
     Specializations published(context);
-    if (auto made = published.find(of, arguments))
+    if (auto made = published.find(of, kept))
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
-    Substitution substitution(context, pattern.where(), of.depth(), arguments);
+    Substitution substitution(context, pattern.where(), of.depth(), kept);
     auto returns_substituted = substitution.type(pattern.return_type());
     if (!returns_substituted)
         return returns_substituted.failure();
@@ -358,7 +374,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         declared.constexpr_kind);
     if (declared.inline_)
         made.mark_inline(context);
-    published.add(of, arguments, made);
+    published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);
     return Optional<Function>(made);

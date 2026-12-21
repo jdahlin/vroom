@@ -252,7 +252,7 @@ class Substitution
     Optional<uint16_t> outer;
     SubstitutedArguments outers;
     Analysed<Expression> dependent(Expression pattern,
-                                   CheckedSpan<const Expression> operands);
+                                   const ScratchFrame<Expression> &operands);
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,

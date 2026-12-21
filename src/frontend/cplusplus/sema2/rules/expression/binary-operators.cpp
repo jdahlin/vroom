@@ -238,7 +238,7 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
 {
     Type x = left.type().unqualified();
     Type y = right.type().unqualified();
-    Type long_type = Type::fundamental(FundamentalType::LongInt);
+    Type difference = Type::fundamental(context.difference_type());
     if (op == BinaryOperator::Add || op == BinaryOperator::Subtract) {
         /* [expr.add]/1: "For addition, either both operands shall have
            arithmetic or unscoped enumeration type, or one operand shall be
@@ -276,13 +276,13 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
         /* /5: "When two pointer expressions P and Q are subtracted, the
            type of the result is an implementation-defined signed integral
            type; this type shall be the same type that is defined as
-           std::ptrdiff_t": long on the targets */
+           std::ptrdiff_t" (SourceReader::difference_type) */
         if (op == BinaryOperator::Subtract && integer.type().as_pointer()) {
             auto q = integer.type().unqualified().as_pointer();
             if (!same_unqualified(q->pointee(), pointee))
                 return invalid_operands(at, left, right);
             return new (context)
-                BinaryExpression(at, op, pointer, integer, long_type);
+                BinaryExpression(at, op, pointer, integer, difference);
         }
         Type index = integer.type().unqualified();
         if (!index.is_integral() && !index.is_unscoped_enumeration())
@@ -290,7 +290,7 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
         ConversionRules conversions(context);
         Expression promoted = conversions.promote_enumeration(integer);
         Expression offset =
-            conversions.integral(promoted, FundamentalType::LongInt);
+            conversions.integral(promoted, context.difference_type());
         return new (context) BinaryExpression(at, op, pointer, offset,
                                               pointer.type().unqualified());
     }

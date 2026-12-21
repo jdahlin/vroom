@@ -19,7 +19,7 @@ int main() {
     wrong += b.size() != 3;
     Pair<char, int, 7> c;
     wrong += c.size() != 7;
-    wrong += sizeof(make(3)) != 8;
+    wrong += sizeof(make(3)) != sizeof(long);
     wrong += scaled(3) != 30;
     wrong += scaled<int, 2>(3) != 6;
     return wrong;
