@@ -99,11 +99,6 @@ const char *preprocessing_op_or_punc_spelling(PreprocessingOpOrPunc op)
 
 /* [lex.digraph]/2: "each alternative token behaves the same, respectively,
    as its primary token, except for its spelling" */
-PreprocessingOpOrPunc preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op)
-{
-    return op_or_punc_descriptions[op].primary;
-}
-
 VPRIV const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op)
 {
     return op_or_punc_descriptions[op].clang_name;

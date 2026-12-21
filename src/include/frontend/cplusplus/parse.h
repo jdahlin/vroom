@@ -1205,9 +1205,24 @@ class Parser
             return split_rest;
         return tokens[position + ahead];
     }
-    bool at(PreprocessingOpOrPunc op, unsigned ahead = 0);
-    bool at(StandardKeyword k, unsigned ahead = 0);
-    bool at_identifier(unsigned ahead = 0);
+    bool at(PreprocessingOpOrPunc op, unsigned ahead = 0)
+    {
+        const Token &t = peek(ahead);
+        return t.kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(t.op_or_punc) == op;
+    }
+    bool at(StandardKeyword k, unsigned ahead = 0)
+    {
+        /* (inline: most tokens are no keyword) */
+        const Token &t = peek(ahead);
+        if (t.kind != TokenKind::Keyword)
+            return k == StandardKeyword::None;
+        return keyword_of(t) == k;
+    }
+    bool at_identifier(unsigned ahead = 0)
+    {
+        return peek(ahead).kind == TokenKind::Identifier;
+    }
     bool at_end()
     {
         return tokens.at_end(position);
@@ -1219,7 +1234,13 @@ class Parser
     }
     StandardKeyword keyword_of(const Token &t) const;
     ExtensionKeyword extension_keyword_of(const Token &t) const;
-    bool at(ExtensionKeyword k, unsigned ahead = 0);
+    bool at(ExtensionKeyword k, unsigned ahead = 0)
+    {
+        const Token &t = peek(ahead);
+        if (t.kind != TokenKind::Keyword)
+            return k == ExtensionKeyword::None;
+        return extension_keyword_of(t) == k;
+    }
     bool at_expression_extension_keyword();
     bool has(Extension e) const
     {

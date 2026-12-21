@@ -865,8 +865,22 @@ class Lexer
 };
 
 const char *preprocessing_op_or_punc_spelling(PreprocessingOpOrPunc op);
-PreprocessingOpOrPunc
-preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op);
+/* [lex.digraph]: the primary token of an alternative one (<% is {); inline,
+   the parser asks it of nearly every token it looks at */
+inline constexpr std::array<PreprocessingOpOrPunc,
+                            static_cast<size_t>(PreprocessingOpOrPunc::Count) +
+                                1>
+    op_or_punc_primaries = {
+#define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
+    PreprocessingOpOrPunc::primary,
+#include "../../../frontend/cplusplus/lexer/operator-or-punctuator.inc"
+#undef PREPROCESSING_OP_OR_PUNC
+        PreprocessingOpOrPunc::Count};
+inline PreprocessingOpOrPunc
+preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op)
+{
+    return op_or_punc_primaries[static_cast<size_t>(op)];
+}
 /* clang's token names (tok::getTokenName), for comparisons with clang's
    -dump-raw-tokens (preprocessing tokens) and -dump-tokens (tokens) */
 const char *clang_token_name(const Lexer &l, const PreprocessingToken &token);

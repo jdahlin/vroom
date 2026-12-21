@@ -183,11 +183,6 @@ bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
     return true;
 }
 
-bool Parser::at(ExtensionKeyword k, unsigned ahead)
-{
-    return extension_keyword_of(peek(ahead)) == k;
-}
-
 /* whether the current token is an extension's keyword that only an
    expression begins ([ext:gnu_offsetof], [ext:gnu_va_arg], the clang
    builtins and type traits as expressions): no decl-specifier is one */
@@ -215,21 +210,6 @@ StandardKeyword Parser::keyword_of(const Token &t) const
         static_cast<size_t>(t.keyword) >= keyword_kinds.size())
         return StandardKeyword::None;
     return keyword_kinds[static_cast<size_t>(t.keyword)];
-}
-
-bool Parser::at(PreprocessingOpOrPunc op, unsigned ahead)
-{
-    return is_operator(peek(ahead), op);
-}
-
-bool Parser::at(StandardKeyword k, unsigned ahead)
-{
-    return keyword_of(peek(ahead)) == k;
-}
-
-bool Parser::at_identifier(unsigned ahead)
-{
-    return peek(ahead).kind == TokenKind::Identifier;
 }
 
 bool Parser::accept(PreprocessingOpOrPunc op)
