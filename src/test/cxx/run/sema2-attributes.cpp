@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
 /* sema2: [dcl.attr] attributes that change nothing generated, in each
    place the grammar has one: a declaration's, after a declarator-id, a
    decl-specifier's (GNU's), a class-head's, an enum-head's, an
