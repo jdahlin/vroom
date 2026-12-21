@@ -152,9 +152,13 @@ Optional<bool> qualification_convertible(Type from, Type to)
             return false;
         CvQualifiers cv1 = from.qualifiers();
         CvQualifiers cv2 = to.qualifiers();
-        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_))
+        /* [ext:gnu_restrict]: __restrict converts as the others do */
+        if ((cv1.const_ && !cv2.const_) || (cv1.volatile_ && !cv2.volatile_) ||
+            (cv1.restrict_ && !cv2.restrict_))
             return false;
-        bool added = cv1.const_ != cv2.const_ || cv1.volatile_ != cv2.volatile_;
+        bool added = cv1.const_ != cv2.const_ ||
+                     cv1.volatile_ != cv2.volatile_ ||
+                     cv1.restrict_ != cv2.restrict_;
         if (added && !const_above)
             return false;
         const_above = const_above && cv2.const_;
@@ -177,6 +181,10 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
         return UnmodelledFloating{.conversion = "a conversion of __bf16",
                                   .operation =
                                       "an operator on a __bf16 operand"};
+    case FundamentalType::Float128:
+        return UnmodelledFloating{.conversion = "a conversion of __float128",
+                                  .operation =
+                                      "an operator on a __float128 operand"};
     default:
         return none_value;
     }
@@ -442,10 +450,12 @@ ConversionRules::sequence(Expression value, Type destination)
     destination = destination.unqualified();
     /* the Lvalue Transformations ([conv.array], [conv.func]); [conv.lval]
        drops the cv-qualifiers of a non-class type */
-    Type from = value.type().unqualified();
+    Type from = value.type();
     if (auto array = from.as_array())
         from = context.pointer_to(array->element());
-    else if (from.as_function_type())
+    else
+        from = from.unqualified();
+    if (from.as_function_type())
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});

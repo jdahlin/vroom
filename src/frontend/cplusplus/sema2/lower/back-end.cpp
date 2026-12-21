@@ -12,6 +12,7 @@
 
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
+#include "frontend/lex/lex.h"
 
 namespace cplusplus::sema2
 {
@@ -169,13 +170,9 @@ static cc::AstQualifiedType object_type(cc::Context &unit,
     return cc::ast_builder_type_basic(basic);
 }
 
-Symbol BackEnd::static_local(const char *name, size_t length,
-                             codegen::gen::Scalar scalar, int64_t value)
+void BackEnd::keep(Symbol object)
 {
-    Symbol s =
-        defined_object(name, length, scalar, value, ObjectLinkage::Internal);
-    cc::ast_builder_symbol_keep(&unit, s.reference());
-    return s;
+    cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
 Symbol BackEnd::declared_object(const char *name, size_t length,
@@ -257,6 +254,42 @@ Symbol BackEnd::defined_data(const char *name, size_t length,
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
                                     relocations.size());
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
+                               uint8_t size)
+{
+    uint8_t kind = lex::LexTokenString;
+    if (size == 2)
+        kind = lex::LexTokenUtf16String;
+    if (size == 4)
+        kind = lex::LexTokenUtf32String;
+    return Symbol(cc::ast_reference_string(
+        cc::ast_builder_string_data(&unit, bytes, count, size, kind)));
+}
+
+Symbol BackEnd::defined_pointer(const char *name, size_t length, Symbol target,
+                                bool constant, ObjectLinkage linkage)
+{
+    int storage = 0;
+    uint32_t flags = 0;
+    object_linkage(linkage, storage, flags);
+    cc::AstQualifiedType type = object_type(unit, codegen::gen::Scalar::Ptr);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
+    std::array<uint8_t, 8> bytes{};
+    cc::RawRelocation relocation{.offset = 0,
+                                 .reference = target.reference(),
+                                 .addend = 0,
+                                 .size = 8,
+                                 .image_relative = false};
+    cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), bytes.size(),
+                                    &relocation, 1);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }

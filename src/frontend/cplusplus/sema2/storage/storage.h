@@ -329,6 +329,7 @@ struct Storage {
         };
         union Payload {
             Literal literal{};
+            StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
             ScopedName scoped;

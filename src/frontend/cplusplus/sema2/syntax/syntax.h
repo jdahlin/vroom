@@ -1331,6 +1331,13 @@ inline SyntaxElements member_specification_items(MemberSpecification written)
     return written.elements();
 }
 
+/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
+inline SyntaxElement
+declarator_before_trailing_return(TrailingReturnDeclarator d)
+{
+    return SyntaxElement(d)[0];
+}
+
 /*
  * [class.mem]/1:
  *

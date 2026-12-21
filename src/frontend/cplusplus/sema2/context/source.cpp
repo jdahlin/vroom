@@ -169,6 +169,22 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
     return tokens.files.value_of(tokens[literal.token()]).value;
 }
 
+FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
+{
+    return tokens[literal.token()].type;
+}
+
+StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
+{
+    const LiteralValue &value = tokens.files.value_of(tokens[literal.token()]);
+    return {.first = value.string_offset, .count = value.string_length};
+}
+
+uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
+{
+    return tokens.files.phase7().string_code_units()[units.first + i];
+}
+
 Optional<uint64_t> SourceReader::floating_literal_value(SyntaxElement literal)
 {
     const Token &token = tokens[literal.token()];
@@ -259,6 +275,11 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::StdNullptrT:
         return pointer_layout();
+    /* [impl.clang]: 24 bytes (psABI 3.5.7) and 32 (AAPCS64 B.3) */
+    case FundamentalType::BuiltinVaListTag:
+        return ObjectLayout{.size = 24, .alignment = 8};
+    case FundamentalType::BuiltinVaList:
+        return ObjectLayout{.size = 32, .alignment = 8};
     default:
         bytes = width(type) / 8;
         break;
@@ -266,6 +287,16 @@ SourceReader::fundamental_layout(FundamentalType type) const
     if (!bytes)
         return none_value;
     return ObjectLayout{.size = bytes, .alignment = bytes};
+}
+
+VaListForm SourceReader::va_list_form() const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    if (target.va_list_is_pointer || target.microsoft_abi)
+        return VaListForm::CharPointer;
+    if (target.va_list_is_array)
+        return VaListForm::TagArray;
+    return VaListForm::Struct;
 }
 
 ObjectLayout SourceReader::pointer_layout() const

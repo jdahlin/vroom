@@ -414,7 +414,7 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
        names this analysis does not declare before the body */
     if (context.after_first_parameter)
         return context.not_yet(identifier, "basic.scope.param",
-                               "a name in a later parameter-declaration");
+                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

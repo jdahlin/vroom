@@ -526,7 +526,8 @@ void DeclarationRules::member_declaration(
         });
     else if (SyntaxElement id = written.identifier())
         declarators.append(id);
-    DeclSpecifiers flags{.attributes = written.attribute_specifier_seq()};
+    DeclSpecifiers flags{.placeholder_allowed = true,
+                         .attributes = written.attribute_specifier_seq()};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
     if (!type)
@@ -540,6 +541,11 @@ void DeclarationRules::member_declaration(
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
+    if (flags.placeholder && (flags.friend_ || flags.typedef_)) {
+        context.not_yet(flags.placeholder, "dcl.spec.auto",
+                        "a placeholder type");
+        return;
+    }
     if (flags.friend_) {
         if (!attributes(context, flags.attributes, AttributeSubject::Declared))
             return;
@@ -594,6 +600,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "requires-clause");
         return;
     }
+    if (parts.bit_field && flags.placeholder) {
+        context.not_yet(flags.placeholder, "dcl.spec.auto",
+                        "a placeholder type");
+        return;
+    }
     if (!attributes(context, own_attributes, AttributeSubject::DataMember))
         return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member
@@ -618,7 +629,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     auto meaning = declarator(parts.declarator, type);
-    if (!meaning || !member_storage(flags.storage, meaning->function))
+    if (!meaning || !return_placeholder(flags, *meaning) ||
+        !member_storage(flags.storage, meaning->function))
         return;
     if (!entity_attributes(context, flags.attributes, *meaning,
                            meaning->declared(true, flags.storage.kind ==
@@ -806,7 +818,7 @@ void DeclarationRules::member_function_definition(
         return;
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
@@ -815,7 +827,7 @@ void DeclarationRules::member_function_definition(
         return;
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||

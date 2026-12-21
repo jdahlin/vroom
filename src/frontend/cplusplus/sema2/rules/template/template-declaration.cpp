@@ -148,13 +148,13 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     if (!attributes(context, d.attribute_specifier_seq(),
                     AttributeSubject::Function))
         return none_value;
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto return_type =
         decl_specifier_seq(d.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return none_value;
     auto meaning = declarator(d.declarator(), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
     /* [temp.mem]/3: "A member function template shall not be virtual" */
     if (specifiers.virtual_) {
@@ -616,7 +616,7 @@ void DeclarationRules::templated_simple_declaration(
         class_template(written.decl_specifier_seq(), parameters, constraints);
         return;
     }
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -645,7 +645,7 @@ void DeclarationRules::templated_simple_declaration(
                              constraints))
         return;
     auto meaning = declarator(parts.declarator, *type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     if (!entity_attributes(context, leading.attributes, *meaning,
                            meaning->declared(false, false)))
@@ -818,13 +818,13 @@ void DeclarationRules::templated_function_definition(
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Function))
         return;
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return;
     auto meaning = declarator(written.declarator(), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",

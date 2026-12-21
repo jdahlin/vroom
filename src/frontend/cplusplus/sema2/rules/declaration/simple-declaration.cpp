@@ -238,6 +238,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    if (meaning->trailing_return)
+        if (Checked checked = return_placeholder(specifiers, *meaning);
+            !checked)
+            return checked.failure();
     if (Checked checked = entity_attributes(
             context, specifiers.attributes, *meaning,
             meaning->declared(false,
@@ -265,7 +269,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     }
     /* [dcl.spec.auto]/3: a function's placeholder return type,
        deduced from its return statements, is not analysed yet */
-    if (specifiers.placeholder &&
+    if (specifiers.placeholder && !meaning->trailing_return &&
         (meaning->function || type.as_function_type()))
         return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
                                "a function's placeholder return type");

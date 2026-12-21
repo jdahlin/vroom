@@ -87,8 +87,7 @@ class BackEnd
                           ObjectLinkage linkage);
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
-    Symbol static_local(const char *name, size_t length,
-                        codegen::gen::Scalar scalar, int64_t value);
+    void keep(Symbol object);
     /* [basic.start.static]/2: a variable of `size` bytes and alignment
        `alignment` (an object of class type), zero-initialized */
     Symbol defined_bytes(const char *name, size_t length, uint64_t size,
@@ -103,6 +102,13 @@ class BackEnd
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
                         bool vague);
+    /* [lex.string]: a string-literal's object of `count` code units of
+       `size` bytes each, the '\0' included, not named: one with the same
+       bytes may be the same object (/13) */
+    Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
+    /* a pointer variable holding the address of `target` */
+    Symbol defined_pointer(const char *name, size_t length, Symbol target,
+                           bool constant, ObjectLinkage linkage);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

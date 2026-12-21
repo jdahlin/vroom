@@ -222,9 +222,11 @@ InitializationRules::aggregate_element(DataMember member, SyntaxElement item,
     /* /4.2's note: "If the initializer-clause is an expression ... the
        element is initialized from it"; a subaggregate's elements without
        braces ([dcl.init.aggr]/16, brace elision) are not analysed yet */
-    if (auto inner = type.as_class();
-        inner && !(value->type().unqualified() == Type::of_class(*inner)) &&
-        !derived_to_base(value->type(), type))
+    auto inner = type.as_class();
+    auto given = value->type().as_class();
+    bool same_class =
+        inner && given && Type::of_class(*given) == Type::of_class(*inner);
+    if (inner && !same_class && !derived_to_base(value->type(), type))
         return context.not_yet(item, "dcl.init.aggr", "brace elision");
     if (type.as_class())
         return copy_initialize(type, *value);

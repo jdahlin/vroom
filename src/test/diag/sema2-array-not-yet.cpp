@@ -2,7 +2,7 @@
 /* sema2 T6: arrays refused until a later step */
 int x[2];
 int a[0];                      /* [ext:gnu_zero_length_array] */
-int (&f)[2] = x;               /* [dcl.init.ref] */
+int (&&f)[2] = x;              /* [dcl.init.ref] */
 struct S {
     int size;
     int tail[];                /* a flexible array member */

@@ -41,6 +41,8 @@ struct DeclaratorMeaning {
             return AttributeSubject::DataMember;
         return AttributeSubject::Variable;
     }
+    /* [dcl.fct]/2: `type` is a trailing-return-type's */
+    bool trailing_return = false;
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
@@ -254,6 +256,16 @@ class DeclarationRules
                                                   FunctionParameters list);
     /* [expr.prim.req.type]/1: the type a type-requirement names */
     Analysed<Type> type_requirement(TypeRequirement written);
+
+    Analysed<DeclaratorMeaning>
+    declared_function(SyntaxElement whole, SyntaxElement d1,
+                      syntax::ParametersAndQualifiers written_parameters,
+                      Type specified, FunctionParameters parameters);
+    Analysed<DeclaratorMeaning>
+    trailing_return_declarator(TrailingReturnDeclarator written, Type specified,
+                               bool composed);
+    Checked return_placeholder(const DeclSpecifiers &specifiers,
+                               const DeclaratorMeaning &meaning);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */

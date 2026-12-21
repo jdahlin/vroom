@@ -889,6 +889,10 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
+    if (writable_string(written, destination))
+        return context.not_yet(written.where(), "conv.qual",
+                               "a string-literal converted to a pointer to "
+                               "a non-const character");
     auto classified =
         ConversionRules(context).classify_pointer(*value, source, destination);
     if (!classified)
@@ -920,6 +924,10 @@ InitializationRules::bind_reference(ReferenceType reference,
         return made.failure();
     Type t1 = reference.referred();
     Type t2 = initializer.type();
+    /* (5.1 of an array: of the same type only so far) */
+    if (t1.as_array() && t1 == t2 && reference.is_lvalue() &&
+        initializer.is_lvalue())
+        return initializer;
     if (t1.as_array() || t2.as_array())
         return context.not_yet(initializer.where(), "dcl.init.ref",
                                "binding a reference to an array");
@@ -1406,6 +1414,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         return evaluate(prvalue.operand(), report);
     /* /11: an address of an object of static storage duration or of a
        function is a constant (addresses are not modelled yet) */
+    case ExpressionKind::StringLiteral:
     case ExpressionKind::AddressOf:
         return refuse(report, prvalue.where(), "expr.const",
                       "an address constant");
@@ -1606,6 +1615,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::VariableTemplateId:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
+    case ExpressionKind::StringLiteral:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

@@ -399,19 +399,6 @@ Checked ExpressionRules::call_arguments(
         auto analysed = expression(argument);
         if (!analysed)
             return analysed.failure();
-        /* [expr.call]/7, [conv.array]/1: an array argument is converted
-           to a pointer (overload resolution compares the arguments'
-           types as values; [over.ics.scs]/3: the array-to-pointer
-           conversion is an Exact Match) */
-        Type type = analysed->type();
-        if (type.as_array()) {
-            auto decayed =
-                InitializationRules(context).pointer_value(*analysed);
-            if (!decayed)
-                return decayed.failure();
-            analysed = *decayed;
-            type = analysed->type();
-        }
         out->append(*analysed);
     }
 

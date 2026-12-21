@@ -349,6 +349,32 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
     return Type::fundamental(*type);
 }
 
+/* [impl.clang]: the typedef-names every translation unit starts with,
+   reserved ([lex.name]/3) and so of no declaration: __builtin_va_list
+   (x86-64 System V's array of one __va_list_tag, AAPCS64's struct
+   std::__va_list, Windows' char *) and __int128's */
+static Optional<Type> predeclared_type(Context &context,
+                                       SyntaxElement identifier)
+{
+    if (context.spells(identifier, "__int128_t"))
+        return Type::fundamental(FundamentalType::Int128);
+    if (context.spells(identifier, "__uint128_t"))
+        return Type::fundamental(FundamentalType::UnsignedInt128);
+    if (!context.spells(identifier, "__builtin_va_list"))
+        return none_value;
+    switch (context.va_list_form()) {
+    case VaListForm::TagArray:
+        return context.array_of(
+            Type::fundamental(FundamentalType::BuiltinVaListTag),
+            Optional<uint32_t>(1u));
+    case VaListForm::Struct:
+        return Type::fundamental(FundamentalType::BuiltinVaList);
+    case VaListForm::CharPointer:
+        return context.pointer_to(Type::fundamental(FundamentalType::Char));
+    }
+    return none_value;
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
@@ -363,6 +389,9 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found && context.is_reserved(context.name(identifier)))
         return context.not_yet(identifier, "lex.name",
                                "a builtin type of the implementation");
+    if (!found)
+        if (auto predeclared = predeclared_type(context, identifier))
+            return *predeclared;
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
@@ -662,6 +691,11 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         return true;
     case ExtensionKeyword::Bfloat16:
         alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    /* [ext:gnu_float128] */
+    case ExtensionKeyword::Float128:
+        alone = FundamentalType::Float128;
         alone_count++;
         return true;
     default:

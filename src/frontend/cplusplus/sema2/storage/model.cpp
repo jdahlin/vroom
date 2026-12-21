@@ -891,6 +891,11 @@ LiteralCategory Expression::literal_category() const
     return home->expressions[slot].of(ExpressionKind::Literal).literal.category;
 }
 
+StringUnits Expression::string_units() const
+{
+    return home->expressions[slot].of(ExpressionKind::StringLiteral).string;
+}
+
 bool Expression::is_null_pointer_constant() const
 {
     if (!is_prvalue())

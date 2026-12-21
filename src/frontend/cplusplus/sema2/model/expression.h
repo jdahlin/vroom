@@ -35,6 +35,8 @@ enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 /* the expressions the model has, by their form */
 enum class ExpressionKind : uint8_t {
     Literal,         /* [expr.prim.literal] */
+    StringLiteral,   /* [lex.string]: an lvalue, "array of n const" of its
+                       character type */
     Name,            /* [expr.prim.id.unqual]: an id-expression naming a
                        variable or a function, an lvalue */
     LvalueToRvalue,  /* [conv.lval]: a glvalue's value, a prvalue */
@@ -170,6 +172,14 @@ enum class LiteralCategory : uint8_t {
     Pointer,
 };
 
+/* [lex.string]/12: a string-literal's code units without the '\0'
+   appended to them, a run of those the lexer keeps for the translation
+   unit */
+struct StringUnits {
+    uint32_t first;
+    uint32_t count;
+};
+
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
 enum class UnaryOperator : uint8_t { Plus, Minus, Not, Complement };
 
@@ -292,6 +302,8 @@ class Expression : public Handle<ExpressionIndex>
     Type trait_argument(uint32_t i) const;
     /* [lex.literal]: a Literal's kind */
     LiteralCategory literal_category() const;
+    /* [lex.string]: a StringLiteral's code units */
+    StringUnits string_units() const;
     /* SizeOf: an alignof; the unevaluated operand of an expression's
        (none of a type-id's); the type measured */
     bool measures_alignment() const;

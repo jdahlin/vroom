@@ -36,7 +36,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     /* [class.ctor]/1: a constructor's declarator has no decl-specifiers
        (its function-specifiers are not analysed yet); [class.ctor]/7: "A
        return type shall not be specified for a constructor" */
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
@@ -76,6 +76,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         declarator(syntax::function_declarator(written), *return_type);
     if (!meaning)
         return meaning.failure();
+    if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
+        return checked.failure();
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq());
     if (constructor_declarator && !names_constructor(*meaning))
