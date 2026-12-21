@@ -10100,7 +10100,22 @@ class SemanticAnalysis
     mutable OwnedArray<uint64_t> early_searched;
     OwnedArray<uint64_t> early_found;
     bool record_searches = false;
+    /* what an early instantiation could not have seen and nothing below
+       narrows: a partial specialization of a variable template or of a
+       member template */
     bool later_partial_specialization = false;
+    /* the class templates' partial specializations declared after the
+       prefix (function_templates' indexes), and how many instantiation
+       records there were when it ended */
+    OwnedArray<uint32_t> later_class_specializations;
+    uint32_t prefix_instantiations = 0;
+    /* [temp.class.spec]/1: whether one of them could be the pattern of a
+       specialization the prefix instantiated (true when unsure) */
+    bool later_specialization_could_match(uint32_t partial) const;
+    /* false only when a cannot have the form of pattern p */
+    bool argument_could_match(const TemplateArgument &p,
+                              const TemplateArgument &a) const;
+    bool type_could_match(QualifiedType p, QualifiedType a) const;
     void note_search(sema::Scope scope, uint32_t name) const;
     uint64_t bound_signature(uint64_t key) const;
     /* a lazily named specialization (instantiation_record::lazy) defined

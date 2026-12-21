@@ -238,6 +238,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
        detail_texts (the prefix keeps them alive), and member_name_counts
        and function_state, which are of a class or function being analysed */
     prefix_entities = base.prefix_entities;
+    prefix_instantiations = base.prefix_instantiations;
     prefix_tokens = base.prefix_tokens;
     prefix_declared_names = base.prefix_declared_names;
     prefix_lazy = base.prefix_lazy;

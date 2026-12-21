@@ -2264,12 +2264,16 @@ void SemanticAnalysis::instantiate_so_far(bool all)
     record_searches = false;
     for (uint64_t key : early_searched)
         early_found.append(bound_signature(key));
+    prefix_instantiations = instantiations.size();
 }
 
 bool SemanticAnalysis::early_instantiation_changed() const
 {
     if (later_partial_specialization)
         return true;
+    for (uint32_t partial : later_class_specializations)
+        if (later_specialization_could_match(partial))
+            return true;
     for (size_t i = 0; i < early_found.size(); i++)
         if (bound_signature(early_searched[i]) != early_found[i])
             return true;
