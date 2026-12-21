@@ -93,6 +93,15 @@ class ExpressionRules
                                                            Type type);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);
+    Analysed<Expression> address_or_indirection(Location at, bool star,
+                                                Expression operand);
+    /* [expr.sub]/1: E1[E2], the built-in operator */
+    Analysed<Expression> subscript_values(Location at, Expression left,
+                                          Expression right);
+    /* [expr.add]/4, /5, [expr.rel]/4, [expr.eq]/3: + and - of a pointer
+       and an integer, - of two pointers, comparisons of pointers */
+    Analysed<Expression> pointer_operation(Location at, BinaryOperator op,
+                                           Expression left, Expression right);
     Analysed<Expression> unary_values(Location at, UnaryOperator op,
                                       Expression operand);
     Failed invalid_argument(Location at, Expression operand);

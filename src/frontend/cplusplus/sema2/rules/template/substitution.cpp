@@ -242,6 +242,13 @@ Substitution::dependent(Expression pattern,
     }
     case DependentForm::Increment:
         return expressions.increment_values(at, op, operands[0]);
+    case DependentForm::Subscript:
+        return expressions.subscript_values(at, operands[0], operands[1]);
+    case DependentForm::AddressOf:
+    case DependentForm::Indirection:
+        return expressions.address_or_indirection(
+            at, pattern.dependent_form() == DependentForm::Indirection,
+            operands[0]);
     case DependentForm::Initialize: {
         Optional<Type> destination = type(pattern.type());
         if (!destination)

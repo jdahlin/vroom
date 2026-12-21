@@ -393,39 +393,44 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
                                       "('{}' invalid)",
                                       operand->type());
     }
+    return address_or_indirection(at, star, *operand);
+}
+
+/* [expr.unary.op]/1, /3: * or & of an analysed operand, not of class
+   type (an instantiation's, or the built-in operator chosen) */
+Analysed<Expression> ExpressionRules::address_or_indirection(Location at,
+                                                             bool star,
+                                                             Expression operand)
+{
     if (!star) {
         /* /3: "The operand of the unary & operator shall be an lvalue of
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
-        if (operand->category() != ValueCategory::Lvalue)
-            return context.ill_formed(syntax::unary_operand(written),
-                                      "expr.unary.op",
+        if (operand.category() != ValueCategory::Lvalue)
+            return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
-        if (auto field = designated_bit_field(*operand))
-            return context.ill_formed(syntax::unary_operand(written),
-                                      "class.bit",
+        if (auto field = designated_bit_field(operand))
+            return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
-        return new (context) AddressOf(at, *operand);
+        return new (context) AddressOf(at, operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall
        be a prvalue of type 'pointer to T', where T is an object or
        function type.  The operator yields an lvalue of type T"; an array
        or function operand is converted to a pointer first ([basic.lval]/6) */
     InitializationRules initialization(context);
-    auto pointer = initialization.pointer_value(*operand);
+    auto pointer = initialization.pointer_value(operand);
     if (!pointer)
         return pointer.failure();
     auto type = pointer->type().as_pointer();
     if (!type)
-        return context.ill_formed(syntax::unary_operand(written),
-                                  "expr.unary.op",
+        return context.ill_formed(operand.where(), "expr.unary.op",
                                   "indirection through an operand that is "
                                   "not a pointer");
     if (type->pointee().is_void())
-        return context.ill_formed(syntax::unary_operand(written),
-                                  "expr.unary.op",
+        return context.ill_formed(operand.where(), "expr.unary.op",
                                   "indirection through a pointer to void");
     return new (context) Indirection(at, *pointer, type->pointee());
 }

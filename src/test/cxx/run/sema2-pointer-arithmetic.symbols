@@ -1,0 +1,8 @@
+_Z3sumPii global
+_Z4fillIiEvPT_iS0_ weak comdat
+_Z4fillIlEvPT_iS0_ weak comdat
+_Z5countPKiS0_ global
+_Z5totalIiET_PKS0_i weak comdat
+_Z5totalIlET_PKS0_i weak comdat
+g global
+main global

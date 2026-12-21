@@ -584,6 +584,9 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
+        /* (an address is not a constant the lowering folds) */
+        if (e.left().type().as_pointer() || e.right().type().as_pointer())
+            return none_value;
         auto left = constant(e.left());
         if (!left)
             return none_value;
@@ -1841,10 +1844,58 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
 
 /* [expr.mul] to [expr.or]: the operation on the operands' values, in
    their (common) type; a comparison's is 0 or 1 */
+/* [expr.add]/4: a pointer plus or minus an integer J points J elements
+   on; /5: two pointers' difference is the number of elements between
+   them; [expr.rel], [expr.eq]: pointers compare as addresses */
+Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    using codegen::gen::Compare;
+    Value left = expression(e.left(), b);
+    Value right = expression(e.right(), b);
+    BinaryOperator op = e.binary_operator();
+    if (op != BinaryOperator::Add && op != BinaryOperator::Subtract) {
+        Compare compare = Compare::Eq;
+        switch (op) {
+        case BinaryOperator::Less:
+            compare = Compare::Lt;
+            break;
+        case BinaryOperator::Greater:
+            compare = Compare::Gt;
+            break;
+        case BinaryOperator::LessEqual:
+            compare = Compare::Le;
+            break;
+        case BinaryOperator::GreaterEqual:
+            compare = Compare::Ge;
+            break;
+        case BinaryOperator::NotEqual:
+            compare = Compare::Ne;
+            break;
+        default:
+            break;
+        }
+        return b.compare(compare, left, right, false);
+    }
+    Type pointee = e.left().type().unqualified().as_pointer()->pointee();
+    auto size = static_cast<int64_t>(context.layout(pointee)->size);
+    Value scale = b.integer(vir::Type::I64, size);
+    if (e.right().type().as_pointer()) {
+        Value bytes = b.difference(left, right);
+        return b.binary(Binary::Div, bytes, scale, true, false);
+    }
+    Value bytes = b.binary(Binary::Mul, right, scale, true, true);
+    if (op == BinaryOperator::Subtract)
+        bytes = b.negate(bytes);
+    return b.offset(left, bytes);
+}
+
 Value Lowering::binary(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     using codegen::gen::Compare;
+    if (e.left().type().as_pointer() || e.right().type().as_pointer())
+        return pointer_binary(e, b);
     Type operands = e.left().type().unqualified();
     if (!scalar_of(operands) || !scalar_of(e.right().type()) ||
         !scalar_of(e.type())) {

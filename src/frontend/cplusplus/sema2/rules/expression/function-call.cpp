@@ -73,7 +73,7 @@ ExpressionRules::subscript_operation(PostfixOperation at,
     SyntaxElement index = written.index();
     if (!index ||
         (!index.is_token() && (BracedInitList::accepts(index.kind()) ||
-                               ExpressionList::accepts(index.kind()))))
+                               InitializerClauses::accepts(index.kind()))))
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
     auto array = expression(written.operand());
@@ -85,7 +85,8 @@ ExpressionRules::subscript_operation(PostfixOperation at,
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
-    return context.not_yet(written.bracket(), "expr.sub", "a subscript");
+    return subscript_values(context.location(written.bracket()), *array,
+                            *subscript);
 }
 
 /* [over.call.func]/1: "Of interest in [over.call.func] are only those
