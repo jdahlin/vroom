@@ -128,6 +128,10 @@ class DeclarationRules
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
                         ParameterList parameters);
+    /* [over.oper]: an operator function's declaration */
+    Checked operator_function(SyntaxElement id, Name name,
+                              ParameterList parameters, bool member,
+                              bool static_);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */

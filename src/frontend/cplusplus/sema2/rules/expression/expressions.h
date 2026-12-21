@@ -76,6 +76,12 @@ class ExpressionRules
                                        Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left,
                             Expression right);
+    /* [over.match.oper]: the operator `op` written at `at`, of an operand
+       of class type, as the call of the operator function overload
+       resolution chooses; none when there is no candidate */
+    Analysed<Optional<Expression>>
+    overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
+                        Expression left, Optional<Expression> right);
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */

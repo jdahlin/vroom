@@ -2,13 +2,16 @@
  * name.h: [basic.pre] names (doc/PLAN-sema2.md).
  *
  * [basic.pre]/4: "A name is a use of an identifier, operator-function-id,
- * literal-operator-id, or conversion-function-id": an identifier alone so
- * far, the preprocessor's number for it (equal spellings, equal numbers).
+ * literal-operator-id, or conversion-function-id": an identifier, the
+ * preprocessor's number for it (equal spellings, equal numbers), or an
+ * operator-function-id's operator; the names of constructors and
+ * destructors are made from their class's.
  */
 #pragma once
 
 #include <stdint.h>
 
+#include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 
 namespace cplusplus::sema2
@@ -42,6 +45,22 @@ class Name
     {
         return (identifier & destructor_bit) != 0;
     }
+    /* [over.oper]/1: the name of the operator functions of `op` (its
+       primary spelling; `(` names operator(), `[` operator[]), unary or
+       binary alike */
+    static constexpr Name operator_of(PreprocessingOpOrPunc op)
+    {
+        return Name(operator_bit | static_cast<uint32_t>(op));
+    }
+    constexpr bool is_operator() const
+    {
+        return (identifier & operator_bit) != 0;
+    }
+    /* the operator of an operator function's name */
+    constexpr PreprocessingOpOrPunc operator_token() const
+    {
+        return static_cast<PreprocessingOpOrPunc>(identifier & 0xff);
+    }
     /* the class name a constructor's or destructor's name is made from,
        or itself */
     constexpr Name identifier_name() const
@@ -60,6 +79,7 @@ class Name
     Name() = default;
     static constexpr uint32_t constructor_bit = 0x80000000U;
     static constexpr uint32_t destructor_bit = 0x40000000U;
+    static constexpr uint32_t operator_bit = 0x20000000U;
     uint32_t identifier = 0;
 };
 

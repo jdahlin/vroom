@@ -319,6 +319,11 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
     Name name = declared_name(id);
+    if (name.is_operator())
+        if (Checked checked =
+                operator_function(id, name, parameters, false, false);
+            !checked)
+            return checked.failure();
     for (Declaration previous : context.declarations_here(name)) {
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all

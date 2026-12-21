@@ -1,0 +1,131 @@
+/*
+ * operator-function.cpp: [over.oper] the declaration of an operator
+ * function: where it may be declared and how many operands it has.
+ */
+#include "declarations.h"
+
+namespace cplusplus::sema2
+{
+
+/* what an operator function of the operator may be: [over.unary]/1 a
+   prefix unary operator function, [over.binary]/1 a binary one, both for
+   + - * & ([over.oper]/2) and the increment and decrement operators
+   ([over.inc]/1); [over.ass]/1, [over.call]/1, [over.sub]/1,
+   [over.ref]/1: these "shall be a non-static member function" */
+struct OperatorForm {
+    bool unary;
+    bool binary;
+    bool member_only;
+    bool any_count;
+};
+
+static OperatorForm operator_form(PreprocessingOpOrPunc op)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::Plus:
+    case PreprocessingOpOrPunc::Minus:
+    case PreprocessingOpOrPunc::Star:
+    case PreprocessingOpOrPunc::Ampersand:
+    case PreprocessingOpOrPunc::PlusPlus:
+    case PreprocessingOpOrPunc::MinusMinus:
+        return {.unary = true,
+                .binary = true,
+                .member_only = false,
+                .any_count = false};
+    case PreprocessingOpOrPunc::Tilde:
+    case PreprocessingOpOrPunc::Exclamation:
+        return {.unary = true,
+                .binary = false,
+                .member_only = false,
+                .any_count = false};
+    case PreprocessingOpOrPunc::Arrow:
+        return {.unary = true,
+                .binary = false,
+                .member_only = true,
+                .any_count = false};
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::LeftBracket:
+        return {.unary = false,
+                .binary = true,
+                .member_only = true,
+                .any_count = false};
+    case PreprocessingOpOrPunc::LeftParenthesis:
+        return {.unary = false,
+                .binary = false,
+                .member_only = true,
+                .any_count = true};
+    default:
+        return {.unary = false,
+                .binary = true,
+                .member_only = false,
+                .any_count = false};
+    }
+}
+
+/* a class or an enumeration, or a reference to one */
+static bool class_or_enumeration(Type type)
+{
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    return type.as_class() || type.as_enumeration();
+}
+
+/* [over.oper]/7: "An operator function shall either be a non-static
+   member function or be a non-member function that has at least one
+   parameter whose type is a class, a reference to a class, an
+   enumeration, or a reference to an enumeration"; /10: "Operator
+   functions cannot have more or fewer parameters than the number
+   required for the corresponding operator"; the messages are clang's */
+Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
+                                            ParameterList parameters,
+                                            bool member, bool static_)
+{
+    OperatorForm form = operator_form(name.operator_token());
+    if (member && static_)
+        return context.ill_formed(id, "over.oper",
+                                  "overloaded '{}' cannot be a static member "
+                                  "function",
+                                  name);
+    if (form.member_only && !member)
+        return context.ill_formed(id, "over.oper",
+                                  "overloaded '{}' must be a non-static "
+                                  "member function",
+                                  name);
+    if (parameters.variadic() && !form.any_count)
+        return context.ill_formed(id, "over.oper",
+                                  "overloaded '{}' cannot be variadic", name);
+    if (!member) {
+        bool typed = false;
+        for (Parameter parameter : parameters)
+            typed = typed || class_or_enumeration(parameter.type);
+        if (!typed)
+            return context.ill_formed(id, "over.oper",
+                                      "overloaded '{}' must have at least one "
+                                      "parameter of class or enumeration "
+                                      "type",
+                                      name);
+    }
+    if (form.any_count)
+        return done;
+    /* (clang counts the object parameter) */
+    uint32_t operands = parameters.size();
+    if (member)
+        operands++;
+    if ((operands == 1 && form.unary) || (operands == 2 && form.binary))
+        return done;
+    const char *arity = "binary";
+    if (form.unary && form.binary)
+        arity = "unary or binary";
+    else if (form.unary)
+        arity = "unary";
+    const char *noun = "parameters";
+    if (operands == 1)
+        noun = "parameter";
+    ModelInteger count{.value = operands, .is_signed = false};
+    return context.ill_formed(id, "over.oper",
+                              "overloaded '{}' must be a {} operator (has {} "
+                              "{})",
+                              name, arity, count, noun);
+}
+
+} // namespace cplusplus::sema2

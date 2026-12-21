@@ -15,9 +15,24 @@ namespace cplusplus::sema2
 bool OverloadResolution::viable_by_count(Function f) const
 {
     ParameterList parameters = f.parameters();
-    if (parameters.size() == arguments.size())
+    uint32_t count = parameters.size() + object_operand(f);
+    if (count == arguments.size())
         return true;
-    return parameters.variadic() && parameters.size() < arguments.size();
+    return parameters.variadic() && count < arguments.size();
+}
+
+uint32_t OverloadResolution::object_operand(Function f) const
+{
+    if (operator_form && f.member_of() && !f.is_static_member())
+        return 1;
+    return 0;
+}
+
+Optional<Expression> OverloadResolution::object_of(Function f) const
+{
+    if (object_operand(f))
+        return arguments[0];
+    return object;
 }
 
 void OverloadResolution::consider(Function candidate)
@@ -59,7 +74,8 @@ OverloadResolution::count_matches(Context &context, Location closing,
 void OverloadResolution::count_note(Function f)
 {
     ParameterList parameters = f.parameters();
-    ModelInteger have{.value = arguments.size(), .is_signed = false};
+    ModelInteger have{.value = arguments.size() - object_operand(f),
+                      .is_signed = false};
     const char *were = "were";
     if (arguments.size() == 1)
         were = "was";
@@ -101,25 +117,31 @@ void OverloadResolution::conversion_note(
     uint32_t i = 0;
     while (sequences[row * width + i].form != ConversionSequence::Form::Bad)
         i++;
-    if (object && i == 0) {
-        CvQualifiers missing = object->type().qualifiers();
+    Optional<Expression> implied = object_of(f);
+    if (implied && i == 0) {
+        CvQualifiers missing = implied->type().qualifiers();
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
         context.note(f.where(),
                      "candidate function not viable: 'this' argument has "
                      "type '{}', but method is not marked {}",
-                     object->type(), cv_spelling(missing));
+                     implied->type(), cv_spelling(missing));
         return;
     }
+    /* (of an operator, the argument among the operands; the ordinal is
+       of the parameters) */
     uint32_t argument = i;
+    uint32_t parameter_index = i - object_operand(f);
     if (object)
         argument--;
+    if (object)
+        parameter_index--;
     ParameterList::Iterator parameter = f.parameters().begin();
-    for (uint32_t k = 0; k < argument; k++)
+    for (uint32_t k = 0; k < parameter_index; k++)
         ++parameter;
     /* (an English ordinal, as clang's %ordinal) */
-    uint32_t n = argument + 1;
+    uint32_t n = parameter_index + 1;
     const char *suffix = "th";
     if (n % 100 < 11 || n % 100 > 13) {
         if (n % 10 == 1)
@@ -140,7 +162,22 @@ void OverloadResolution::conversion_note(
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
-    Failed failed = context.ill_formed(at, "over.match.viable", message, name);
+    Optional<Failed> operator_failed;
+    /* (clang: of an operator, its operands' types) */
+    if (operator_form && arguments.size() == 2)
+        operator_failed = context.ill_formed(
+            at, "over.match.oper",
+            "invalid operands to binary expression ('{}' and '{}')",
+            arguments[0].type(), arguments[1].type());
+    else if (operator_form)
+        operator_failed =
+            context.ill_formed(at, "over.match.oper",
+                               "invalid argument type '{}' to unary expression",
+                               arguments[0].type());
+    else
+        operator_failed =
+            context.ill_formed(at, "over.match.viable", message, name);
+    Failed failed = *operator_failed;
     uint32_t row = 0;
     for (Function f : candidates) {
         if (!viable_by_count(f))
@@ -234,8 +271,8 @@ Analysed<Function> OverloadResolution::best_viable_function(
         if (viable_by_count(f))
             viable_count++;
     /* (clang: a lone member function, by its argument count) */
-    if (!viable_count && object && candidates.size() == 1 && closing &&
-        written_arguments) {
+    if (!viable_count && !operator_form && object && candidates.size() == 1 &&
+        closing && written_arguments) {
         ParameterList parameters = candidates[0].parameters();
         if (Checked counted = count_matches(
                 context, *closing, *written_arguments, parameters.size(),
@@ -252,7 +289,10 @@ Analysed<Function> OverloadResolution::best_viable_function(
        why) */
     /* (of member functions, clang ranks a lone viable one among others,
        and reports why none is viable) */
-    if (viable_count == 1 && (!object || candidates.size() == 1)) {
+    /* (an operator's are always ranked: a member's implied object is one
+       of the operands) */
+    if (viable_count == 1 && !operator_form &&
+        (!object || candidates.size() == 1)) {
         Function only = viable(0);
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
@@ -270,7 +310,9 @@ Analysed<Function> OverloadResolution::best_viable_function(
             continue;
         if (object)
             sequences.append(ranking.implicit_object(*object, f));
-        uint32_t i = 0;
+        uint32_t i = object_operand(f);
+        if (i)
+            sequences.append(ranking.implicit_object(arguments[0], f));
         for (Parameter parameter : f.parameters()) {
             auto sequence = ranking.implicit(arguments[i++], parameter.type);
             if (!sequence)
@@ -310,7 +352,24 @@ Analysed<Function> OverloadResolution::best_viable_function(
     }
     /* (clang notes the candidates the best is not better than, itself
        among them) */
-    Failed failed = context.ill_formed(at, "over.match.best", ambiguous, name);
+    Optional<Failed> ambiguity;
+    if (operator_form && arguments.size() == 2)
+        ambiguity = context.ill_formed(
+            at, "over.match.best",
+            "use of overloaded operator '{}' is ambiguous (with operand "
+            "types '{}' and '{}')",
+            preprocessing_op_or_punc_spelling(name.operator_token()),
+            arguments[0].type(), arguments[1].type());
+    else if (operator_form)
+        ambiguity = context.ill_formed(
+            at, "over.match.best",
+            "use of overloaded operator '{}' is ambiguous (operand type "
+            "'{}')",
+            preprocessing_op_or_punc_spelling(name.operator_token()),
+            arguments[0].type());
+    else
+        ambiguity = context.ill_formed(at, "over.match.best", ambiguous, name);
+    Failed failed = *ambiguity;
     for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))

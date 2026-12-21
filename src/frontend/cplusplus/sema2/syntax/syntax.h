@@ -214,6 +214,32 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
+/* [over.oper]/1: a declarator-id that is an operator-function-id */
+inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
+/* [over.oper]/1: the operator an operator-function-id names, by its
+   primary spelling: the punctuator after `operator` (the first of `()`
+   and `[]`); none for new, delete and co_await */
+inline Optional<PreprocessingOpOrPunc>
+operator_function_operator(OperatorFunctionId id)
+{
+    SyntaxElement token = id[1];
+    if (!token || !token.is_token())
+        return none_value;
+    for (uint32_t i = 0;
+         i < static_cast<uint32_t>(PreprocessingOpOrPunc::Count); i++) {
+        auto op = static_cast<PreprocessingOpOrPunc>(i);
+        if (token.is(op))
+            return preprocessing_op_or_punc_primary(op);
+    }
+    return none_value;
+}
+
 /* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
    nested-name-specifier ({} for another) */
 inline DestructorTypeId destructor_declarator_id(SyntaxElement id)

@@ -392,6 +392,23 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        to a prvalue"
        (the initializer's own cv-qualifiers go with it: the prvalue's type
        is "the cv-unqualified version of T") */
+    /* [dcl.init]/17.6.2: a class from a derived class's object is
+       initialized by the base's constructors, whose copy constructor's
+       const B& binds the base class subobject ([dcl.init.ref]/5.1.1) */
+    if (derived_to_base(source, destination)) {
+        Class derived = *source.as_class();
+        Class base = *destination.as_class();
+        if (derived.base_subobjects(base) > 1)
+            return context.not_yet(initializer.where(), "dcl.init",
+                                   "copying an ambiguous base class");
+        if (!derived.publicly_derives_from(base))
+            return context.not_yet(initializer.where(), "class.access.base",
+                                   "copying a base class that is not "
+                                   "public");
+        if (initializer.is_prvalue())
+            initializer = new (context) Materialize(initializer);
+        return class_copy(new (context) BaseSubobject(initializer, base));
+    }
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(destination, *pointer, initializer);
@@ -958,6 +975,12 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     if (sequence.reference &&
         sequence.conversion.operation == ConversionKind::DerivedToBase)
         return bind_to_base(*parameter.as_reference(), argument);
+    /* [over.best.ics]/6: a class parameter of a derived class's argument
+       is copy-initialized from it ([dcl.init]/17.6.2: by the
+       base's constructors) */
+    if (sequence.conversion.operation == ConversionKind::DerivedToBase &&
+        parameter.as_class())
+        return copy_initialize(parameter, argument);
     if (sequence.reference) {
         /* (a scalar's temporary is not lowered yet, as bind_reference) */
         if (sequence.temporary ||

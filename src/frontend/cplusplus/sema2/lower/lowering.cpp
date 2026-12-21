@@ -917,16 +917,19 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     OwnedArray<Expression> elements;
     for (Expression element : aggregate.arguments())
         elements.append(element);
-    /* (a default member initializer's `this` is the aggregate's,
-       [class.mem]/9) */
     Optional<Value> outer = this_value;
-    this_value = at;
     uint32_t i = 0;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         Expression element = elements[i++];
+        /* a default member initializer's `this` is the aggregate's
+           ([class.mem]/9); an element's is the enclosing function's */
+        this_value = outer;
+        if (Optional<Expression> initializer = member->default_initializer();
+            initializer && *initializer == element)
+            this_value = at;
         Value place = at;
         if (member->offset())
             place = b.offset(at, static_cast<int64_t>(member->offset()));

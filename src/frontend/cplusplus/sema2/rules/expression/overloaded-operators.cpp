@@ -1,0 +1,148 @@
+/*
+ * overloaded-operators.cpp: [over.match.oper] an operator of an operand
+ * of class type, as a call of the operator function overload resolution
+ * chooses ([over.unary], [over.binary], [over.ass]).
+ */
+#include "expressions.h"
+#include "../../context/expression-nodes.h"
+#include "../basic/argument-dependent-lookup.h"
+#include "../basic/name-lookup.h"
+#include "../class/access.h"
+#include "../class/member-lookup.h"
+#include "../overload/overload-resolution.h"
+
+namespace cplusplus::sema2
+{
+
+/* [over.match.oper]/3: "If T1 is a complete class type or a class
+   currently being defined, the set of member candidates is the result of
+   the qualified lookup of T1::operator@ ([over.call.func]); otherwise,
+   the set of member candidates is empty."  The non-member candidates are
+   "the result of the unqualified lookup of operator@ in the context of
+   the expression according to the usual rules for name lookup in
+   unqualified function calls ([basic.lookup.argdep]) except that all
+   member functions are ignored" (of simple assignment, none: [over.ass]/1
+   "A simple assignment operator function shall be a non-static member
+   function").  The built-in candidates ([over.built]) take no class
+   operand, and sema2 has no conversion function that could make one:
+   with no candidate the result is none, and the built-in operator's rules
+   say why the operands are invalid.  The rewritten candidates of the
+   comparisons (/3.4) are not here yet */
+Analysed<Optional<Expression>>
+ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
+                                     Expression left,
+                                     Optional<Expression> right)
+{
+    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    switch (primary) {
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+    case PreprocessingOpOrPunc::Spaceship:
+        return context.not_yet(at, "over.match.oper",
+                               "a comparison of an operand of class type");
+    default:
+        break;
+    }
+    Name name = Name::operator_of(primary);
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(left);
+    if (right)
+        operands.append(*right);
+    LookupResult members;
+    if (auto c = left.type().as_class()) {
+        auto found = MemberLookupRules(context).lookup(*c, name, at);
+        if (!found)
+            return found.failure();
+        members = found->found;
+    }
+    LookupResult unqualified;
+    bool simple_assignment = primary == PreprocessingOpOrPunc::Equal;
+    if (!simple_assignment) {
+        auto found = NameLookup(context).unqualified(name, at);
+        if (!found)
+            return found.failure();
+        unqualified = *found;
+    }
+    for (Declaration d : unqualified)
+        if (d.as_function() && d.as_function()->member_of())
+            return context.not_yet(at, "over.match.oper",
+                                   "an operator function's lookup that finds "
+                                   "a member function");
+    ArgumentDependentLookup dependent(context, name, unqualified, operands,
+                                      !simple_assignment);
+    OverloadResolution resolution(context, context.location(at), name,
+                                  operands);
+    resolution.operands();
+    for (Declaration d : members) {
+        if (!d.as_function())
+            return context.not_yet(at, "temp.over",
+                                   "an operator function template");
+        resolution.consider(*d.as_function());
+    }
+    for (Declaration d : unqualified) {
+        if (!d.as_function())
+            return context.not_yet(at, "temp.over",
+                                   "an operator function template");
+        resolution.consider(*d.as_function());
+    }
+    while (Optional<Declaration> d = dependent.next()) {
+        if (!d->as_function())
+            return context.not_yet(at, "temp.over",
+                                   "an operator function template");
+        resolution.consider(*d->as_function());
+    }
+    if (!resolution.has_candidates())
+        return Optional<Expression>();
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    auto best = resolution.best_viable_function(sequences);
+    if (!best)
+        return best.failure();
+    if (best->constexpr_kind() == ConstexprKind::Consteval)
+        return context.not_yet(at, "expr.const", "an immediate invocation");
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : best->parameters())
+        parameters.append(parameter.type);
+    /* (an operator function has no ellipsis, [over.oper]/8: nothing is
+       reported at an argument as written) */
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    /* (a member's arguments: the operands after the object) */
+    ScratchFrame<Expression> rest(context.scratch);
+    if (right)
+        rest.append(*right);
+    ScratchFrame<Expression> converted(context.scratch);
+    /* [over.binary]/1: "If a member function is selected, the expression
+       is interpreted as x . operator @ ( y )": the first operand is the
+       object, the rest its arguments */
+    if (best->member_of()) {
+        if (Checked checked = AccessRules(context).accessible(at, *best);
+            !checked)
+            return checked.failure();
+        auto passed = pass_arguments(at, parameters, rest, written, sequences,
+                                     1, &converted);
+        if (!passed)
+            return passed.failure();
+        Expression object = left;
+        /* [class.temporary]/2: a class prvalue's member is called on its
+           materialized temporary */
+        if (object.category() == ValueCategory::Prvalue)
+            object = new (context) Materialize(object);
+        object = to_member_class(object, *best);
+        Expression pointer = new (context) AddressOf(object.where(), object);
+        return Optional<Expression>(
+            new (context) MemberCall(at, *best, pointer, converted));
+    }
+    /* "Otherwise, if a non-member function is selected, the expression is
+       interpreted as operator @ ( x , y )" */
+    auto passed = pass_arguments(at, parameters, operands, written, sequences,
+                                 0, &converted);
+    if (!passed)
+        return passed.failure();
+    return Optional<Expression>(new (context)
+                                    CallExpression(at, *best, converted));
+}
+
+} // namespace cplusplus::sema2

@@ -16,6 +16,7 @@ namespace cplusplus::sema2
 struct AssignmentOperator {
     bool known = false;
     Optional<BinaryOperator> compound;
+    PreprocessingOpOrPunc token = PreprocessingOpOrPunc::Equal;
 };
 static AssignmentOperator assignment_operator(SyntaxElement op)
 {
@@ -49,8 +50,47 @@ static AssignmentOperator assignment_operator(SyntaxElement op)
         return {.known = true, .compound = none_value};
     for (const Spelling &s : spellings)
         if (op.is(s.punctuator))
-            return {.known = true, .compound = s.op};
+            return {.known = true, .compound = s.op, .token = s.punctuator};
     return {};
+}
+
+/* [class.copy.assign]/1: "A user-declared copy assignment operator
+   X::operator= is a non-static non-template member function of class X
+   with exactly one parameter of type X, X&, const X&,
+   volatile X&, or const volatile X&"; /3: a move assignment operator's
+   is X&& (any cv): either suppresses or deletes the implicit copy
+   assignment operator (/2), the one overload resolution would choose for
+   an operand of the class's type */
+static bool copy_or_move_assignment(Function f, Class c)
+{
+    if (f.parameters().size() != 1)
+        return false;
+    Type type = (*f.parameters().begin()).type;
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    return type.as_class() && *type.as_class() == c;
+}
+
+/* the class's own assignment operator functions: how many, and how many
+   of them copy or move */
+struct DeclaredAssignments {
+    uint32_t any = 0;
+    uint32_t copy_or_move = 0;
+};
+
+static DeclaredAssignments declared_assignments(Class c)
+{
+    DeclaredAssignments counted;
+    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (!f || !(f->name() == name))
+            continue;
+        counted.any++;
+        if (copy_or_move_assignment(*f, c))
+            counted.copy_or_move++;
+    }
+    return counted;
 }
 
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
@@ -118,14 +158,32 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
-    /* [over.match.oper]/1: an operand of class type may find an operator
-       function: of a class, its copy assignment operator */
-    if (!op.compound && left->type().as_class() &&
-        left->type().unqualified() == right->type().unqualified())
-        return class_assignment(parts.op, *left, *right);
-    if (left->type().as_class() || right->type().as_class())
+    /* [over.match.oper]/2: an operand of class type may find an operator
+       function; of a class, a simple assignment its copy assignment
+       operator when the class declares none that could be chosen
+       instead */
+    if (left->type().as_class() || right->type().as_class()) {
+        DeclaredAssignments declared;
+        if (auto c = left->type().as_class())
+            declared = declared_assignments(*c);
+        bool implicit =
+            !op.compound && left->type().as_class() &&
+            left->type().unqualified() == right->type().unqualified() &&
+            !declared.copy_or_move;
+        if (implicit)
+            return class_assignment(parts.op, *left, *right);
+        if (!op.compound && left->type().as_class() && !declared.any)
+            return context.not_yet(parts.op, "over.match.oper",
+                                   "an assignment of an operand of class "
+                                   "type");
+        auto called = overloaded_operator(parts.op, op.token, *left, *right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
+    }
     Type type = left->type();
     if (!left->is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
@@ -194,7 +252,8 @@ static bool deleted_assignment(Class class_)
 /* [over.ass]/1: "A simple assignment operator function shall be a
    non-static member function."; [class.copy.assign]/2: one the class does
    not declare is declared implicitly, X& X::operator=(const X&), and
-   sema2 declares no operator function yet: that one is chosen.
+   (when the class declares no copy or move assignment operator of its
+   own) that one is chosen for an operand of the class's type.
    It is trivial (/9: not user-provided, no virtual function, every
    member's trivial), so /12's memberwise assignment copies the object's
    bytes.  Its parameter, const X&, is bound to the right operand
@@ -215,6 +274,12 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
         return context.not_yet(op, "class.copy.assign",
                                "an assignment to a volatile object of class "
                                "type");
+    /* [class.copy.assign]/2: "If the class definition declares a move
+       constructor or move assignment operator, the implicitly declared
+       copy assignment operator is defined as deleted" */
+    if (type.as_class()->deleting_move_constructor())
+        return context.not_yet(op, "class.copy.assign",
+                               "a deleted copy assignment operator");
     if (deleted_assignment(*type.as_class()))
         return context.not_yet(op, "class.copy.assign",
                                "a deleted copy assignment operator");

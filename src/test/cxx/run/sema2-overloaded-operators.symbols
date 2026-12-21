@@ -1,0 +1,14 @@
+_Z4makei global
+_ZN8geometry3VecaSEi weak comdat
+_ZN8geometry3VecpLEi weak comdat
+_ZN8geometrymlENS_3VecEi global
+_ZN8geometrymlEiNS_3VecE global
+_ZN8geometryrmERKNS_3VecEi global
+_ZN8geometryrmERKNS_3VecEl global
+_ZNK8geometry3VecdeEv weak comdat
+_ZNK8geometry3VecngEv weak comdat
+_ZNK8geometry3VecplERKS0_ weak comdat
+_ZaNR5FlagsS_ global
+_Zco5Flags global
+_Zor5FlagsS_ global
+main global

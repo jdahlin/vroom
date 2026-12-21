@@ -726,6 +726,13 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         context.drop_parameters(meaning.parameters);
         return named.failure();
     }
+    if (name.is_operator())
+        if (Checked checked =
+                operator_function(id, name, parameters, true, static_);
+            !checked) {
+            context.drop_parameters(meaning.parameters);
+            return checked.failure();
+        }
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class or member class
        template can be declared and then later defined": a function of

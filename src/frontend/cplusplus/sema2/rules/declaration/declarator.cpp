@@ -216,8 +216,17 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (DestructorTypeId destructor =
                     syntax::destructor_declarator_id(d1))
                 id = destructor;
-            if (!id || (!id.is_identifier() &&
-                        !syntax::destructor_declarator_id(id))) {
+            /* [over.oper]/1: operator @ names an operator function (of
+               new, delete and co_await not yet) */
+            if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
+                if (!syntax::operator_function_operator(op))
+                    return context.not_yet(op, "over.oper",
+                                           "this operator function");
+                id = op;
+            }
+            if (!id ||
+                (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
+                 !syntax::operator_declarator_id(id))) {
                 if (parameters->object_cv.any()) {
                     context.drop_parameters(*parameters);
                     return context.not_yet(d, "dcl.fct",

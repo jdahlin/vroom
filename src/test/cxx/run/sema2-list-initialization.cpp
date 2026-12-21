@@ -10,6 +10,15 @@ struct Point {
     int y;
 };
 
+/* an element's `this` in a member function is the function's object, not
+   the aggregate's (a default member initializer's is the aggregate's,
+   [class.mem]/9) */
+struct Counter {
+    int n;
+    int step = n + 1;
+    Counter next(const Counter &by) const { return Counter{n + by.n}; }
+};
+
 struct Line {
     Point from;
     Point to;
@@ -62,5 +71,8 @@ int main()
     r = r + (s.total != 5) * 512 + (d.total != 100) * 512;
     r = r + (copy.y != 2) * 1024;
     r = r + (x_of(Point{9, 0}) != 9) * 2048 + (Sum{4, 4}.total != 8) * 4096;
+    Counter one{1};
+    Counter three = one.next(Counter{2});
+    r = r + (three.n != 3) * 8192 + (three.step != 4) * 16384;
     return r != 0;
 }

@@ -110,11 +110,14 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
 
 /* [over.best.ics]/6: "When the parameter has a class type and the
    argument expression has the same type, the implicit conversion sequence
-   is an identity conversion."  Of another type, a sequence that converts
-   to or from a class is user-defined ([over.ics.user]) or derived-to-base,
-   and the model's classes declare nothing either needs: there is none.
-   Otherwise it is the standard conversion sequence the conversion rules
-   classify ([over.ics.scs]) */
+   is an identity conversion.  When the parameter has a class type and the
+   argument expression has a derived class type, the implicit conversion
+   sequence is a derived-to-base conversion from the derived class to the
+   base class" ([over.ics.scs]/3: of Conversion rank); of another type, a sequence that converts
+   to a class is user-defined ([over.ics.user]: by a converting
+   constructor, not ranked yet; sema2 declares no conversion function, so
+   none converts from one).  Otherwise it is the standard conversion
+   sequence the conversion rules classify ([over.ics.scs]) */
 Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                                      Type to)
 {
@@ -126,6 +129,14 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
     if (from.as_class() || to.as_class()) {
         if (from == to)
             return s;
+        if (derived_to_base(from, to)) {
+            s.conversion.operation = ConversionKind::DerivedToBase;
+            s.conversion.rank = ConversionRank::Conversion;
+            return s;
+        }
+        if (to.as_class() && to.as_class()->has_constructors())
+            return context.not_yet(argument.where(), "over.ics.user",
+                                   "ranking a user-defined conversion");
         return bad();
     }
     auto classified = ConversionRules(context).sequence(argument, to);

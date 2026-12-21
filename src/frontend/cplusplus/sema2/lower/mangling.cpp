@@ -277,7 +277,49 @@ void Mangler::unqualified_name(Declaration entity)
     }
     if (entity.has_internal_linkage())
         writer.write(itanium::Terminal::LInternalLinkage);
+    /* [abi:mangling-operator]: "<operator-name>": an operator function's
+       name, by its operator and (of + - * &) whether it is unary */
+    if (entity.name().is_operator()) {
+        writer.write(operator_name(*entity.as_function()));
+        return;
+    }
     source_name(entity.name());
+}
+
+/* the <operator-name> of the operator function `f`: the row of
+   operators.inc of its operator and operand count (the object operand of
+   a non-static member function counted); () and [] by their first
+   token */
+itanium::OperatorName Mangler::operator_name(Function f)
+{
+    struct Row {
+        itanium::OperatorName name;
+        uint32_t arity;
+        PreprocessingOpOrPunc token;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): operators.inc's rows
+#define ITANIUM_OPERATOR(name, code, arity, token)                             \
+    {itanium::OperatorName::name, arity, PreprocessingOpOrPunc::token},
+#include "frontend/itanium/operators.inc"
+#undef ITANIUM_OPERATOR
+    });
+    uint32_t operands = f.parameters().size();
+    if (f.member_of() && !f.is_static_member())
+        operands++;
+    PreprocessingOpOrPunc token = f.name().operator_token();
+    Optional<itanium::OperatorName> any;
+    for (const Row &row : rows) {
+        if (row.token != token)
+            continue;
+        if (row.arity == operands)
+            return row.name;
+        if (!any)
+            any = row.name;
+    }
+    if (!any)
+        VBUG("an operator function of no operator name");
+    return *any;
 }
 
 /*
