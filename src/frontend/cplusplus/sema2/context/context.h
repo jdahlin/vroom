@@ -394,6 +394,12 @@ class Context : public Diagnostics
         uint32_t count = 0;
     };
     void substitute_declaration(Declaration from, Declaration to);
+    /* [temp.inst]/3: a member template of a class template's
+       specialization, in the current (the specialization's) scope: the
+       parameters of `from`, the pattern's member template, and `pattern`,
+       its declaration with the class's arguments substituted */
+    Template declare_member_template(Location at, Name name, Template from,
+                                     Declaration pattern);
     /* [temp.explicit]/2: a specialization an explicit instantiation
        definition names, defined in this unit whether used or not
        ([abi:vague]: weak, as an implicit instantiation is) */

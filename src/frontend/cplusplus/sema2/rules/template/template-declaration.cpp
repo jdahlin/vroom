@@ -69,14 +69,6 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
                         "a concept-definition");
         return none_value;
     }
-    /* (a class template's member template: instantiated with the class,
-       not yet) */
-    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
-        if (s->is_template_parameters()) {
-            context.not_yet(written, "temp.mem",
-                            "a member template of a templated class");
-            return none_value;
-        }
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return none_value;
@@ -84,6 +76,20 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
                                context.template_parameter_scope(parameters));
     if (!default_arguments(written.template_head(), &parameters))
         return none_value;
+    /* [temp.mem]/1: a member class template */
+    if (MemberSimpleDeclaration d =
+            syntax::templated_member_declaration(written)) {
+        if (d.attribute_specifier_seq() || !d.decl_specifier_seq() ||
+            d.member_declarator_list()) {
+            context.not_yet(d, "temp.mem",
+                            "a member template other than a member function "
+                            "template's definition or a member class "
+                            "template");
+            return none_value;
+        }
+        class_template(d.decl_specifier_seq(), parameters);
+        return none_value;
+    }
     Optional<MemberFunctionBody> body;
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration other) {

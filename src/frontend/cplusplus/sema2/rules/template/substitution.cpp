@@ -25,16 +25,15 @@ namespace cplusplus::sema2
    reference, a reference to void, an array of them or of functions) */
 Optional<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent() && !from_class)
+    if (!pattern.is_dependent() && currents == 0)
         return pattern;
     if (pattern.form() == TypeForm::Fundamental ||
         pattern.form() == TypeForm::Enumeration)
         return pattern;
     if (pattern.form() == TypeForm::Class) {
         /* [temp.dep.type]/1: the current instantiation */
-        if (from_class &&
-            Declaration(*pattern.as_class()) == Declaration(*from_class))
-            return Type::of_class(*to_class).qualified(pattern.qualifiers());
+        if (auto instance = instance_of(*pattern.as_class()))
+            return Type::of_class(*instance).qualified(pattern.qualifiers());
         return pattern;
     }
     if (auto function = pattern.as_function_type()) {
@@ -67,9 +66,10 @@ Optional<Type> Substitution::type(Type pattern)
     CvQualifiers cv = pattern.qualifiers();
     Type unqualified = pattern.unqualified();
     if (auto position = unqualified.as_template_parameter()) {
-        if (position->depth != depth)
+        Optional<TemplateArgument> found = argument(*position);
+        if (!found)
             return pattern;
-        const TemplateArgument &argument = arguments[position->index];
+        const TemplateArgument &argument = *found;
         if (argument.kind != TemplateArgumentKind::Type)
             return none_value;
         Type argument_type = context.bound_type(argument.type);
@@ -97,10 +97,10 @@ Optional<Type> Substitution::type(Type pattern)
         return context.reference_to(*referred, reference->is_lvalue());
     }
     if (auto specialization = unqualified.as_dependent_specialization()) {
-        Optional<Class> made = specialization_class(*specialization);
+        Optional<Type> made = specialization_type(*specialization);
         if (!made)
             return none_value;
-        return Type::of_class(*made).qualified(cv);
+        return made->qualified(cv);
     }
     /* (a function type's parameters, a dependent expression's type: not
        yet) */
@@ -145,17 +145,27 @@ bool Substitution::substituted_arguments(SpecializationIndex written,
     return true;
 }
 
-Optional<Class> Substitution::specialization_class(SpecializationIndex written)
+Optional<Type> Substitution::specialization_type(SpecializationIndex written)
 {
+    /* [temp.mem]/1: a member template of the current instantiation is the
+       instance's */
     Template of = context.specialization_of(written);
+    if (auto mapped = declaration(of))
+        if (auto t = mapped->as_template())
+            of = *t;
     ScratchFrame<TemplateArgument> made(context.scratch);
     if (!substituted_arguments(written, made))
         return none_value;
+    /* (an argument of a parameter this substitution leaves: still
+       dependent, [temp.dep.type]/9.6) */
+    for (TemplateArgument argument : made)
+        if (context.is_dependent(argument))
+            return context.dependent_specialization(of, made.span());
     auto instance = TemplateRules(context).class_specialization(of, made.span(),
                                                                 of.where());
     if (!instance)
         return none_value;
-    return *instance;
+    return Type::of_class(*instance);
 }
 
 Optional<FunctionParameters> Substitution::parameters(Function pattern)
@@ -186,9 +196,10 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         /* [temp.param]/8: a non-type parameter names its argument's
            value, a prvalue */
         TemplateParameterPosition position = pattern.template_parameter();
-        if (position.depth != depth)
+        Optional<TemplateArgument> found = argument(position);
+        if (!found)
             return pattern;
-        const TemplateArgument &argument = arguments[position.index];
+        const TemplateArgument &argument = *found;
         if (argument.kind != TemplateArgumentKind::Value)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
@@ -229,7 +240,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto renamed = context.substituted(named, mark))
             if (auto variable = renamed->as_variable())
                 return new (context) VariableName(at, *variable);
-        if (!to_class)
+        if (currents == 0)
             return pattern;
         break;
     }
@@ -243,12 +254,14 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     context.expression_children(pattern, &children);
     ScratchFrame<Expression> substituted(context.scratch);
     bool changed = false;
+    /* (a call's callee, unresolved or a dependent member access, is
+       looked up by the call) */
+    bool call = pattern.kind() == ExpressionKind::Dependent &&
+                pattern.dependent_form() == DependentForm::Call;
     for (Expression child : children) {
-        /* (a call's unresolved callee is looked up by the call, a
-           dependent member access's member by the access) */
         if (child.kind() == ExpressionKind::UnresolvedName ||
-            (child.kind() == ExpressionKind::DependentMember &&
-             pattern.kind() == ExpressionKind::Dependent)) {
+            (child.kind() == ExpressionKind::DependentMember && call &&
+             substituted.empty())) {
             substituted.append(child);
             continue;
         }
@@ -285,16 +298,25 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                                  renamed);
 }
 
+Optional<Class> Substitution::instance_of(Declaration pattern) const
+{
+    for (uint32_t i = 0; i < currents; i++)
+        if (pattern == Declaration(*from_classes[i]))
+            return to_classes[i];
+    return none_value;
+}
+
 Optional<Declaration> Substitution::declaration(Declaration from)
 {
     if (auto renamed = context.substituted(from, mark))
         return renamed;
-    if (!to_class)
-        return from;
     auto owner = from.scope().owner();
-    if (!owner || !(*owner == Declaration(*from_class)))
+    if (!owner)
         return from;
-    for (Declaration member : to_class->members())
+    Optional<Class> instance = instance_of(*owner);
+    if (!instance)
+        return from;
+    for (Declaration member : instance->members())
         if (auto origin = context.instantiated_from(member))
             if (*origin == from)
                 return member;
@@ -638,9 +660,17 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 return value.failure();
             context.initialize_variable(instance, *value);
         } else if (declared->as_class() && variable.type().is_dependent()) {
-            return context.not_yet(variable.where(), "dcl.init",
-                                   "a dependent class object "
-                                   "default-initialized");
+            /* [dcl.init]/7: default-initialized by its class's default
+               constructor, chosen now */
+            InitializationRules initialization(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .place = variable.where()});
+            auto constructed = initialization.default_initialize(
+                SyntaxElement(), variable.where(), *declared->as_class());
+            if (!constructed)
+                return constructed.failure();
+            if (*constructed)
+                context.initialize_variable(instance, **constructed);
         }
         made.append(instance);
     }

@@ -507,6 +507,9 @@ struct Storage {
         Optional<DeclarationIndex> pattern;
         /* its specializations, the last made first */
         Optional<SpecializationIndex> specializations;
+        /* [temp.inst]/3: of a class template specialization's member
+           template, the class template's member template it is from */
+        Optional<DeclarationIndex> instantiated_from;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */

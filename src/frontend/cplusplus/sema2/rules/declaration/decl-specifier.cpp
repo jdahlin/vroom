@@ -333,6 +333,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
 {
     SyntaxElement identifier = written.identifier();
+    /* "nested-name-specifier 'template'_opt simple-template-id": the
+       template the nested-name-specifier's region declares */
+    SimpleTemplateId template_id = syntax::qualified_template_id(written);
+    if (template_id)
+        identifier = template_id.template_id().name();
     if (!identifier || !written.nested_name_specifier())
         return context.not_yet(written, "dcl.type.simple",
                                "this simple-type-specifier");
@@ -354,6 +359,13 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
+    if (template_id) {
+        auto of = found->as_template();
+        if (!of)
+            return context.ill_formed(identifier, "temp.names",
+                                      "'{}' is not a template", name);
+        return template_id_type(template_id, *of);
+    }
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");

@@ -81,6 +81,10 @@ class TemplateRules
                          CheckedSpan<const TemplateArgument> arguments);
 
   private:
+    /* [temp.mem]/1: `of` a member template of a class template's
+       specialization: the class's arguments added to `substitution`
+       (false: of no such class) */
+    bool enclose(Template of, Substitution &substitution);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>
@@ -148,22 +152,50 @@ class Substitution
        `instance`, and its members are the specialization's */
     void current_instantiation(Class pattern, Class instance)
     {
-        from_class = pattern;
-        to_class = instance;
+        check_element(currents < from_classes.size());
+        from_classes[currents] = pattern;
+        to_classes[currents] = instance;
+        currents++;
     }
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
+    /* [temp.mem]/1: a member template of a class template's
+       specialization: the class's parameters, of depth `outer_depth`,
+       replaced by `outer_arguments` too */
+    void enclosing(uint16_t outer_depth,
+                   CheckedSpan<const TemplateArgument> outer_arguments)
+    {
+        outer = outer_depth;
+        outers = outer_arguments;
+    }
+    /* the argument of the parameter at `position` (none: a parameter
+       this substitution leaves) */
+    Optional<TemplateArgument>
+    argument(TemplateParameterPosition position) const
+    {
+        if (position.depth == depth)
+            return arguments[position.index];
+        if (outer && position.depth == *outer)
+            return outers[position.index];
+        return none_value;
+    }
 
   private:
     Context &context;
     uint16_t depth;
     CheckedSpan<const TemplateArgument> arguments;
     Context::SubstitutionMark mark;
-    Optional<Class> from_class, to_class;
+    /* (a member class template's: its own and its enclosing class's) */
+    std::array<Optional<Class>, 2> from_classes, to_classes;
+    uint32_t currents = 0;
+    /* the instance of `pattern` when it is a current instantiation */
+    Optional<Class> instance_of(Declaration pattern) const;
+    Optional<uint16_t> outer;
+    CheckedSpan<const TemplateArgument> outers;
     Analysed<Expression> dependent(Expression pattern,
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);
-    Optional<Class> specialization_class(SpecializationIndex written);
+    Optional<Type> specialization_type(SpecializationIndex written);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
     bool substituted_arguments(SpecializationIndex written,

@@ -793,6 +793,31 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
     return {};
 }
 
+/* [dcl.type.simple]/1: "nested-name-specifier 'template'_opt
+   simple-template-id": its simple-template-id (none: a type-name) */
+inline SimpleTemplateId qualified_template_id(SimpleTypeName written)
+{
+    for (uint32_t i = 0; i < written.size(); i++) {
+        SyntaxElement child = written[i];
+        if (!child.is_token() && SimpleTemplateId::accepts(child.kind()))
+            return {child};
+    }
+    return {};
+}
+
+/* [temp.mem]/1: a member template's member-declaration (none: its
+   declaration is another kind, TemplateDeclaration::declaration's) */
+inline MemberSimpleDeclaration
+templated_member_declaration(TemplateDeclaration written)
+{
+    for (uint32_t i = 0; i < written.size(); i++) {
+        SyntaxElement child = written[i];
+        if (!child.is_token() && MemberSimpleDeclaration::accepts(child.kind()))
+            return {child};
+    }
+    return {};
+}
+
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
    the extern keyword" */
 inline bool explicit_instantiation_declaration(ExplicitInstantiation written)

@@ -944,6 +944,9 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
     else if (made.as_data_member() || made.as_variable())
         storage.variables[detail.variable_record()].instantiated_from =
             pattern.index();
+    else if (made.as_template())
+        storage.templates[detail.template_record()].instantiated_from =
+            pattern.index();
 }
 
 bool Context::begin_instantiation(Function f)
@@ -992,6 +995,8 @@ Optional<Declaration> Context::instantiated_from(Declaration made) const
         pattern = storage.functions[detail.function_record()].instantiated_from;
     else if (made.as_data_member() || made.as_variable())
         pattern = storage.variables[detail.variable_record()].instantiated_from;
+    else if (made.as_template())
+        pattern = storage.templates[detail.template_record()].instantiated_from;
     if (!pattern)
         return none_value;
     return Declaration(storage, *pattern);
@@ -1326,10 +1331,32 @@ void Context::redeclare_template(
     /* (the two lists in step) */
     for (auto [stored, parameter] : std::views::zip(
              storage.template_parameters.run(t.first, t.count), parameters))
-        if (parameter.default_argument)
+        if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
+            stored.default_type = parameter.default_type;
+            stored.default_value = parameter.default_value;
+        }
     if (definition)
         d.defined = true;
+}
+
+Template Context::declare_member_template(Location at, Name name, Template from,
+                                          Declaration pattern)
+{
+    const Storage::TemplateRecord &t =
+        storage.templates[storage.declarations[from.index()]
+                              .detail.template_record()];
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = t.templated,
+                                  .first = t.first,
+                                  .count = t.count,
+                                  .pattern = pattern.index()});
+    DeclarationIndex declared =
+        declare(name, at,
+                {.detail = DeclarationDetail::template_(record),
+                 .defined = true,
+                 .internal = false});
+    return {storage, declared};
 }
 
 Class Context::declare_class(Location at, Name name, ClassKey key)
