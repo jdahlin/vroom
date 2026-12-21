@@ -743,7 +743,7 @@ src/test/cxx/sema/gram/dcl.attr-after-declarator-id.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/dcl.attr.declaration.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/dcl.attr.namespace.cpp	not-parsed
-src/test/cxx/sema/gram/dcl.attr.statement.cpp	not-yet	dcl.attr.grammar
+src/test/cxx/sema/gram/dcl.attr.statement.cpp	agree
 src/test/cxx/sema/gram/dcl.constexpr-default-initialized-class.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.enum-qualified-enum-head-name.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	not-yet	dcl.spec.auto

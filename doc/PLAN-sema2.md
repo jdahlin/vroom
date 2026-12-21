@@ -964,6 +964,28 @@ access.  Tests: `src/test/cxx/run/sema2-loops.cpp`,
 `src/test/diag/sema2-access-unqualified.cpp`.  vtest sema2: 15,611 ->
 15,496 refusals; 31 -> 32 runs agree with clang.
 
+### Statement attributes
+
+A statement's attribute-specifier-seq ([dcl.attr.grammar]/5) is read by
+`syntax::each_attribute` (`[[...]]`, `using` prefixes, scoped tokens and
+GNU's `__attribute__`).  `fallthrough` (std, `clang::`, `gnu::`, GNU's)
+makes a `Fallthrough` null statement: outside a switch, with arguments,
+or on a statement that is not null, it is clang's error; a block's
+fallthrough statement followed by a statement that is not a case label,
+or last in the switch's body, gives "fallthrough annotation does not
+directly precede switch label" ([dcl.attr.fallthrough]/1; one last in
+another block is not checked).  `likely` and `unlikely` are accepted as
+hints (VIR's `brif` could carry them; the builder has no way yet).  The
+parser leaves out attributes clang does not know, and rejects
+`[[fallthrough(1)]]` and likely with unlikely itself, in its own words
+rather than clang's.  Not yet: any other attribute on a statement
+(`assume`, `musttail`, ...).  Tests: `src/test/cxx/run/sema2-switch.cpp`,
+`src/test/diag/sema2-statement-attributes-ill-formed.cpp`,
+`src/test/diag/sema2-fallthrough-placement-ill-formed.cpp`,
+`src/test/diag/sema2-fallthrough-last-ill-formed.cpp`.  vtest sema2:
+32 -> 33 runs agree (statement attributes are rarely what the suite
+first refuses: the bodies of its functions are refused earlier).
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

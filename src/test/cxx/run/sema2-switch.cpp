@@ -2,7 +2,8 @@
 /* sema2: [stmt.switch] the matching case label, else default, else past
    the statement; fallthrough to the next label, break out of the
    switch, continue of an enclosing loop, case values converted to the
-   promoted condition's type, scoped enumerations */
+   promoted condition's type, scoped enumerations; [dcl.attr.fallthrough]
+   and [dcl.attr.likelihood] on statements */
 enum class Colour : char { Red, Green, Blue };
 
 int classify(int v)
@@ -15,6 +16,7 @@ int classify(int v)
         return 11;
     case 'a':
         v = 7;
+        [[fallthrough]];
     case 2:
         return v + 20;
     default:
@@ -47,8 +49,33 @@ int wide(long long v)
     return 0;
 }
 
+int attributed(int v)
+{
+    int r = 0;
+    switch (v) {
+    case 1:
+        if (v) [[likely]] {
+            r += 1;
+            [[fallthrough]];
+        } else [[unlikely]] {
+            r += 100;
+        }
+    case 2:
+        r += 10;
+        __attribute__((fallthrough));
+    case 3:
+        r += 20;
+        [[clang::fallthrough]];
+    default:
+        [[likely]] r += 1000;
+    }
+    return r;
+}
+
 int main()
 {
+    if (attributed(1) != 1031 || attributed(3) != 1020 || attributed(9) != 1000)
+        return 6;
     if (classify(-1) != 10 || classify(1) != 11 || classify('a') != 27 ||
         classify(2) != 22 || classify(5) != 30 || classify(1000000) != 40)
         return 1;

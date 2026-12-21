@@ -175,6 +175,9 @@ StatementRules::switch_statement(SelectionStatement written,
         return body.failure();
     if (Checked distinct = distinct_cases(*body, *inner.switch_type); !distinct)
         return distinct.failure();
+    if (body->kind() == StatementKind::Compound)
+        if (Checked checked = fallthrough_precedes_label(*body, true); !checked)
+            return checked.failure();
     return context.loop_statement(StatementKind::Switch,
                                   context.location(written), init, promoted,
                                   none_value, *body);

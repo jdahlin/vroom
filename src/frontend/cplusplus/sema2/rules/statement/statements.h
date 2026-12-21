@@ -32,6 +32,9 @@ class StatementRules
                                          syntax::SelectionParts parts);
     Checked distinct_cases(Statement body, Type type);
     Analysed<Statement> labeled_statement(LabeledStatement written);
+    /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
+    Analysed<Statement> attributed_statement(AttributedStatement written);
+    Checked fallthrough_precedes_label(Statement block, bool last);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);

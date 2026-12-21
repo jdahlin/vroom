@@ -27,8 +27,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](CompoundStatement s) -> Result { return compound_statement(s); },
         [&](Jump s) -> Result { return jump_statement(s); },
         [&](AttributedStatement s) -> Result {
-            return context.not_yet(s, "dcl.attr.grammar",
-                                   "an attribute on a statement");
+            return attributed_statement(s);
         },
         [&](LabeledStatement s) -> Result { return labeled_statement(s); },
         [&](ExpressionStatement s) -> Result {

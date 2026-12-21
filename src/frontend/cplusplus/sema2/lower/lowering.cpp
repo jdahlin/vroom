@@ -698,6 +698,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         statement(s.labeled(), b);
         return;
     }
+    /* [dcl.attr.fallthrough]: a null statement */
+    case StatementKind::Fallthrough:
+        return;
     case StatementKind::Break:
         jump_out(true, b);
         return;

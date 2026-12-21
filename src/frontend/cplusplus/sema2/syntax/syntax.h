@@ -252,6 +252,89 @@ inline LabelKind label_kind(LabeledStatement s)
     }
     return kind;
 }
+/* [dcl.attr.grammar]/1:
+ *     attribute-specifier:
+ *         [ [ attribute-using-prefix_opt attribute-list ] ]
+ *         alignment-specifier
+ *     attribute:
+ *         attribute-token attribute-argument-clause_opt
+ * and GNU's __attribute__ (( ... )): one attribute, its attribute-token
+ * (the namespace of an attribute-scoped-token or of the
+ * attribute-using-prefix, {} without one, and the identifier) and its
+ * attribute-argument-clause ({} without one); `other`: an
+ * alignment-specifier or another kind of specifier, as it is */
+struct SyntaxAttribute {
+    SyntaxElement scope, name, arguments, other;
+    bool gnu = false;
+};
+/* (an attribute, an attribute-scoped-token or an identifier, in a list
+   whose prefix is `scope`) */
+template <class Visit>
+void each_attribute_item(SyntaxElement item, SyntaxElement scope, bool gnu,
+                         Visit &visit)
+{
+    SyntaxAttribute a{.scope = scope, .gnu = gnu};
+    SyntaxElement token = item;
+    if (!item.is_token() &&
+        item.is(SyntaxKind::Attribute, SyntaxKind::GnuAttribute)) {
+        token = item[0];
+        if (item.size() > 1)
+            a.arguments = item[1];
+    }
+    if (!token.is_token() && token.is(SyntaxKind::AttributeScopedToken)) {
+        a.scope = token[0];
+        token = token[2];
+    }
+    a.name = token;
+    visit(a);
+}
+template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
+{
+    if (seq.is_token())
+        return;
+    if (seq.is(SyntaxKind::AttributeSpecifierSeq)) {
+        for (uint32_t i = 0; i < seq.size(); i++)
+            each_attribute(seq[i], visit);
+        return;
+    }
+    bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier);
+    if (!gnu && !seq.is(SyntaxKind::AttributeSpecifier)) {
+        visit(SyntaxAttribute{.other = seq});
+        return;
+    }
+    /* [ [ using N : list ] ], __attribute__ ( ( list ) ) */
+    SyntaxElement scope;
+    uint32_t first = 2;
+    if (gnu)
+        first = 3;
+    for (uint32_t i = first; i + 2 < seq.size(); i++) {
+        SyntaxElement item = seq[i];
+        if (item.is_token() && item.is(PreprocessingOpOrPunc::Comma))
+            continue;
+        if (!item.is_token() && item.is(SyntaxKind::AttributeUsingPrefix)) {
+            scope = item[1];
+            continue;
+        }
+        if (!item.is_token() &&
+            item.is(SyntaxKind::AttributeList, SyntaxKind::GnuAttributeList)) {
+            for (uint32_t j = 0; j < item.size(); j++)
+                if (!item[j].is(PreprocessingOpOrPunc::Comma))
+                    each_attribute_item(item[j], scope, gnu, visit);
+            continue;
+        }
+        each_attribute_item(item, scope, gnu, visit);
+    }
+}
+/* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
+   attribute-specifier-seq (or its one attribute-specifier) and the
+   statement */
+struct AttributedParts {
+    SyntaxElement attributes, statement;
+};
+inline AttributedParts attributed_parts(AttributedStatement s)
+{
+    return {.attributes = s[0], .statement = s[s.size() - 1]};
+}
 /* [expr.cond]: the `?` of `condition ? then : otherwise` */
 inline SyntaxElement conditional_question(ConditionalOperation e)
 {

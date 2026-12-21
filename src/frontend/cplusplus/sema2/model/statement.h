@@ -36,6 +36,9 @@ enum class StatementKind : uint8_t {
     /* [stmt.label]: case constant-expression : statement, or default :
        statement */
     Case,
+    /* [dcl.attr.fallthrough]: a null statement of the attribute
+       fallthrough, which directly precedes a case label */
+    Fallthrough,
     Break,    /* [stmt.break] */
     Continue, /* [stmt.cont] */
 };
