@@ -230,7 +230,11 @@ class DeclarationRules
                               ParameterList parameters, bool member,
                               bool static_);
     /* [dcl.fct.def.general] */
-    Analysed<Function> function_definition(syntax::FunctionDefinition written);
+    /* `head`: the parameters of the template-head of a class template's
+       member defined outside it ([temp.mem.func]/1), else empty */
+    Analysed<Function>
+    function_definition(syntax::FunctionDefinition written,
+                        CheckedSpan<const TemplateParameter> head = {});
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);

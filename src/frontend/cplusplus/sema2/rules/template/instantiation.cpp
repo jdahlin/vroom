@@ -292,6 +292,10 @@ Type TemplateRules::dependent_class(
        template's definition, the region of its class) */
     Optional<Declaration> pattern = of.pattern();
     bool inside = false;
+    /* [temp.mem.func]/1: and in a member's definition outside it, its
+       return type before the declarator-id too */
+    if (own && pattern && context.nesting.member_defined == pattern)
+        inside = true;
     if (own && pattern && pattern->as_class())
         for (Optional<Scope> region = context.scope(); region && !inside;
              region = region->enclosing()) {

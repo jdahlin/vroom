@@ -199,6 +199,9 @@ class Context : public Diagnostics
            controlled statement, which the controlling statement's own
            block scope encloses */
         Optional<Scope> controlled;
+        /* [temp.dep.type]/1: the class template whose member is being
+           defined outside it */
+        Optional<Declaration> member_defined;
     };
     Nesting nesting;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its

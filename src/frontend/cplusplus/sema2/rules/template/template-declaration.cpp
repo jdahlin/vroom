@@ -809,6 +809,28 @@ void DeclarationRules::templated_function_definition(
     const ScratchFrame<TemplateParameter> &parameters,
     TemplateConstraints constraints)
 {
+    /* [temp.mem.func]/1: a member of a class template, defined outside
+       it */
+    if (syntax::qualified_declarator_id(syntax::function_declarator(written))) {
+        if (constraints.requires_clause || constraints.joined ||
+            written.requires_clause()) {
+            context.not_yet(written, "temp.mem.func",
+                            "a constrained member defined outside its class "
+                            "template");
+            return;
+        }
+        /* [temp.param]/12: no default template-argument here */
+        for (TemplateParameter parameter : parameters)
+            if (parameter.default_argument) {
+                context.ill_formed(parameter.where, "temp.param",
+                                   "cannot add a default template argument "
+                                   "to the definition of a member of a class "
+                                   "template");
+                return;
+            }
+        (void)function_definition(written, parameters.span());
+        return;
+    }
     if (written.virt_specifier_seq() || !written.decl_specifier_seq()) {
         context.not_yet(written, "temp.pre",
                         "this function template definition");

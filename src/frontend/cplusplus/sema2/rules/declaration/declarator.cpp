@@ -54,6 +54,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
+    /* (in a templated definition, the parameters' scope is around it) */
+    Scope here = context.scope();
+    while (here.kind() == ScopeKind::TemplateParameters)
+        here = *here.enclosing();
     /* [class.mfct]/2: "a member function definition that appears outside
        of the class definition shall appear in a namespace scope enclosing
        the class definition" (the loop below); [dcl.meaning]/1: the class
@@ -69,7 +73,6 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id naming an "
                                "enumerator");
     Scope nominated = region->members();
-    Scope here = context.scope();
     if (here.kind() != ScopeKind::Namespace)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id outside namespace "

@@ -1318,7 +1318,8 @@ Steps:
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids
-  done; static member function templates done; variable templates done:
+  done; static member function templates done; member functions, constructors and
+  destructors of a class template defined outside it done; variable templates done:
   a hidden pattern variable, specializations made at a non-dependent
   template-id, a `VariableTemplateId` expression for a dependent one;
   `static_assert` and type traits that depend on a parameter wait for the
