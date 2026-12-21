@@ -2357,13 +2357,13 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
-                         !entity_table[b.function].member_definition_needed &&
+            if (!b.c || (b.function && !entities[b.function].virtual_ &&
+                         !entities[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
             postponed_bodies[i].c = {};
-            if (b.function)
+            if (b.function && entities[b.function].member_body_deferred)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
             enter_instantiation(context, b.scope.value(), b.declaration);
