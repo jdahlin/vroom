@@ -915,6 +915,19 @@ Context::add_specialization(Template of,
     return s;
 }
 
+Type Context::dependent_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments)
+{
+    Optional<SpecializationIndex> s = find_specialization(of, arguments);
+    /* (its record's made is the template: nothing is instantiated from
+       it, and it is never defined) */
+    if (!s) {
+        s = add_specialization(of, arguments, of);
+        storage.specializations[*s].defined = true;
+    }
+    return Type::dependent_specialization(storage, *s);
+}
+
 Optional<SpecializationIndex> Context::specialization_of(Class c) const
 {
     return storage

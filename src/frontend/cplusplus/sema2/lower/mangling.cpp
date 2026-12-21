@@ -183,6 +183,19 @@ void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)
             type(argument_type);
             continue;
         }
+        /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
+           E", of a template parameter its <template-param> */
+        if (argument.kind == TemplateArgumentKind::Expression) {
+            Expression e = context.expression(*argument.dependent);
+            if (e.kind() != ExpressionKind::TemplateParameterValue)
+                VBUG("a dependent template argument the mangler has no "
+                     "production for");
+            writer.write(itanium::Terminal::XTemplateArgExpression);
+            writer.write(itanium::Terminal::TTemplateParam);
+            writer.ordinal_underscore(e.template_parameter().index);
+            writer.write(itanium::Terminal::EEnd);
+            continue;
+        }
         writer.write(itanium::Terminal::LExprPrimary);
         type(argument_type);
         FundamentalType representation = argument_type.representation();
@@ -211,13 +224,13 @@ void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)
  * no template, no local entity yet: a member of the global namespace or of
  * ::std is an <unscoped-name>, of another namespace a <nested-name>
  */
-void Mangler::name(Declaration entity)
+void Mangler::name(Declaration entity, Optional<SpecializationIndex> dependent)
 {
     Scope region = entity.scope();
     if (region.is_global() || is_std(region))
-        unscoped_name(entity);
+        unscoped_name(entity, dependent);
     else
-        nested_name(entity);
+        nested_name(entity, dependent);
 }
 
 /*
@@ -226,11 +239,12 @@ void Mangler::name(Declaration entity)
  *     <unscoped-name> ::= <unqualified-name>
  *                     ::= St <unqualified-name>   # ::std::
  */
-void Mangler::unscoped_name(Declaration entity)
+void Mangler::unscoped_name(Declaration entity,
+                            Optional<SpecializationIndex> dependent)
 {
     if (is_std(entity.scope()))
         writer.write(itanium::Terminal::StStdPrefix);
-    entity_name(entity);
+    entity_name(entity, dependent);
 }
 
 /*
@@ -243,10 +257,11 @@ void Mangler::unscoped_name(Declaration entity)
  * substitution candidate, [abi:mangling-compression]) and its arguments;
  * another entity's <unqualified-name>
  */
-void Mangler::entity_name(Declaration entity)
+void Mangler::entity_name(Declaration entity,
+                          Optional<SpecializationIndex> dependent)
 {
-    Optional<SpecializationIndex> specialization;
-    if (auto c = entity.as_class())
+    Optional<SpecializationIndex> specialization = dependent;
+    if (auto c = entity.as_class(); c && !specialization)
         specialization = context.specialization_of(*c);
     if (!specialization) {
         unqualified_name(entity);
@@ -268,7 +283,8 @@ void Mangler::entity_name(Declaration entity)
  * the <CV-qualifiers> of a non-static member function ("<CV-qualifiers> ::=
  * [r] [V] [K]"), no ref-qualifier yet
  */
-void Mangler::nested_name(Declaration entity)
+void Mangler::nested_name(Declaration entity,
+                          Optional<SpecializationIndex> dependent)
 {
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
@@ -280,7 +296,7 @@ void Mangler::nested_name(Declaration entity)
             writer.write(itanium::Terminal::KConstQualifier);
     }
     prefix(*entity.scope().owner());
-    entity_name(entity);
+    entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
 
@@ -648,6 +664,12 @@ void Mangler::compound_type(Type written)
     if (auto position = written.as_template_parameter()) {
         writer.write(itanium::Terminal::TTemplateParam);
         writer.ordinal_underscore(position->index);
+        return;
+    }
+    /* [abi:mangling.named]: "<class-enum-type> ::= <name>", a dependent
+       simple-template-id's the template's name and its arguments */
+    if (auto specialization = written.as_dependent_specialization()) {
+        name(context.specialization_of(*specialization), *specialization);
         return;
     }
     VBUG("a compound type the mangler has no production for");

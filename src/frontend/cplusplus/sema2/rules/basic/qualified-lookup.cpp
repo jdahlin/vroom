@@ -18,6 +18,7 @@
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -148,11 +149,12 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                       "use of undeclared identifier '{}'",
                                       name);
         if (template_id) {
-            if (!found->as_template())
+            Optional<Template> of = injected_template(*found);
+            if (!of)
                 return context.ill_formed(id, "temp.names",
                                           "'{}' is not a template", name);
             auto named = DeclarationRules(context).template_id_type(
-                SimpleTemplateId(component), *found->as_template());
+                SimpleTemplateId(component), *of);
             if (!named)
                 return named.failure();
             if (!named->as_class())
@@ -162,7 +164,8 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
             continue;
         }
         /* [temp.dep.type]/1: a class template's own name inside it */
-        if (found->scope().is_template_parameters() || found->as_template())
+        if ((found->scope().is_template_parameters() && !found->as_class()) ||
+            found->as_template())
             return context.not_yet(id, "temp.dep.type",
                                    "a nested-name-specifier naming a "
                                    "template");

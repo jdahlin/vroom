@@ -73,10 +73,6 @@ Checked DeclarationRules::template_arguments(
                 type = simple_type_specifier(argument);
             if (!type)
                 return type.failure();
-            if (type->is_dependent())
-                return context.not_yet(argument, "temp.dep.type",
-                                       "a template-id of a dependent "
-                                       "argument");
             out->append(TemplateArgument::of_type(*type));
             break;
         }
@@ -84,15 +80,15 @@ Checked DeclarationRules::template_arguments(
             auto value = ExpressionRules(context).expression(argument);
             if (!value)
                 return value.failure();
-            if (value->is_type_dependent() || value->is_value_dependent())
-                return context.not_yet(argument, "temp.dep.type",
-                                       "a template-id of a dependent "
-                                       "argument");
             Type type = context.bound_type(parameter.type);
-            if (type.is_dependent())
-                return context.not_yet(argument, "temp.arg.nontype",
-                                       "a non-type parameter of a "
-                                       "dependent type");
+            /* [temp.dep.constexpr]: converted when the template-id is
+               instantiated */
+            if (value->is_type_dependent() || value->is_value_dependent() ||
+                type.is_dependent()) {
+                out->append(
+                    TemplateArgument::of_expression(type, value->index()));
+                break;
+            }
             /* [temp.arg.nontype]/2: "A template-argument for a non-type
                template-parameter shall be a converted constant
                expression ([expr.const]) of the type of the
@@ -119,6 +115,26 @@ Checked DeclarationRules::template_arguments(
     return done;
 }
 
+/* [temp.local]/1: "the injected-class-name can be used as a template-name
+   or a type-name.  When it is used ... as the template-name in a
+   template-id, it refers to the class template itself": the pattern class
+   is declared in its template's parameter scope, the template in the
+   scope around that */
+Optional<Template> injected_template(Declaration found)
+{
+    if (auto of = found.as_template())
+        return of;
+    if (!found.as_class() || !found.scope().is_template_parameters())
+        return none_value;
+    Optional<Scope> around = found.scope().enclosing();
+    if (!around)
+        return none_value;
+    Optional<Declaration> named = around->find(found.name());
+    if (!named)
+        return none_value;
+    return named->as_template();
+}
+
 /* [temp.names]/1: a simple-template-id whose template-name names a class
    template is a class: its specialization for the arguments
    ([temp.spec]/4), instantiated ([temp.inst]/2: when it is required to be
@@ -135,7 +151,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
     Optional<Declaration> found = looked_up->first();
     Optional<Template> of;
     if (found)
-        of = found->as_template();
+        of = injected_template(*found);
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
@@ -156,6 +172,11 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
     if (Checked checked = template_arguments(of, items, written, &analysed);
         !checked)
         return checked.failure();
+    bool dependent = false;
+    for (TemplateArgument argument : analysed)
+        dependent = dependent || context.is_dependent(argument);
+    if (dependent)
+        return TemplateRules(context).dependent_class(of, analysed.span());
     auto made = TemplateRules(context).class_specialization(
         of, analysed.span(), context.location(written));
     if (!made)

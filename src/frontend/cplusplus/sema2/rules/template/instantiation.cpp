@@ -122,6 +122,45 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     return done;
 }
 
+Type TemplateRules::dependent_class(
+    Template of, CheckedSpan<const TemplateArgument> arguments)
+{
+    /* [temp.dep.type]/1: "in the definition of a primary class template
+       ..., the name of the class template followed by the template
+       argument list of the primary template ... enclosed in <>" names
+       the current instantiation */
+    bool own = arguments.size() == of.parameter_count();
+    for (uint32_t i = 0; i < arguments.size() && own; i++) {
+        const TemplateArgument &argument = arguments[i];
+        TemplateParameterPosition position{.depth = of.depth(),
+                                           .index = static_cast<uint16_t>(i)};
+        if (argument.kind == TemplateArgumentKind::Type) {
+            auto named =
+                context.bound_type(argument.type).as_template_parameter();
+            own = named && *named == position;
+        } else if (argument.kind == TemplateArgumentKind::Expression) {
+            Expression e = context.expression(*argument.dependent);
+            own = e.kind() == ExpressionKind::TemplateParameterValue &&
+                  e.template_parameter() == position;
+        } else {
+            own = false;
+        }
+    }
+    /* (the parameters by position: the name is used within the
+       template's definition, the region of its class) */
+    Optional<Declaration> pattern = of.pattern();
+    bool inside = false;
+    if (own && pattern && pattern->as_class())
+        for (Optional<Scope> region = context.scope(); region && !inside;
+             region = region->enclosing()) {
+            Optional<Declaration> owner = region->owner();
+            inside = owner && *owner == *pattern;
+        }
+    if (inside)
+        return Type::of_class(*pattern->as_class());
+    return context.dependent_specialization(of, arguments);
+}
+
 Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
@@ -156,6 +195,12 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                   "exceeded maximum depth of 1024");
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [temp.inst]/3: a friend's declaration is instantiated with the
+       class (not yet) */
+    if (context.first_friend(pattern))
+        return context.not_yet(pattern.where(), "temp.friend",
+                               "a friend function of a class template "
+                               "instantiated");
     Substitution substitution(context, of.depth(), arguments);
     substitution.current_instantiation(pattern, made);
     /* [class.derived]/2: the bases, substituted */

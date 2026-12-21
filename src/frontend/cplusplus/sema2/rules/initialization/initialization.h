@@ -93,14 +93,26 @@ class InitializationRules
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
-    Analysed<Expression> construct(SyntaxElement at, Class c,
+    /* (`written` empty and `at` its place: an instantiation's) */
+    Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);
+    Analysed<Expression> construct(SyntaxElement at, Class c,
+                                   const ScratchFrame<Expression> &arguments,
+                                   bool list_arguments = false)
+    {
+        return construct(at, context.location(at), c, arguments,
+                         list_arguments);
+    }
     /* [dcl.init]/7: an object of class `c` default-initialized: the
        default constructor's call, or none when the implicit one runs (or
        nothing does) */
-    Analysed<Optional<Expression>> default_initialize(SyntaxElement at,
-                                                      Class c);
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
+                                                      Location at, Class c);
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement at, Class c)
+    {
+        return default_initialize(at, context.location(at), c);
+    }
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);

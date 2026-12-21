@@ -60,12 +60,18 @@ class Mangler
     void specialization_encoding(SpecializationIndex specialization);
     void template_args(CheckedSpan<const TemplateArgument> arguments);
     /* [abi:mangle.name] */
-    void name(Declaration entity);
-    void unscoped_name(Declaration entity);
-    void nested_name(Declaration entity);
+    /* (`dependent`: the template's dependent simple-template-id, of a
+       function template's signature) */
+    void name(Declaration entity,
+              Optional<SpecializationIndex> dependent = none_value);
+    void unscoped_name(Declaration entity,
+                       Optional<SpecializationIndex> dependent);
+    void nested_name(Declaration entity,
+                     Optional<SpecializationIndex> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
-    void entity_name(Declaration entity);
+    void entity_name(Declaration entity,
+                     Optional<SpecializationIndex> dependent = none_value);
     /* [abi:mangling-operator] */
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);

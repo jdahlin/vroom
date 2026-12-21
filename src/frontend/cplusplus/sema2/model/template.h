@@ -40,7 +40,13 @@ struct TemplateParameter {
 /* [temp.arg]/1: "There are three forms of template-argument,
    corresponding to the three forms of template-parameter: type, non-type
    and template" (a template's not yet) */
-enum class TemplateArgumentKind : uint8_t { Type, Value };
+enum class TemplateArgumentKind : uint8_t {
+    Type,
+    Value,
+    /* [temp.dep.constexpr]: a value-dependent non-type argument, the
+       expression in `dependent`, its parameter's type in `type` */
+    Expression,
+};
 
 /* [temp.arg]: one template-argument: a type, or a non-type parameter's
    value (its converted constant value, [temp.arg.nontype]/2, the bits of
@@ -60,6 +66,14 @@ struct TemplateArgument {
                 .type = type.stored(),
                 .low = static_cast<uint32_t>(value),
                 .high = static_cast<uint32_t>(value >> 32)};
+    }
+    /* an Expression's expression */
+    Optional<ExpressionIndex> dependent;
+    static TemplateArgument of_expression(Type type, ExpressionIndex e)
+    {
+        return {.kind = TemplateArgumentKind::Expression,
+                .type = type.stored(),
+                .dependent = e};
     }
     constexpr uint64_t value() const
     {

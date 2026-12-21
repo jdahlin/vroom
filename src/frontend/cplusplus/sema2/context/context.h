@@ -337,6 +337,18 @@ class Context : public Diagnostics
     /* the specialization a function or class is, if one */
     Optional<SpecializationIndex> specialization_of(Function f) const;
     Optional<SpecializationIndex> specialization_of(Class c) const;
+    /* [temp.dep.type]/9.6: the type of `of`'s simple-template-id with
+       `arguments`, one of them dependent */
+    Type
+    dependent_specialization(Template of,
+                             CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
+    bool is_dependent(const TemplateArgument &argument) const
+    {
+        return argument.kind == TemplateArgumentKind::Expression ||
+               (argument.kind == TemplateArgumentKind::Type &&
+                bound_type(argument.type).is_dependent());
+    }
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);

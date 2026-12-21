@@ -139,6 +139,50 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         deduced.set(position->index, {.argument = found, .found = true});
         return true;
     }
+    /* /8: TT<T>, TT<i>: a class template specialization's arguments
+       against A's, a specialization of the same template (not yet: A's
+       base classes, [temp.deduct.call]/4.3) */
+    if (auto written = parameter.unqualified().as_dependent_specialization()) {
+        auto a = argument.unqualified().as_class();
+        if (!a)
+            return false;
+        auto s = context.specialization_of(*a);
+        if (!s || !(Declaration(context.specialization_of(*s)) ==
+                    Declaration(context.specialization_of(*written))))
+            return false;
+        CheckedSpan<const TemplateArgument> ps =
+            context.specialization_arguments(*written);
+        CheckedSpan<const TemplateArgument> as =
+            context.specialization_arguments(*s);
+        for (uint32_t i = 0; i < ps.size(); i++) {
+            const TemplateArgument &p = ps[i];
+            if (p.kind == TemplateArgumentKind::Type) {
+                if (!deduce_type(context.bound_type(p.type),
+                                 context.bound_type(as[i].type), deduced))
+                    return false;
+                continue;
+            }
+            if (p.kind == TemplateArgumentKind::Value) {
+                if (!(p == as[i]))
+                    return false;
+                continue;
+            }
+            Expression e = context.expression(*p.dependent);
+            if (e.kind() != ExpressionKind::TemplateParameterValue)
+                continue;
+            TemplateParameterPosition position = e.template_parameter();
+            if (position.depth != depth)
+                continue;
+            Deduced earlier = deduced[position.index];
+            if (earlier.found) {
+                if (!(earlier.argument == as[i]))
+                    return false;
+                continue;
+            }
+            deduced.set(position.index, {.argument = as[i], .found = true});
+        }
+        return true;
+    }
     /* /8: T*, T&, T&&, T[i] */
     if (auto pointer = parameter.as_pointer()) {
         auto a = argument.as_pointer();

@@ -95,6 +95,15 @@ class TypeInterner
     {
         return ExpressionIndex::at(bound - 1);
     }
+    /* [temp.dep.type]/9.6: a dependent specialization's record */
+    static uint32_t bound_specialization(SpecializationIndex s)
+    {
+        return s.number;
+    }
+    static SpecializationIndex specialization_of_bound(uint32_t bound)
+    {
+        return SpecializationIndex::at(bound - 1);
+    }
 
   private:
     /* [temp.dep.type]/7: a template parameter is dependent, and a type
@@ -104,6 +113,7 @@ class TypeInterner
     {
         if (record.kind == CompoundKind::TemplateTypeParameter ||
             record.kind == CompoundKind::Dependent ||
+            record.kind == CompoundKind::DependentSpecialization ||
             record.kind == CompoundKind::DependentBoundArray)
             return true;
         if (auto element = record.element.compound_record())

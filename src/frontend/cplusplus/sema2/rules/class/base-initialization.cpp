@@ -133,6 +133,18 @@ Analysed<Expression> DeclarationRules::subobject_initializer(
                   .written = parts.identifier});
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::expression_list_items(parts.arguments, &items);
+    /* [temp.dep.expr]: a subobject of a dependent type, initialized at
+       instantiation */
+    if (type.is_dependent()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        if (Checked analysed =
+                ExpressionRules(context).call_arguments(items, &arguments);
+            !analysed)
+            return analysed.failure();
+        return ExpressionRules(context).made_dependent(
+            context.location(parts.at), DependentForm::Construct, 0,
+            arguments.span(), type);
+    }
     if (auto c = type.as_class()) {
         ScratchFrame<Expression> arguments(context.scratch);
         if (Checked analysed =

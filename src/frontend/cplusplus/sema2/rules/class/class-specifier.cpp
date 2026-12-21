@@ -939,10 +939,12 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        an incomplete type" */
     /* a flexible array member, the last member of an array of unknown
        bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
-    if (auto array = type.as_array(); array && !array->has_bound())
+    if (auto array = type.as_array();
+        array && !array->has_bound() && !array->has_dependent_bound())
         return context.not_yet(id, "ext:gnu_zero_length_array",
                                "a flexible array member");
-    if (!type.is_complete())
+    /* (a dependent type is complete or not in each specialization) */
+    if (!type.is_complete() && !type.is_dependent())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     Name name = context.name(id);

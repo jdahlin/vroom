@@ -18,7 +18,10 @@ struct ConversionSequence;
    *E1), the member as written, and what its name finds in the class */
 struct MemberLookup {
     Expression object;
+    /* the member's name as written (empty in an instantiation) and its
+       place */
     SyntaxElement member;
+    Location place;
     Name name;
     LookupResult found;
     bool arrow = false;
@@ -215,15 +218,28 @@ class ExpressionRules
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
+    /* (`callee` empty and `place` its place: an instantiation's call) */
+    Analysed<Expression> member_function_call(
+        SyntaxElement callee, Location place, Name name, Expression object,
+        LookupResult found, const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<SyntaxElement> &written, Location closing);
     Analysed<Expression> member_function_call(
         SyntaxElement callee, Name name, Expression object, LookupResult found,
         const ScratchFrame<Expression> &arguments,
-        const ScratchFrame<SyntaxElement> &written, Location closing);
+        const ScratchFrame<SyntaxElement> &written, Location closing)
+    {
+        return member_function_call(callee, context.location(callee), name,
+                                    object, found, arguments, written, closing);
+    }
+    /* [expr.ref]: E1.name or E1->name of an analysed object, looked up in
+       its class (an instantiation's, [temp.dep.expr]/5) */
+    Analysed<MemberLookup> member_lookup(Location op, SyntaxElement written,
+                                         Location member, Expression object,
+                                         Name name, bool arrow);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
-    [[gnu::cold, gnu::noinline]] Failed not_a_class(SyntaxElement op,
-                                                    Type type);
+    [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
     Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
                                           Expression right);
     /* (`callee` empty and `place` its place: an instantiation's call,

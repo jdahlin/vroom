@@ -185,7 +185,7 @@ void AccessRules::declared_here(Declaration member, MemberAccess access)
                      spelled(access));
 }
 
-Checked AccessRules::accessible(SyntaxElement at, Declaration member)
+Checked AccessRules::accessible(Location at, Declaration member)
 {
     auto owner = member_class(member);
     if (!owner)
@@ -193,8 +193,7 @@ Checked AccessRules::accessible(SyntaxElement at, Declaration member)
     return accessible(at, member, *owner);
 }
 
-Checked AccessRules::accessible(SyntaxElement at, Declaration member,
-                                Class naming)
+Checked AccessRules::accessible(Location at, Declaration member, Class naming)
 {
     MemberAccess declared = member.member_access();
     Class owner = *member_class(member);

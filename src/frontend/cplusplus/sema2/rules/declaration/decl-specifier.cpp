@@ -300,10 +300,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
     /* [temp.dep.type]/1: inside a class template, its name is the current
-       instantiation, a dependent type */
-    if (found->as_class() && found->scope().is_template_parameters())
-        return context.not_yet(identifier, "temp.dep.type",
-                               "the current instantiation as a type");
+       instantiation, the pattern class (an instantiation's substitution
+       makes it the specialization) */
     if (found->as_class())
         return Type::of_class(*found);
     /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its

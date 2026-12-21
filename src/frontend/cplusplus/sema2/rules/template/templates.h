@@ -16,6 +16,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../expression/expressions.h"
 
 namespace cplusplus::sema2
 {
@@ -57,6 +58,12 @@ class TemplateRules
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at);
 
+    /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
+       `arguments`: the current instantiation when they are its own
+       parameters in order, else a dependent type */
+    Type dependent_class(Template of,
+                         CheckedSpan<const TemplateArgument> arguments);
+
   private:
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Template of, Class pattern, Class made,
@@ -81,6 +88,10 @@ class TemplateRules
     function_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments);
 };
+
+/* [temp.local]/1: the template `found` names before a <, itself or the
+   class template whose injected-class-name it is */
+Optional<Template> injected_template(Declaration found);
 
 /* [temp.inst]: one instantiation's substitution of `arguments` for the
    parameters of a template of `depth` (an outer template's are kept) */
@@ -132,6 +143,8 @@ class Substitution
     Analysed<Expression> dependent(Expression pattern,
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);
+    Optional<Class> specialization_class(SpecializationIndex written);
+    Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);

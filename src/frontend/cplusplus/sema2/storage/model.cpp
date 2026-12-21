@@ -258,6 +258,20 @@ Scope Expression::unresolved_scope() const
                        .unresolved.in.scope};
 }
 
+Expression Expression::dependent_object() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::DependentMember)
+                       .unresolved.in.object};
+}
+
+bool Expression::is_dependent_arrow() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::DependentMember)
+        .unresolved.arrow;
+}
+
 bool Expression::is_value_dependent() const
 {
     switch (kind()) {
@@ -1293,6 +1307,26 @@ bool Type::is_dependent() const
 {
     auto record = stored_.compound_record();
     return record && home->compound_types[*record].dependent;
+}
+
+Type Type::dependent_specialization(Storage &storage,
+                                    SpecializationIndex specialization)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::DependentSpecialization,
+         .bound = TypeInterner::bound_specialization(specialization)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<SpecializationIndex> Type::as_dependent_specialization() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DependentSpecialization)
+        return none_value;
+    return TypeInterner::specialization_of_bound(r.bound);
 }
 
 Optional<TemplateParameterPosition> Type::as_template_parameter() const

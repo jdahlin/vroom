@@ -112,6 +112,21 @@ ExpressionRules::dependent_call(SyntaxElement at, Expression callee,
                           operands.span(), none_value);
 }
 
+/* [temp.dep.type]/1, /7.1: the current instantiation is a dependent type
+   (an argument of it makes a call's name dependent, [temp.dep]/2: its
+   associated entities are the specialization's); the pattern class, by
+   its place in its template's parameters */
+static bool of_current_instantiation(Type type)
+{
+    Type t = type;
+    if (auto reference = t.as_reference())
+        t = reference->referred();
+    if (auto pointer = t.as_pointer())
+        t = pointer->pointee();
+    auto c = t.as_class();
+    return c && Declaration(*c).scope().is_template_parameters();
+}
+
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
@@ -149,14 +164,14 @@ ExpressionRules::function_call(PostfixOperationCall written)
         for (Declaration d : member->found)
             functions = functions && d.as_function();
         if (functions)
-            return member_function_call(member->member, member->name,
-                                        member->object, member->found,
-                                        arguments, written_arguments,
-                                        context.last_location(written.node));
+            return member_function_call(
+                member->member, member->place, member->name, member->object,
+                member->found, arguments, written_arguments,
+                context.last_location(written.node));
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member())
-            return context.not_yet(member->member, "class.mem",
+            return context.not_yet(member->place, "class.mem",
                                    "a call of a member other than a "
                                    "function or data member");
         auto target = member_expression(*member);
@@ -180,8 +195,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
            before the definition, which lookup from here finds) */
         bool dependent_arguments = false;
         for (Expression argument : arguments)
-            dependent_arguments =
-                dependent_arguments || argument.is_type_dependent();
+            dependent_arguments = dependent_arguments ||
+                                  argument.is_type_dependent() ||
+                                  of_current_instantiation(argument.type());
         if (dependent_arguments && !parenthesized &&
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {
@@ -384,8 +400,8 @@ ExpressionRules::named_call(SyntaxElement callee, Location place, Name name,
    implied object argument `object` ([over.call.func]/2); the call passes
    the object's address as `this` ([class.this]/1) */
 Analysed<Expression> ExpressionRules::member_function_call(
-    SyntaxElement callee, Name name, Expression object, LookupResult found,
-    const ScratchFrame<Expression> &arguments,
+    SyntaxElement callee, Location place, Name name, Expression object,
+    LookupResult found, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing)
 {
     /* [class.temporary]/2: a temporary is materialized "when performing
@@ -393,8 +409,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
        binds the xvalue, [over.match.funcs]/5) */
     if (object.category() == ValueCategory::Prvalue && object.type().as_class())
         object = new (context) Materialize(object);
-    OverloadResolution resolution(context, context.location(callee), name,
-                                  arguments);
+    OverloadResolution resolution(context, place, name, arguments);
     resolution.implied_object(object);
     resolution.written(closing, written);
     for (Declaration d : found)
@@ -405,17 +420,17 @@ Analysed<Expression> ExpressionRules::member_function_call(
         return best.failure();
     /* [class.access.base]/5: named in the object's class */
     if (Checked checked = AccessRules(context).accessible(
-            callee, *best, *object.type().as_class());
+            place, *best, *object.type().as_class());
         !checked)
         return checked.failure();
     if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(callee, "expr.const", "an immediate invocation");
+        return context.not_yet(place, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     /* (the row's first sequence is the implied object's) */
-    auto passed = pass_arguments(callee, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  sequences, 1, &converted);
     if (!passed)
         return passed.failure();
@@ -428,16 +443,16 @@ Analysed<Expression> ExpressionRules::member_function_call(
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
         if (!plain)
-            return context.not_yet(callee, "expr.ref",
+            return context.not_yet(place, "expr.ref",
                                    "a static member function called "
                                    "through an object expression");
-        return new (context) CallExpression(callee, *best, converted);
+        return new (context) CallExpression(place, *best, converted);
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject */
     object = to_member_class(object, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
-    return new (context) MemberCall(callee, *best, pointer, converted);
+    return new (context) MemberCall(place, *best, pointer, converted);
 }
 
 /* [expr.call]/1: "For a call to a non-member function or to a static
