@@ -168,13 +168,6 @@ Checked DeclarationRules::template_arguments(
         /* (an empty pack) */
         if (pack && rest == *pack)
             continue;
-        /* (a dependent argument before it: the default is substituted
-           at instantiation, not yet) */
-        for (TemplateArgument earlier : *out)
-            if (context.is_dependent(earlier))
-                return context.not_yet(at, "temp.arg",
-                                       "a default template-argument after "
-                                       "a dependent argument");
         auto given =
             TemplateRules(context).default_argument(of, rest, out->span());
         if (!given)
