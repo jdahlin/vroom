@@ -1274,6 +1274,42 @@ Context::SubstitutionMark Context::substitution_mark() const
     return {.next = substitutions.next(), .count = substitutions.size()};
 }
 
+void Context::instantiate_explicitly(Function f)
+{
+    if (!is_explicitly_instantiated(f))
+        explicit_instantiations.append(f.index());
+}
+
+void Context::instantiate_elsewhere(Function f)
+{
+    if (!instantiated_elsewhere(f))
+        elsewhere_instantiations.append(f.index());
+}
+
+bool Context::instantiated_elsewhere(Function f) const
+{
+    return std::ranges::find(elsewhere_instantiations, f.index()) !=
+           elsewhere_instantiations.end();
+}
+
+bool Context::is_explicitly_instantiated(Function f) const
+{
+    return std::ranges::find(explicit_instantiations, f.index()) !=
+           explicit_instantiations.end();
+}
+
+uint32_t Context::explicit_instantiation_count() const
+{
+    return static_cast<uint32_t>(explicit_instantiations.end() -
+                                 explicit_instantiations.begin());
+}
+
+Function Context::explicit_instantiation(uint32_t i) const
+{
+    check_element(i < explicit_instantiation_count());
+    return {storage, explicit_instantiations.begin()[i]};
+}
+
 void Context::release_substitutions(SubstitutionMark mark)
 {
     substitutions.truncate(mark.next);

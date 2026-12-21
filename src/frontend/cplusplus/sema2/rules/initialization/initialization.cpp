@@ -374,8 +374,10 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     /* [temp.dep.expr]: the destination or the source decided at
        instantiation */
     if (destination.is_dependent() || initializer.is_type_dependent()) {
+        /* (the entity's kind kept: a return's diagnostics differ) */
         return ExpressionRules(context).made_dependent(
-            initializer.where(), DependentForm::Initialize, 0,
+            initializer.where(), DependentForm::Initialize,
+            static_cast<uint8_t>(entity.kind),
             CheckedSpan<const Expression>(&initializer, 1), destination);
     }
     /* 17.2: "If the destination type is a reference type, see

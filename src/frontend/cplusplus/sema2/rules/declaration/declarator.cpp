@@ -224,9 +224,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                                            "this operator function");
                 id = op;
             }
+            bool template_id = instantiating && id && !id.is_token() &&
+                               id.kind() == SyntaxKind::SimpleTemplateId;
             if (!id ||
                 (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
-                 !syntax::operator_declarator_id(id))) {
+                 !syntax::operator_declarator_id(id) && !template_id)) {
                 if (parameters->object_cv.any()) {
                     context.drop_parameters(*parameters);
                     return context.not_yet(d, "dcl.fct",

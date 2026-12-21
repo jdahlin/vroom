@@ -506,7 +506,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         /* [dcl.spec.auto]/7: "if the type that replaces the
            placeholder type is not the same in each deduction, the program
            is ill-formed": U, not the variables' types */
+        /* ([temp.dep.type]: a dependent one is compared at
+           instantiation) */
         if (specifiers.first_deduced &&
+            !specifiers.first_deduced->is_dependent() &&
+            !deduced->replacement.is_dependent() &&
             !(*specifiers.first_deduced == deduced->replacement))
             return context.ill_formed(
                 specifiers.placeholder, "dcl.spec.auto",

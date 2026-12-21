@@ -51,6 +51,12 @@ class TemplateRules
     Analysed<Optional<Function>>
     call_candidate(Template of, const ScratchFrame<Expression> &arguments,
                    CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
+       return type `returns` and parameters `declared` names, its
+       arguments deduced from the declaration's types (none: no match) */
+    Analysed<Optional<Function>>
+    declared_specialization(Template of, Type returns, ParameterList declared,
+                            CheckedSpan<const TemplateArgument> specified);
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
@@ -75,6 +81,10 @@ class TemplateRules
                          CheckedSpan<const TemplateArgument> arguments);
 
   private:
+    /* [temp.deduct]/5: `deduced` completed from the defaults, then
+       substituted into `of`'s declaration */
+    Analysed<Optional<Function>>
+    deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced);
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Template of, Class pattern, Class made,
                               CheckedSpan<const TemplateArgument> arguments);

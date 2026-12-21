@@ -350,6 +350,11 @@ class DeclarationRules
        class is complete) */
     Optional<MemberFunctionBody>
     member_template(syntax::TemplateDeclaration written);
+    Checked explicit_instantiation(ExplicitInstantiation written);
+    Checked explicitly_instantiated_class(Class c, SyntaxElement at,
+                                          bool definition);
+    Checked explicitly_instantiated_function(SimpleDeclaration written,
+                                             Type returns, bool definition);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters);
@@ -442,6 +447,10 @@ class DeclarationRules
     /* [class.ctor]/1: the declarator being analysed declares a
        constructor: its declarator-id names the constructors */
     bool constructor_declarator = false;
+    /* [temp.explicit]/4: an explicit instantiation's declaration, whose
+       elaborated-type-specifier or declarator-id may be a
+       simple-template-id */
+    bool instantiating = false;
     /* the name a function's declarator-id declares (a constructor's,
        [class.ctor]/1) */
     Name declared_name(SyntaxElement id);

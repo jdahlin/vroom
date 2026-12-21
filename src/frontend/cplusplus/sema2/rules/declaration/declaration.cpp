@@ -67,9 +67,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
             context.not_yet(d, "namespace.udecl", "a using-declaration");
         },
         [&](TemplateDeclaration d) { template_declaration(d); },
-        [&](ExplicitInstantiation d) {
-            context.not_yet(d, "temp.explicit", "an explicit-instantiation");
-        },
+        [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
         [&](ExplicitSpecialization d) {
             context.not_yet(d, "temp.expl.spec", "an explicit-specialization");
         },

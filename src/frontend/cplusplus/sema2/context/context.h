@@ -394,6 +394,19 @@ class Context : public Diagnostics
         uint32_t count = 0;
     };
     void substitute_declaration(Declaration from, Declaration to);
+    /* [temp.explicit]/2: a specialization an explicit instantiation
+       definition names, defined in this unit whether used or not
+       ([abi:vague]: weak, as an implicit instantiation is) */
+    void instantiate_explicitly(Function f);
+    /* [temp.explicit]/10: a specialization an explicit instantiation
+       declaration names, defined in another unit ([impl.clang]: clang's
+       available_externally, of an inline member too, not emitted
+       unoptimized) */
+    void instantiate_elsewhere(Function f);
+    bool instantiated_elsewhere(Function f) const;
+    bool is_explicitly_instantiated(Function f) const;
+    uint32_t explicit_instantiation_count() const;
+    Function explicit_instantiation(uint32_t i) const;
     Optional<Declaration> substituted(Declaration from,
                                       SubstitutionMark mark) const;
     SubstitutionMark substitution_mark() const;
@@ -571,6 +584,9 @@ class Context : public Diagnostics
         DeclarationIndex from, to;
     };
     Table<Index<SubstitutedTag>, Substituted> substitutions;
+    Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
+    Table<Index<struct ElsewhereTag>, DeclarationIndex>
+        elsewhere_instantiations;
     Scope current;
     /* [abi:class-types]: the class's members' offsets, size and alignment */
     void lay_out(Class c);

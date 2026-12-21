@@ -385,8 +385,13 @@ Substitution::dependent(Expression pattern,
             return context.ill_formed(at, "temp.inst",
                                       "a type invalid with the template's "
                                       "arguments");
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Return, .place = at});
+        InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
+        if (static_cast<InitializedEntity::Kind>(
+                pattern.dependent_operator()) ==
+            InitializedEntity::Kind::Return)
+            kind = InitializedEntity::Kind::Return;
+        InitializationRules initialization(context,
+                                           {.kind = kind, .place = at});
         return initialization.copy_initialize(*destination, operands[0]);
     }
     case DependentForm::Call: {

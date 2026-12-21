@@ -88,6 +88,10 @@ void Lowering::translation_unit()
     /* (every variable's object first: a function's body may name one of
        a namespace declared after the function, [dcl.meaning]/1's
        out-of-line definition) */
+    /* [temp.explicit]/2: an explicit instantiation definition's
+       specializations, used or not (first: a use finds the symbol) */
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
+        explicit_instantiation(context.explicit_instantiation(i));
     scope(context.global_scope(), false);
     scope(context.global_scope(), true);
     /* (a function lowered may use another inline one: the list grows as
@@ -1513,6 +1517,18 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+void Lowering::explicit_instantiation(Function f)
+{
+    if (symbols[f.index()] || !f.body())
+        return;
+    OwnedBuffer name;
+    Mangler(context, name.get()).symbol(f);
+    Symbol made =
+        back_end.explicitly_instantiated_function(name.data(), name.size());
+    symbols[f.index()] = made;
+    inline_used.append(f);
+}
+
 Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
@@ -1520,6 +1536,13 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
+    /* [temp.explicit]/10: another unit's (an explicit instantiation
+       declaration's, not instantiated here) */
+    if (context.instantiated_elsewhere(f) &&
+        !context.is_explicitly_instantiated(f)) {
+        symbols[f.index()] = made;
+        return made;
+    }
     /* [class.mfct]/1: a member function defined in its class is inline,
        emitted where it is used ([dcl.inline]/6) */
     if (f.body() && f.is_inline()) {

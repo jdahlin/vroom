@@ -793,6 +793,13 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
     return {};
 }
 
+/* [temp.explicit]/2: "An explicit instantiation declaration begins with
+   the extern keyword" */
+inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
+{
+    return written[0].is(StandardKeyword::Extern);
+}
+
 /*
  * [dcl.decl]/1:
  *

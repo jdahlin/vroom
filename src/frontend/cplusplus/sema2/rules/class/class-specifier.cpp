@@ -118,6 +118,20 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    bool declaration_alone)
 {
     auto key = class_key(syntax::class_key(written));
+    /* [temp.explicit]/4: "If the explicit instantiation is for a class or
+       member class, the elaborated-type-specifier in the declaration
+       shall include a simple-template-id" */
+    if (key && instantiating && written.simple_template_id() &&
+        !written.attribute_specifier_seq() &&
+        !written.nested_name_specifier()) {
+        auto type = template_id_type(written.simple_template_id());
+        if (!type)
+            return type.failure();
+        if (!type->as_class())
+            return context.not_yet(written, "temp.explicit",
+                                   "an explicit instantiation of this type");
+        return *type->as_class();
+    }
     if (!key || written.attribute_specifier_seq() ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())

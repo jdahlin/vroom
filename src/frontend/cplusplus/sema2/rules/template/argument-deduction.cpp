@@ -66,6 +66,13 @@ TemplateRules::call_candidate(Template of,
        parameters in the template parameter list of the template are
        replaced with the corresponding deduced or default argument
        values"; one neither is a failure (default arguments not yet) */
+    return deduced_specialization(of, deduced);
+}
+
+Analysed<Optional<Function>>
+TemplateRules::deduced_specialization(Template of,
+                                      const ScratchFrame<Deduced> &deduced)
+{
     ScratchFrame<TemplateArgument> found(context.scratch);
     for (uint32_t k = 0; k < deduced.size(); k++) {
         Deduced d = deduced[k];
@@ -84,6 +91,61 @@ TemplateRules::call_candidate(Template of,
     if (!made)
         return made.failure();
     return *made;
+}
+
+Analysed<Optional<Function>> TemplateRules::declared_specialization(
+    Template of, Type returns, ParameterList declared,
+    CheckedSpan<const TemplateArgument> specified)
+{
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern || !pattern->as_function())
+        return Optional<Function>();
+    Function function = *pattern->as_function();
+    ParameterList parameters = function.parameters();
+    if (parameters.size() != declared.size() ||
+        parameters.variadic() != declared.variadic() ||
+        specified.size() > of.parameter_count())
+        return Optional<Function>();
+    for (TemplateParameter parameter : of.parameters())
+        if (parameter.pack)
+            return context.not_yet(of.where(), "temp.variadic",
+                                   "a variadic function template's "
+                                   "explicit instantiation");
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < of.parameter_count(); i++) {
+        if (i < specified.size())
+            deduced.append(
+                {.argument = specified[i], .found = true, .explicit_ = true});
+        else
+            deduced.append({});
+    }
+    depth = of.depth();
+    /* [temp.deduct.decl]/1: "P is the type of the function template being
+       considered as a potential match and A is ... the function type from
+       the declaration" (each parameter's type and the return type) */
+    ParameterList::Iterator a = declared.begin();
+    for (Parameter parameter : parameters) {
+        if (!deduce_type(parameter.type, (*a).type, deduced))
+            return Optional<Function>();
+        ++a;
+    }
+    if (!deduce_type(function.return_type(), returns, deduced))
+        return Optional<Function>();
+    auto made = deduced_specialization(of, deduced);
+    if (!made || !*made)
+        return made;
+    /* [temp.explicit]/6: the two declarations of one entity, of one type
+       ([basic.link]) */
+    Function f = **made;
+    if (!(f.return_type() == returns))
+        return Optional<Function>();
+    a = declared.begin();
+    for (Parameter parameter : f.parameters()) {
+        if (!(parameter.type == (*a).type))
+            return Optional<Function>();
+        ++a;
+    }
+    return made;
 }
 
 /* [temp.deduct.call]/2-/4: P and A adjusted, then matched */

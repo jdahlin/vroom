@@ -129,6 +129,9 @@ class Lowering
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);
+    /* [temp.explicit]/2: an explicit instantiation definition's
+       specialization, emitted */
+    void explicit_instantiation(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     void static_local(Variable v);
     void refuse(Location at, const char *subclause, const char *what);
