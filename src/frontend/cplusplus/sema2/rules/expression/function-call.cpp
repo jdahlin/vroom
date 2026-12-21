@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "../template/templates.h"
+#include "../../context/specializations.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -220,7 +221,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             dependent = dependent || context.is_dependent(argument);
         if (dependent) {
             Type specified =
-                context.dependent_specialization(*first, given.span());
+                Specializations(context).written(*first, given.span());
             Expression unresolved = new (context)
                 UnresolvedNameNode(id, name, context.scope(), specified);
             return dependent_call(written.node, unresolved, arguments);

@@ -1,0 +1,88 @@
+/*
+ * specializations.cpp: the specializations as they are published
+ * (specializations.h).
+ */
+#include "specializations.h"
+#include "../storage/specialization-keys.h"
+
+namespace cplusplus::sema2
+{
+
+Optional<Specialization>
+Specializations::find(Template of,
+                      CheckedSpan<const TemplateArgument> arguments) const
+{
+    auto s =
+        SpecializationKeys::find(context.storage, of.index(), arguments, false);
+    if (!s)
+        return none_value;
+    return context.specialization(*s);
+}
+
+Specialization
+Specializations::add(Template of, CheckedSpan<const TemplateArgument> arguments,
+                     Declaration made)
+{
+    Storage &storage = context.storage;
+    SpecializationIndex s = SpecializationKeys::add(
+        storage, of.index(), arguments, made.index(), false);
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    if (made.as_function())
+        storage.functions[detail.function_record()].specialization = s;
+    if (made.as_class())
+        storage.classes[detail.class_record()].specialization = s;
+    return context.specialization(s);
+}
+
+Type Specializations::written(Template of,
+                              CheckedSpan<const TemplateArgument> arguments)
+{
+    Storage &storage = context.storage;
+    Optional<SpecializationIndex> s =
+        SpecializationKeys::find(storage, of.index(), arguments, true);
+    /* (its record's made is the template: nothing is instantiated from
+       it) */
+    if (!s)
+        s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
+                                    true);
+    return Type::dependent_specialization(storage, *s);
+}
+
+void Specializations::instantiation(Function f, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage.functions[storage.declarations[f.index()].detail.function_record()]
+        .instantiation = state;
+}
+
+void Specializations::instantiation(Class c, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .instantiation = state;
+}
+
+void Specializations::explicitly(Function f, Explicitly declared)
+{
+    Storage &storage = context.storage;
+    Explicitly &kind =
+        storage
+            .functions[storage.declarations[f.index()].detail.function_record()]
+            .explicitly;
+    bool defined_here = declared == Explicitly::Instantiated ||
+                        declared == Explicitly::Specialized;
+    bool was =
+        kind == Explicitly::Instantiated || kind == Explicitly::Specialized;
+    kind = declared;
+    if (defined_here && !was)
+        context.explicit_instantiations.append(f.index());
+}
+
+void Specializations::explicitly(Class c, Explicitly declared)
+{
+    Storage &storage = context.storage;
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .explicitly = declared;
+}
+
+} // namespace cplusplus::sema2

@@ -425,6 +425,9 @@ struct Storage {
         ScopeIndex members;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/2: its definition, instantiated (a specialization's) */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
         ClassKey key{};
@@ -505,12 +508,6 @@ struct Storage {
         uint32_t count = 0;
         /* the declaration specializations are made from */
         Optional<DeclarationIndex> pattern;
-        /* its specializations, the last made first */
-        Optional<SpecializationIndex> specializations;
-        /* [temp.dep.type]/9.6: its template-ids written with a dependent
-           argument, apart from the specializations made (the same
-           arguments may name one of each: f<int>(x), x dependent) */
-        Optional<SpecializationIndex> written;
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
@@ -521,9 +518,14 @@ struct Storage {
         DeclarationIndex of;
         Run<TemplateArgument> arguments;
         DeclarationIndex made;
+        /* (the next record of its bucket in specialization_keys) */
         Optional<SpecializationIndex> next;
-        /* [temp.inst]: its definition instantiated, or queued */
-        bool defined = false;
+        /* [temp.dep.type]/9.6: a template-id written with a dependent
+           argument, not a specialization made: `made` is the template
+           (the same arguments may name one of each: f<int>(x), x
+           dependent) */
+        bool written = false;
+        uint32_t hash = 0;
     };
     struct FunctionRecord {
         StoredType return_type;
@@ -556,8 +558,10 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
-        /* [temp.inst]/4: its definition is instantiated (or being) */
-        bool instantiated = false;
+        /* [temp.inst]/4: its definition, instantiated: a specialization's
+           or a class template specialization's member's */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
     };
     struct VariableRecord {
         StoredType type;
@@ -606,6 +610,10 @@ struct Storage {
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
     Table<SpecializationIndex, SpecializationRecord> specializations;
+    /* [temp.spec]/4: the specializations by template and arguments
+       (storage/specialization-keys.h), open hashing: the first record of
+       each bucket, chained through SpecializationRecord::next */
+    OwnedArray<Optional<SpecializationIndex>> specialization_keys;
     TypeInterner compound_types;
 };
 

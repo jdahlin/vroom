@@ -471,6 +471,14 @@ void Context::make_inline(Function function)
         .inline_ = true;
 }
 
+void Context::make_constexpr(Function function, ConstexprKind kind)
+{
+    storage
+        .functions[storage.declarations[function.index()]
+                       .detail.function_record()]
+        .constexpr_kind = kind;
+}
+
 void Context::make_not_inline(Function function)
 {
     storage
@@ -757,93 +765,6 @@ void Context::set_pattern(Template declared, Declaration pattern)
         .pattern = pattern.index();
 }
 
-/* the record of `arguments` on the chain from `first` */
-static Optional<SpecializationIndex>
-find_on(const Storage &storage, Optional<SpecializationIndex> first,
-        CheckedSpan<const TemplateArgument> arguments)
-{
-    for (Optional<SpecializationIndex> s = first; s;
-         s = storage.specializations[*s].next) {
-        const Storage::SpecializationRecord &r = storage.specializations[*s];
-        if (r.arguments.count != arguments.size())
-            continue;
-        bool same = true;
-        for (uint32_t i = 0; i < arguments.size() && same; i++)
-            same = storage.template_arguments[r.arguments.first.after(i)] ==
-                   arguments[i];
-        if (same)
-            return *s;
-    }
-    return none_value;
-}
-
-Optional<SpecializationIndex> Context::find_specialization(
-    Template of, CheckedSpan<const TemplateArgument> arguments) const
-{
-    return find_on(storage,
-                   storage
-                       .templates[storage.declarations[of.index()]
-                                      .detail.template_record()]
-                       .specializations,
-                   arguments);
-}
-
-SpecializationIndex
-Context::add_specialization(Template of,
-                            CheckedSpan<const TemplateArgument> arguments,
-                            Declaration made)
-{
-    Run<TemplateArgument> run{.first = storage.template_arguments.next(),
-                              .count = arguments.size()};
-    for (const TemplateArgument &argument : arguments)
-        storage.template_arguments.append(argument);
-    Storage::TemplateRecord &t =
-        storage.templates[storage.declarations[of.index()]
-                              .detail.template_record()];
-    SpecializationIndex s =
-        storage.specializations.append({.of = of.index(),
-                                        .arguments = run,
-                                        .made = made.index(),
-                                        .next = t.specializations});
-    t.specializations = s;
-    if (auto f = made.as_function())
-        storage
-            .functions[storage.declarations[f->index()]
-                           .detail.function_record()]
-            .specialization = s;
-    if (auto c = made.as_class())
-        storage.classes[storage.declarations[c->index()].detail.class_record()]
-            .specialization = s;
-    return s;
-}
-
-Type Context::dependent_specialization(
-    Template of, CheckedSpan<const TemplateArgument> arguments)
-{
-    Storage::TemplateRecord &t =
-        storage.templates[storage.declarations[of.index()]
-                              .detail.template_record()];
-    Optional<SpecializationIndex> s = find_on(storage, t.written, arguments);
-    /* (its record's made is the template: nothing is instantiated from
-       it, and it is never defined) */
-    if (!s) {
-        Run<TemplateArgument> run{.first = storage.template_arguments.next(),
-                                  .count = arguments.size()};
-        for (const TemplateArgument &argument : arguments)
-            storage.template_arguments.append(argument);
-        s = storage.specializations.append({.of = of.index(),
-                                            .arguments = run,
-                                            .made = of.index(),
-                                            .next = t.written,
-                                            .defined = true});
-        storage
-            .templates[storage.declarations[of.index()]
-                           .detail.template_record()]
-            .written = s;
-    }
-    return Type::dependent_specialization(storage, *s);
-}
-
 void Context::instantiated_from(Declaration made, Declaration pattern)
 {
     const DeclarationDetail &detail = storage.declarations[made.index()].detail;
@@ -856,27 +777,6 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
     else if (made.as_template())
         storage.templates[detail.template_record()].instantiated_from =
             pattern.index();
-}
-
-bool Context::begin_instantiation(Function f)
-{
-    Storage::FunctionRecord &record =
-        storage.functions[storage.declarations[f.index()]
-                              .detail.function_record()];
-    if (record.instantiated)
-        return false;
-    record.instantiated = true;
-    return true;
-}
-
-void Context::define_specialization(SpecializationIndex s)
-{
-    storage.specializations[s].defined = true;
-}
-
-uint32_t Context::specialization_count() const
-{
-    return storage.specializations.size();
 }
 
 /* (the children's places in a record of each kind, in their order) */
@@ -903,30 +803,6 @@ Expression Context::rebuilt(Expression e,
         check_element(operands.size() == shape.field_count);
     }
     return {storage, storage.expressions.append(r)};
-}
-
-void Context::instantiate_explicitly(Function f)
-{
-    if (!is_explicitly_instantiated(f))
-        explicit_instantiations.append(f.index());
-}
-
-void Context::instantiate_elsewhere(Function f)
-{
-    if (!instantiated_elsewhere(f))
-        elsewhere_instantiations.append(f.index());
-}
-
-bool Context::instantiated_elsewhere(Function f) const
-{
-    return std::ranges::find(elsewhere_instantiations, f.index()) !=
-           elsewhere_instantiations.end();
-}
-
-bool Context::is_explicitly_instantiated(Function f) const
-{
-    return std::ranges::find(explicit_instantiations, f.index()) !=
-           explicit_instantiations.end();
 }
 
 uint32_t Context::explicit_instantiation_count() const

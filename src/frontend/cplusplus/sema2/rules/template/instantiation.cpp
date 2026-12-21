@@ -15,6 +15,7 @@
  * user's.
  */
 #include "templates.h"
+#include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
 
@@ -30,14 +31,49 @@ Checked TemplateRules::define(Function used)
 {
     if (used.body())
         return done;
+    if (!used.specialization() && !used.instantiated_from())
+        return done;
+    switch (used.instantiation()) {
+    /* (a recursive use while it is made: it is the one being made) */
+    case Instantiation::Defining:
+    case Instantiation::Defined:
+        return done;
+    /* (failed before, and reported then) */
+    case Instantiation::Diagnosed:
+        return Failed{Failure::Diagnosed};
+    case Instantiation::Unsupported:
+        return Failed{Failure::Unsupported};
+    case Instantiation::NotBegun:
+        break;
+    }
+    /* [temp.expl.spec]/1: an explicit specialization's definition is its
+       own, never the template's */
+    if (used.explicitly() == Explicitly::Specialized)
+        return done;
+    /* [temp.explicit]/11: after an explicit instantiation declaration a
+       use instantiates nothing, the definition is another unit's; [impl.
+       clang]: a constexpr function's still is, for constant evaluation */
+    if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
+        used.constexpr_kind() == ConstexprKind::None)
+        return done;
+    Specializations published(context);
+    published.instantiation(used, Instantiation::Defining);
+    Checked made = instantiate_definition(used);
+    Instantiation state = Instantiation::Defined;
+    if (!made && made.failure().why == Failure::Diagnosed)
+        state = Instantiation::Diagnosed;
+    else if (!made)
+        state = Instantiation::Unsupported;
+    published.instantiation(used, state);
+    return made;
+}
+
+/* [temp.inst]/4: `used`'s definition, from its template's or its class
+   template's member's */
+Checked TemplateRules::instantiate_definition(Function used)
+{
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();
-    if (!specialization && !member)
-        return done;
-    /* (marked first: a recursive call of the same function finds it
-       defined) */
-    if (!context.begin_instantiation(used))
-        return done;
     if (specialization) {
         Template of = specialization->of();
         Function pattern = *of.pattern()->as_function();
@@ -236,14 +272,22 @@ Type TemplateRules::dependent_class(
         }
     if (inside)
         return Type::of_class(*pattern->as_class());
-    return context.dependent_specialization(of, arguments);
+    return Specializations(context).written(of, arguments);
 }
 
 Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    if (auto made = context.find_specialization(of, arguments))
-        return *context.specialization(*made).declaration().as_class();
+    Specializations published(context);
+    if (auto made = published.find(of, arguments)) {
+        Class c = *made->declaration().as_class();
+        /* (failed before, and reported then) */
+        if (c.instantiation() == Instantiation::Diagnosed)
+            return Failed{Failure::Diagnosed};
+        if (c.instantiation() == Instantiation::Unsupported)
+            return Failed{Failure::Unsupported};
+        return c;
+    }
     Optional<Declaration> declared = of.pattern();
     if (!declared || !declared->as_class())
         return context.not_yet(at, "temp.class",
@@ -256,10 +300,17 @@ Analysed<Class> TemplateRules::class_specialization(
        scope that no lookup finds by its name (the template is found) */
     Class made = context.declare_hidden_class(of.scope(), pattern.where(),
                                               pattern.name(), pattern.key());
-    context.add_specialization(of, arguments, made);
+    published.add(of, arguments, made);
+    published.instantiation(made, Instantiation::Defining);
     if (Checked checked = instantiate_class(of, pattern, made, arguments);
-        !checked)
+        !checked) {
+        Instantiation state = Instantiation::Unsupported;
+        if (checked.failure().why == Failure::Diagnosed)
+            state = Instantiation::Diagnosed;
+        published.instantiation(made, state);
         return checked.failure();
+    }
+    published.instantiation(made, Instantiation::Defined);
     return made;
 }
 

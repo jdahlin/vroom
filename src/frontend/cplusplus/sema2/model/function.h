@@ -9,6 +9,7 @@
 #include "scope.h"
 #include "statement.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -140,6 +141,12 @@ class Function : public Declaration
     Type return_type() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
+    /* [temp.inst]/4: its instantiated definition's state (of a
+       specialization or a class template specialization's member) */
+    Instantiation instantiation() const;
+    /* [temp.expl.spec], [temp.explicit]: what an explicit declaration
+       made of it */
+    Explicitly explicitly() const;
     /* [dcl.fct]/3: its parameters as its declaration lists them */
     FunctionParameters declared_parameters() const;
     /* [class.base.init]: a constructor's mem-initializers, in order: the

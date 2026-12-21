@@ -5,6 +5,7 @@
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "../../context/specializations.h"
 
 namespace cplusplus::sema2
 {
@@ -91,20 +92,27 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",
                                    "a partial specialization");
-    /* (clang: "explicit specialization of 'B<int>' after instantiation") */
-    if (auto earlier = context.find_specialization(*of, arguments.span())) {
-        Declaration made = context.specialization(*earlier).declaration();
+    Specializations published(context);
+    if (auto earlier = published.find(*of, arguments.span())) {
+        Class made = *earlier->declaration().as_class();
+        /* [basic.def.odr]/1 (clang: "redefinition of 'B<int>'") */
+        if (made.explicitly() == Explicitly::Specialized && made.is_defined())
+            return context.ill_formed(
+                id, "basic.def.odr", "redefinition of '{}'", Declaration(made));
+        /* /7 (clang: "explicit specialization of 'B<int>' after
+           instantiation") */
         if (made.is_defined())
             return context.ill_formed(id, "temp.expl.spec",
                                       "explicit specialization of '{}' "
                                       "after instantiation",
-                                      made);
+                                      Declaration(made));
         return context.not_yet(id, "temp.expl.spec",
                                "an explicit specialization declared before");
     }
     Class made = context.declare_hidden_class(of->scope(), context.location(id),
                                               name, *key);
-    context.add_specialization(*of, arguments.span(), made);
+    published.add(*of, arguments.span(), made);
+    published.explicitly(made, Explicitly::Specialized);
     auto defined = class_body(written, made);
     if (!defined)
         return defined.failure();
@@ -189,14 +197,26 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
                                   "no function template matches function "
                                   "template specialization '{}'",
                                   name);
-    /* /7: declared before its first use (a use instantiated it) */
-    if (chosen->body())
+    /* [basic.def.odr]/1: two explicit specializations defined (clang:
+       "redefinition of 'f<int>'") */
+    if (chosen->explicitly() == Explicitly::Specialized)
+        return context.ill_formed(id, "basic.def.odr", "redefinition of '{}'",
+                                  Declaration(*chosen));
+    /* /7: declared before its first use that would instantiate it, and
+       before an explicit instantiation of it (clang: "explicit
+       specialization of 'f<int>' after instantiation") */
+    if (chosen->body() || chosen->instantiation() != Instantiation::NotBegun ||
+        chosen->explicitly() != Explicitly::No)
         return context.ill_formed(id, "temp.expl.spec",
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*chosen));
+    /* /14: inline and constexpr as declared (neither is accepted above),
+       not as the template; recorded before the body, where a recursive
+       use names this specialization and instantiates nothing */
     context.make_not_inline(*chosen);
-    context.instantiate_explicitly(*chosen);
+    context.make_constexpr(*chosen, ConstexprKind::None);
+    Specializations(context).explicitly(*chosen, Explicitly::Specialized);
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *chosen);
     if (!body)

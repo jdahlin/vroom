@@ -10,6 +10,7 @@
  * function type, a braced list or a base class of A.
  */
 #include "templates.h"
+#include "../../context/specializations.h"
 
 namespace cplusplus::sema2
 {
@@ -324,8 +325,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
 Analysed<Optional<Function>> TemplateRules::function_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments)
 {
-    if (auto made = context.find_specialization(of, arguments))
-        return context.specialization(*made).declaration().as_function();
+    Specializations published(context);
+    if (auto made = published.find(of, arguments))
+        return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
     Substitution substitution(context, pattern.where(), of.depth(), arguments);
     auto returns_substituted = substitution.type(pattern.return_type());
@@ -342,12 +344,14 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         return Optional<Function>();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
-       [temp.inst]/4: defined where used, as an inline function is */
+       inline and constexpr as its template ([temp.expl.spec]/14: an
+       explicit specialization's own are its declaration's) */
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         pattern.constexpr_kind());
-    context.make_inline(made);
-    context.add_specialization(of, arguments, made);
+    if (pattern.is_inline())
+        context.make_inline(made);
+    published.add(of, arguments, made);
     return Optional<Function>(made);
 }
 

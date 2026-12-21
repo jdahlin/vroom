@@ -12,6 +12,7 @@
  * only its order and limits are kept (instantiation.cpp here).
  */
 #include "../../context/statement-nodes.h"
+#include "../../context/specializations.h"
 #include "templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -190,7 +191,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
        dependent, [temp.dep.type]/9.6) */
     for (TemplateArgument argument : given)
         if (context.is_dependent(argument))
-            return made(context.dependent_specialization(of, given.span()));
+            return made(Specializations(context).written(of, given.span()));
     auto instance = TemplateRules(context).class_specialization(
         of, given.span(), of.where());
     if (!instance)

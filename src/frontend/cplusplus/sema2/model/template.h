@@ -9,6 +9,7 @@
 #include "declaration.h"
 #include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {

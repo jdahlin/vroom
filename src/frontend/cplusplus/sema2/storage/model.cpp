@@ -1041,6 +1041,30 @@ Optional<Specialization> Function::specialization() const
     return Specialization(*home, *s);
 }
 
+Instantiation Function::instantiation() const
+{
+    return home->functions[home->declarations[slot].detail.function_record()]
+        .instantiation;
+}
+
+Explicitly Function::explicitly() const
+{
+    return home->functions[home->declarations[slot].detail.function_record()]
+        .explicitly;
+}
+
+Instantiation Class::instantiation() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .instantiation;
+}
+
+Explicitly Class::explicitly() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .explicitly;
+}
+
 FunctionParameters Function::declared_parameters() const
 {
     return home->functions[home->declarations[slot].detail.function_record()]

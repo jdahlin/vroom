@@ -231,6 +231,7 @@ class Context : public Diagnostics
     /* [temp.expl.spec]/14: an explicit specialization of a function
        template is inline only when declared so */
     void make_not_inline(Function function);
+    void make_constexpr(Function function, ConstexprKind kind);
     /* [class.static.mfct]: the function is a static member */
     void make_static_member(Function function);
     /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
@@ -303,21 +304,6 @@ class Context : public Diagnostics
     /* [temp.pre]: the declaration `declared`'s specializations are made
        from */
     void set_pattern(Template declared, Declaration pattern);
-    /* [temp.spec]/4: the specialization of `of` for `arguments` made
-       before, if one was */
-    Optional<SpecializationIndex>
-    find_specialization(Template of,
-                        CheckedSpan<const TemplateArgument> arguments) const;
-    /* ... recorded: `made` is it */
-    SpecializationIndex
-    add_specialization(Template of,
-                       CheckedSpan<const TemplateArgument> arguments,
-                       Declaration made);
-    /* [temp.dep.type]/9.6: the type of `of`'s simple-template-id with
-       `arguments`, one of them dependent */
-    Type
-    dependent_specialization(Template of,
-                             CheckedSpan<const TemplateArgument> arguments);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const
     {
@@ -328,16 +314,10 @@ class Context : public Diagnostics
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);
-    /* [temp.inst]/4: the function's definition is to be instantiated:
-       false when it was already (or is being) */
-    bool begin_instantiation(Function f);
     Specialization specialization(SpecializationIndex s) const
     {
         return {storage, s};
     }
-    void define_specialization(SpecializationIndex s);
-    /* the specializations made so far: an index past the last */
-    uint32_t specialization_count() const;
     /* [temp.inst]: while an instantiation is made, the declarations of the
        pattern (its parameters, its block's variables) and the ones made
        for them; a lookup of one finds its counterpart, the last made
@@ -356,17 +336,9 @@ class Context : public Diagnostics
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
                                      Declaration pattern);
-    /* [temp.explicit]/2: a specialization an explicit instantiation
-       definition names, defined in this unit whether used or not
-       ([abi:vague]: weak, as an implicit instantiation is) */
-    void instantiate_explicitly(Function f);
-    /* [temp.explicit]/10: a specialization an explicit instantiation
-       declaration names, defined in another unit ([impl.clang]: clang's
-       available_externally, of an inline member too, not emitted
-       unoptimized) */
-    void instantiate_elsewhere(Function f);
-    bool instantiated_elsewhere(Function f) const;
-    bool is_explicitly_instantiated(Function f) const;
+    /* [temp.explicit]/2: the functions explicit instantiation definitions
+       and explicit specializations define, in the order declared (their
+       state is the function's: Function::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Function explicit_instantiation(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
@@ -502,6 +474,7 @@ class Context : public Diagnostics
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class Specializations;
     friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
@@ -538,8 +511,6 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
-    Table<Index<struct ElsewhereTag>, DeclarationIndex>
-        elsewhere_instantiations;
     Scope current;
     /* [abi:class-types]: the class's members' offsets, size and alignment */
     void lay_out(Class c);

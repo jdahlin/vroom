@@ -18,6 +18,7 @@
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
 #include "templates.h"
+#include "../../context/specializations.h"
 #include <algorithm>
 #include <ranges>
 
@@ -222,6 +223,7 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                                                         bool definition)
 {
     TemplateRules templates(context);
+    Specializations published(context);
     for (Declaration member : c.members()) {
         auto f = member.as_function();
         if (!f)
@@ -230,9 +232,12 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
         if (!from || !from->as_function() || !from->as_function()->body())
             continue;
         if (!definition) {
-            context.instantiate_elsewhere(*f);
+            /* /11: of one not instantiated here before */
+            if (f->explicitly() == Explicitly::No)
+                published.explicitly(*f, Explicitly::InstantiatedElsewhere);
             continue;
         }
+        published.explicitly(*f, Explicitly::Instantiated);
         if (Checked defined = templates.define(*f); !defined) {
             context.note(context.location(at),
                          "in instantiation of member function '{}' "
@@ -240,8 +245,6 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                          member);
             return defined.failure();
         }
-        if (f->body())
-            context.instantiate_explicitly(*f);
     }
     return done;
 }
@@ -321,10 +324,14 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                   "template, member function, member class, "
                                   "or static data member",
                                   name);
+    Specializations published(context);
     if (!definition) {
-        context.instantiate_elsewhere(*chosen);
+        /* /11: of one not instantiated here before */
+        if (chosen->explicitly() == Explicitly::No)
+            published.explicitly(*chosen, Explicitly::InstantiatedElsewhere);
         return done;
     }
+    published.explicitly(*chosen, Explicitly::Instantiated);
     if (Checked defined = templates.define(*chosen); !defined) {
         context.note(context.location(id),
                      "in instantiation of function template "
@@ -332,7 +339,6 @@ Checked DeclarationRules::explicitly_instantiated_function(
                      Declaration(*chosen));
         return defined.failure();
     }
-    context.instantiate_explicitly(*chosen);
     return done;
 }
 

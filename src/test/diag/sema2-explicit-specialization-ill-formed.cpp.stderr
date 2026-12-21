@@ -1,0 +1,3 @@
+sema2-explicit-specialization-ill-formed.cpp:7:17: error: explicit specialization of 'f' after instantiation [temp.expl.spec]
+sema2-explicit-specialization-ill-formed.cpp:11:17: error: redefinition of 'h' [basic.def.odr]
+sema2-explicit-specialization-ill-formed.cpp:15:20: error: redefinition of 'A' [basic.def.odr]

@@ -10,6 +10,7 @@
 #include "scope.h"
 #include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -97,6 +98,9 @@ class Class : public Declaration
     Scope members() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
+    /* [temp.inst]/2: its instantiated definition's state */
+    Instantiation instantiation() const;
+    Explicitly explicitly() const;
     /* [class.friend]/1: `d` is a friend of it */
     bool is_friend(Declaration d) const;
     /* [basic.lookup.argdep]/4.3: its first friend (a cursor of

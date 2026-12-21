@@ -174,7 +174,11 @@ void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
         if (auto f = d.as_function()) {
-            if (functions && !f->is_inline())
+            /* (a specialization or a class template specialization's
+               member: emitted where used, or as its explicit declaration
+               says) */
+            bool instantiated = f->specialization() || f->instantiated_from();
+            if (functions && !f->is_inline() && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
@@ -1523,14 +1527,17 @@ void Lowering::explicit_instantiation(Function f)
         return;
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
-    /* [temp.expl.spec]: an explicit specialization (not inline) is
-       defined here alone */
+    /* [temp.explicit]/2, [abi:vague]: an explicit instantiation's
+       definition is weak; [temp.expl.spec]: an explicit specialization's
+       is this unit's alone, unless declared inline */
     Symbol made;
-    if (f.is_inline())
+    if (f.explicitly() == Explicitly::Specialized && f.is_inline())
+        made = back_end.inline_function(name.data(), name.size());
+    else if (f.explicitly() == Explicitly::Specialized)
+        made = back_end.defined_function(name.data(), name.size(), false);
+    else
         made =
             back_end.explicitly_instantiated_function(name.data(), name.size());
-    else
-        made = back_end.defined_function(name.data(), name.size(), false);
     symbols[f.index()] = made;
     inline_used.append(f);
 }
@@ -1544,14 +1551,16 @@ Symbol Lowering::function_symbol(Function f)
     Symbol made = back_end.declared_function(name.data(), name.size());
     /* [temp.explicit]/10: another unit's (an explicit instantiation
        declaration's, not instantiated here) */
-    if (context.instantiated_elsewhere(f) &&
-        !context.is_explicitly_instantiated(f)) {
+    if (f.explicitly() == Explicitly::InstantiatedElsewhere) {
         symbols[f.index()] = made;
         return made;
     }
     /* [class.mfct]/1: a member function defined in its class is inline,
-       emitted where it is used ([dcl.inline]/6) */
-    if (f.body() && f.is_inline()) {
+       emitted where it is used ([dcl.inline]/6); [abi:vague]: an implicit
+       instantiation likewise, in each unit that uses it */
+    bool instantiated = f.explicitly() == Explicitly::No &&
+                        (f.specialization() || f.instantiated_from());
+    if (f.body() && (f.is_inline() || instantiated)) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
