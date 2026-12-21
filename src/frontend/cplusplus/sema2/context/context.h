@@ -61,8 +61,6 @@ class EnumerationCompletion
     }
 };
 
-class ExpressionNode;
-
 class Context : public Diagnostics
 {
   public:
@@ -92,6 +90,16 @@ class Context : public Diagnostics
     uint32_t binary_count() const
     {
         return binaries;
+    }
+    /* for expression nodes (expression-nodes.h): a slot for one, in
+       turn; its record appended; its expressions listed together; a type
+       trait's question kept */
+    void *node_slot();
+    Expression append(const Storage::ExpressionRecord &record);
+    Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
+    TypeTraitIndex asked(const Storage::TypeTraitRecord &trait)
+    {
+        return storage.type_traits.append(trait);
     }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
@@ -301,16 +309,9 @@ class Context : public Diagnostics
     }
 
   private:
-    friend class ExpressionNode;
-    friend class Expression;
-    /* the slots `new (context)` gives expression nodes (expression-nodes.h),
-       used in turn */
-    static constexpr uint32_t staged_count = 8;
-    struct alignas(16) StagedNode {
-        std::array<unsigned char, 64> bytes;
-    };
-    std::array<StagedNode, staged_count> staged_nodes{};
-    uint32_t staged_next = 0;
+    /* the slots `new (context)` gives expression nodes, in turn */
+    alignas(16) std::array<std::array<unsigned char, 64>, 8> node_slots{};
+    uint32_t next_node_slot = 0;
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;

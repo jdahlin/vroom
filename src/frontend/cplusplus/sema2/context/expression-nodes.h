@@ -24,6 +24,8 @@ class ExpressionNode
 {
   public:
     static void *operator new(size_t size, Context &context);
+    /* only `new (context)`: a node lives in its context's slot */
+    static void *operator new(size_t size) = delete;
     /* (pairs with the above; the slot is the context's) */
     static void operator delete(void *, Context &)
     {
@@ -57,17 +59,10 @@ class ExpressionNode
     /* [expr.call]/14: a call's type and value category, of a function
        returning `result` */
     void returns(Type result);
-    /* `expressions`, appended to the storage's lists together */
-    Run<ExpressionIndex>
-    listed(CheckedSpan<const Expression> expressions) const;
-    /* the context the node is made in, and its storage */
+    /* the context the node is made in */
     Context &made_in() const
     {
         return *context;
-    }
-    Storage &storage() const
-    {
-        return context->storage;
     }
 
   private:
@@ -81,8 +76,6 @@ class ExpressionNode
         return context->location(at);
     }
     friend class Expression;
-    /* the record appended to the table, as a handle */
-    static Expression append(const ExpressionNode *made);
     /* set by operator new, before the constructor runs: kept by it */
     Context *context;
 
@@ -165,7 +158,7 @@ struct TypeTraitExpression : ExpressionNode {
             .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
         for (size_t i = 0; i < arguments.size(); i++)
             asked.arguments[i] = arguments[i].stored();
-        record.payload.type_trait.record = storage().type_traits.append(asked);
+        record.payload.type_trait.record = made_in().asked(asked);
     }
 };
 
@@ -299,7 +292,7 @@ struct CallExpression : ExpressionNode {
                          {.call = {.function = function.index()}})
     {
         returns(function.return_type());
-        record.payload.call.arguments = listed(arguments.span());
+        record.payload.call.arguments = made_in().listed(arguments.span());
     }
 };
 
@@ -319,7 +312,7 @@ struct MemberCall : ExpressionNode {
         all.append(object_pointer);
         for (Expression argument : arguments)
             all.append(argument);
-        record.payload.call.arguments = listed(all.span());
+        record.payload.call.arguments = made_in().listed(all.span());
     }
 };
 
@@ -339,7 +332,8 @@ struct IndirectCall : ExpressionNode {
                     ->pointee()
                     .as_function_type()
                     ->return_type());
-        record.payload.call_through.arguments = listed(arguments.span());
+        record.payload.call_through.arguments =
+            made_in().listed(arguments.span());
     }
 };
 

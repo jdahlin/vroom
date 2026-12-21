@@ -32,32 +32,45 @@ Type Context::type_of(Function function)
                              parameters.variadic(), parameters.non_throwing());
 }
 
+void *Context::node_slot()
+{
+    void *slot = node_slots[next_node_slot].data();
+    next_node_slot = (next_node_slot + 1) % node_slots.size();
+    return slot;
+}
+
+Expression Context::append(const Storage::ExpressionRecord &record)
+{
+    /* how many operators were applied (binary_count) */
+    if (record.kind == ExpressionKind::Binary ||
+        record.kind == ExpressionKind::Unary ||
+        record.kind == ExpressionKind::Assignment)
+        binaries++;
+    return {storage, storage.expressions.append(record)};
+}
+
+Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
+{
+    Run<ExpressionIndex> run{.first = storage.expression_lists.next(),
+                             .count = expressions.size()};
+    for (Expression e : expressions)
+        storage.expression_lists.append(e.index());
+    return run;
+}
+
 void *ExpressionNode::operator new(size_t size, Context &context)
 {
-    static_assert(sizeof(ExpressionNode) <= sizeof(Context::StagedNode));
+    static_assert(sizeof(ExpressionNode) <= 64);
     (void)size;
-    void *slot = context.staged_nodes[context.staged_next].bytes.data();
-    context.staged_next = (context.staged_next + 1) % Context::staged_count;
+    void *slot = context.node_slot();
     /* the constructor keeps `context`: a base's member it leaves alone */
     static_cast<ExpressionNode *>(slot)->context = &context;
     return slot;
 }
 
 Expression::Expression(const ExpressionNode *made)
-    : Expression(ExpressionNode::append(made))
+    : Expression(made->context->append(made->record))
 {
-}
-
-Expression ExpressionNode::append(const ExpressionNode *made)
-{
-    Context &context = *made->context;
-    const Storage::ExpressionRecord &record = made->record;
-    /* how many operators were applied (binary_count) */
-    if (record.kind == ExpressionKind::Binary ||
-        record.kind == ExpressionKind::Unary ||
-        record.kind == ExpressionKind::Assignment)
-        context.binaries++;
-    return {context.storage, context.storage.expressions.append(record)};
 }
 
 /* [expr.call]/14: "A function call is an lvalue if the result type is an
@@ -81,17 +94,6 @@ void ExpressionNode::returns(Type result)
     }
     record.type = result.stored();
     record.category = category;
-}
-
-Run<ExpressionIndex>
-ExpressionNode::listed(CheckedSpan<const Expression> expressions) const
-{
-    List<ExpressionIndex> &lists = context->storage.expression_lists;
-    Run<ExpressionIndex> run{.first = lists.next(),
-                             .count = expressions.size()};
-    for (Expression e : expressions)
-        lists.append(e.index());
-    return run;
 }
 
 LvalueToRvalue::LvalueToRvalue(Expression glvalue)
