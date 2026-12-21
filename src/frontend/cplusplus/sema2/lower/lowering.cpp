@@ -547,6 +547,8 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     switch (s.kind()) {
     case StatementKind::Compound: {
         Optional<Value> outer = block_stack;
+        Restore<bool> enclosing(enclosing_block_stack);
+        enclosing_block_stack = enclosing_block_stack || outer;
         block_stack = none_value;
         uint32_t mark = live.size();
         for (Statement inner : s.statements())
@@ -1334,14 +1336,23 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     for (Expression argument : e.arguments())
         arguments.append(expression(argument, b));
     switch (e.called().builtin()) {
-    case BuiltinFunction::Expect:
+    case BuiltinId::Expect:
         return arguments[0];
-    case BuiltinFunction::Alloca:
+    case BuiltinId::Alloca:
+        /* [ext:clang_vla]: a variable length array's end gives the stack
+           back, a later alloca's block with it */
+        if (block_stack || enclosing_block_stack)
+            refuse(e.where(), "expr",
+                   "lowering __builtin_alloca where a variable length array "
+                   "is in scope");
         return b.stack_allocate(arguments[0]);
-    case BuiltinFunction::None:
+    case BuiltinId::None:
+    case BuiltinId::AddressOf:
+    case BuiltinId::ConstantP:
+    case BuiltinId::IsConstantEvaluated:
         break;
     }
-    VBUG("a call of no builtin lowered as one");
+    VBUG("a call of no builtin function lowered as one");
 }
 
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
@@ -1351,7 +1362,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     bool variadic = false;
     OwnedArray<Type> parameter_types;
     if (e.kind() == ExpressionKind::Call &&
-        e.called().builtin() != BuiltinFunction::None)
+        e.called().builtin() != BuiltinId::None)
         return builtin_call(e, b);
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();

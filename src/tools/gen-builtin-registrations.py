@@ -220,6 +220,115 @@ def generate_cxx(reader):
     return '\n'.join(lines) + '\n'
 
 
+# What sema2 implements of Clang's builtins: record, BuiltinId, and the
+# contract its handwritten rule, evaluation and lowering were written for
+# (spelling, prototype, attributes; arguments of a custom-checked one, whose
+# prototype does not give them).  A record that changes fails the build.
+SEMA2_BUILTINS = (
+    ('Expect', 'Expect', '__builtin_expect', 'long int(long int, long int)',
+     {'NoThrow', 'Const', 'Constexpr'}, None),
+    ('AllocA', 'Alloca', '__builtin_alloca', 'void*(size_t)', {'NoThrow'},
+     None),
+    ('BuiltinAddressof', 'AddressOf', '__builtin_addressof', 'void*(void&)',
+     {'NoThrow', 'Const', 'CustomTypeChecking', 'Constexpr'}, 1),
+    ('BuiltinConstantP', 'ConstantP', '__builtin_constant_p', 'int(...)',
+     {'NoThrow', 'Const', 'CustomTypeChecking', 'UnevaluatedArguments',
+      'Constexpr'}, 1),
+    ('IsConstantEvaluated', 'IsConstantEvaluated',
+     '__builtin_is_constant_evaluated', 'bool()', {'NoThrow', 'Constexpr'},
+     None),
+)
+SEMA2_TYPES = {
+    'bool': 'Bool',
+    'int': 'Int',
+    'long int': 'LongInt',
+    'size_t': 'Size',
+    'void*': 'VoidPointer',
+}
+
+
+def generate_sema2(reader):
+    by_record = {}
+    for row in read_table(reader, 'Builtins.td'):
+        by_record.setdefault(row['record'], []).append(row)
+    rows = []
+    for record, id_, name, prototype, attributes, custom in SEMA2_BUILTINS:
+        # (a record may give a library function's spelling too)
+        found = [r for r in by_record.get(record, []) if r['spelling'] == name]
+        if len(found) != 1:
+            raise ValueError(f'{record}: expected one {name}, got {len(found)}')
+        row, = found
+        # __builtin_alloca alone is a library function's alias
+        library = (('alloca', 'stdlib.h') if id_ == 'Alloca' else ('', ''))
+        if (row['prototype_template'] != prototype
+                or set(row['attributes']) != attributes or row['features']
+                or (row['alias_of'], row['header']) != library):
+            raise ValueError(f'{record}: its contract changed')
+        result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
+                                          prototype).groups()
+        parameters = [p.strip() for p in parameters.split(',') if p.strip()]
+        if custom is None:
+            returns = SEMA2_TYPES[result.strip()]
+            types = [SEMA2_TYPES[p] for p in parameters]
+            count = len(types)
+        else:
+            returns, types, count = 'None', [], custom
+        types += ['None'] * (3 - len(types))
+        flags = [str(a in attributes).lower() for a in
+                 ('NoThrow', 'Constexpr', 'CustomTypeChecking',
+                  'UnevaluatedArguments')]
+        rows.append(
+            f'    BuiltinDescriptor{{"{name}", BuiltinId::{id_}, '
+            f'BuiltinType::{returns},\n'
+            f'                      {{BuiltinType::{types[0]}, '
+            f'BuiltinType::{types[1]}, BuiltinType::{types[2]}}},\n'
+            f'                      {count}, {", ".join(flags)}}},')
+    ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
+    types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
+    return f'''{GENERATED}
+/* sema2's builtins, from Clang's records: identity, signature and
+   attributes.  Checking, evaluation and lowering are handwritten. */
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace cplusplus::sema2
+{{
+
+/* None: a function the program declares; the rest in builtin_table's order */
+enum class BuiltinId : uint8_t {{
+    None,
+{ids}}};
+
+/* None: of a custom-checked builtin */
+enum class BuiltinType : uint8_t {{
+    None,
+{types}}};
+
+struct BuiltinDescriptor {{
+    const char *spelling;
+    BuiltinId id;
+    BuiltinType returns;
+    std::array<BuiltinType, 3> parameters;
+    uint8_t arguments;
+    bool nothrow;
+    bool constexpr_;
+    bool custom_checked;
+    bool unevaluated;
+}};
+
+inline constexpr std::array builtin_table = {{
+{chr(10).join(rows)}
+}};
+
+/* (the ids, None's with them) */
+inline constexpr uint32_t builtin_id_count = builtin_table.size() + 1;
+
+}} // namespace cplusplus::sema2
+'''
+
+
 def generate_targets(reader):
     # The compiler owns the dispatch IDs. The input owns the spellings,
     # prototypes and prerequisites. Only these wired operations are emitted.
@@ -446,6 +555,7 @@ def main():
             args.output_root / 'frontend/integer-builtins.inc': generate_integer(args.reader),
             args.output_root / 'frontend/stdc-builtins.inc': generate_stdc(args.reader),
             args.output_root / 'frontend/cxx-builtins.inc': generate_cxx(args.reader),
+            args.output_root / 'frontend/sema2-builtins.h': generate_sema2(args.reader),
             args.output_root / 'frontend/c/target-builtins.inc': generate_targets(args.reader),
             args.output_root / 'frontend/c/builtin-stubs.inc': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.inc': generate_x86(args.reader),

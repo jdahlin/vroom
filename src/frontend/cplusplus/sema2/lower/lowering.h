@@ -167,6 +167,8 @@ class Lowering
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;
+    /* ... an enclosing block's arrays are in scope */
+    bool enclosing_block_stack = false;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

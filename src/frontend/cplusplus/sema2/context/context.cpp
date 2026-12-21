@@ -367,22 +367,27 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
     return {storage, made};
 }
 
-Function Context::builtin_function(BuiltinFunction which, Location at,
-                                   Name name, Type returns,
+Function Context::builtin_function(const BuiltinDescriptor &builtin,
+                                   Location at, Name name, Type returns,
                                    CheckedSpan<const Type> parameters)
 {
-    Optional<Function> &made = builtin_functions[static_cast<uint32_t>(which)];
+    Optional<Function> &made =
+        builtin_functions[static_cast<uint32_t>(builtin.id)];
     if (made)
         return *made;
     FunctionParameters list = parameters_start();
+    list.non_throwing = builtin.nothrow;
     for (Type parameter : parameters)
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
+    ConstexprKind constexpr_kind = ConstexprKind::None;
+    if (builtin.constexpr_)
+        constexpr_kind = ConstexprKind::Constexpr;
     made = declare_hidden_function(global, at, name, returns, list,
-                                   ConstexprKind::None);
+                                   constexpr_kind);
     storage
         .functions[storage.declarations[made->index()].detail.function_record()]
-        .builtin = which;
+        .builtin = builtin.id;
     return *made;
 }
 

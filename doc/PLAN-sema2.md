@@ -1094,15 +1094,20 @@ through `as<Declaration>()`, whose kind check makes it empty.
 
 ### Builtins (#1526)
 
-`rules/expression/builtin-call.cpp`: `__builtin_expect` and
-`__builtin_alloca` are functions declared on first use
-(`Context::builtin_function`, `BuiltinFunction`), so their arguments
-convert as of any call and lowering gives each its operation;
-`__builtin_addressof` is the built-in `&`; `__builtin_constant_p` is 1
-or 0 by the evaluator, its operand unevaluated.  Not yet: a dependent
-operand of `__builtin_constant_p`, and one reading a const variable it
-cannot evaluate (clang folds some).  `alloca`'s block inside a variable
-length array's scope is freed with that array.
+`tools/gen-builtin-registrations.py` writes `frontend/sema2-builtins.h`
+from Clang's records: each builtin's id, spelling, signature and
+attributes (`SEMA2_BUILTINS` names what sema2 implements and the contract
+it was written for; a changed record fails the build).
+`rules/expression/builtin-call.cpp` checks the custom ones
+(`__builtin_addressof` is the built-in `&`, `__builtin_constant_p` is 1
+or 0 by the evaluator, its operand unevaluated) and declares the others
+on first use (`Context::builtin_function`), nonthrowing and constexpr as
+their records say, so arguments convert as of any call;
+`Evaluator::builtin_call` and lowering give each its operation.  Not yet:
+a dependent operand of `__builtin_constant_p`, one reading a const
+variable it cannot evaluate (clang folds some), and lowering
+`__builtin_alloca` where a variable length array is in scope (the
+array's end would give the block back, as GCC documents of its own).
 
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 

@@ -23,13 +23,32 @@ static EvaluationResult unsupported_call(Expression call, const char *what)
             .what = what};
 }
 
+/* [impl.clang]: __builtin_expect's value is its first argument, both
+   evaluated */
+EvaluationResult Evaluator::builtin_call(Expression call, BuiltinId builtin)
+{
+    if (builtin != BuiltinId::Expect)
+        return failed_call(Violation::NonConstexprCall, call);
+    Expression::Arguments arguments = call.arguments();
+    auto next = arguments.begin();
+    EvaluationResult first = evaluate(*next);
+    if (first.status != EvaluationStatus::Value)
+        return first;
+    EvaluationResult second = evaluate(*++next);
+    if (second.status != EvaluationStatus::Value)
+        return second;
+    return first;
+}
+
 EvaluationResult Evaluator::call(Expression call)
 {
+    Function f = call.called();
+    if (f.builtin() != BuiltinId::None)
+        return builtin_call(call, f.builtin());
     /* (lowering calls what the program calls; only a constant
        initialization asks a call's value) */
     if (folding())
         return {.status = EvaluationStatus::NotConstant};
-    Function f = call.called();
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
         return failed_call(Violation::NonConstexprCall, call);

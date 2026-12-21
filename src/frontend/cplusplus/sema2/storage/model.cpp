@@ -823,7 +823,7 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
-BuiltinFunction Function::builtin() const
+BuiltinId Function::builtin() const
 {
     return record().builtin;
 }

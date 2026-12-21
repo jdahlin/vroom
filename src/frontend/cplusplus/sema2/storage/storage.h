@@ -605,7 +605,7 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
-        BuiltinFunction builtin{};
+        BuiltinId builtin{};
         bool inline_ = false;
         bool static_member = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */

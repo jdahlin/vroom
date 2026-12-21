@@ -1,8 +1,8 @@
 /*
  * builtin-call.cpp: [impl.clang] calls of the builtins no declaration
- * names.  __builtin_addressof and __builtin_constant_p are rules of their
- * operand; the others are functions declared on first use, so that
- * arguments convert as of any call.
+ * names, by the generated builtin_table.  The custom-checked ones and
+ * __builtin_is_constant_evaluated are rules here; the others are functions
+ * declared on first use, so that arguments convert as of any call.
  */
 #include "expressions.h"
 #include "constant-expression.h"
@@ -12,44 +12,35 @@
 namespace cplusplus::sema2
 {
 
-enum class BuiltinSpelled : uint8_t {
-    Expect,
-    Alloca,
-    AddressOf,
-    ConstantP,
-};
-
-struct BuiltinSpelling {
-    const char *name;
-    BuiltinSpelled builtin;
-    uint32_t arguments;
-};
-
-constexpr std::array builtin_spellings = {
-    BuiltinSpelling{.name = "__builtin_expect",
-                    .builtin = BuiltinSpelled::Expect,
-                    .arguments = 2},
-    BuiltinSpelling{.name = "__builtin_alloca",
-                    .builtin = BuiltinSpelled::Alloca,
-                    .arguments = 1},
-    BuiltinSpelling{.name = "__builtin_addressof",
-                    .builtin = BuiltinSpelled::AddressOf,
-                    .arguments = 1},
-    BuiltinSpelling{.name = "__builtin_constant_p",
-                    .builtin = BuiltinSpelled::ConstantP,
-                    .arguments = 1},
-};
-
-static Optional<BuiltinSpelling> spelled_builtin(const Context &context,
-                                                 Name name)
+static Optional<const BuiltinDescriptor &>
+spelled_builtin(const Context &context, Name name)
 {
     size_t length = 0;
     const char *spelled = context.spelling(name, &length);
-    for (const BuiltinSpelling &entry : builtin_spellings)
-        if (length == strlen(entry.name) &&
-            memcmp(spelled, entry.name, length) == 0)
+    for (const BuiltinDescriptor &entry : builtin_table)
+        if (length == strlen(entry.spelling) &&
+            memcmp(spelled, entry.spelling, length) == 0)
             return entry;
     return none_value;
+}
+
+static Type builtin_type(Context &context, BuiltinType type)
+{
+    switch (type) {
+    case BuiltinType::Bool:
+        return Type::fundamental(FundamentalType::Bool);
+    case BuiltinType::Int:
+        return Type::fundamental(FundamentalType::Int);
+    case BuiltinType::LongInt:
+        return Type::fundamental(FundamentalType::LongInt);
+    case BuiltinType::Size:
+        return Type::fundamental(context.size_type());
+    case BuiltinType::VoidPointer:
+        return context.pointer_to(Type::fundamental(FundamentalType::Void));
+    case BuiltinType::None:
+        break;
+    }
+    VBUG("a custom-checked builtin's type");
 }
 
 /* [impl.clang]: clang folds some reads of a const variable that no
@@ -74,23 +65,25 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
                               const ScratchFrame<SyntaxElement> &written)
 {
-    Optional<BuiltinSpelling> spelled = spelled_builtin(context, name);
-    if (!spelled)
+    Optional<const BuiltinDescriptor &> builtin =
+        spelled_builtin(context, name);
+    if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() != spelled->arguments)
+    if (arguments.size() != builtin->arguments)
         return context.ill_formed(place, "expr.call",
                                   "a builtin called with {} arguments, not "
                                   "{}",
-                                  arguments.size(), spelled->arguments);
-    switch (spelled->builtin) {
-    case BuiltinSpelled::AddressOf: {
+                                  arguments.size(),
+                                  static_cast<uint32_t>(builtin->arguments));
+    switch (builtin->id) {
+    case BuiltinId::AddressOf: {
         /* (the built-in &, whatever the operand's class overloads) */
         auto address = address_or_indirection(place, false, arguments[0]);
         if (!address)
             return address.failure();
         return Optional<Expression>(*address);
     }
-    case BuiltinSpelled::ConstantP: {
+    case BuiltinId::ConstantP: {
         Expression operand = arguments[0];
         if (operand.is_value_dependent() || operand.is_type_dependent())
             return context.not_yet(place, "temp.dep.constexpr",
@@ -119,21 +112,23 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             place, Type::fundamental(FundamentalType::Int), constant,
             LiteralCategory::Integer));
     }
-    case BuiltinSpelled::Expect:
-    case BuiltinSpelled::Alloca:
+    /* [meta.const.eval] */
+    case BuiltinId::IsConstantEvaluated:
+        return Optional<Expression>(new (context) TypeTraitExpression(
+            place, Type::fundamental(FundamentalType::Bool), 0,
+            TypeTraitKind::IsConstantEvaluated, {}));
+    case BuiltinId::Expect:
+    case BuiltinId::Alloca:
         break;
+    case BuiltinId::None:
+        VBUG("no builtin in the table");
     }
-    Type long_ = Type::fundamental(FundamentalType::LongInt);
-    std::array<Type, 2> types = {long_, long_};
-    Type returns = long_;
-    BuiltinFunction which = BuiltinFunction::Expect;
-    if (spelled->builtin == BuiltinSpelled::Alloca) {
-        which = BuiltinFunction::Alloca;
-        types[0] = Type::fundamental(context.size_type());
-        returns = context.pointer_to(Type::fundamental(FundamentalType::Void));
-    }
+    ScratchFrame<Type> types(context.scratch);
+    for (uint32_t i = 0; i < builtin->arguments; i++)
+        types.append(builtin_type(context, builtin->parameters[i]));
     Function function = context.builtin_function(
-        which, place, name, returns, {types.data(), spelled->arguments});
+        *builtin, place, name, builtin_type(context, builtin->returns),
+        types.span());
     OverloadResolution resolution(context, place, name, arguments);
     resolution.consider(function);
     ScratchFrame<ConversionSequence> sequences(context.scratch);

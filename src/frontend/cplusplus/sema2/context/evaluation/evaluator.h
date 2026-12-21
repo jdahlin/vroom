@@ -155,6 +155,7 @@ class Evaluator
         uint32_t slot;
     };
     EvaluationResult call(Expression call);
+    EvaluationResult builtin_call(Expression call, BuiltinId builtin);
     EvaluationResult called(Expression call, Function f, Statement body);
     EvaluationResult invoke(Expression call, Function f, Statement body,
                             bool arguments);

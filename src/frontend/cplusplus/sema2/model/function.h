@@ -10,6 +10,7 @@
 #include "statement.h"
 #include "iterator.h"
 #include "instantiation.h"
+#include "frontend/sema2-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -140,16 +141,6 @@ struct MemberInitializer {
     Expression initializer;
 };
 
-/* [impl.clang]: the builtin functions the compiler declares on first use,
-   called as any function is; lowering gives each its operation */
-enum class BuiltinFunction : uint8_t {
-    None,
-    /* long __builtin_expect(long, long): its first argument */
-    Expect,
-    /* void *__builtin_alloca(size_t): stack of the function's lifetime */
-    Alloca,
-};
-
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
@@ -204,7 +195,7 @@ class Function : public Declaration
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
-    BuiltinFunction builtin() const;
+    BuiltinId builtin() const;
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member

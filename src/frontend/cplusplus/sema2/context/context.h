@@ -242,10 +242,11 @@ class Context : public Diagnostics
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);
-    /* [impl.clang]: the builtin function `which`, declared on first use
-       with these parameters, found by no name lookup */
-    Function builtin_function(BuiltinFunction which, Location at, Name name,
-                              Type returns, CheckedSpan<const Type> parameters);
+    /* [impl.clang]: the function of `builtin`, declared on first use of
+       these types, found by no name lookup */
+    Function builtin_function(const BuiltinDescriptor &builtin, Location at,
+                              Name name, Type returns,
+                              CheckedSpan<const Type> parameters);
     /* [namespace.memdef]/3: a function a friend declaration first
        declares, a member of `target` its name is not introduced in */
     Function declare_hidden_function(Scope target, Location at, Name name,
@@ -569,7 +570,7 @@ class Context : public Diagnostics
     Optional<Function> function_;
     Optional<Class> initializer_class;
     Optional<Class> va_list_class;
-    std::array<Optional<Function>, 3> builtin_functions;
+    std::array<Optional<Function>, builtin_id_count> builtin_functions;
     /* std, declared for std::__va_list alone: a namespace-definition of
        std reveals it */
     Optional<Namespace> implicit_std;
