@@ -1,0 +1,60 @@
+/*
+ * constant-expression.h: [expr.const] (doc/PLAN-sema2-constexpr.md): what
+ * the evaluation of an expression (context/evaluation/) means for the
+ * program, and its diagnostics.
+ */
+#pragma once
+
+#include "../../context/evaluation/evaluator.h"
+
+namespace cplusplus::sema2
+{
+
+class ConstantExpressionRules
+{
+  public:
+    explicit ConstantExpressionRules(Context &context)
+        : context(context), evaluator(context, EvaluationPurpose::Language)
+    {
+    }
+    /* what is reported of an expression with no value: what is not
+       analysed yet, nothing, or a note at the first operation that has no
+       value, as clang's */
+    enum class Report : uint8_t { Refusals, Nothing, Notes };
+    /* [expr.const]: the value of a constant expression */
+    Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
+    /* clang's notes of why `prvalue`, initializing a `declared`, is no
+       constant expression (no `declared`: not a variable's initializer) */
+    void explain(Expression prvalue, Optional<Type> declared);
+    /* a refusal was left unreported (Report::Nothing or Notes) since it was
+       last forgotten: "not constant" was then not the whole answer */
+    bool refused_quietly() const
+    {
+        return refused;
+    }
+    void forget_refusals()
+    {
+        refused = false;
+    }
+
+  private:
+    [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
+                                           Optional<Type> declared);
+    [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,
+                                                 Optional<Type> declared);
+    [[gnu::cold, gnu::noinline]] void
+    note_not_constant(const EvaluationResult &result);
+    /* a note at the read, `pattern`'s {} the variable's name, then "declared
+       here" at the variable */
+    [[gnu::cold, gnu::noinline]] void note_read(const EvaluationResult &result,
+                                                const char *pattern);
+    Context &context;
+    Evaluator evaluator;
+    bool refused = false;
+    /* the last expression found to have no value and what was found, so
+       that explaining it evaluates nothing again */
+    Optional<Expression> failed;
+    EvaluationResult failure;
+};
+
+} // namespace cplusplus::sema2

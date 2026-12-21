@@ -1,0 +1,1 @@
+sema2-constant-call-not-yet.cpp:4:22: error: -fsema2 does not analyse the constant evaluation of a call yet [expr.const]

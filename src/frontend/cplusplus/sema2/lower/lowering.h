@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../context/context.h"
+#include "../context/evaluation/evaluator.h"
 #include "back-end.h"
 
 namespace cplusplus::sema2
@@ -16,13 +17,14 @@ class Lowering
   public:
     /* how a value of `type` is held: none for one not lowered yet */
     Optional<codegen::gen::Scalar> scalar_of(Type type) const;
-    Lowering(Context &context, BackEnd &back_end, bool statistics)
-        : context(context), back_end(back_end), statistics(statistics)
+    Lowering(Context &context, BackEnd &back_end)
+        : context(context), back_end(back_end),
+          folding(context, EvaluationPurpose::Folding)
     {
     }
     uint64_t constant_visits() const
     {
-        return constant_visit_count;
+        return folding.visits();
     }
     /* every entity of the translation unit's namespaces, in declaration
        order */
@@ -94,7 +96,6 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
-    Optional<int64_t> constant_impl(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -138,6 +139,7 @@ class Lowering
 
     Context &context;
     BackEnd &back_end;
+    Evaluator folding;
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
@@ -152,9 +154,6 @@ class Lowering
     Optional<AssignmentState> assignment;
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
-    bool evaluating_initializer = false;
-    bool statistics;
-    uint64_t constant_visit_count = 0;
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;
@@ -189,8 +188,8 @@ class Lowering
        destroys back to */
     struct JumpTarget {
         codegen::gen::Label break_to, continue_to;
-        bool continues;
-        uint32_t mark;
+        bool continues = false;
+        uint32_t mark = 0;
     };
     OwnedArray<JumpTarget> jump_targets;
     /* [stmt.switch]: the case labels of the switches being lowered, the

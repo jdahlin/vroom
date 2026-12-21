@@ -1,0 +1,397 @@
+/*
+ * expression.cpp: the evaluation of expressions (evaluator.h).
+ */
+#include "evaluator.h"
+#include "../restore.h"
+
+namespace cplusplus::sema2
+{
+
+namespace
+{
+
+EvaluationResult value_of(uint64_t value)
+{
+    return {.value = value};
+}
+
+/* no value, and nothing a note says */
+EvaluationResult not_constant()
+{
+    return {.status = EvaluationStatus::NotConstant};
+}
+
+EvaluationResult violated(Violation violation, Expression at)
+{
+    return {.status = EvaluationStatus::NotConstant,
+            .violation = violation,
+            .at = at};
+}
+
+EvaluationResult violated(Violation violation, Expression at, Variable variable)
+{
+    EvaluationResult result = violated(violation, at);
+    result.variable = variable;
+    return result;
+}
+
+EvaluationResult unsupported(Expression at, const char *subclause,
+                             const char *what)
+{
+    return {.status = EvaluationStatus::Unsupported,
+            .unsupported_at = at,
+            .subclause = subclause,
+            .what = what};
+}
+
+bool has_value(const EvaluationResult &result)
+{
+    return result.status == EvaluationStatus::Value;
+}
+
+/* an operation's value, or its fault at `at` */
+EvaluationResult operated(Expression at, const OperationValue &value,
+                          uint64_t operand, const char *too_wide)
+{
+    if (value.fault == OperationFault::None)
+        return value_of(value.value);
+    if (value.fault == OperationFault::NotModelled)
+        return unsupported(at, "expr.const", too_wide);
+    EvaluationResult result = violated(Violation::Operation, at);
+    result.operation = value;
+    result.operand = operand;
+    return result;
+}
+
+} // namespace
+
+EvaluationResult Evaluator::evaluate(Expression prvalue)
+{
+    ++visit_count;
+    if (!folding() || in_initializer)
+        return evaluate_node(prvalue);
+    if (prvalue.lowering_nonconstant())
+        return not_constant();
+    EvaluationResult result = evaluate_node(prvalue);
+    if (!has_value(result))
+        context.mark_lowering_nonconstant(prvalue);
+    return result;
+}
+
+/* [conv.lval]: the value of the object a glvalue designates */
+EvaluationResult Evaluator::read(Expression prvalue)
+{
+    Expression glvalue = prvalue.operand();
+    if (!folding()) {
+        /* a call's glvalue (of a function returning a reference): the
+           call's own rule, /5.2 */
+        if (glvalue.is_call() || glvalue.kind() == ExpressionKind::Assignment)
+            return evaluate(glvalue);
+        /* /5.8: through a pointer, the object it points to (addresses are
+           not modelled yet) */
+        if (glvalue.kind() == ExpressionKind::Indirection)
+            return unsupported(prvalue, "expr.const",
+                               "a read through a pointer");
+        /* a member of a constant object waits for the objects' values
+           (aggregate initialization) */
+        if (glvalue.kind() == ExpressionKind::Member)
+            return unsupported(prvalue, "expr.const",
+                               "a read of a class member");
+    }
+    if (glvalue.kind() != ExpressionKind::Name)
+        return not_constant();
+    auto variable = glvalue.named().as_variable();
+    if (!variable)
+        return not_constant();
+    if (!variable->is_potentially_constant())
+        return violated(Violation::NonConstantVariable, glvalue, *variable);
+    /* (none in its own initializer, `constexpr int b = b;`, nor before
+       its definition: /5.8 asks an object "initialized with a constant
+       expression", /4 its initializing declaration reachable; a const one
+       initialized by a call is not constant-initialized, /2) */
+    auto initializer = variable->initializer();
+    if (!initializer) {
+        /* [basic.life]/1: a defined variable whose initializer is not yet
+           known is read inside it, before its lifetime begins;
+           [expr.const]/5.8 asks one "whose lifetime began within the
+           evaluation" or that is usable in constant expressions */
+        if (variable->is_defined())
+            return violated(Violation::OutsideLifetime, glvalue, *variable);
+        return violated(Violation::UnknownInitializer, glvalue, *variable);
+    }
+    if (variable->constant_state() == ConstantState::Constant)
+        return value_of(variable->constant_value());
+    if (variable->constant_state() != ConstantState::Unknown)
+        return violated(Violation::InitializerNotConstant, glvalue, *variable);
+    context.begin_constant(*variable);
+    EvaluationResult result;
+    {
+        Restore<bool> evaluating(in_initializer, true);
+        result = evaluate(*initializer);
+    }
+    /* a value is final, and so is "not constant"; an unsupported one, and
+       lowering's fold, leave the question open */
+    Optional<Optional<uint64_t>> found;
+    if (!folding() && has_value(result))
+        found = Optional<uint64_t>(result.value);
+    else if (!folding() && result.status == EvaluationStatus::NotConstant)
+        found = Optional<uint64_t>();
+    context.end_constant(*variable, found);
+    if (has_value(result))
+        return result;
+    /* the note is of this expression's operations, not of the variable's
+       initializer */
+    result.violation = Violation::InitializerNotConstant;
+    result.at = glvalue;
+    result.variable = *variable;
+    return result;
+}
+
+/* [expr.const]/5.7: "an operation that would have undefined behavior":
+   [expr.static.cast]/10, of an enumeration whose underlying type is not
+   fixed, "the value is unchanged if the original value is within the
+   range of the enumeration values ([dcl.enum]), and otherwise, the
+   behavior is undefined" (/8: the values of a hypothetical integer type
+   of M bits) */
+EvaluationResult Evaluator::within_enumeration(Expression conversion,
+                                               uint64_t operand,
+                                               uint64_t converted)
+{
+    auto e = conversion.type().as_enumeration();
+    if (!e || e->has_fixed_underlying_type())
+        return value_of(converted);
+    Type from = conversion.operand().type();
+    if (from.is_floating_point())
+        return value_of(converted);
+    bool from_signed = context.is_signed(from.representation());
+    unsigned m = e->value_bits();
+    /* (M of 65 bits is refused before: the shifts below need M <= 64) */
+    VCHECK(m <= 64);
+    bool negative = from_signed && static_cast<int64_t>(operand) < 0;
+    uint64_t low = 0, high = UINT64_MAX;
+    if (e->has_signed_values()) {
+        high = (uint64_t{1} << (m - 1)) - 1;
+        low = ~high;
+    } else if (m < 64) {
+        high = (uint64_t{1} << m) - 1;
+    }
+    bool within = false;
+    if (negative)
+        within = e->has_signed_values() &&
+                 static_cast<int64_t>(operand) >= static_cast<int64_t>(low);
+    else
+        within = operand <= high;
+    if (within)
+        return value_of(converted);
+    EvaluationResult result = violated(Violation::EnumerationRange, conversion);
+    result.operand = operand;
+    result.low = low;
+    result.high = high;
+    return result;
+}
+
+/* a null pointer's value is the constant's; a qualification or void
+   conversion keeps its operand's */
+EvaluationResult Evaluator::conversion(Expression prvalue)
+{
+    /* /5.15: "a reinterpret_cast" is not a core constant expression */
+    if (!folding() && prvalue.written_cast() == WrittenCast::Reinterpret)
+        return violated(Violation::ReinterpretCast, prvalue);
+    switch (prvalue.conversion()) {
+    case ConversionKind::ArrayToPointer:
+    case ConversionKind::FunctionToPointer:
+    case ConversionKind::DerivedToBase:
+        return unsupported(prvalue, "expr.const", "an address constant");
+    /* (a void expression has no value to be constant) */
+    case ConversionKind::ToVoid:
+        return not_constant();
+    /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
+       [conv.double], [conv.fpint]: the value of the destination type */
+    case ConversionKind::IntegralPromotion:
+    case ConversionKind::Integral:
+    case ConversionKind::Boolean:
+    case ConversionKind::FloatingPromotion:
+    case ConversionKind::FloatingConversion:
+    case ConversionKind::FloatingIntegral: {
+        EvaluationResult operand = evaluate(prvalue.operand());
+        if (!has_value(operand))
+            return operand;
+        OperationValue value = context.converted_value(
+            operand.value, prvalue.operand().type().representation(),
+            prvalue.type().representation());
+        /* [dcl.enum]/8: values of a negative one and one of 2^63 or more
+           need M of 65 bits, which no 64-bit value models ([impl.clang]'s
+           range wraps there): refused */
+        if (auto e = prvalue.type().as_enumeration();
+            !folding() && e && !e->has_fixed_underlying_type() &&
+            e->value_bits() > 64)
+            return unsupported(prvalue, "dcl.enum",
+                               "a cast to an enumeration whose values need "
+                               "more than 64 bits");
+        if (!folding() && value.fault == OperationFault::None)
+            return within_enumeration(prvalue, operand.value, value.value);
+        return operated(prvalue, value, operand.value,
+                        "a conversion to a type of more than 64 bits");
+    }
+    case ConversionKind::NullPointer:
+    case ConversionKind::PointerToVoid:
+    case ConversionKind::Qualification:
+    case ConversionKind::Identity:
+    case ConversionKind::FunctionPointer:
+        break;
+    }
+    return evaluate(prvalue.operand());
+}
+
+EvaluationResult Evaluator::evaluate_node(Expression prvalue)
+{
+    switch (prvalue.kind()) {
+    /* [temp.dep.constexpr]: its value is the instantiation's */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
+        return unsupported(prvalue, "temp.dep.constexpr",
+                           "a value-dependent constant expression");
+    /* [temp.dep.constexpr]: of a dependent type, the instantiation's */
+    case ExpressionKind::TypeTrait:
+        if (prvalue.is_value_dependent())
+            return unsupported(prvalue, "temp.dep.constexpr",
+                               "a value-dependent constant expression");
+        return value_of(prvalue.value());
+    case ExpressionKind::Literal:
+    case ExpressionKind::Noexcept:
+    case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
+        return value_of(prvalue.value());
+    case ExpressionKind::LvalueToRvalue:
+        return read(prvalue);
+    /* /5.2: "an invocation of a non-constexpr function" is not a core
+       constant expression; of a constexpr function, its evaluation
+       decides */
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+        if (prvalue.called().constexpr_kind() == ConstexprKind::None)
+            return violated(Violation::NonConstexprCall, prvalue);
+        return unsupported(prvalue, "expr.const",
+                           "the constant evaluation of a call");
+    /* (addresses are not modelled yet: no pointer's value is known) */
+    case ExpressionKind::IndirectCall:
+        return unsupported(prvalue, "expr.const",
+                           "the constant evaluation of a call through a "
+                           "pointer");
+    /* /5.1: "this ([expr.prim.this]), except in a constexpr function
+       ([dcl.constexpr]) that is being evaluated as part of E" (no constexpr
+       function's body is evaluated yet); a temporary of class type has no
+       value of the model's */
+    case ExpressionKind::Name:
+    case ExpressionKind::This:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::Construct:
+    case ExpressionKind::ValueInitialize:
+    case ExpressionKind::Aggregate:
+    case ExpressionKind::Assignment:
+    case ExpressionKind::Assigned:
+    case ExpressionKind::PostIncrement:
+        break;
+    case ExpressionKind::Conversion:
+        return conversion(prvalue);
+    /* /11: an address of an object of static storage duration or of a
+       function is a constant (addresses are not modelled yet) */
+    case ExpressionKind::AddressOf:
+        return unsupported(prvalue, "expr.const", "an address constant");
+    /* (a glvalue, never a prvalue) */
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
+        return not_constant();
+    case ExpressionKind::Unary: {
+        EvaluationResult operand = evaluate(prvalue.operand());
+        if (!has_value(operand))
+            return operand;
+        return operated(prvalue,
+                        context.unary_value(prvalue.unary_operator(),
+                                            operand.value,
+                                            prvalue.type().representation()),
+                        0, "an operation on a type of more than 64 bits");
+    }
+    /* /5.7: "an operation that would have undefined behavior as specified
+       in [intro] through [cpp]" is not a core constant expression */
+    case ExpressionKind::Binary: {
+        /* (an address is not a constant the lowering folds) */
+        if (folding() && (prvalue.left().type().as_pointer() ||
+                          prvalue.right().type().as_pointer()))
+            return not_constant();
+        EvaluationResult left = evaluate(prvalue.left());
+        if (!has_value(left))
+            return left;
+        EvaluationResult right = evaluate(prvalue.right());
+        if (!has_value(right))
+            return right;
+        return operated(
+            prvalue,
+            context.binary_value(
+                prvalue.binary_operator(), left.value,
+                prvalue.left().type().unqualified().representation(),
+                right.value,
+                prvalue.right().type().unqualified().representation()),
+            right.value, "an operation on a type of more than 64 bits");
+    }
+    /* [expr.log.and]/1: "the second operand is not evaluated if the first
+       operand is false"; [expr.log.or]/1: "if the first operand evaluates
+       to true" */
+    case ExpressionKind::Logical: {
+        EvaluationResult left = evaluate(prvalue.left());
+        if (!has_value(left))
+            return left;
+        if ((left.value != 0) != prvalue.is_logical_and())
+            return value_of(static_cast<uint64_t>(left.value != 0));
+        EvaluationResult right = evaluate(prvalue.right());
+        if (!has_value(right))
+            return right;
+        return value_of(static_cast<uint64_t>(right.value != 0));
+    }
+    /* [expr.cond]/1: "only one of the second and third expressions is
+       evaluated" */
+    case ExpressionKind::Conditional: {
+        if (!prvalue.is_prvalue() || prvalue.type().is_void())
+            return unsupported(prvalue, "expr.const", "a conditional glvalue");
+        EvaluationResult condition = evaluate(prvalue.condition());
+        if (!has_value(condition))
+            return condition;
+        if (condition.value)
+            return evaluate(prvalue.if_true());
+        return evaluate(prvalue.if_false());
+    }
+    /* [expr.comma]/1: the left operand, then the right's value (of a left
+       operand that is not a prvalue, its evaluation is not modelled) */
+    case ExpressionKind::Comma: {
+        Expression left = prvalue.left();
+        if (left.kind() == ExpressionKind::Conversion &&
+            left.conversion() == ConversionKind::ToVoid)
+            left = left.operand();
+        if (!left.is_prvalue())
+            return unsupported(prvalue, "expr.const",
+                               "a comma operator of a glvalue operand");
+        EvaluationResult first = evaluate(left);
+        if (!has_value(first))
+            return first;
+        return evaluate(prvalue.right());
+    }
+    }
+    /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
+       [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
+       literal type that refers to a non-volatile object whose lifetime
+       began within the evaluation of E" (no object's lifetime begins in
+       the expressions evaluated here: a constexpr function's body is not
+       yet) */
+    if (prvalue.kind() == ExpressionKind::Assignment ||
+        prvalue.kind() == ExpressionKind::PostIncrement)
+        return violated(Violation::Modification, prvalue);
+    return not_constant();
+}
+
+} // namespace cplusplus::sema2

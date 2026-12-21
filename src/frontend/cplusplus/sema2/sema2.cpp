@@ -53,7 +53,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit)
     if (s.context.errors() || !unit)
         return s.context.errors();
     BackEnd back_end(*unit);
-    Lowering lowering(s.context, back_end, s.statistics);
+    Lowering lowering(s.context, back_end);
     lowering.translation_unit();
     if (s.statistics)
         dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",

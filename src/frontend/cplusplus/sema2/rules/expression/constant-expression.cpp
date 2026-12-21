@@ -1,0 +1,196 @@
+/*
+ * constant-expression.cpp: [expr.const] (constant-expression.h).
+ */
+#include "constant-expression.h"
+
+#include <bit>
+
+namespace cplusplus::sema2
+{
+
+/* [impl.clang] the significant digits clang prints of a float's or a
+   double's value in a note: APFloat's default, 2 + p * 59 / 196 of a
+   significand of p bits */
+static unsigned note_digits(FundamentalType type)
+{
+    if (type == FundamentalType::Float)
+        return 2 + 24 * 59 / 196;
+    return 2 + 53 * 59 / 196;
+}
+
+Analysed<Optional<uint64_t>>
+ConstantExpressionRules::evaluate(Expression prvalue, Report report)
+{
+    EvaluationResult result = evaluator.evaluate(prvalue);
+    if (result.status == EvaluationStatus::Value)
+        return Optional<uint64_t>(result.value);
+    if (result.status == EvaluationStatus::Unsupported) {
+        if (report == Report::Refusals)
+            return context.not_yet(result.unsupported_at->where(),
+                                   result.subclause, result.what);
+        refused = true;
+    }
+    failed = prvalue;
+    failure = result;
+    if (report == Report::Notes)
+        note(result, none_value);
+    return Optional<uint64_t>();
+}
+
+void ConstantExpressionRules::explain(Expression prvalue,
+                                      Optional<Type> declared)
+{
+    if (!failed || *failed != prvalue) {
+        EvaluationResult result = evaluator.evaluate(prvalue);
+        if (result.status == EvaluationStatus::Value)
+            return;
+        failed = prvalue;
+        failure = result;
+    }
+    note(failure, declared);
+}
+
+/* clang's notes of why an evaluation has no value */
+void ConstantExpressionRules::note(const EvaluationResult &result,
+                                   Optional<Type> declared)
+{
+    switch (result.violation) {
+    case Violation::None:
+        return;
+    case Violation::NonConstantVariable:
+        note_not_constant(result);
+        return;
+    case Violation::UnknownInitializer:
+        note_read(result, "initializer of '{}' is unknown");
+        return;
+    case Violation::OutsideLifetime:
+        context.note(result.at->where(),
+                     "read of object outside its lifetime is not "
+                     "allowed in a {}",
+                     "constant expression");
+        context.note(result.variable->where(), "declared here");
+        return;
+    case Violation::InitializerNotConstant:
+        note_read(result, "initializer of '{}' is not a constant expression");
+        return;
+    case Violation::Modification:
+        context.note(result.at->where(),
+                     "a constant expression cannot modify an object "
+                     "that is visible outside that {}",
+                     "expression");
+        return;
+    case Violation::ReinterpretCast:
+        context.note(result.at->where(),
+                     "{} is not allowed in a constant expression",
+                     "reinterpret_cast");
+        return;
+    case Violation::NonConstexprCall:
+        context.note(result.at->where(),
+                     "non-constexpr function '{}' cannot be used in "
+                     "a constant expression",
+                     result.at->called().name());
+        context.note(result.at->called().where(), "declared here");
+        return;
+    case Violation::EnumerationRange: {
+        Type type = result.at->type();
+        bool from_signed =
+            context.is_signed(result.at->operand().type().representation());
+        bool range_signed = type.as_enumeration()->has_signed_values();
+        context.note(
+            result.at->where(),
+            "integer value {} is outside the valid range of values "
+            "[{}, {}] for the enumeration type '{}'",
+            ModelInteger{.value = result.operand, .is_signed = from_signed},
+            ModelInteger{.value = result.low, .is_signed = range_signed},
+            ModelInteger{.value = result.high, .is_signed = range_signed},
+            type);
+        return;
+    }
+    case Violation::Operation:
+        note_fault(result, declared);
+        return;
+    }
+}
+
+/* clang's notes of an operation that is no constant expression */
+void ConstantExpressionRules::note_fault(const EvaluationResult &result,
+                                         Optional<Type> declared)
+{
+    Expression operation = *result.at;
+    Location at = operation.where();
+    switch (result.operation.fault) {
+    case OperationFault::DivisionByZero:
+        context.note(at, "division by zero");
+        return;
+    case OperationFault::Overflow:
+        context.note(at,
+                     "value {} is outside the range of representable values "
+                     "of type '{}'",
+                     result.operation.exact, operation.type());
+        return;
+    case OperationFault::ShiftCountNegative:
+        context.note(at, "negative shift count {}",
+                     ModelInteger{.value = result.operand, .is_signed = true});
+        return;
+    case OperationFault::ShiftCountTooLarge: {
+        Type left = operation.left().type();
+        context.note(at, "shift count {} >= width of type '{}' ({} bits)",
+                     common::Int128{result.operand}, left,
+                     common::Int128{context.width(left.representation())});
+        return;
+    }
+    /* (a conversion's: the operand's value, the type the declared one's,
+       cv-qualifiers kept, as clang's, of an implicit conversion; a
+       cast's shows its own type) */
+    case OperationFault::OutOfRange: {
+        FundamentalType from = operation.operand().type().representation();
+        Type shown = operation.type();
+        if (declared && !operation.is_explicit())
+            shown = *declared;
+        context.note(
+            at,
+            "value {} is outside the range of representable values "
+            "of type '{}'",
+            FloatingValue{.value = std::bit_cast<double>(result.operand),
+                          .digits = note_digits(from)},
+            shown);
+        return;
+    }
+    case OperationFault::NotANumber:
+        context.note(at, "floating point arithmetic produces a NaN");
+        return;
+    case OperationFault::None:
+    case OperationFault::NotModelled:
+        return;
+    }
+}
+
+void ConstantExpressionRules::note_read(const EvaluationResult &result,
+                                        const char *pattern)
+{
+    context.note(result.at->where(), pattern, result.variable->name());
+    context.note(result.variable->where(), "declared here");
+}
+
+/* clang's notes of a read of a variable that is not usable in constant
+   expressions ([expr.const]/4) */
+void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
+{
+    Variable variable = *result.variable;
+    if (variable.type().is_volatile()) {
+        context.note(result.at->where(),
+                     "read of volatile-qualified type '{}' is not allowed in "
+                     "a constant expression",
+                     variable.type());
+        return;
+    }
+    if (variable.scope().kind() == ScopeKind::FunctionParameters) {
+        note_read(result, "function parameter '{}' with unknown value cannot "
+                          "be used in a constant expression");
+        return;
+    }
+    note_read(result, "read of non-const variable '{}' is not allowed in a "
+                      "constant expression");
+}
+
+} // namespace cplusplus::sema2
