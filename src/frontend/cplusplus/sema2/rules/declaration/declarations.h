@@ -6,6 +6,7 @@
 #include "../../context/context.h"
 #include "../../model/template.h"
 #include "../../syntax/syntax.h"
+#include "attributes.h"
 
 namespace cplusplus::sema2
 {
@@ -24,7 +25,36 @@ struct DeclaratorMeaning {
     FunctionParameters parameters;
     /* [dcl.fct]/1: its cv-qualifier-seq as written, when it has one */
     SyntaxElement object_cv_written;
+    /* [dcl.meaning]/1: the attribute-specifier-seq after a declarator-id
+       that no parameters-and-qualifiers follows: of the entity, whose
+       kind its declaration decides (entity_attributes) */
+    SyntaxElement attributes;
+
+    /* [dcl.attr.grammar]/5: what the declaration's leading attributes
+       appertain to for this declarator: a function, or a variable (of a
+       class: `member`, a data member when not static) */
+    AttributeSubject declared(bool member, bool static_) const
+    {
+        if (function || type.as_function_type())
+            return AttributeSubject::Function;
+        if (member && !static_)
+            return AttributeSubject::DataMember;
+        return AttributeSubject::Variable;
+    }
 };
+
+/* [dcl.attr.grammar]/5: the attributes of the entity a declarator
+   declares: its declaration's leading ones and those after its
+   declarator-id */
+[[nodiscard]] inline Checked entity_attributes(Context &context,
+                                               SyntaxElement leading,
+                                               const DeclaratorMeaning &meaning,
+                                               AttributeSubject subject)
+{
+    if (Checked checked = attributes(context, leading, subject); !checked)
+        return checked;
+    return attributes(context, meaning.attributes, subject);
+}
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a
    decl-specifier-seq as a multiset ("freely intermixed ... in any order":
@@ -80,6 +110,10 @@ struct DeclSpecifiers {
     ConstexprSpecifier constexpr_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
+    /* [dcl.pre]/2: the declaration's attribute-specifier-seq, which
+       appertains to each entity its declarators declare (checked with
+       each) */
+    SyntaxElement attributes;
     /* [dcl.inline]/1: inline, where it is written */
     SyntaxElement inline_;
     /* [dcl.fct.spec]/2: virtual, where it is written */
@@ -205,7 +239,8 @@ class DeclarationRules
                                 bool composed);
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
     Checked
-    declarator_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes);
+    declarator_suffixes(ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
+                        SyntaxElement &entity);
     Analysed<Type>
     array_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
                    SyntaxElement declared, Type element);

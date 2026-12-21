@@ -40,8 +40,12 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](FunctionDefinition d) { (void)function_definition(d); },
         [&](SimpleDeclaration d) { (void)simple_declaration(d); },
         [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
+        /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
+           an attribute-declaration is implementation-defined": its
+           attributes appertain to nothing */
         [&](AttributeDeclaration d) {
-            context.not_yet(d, "dcl.pre", "an attribute-declaration");
+            (void)attributes(context, d.attribute_specifier_seq(),
+                             AttributeSubject::Nothing);
         },
         [&](AliasDeclaration d) { (void)alias_declaration(d); },
         [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },

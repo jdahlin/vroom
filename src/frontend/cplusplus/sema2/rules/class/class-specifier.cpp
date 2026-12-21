@@ -43,10 +43,12 @@ Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written)
 {
     syntax::ClassHead head = written.class_head();
-    if (head.attribute_specifier_seq()) {
-        return context.not_yet(head.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
-    }
+    /* [class.pre]/2: in a class-head, "The optional
+       attribute-specifier-seq appertains to the class" */
+    if (Checked checked = attributes(context, head.attribute_specifier_seq(),
+                                     AttributeSubject::Class);
+        !checked)
+        return checked.failure();
     if (!head.identifier()) {
         return context.not_yet(head, "class.pre",
                                "an unnamed class or a class-head-name with "
@@ -142,11 +144,17 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    "an explicit instantiation of this type");
         return *type->as_class();
     }
-    if (!key || written.attribute_specifier_seq() ||
+    if (!key || (written.attribute_specifier_seq() && !declaration_alone) ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())
         return context.not_yet(written, "dcl.type.elab",
                                "this elaborated-type-specifier");
+    /* [dcl.type.elab]/1: of `class-key attribute-specifier-seq identifier
+       ;` alone, they appertain to the class */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Class);
+        !checked)
+        return checked.failure();
     /* [dcl.type.elab]/2: "class-key attribute-specifier-seq_opt identifier
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
@@ -437,11 +445,6 @@ void DeclarationRules::member_specification(
 void DeclarationRules::member_declaration(
     syntax::MemberSimpleDeclaration written)
 {
-    if (written.attribute_specifier_seq()) {
-        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
-                        "an attribute");
-        return;
-    }
     if (!written.decl_specifier_seq()) {
         constructor_declaration(written);
         return;
@@ -458,15 +461,23 @@ void DeclarationRules::member_declaration(
         });
     else if (SyntaxElement id = written.identifier())
         declarators.append(id);
-    DeclSpecifiers flags;
+    DeclSpecifiers flags{.attributes = written.attribute_specifier_seq()};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
     if (!type)
         return;
+    /* [class.mem]/13: "The optional attribute-specifier-seq in a
+       member-declaration appertains to each of the entities declared by
+       the member-declarators" (none: checked here) */
+    if (declarators.empty() || flags.typedef_)
+        if (!attributes(context, flags.attributes, AttributeSubject::Declared))
+            return;
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
     if (flags.friend_) {
+        if (!attributes(context, flags.attributes, AttributeSubject::Declared))
+            return;
         friend_declaration(written, *type, flags, declarators);
         return;
     }
@@ -497,6 +508,9 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
 {
     syntax::MemberDeclaratorParts parts{.declarator = member};
     bool other = false;
+    /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
+       identifier, appertains to it */
+    SyntaxElement own_attributes;
     VirtualSpecifiers virtuals{
         .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
     if (!member.is_token())
@@ -504,17 +518,19 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
                 parts = syntax::member_declarator_parts(with);
-                other = with.attribute_specifier_seq() ||
-                        with.pure_specifier() || with.requires_clause();
+                other = with.pure_specifier() || with.requires_clause();
+                own_attributes = with.attribute_specifier_seq();
                 virt_specifiers(parts.virt_specifiers, virtuals);
             },
         });
     if (other) {
         context.not_yet(member, "class.mem",
-                        "a member-declarator with a pure-specifier, "
-                        "requires-clause or attribute");
+                        "a member-declarator with a pure-specifier or "
+                        "requires-clause");
         return;
     }
+    if (!attributes(context, own_attributes, AttributeSubject::DataMember))
+        return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member
        (neither is a variable: [basic.pre]/6) */
     if (flags.inline_ && parts.bit_field) {
@@ -524,6 +540,9 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     if (parts.bit_field) {
+        if (!attributes(context, flags.attributes,
+                        AttributeSubject::DataMember))
+            return;
         (void)bit_field(parts, type, flags);
         return;
     }
@@ -535,6 +554,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
     auto meaning = declarator(parts.declarator, type);
     if (!meaning || !member_storage(flags.storage, meaning->function))
+        return;
+    if (!entity_attributes(context, flags.attributes, *meaning,
+                           meaning->declared(true, flags.storage.kind ==
+                                                       StorageClass::Static)))
         return;
     if (flags.virtual_ && !meaning->function) {
         context.ill_formed(flags.virtual_, "dcl.fct.spec",
@@ -704,11 +727,15 @@ void DeclarationRules::member_function_definition(
     syntax::FunctionDefinition written,
     ScratchFrame<MemberFunctionBody> *bodies)
 {
-    if (written.attribute_specifier_seq() || written.requires_clause()) {
+    if (written.requires_clause()) {
         context.not_yet(written, "class.mfct",
                         "this member function definition");
         return;
     }
+    /* [dcl.fct.def.general]/1: they appertain to the function */
+    if (!attributes(context, written.attribute_specifier_seq(),
+                    AttributeSubject::Function))
+        return;
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
     DeclSpecifiers specifiers;
@@ -939,6 +966,10 @@ bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
 void DeclarationRules::constructor_declaration(
     syntax::MemberSimpleDeclaration written)
 {
+    /* [class.mem]/13: they appertain to the constructors declared */
+    if (!attributes(context, written.attribute_specifier_seq(),
+                    AttributeSubject::Function))
+        return;
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     if (MemberDeclaratorList list = written.member_declarator_list())
         list.visit(Overloaded{
@@ -957,14 +988,16 @@ void DeclarationRules::constructor_declaration(
             MemberDeclaratorWithParts with(member);
             syntax::MemberDeclaratorParts parts =
                 syntax::member_declarator_parts(with);
-            if (with.attribute_specifier_seq() || with.pure_specifier() ||
-                with.requires_clause() || parts.initializer ||
-                parts.bit_field) {
+            if (with.pure_specifier() || with.requires_clause() ||
+                parts.initializer || parts.bit_field) {
                 context.not_yet(member, "class.ctor",
                                 "a constructor's declarator with an "
-                                "initializer or attribute");
+                                "initializer");
                 continue;
             }
+            if (!attributes(context, with.attribute_specifier_seq(),
+                            AttributeSubject::Function))
+                continue;
             virt_specifiers(parts.virt_specifiers, virtuals);
             written_declarator = parts.declarator;
         }

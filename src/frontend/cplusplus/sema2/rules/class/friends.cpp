@@ -68,7 +68,8 @@ void DeclarationRules::friend_declaration(
             continue;
         }
         auto meaning = declarator(member, type);
-        if (!meaning)
+        if (!meaning || !attributes(context, meaning->attributes,
+                                    AttributeSubject::Declared))
             continue;
         /* [class.friend]/1: "A friend of a class is a function or class" */
         if (!meaning->function) {

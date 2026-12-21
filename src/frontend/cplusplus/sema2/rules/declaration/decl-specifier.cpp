@@ -42,6 +42,28 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             befriends || (specifier.is_token() &&
                           specifier.keyword() == StandardKeyword::Friend);
     for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
+        /* [dcl.spec]/1: "The optional attribute-specifier-seq in a
+           decl-specifier-seq appertains to the type determined by the
+           preceding decl-specifiers"; GNU's __attribute__ there, to the
+           declaration ([ext:gnu_attributes]); an alignment-specifier */
+        if (specifier.is_node() &&
+            specifier.is(SyntaxKind::AttributeSpecifierSeq,
+                         SyntaxKind::AttributeSpecifier)) {
+            if (Checked checked =
+                    attributes(context, specifier, AttributeSubject::Type);
+                !checked)
+                return checked.failure();
+            continue;
+        }
+        if (specifier.is_node() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier,
+                         SyntaxKind::AlignmentSpecifier)) {
+            if (Checked checked =
+                    attributes(context, specifier, AttributeSubject::Declared);
+                !checked)
+                return checked.failure();
+            continue;
+        }
         /* [temp.names]/1: a class template's template-id names a class */
         if (specifier.is_node() &&
             SimpleTemplateId::accepts(specifier.kind())) {

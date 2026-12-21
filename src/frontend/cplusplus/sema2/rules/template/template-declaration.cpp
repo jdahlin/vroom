@@ -505,10 +505,10 @@ Checked DeclarationRules::non_type_parameter(
     syntax::ParameterDeclaration written,
     ScratchFrame<TemplateParameter> *parameters)
 {
-    if (written.attribute_specifier_seq()) {
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
-    }
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Parameter);
+        !checked)
+        return checked.failure();
     /* [temp.param]/6: a non-type template-parameter "shall have one of the
        following (possibly cv-qualified) types: a structural type ..."
        ([temp.param]/7: a scalar type is one): any fundamental type but
@@ -554,11 +554,7 @@ void DeclarationRules::templated_simple_declaration(
     syntax::SimpleDeclaration written,
     const ScratchFrame<TemplateParameter> &parameters)
 {
-    if (written.attribute_specifier_seq()) {
-        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
-                        "an attribute");
-        return;
-    }
+    DeclSpecifiers leading{.attributes = written.attribute_specifier_seq()};
     SyntaxElement list = syntax::init_declarator_list(written);
     if (!list) {
         class_template(written.decl_specifier_seq(), parameters);
@@ -592,6 +588,9 @@ void DeclarationRules::templated_simple_declaration(
     }
     auto meaning = declarator(parts.declarator, *type);
     if (!meaning)
+        return;
+    if (!entity_attributes(context, leading.attributes, *meaning,
+                           meaning->declared(false, false)))
         return;
     if (meaning->function) {
         if (parts.initializer) {

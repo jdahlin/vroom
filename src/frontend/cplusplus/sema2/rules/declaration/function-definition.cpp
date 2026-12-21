@@ -21,9 +21,12 @@ namespace cplusplus::sema2
 Analysed<Function>
 DeclarationRules::function_definition(syntax::FunctionDefinition written)
 {
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
+    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
+       function-definition appertains to the function" */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Function);
+        !checked)
+        return checked.failure();
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");

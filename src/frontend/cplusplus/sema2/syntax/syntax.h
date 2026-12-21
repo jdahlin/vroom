@@ -252,85 +252,151 @@ inline LabelKind label_kind(LabeledStatement s)
     }
     return kind;
 }
-/* [dcl.attr.grammar]/1 (an attribute's name is a token; `other` set
- * instead for any other shape):
+/*
+ * [dcl.attr.grammar]/1:
+ *
  *     attribute-specifier:
  *         [ [ attribute-using-prefix_opt attribute-list ] ]
  *         alignment-specifier
  *     attribute:
  *         attribute-token attribute-argument-clause_opt
- * and GNU's __attribute__ (( ... )): one attribute, its attribute-token
- * (the namespace of an attribute-scoped-token or of the
- * attribute-using-prefix, {} without one, and the identifier) and its
- * attribute-argument-clause ({} without one); `other`: an
- * alignment-specifier or another kind of specifier, as it is */
+ *
+ * and GNU's __attribute__ (( ... )) ([ext:gnu_attributes]): one
+ * attribute, its attribute-token (the attribute-namespace of an
+ * attribute-scoped-token or of the attribute-using-prefix, {} without one,
+ * and its identifier or keyword), its arguments ({} without them: the
+ * attribute-argument-clause, or a GNU attribute with its parenthesized
+ * arguments) and whether it is GNU's __attribute__; `other`: an
+ * alignment-specifier, as it is
+ */
 struct SyntaxAttribute {
     SyntaxElement scope, name, arguments, other;
     bool gnu = false;
 };
-/* (an attribute, an attribute-scoped-token or an identifier, in a list
-   whose prefix is `scope`) */
-template <class Visit>
-void each_attribute_item(SyntaxElement item, SyntaxElement scope, bool gnu,
-                         Visit &visit)
+
+/* (one attribute-specifier's attributes as the parser keeps them: an
+   attribute node, or its tokens in the specifier or in a list, `gnu ::
+   name` among them) */
+struct AttributeTokens {
+    SyntaxElement prefix;
+    SyntaxAttribute current;
+    bool open = false;
+};
+template <class Visit> void attribute_finish(AttributeTokens &s, Visit &visit)
 {
-    SyntaxAttribute a{.scope = scope, .gnu = gnu};
-    SyntaxElement token = item;
-    if (!item.is_token() &&
-        item.is(SyntaxKind::Attribute, SyntaxKind::GnuAttribute)) {
-        token = item[0];
-        if (item.size() > 1)
-            a.arguments = item[1];
-    }
-    if (!token.is_token() && token.is(SyntaxKind::AttributeScopedToken)) {
-        a.scope = token[0];
-        token = token[2];
-    }
-    /* (any other shape, or a keyword as the identifier, [[msvc::constexpr]]:
-       as it is) */
-    if (!token.is_token() || !token.is_identifier()) {
-        visit(SyntaxAttribute{.other = item});
-        return;
-    }
-    a.name = token;
-    visit(a);
+    if (s.open)
+        visit(s.current);
+    s.open = false;
 }
+template <class Visit>
+void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
+                        Visit &visit)
+{
+    for (SyntaxElement e : node.elements()) {
+        if (e.is_token()) {
+            if (e.is(PreprocessingOpOrPunc::Comma)) {
+                attribute_finish(s, visit);
+                continue;
+            }
+            /* attribute-namespace :: : the name before is the scope */
+            if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+                s.current.scope = s.current.name;
+                s.current.name = {};
+                continue;
+            }
+            /* the specifier's [ [ ] ], __attribute__ ( ( ) ) */
+            if (e.is(PreprocessingOpOrPunc::LeftBracket,
+                     PreprocessingOpOrPunc::RightBracket) ||
+                e.is(PreprocessingOpOrPunc::LeftParenthesis,
+                     PreprocessingOpOrPunc::RightParenthesis) ||
+                e.extension_keyword() == ExtensionKeyword::Attribute)
+                continue;
+            if (s.open && !s.current.name) {
+                s.current.name = e;
+                continue;
+            }
+            attribute_finish(s, visit);
+            s.current = {.scope = s.prefix, .name = e, .gnu = gnu};
+            s.open = true;
+            continue;
+        }
+        if (e.is(SyntaxKind::AttributeUsingPrefix)) {
+            for (SyntaxElement part : SyntaxRef(e).elements())
+                if (part.is_identifier())
+                    s.prefix = part;
+            continue;
+        }
+        if (e.is(SyntaxKind::AttributeList, SyntaxKind::GnuAttributeList)) {
+            attribute_elements(SyntaxRef(e), gnu, s, visit);
+            continue;
+        }
+        /* (`gnu ::` before it: its scope) */
+        SyntaxElement scope = s.prefix;
+        if (s.open && !s.current.name) {
+            scope = s.current.scope;
+            s.open = false;
+        }
+        attribute_finish(s, visit);
+        /* attribute-token attribute-argument-clause, GNU's name ( ... );
+           an attribute-scoped-token alone */
+        if (e.is(SyntaxKind::Attribute, SyntaxKind::GnuAttribute,
+                 SyntaxKind::AttributeScopedToken)) {
+            AttributeTokens inner{.prefix = scope, .current = {}};
+            SyntaxElement token = e;
+            if (!e.is(SyntaxKind::AttributeScopedToken))
+                token = e[0];
+            if (token.is_token())
+                inner.current = {.scope = scope, .name = token, .gnu = gnu};
+            else
+                attribute_elements(SyntaxRef(token), gnu, inner, visit);
+            if (e.is(SyntaxKind::Attribute) && e.size() > 1)
+                inner.current.arguments = e[1];
+            if (e.is(SyntaxKind::GnuAttribute) && e.size() > 1)
+                inner.current.arguments = e;
+            inner.open = true;
+            attribute_finish(inner, visit);
+            continue;
+        }
+        visit(SyntaxAttribute{.other = e});
+    }
+}
+/* each attribute of an attribute-specifier-seq, an attribute-specifier,
+   GNU's, or an alignment-specifier ({}: none) */
 template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
 {
-    if (seq.is_token())
+    if (!seq || seq.is_token())
         return;
     if (seq.is(SyntaxKind::AttributeSpecifierSeq)) {
-        for (uint32_t i = 0; i < seq.size(); i++)
-            each_attribute(seq[i], visit);
+        for (SyntaxElement specifier : SyntaxRef(seq).elements())
+            each_attribute(specifier, visit);
         return;
     }
-    bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier);
-    if (!gnu && !seq.is(SyntaxKind::AttributeSpecifier)) {
+    if (!seq.is(SyntaxKind::AttributeSpecifier,
+                SyntaxKind::GnuAttributeSpecifier)) {
         visit(SyntaxAttribute{.other = seq});
         return;
     }
-    /* [ [ using N : list ] ], __attribute__ ( ( list ) ) */
-    SyntaxElement scope;
-    uint32_t first = 2;
-    if (gnu)
-        first = 3;
-    for (uint32_t i = first; i + 2 < seq.size(); i++) {
-        SyntaxElement item = seq[i];
-        if (item.is_token() && item.is(PreprocessingOpOrPunc::Comma))
-            continue;
-        if (!item.is_token() && item.is(SyntaxKind::AttributeUsingPrefix)) {
-            scope = item[1];
-            continue;
-        }
-        if (!item.is_token() &&
-            item.is(SyntaxKind::AttributeList, SyntaxKind::GnuAttributeList)) {
-            for (uint32_t j = 0; j < item.size(); j++)
-                if (!item[j].is(PreprocessingOpOrPunc::Comma))
-                    each_attribute_item(item[j], scope, gnu, visit);
-            continue;
-        }
-        each_attribute_item(item, scope, gnu, visit);
-    }
+    /* (the parser keeps [[gnu::name]] as a GNU specifier too: GNU's
+       __attribute__ is the one that begins with the keyword) */
+    bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier) &&
+               seq[0].extension_keyword() == ExtensionKeyword::Attribute;
+    AttributeTokens s{};
+    attribute_elements(SyntaxRef(seq), gnu, s, visit);
+    attribute_finish(s, visit);
+}
+/* the one element between an attribute's argument parentheses ({}: none
+   or several): of an attribute-argument-clause ( X ), or of GNU's name
+   ( X ) */
+inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
+{
+    if (!arguments)
+        return {};
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    if (arguments.size() != open + 3)
+        return {};
+    return arguments[open + 1];
 }
 /* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
    attribute-specifier-seq (or its one attribute-specifier) and the

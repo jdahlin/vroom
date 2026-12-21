@@ -19,10 +19,6 @@ namespace cplusplus::sema2
 
 Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
-    if (written.attribute_specifier_seq()) {
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
-    }
     /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
        structured binding declaration" */
     if (written.identifier_list()) {
@@ -31,11 +27,20 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     }
     SyntaxElement list = syntax::init_declarator_list(written);
     /* (first: an enumeration it declares is refused as such) */
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     if (!type)
         return type.failure();
+    /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
+       the entities declared by the declarators": with none, checked here;
+       [dcl.typedef]: a typedef-name's */
+    if (!list || specifiers.typedef_)
+        if (Checked checked = attributes(context, specifiers.attributes,
+                                         AttributeSubject::Declared);
+            !checked)
+            return checked.failure();
     /* [class.friend]/1: "A class specifies its friends, if any, by way of
        friend declarations" (clang: of a declaration out of a class) */
     if (specifiers.friend_)
@@ -90,6 +95,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    if (Checked checked = attributes(context, meaning->attributes,
+                                     AttributeSubject::Declared);
+        !checked)
+        return checked.failure();
     type = meaning->type;
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
@@ -109,9 +118,11 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
    if it were introduced by the typedef specifier" */
 Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
 {
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
+    /* [dcl.typedef]/2: the attributes appertain to the typedef-name */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Declared);
+        !checked)
+        return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
     if (!type)
@@ -213,6 +224,12 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    if (Checked checked = entity_attributes(
+            context, specifiers.attributes, *meaning,
+            meaning->declared(false,
+                              specifiers.storage.kind == StorageClass::Static));
+        !checked)
+        return checked.failure();
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())

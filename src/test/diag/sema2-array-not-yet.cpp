@@ -8,6 +8,4 @@ struct S {
     int tail[];                /* a flexible array member */
 };
 int i[3'000'000'000];          /* not an int literal */
-int j [[maybe_unused]];        /* [dcl.attr.grammar]/5, read as no suffix */
-void k [[noreturn]] ();
 typedef float l __attribute__((vector_size(16)));   /* [ext:gnu_attributes] */
