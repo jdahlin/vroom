@@ -30,6 +30,7 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                 syntax::only_decl_specifier(d.decl_specifier_seq());
             Optional<SimpleTemplateId> id;
             Optional<syntax::ClassSpecifier> specifier;
+            Optional<SyntaxElement> class_keyword;
             if (only && !only.is_token() && !syntax::init_declarator_list(d) &&
                 !d.attribute_specifier_seq())
                 DeclSpecifier(only).visit(Overloaded{
@@ -40,8 +41,20 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                             [&](SimpleTemplateId t) {
                                 id = t;
                                 specifier = s;
+                                class_keyword =
+                                    syntax::class_key(s.class_head());
                             },
                         });
+                    },
+                    /* (declared, not defined) */
+                    [&](syntax::ElaboratedClassSpecifier s) {
+                        if (s.nested_name_specifier() ||
+                            s.attribute_specifier_seq())
+                            return;
+                        if (SimpleTemplateId named = s.simple_template_id()) {
+                            id = named;
+                            class_keyword = syntax::class_key(s);
+                        }
                     },
                 });
             if (!id) {
@@ -49,7 +62,8 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                                          "this explicit-specialization");
                 return;
             }
-            result = explicit_class_specialization(*specifier, *id);
+            result =
+                explicit_class_specialization(*class_keyword, specifier, *id);
         },
         [&](FunctionDefinition d) {
             result = explicit_function_specialization(d);
@@ -62,10 +76,10 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
    class template is explicitly specialized then that specialization shall
    be declared before the first use of that specialization that would
    cause an implicit instantiation to take place"; the class the
-   specialization is, defined by the class-specifier */
-Checked
-DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
-                                                SimpleTemplateId id)
+   specialization is, defined by the class-specifier (none: declared) */
+Checked DeclarationRules::explicit_class_specialization(
+    SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+    SimpleTemplateId id)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
@@ -96,9 +110,9 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
                                   "class template specialization of '{}' "
                                   "not in a namespace enclosing '{}'",
                                   name, *of->scope().owner());
-    auto key = class_key(syntax::class_key(written.class_head()));
+    auto key = class_key(class_keyword);
     if (!key)
-        return context.not_yet(written, "class.pre", "this class-head");
+        return context.not_yet(id, "class.pre", "this class-head");
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
@@ -112,6 +126,9 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
     Specializations published(context);
     if (auto earlier = published.find(*of, arguments.span())) {
         Class made = *earlier->declaration().as_class();
+        /* (declared again, or first declared after its definition) */
+        if (!written && made.explicitly() == Explicitly::Specialized)
+            return done;
         /* [basic.def.odr]/1 (clang: "redefinition of 'B<int>'") */
         if (made.explicitly() == Explicitly::Specialized && made.is_defined())
             return context.ill_formed(
@@ -127,7 +144,9 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
         /* [temp.inst]/2: only declared (named where a complete type was
            not needed): this definition is its */
         published.explicitly(made, Explicitly::Specialized);
-        auto defined = class_body(written, made);
+        if (!written)
+            return done;
+        auto defined = class_body(*written, made);
         if (!defined)
             return defined.failure();
         return done;
@@ -136,7 +155,9 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
                                               name, *key);
     published.add(*of, arguments.span(), made);
     published.explicitly(made, Explicitly::Specialized);
-    auto defined = class_body(written, made);
+    if (!written)
+        return done;
+    auto defined = class_body(*written, made);
     if (!defined)
         return defined.failure();
     return done;

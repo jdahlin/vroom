@@ -469,8 +469,10 @@ class DeclarationRules
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
     Checked explicit_specialization(ExplicitSpecialization written);
-    Checked explicit_class_specialization(syntax::ClassSpecifier written,
-                                          SimpleTemplateId id);
+    Checked
+    explicit_class_specialization(SyntaxElement class_keyword,
+                                  Optional<syntax::ClassSpecifier> written,
+                                  SimpleTemplateId id);
     Checked explicit_function_specialization(FunctionDefinition written);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);

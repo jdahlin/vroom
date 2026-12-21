@@ -59,8 +59,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
     Scope here = context.scope();
     while (here.kind() == ScopeKind::TemplateParameters)
         here = *here.enclosing();
-    /* [temp.inst]/2: an explicit instantiation names its members */
-    if (instantiating && region->kind() == QualifiedRegion::Kind::Class)
+    /* [temp.inst]/2: a specialization's member named needs it complete */
+    if (region->kind() == QualifiedRegion::Kind::Class)
         if (Checked made = TemplateRules(context).complete(
                 *region->members().owner()->as_class());
             !made)
