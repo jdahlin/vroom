@@ -7,6 +7,7 @@
  * a node refers to its children as a range of the second, so the tree is
  * two blocks of memory with no pointers in them.
  */
+#include <string.h>
 #include "../cplusplus-internal.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
@@ -107,8 +108,10 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
                     .child_count = children.size(),
                     .first_token = first_token,
                     .end_token = end_token};
-    for (const SyntaxChild &child : children)
-        child_lists.append(child);
+    if (!children.empty())
+        memcpy(static_cast<void *>(child_lists.extend(children.size())),
+               static_cast<const void *>(children.data()),
+               children.size() * sizeof(SyntaxChild));
     nodes.append(n);
     kind_counts[kind]++;
     return static_cast<NodeIndex>((nodes.size() - 1));
