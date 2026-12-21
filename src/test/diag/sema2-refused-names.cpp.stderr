@@ -1,0 +1,5 @@
+sema2-refused-names.cpp:5:28: error: -fsema2 does not analyse the attribute 'vector_size' yet [dcl.attr.grammar]
+sema2-refused-names.cpp:8:32: error: -fsema2 does not analyse the attribute 'vector_size' yet [dcl.attr.grammar]
+sema2-refused-names.cpp:11:13: error: no member named 'w0' in 'S' [expr.ref]
+sema2-refused-names.cpp:12:1: error: -fsema2 does not analyse a builtin type of the implementation yet [lex.name]
+sema2-refused-names.cpp:13:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]

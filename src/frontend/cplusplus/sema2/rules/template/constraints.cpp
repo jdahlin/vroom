@@ -1,0 +1,296 @@
+/*
+ * constraints.cpp: [temp.concept] concepts, [temp.constr] constraints and
+ * their satisfaction, ported from the old analysis's rules
+ * (sema/template/constraints.cpp) onto sema2's model.
+ *
+ *     concept-definition:
+ *         concept concept-name = constraint-expression ;
+ *
+ * [temp.concept]/1: "A concept is a template that defines constraints on
+ * its template arguments."  Here a concept is a template whose pattern is a bool variable, its
+ * initializer the constraint-expression analysed as far as it depends on
+ * no parameter.  A concept-id with dependent arguments is a dependent
+ * template-id (VariableTemplateId); with none, its satisfaction, a bool
+ * prvalue ([temp.names]/8).  Satisfaction ([temp.constr.constr]) follows
+ * the expression: && and || are conjunctions and disjunctions, evaluated
+ * left to right with the right one skipped when the left decides
+ * ([temp.constr.op]/3, /4); any other expression is an atomic constraint,
+ * substituted, where a substitution failure is "not satisfied"
+ * ([temp.constr.atomic]/3), then evaluated.
+ */
+
+#include "templates.h"
+#include "../expression/decltype-type.h"
+#include "../declaration/declarations.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "../../context/expression-nodes.h"
+#include "../../syntax/syntax.h"
+#include "../../context/specializations.h"
+#include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
+
+namespace cplusplus::sema2
+{
+
+/* [temp.constr.op]/2: "A conjunction is a constraint taking two
+   operands"; /3 a disjunction: the && or || of a constraint-expression,
+   its operands, as Logical or (of a type-dependent operand) Dependent
+   nodes keep them */
+struct Connective {
+    bool and_;
+    Expression left, right;
+};
+
+static Optional<Connective> connective(Expression e)
+{
+    if (e.kind() == ExpressionKind::Logical)
+        return Connective{
+            .and_ = e.is_logical_and(), .left = e.left(), .right = e.right()};
+    if (e.kind() == ExpressionKind::Dependent &&
+        e.dependent_form() == DependentForm::Logical)
+        return Connective{.and_ = e.dependent_operator() != 0,
+                          .left = e.operand(0),
+                          .right = e.operand(1)};
+    return {};
+}
+
+/* [temp.constr.atomic]/3: "E shall be a constant expression of type
+   bool": of each atomic constraint whose type no argument decides, checked
+   at the concept's definition (as clang does) */
+Checked atomic_constraints_bool(Context &context, Expression e)
+{
+    if (auto parts = connective(e)) {
+        if (Checked checked = atomic_constraints_bool(context, parts->left);
+            !checked)
+            return checked;
+        return atomic_constraints_bool(context, parts->right);
+    }
+    if (e.is_type_dependent())
+        return done;
+    Type type = e.type().unqualified();
+    if (type == Type::fundamental(FundamentalType::Bool))
+        return done;
+    return context.ill_formed(e.where(), "temp.constr.atomic",
+                              "atomic constraint must be of type 'bool' "
+                              "(found '{}')",
+                              type);
+}
+
+/* [temp.names]/8: "A concept-id evaluates to true if the concept's
+   normalized constraint-expression ([temp.constr.decl]) is satisfied
+   ([temp.constr.constr]) by the specified template arguments and false
+   otherwise." */
+Analysed<bool>
+TemplateRules::concept_satisfied(Template concept_,
+                                 CheckedSpan<const TemplateArgument> arguments,
+                                 Location at)
+{
+    Optional<Declaration> pattern = concept_.pattern();
+    /* (an invalid concept's: its error reported at its definition) */
+    if (!pattern || !pattern->as_variable() ||
+        !pattern->as_variable()->initializer())
+        return Failed{Failure::Diagnosed};
+    /* (the substitution copies `arguments` before it evaluates anything,
+       so a scratch frame's span is read while it is valid) */
+    return constraint_satisfied(*pattern->as_variable()->initializer(),
+                                concept_.depth(), arguments, at);
+}
+
+/* [temp.constr.constr]: whether `constraint`, of a template of `depth`, is
+   satisfied by `arguments` */
+Analysed<bool> TemplateRules::constraint_satisfied(
+    Expression constraint, uint16_t of_depth,
+    CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    Substitution substitution(context, at, of_depth, arguments);
+    return substitution.satisfied(constraint);
+}
+
+Analysed<bool> Substitution::satisfied(Expression constraint)
+{
+    if (auto parts = connective(constraint)) {
+        /* [temp.constr.op]/2: "To determine if a conjunction is
+           satisfied, the satisfaction of the first operand is checked.
+           If that is not satisfied, the conjunction is not satisfied.";
+           /3: "If that is satisfied, the disjunction is satisfied." */
+        auto first = satisfied(parts->left);
+        if (!first)
+            return first;
+        if (*first != parts->and_)
+            return *first;
+        return satisfied(parts->right);
+    }
+    /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
+       satisfied, the parameter mapping and template arguments are first
+       substituted into its expression.  If substitution results in an
+       invalid type or expression, the constraint is not satisfied." */
+    auto substituted = trapped(constraint);
+    if (!substituted)
+        return substituted.failure();
+    if (!*substituted)
+        return false;
+    /* "Otherwise, the lvalue-to-rvalue conversion ([conv.lval]) is
+       performed if necessary, and E shall be a constant expression of
+       type bool." */
+    InitializationRules initialization(context);
+    auto value = initialization.pointer_value(**substituted);
+    if (!value)
+        return value.failure();
+    Type type = value->type().unqualified();
+    if (!(type == Type::fundamental(FundamentalType::Bool)))
+        return context.ill_formed(point, "temp.constr.atomic",
+                                  "atomic constraint must be of type 'bool' "
+                                  "(found '{}')",
+                                  type);
+    auto constant = initialization.constant_value(*value);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(point, "temp.constr.atomic",
+                                  "substitution into constraint expression "
+                                  "resulted in a non-constant expression");
+    return **constant != 0;
+}
+
+Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
+{
+    Diagnostics::Trap trap(context);
+    auto made = expression(pattern);
+    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
+        return Optional<Expression>();
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
+}
+
+/* [expr.prim.req]/6: "The substitution of template arguments
+   into a requires-expression may result in the formation of invalid
+   types or expressions in its requirements or the violation of the
+   semantic constraints of those requirements.  In such cases, the
+   requires-expression evaluates to false; it does not cause the program
+   to be ill-formed." */
+Analysed<bool> Substitution::requirements(Expression pattern)
+{
+    /* [expr.prim.req]/4: its parameters, of the substituted types */
+    BlockScope block(context);
+    Scope written = pattern.requirement_scope();
+    for (Parameter parameter :
+         context.parameter_list(pattern.requirement_parameters())) {
+        /* (named or not: each parameter's type is valid, /6) */
+        auto substituted = parameter_type(parameter.type);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return false;
+        if (!parameter.name)
+            continue;
+        Variable made = context.declare_variable(
+            parameter.where, *parameter.name, **substituted,
+            {.duration = StorageDuration::Automatic,
+             .constexpr_ = false,
+             .internal = false,
+             .defined = true,
+             .inline_ = false});
+        if (Optional<Declaration> local = written.find(*parameter.name))
+            rename(*local, made);
+    }
+    /* "The substitution and semantic constraint checking proceeds in
+       lexical order and stops when a condition that determines the result
+       of the requires-expression is encountered." */
+    for (Expression requirement_ : pattern.operands()) {
+        auto held = requirement(requirement_);
+        if (!held)
+            return held;
+        if (!*held)
+            return false;
+    }
+    return true;
+}
+
+Analysed<bool> Substitution::requirement(Expression pattern)
+{
+    switch (pattern.requirement_kind()) {
+    /* [expr.prim.req.type]/1: "The enclosing requires-expression will
+       evaluate to false if substitution of template arguments fails." */
+    case RequirementKind::Type: {
+        auto substituted = type(pattern.requirement_type());
+        if (!substituted)
+            return substituted.failure();
+        return substituted->has_value();
+    }
+    /* [expr.prim.req.nested]/1: "The constraint-expression shall be
+       satisfied ([temp.constr.decl]) by the substituted template
+       arguments, if any." */
+    case RequirementKind::Nested:
+        return satisfied(pattern.requirement_expression());
+    case RequirementKind::Simple:
+    case RequirementKind::Compound:
+        break;
+    }
+    auto substituted = trapped(pattern.requirement_expression());
+    if (!substituted)
+        return substituted.failure();
+    if (!*substituted)
+        return false;
+    if (pattern.requirement_kind() == RequirementKind::Simple)
+        return true;
+    Expression e = **substituted;
+    /* [expr.prim.req.compound]/1: "If the noexcept specifier is present,
+       E shall not be a potentially-throwing expression ([except.spec])." */
+    if (pattern.requirement_noexcept() &&
+        ExpressionRules::potentially_throwing(e))
+        return false;
+    Optional<Expression> constraint = pattern.requirement_constraint();
+    if (!constraint)
+        return true;
+    /* /1: the type-constraint's immediately-declared constraint for
+       decltype((E)) */
+    Type decltype_ = decltype_of_expression(context, e);
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    made.append(TemplateArgument::of_type(decltype_));
+    auto valid = substituted_arguments(constraint->written_variable(), made, 1);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return false;
+    Template concept_ =
+        context.specialization(constraint->written_variable()).of();
+    return TemplateRules(context).concept_satisfied(concept_, made.span(),
+                                                    point);
+}
+
+Checked TemplateRules::constraints_hold(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    Optional<Expression> constraint = of.constraint();
+    if (!constraint)
+        return done;
+    /* (kept: the evaluation may grow the caller's scratch frame, and the
+       diagnostic reads them after it) */
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : arguments)
+        kept.append(argument);
+    arguments = {kept.data(), kept.size()};
+    auto satisfied =
+        constraint_satisfied(*constraint, of.depth(), arguments, at);
+    if (!satisfied)
+        return satisfied.failure();
+    if (*satisfied)
+        return done;
+    const char *what = "class";
+    if (of.templated() == DeclarationKind::Variable)
+        what = "variable";
+    if (of.templated() == DeclarationKind::TypeAlias)
+        what = "alias";
+    Specialization written =
+        context.specialization(*Specializations(context)
+                                    .written(of, arguments)
+                                    .as_dependent_specialization());
+    return context.ill_formed(at, "temp.names",
+                              "constraints not satisfied for {} template "
+                              "'{}' [with {}]",
+                              what, of.name(), TemplateBindings{written});
+}
+
+} // namespace cplusplus::sema2

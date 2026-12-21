@@ -10,7 +10,7 @@ own lowering; next the rules `vtest sema2` ranks first.
 13.5k in `sema.h`, 31 files outside sema that name it.  We know what we
 want instead; this plan writes it from nothing, one rule at a time.
 
-## The rule: zero code from the old analysis
+## The rule: no dependency on the old analysis
 
 sema2 (`src/frontend/cplusplus/sema2/`) includes nothing of `sema/` or
 `sema.h` and calls none of it: not its storage, its tables, its result
@@ -19,15 +19,16 @@ what comes before analysis: the parser's syntax tree read through the
 grammar views (`syntax.h`, `syntax-views.inc`) and the token stream.  The
 hazards of the old code (output parameters, `VTRY`, sentinel indexes,
 positional child access, manual state restoration, raw table indexing) do
-not come across, because nothing comes across.
+not come across.
 
-What may come across is knowledge: the old analysis, lowering and
-mangler hold logic that real programs and clang's tests have proven
-(an ABI rule's corner, clang's behaviour where the standard leaves room,
-a case that once miscompiled).  Reading it and writing that logic again
-in sema2's terms is welcome, with its tests and a note of where it came
-from; calling the old code, including its headers or holding its types
-is not.
+The old analysis's rules do come across (since 2026-12-21): its rule
+code, the logic real programs and clang's tests have proven (an ABI
+rule's corner, clang's behaviour where the standard leaves room, a case
+that once miscompiled), may be copied into sema2 when it is rewritten
+onto sema2's existing APIs (`Context`, `Type`, `LookupResult`, the views
+and the rest) and follows STYLE-sema.md, with its tests.  Porting is
+preferred to deriving a rule anew.  Calling the old code, including its
+headers or holding its types is not allowed.
 
 With `-fsema2` the driver (`driver/compile.cpp`) runs sema2 in place of the
 old analysis, right after the parse.  There is no fallback: what sema2 has
@@ -244,6 +245,18 @@ declaration's result in place of comparing the error count.  Not yet:
 substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
+
+A declaration in which a refusal was reported declares nothing, so its
+names would be reported as undeclared at every use, an error clang does
+not give and a count that buries the refusal that caused it.  At each
+recovery point the context keeps the identifiers of such a declaration
+(not of its function bodies, initializers or members, which are recovery
+points of their own) with the scope it is in (`Context::names_refused`);
+an unqualified, qualified or member lookup that finds nothing, of a name
+so kept in a scope it searched (a class template specialization's: its
+pattern's too), is refused with no diagnostic of its own.  The
+identifiers are an over-approximation (the names a declaration uses
+besides), harmless: a translation unit with a refusal is not judged.
 
 ## Context
 
@@ -1137,7 +1150,7 @@ Each question has one owner:
   consteval) are one function.  Candidate discovery and the expression
   made stay with each rule.
 
-## Templates (TS0-TS9)
+## Templates (TS0-TS10)
 
 A template is analysed once, at its definition, into dependent sema nodes;
 an instantiation transforms them ([temp.inst]), as clang's TreeTransform
@@ -1224,12 +1237,59 @@ Steps:
 - **TS7**: variadic templates, `sizeof...`, folds.
 - **TS8**: partial specializations and partial ordering; explicit
   specializations and instantiations (these two done: one matcher for
-  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).
+  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).  Class
+  template partial specializations of type and non-type parameters done
+  (`rules/template/partial-specialization.cpp`: matching, deducibility,
+  the most specialized of two by [temp.class.order]); left: packs,
+  template template-parameters, ordering of non-type arguments, and the
+  point of use: `TemplateRules::complete` has no location of the use, so
+  an ambiguity is reported at the primary template, not where clang does
+  ([temp.point]).  Function templates overloaded and redeclared done
+  ([temp.over.link]/7 in `rules/template/equivalence.cpp`: types by
+  identity, dependent expressions node by node, a form not compared yet
+  refused), with [over.match.best]/2.4-/2.5 and [temp.func.order] (types
+  of a call's arguments, /9's references); left: packs in ordering,
+  non-deduced contexts, and expressions of forms the comparison lacks.
 - **TS9** (in part: member templates and member class templates of
-  class templates done): member templates, out-of-class members of templates, alias,
-  variable and friend templates, `typename` and `template`.
-- Later: constraints and concepts, deduction guides, class-type non-type
-  arguments, the definition-time diagnostics clang gives.
+  class templates done; alias templates, dependent bases, static data
+  members of class templates, `typename` and dependent qualified-ids
+  done; static member function templates done; variable templates done:
+  a hidden pattern variable, specializations made at a non-dependent
+  template-id, a `VariableTemplateId` expression for a dependent one;
+  `static_assert` and type traits that depend on a parameter wait for the
+  instantiation): member templates, out-of-class members of templates,
+  partial specializations of variable templates, friend templates,
+  `template`.
+- **TS10** (in part): constraints and concepts (`rules/template/
+  constraints.cpp`).  Done: concept definitions (a concept is a template
+  whose pattern is a bool variable, [temp.concept]/4's no associated
+  constraints, an atomic constraint of a non-dependent type other than
+  bool rejected at the definition as clang does), concept-ids
+  ([temp.names]/8), type-constraints ([temp.param]/4, qualified ones too),
+  requires-clauses and trailing ones joined into one associated
+  constraint ([temp.constr.decl]/3), satisfaction by && and || and
+  substituted atoms, a substitution failure being "not satisfied"
+  ([temp.constr.atomic]/3: `Diagnostics::Trap`), checked at deduction
+  ([temp.deduct]/5) and for a class or variable template-id
+  ([temp.names]/7), redeclarations compared by their constraints
+  ([temp.over.link]/6), and clang's mangling of them (`Tk`, `Q`, `sr`,
+  `st`, `u`; the symbols of `cxx/run/sema2-concepts` are clang's).
+  Requires-expressions ([expr.prim.req], `rules/expression/
+  requires-expression.cpp`): simple, type, compound (noexcept and a
+  return-type-requirement on `decltype((E))`) and nested requirements,
+  local parameters, a non-dependent one decided where it is written, a
+  dependent one a `Requires` node decided at substitution, a failure
+  under the trap making it false ([expr.prim.req]/6); a parameter
+  substituted to an array or function type is adjusted ([dcl.fct]/5),
+  in a function template too (`cxx/run/sema2-requires`).  Left: clang's
+  mangling of a requires-expression (`rq`), an operator of a class
+  operand at substitution, ordering by constraints ([temp.constr.order]:
+  two candidates equal but for their constraints are ambiguous), a
+  type-constraint of a pack or in a parameter-type-list, a trailing
+  requires-clause naming a function parameter, clang's notes on why a
+  constraint is not satisfied.
+- Later: deduction guides, class-type non-type arguments, the
+  definition-time diagnostics clang gives.
 
 ## Steps
 

@@ -26,6 +26,20 @@ namespace cplusplus::sema2
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
+    uint32_t refusals = context.refusals();
+    analyse_declaration(written);
+    /* (a namespace's and a linkage-specification's declarations are
+       recovery points of their own) */
+    if (context.refusals() != refusals &&
+        written.kind() != SyntaxKind::NamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::NestedNamespaceDefinition &&
+        written.kind() != SyntaxKind::UnnamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::LinkageSpecification)
+        context.names_refused(written);
+}
+
+void DeclarationRules::analyse_declaration(syntax::Declaration written)
+{
     written.visit(Overloaded{
         /* what the parser kept as tokens: its reason is in its note */
         [&](syntax::Declaration d) {
@@ -40,8 +54,12 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](FunctionDefinition d) { (void)function_definition(d); },
         [&](SimpleDeclaration d) { (void)simple_declaration(d); },
         [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
+        /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
+           an attribute-declaration is implementation-defined": its
+           attributes appertain to nothing */
         [&](AttributeDeclaration d) {
-            context.not_yet(d, "dcl.pre", "an attribute-declaration");
+            (void)attributes(context, d.attribute_specifier_seq(),
+                             AttributeSubject::Nothing);
         },
         [&](AliasDeclaration d) { (void)alias_declaration(d); },
         [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
@@ -63,9 +81,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         [&](UsingDirective d) {
             context.not_yet(d, "namespace.udir", "a using-directive");
         },
-        [&](UsingDeclaration d) {
-            context.not_yet(d, "namespace.udecl", "a using-declaration");
-        },
+        [&](UsingDeclaration d) { (void)using_declaration(d); },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
         [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },

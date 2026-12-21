@@ -10,6 +10,7 @@
  */
 #include "../../context/statement-nodes.h"
 #include "statements.h"
+#include "../declaration/attributes.h"
 
 namespace cplusplus::sema2
 {
@@ -17,33 +18,25 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* the attributes of a statement that sema2 knows, each as written first */
+/* the attributes of a statement: fallthrough, as written first, and the
+   first that is not a statement's */
 struct StatementAttributes {
     Context &context;
-    SyntaxElement fallthrough, fallthrough_arguments;
-    SyntaxElement unknown;
+    SyntaxElement fallthrough;
+    SyntaxElement other;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
-        switch (context.attribute_kind(a)) {
-        /* [dcl.attr.fallthrough]/1, also clang::fallthrough and GNU's */
-        case SourceReader::AttributeKind::Fallthrough:
-            if (!fallthrough) {
+        auto found = attribute_rule(context, a);
+        if (found && found->meaning == AttributeMeaning::Fallthrough) {
+            if (!fallthrough)
                 fallthrough = a.name;
-                fallthrough_arguments = a.arguments;
-            }
             return;
-        /* [dcl.attr.likelihood]: a hint only */
-        case SourceReader::AttributeKind::Likely:
-        case SourceReader::AttributeKind::Unlikely:
-            return;
-        case SourceReader::AttributeKind::Other:
-            break;
         }
-        if (!unknown && a.other)
-            unknown = a.other;
-        if (!unknown)
-            unknown = a.name;
+        if (!other && a.other)
+            other = a.other;
+        if (!other)
+            other = a.name;
     }
 };
 
@@ -55,22 +48,21 @@ StatementRules::attributed_statement(AttributedStatement written)
     syntax::AttributedParts parts = syntax::attributed_parts(written);
     StatementAttributes seen{.context = context};
     syntax::each_attribute(parts.attributes, seen);
-    if (seen.unknown)
-        return context.not_yet(seen.unknown, "dcl.attr.grammar",
-                               "this attribute on a statement");
+    /* [dcl.attr.likelihood] and the implementation's hints: checked as
+       any attribute (fallthrough's rules are below) */
+    if (seen.other)
+        if (Checked checked = attributes(context, parts.attributes,
+                                         AttributeSubject::Statement);
+            !checked)
+            return checked.failure();
     /* ([dcl.attr.likelihood]/1's likely with unlikely in one
        attribute-specifier-seq is the parser's to reject: they change
        nothing generated here) */
     if (!seen.fallthrough)
         return statement(syntax::Statement(parts.statement));
-    /* [dcl.attr.fallthrough]/1: "no attribute-argument-clause shall be
-       present"; "A fallthrough statement may only appear within an
-       enclosing switch statement"; "may be applied to a null statement" */
-    if (seen.fallthrough_arguments)
-        return context.ill_formed(seen.fallthrough_arguments,
-                                  "dcl.attr.fallthrough",
-                                  "attribute 'fallthrough' cannot have an "
-                                  "argument list");
+    /* [dcl.attr.fallthrough]/1: "A fallthrough statement may only appear
+       within an enclosing switch statement"; "may be applied to a null
+       statement" (its "no attribute-argument-clause" is the parser's) */
     if (!context.nesting.switch_type)
         return context.ill_formed(seen.fallthrough, "dcl.attr.fallthrough",
                                   "fallthrough annotation is outside switch "

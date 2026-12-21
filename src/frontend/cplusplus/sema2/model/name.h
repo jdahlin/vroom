@@ -71,6 +71,11 @@ class Name
     {
         return a.identifier == b.identifier;
     }
+    /* (as a record keeps it: Name(packed()) is the name again) */
+    constexpr uint32_t packed() const
+    {
+        return identifier;
+    }
 
   private:
     friend class SourceReader;

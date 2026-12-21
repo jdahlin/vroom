@@ -44,6 +44,22 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                 return type_conversion(written, call.callee(),
                                        call.arguments());
         }
+        /* ... of a class or alias template's simple-template-id */
+        if (!call.callee().is_token() &&
+            call.callee().kind() == SyntaxKind::SimpleTemplateId) {
+            SyntaxElement id =
+                SimpleTemplateId(call.callee()).template_id().name();
+            auto looked_up =
+                NameLookup(context).unqualified(context.name(id), id);
+            if (!looked_up)
+                return looked_up.failure();
+            if (auto named = looked_up->first())
+                if (auto of = injected_template(*named);
+                    of && (of->templated() == DeclarationKind::Class ||
+                           of->templated() == DeclarationKind::TypeAlias))
+                    return type_conversion(written, call.callee(),
+                                           call.arguments());
+        }
         return function_call(call);
     }
     if (auto access = written.member_access())
@@ -338,6 +354,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
             bool functions = true;
             for (Declaration d : *found) {
                 auto f = d.as_function();
+                /* (a member function template: as its specializations,
+                   its pattern) */
+                if (auto t = d.as_template())
+                    if (auto pattern = t->pattern())
+                        f = pattern->as_function();
                 /* [class.mfct.non-static]/1: of no object where there
                    is no this */
                 Optional<Function> enclosing = context.enclosing_function();
@@ -354,7 +375,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     return context.not_yet(identifier, "class.qual",
                                            "a qualified call of a "
                                            "non-static member of a class");
-                functions = functions && (f || d.as_template());
+                functions = functions && f;
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,

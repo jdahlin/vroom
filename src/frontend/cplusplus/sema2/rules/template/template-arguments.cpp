@@ -43,7 +43,7 @@ void template_argument_items(SyntaxElement list,
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
-    ScratchFrame<TemplateArgument> *out, bool leading)
+    ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)
 {
     for (TemplateParameter parameter : of.parameters())
         if (parameter.pack)
@@ -53,7 +53,10 @@ Checked DeclarationRules::template_arguments(
        specified in a template-id shall match the type and form specified
        for the corresponding parameter declared by the template in its
        template-parameter-list" */
-    if (written.size() > of.parameter_count())
+    /* (the first `first` parameters' arguments are the last of `out`: a
+       type-constraint's, [temp.param]/4) */
+    uint32_t i = first;
+    if (written.size() + i > of.parameter_count())
         return context.ill_formed(at, "temp.arg",
                                   "too many template arguments for "
                                   "template '{}'",
@@ -61,7 +64,6 @@ Checked DeclarationRules::template_arguments(
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" (each one missing taken from
        its default, after the written ones: below) */
-    uint32_t i = 0;
     for (SyntaxElement argument : written) {
         TemplateParameter parameter = of.parameter(i++);
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
@@ -82,6 +84,32 @@ Checked DeclarationRules::template_arguments(
             if (!value)
                 return value.failure();
             Type type = context.bound_type(parameter.type);
+            /* [temp.arg.nontype]/1: the parameter's type with the
+               arguments before it substituted (template <class T, T v>) */
+            bool earlier_dependent = false;
+            for (TemplateArgument earlier : *out)
+                earlier_dependent =
+                    earlier_dependent || context.is_dependent(earlier);
+            if (type.is_dependent() && !earlier_dependent) {
+                Substitution substitution(context, context.location(argument),
+                                          of.depth(), out->span());
+                auto substituted = substitution.type(type);
+                if (!substituted)
+                    return substituted.failure();
+                if (!*substituted)
+                    return context.ill_formed(argument, "temp.arg.nontype",
+                                              "a non-type template "
+                                              "parameter's type invalid with "
+                                              "the arguments before it");
+                type = **substituted;
+                /* (a value of integral or enumeration type alone is an
+                   argument sema2 keeps) */
+                if (!type.is_integral() && !type.is_enumeration())
+                    return context.not_yet(argument, "temp.arg.nontype",
+                                           "a non-type template argument "
+                                           "of other than integral or "
+                                           "enumeration type");
+            }
             /* [temp.dep.constexpr]: converted when the template-id is
                instantiated */
             if (value->is_type_dependent() || value->is_value_dependent() ||
@@ -114,7 +142,7 @@ Checked DeclarationRules::template_arguments(
         return done;
     /* [temp.arg]/4, [temp.param]/12: the rest from their defaults, each
        with the arguments before it */
-    for (uint32_t rest = written.size(); rest < of.parameter_count(); rest++) {
+    for (uint32_t rest = i; rest < of.parameter_count(); rest++) {
         /* (a dependent argument before it: the default is substituted
            at instantiation, not yet) */
         for (TemplateArgument earlier : *out)
@@ -173,6 +201,11 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
     Optional<Template> of;
     if (found)
         of = injected_template(*found);
+    /* [lex.name]/3: a reserved name no declaration has is the
+       implementation's (clang's builtin templates, __make_integer_seq) */
+    if (!found && context.is_reserved(context.name(name)))
+        return context.not_yet(name, "lex.name",
+                               "a builtin template of the implementation");
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
@@ -183,16 +216,52 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                                   Template of)
 {
     SimpleTemplateIdTemplateId id = written.template_id();
-    if (of.templated() != DeclarationKind::Class)
+    if (of.templated() != DeclarationKind::Class &&
+        of.templated() != DeclarationKind::TypeAlias)
         return context.not_yet(written, "temp.names",
-                               "a template-id of an alias or variable "
-                               "template");
+                               "a template-id of a variable template");
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.arguments(), &items);
     ScratchFrame<TemplateArgument> analysed(context.scratch);
     if (Checked checked = template_arguments(of, items, written, &analysed);
         !checked)
         return checked.failure();
+    /* [temp.alias]/2: "When a template-id refers to the specialization of
+       an alias template, it is equivalent to the associated type obtained
+       by substitution of its template-arguments for the
+       template-parameters in the defining-type-id of the alias template"
+       (dependent arguments too: a dependent type) */
+    if (of.templated() == DeclarationKind::TypeAlias) {
+        Optional<Declaration> pattern = of.pattern();
+        if (!pattern)
+            return context.not_yet(written, "temp.alias",
+                                   "an alias template used in its own "
+                                   "declaration");
+        /* [temp.names]/7: its constraints hold, checked before the alias
+           is replaced (a dependent one's obligation is not kept yet) */
+        if (of.constraint()) {
+            for (TemplateArgument argument : analysed)
+                if (context.is_dependent(argument))
+                    return context.not_yet(written, "temp.names",
+                                           "a constrained alias template "
+                                           "with dependent arguments");
+            if (Checked checked = TemplateRules(context).constraints_hold(
+                    of, analysed.span(), context.location(written));
+                !checked)
+                return checked.failure();
+        }
+        Substitution substitution(context, context.location(written),
+                                  of.depth(), analysed.span());
+        auto aliased = substitution.type(*pattern->as_type_alias());
+        if (!aliased)
+            return aliased.failure();
+        if (!*aliased)
+            return context.ill_formed(written, "temp.alias",
+                                      "'{}' invalid with these template "
+                                      "arguments",
+                                      of.name());
+        return **aliased;
+    }
     bool dependent = false;
     for (TemplateArgument argument : analysed)
         dependent = dependent || context.is_dependent(argument);

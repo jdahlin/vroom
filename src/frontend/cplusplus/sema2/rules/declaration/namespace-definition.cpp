@@ -21,10 +21,9 @@ void DeclarationRules::named_namespace_definition(
     syntax::NamedNamespaceDefinition written)
 {
     /* [namespace.def]/6: the attributes appertain to the namespace */
-    if (SyntaxElement attributes = written.attribute_specifier_seq()) {
-        context.not_yet(attributes, "dcl.attr.grammar", "an attribute");
+    if (!attributes(context, written.attribute_specifier_seq(),
+                    AttributeSubject::Namespace))
         return;
-    }
     auto defined = namespace_named(written.identifier(),
                                    syntax::namespace_is_inline(written));
     if (!defined)

@@ -115,8 +115,7 @@ Analysed<Expression> InitializationRules::aggregate_initialize(
     Optional<Expression> first)
 {
     if (c.key() == ClassKey::Union)
-        return context.not_yet(at, "dcl.init.aggr",
-                               "aggregate initialization of a union");
+        return union_initialize(c, items, at, first);
     if (c.bases().begin() != c.bases().end())
         return context.not_yet(at, "dcl.init.aggr",
                                "aggregate initialization of a class with "
@@ -146,6 +145,53 @@ Analysed<Expression> InitializationRules::aggregate_initialize(
     ScratchFrame<Expression> listed(context.scratch);
     for (Expression element : elements)
         listed.append(element);
+    return new (context) AggregateInitialization(at, c, listed);
+}
+
+/* [dcl.init.aggr]/3.2: "If the initializer list is a brace-enclosed
+   initializer-list, the explicitly initialized elements of the aggregate
+   are the first n elements of the aggregate", a union's one; /5: "If the
+   aggregate is a union and the initializer list is empty, then if any
+   variant member has a default member initializer, that member is
+   initialized from its default member initializer; otherwise, the first
+   member of the union (if any) is copy-initialized from an empty
+   initializer list" */
+Analysed<Expression> InitializationRules::union_initialize(
+    Class c, const ScratchFrame<SyntaxElement> &items, SyntaxElement at,
+    Optional<Expression> first)
+{
+    /* [dcl.init.aggr]/19: "When a union is initialized with an
+       initializer list, there shall not be more than one explicitly
+       initialized element" (clang's words) */
+    if (items.size() > 1)
+        return context.ill_formed(items[1], "dcl.init.aggr",
+                                  "excess elements in union initializer");
+    Optional<DataMember> initialized;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (items.empty() && member->default_initializer()) {
+            initialized = *member;
+            break;
+        }
+        if (!initialized)
+            initialized = *member;
+    }
+    ScratchFrame<Expression> listed(context.scratch);
+    if (initialized) {
+        Analysed<Expression> element =
+            aggregate_member(*initialized, at, 0, items, first);
+        if (!element)
+            return element.failure();
+        listed.append(*element);
+        return new (context)
+            AggregateInitialization(at, c, *initialized, listed);
+    }
+    if (!items.empty()) {
+        return context.ill_formed(items[0], "dcl.init.aggr",
+                                  "excess elements in union initializer");
+    }
     return new (context) AggregateInitialization(at, c, listed);
 }
 

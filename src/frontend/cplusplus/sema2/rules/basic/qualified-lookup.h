@@ -97,6 +97,15 @@ class QualifiedNameRules
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                                 NestedNameSpecifier written);
 
+/* [temp.dep.type]/7.2: what a nested-name-specifier names: a region, or
+   a dependent type ([temp.res]/5: its members are known at
+   instantiation) */
+struct Qualifier {
+    Optional<QualifiedRegion> region;
+    Optional<Type> dependent;
+};
+Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written);
+
 /* clang: "no member named 'x' in 'S'" (`what`: member or type), "... in
    namespace 'N'", "... in the global namespace" */
 [[gnu::cold, gnu::noinline]] Failed not_found_in(Context &context,

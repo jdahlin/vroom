@@ -58,7 +58,15 @@ class Mangler
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
     void specialization_encoding(Specialization specialization);
-    void template_args(Specialization specialization);
+    /* (`constrained`: a function template's, its parameters'
+       type-constraints and its requires-clause written too; `from`: the
+       arguments before it left out) */
+    void template_args(Specialization specialization,
+                       Optional<Template> constrained = none_value,
+                       uint32_t from = 0);
+    /* [impl.clang]: a type-constraint's concept: Tk <name> [<template-args>] */
+    void type_constraint(Expression constraint);
+    void qualifier_levels(Scope region, uint8_t levels);
     void expr_primary(Type of, uint64_t value);
     void expression(Expression e);
     /* [abi:mangle.name] */
@@ -75,6 +83,9 @@ class Mangler
     /* [abi:mangling-operator] */
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);
+    /* a DependentName's qualifier as a <prefix>: a template parameter, a
+       dependent template-id, or another DependentName's parts */
+    void nested_prefix(Type qualifier);
     bool complete_constructor = false;
     bool deleting_destructor = false;
     /* [abi:mangle.function-type] */

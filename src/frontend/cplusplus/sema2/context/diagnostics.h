@@ -11,6 +11,7 @@
 #include "common/fail.h"
 
 #include "../model/declaration.h"
+#include "../model/template.h"
 #include "../model/type.h"
 #include "analysed.h"
 #include "diagnostic-text.h"
@@ -34,6 +35,11 @@ struct GroupedInteger {
 struct FloatingValue {
     double value;
     unsigned digits;
+};
+/* [impl.clang] a function template specialization's arguments by its
+   template's parameter names, "T = int, U = char" */
+struct TemplateBindings {
+    Specialization of;
 };
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
@@ -105,6 +111,43 @@ class Diagnostics : public SourceReader
     {
         return error_count;
     }
+    /* [impl.sema2] a refusal that follows from an earlier one (a name
+       whose declaration was refused): counted, not reported again */
+    Failed refused_quietly()
+    {
+        refusal_count++;
+        return {Failure::Unsupported};
+    }
+    /* how many refusals (not_yet) were reported */
+    uint32_t refusals() const
+    {
+        return refusal_count;
+    }
+    /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
+       is not reported but counted (trapped()); a refusal still is */
+    class Trap
+    {
+      public:
+        explicit Trap(Diagnostics &d) : d(d), before(d.trapped_count)
+        {
+            d.trapping++;
+        }
+        ~Trap()
+        {
+            d.trapping--;
+        }
+        Trap(const Trap &) = delete;
+        Trap &operator=(const Trap &) = delete;
+        /* an error was trapped */
+        bool sprung() const
+        {
+            return d.trapped_count != before;
+        }
+
+      private:
+        Diagnostics &d;
+        uint32_t before;
+    };
 
   private:
     template <typename Argument>
@@ -154,8 +197,12 @@ class Diagnostics : public SourceReader
     {
         out.append_floating(value.value, value.digits);
     }
+    void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
     int errfd;
+    uint32_t trapping = 0;
+    uint32_t trapped_count = 0;
     uint32_t error_count = 0;
+    uint32_t refusal_count = 0;
 };
 
 } // namespace cplusplus::sema2

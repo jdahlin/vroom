@@ -197,13 +197,21 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
 {
     SyntaxElement id = written;
     SyntaxElement initializer;
-    if (!written.is_token()) {
+    if (!written.is_token() && EnumeratorWithValue::accepts(written.kind())) {
         auto valued = EnumeratorWithValue(written).valued();
         id = valued.enumerator();
         initializer = valued.value();
-        if (!id.is_token())
-            return context.not_yet(written, "dcl.attr.grammar",
-                                   "an attribute of an enumerator");
+    }
+    /* [dcl.enum]/2: "The optional attribute-specifier-seq in an
+       enumerator appertains to that enumerator" */
+    if (!id.is_token()) {
+        cplusplus::Enumerator with(id);
+        if (Checked checked =
+                attributes(context, with.attribute_specifier_seq(),
+                           AttributeSubject::Enumerator);
+            !checked)
+            return checked;
+        id = with.identifier();
     }
     EnumeratorValue value;
     if (fixed)
@@ -482,9 +490,13 @@ Analysed<Enumeration>
 DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
                                    bool defining)
 {
-    if (head.attributes)
-        return context.not_yet(head.attributes, "dcl.attr.grammar",
-                               "an attribute");
+    /* [dcl.enum]/2: "The optional attribute-specifier-seq in the
+       enum-head and the opaque-enum-declaration appertains to the
+       enumeration" */
+    if (Checked checked =
+            attributes(context, head.attributes, AttributeSubject::Enumeration);
+        !checked)
+        return checked.failure();
     if (head.qualified)
         return context.not_yet(head.name, "dcl.enum",
                                "an enum-head-name with a "

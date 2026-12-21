@@ -1,0 +1,6 @@
+sema2-partial-specialization-ill-formed.cpp:5:36: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
+sema2-partial-specialization-ill-formed.cpp:6:36: error: class template partial specialization contains a template parameter that cannot be deduced; this partial specialization will never be used [temp.class.spec.match]
+sema2-partial-specialization-ill-formed.cpp:6:26: note: non-deducible template parameter 'U'
+sema2-partial-specialization-ill-formed.cpp:8:27: error: partial specialization of 'B' does not use any of its template parameters [temp.class.spec.match]
+sema2-partial-specialization-ill-formed.cpp:11:27: error: redefinition of 'C<type-parameter-0-0 *>' [basic.def.odr]
+sema2-partial-specialization-ill-formed.cpp:10:27: note: previous definition is here

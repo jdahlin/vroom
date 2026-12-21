@@ -122,9 +122,25 @@ class Context : public Diagnostics
     {
         return Type::template_parameter(storage, position);
     }
+    /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
+    Type dependent_name_type(Type qualifier, Name name)
+    {
+        return Type::dependent_name(storage, qualifier, name);
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);
+    }
+    /* [dcl.fct]/5: "any parameter of type 'array of T' or of function
+       type T is adjusted to be 'pointer to T'" (the element keeps its cv:
+       `const int a[2]` is a `const int *`) */
+    Type adjusted_parameter(Type type)
+    {
+        if (auto array = type.as_array())
+            return pointer_to(array->element());
+        if (type.as_function_type())
+            return pointer_to(type);
+        return type;
     }
     /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
        (none) of unknown bound */
@@ -252,6 +268,12 @@ class Context : public Diagnostics
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
+    /* a variable's record, for either declaration below */
+    VariableRecordIndex variable_record(Type type, VariableSpecifics specifics);
+    /* [temp.spec]/4: a variable template's specialization, of `target`,
+       which no lookup finds by its name */
+    Variable declare_hidden_variable(Scope target, Location at, Name name,
+                                     Type type, VariableSpecifics specifics);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
@@ -282,9 +304,12 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.pre]: the declaration `declared`'s specializations are made
-       from */
-    void set_pattern(Template declared, Declaration pattern);
+    /* [temp.class.spec]/1: a partial specialization of `primary`,
+       `written` its template-id, with these parameters; no lookup finds
+       it (the primary is found), its pattern is set as a template's */
+    Template declare_partial_specialization(
+        Template primary, Location at, Type written,
+        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const
     {
@@ -357,8 +382,8 @@ class Context : public Diagnostics
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
     bool lays_out_bit_fields() const;
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
-       scope */
-    void declare_type_alias(Location at, Name name, Type type);
+       scope (an alias template's pattern: its parameters') */
+    Declaration declare_type_alias(Location at, Name name, Type type);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
@@ -402,6 +427,14 @@ class Context : public Diagnostics
     {
         return current;
     }
+    /* [impl.sema2] a declaration whose analysis was refused declares
+       nothing: the names it would have declared in the current scope are
+       kept, so that a lookup that finds nothing of one is refused too, and
+       not reported as ill-formed (an undeclared name) */
+    void names_refused(SyntaxElement e);
+    /* `name` was so refused in `region` (or, of a class template
+       specialization's scope, in its pattern's) */
+    bool refused(Scope region, Name name) const;
 
     /* ---- where analysis is ---- */
 
@@ -437,6 +470,12 @@ class Context : public Diagnostics
     void default_member_initializer(DataMember member, Expression initializer);
 
   private:
+    struct RefusedName {
+        ScopeIndex scope;
+        Name name;
+    };
+    OwnedArray<RefusedName> refused_names;
+    bool name_refused(SyntaxElement d);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
@@ -449,6 +488,7 @@ class Context : public Diagnostics
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
+    friend class Template;
     friend class EnteredScope;
     friend class LinkageSpecified;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
@@ -460,6 +500,11 @@ class Context : public Diagnostics
     {
         return storage
             .functions[get_declaration(function).detail.function_record()];
+    }
+    Storage::TemplateRecord &get_record(Template declared)
+    {
+        return storage
+            .templates[get_declaration(declared).detail.template_record()];
     }
     Storage::ClassRecord &get_record(Class type)
     {
@@ -496,8 +541,11 @@ class Context : public Diagnostics
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);
-    /* [basic.scope.param]: a function's parameter scope, entered */
-    void enter_function(Type returns, ParameterList parameters);
+    /* [basic.scope.param]: a function's parameter scope, entered; the
+       parameters' names those of `names` when given (a specialization's,
+       named as its template's definition names them) */
+    void enter_function(Type returns, ParameterList parameters,
+                        ParameterList names);
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
@@ -551,10 +599,15 @@ class FunctionScope
   public:
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function)
+        : FunctionScope(context, return_type, parameters, function, parameters)
+    {
+    }
+    FunctionScope(Context &context, Type return_type, ParameterList parameters,
+                  Optional<Function> function, ParameterList names)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {})
     {
-        context.enter_function(return_type, parameters);
+        context.enter_function(return_type, parameters, names);
         context.function_ = function;
     }
 

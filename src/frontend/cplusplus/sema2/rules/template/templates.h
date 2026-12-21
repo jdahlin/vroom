@@ -77,8 +77,23 @@ struct Deduced {
     bool explicit_ = false;
 };
 
+/* [temp.constr.atomic]/3: each atomic constraint of `e` whose type no
+   argument decides is bool (constraints.cpp) */
+Checked atomic_constraints_bool(Context &context, Expression e);
+
+/* [temp.over.link]/7: what two function templates of one name compare,
+   besides their heads' parameters */
+struct FunctionSignature {
+    Type returns;
+    ParameterList parameters;
+    CvQualifiers object;
+    TemplateConstraints constraints;
+};
+
 class TemplateRules
 {
+    friend struct PartialOrder;
+
   public:
     explicit TemplateRules(Context &context) : context(context)
     {
@@ -107,6 +122,31 @@ class TemplateRules
     class_specialization(Template of,
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at);
+    /* [temp.names]/8: whether the concept `concept_` is satisfied by
+       `arguments` */
+    Analysed<bool>
+    concept_satisfied(Template concept_,
+                      CheckedSpan<const TemplateArgument> arguments,
+                      Location at);
+    /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
+       of the constrained template shall be satisfied
+       ([temp.constr.constr])", of a non-function template's
+       simple-template-id with non-dependent arguments (`arguments` in
+       storage the evaluation cannot move: not a scratch frame) */
+    Checked constraints_hold(Template of,
+                             CheckedSpan<const TemplateArgument> arguments,
+                             Location at);
+    /* [temp.constr.constr]: whether `constraint`, of a template of
+       `depth`, is satisfied by `arguments` */
+    Analysed<bool>
+    constraint_satisfied(Expression constraint, uint16_t depth,
+                         CheckedSpan<const TemplateArgument> arguments,
+                         Location at);
+    /* [temp.inst]/7: the specialization of the variable template `of` */
+    Analysed<Variable>
+    variable_specialization(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Location at);
     /* [temp.inst]/2: a class template specialization's definition, made
        where the program needs the class complete: of `type`'s class (or
        its arrays' element's; which classes a conversion inspects is
@@ -125,8 +165,28 @@ class TemplateRules
        parameters in order, else a dependent type */
     Type dependent_class(Template of,
                          CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.dep.type]/1, [temp.class.spec]/8.3: `arguments` are the
+       `count` parameters of `depth` themselves, in order */
+    bool own_arguments(uint16_t of_depth, uint32_t count,
+                       CheckedSpan<const TemplateArgument> arguments) const;
+    /* [temp.func.order]: `a` at least as specialized as `b`, for a call
+       of `count` arguments */
+    bool at_least_as_specialized(Template a, Template b, uint32_t count);
+    /* [temp.over.link]/5 (equivalence.cpp) */
+    Equivalence equivalent(Type a, Type b);
+    Equivalence equivalent(Expression a, Expression b);
+    /* [temp.over.link]/7: two function templates */
+    Equivalence equivalent(Template a, Template b);
+    /* [temp.over.link]/6-/7, of a function template's signature, a
+       declaration's or one being declared */
+    Equivalence equivalent(const FunctionSignature &a,
+                           const FunctionSignature &b);
+    Equivalence equivalent(const TemplateConstraints &a,
+                           const TemplateConstraints &b);
+    Equivalence equivalent(Optional<Expression> a, Optional<Expression> b);
 
   private:
+    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`
        (false: of no such class) */
@@ -148,10 +208,29 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.deduct.partial]: deducing for partial ordering, where a P
+       must match its A */
+    bool ordering = false;
+    /* [temp.class.spec.match]/2: whether `partial` matches `actual`,
+       substituted to `target`; its deduced arguments in `deduced` */
+    Analysed<bool> partial_matches(Template partial,
+                                   CheckedSpan<const TemplateArgument> actual,
+                                   Type target,
+                                   OwnedArray<TemplateArgument> &deduced);
+    /* [temp.class.order]: `a` more specialized than `b` */
+    Analysed<bool> more_specialized(Template a, Template b);
+    /* [temp.class.spec.match]/1: the partial specialization `made` is
+       instantiated from (none: the primary), its deduced arguments */
+    Analysed<Optional<Template>>
+    instantiated_from(Template of, Class made,
+                      CheckedSpan<const TemplateArgument> arguments,
+                      OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
+    bool deduce_argument(TemplateArgument p, TemplateArgument a,
+                         ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
     /* [temp.spec]/4: the specialization for `arguments`, declared (none:
@@ -191,8 +270,18 @@ class Substitution
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
     Substituted<FunctionParameters> parameters(Function pattern);
+    /* [temp.deduct]/11: a parameter's type substituted and adjusted
+       ([dcl.fct]/5); invalid when it is void */
+    Substituted<Type> parameter_type(Type pattern);
+    Substituted<Type> function_type(FunctionType pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
+    /* [temp.constr.constr]: whether `constraint` is satisfied by these
+       arguments (requirements.cpp) */
+    Analysed<bool> satisfied(Expression constraint);
+    /* [expr.prim.req]/6: whether the requirements of the
+       requires-expression `pattern` hold with these arguments */
+    Analysed<bool> requirements(Expression pattern);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -255,11 +344,18 @@ class Substitution
                                    const ScratchFrame<Expression> &operands);
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
+    Substituted<Type> member_type(Type qualifier, Name name);
+    Analysed<Expression> scoped_name(Expression pattern);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
     Analysed<bool> substituted_arguments(SpecializationIndex written,
-                                         ScratchFrame<TemplateArgument> &made);
+                                         ScratchFrame<TemplateArgument> &made,
+                                         uint32_t from = 0);
     Analysed<MemberLookup> dependent_member(Expression pattern);
+    Analysed<bool> requirement(Expression pattern);
+    /* a substituted expression (none: invalid with these arguments, its
+       error trapped, [temp.deduct]/8) */
+    Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);

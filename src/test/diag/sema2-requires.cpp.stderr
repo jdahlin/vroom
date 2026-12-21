@@ -1,0 +1,1 @@
+sema2-requires.cpp:9:1: error: constraints not satisfied for class template 'Box' [with T = int] [temp.names]

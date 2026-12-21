@@ -68,7 +68,8 @@ void DeclarationRules::friend_declaration(
             continue;
         }
         auto meaning = declarator(member, type);
-        if (!meaning)
+        if (!meaning || !attributes(context, meaning->attributes,
+                                    AttributeSubject::Declared))
             continue;
         /* [class.friend]/1: "A friend of a class is a function or class" */
         if (!meaning->function) {
@@ -76,7 +77,9 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
-        (void)friend_function(*meaning, befriending, flags);
+        auto befriended = friend_function(*meaning, befriending, flags);
+        if (befriended && flags.inline_)
+            Function(*befriended).mark_inline(context);
     }
 }
 

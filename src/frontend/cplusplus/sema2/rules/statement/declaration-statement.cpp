@@ -21,8 +21,13 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);
-    if (Checked declared = declarations.simple_declaration(written); !declared)
+    uint32_t refusals = context.refusals();
+    if (Checked declared = declarations.simple_declaration(written);
+        !declared) {
+        if (context.refusals() != refusals)
+            context.names_refused(written);
         return declared.failure();
+    }
     ScratchFrame<Variable> declared(context.scratch);
     for (Declaration member : block.members_after(before))
         if (auto variable = member.as_variable())

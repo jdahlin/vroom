@@ -8,6 +8,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+
+#include <array>
 
 #include "../model/expression.h"
 #include "common/int128.h"
@@ -77,12 +80,23 @@ class SourceReader
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
     size_t spelling(SyntaxElement token, common::Buffer *out) const;
-    /* [dcl.attr.grammar]/6: an attribute-token sema2 has rules for: its
-       identifier without GNU's __ around it, unscoped or (fallthrough)
-       of an implementation's namespace, clang:: or gnu:: (or GNU's
-       __attribute__); Other for anything else */
-    enum class AttributeKind : uint8_t { Fallthrough, Likely, Unlikely, Other };
-    AttributeKind attribute_kind(const syntax::SyntaxAttribute &a);
+    /* [dcl.attr.grammar]/4: an attribute-token: its identifier (a
+       keyword is one there) without the __ around it that implementations
+       allow, and
+       its attribute-namespace: none, gnu (also GNU's __attribute__),
+       clang (also _Clang), or another */
+    enum class AttributeNamespace : uint8_t { None, Gnu, Clang, Other };
+    struct AttributeToken {
+        std::array<char, 64> identifier{};
+        size_t length = 0;
+        AttributeNamespace scope = AttributeNamespace::None;
+        bool names(const char *text) const
+        {
+            return strlen(text) == length &&
+                   !memcmp(identifier.data(), text, length);
+        }
+    };
+    AttributeToken attribute_token(const syntax::SyntaxAttribute &a);
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a

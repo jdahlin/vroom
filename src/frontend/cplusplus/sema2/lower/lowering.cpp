@@ -397,14 +397,26 @@ static bool trivially_destructible(Type type)
     return !c || !c->has_nontrivial_destructor();
 }
 
+static ObjectLinkage object_linkage(Variable v)
+{
+    if (v.has_internal_linkage())
+        return ObjectLinkage::Internal;
+    /* ([abi:vague]: a variable template's implicit specialization, in
+       each unit that uses it) */
+    if (v.is_inline() || v.specialization())
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
 {
     /* [dcl.constexpr]/10: a constexpr variable is const, so of internal
        linkage ([basic.link]/3.2): its uses are its value (constant()), it
-       needs no object */
-    if (v.is_constexpr())
+       needs no object (a variable template's specialization, made for a
+       use of its object, gets one: a template's name has its linkage) */
+    if (v.is_constexpr() && !v.specialization())
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -434,9 +446,9 @@ void Lowering::variable(Variable v)
         if (auto layout = context.layout(v.type())) {
             OwnedBuffer name;
             Mangler(context, name.get()).symbol(v);
-            symbols[v.index()] = back_end.defined_bytes(
-                name.data(), name.size(), layout->size, layout->alignment,
-                v.has_internal_linkage());
+            symbols[v.index()] =
+                back_end.defined_bytes(name.data(), name.size(), layout->size,
+                                       layout->alignment, object_linkage(v));
             return;
         }
     }
@@ -458,7 +470,7 @@ void Lowering::variable(Variable v)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     Symbol symbol = back_end.defined_object(name.data(), name.size(), *scalar,
-                                            value, v.has_internal_linkage());
+                                            value, object_linkage(v));
     symbols[v.index()] = symbol;
 }
 
@@ -589,6 +601,10 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
@@ -724,6 +740,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     case StatementKind::Continue:
         jump_out(false, b);
+        return;
+    /* [dcl.pre]/6: it declares nothing (a pattern's alone is kept) */
+    case StatementKind::StaticAssert:
         return;
     /* [stmt.dcl]/2: "Variables with automatic storage duration are
        initialized each time their declaration-statement is executed" */
@@ -1208,10 +1227,20 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     for (Expression element : aggregate.arguments())
         elements.append(element);
     Optional<Value> outer = this_value;
+    /* [dcl.init.aggr]/5: a union's one element initializes its first
+       member, or the one whose default member initializer it is */
+    bool union_ = c.key() == ClassKey::Union;
+    Optional<DataMember> chosen;
+    if (union_ && !elements.empty())
+        chosen = aggregate.declaration()->as_data_member();
     uint32_t i = 0;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
+            continue;
+        if (i == elements.size())
+            break;
+        if (union_ && !(Declaration(*member) == Declaration(*chosen)))
             continue;
         Expression element = elements[i++];
         /* a default member initializer's `this` is the aggregate's
@@ -1385,6 +1414,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -1578,6 +1611,12 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
     if (auto made = symbols[v.index()])
         return made;
+    /* [temp.inst]/7: a variable template's specialization is defined
+       where its object is first used */
+    if (v.specialization()) {
+        variable(v);
+        return symbols[v.index()];
+    }
     if (v.storage_duration() != StorageDuration::Static || v.is_defined())
         return none_value;
     OwnedBuffer name;
@@ -1715,6 +1754,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -2137,6 +2180,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
+    case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         break;
@@ -2325,6 +2372,11 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         return *slot;
     if (auto symbol = variable_symbol(v))
         return b.symbol_address(symbol->reference());
+    /* (why it has none was reported with its definition) */
+    if (v.specialization()) {
+        failed = true;
+        return b.integer(vir::Type::Ptr, 0);
+    }
     /* (a constexpr variable gets no object: its reads are its value) */
     if (v.is_constexpr()) {
         refuse(at, "dcl.constexpr", "the address of a constexpr variable");

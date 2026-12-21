@@ -164,7 +164,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 return declarator(inner, specified, composed);
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
-            if (Checked known = declarator_suffixes(suffixes); !known)
+            SyntaxElement entity;
+            if (Checked known = declarator_suffixes(suffixes, entity); !known)
                 return known.failure();
             if (d.parameters_and_qualifiers() && suffixes.size() != 1) {
                 /* [dcl.array]/1: an array's element "shall not be ... a
@@ -185,8 +186,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                     specified);
                 if (!array)
                     return array.failure();
-                return declarator(syntax::declarator_before_parameters(d),
-                                  *array, true);
+                auto meaning = declarator(
+                    syntax::declarator_before_parameters(d), *array, true);
+                if (!meaning || !entity)
+                    return meaning;
+                DeclaratorMeaning with = *meaning;
+                with.attributes = entity;
+                return with;
             }
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
             /* [dcl.fct]/11: "Functions shall not have a return type of
@@ -299,15 +305,49 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
    "array of N array of M T" */
 /* [dcl.decl]/4: after a noptr-declarator, `[ ]` suffixes or
    parameters-and-qualifiers; the parse keeps there too the
-   attribute-specifier-seq after a declarator-id ([dcl.attr.grammar]/5)
-   and GNU attributes ([ext:gnu_attributes]), neither analysed yet */
+   attribute-specifier-seq after a declarator-id or an array's `]`, and
+   GNU attributes ([ext:gnu_attributes]): checked, then left out of
+   `suffixes`; those of an entity whose kind its declaration decides, into
+   `entity` (DeclaratorMeaning::attributes) */
 Checked DeclarationRules::declarator_suffixes(
-    const ScratchFrame<syntax::DeclaratorSuffix> &suffixes)
+    ScratchFrame<syntax::DeclaratorSuffix> &suffixes, SyntaxElement &entity)
 {
+    /* [dcl.meaning]/1: "The optional attribute-specifier-seq following a
+       declarator-id appertains to the entity that is declared", a
+       function when a parameters-and-qualifiers follows; [dcl.array]/3:
+       after `]`, "to the array type"; GNU's, to the declaration */
+    AttributeSubject subject = AttributeSubject::Declared;
     for (syntax::DeclaratorSuffix suffix : suffixes)
-        if (suffix.kind == syntax::DeclaratorSuffix::Kind::Other)
-            return context.not_yet(suffix.start, "dcl.attr.grammar",
-                                   "an attribute in a declarator");
+        if (suffix.kind == syntax::DeclaratorSuffix::Kind::Parameters)
+            subject = AttributeSubject::Function;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < suffixes.size(); i++) {
+        syntax::DeclaratorSuffix suffix = suffixes[i];
+        if (suffix.kind == syntax::DeclaratorSuffix::Kind::Array)
+            subject = AttributeSubject::Type;
+        if (suffix.kind != syntax::DeclaratorSuffix::Kind::Other) {
+            suffixes.set(kept++, suffix);
+            continue;
+        }
+        SyntaxElement written = suffix.start;
+        if (written.is_token() ||
+            !written.is(SyntaxKind::AttributeSpecifierSeq,
+                        SyntaxKind::AttributeSpecifier,
+                        SyntaxKind::GnuAttributeSpecifier))
+            return context.not_yet(written, "dcl.decl",
+                                   "this part of a declarator");
+        AttributeSubject here = subject;
+        if (written.is(SyntaxKind::GnuAttributeSpecifier))
+            here = AttributeSubject::Declared;
+        if (here == AttributeSubject::Declared &&
+            !written.is(SyntaxKind::GnuAttributeSpecifier)) {
+            entity = written;
+            continue;
+        }
+        if (Checked checked = attributes(context, written, here); !checked)
+            return checked;
+    }
+    suffixes.truncate(kept);
     return done;
 }
 
@@ -367,7 +407,14 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
             SyntaxElement inner = syntax::abstract_parenthesized(d);
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::abstract_declarator_suffixes(d, &suffixes);
-            if (Checked known = declarator_suffixes(suffixes); !known)
+            /* (no declarator-id: what follows none appertains to the
+               type) */
+            SyntaxElement entity;
+            if (Checked known = declarator_suffixes(suffixes, entity); !known)
+                return known.failure();
+            if (Checked known =
+                    attributes(context, entity, AttributeSubject::Type);
+                !known)
                 return known.failure();
             if (d.parameters_and_qualifiers()) {
                 /* [dcl.fct]/1 as a type-id, `int (int)`, or around another
@@ -499,9 +546,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
 {
     if (written.nested_name_specifier())
         return context.not_yet(written, "dcl.mptr", "a pointer to member");
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
+    /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
+       appertains to the pointer and not to the object pointed to" */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Type);
+        !checked)
+        return checked.failure();
     /* [dcl.ref]/5: "There shall be no references to references, ... and
        no pointers to references" (/6: but a reference a typedef-name
        denotes collapses) */
@@ -540,10 +590,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
             cv.const_ = true;
         else if (qualifier.is(StandardKeyword::Volatile))
             cv.volatile_ = true;
-        /* an extension's qualifier: __restrict is part of the type
-           ([ext:gnu_restrict]: `int *__restrict` is not `int *`),
-           nullability is not ([ext:clang_nullability]); neither is
-           analysed yet */
+        /* [ext:gnu_restrict]: __restrict is part of the type (`int
+           *__restrict` is not `int *`) */
+        else if (qualifier.extension_keyword() == ExtensionKeyword::Restrict)
+            cv.restrict_ = true;
+        /* nullability is not ([ext:clang_nullability]), not analysed
+           yet */
         else
             return context.not_yet(qualifier, "dcl.ptr",
                                    "a qualifier of a pointer other than "
@@ -594,16 +646,27 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     }
     if (SyntaxElement ref = syntax::ref_qualifier(written))
         return context.not_yet(ref, "class.mfct.non-static", "a ref-qualifier");
-    if (written.attribute_specifier_seq())
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
-    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
-    bool variadic =
-        syntax::parameter_declarations(SyntaxRef(written), &declarations);
+    /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
+       the function type" */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Type);
+        !checked)
+        return checked.failure();
     FunctionParameters list = context.parameters_start();
-    list.variadic = variadic;
     list.non_throwing = non_throwing;
     list.object_cv = object_cv;
+    return parameter_clause(SyntaxRef(written), list);
+}
+
+/* [dcl.fct]/3: the parameter-declaration-clause of `written` (a
+   parameters-and-qualifiers or a requirement-parameter-list), its
+   parameters appended to `list` */
+Analysed<FunctionParameters>
+DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
+{
+    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
+    bool variadic = syntax::parameter_declarations(written, &declarations);
+    list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
     Restore<bool> later(context.after_first_parameter, false);
@@ -654,10 +717,12 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                         FunctionParameters &list,
                                         ScratchFrame<Name> &names)
 {
-    if (written.attribute_specifier_seq()) {
-        return context.not_yet(written.attribute_specifier_seq(),
-                               "dcl.attr.grammar", "an attribute");
-    }
+    /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
+       parameter-declaration appertains to the parameter" */
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Parameter);
+        !checked)
+        return checked.failure();
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
     auto type = decl_specifier_seq(written.decl_specifier_seq());
@@ -696,6 +761,10 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         auto meaning = declarator(parts.declarator, *type);
         if (!meaning)
             return meaning.failure();
+        if (Checked checked = attributes(context, meaning->attributes,
+                                         AttributeSubject::Parameter);
+            !checked)
+            return checked.failure();
         /* a function declarator: the parameter's type is the function
            type, its parameters' names gone with it ([basic.scope.param]:
            their region is the declarator's) */
@@ -712,18 +781,12 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         }
         id = meaning->id;
     }
-    /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
-       to be 'pointer to T'" (the element keeps its cv: `const int a[2]`
-       is a `const int *`).  The parameter's top-level cv-qualifiers stay
-       on it, for the function body; the function's parameter-type-list
-       is "after ... deleting any top-level cv-qualifiers", which
-       ParameterList's comparison and the mangling read unqualified */
-    if (auto array = parameter.type.as_array())
-        parameter.type = context.pointer_to(array->element());
-    /* [dcl.fct]/5: "the type of a parameter ... of type 'function
-       returning T' is adjusted to be 'pointer to function returning T'" */
-    if (parameter.type.as_function_type())
-        parameter.type = context.pointer_to(parameter.type);
+    /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
+       top-level cv-qualifiers stay on it, for the function body; the
+       function's parameter-type-list is "after ... deleting any top-level
+       cv-qualifiers", which ParameterList's comparison and the mangling
+       read unqualified */
+    parameter.type = context.adjusted_parameter(parameter.type);
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two

@@ -1,0 +1,4 @@
+sema2-noreturn.cpp:5:19: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]
+sema2-noreturn.cpp:10:22: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]
+sema2-noreturn.cpp:12:38: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]
+sema2-noreturn.cpp:14:38: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]

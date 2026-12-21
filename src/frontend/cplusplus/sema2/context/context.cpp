@@ -8,6 +8,7 @@
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
 #include "statement-nodes.h"
+#include "../syntax/syntax.h"
 
 #include <algorithm>
 #include <ranges>
@@ -169,19 +170,24 @@ void Context::default_member_initializer(DataMember member,
         .nontrivial_default_constructor = true;
 }
 
-void Context::enter_function(Type returns, ParameterList parameters)
+void Context::enter_function(Type returns, ParameterList parameters,
+                             ParameterList names)
 {
     return_type = returns;
     current = Scope(storage, region(none_value, ScopeKind::FunctionParameters));
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope */
-    for (Parameter parameter : parameters)
-        if (parameter.name)
-            declare_variable(parameter.where, *parameter.name, parameter.type,
+    auto named = names.begin();
+    for (Parameter parameter : parameters) {
+        Parameter name = *named;
+        ++named;
+        if (name.name)
+            declare_variable(name.where, *name.name, parameter.type,
                              {.duration = StorageDuration::Automatic,
                               .constexpr_ = false,
                               .internal = false,
                               .defined = true});
+    }
 }
 
 DeclarationIndex Context::next_declaration() const
@@ -441,19 +447,38 @@ void Context::make_final(Class c)
         .final_ = true;
 }
 
+VariableRecordIndex Context::variable_record(Type type,
+                                             VariableSpecifics specifics)
+{
+    return storage.variables.append({.type = type.stored(),
+                                     .initializer = none_value,
+                                     .constexpr_ = specifics.constexpr_,
+                                     .inline_ = specifics.inline_,
+                                     .duration = specifics.duration});
+}
+
 Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {
-    VariableRecordIndex record =
-        storage.variables.append({.type = type.stored(),
-                                  .initializer = none_value,
-                                  .constexpr_ = specifics.constexpr_,
-                                  .duration = specifics.duration});
-    return Variable(storage,
-                    declare(name, at,
-                            {.detail = DeclarationDetail::variable(record),
-                             .defined = specifics.defined,
-                             .internal = specifics.internal}));
+    return Variable(storage, declare(name, at,
+                                     {.detail = DeclarationDetail::variable(
+                                          variable_record(type, specifics)),
+                                      .defined = specifics.defined,
+                                      .internal = specifics.internal}));
+}
+
+Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
+                                          Type type,
+                                          VariableSpecifics specifics)
+{
+    DeclarationIndex made = create(name, at,
+                                   {.detail = DeclarationDetail::variable(
+                                        variable_record(type, specifics)),
+                                    .defined = specifics.defined,
+                                    .internal = specifics.internal},
+                                   target);
+    hide(made);
+    return {storage, made};
 }
 
 Type Context::function_type(Type returns, FunctionParameters list)
@@ -566,12 +591,34 @@ Scope Context::template_parameter_scope(
     return region;
 }
 
-void Context::set_pattern(Template declared, Declaration pattern)
+Template Context::declare_partial_specialization(
+    Template primary, Location at, Type written,
+    const ScratchFrame<TemplateParameter> &parameters)
 {
-    storage
-        .templates[storage.declarations[declared.index()]
-                       .detail.template_record()]
-        .pattern = pattern.index();
+    TemplateParameterIndex first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
+    TemplateRecordIndex primary_record =
+        storage.declarations[primary.index()].detail.template_record();
+    Optional<DeclarationIndex> next =
+        storage.templates[primary_record].first_partial;
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = DeclarationKind::Class,
+                                  .first = first,
+                                  .count = parameters.size(),
+                                  .next_partial = next,
+                                  .partial_of = written.stored(),
+                                  .partial = true});
+    DeclarationIndex declared =
+        create(primary.name(), at,
+               {.detail = DeclarationDetail::template_(record),
+                .defined = false,
+                .internal = false},
+               primary.scope());
+    hide(declared);
+    /* (the newest first: chosen by matching, in no order) */
+    storage.templates[primary_record].first_partial = declared;
+    return {storage, declared};
 }
 
 void Context::instantiated_from(Declaration made, Declaration pattern)
@@ -762,14 +809,14 @@ void Context::name_for_linkage(Declaration unnamed, Name name)
     storage.declarations[unnamed.index()].name = name;
 }
 
-void Context::declare_type_alias(Location at, Name name, Type type)
+Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    declare(name, at,
-            {.detail = DeclarationDetail::type_alias(record),
-             .defined = true,
-             .internal = false});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::type_alias(record),
+                              .defined = true,
+                              .internal = false})};
 }
 
 /* each base class subobject of `c`, by its class, depth first */
@@ -970,6 +1017,165 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     if (inline_)
         storage.scopes[current.index()].inline_namespaces = true;
     return {storage, declared};
+}
+
+} // namespace cplusplus::sema2
+
+namespace cplusplus::sema2
+{
+
+/* the declarator-id of `d`: its first identifier but an attribute's or a
+   nested-name-specifier's, ahead of its parameters, bound and trailing
+   return type (false: none, an operator's) */
+bool Context::name_refused(SyntaxElement d)
+{
+    if (!d)
+        return false;
+    if (d.is_identifier()) {
+        refused_names.append({.scope = current.index(), .name = name(d)});
+        return true;
+    }
+    if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
+        NestedNameSpecifier::accepts(d.kind()) ||
+        Initializer::accepts(d.kind()))
+        return false;
+    for (SyntaxElement child : d.elements()) {
+        /* (an unnamed bit-field's width follows) */
+        if (child.is(PreprocessingOpOrPunc::Colon))
+            return false;
+        if (name_refused(child))
+            return true;
+    }
+    return false;
+}
+
+/*
+ * The names `e`, a refused declaration, would declare: its declarators'
+ * and those of the classes, enumerations, enumerators, aliases, concepts,
+ * namespaces and using-declarators it introduces; not the names it only
+ * uses, whose errors stand.
+ */
+void Context::names_refused(SyntaxElement e)
+{
+    if (!e || e.is_token())
+        return;
+    /* (an attribute's arguments declare nothing; a class's members and a
+       namespace's are recorded in their own scopes, each a recovery
+       point) */
+    if (AttributeSpecifierSeq::accepts(e.kind()) ||
+        FunctionBody::accepts(e.kind()) || Initializer::accepts(e.kind()) ||
+        e.kind() == SyntaxKind::MemberSpecification ||
+        e.kind() == SyntaxKind::DeclarationSeq)
+        return;
+    if (SimpleDeclaration::accepts(e.kind()) ||
+        MemberSimpleDeclaration::accepts(e.kind())) {
+        /* (its declarators are its other children, one of any kind or a
+           list; a structured binding's identifiers) */
+        for (SyntaxElement child : e.elements()) {
+            if (!child.is_token() && DeclSpecifierSeq::accepts(child.kind())) {
+                names_refused(child);
+            } else if (!child.is_token() &&
+                       (InitDeclarators::accepts(child.kind()) ||
+                        MemberDeclarators::accepts(child.kind()) ||
+                        IdentifierList::accepts(child.kind()))) {
+                for (SyntaxElement one : child.elements())
+                    name_refused(one);
+            } else {
+                name_refused(child);
+            }
+        }
+        return;
+    }
+    if (FunctionDefinition::accepts(e.kind())) {
+        FunctionDefinition d(e);
+        names_refused(d.decl_specifier_seq());
+        name_refused(syntax::function_declarator(d));
+        return;
+    }
+    if (AliasDeclaration::accepts(e.kind())) {
+        name_refused(AliasDeclaration(e).identifier());
+        return;
+    }
+    if (ClassSpecifier::accepts(e.kind())) {
+        name_refused(ClassSpecifier(e).class_head().identifier());
+        return;
+    }
+    if (ElaboratedClassSpecifier::accepts(e.kind())) {
+        name_refused(ElaboratedClassSpecifier(e).identifier());
+        return;
+    }
+    if (EnumSpecifier::accepts(e.kind())) {
+        EnumSpecifier written(e);
+        if (EnumHead head = written.enum_head())
+            name_refused(head.identifier());
+        else
+            name_refused(written.identifier());
+        ScratchFrame<SyntaxElement> definitions(scratch);
+        syntax::enumerator_definitions(written, &definitions);
+        for (SyntaxElement definition : definitions) {
+            /* (an enumerator-definition's identifier is among its
+               children; its value is an initializer of it) */
+            if (definition.is_token()) {
+                name_refused(definition);
+                continue;
+            }
+            name_refused(*definition.elements().begin());
+        }
+        return;
+    }
+    if (OpaqueEnumDeclaration::accepts(e.kind())) {
+        name_refused(OpaqueEnumDeclaration(e).identifier());
+        return;
+    }
+    if (ConceptDefinition::accepts(e.kind())) {
+        name_refused(syntax::concept_name(ConceptDefinition(e)));
+        return;
+    }
+    if (NamedNamespaceDefinition::accepts(e.kind())) {
+        name_refused(NamedNamespaceDefinition(e).identifier());
+        return;
+    }
+    if (NamespaceAliasDefinition::accepts(e.kind())) {
+        /* (the alias, before the namespace it names) */
+        name_refused(e);
+        return;
+    }
+    if (UsingDeclaration::accepts(e.kind())) {
+        ScratchFrame<SyntaxElement> declarators(scratch);
+        syntax::using_declarators(SyntaxRef(e), &declarators);
+        for (SyntaxElement one : declarators) {
+            /* (its unqualified-id, last) */
+            if (one.is_token())
+                continue;
+            SyntaxElement last;
+            for (SyntaxElement child : one.elements())
+                last = child;
+            name_refused(last);
+        }
+        return;
+    }
+    for (SyntaxElement child : e.elements())
+        names_refused(child);
+}
+
+bool Context::refused(Scope region, Name name) const
+{
+    for (RefusedName r : refused_names)
+        if (r.name == name && r.scope == region.index())
+            return true;
+    /* (an instantiation's members are made from those of the pattern it
+       was instantiated from, the primary's or a partial
+       specialization's) */
+    auto owner = region.owner();
+    if (!owner)
+        return false;
+    auto class_ = owner->as_class();
+    if (!class_)
+        return false;
+    auto pattern = class_->instantiation_pattern();
+    if (!pattern)
+        return false;
+    return refused(pattern->members(), name);
 }
 
 } // namespace cplusplus::sema2

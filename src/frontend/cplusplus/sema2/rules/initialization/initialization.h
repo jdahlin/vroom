@@ -148,6 +148,10 @@ class InitializationRules
     Analysed<Expression>
     aggregate_initialize(Class c, const ScratchFrame<SyntaxElement> &items,
                          SyntaxElement at, Optional<Expression> first);
+    /* [dcl.init.aggr]/5, /19: a union's: its one element */
+    Analysed<Expression>
+    union_initialize(Class c, const ScratchFrame<SyntaxElement> &items,
+                     SyntaxElement at, Optional<Expression> first);
     /* [dcl.init.aggr]/4.2, /5: the member initialized by the i-th element
        (`analysed` if it is), or, past them, by its default member
        initializer or an empty initializer list */

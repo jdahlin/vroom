@@ -1,0 +1,4 @@
+sema2-refused-member.cpp:6:32: error: -fsema2 does not analyse the attribute 'vector_size' yet [dcl.attr.grammar]
+sema2-refused-member.cpp:9:32: error: -fsema2 does not analyse the attribute 'vector_size' yet [dcl.attr.grammar]
+sema2-refused-member.cpp:13:26: error: no member named 'partial_only' in 'S' [basic.lookup.qual]
+sema2-refused-member.cpp:14:28: error: no member named 'primary_only' in 'S' [basic.lookup.qual]

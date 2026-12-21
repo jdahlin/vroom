@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "best-choice.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -263,7 +264,44 @@ bool OverloadResolution::better(
         if (c < 0)
             some = true;
     }
-    return some;
+    if (some)
+        return true;
+    /* /2.4: "F1 is not a function template specialization and F2 is a
+       function template specialization"; /2.5: "F1 and F2 are function
+       template specializations, and the function template for F1 is more
+       specialized than the template for F2 according to the partial
+       ordering rules described in [temp.func.order]" */
+    Optional<Template> t1 = template_of(viable(f1));
+    Optional<Template> t2 = template_of(viable(f2));
+    if (!t2)
+        return false;
+    if (!t1)
+        return true;
+    TemplateRules templates(context);
+    return templates.at_least_as_specialized(*t1, *t2, arguments.size()) &&
+           !templates.at_least_as_specialized(*t2, *t1, arguments.size());
+}
+
+/* clang's "candidate function", of a template's specialization with its
+   arguments: "candidate function [with T = int]" */
+void OverloadResolution::candidate_note(Function f)
+{
+    if (template_of(f)) {
+        context.note(f.where(), "candidate {} [with {}]", candidate_kind(),
+                     TemplateBindings{*f.specialization()});
+        return;
+    }
+    context.note(f.where(), "candidate {}", candidate_kind());
+}
+
+/* the function template `f` is a specialization of, if it is one */
+Optional<Template> OverloadResolution::template_of(Function f)
+{
+    auto specialization = f.specialization();
+    if (!specialization ||
+        specialization->of().templated() != DeclarationKind::Function)
+        return none_value;
+    return specialization->of();
 }
 
 uint32_t OverloadResolution::width() const
@@ -330,6 +368,20 @@ Function OverloadResolution::viable(uint32_t row) const
             return f;
     VBUG("a row past the viable functions");
 }
+
+/* [over.match.best]/2's order over the rows of viable functions */
+struct ViableOrder {
+    OverloadResolution &resolution;
+    const ScratchFrame<ConversionSequence> &sequences;
+    bool candidate(uint32_t f) const
+    {
+        return resolution.has_sequences(sequences, f);
+    }
+    Analysed<bool> better(uint32_t f1, uint32_t f2)
+    {
+        return resolution.better(sequences, f1, f2);
+    }
+};
 
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
@@ -421,20 +473,15 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is
-       ill-formed": the one left after each is compared with the best so
-       far is the only candidate it can be */
-    Optional<uint32_t> best;
-    for (uint32_t f = 0; f < viable_count; f++)
-        if (has_sequences(sequences, f) &&
-            (!best || better(sequences, f, *best)))
-            best = f;
+       ill-formed" */
+    ViableOrder order{.resolution = *this, .sequences = sequences};
+    auto choice = best_choice(order, viable_count);
+    if (!choice)
+        return choice.failure();
+    Optional<uint32_t> best = choice->best;
     if (!best)
         return this->none_viable(none_viable, sequences);
-    bool unique = true;
-    for (uint32_t f = 0; f < viable_count; f++)
-        if (f != *best && has_sequences(sequences, f) &&
-            !better(sequences, *best, f))
-            unique = false;
+    bool unique = choice->unique;
     if (unique && viable(*best).is_deleted())
         return deleted_chosen(viable(*best), sequences);
     if (unique) {
@@ -468,7 +515,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))
-            context.note(viable(f).where(), "candidate {}", candidate_kind());
+            candidate_note(viable(f));
     return failed;
 }
 

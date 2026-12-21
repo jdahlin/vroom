@@ -29,6 +29,8 @@ Specializations::add(Template of, CheckedSpan<const TemplateArgument> arguments,
     const DeclarationDetail &detail = storage.declarations[made.index()].detail;
     if (made.as_function())
         storage.functions[detail.function_record()].specialization = s;
+    if (made.as_variable())
+        storage.variables[detail.variable_record()].specialization = s;
     if (made.as_class())
         storage.classes[detail.class_record()].specialization = s;
     return context.specialization(s);

@@ -16,6 +16,9 @@
 #include "templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
+#include "../class/access.h"
+#include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -53,11 +56,14 @@ Substituted<Type> Substitution::type(Type pattern)
                 Type::of_class(*instance).qualified(pattern.qualifiers()));
         return made(pattern);
     }
-    if (pattern.as_function_type()) {
+    if (auto function = pattern.as_function_type()) {
         if (!pattern.is_dependent())
             return made(pattern);
-        return context.not_yet(point, "temp.inst",
-                               "a dependent function type substituted");
+        if (pattern.qualifiers() != CvQualifiers{})
+            return context.not_yet(point, "temp.inst",
+                                   "a qualified dependent function type "
+                                   "substituted");
+        return function_type(*function);
     }
     if (auto array = pattern.as_array()) {
         auto element = type(array->element());
@@ -129,20 +135,82 @@ Substituted<Type> Substitution::type(Type pattern)
             return invalid();
         return made((*instance)->qualified(cv));
     }
+    if (auto dependent = unqualified.as_dependent_name()) {
+        auto named = member_type(dependent->qualifier, dependent->name);
+        if (!named)
+            return named.failure();
+        if (!*named)
+            return invalid();
+        /* (cv-qualifiers on a reference or function type named through a
+           typedef-name are ignored: [dcl.ref]/1, [dcl.fct]/7) */
+        if ((*named)->as_reference() || (*named)->as_function_type())
+            return made(**named);
+        return made(context.qualified(**named, cv));
+    }
     return context.not_yet(point, "temp.inst",
                            "this dependent type substituted");
+}
+
+/* [temp.res]/5, [temp.deduct]/8: the type `name` names in the class
+   `qualifier` substitutes to (none: no class, or no type of that name in
+   it: invalid with these arguments) */
+Substituted<Type> Substitution::member_type(Type qualifier, Name name)
+{
+    auto enclosing = type(qualifier);
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return invalid();
+    if ((*enclosing)->is_dependent())
+        return made(context.dependent_name_type(**enclosing, name));
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return invalid();
+    /* [temp.inst]/2: its members are needed */
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    Optional<Declaration> first = found->first();
+    if (!first)
+        return invalid();
+    /* [temp.deduct]/8: "Access checking is done as part of the
+       substitution process.": a member the substitution's context may not
+       name makes the type invalid (reported by none of this; the trap
+       keeps the access rule's message out) */
+    {
+        Diagnostics::Trap trap(context);
+        Checked checked = AccessRules(context).accessible(point, *first, *c);
+        if (!checked && trap.sprung())
+            return invalid();
+        if (!checked)
+            return checked.failure();
+    }
+    if (auto member = first->as_class())
+        return made(Type::of_class(*member));
+    if (auto enumeration = first->as_enumeration())
+        return made(Type::of_enumeration(*enumeration));
+    if (auto aliased = first->as_type_alias())
+        return made(*aliased);
+    return invalid();
 }
 
 /* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
    substituted (none: one invalid, [temp.deduct]/8) */
 Analysed<bool>
 Substitution::substituted_arguments(SpecializationIndex written,
-                                    ScratchFrame<TemplateArgument> &made)
+                                    ScratchFrame<TemplateArgument> &made,
+                                    uint32_t from)
 {
     /* (each read by position: a specialization made below appends to
        their table) */
+    uint32_t i = 0;
     for (TemplateArgument argument :
          context.specialization(written).arguments()) {
+        if (i++ < from)
+            continue;
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;
@@ -204,7 +272,7 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
     made.non_throwing = declared.non_throwing;
     made.object_cv = declared.object_cv;
     for (Parameter parameter : pattern.parameters()) {
-        auto substituted = type(parameter.type);
+        auto substituted = parameter_type(parameter.type);
         if (!substituted || !*substituted) {
             context.drop_parameters(made);
             if (!substituted)
@@ -216,6 +284,47 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
                                      .name = parameter.name});
     }
     return Optional<FunctionParameters>(made);
+}
+
+/* [temp.deduct]/11: a function type of the substituted return and
+   parameter types (invalid: "a function type with a function or array
+   return type", or a parameter of type void) */
+Substituted<Type> Substitution::function_type(FunctionType pattern)
+{
+    auto returns = type(pattern.return_type());
+    if (!returns || !*returns)
+        return returns;
+    if ((*returns)->as_array() || (*returns)->as_function_type())
+        return invalid();
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Type parameter : pattern.parameter_types()) {
+        auto substituted = parameter_type(parameter);
+        if (!substituted || !*substituted)
+            return substituted;
+        parameters.append(**substituted);
+    }
+    FunctionParameters list = context.parameters_start();
+    list.variadic = pattern.is_variadic();
+    list.non_throwing = pattern.is_noexcept();
+    for (Type parameter : parameters)
+        context.add_parameter(
+            list, {.type = parameter, .where = point, .name = none_value});
+    Type built = context.function_type(**returns, list);
+    context.drop_parameters(list);
+    return made(built);
+}
+
+Substituted<Type> Substitution::parameter_type(Type pattern)
+{
+    auto substituted = type(pattern);
+    if (!substituted || !*substituted)
+        return substituted;
+    /* [temp.deduct]/11: "Attempting to create a function type in which a
+       parameter has a type of void" */
+    if ((*substituted)->is_void())
+        return invalid();
+    /* [dcl.fct]/5: an argument's array or function type, adjusted */
+    return made(context.adjusted_parameter(**substituted));
 }
 
 Analysed<Expression> Substitution::expression(Expression pattern)
@@ -239,6 +348,71 @@ Analysed<Expression> Substitution::expression(Expression pattern)
             category = LiteralCategory::Boolean;
         return new (context)
             LiteralExpression(at, value_type, argument.value(), category);
+    }
+    case ExpressionKind::DependentScopeName:
+        return scoped_name(pattern);
+    /* [expr.prim.req]/6: its value, the requirements substituted */
+    case ExpressionKind::Requires: {
+        auto held = requirements(pattern);
+        if (!held)
+            return held.failure();
+        return new (context)
+            LiteralExpression(at, Type::fundamental(FundamentalType::Bool),
+                              *held, LiteralCategory::Boolean);
+    }
+    case ExpressionKind::Requirement:
+        VBUG("a requirement substituted apart from its requires-expression");
+    /* [temp.inst]/7: the specialization of the substituted arguments */
+    case ExpressionKind::VariableTemplateId: {
+        ScratchFrame<TemplateArgument> made(context.scratch);
+        auto valid = substituted_arguments(pattern.written_variable(), made);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return context.not_yet(at, "temp.inst",
+                                   "a variable template-id invalid with the "
+                                   "template's arguments");
+        Template of = context.specialization(pattern.written_variable()).of();
+        bool dependent = false;
+        for (TemplateArgument argument : made)
+            dependent = dependent || context.is_dependent(argument);
+        if (dependent)
+            return new (context) VariableTemplateIdNode(
+                at, pattern.type(),
+                Specializations(context).written(of, made.span()),
+                pattern.category(), pattern.written_qualifier());
+        if (of.is_concept()) {
+            auto satisfied =
+                TemplateRules(context).concept_satisfied(of, made.span(), at);
+            if (!satisfied)
+                return satisfied.failure();
+            return new (context) LiteralExpression(
+                at, pattern.type(), *satisfied, LiteralCategory::Boolean);
+        }
+        auto variable =
+            TemplateRules(context).variable_specialization(of, made.span(), at);
+        if (!variable)
+            return variable.failure();
+        return new (context) VariableName(at, *variable);
+    }
+    /* [temp.dep.constexpr]: asked again of the substituted types */
+    case ExpressionKind::TypeTrait: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        std::array<Type, 2> types = {Type::fundamental(FundamentalType::Void),
+                                     Type::fundamental(FundamentalType::Void)};
+        for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
+            auto made = type(pattern.trait_argument(i));
+            if (!made)
+                return made.failure();
+            if (!*made)
+                return context.not_yet(at, "temp.inst",
+                                       "a type trait of a type invalid with "
+                                       "the template's arguments");
+            types[i] = **made;
+        }
+        return ExpressionRules(context).trait_value(
+            at, pattern.trait(), {types.data(), pattern.trait_arity()});
     }
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
@@ -332,6 +506,47 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
 }
 
+/* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
+   or enumerator the class Q names (a member function not yet) */
+Analysed<Expression> Substitution::scoped_name(Expression pattern)
+{
+    Location at = pattern.where();
+    Name name = pattern.unresolved_name();
+    auto enclosing = type(pattern.scoped_qualifier());
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return context.ill_formed(at, "temp.inst",
+                                  "a nested-name-specifier invalid with the "
+                                  "template's arguments");
+    if ((*enclosing)->is_dependent())
+        return new (context) DependentScopeNameNode(at, **enclosing, name);
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "'{}' is not a class, namespace, or "
+                                  "enumeration",
+                                  **enclosing);
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    Optional<Declaration> first = found->first();
+    if (!first)
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "no member named '{}' in '{}'", name,
+                                  Declaration(*c));
+    if (auto variable = first->as_variable())
+        return new (context) VariableName(at, *variable);
+    if (auto enumerator = first->as_enumerator())
+        return new (context) EnumeratorName(at, *enumerator);
+    return context.not_yet(at, "temp.dep.expr",
+                           "a dependent qualified-id naming other than a "
+                           "static data member or enumerator");
+}
+
 Optional<Declaration> Substitution::renamed(Declaration from) const
 {
     for (uint32_t i = bindings.size(); i > 0; i--)
@@ -400,6 +615,9 @@ Substitution::dependent(Expression pattern,
     }
     case DependentForm::Increment:
         return expressions.increment_values(at, op, operands[0]);
+    case DependentForm::Logical:
+        return expressions.logical_values(at, op != 0, operands[0],
+                                          operands[1]);
     case DependentForm::Subscript:
         return expressions.subscript_values(at, operands[0], operands[1]);
     case DependentForm::AddressOf:
@@ -700,6 +918,19 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     case StatementKind::Break:
     case StatementKind::Continue:
         return new (context) JumpNode(pattern.kind(), at);
+    /* [temp.res]/8: evaluated with this instantiation's arguments */
+    case StatementKind::StaticAssert: {
+        auto condition = expression(pattern.assertion());
+        if (!condition)
+            return condition.failure();
+        StaticAssertDeclaration written(
+            SyntaxRef(NodeIndex(pattern.assertion_written())));
+        if (Checked held = DeclarationRules(context).static_assert_holds(
+                written, *condition);
+            !held)
+            return held.failure();
+        return new (context) ExpressionStatementNode(at, none_value);
+    }
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
 }

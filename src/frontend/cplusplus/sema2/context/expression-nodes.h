@@ -462,6 +462,15 @@ struct AggregateInitialization : ExpressionNode {
     {
         record.payload.call.arguments = made_in().listed(elements.span());
     }
+    /* [dcl.init.aggr]/5: a union's, of the one member it initializes
+       (declaration(), in place of the class) */
+    template <class At>
+    AggregateInitialization(At at, Class of, DataMember member,
+                            const ScratchFrame<Expression> &elements)
+        : AggregateInitialization(at, of, elements)
+    {
+        record.payload.call.function = member.index();
+    }
 };
 
 /* [class.derived]/2: the base class subobject of class `base` of the
@@ -562,6 +571,101 @@ struct DependentMemberNode : ExpressionNode {
                                          .arrow = arrow}})
     {
         typed(made_in().dependent_type());
+    }
+};
+
+/* [temp.dep.expr]/3: Q::name, Q a dependent type: what it names is known
+   at instantiation */
+struct DependentScopeNameNode : ExpressionNode {
+    template <class At>
+    DependentScopeNameNode(At at, Type qualifier, Name name)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::DependentScopeName,
+              {.scoped = {.name = name, .qualifier = qualifier.stored()}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
+/* [temp.names]: a variable template's template-id `written` (a dependent
+   specialization's type) with a dependent argument, an lvalue of `type`
+   (the pattern's, when no argument is in it, else dependent); of a
+   concept, a bool prvalue ([temp.names]/8) */
+struct VariableTemplateIdNode : ExpressionNode {
+    template <class At>
+    VariableTemplateIdNode(At at, Type type, Type written,
+                           ValueCategory category, WrittenQualifier qualifier)
+        : ExpressionNode(at, type, category, ExpressionKind::VariableTemplateId,
+                         {.scoped = {.name = Name(0),
+                                     .qualifier = written.stored(),
+                                     .written = qualifier}})
+    {
+    }
+};
+
+/* [expr.prim.req]: a requires-expression with a dependent requirement,
+   satisfied or not at instantiation */
+struct RequiresNode : ExpressionNode {
+    template <class At>
+    RequiresNode(At at, CheckedSpan<const Expression> requirements,
+                 FunctionParameters parameters, Scope scope)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requires,
+                         {.requires_ = {.list = {},
+                                        .parameters = parameters.first,
+                                        .parameter_count = parameters.count,
+                                        .scope = scope.index()}})
+    {
+        record.payload.requires_.list = made_in().listed(requirements);
+    }
+};
+
+/* [expr.prim.req]/1: one requirement of a RequiresNode */
+struct RequirementNode : ExpressionNode {
+    /* a simple or nested one's expression */
+    template <class At>
+    RequirementNode(At at, RequirementKind kind, Expression expression)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = expression.index(),
+                                          .constraint = {},
+                                          .type = {},
+                                          .kind = kind,
+                                          .noexcept_ = false,
+                                          .constrained = false}})
+    {
+    }
+    /* a type requirement's type */
+    template <class At>
+    RequirementNode(At at, Type type)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = {},
+                                          .constraint = {},
+                                          .type = type.stored(),
+                                          .kind = RequirementKind::Type,
+                                          .noexcept_ = false,
+                                          .constrained = false}})
+    {
+    }
+    /* a compound one's */
+    template <class At>
+    RequirementNode(At at, Expression expression, bool noexcept_,
+                    Optional<Expression> constraint)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = expression.index(),
+                                          .constraint = {},
+                                          .type = {},
+                                          .kind = RequirementKind::Compound,
+                                          .noexcept_ = noexcept_,
+                                          .constrained = false}})
+    {
+        if (constraint) {
+            record.payload.requirement.constraint = constraint->index();
+            record.payload.requirement.constrained = true;
+        }
     }
 };
 

@@ -114,6 +114,7 @@ class TypeInterner
         if (record.kind == CompoundKind::TemplateTypeParameter ||
             record.kind == CompoundKind::Dependent ||
             record.kind == CompoundKind::DependentSpecialization ||
+            record.kind == CompoundKind::DependentName ||
             record.kind == CompoundKind::DependentBoundArray)
             return true;
         if (auto element = record.element.compound_record())

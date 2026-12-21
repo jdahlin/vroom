@@ -158,6 +158,15 @@ struct BaseRecord {
     uint64_t offset = 0;
 };
 
+/* [temp.dep.type]: a class template pattern's base of a dependent type,
+   made a base at instantiation; `position` the bases written before it */
+struct DependentBaseRecord {
+    StoredType type;
+    Location where;
+    MemberAccess access{};
+    uint32_t position = 0;
+};
+
 /* [class.friend]/1: a friend of a class, a function or a class */
 /* [class.friend]/1: `friend_` is a friend of the class `of`; the next
    friend of the same class (ClassRecord::friends) */
@@ -291,6 +300,29 @@ struct Storage {
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
         };
+        /* DependentScopeName: the name and its qualifier's type */
+        struct ScopedName {
+            Name name;
+            StoredType qualifier;
+            /* VariableTemplateId: its nested-name-specifier as written */
+            WrittenQualifier written;
+        };
+        /* Requires: its requirements and its parameters' scope */
+        struct Requirements {
+            Run<ExpressionIndex> list;
+            /* its local parameters, in order (named ones are variables
+               of `scope` too) */
+            ParameterIndex parameters;
+            uint32_t parameter_count;
+            ScopeIndex scope;
+        };
+        /* Requirement: what one requires */
+        struct Required {
+            ExpressionIndex expression, constraint;
+            StoredType type;
+            RequirementKind kind;
+            bool noexcept_, constrained;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -299,7 +331,10 @@ struct Storage {
             Literal literal{};
             DependentOperation dependent;
             Unresolved unresolved;
+            ScopedName scoped;
             ParameterValue parameter;
+            Requirements requires_;
+            Required requirement;
             Sequenced sequenced;
             Choice choice;
             Named name;
@@ -365,6 +400,12 @@ struct Storage {
                 bool is_default;
                 StatementIndex statement;
             } labeled;
+            /* StaticAssert: the condition, and the node of the
+               static_assert-declaration its messages are made from */
+            struct Assertion {
+                ExpressionIndex condition;
+                uint32_t written;
+            } assertion;
         } payload;
         const Payload &of(StatementKind expected) const
         {
@@ -429,6 +470,8 @@ struct Storage {
         ScopeIndex members;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/1: the class its definition was instantiated from */
+        Optional<DeclarationIndex> instantiation_pattern;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -473,6 +516,9 @@ struct Storage {
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
+        /* [temp.dep.type]: a pattern's dependent bases */
+        DependentBaseIndex first_dependent_base;
+        uint32_t dependent_base_count = 0;
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout = false;
@@ -516,6 +562,25 @@ struct Storage {
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.class.spec]/1: a class template's partial
+           specializations, from first_partial on, chained through
+           next_partial; a partial specialization's arguments as the
+           primary's dependent template-id (`partial_of`) */
+        Optional<DeclarationIndex> first_partial, next_partial;
+        StoredType partial_of;
+        bool partial = false;
+        /* [temp.concept]/1: a concept (its pattern a bool variable whose
+           initializer is the constraint-expression) */
+        bool concept_ = false;
+        /* [temp.constr.decl]/3: its associated constraints, one
+           expression (a requires-clause's and type-constraints' joined by
+           &&) */
+        Optional<ExpressionIndex> constraint;
+        /* ... the constraint-expressions it is made of, as written, which
+           a specialization's name encodes ([abi:mangle.template-arg]): a
+           requires-clause's after the template-parameter-list, a function
+           declaration's trailing one */
+        Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -555,6 +620,8 @@ struct Storage {
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted = false;
+        /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
+        bool noreturn_ = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;
@@ -572,6 +639,8 @@ struct Storage {
         StoredType type;
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
+        /* [dcl.inline]/3 */
+        bool inline_ = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
         StorageDuration duration{};
@@ -585,6 +654,8 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.spec]/4: of a variable template's specialization */
+        Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
@@ -602,6 +673,7 @@ struct Storage {
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<BaseIndex, BaseRecord> bases;
+    Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;

@@ -10,9 +10,12 @@
 #include "type.h"
 #include "iterator.h"
 #include "instantiation.h"
+#include "expression.h"
 
 namespace cplusplus::sema2
 {
+
+class Context;
 
 /* [temp.param]/1: the three kinds of template-parameter */
 enum class TemplateParameterKind : uint8_t {
@@ -42,6 +45,9 @@ struct TemplateParameter {
        analysed) */
     StoredType default_type;
     Optional<ExpressionIndex> default_value;
+    /* [temp.param]/4: a type-constraint's immediately-declared constraint
+       (a concept-id, the parameter its first argument) */
+    Optional<ExpressionIndex> type_constraint;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,
@@ -58,6 +64,11 @@ enum class TemplateArgumentKind : uint8_t {
 /* [temp.arg]: one template-argument: a type, or a non-type parameter's
    value (its converted constant value, [temp.arg.nontype]/2, the bits of
    its type) */
+/* [temp.over.link]/5: whether two types or expressions involving
+   template parameters are equivalent; Unknown: of a form not compared
+   yet */
+enum class Equivalence : uint8_t { Same, Different, Unknown };
+
 struct TemplateArgument {
     TemplateArgumentKind kind{};
     /* a Type's type; a Value's type */
@@ -92,6 +103,13 @@ struct TemplateArgument {
                            const TemplateArgument &) = default;
 };
 
+/* [temp.constr.decl]/3: a template-head's constraints: its associated
+   constraints (the type-constraints and both requires-clauses joined),
+   its requires-clause and a function template's trailing one as written */
+struct TemplateConstraints {
+    Optional<Expression> joined, requires_clause, trailing;
+};
+
 class Template : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Template)
@@ -111,6 +129,15 @@ class Template : public Declaration
        dependent types, which each specialization is made from: a
        function, class or variable (none: not declared yet) */
     Optional<Declaration> pattern() const;
+    /* [temp.concept]/1 */
+    bool is_concept() const;
+    /* [temp.constr.decl]/3: its associated constraints (none: it has
+       none) */
+    Optional<Expression> constraint() const;
+    /* its requires-clause after the template-parameter-list, and a function
+       template's trailing requires-clause, as written */
+    Optional<Expression> requires_clause() const;
+    Optional<Expression> trailing_requires_clause() const;
     /* [temp.param]: its parameters' depth, one more than the
        template-heads around it */
     uint16_t depth() const;
@@ -118,6 +145,34 @@ class Template : public Declaration
     {
         return Parameters(*this);
     }
+    /* [temp.class.spec]/1: a class template's first partial
+       specialization, and the one after this one */
+    Optional<Template> first_partial() const;
+    Optional<Template> next_partial() const;
+    /* constraint(), requires_clause(), trailing_requires_clause() */
+    TemplateConstraints constraints() const
+    {
+        return {.joined = constraint(),
+                .requires_clause = requires_clause(),
+                .trailing = trailing_requires_clause()};
+    }
+    /* [temp.class.spec]/1: a partial specialization's template-id, its
+       arguments dependent on its own parameters (none: a primary
+       template) */
+    Optional<Type> partial_of() const;
+
+    /* its mutations (context/template.cpp) */
+    /* [temp.pre]: the declaration its specializations are made from */
+    void set_pattern(Context &context, Declaration pattern) const;
+    /* [temp.concept]/1: it is a concept */
+    void mark_concept(Context &context) const;
+    /* [temp.constr.decl]/3: the constraints of its first declaration's
+       template-head, primary or partial ([temp.over.link]/6: a
+       redeclaration's are the same) */
+    void constrain(Context &context, const TemplateConstraints &head) const;
+
+  private:
+    auto &mutable_record(Context &context) const;
 };
 
 /* [temp.spec]/4: a specialization of a template: the template, its
@@ -137,6 +192,8 @@ class Specialization : public Handle<SpecializationIndex>
     Declaration declaration() const;
     uint32_t argument_count() const;
     TemplateArgument argument(uint32_t i) const;
+    /* its i-th argument's type (a type argument's, a value's type) */
+    Type argument_type(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,
                   &Specialization::argument_count>;

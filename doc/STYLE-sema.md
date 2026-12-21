@@ -79,6 +79,19 @@ Introduce a helper with its first real consumer. Use a shared algorithm
 when the steps and failure behavior agree. Similar spelling alone is a
 poor reason to combine two rules.
 
+Before implementing a semantic operation, identify its existing owner.
+Extend that owner or extract the shared algorithm when the steps and
+failure behavior agree. A new language construct that needs the same
+semantic decision should reuse it. Keep distinct language rules and
+diagnostics with their callers.
+
+**Keep optional lookups flat.** When each step depends on the preceding
+result and every miss has the same outcome, use guard clauses. When the
+chain answers a semantic question, name that question on the owning
+handle and return an Optional. Keep the caller responsible for what to do
+on a miss. Avoid nested positive checks and long boolean expressions that
+hide the sequence.
+
 Before adding a method to `Context`, identify the object or operation
 that owns the decision. `Context` declares and publishes entities and
 knows where analysis is. Queries and mutations of an entity belong on the

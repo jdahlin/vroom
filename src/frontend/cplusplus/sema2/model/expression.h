@@ -17,6 +17,15 @@ class Function;
 class DataMember;
 class ExpressionNode;
 class Scope;
+struct FunctionParameters;
+
+/* [expr.prim.id.qual]/1: a nested-name-specifier as written: how many
+   names it has, and whether it begins with the global :: (the mangling of
+   an unresolved name keeps them, [impl.clang]) */
+struct WrittenQualifier {
+    uint8_t levels = 0;
+    bool global = false;
+};
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -104,6 +113,29 @@ enum class ExpressionKind : uint8_t {
                                the scope it was written in */
     DependentMember,        /* [temp.dep.expr]/5: E1.name or E1->name of a
                                type-dependent E1 */
+    DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
+                               nested-name-specifier's type Q dependent
+                               (unresolved_name(), scoped_qualifier()) */
+    VariableTemplateId,     /* [temp.names]: a variable template's
+                               template-id with a dependent argument
+                               (written_variable(): the written
+                               specialization), the specialization's
+                               variable at instantiation */
+    Requires,               /* [expr.prim.req]: a requires-expression
+                               with a dependent requirement, a bool
+                               prvalue at instantiation (operands(): its
+                               Requirements; requirement_parameters()) */
+    Requirement,            /* [expr.prim.req]/1: one requirement
+                               of a Requires (requirement_kind()) */
+};
+
+/* [expr.prim.req]/1: "requirement: simple-requirement
+   type-requirement compound-requirement nested-requirement" */
+enum class RequirementKind : uint8_t {
+    Simple,   /* its expression, valid */
+    Type,     /* requirement_type(), valid */
+    Compound, /* its expression valid, noexcept and its type constrained */
+    Nested,   /* its constraint-expression, satisfied */
 };
 
 /* the operations a Dependent expression keeps, each made again at
@@ -327,6 +359,26 @@ class Expression : public Handle<ExpressionIndex>
        template's definition */
     DeclarationIndex unresolved_before() const;
     Expression dependent_object() const;
+    /* a DependentScopeName's nested-name-specifier's type */
+    Type scoped_qualifier() const;
+    /* a VariableTemplateId's template and arguments, as written */
+    SpecializationIndex written_variable() const;
+    Type written_variable_type() const;
+    /* ... written with a nested-name-specifier */
+    WrittenQualifier written_qualifier() const;
+    /* Requires: its local parameters in order, and the scope that
+       declares the named ones as variables */
+    FunctionParameters requirement_parameters() const;
+    Scope requirement_scope() const;
+    /* Requirement: its kind; a type requirement's type; a simple,
+       compound or nested one's expression; a compound one's noexcept and
+       return-type-requirement (a concept-id whose first argument stands
+       for decltype((E)), [expr.prim.req.compound]/1.3) */
+    RequirementKind requirement_kind() const;
+    Type requirement_type() const;
+    Expression requirement_expression() const;
+    bool requirement_noexcept() const;
+    Optional<Expression> requirement_constraint() const;
     bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;

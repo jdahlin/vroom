@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <array>
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
 #include "declaration.h"
@@ -38,33 +39,45 @@ enum class TypeForm : uint8_t {
 /* [basic.type.qualifier]/1: the cv-qualifiers of a type, at the level
    they qualify: of `const int *` the pointee's, of `int *const` the
    pointer's */
+/* (bit-fields: a StoredType keeps them in one byte of its padding) */
 struct CvQualifiers {
-    bool const_ = false;
-    bool volatile_ = false;
+    bool const_ : 1 = false;
+    bool volatile_ : 1 = false;
+    /* [ext:gnu_restrict] __restrict, a qualifier of a pointer: part of its
+       type, dropped with the others from a parameter's ([dcl.fct]/5) */
+    bool restrict_ : 1 = false;
     constexpr bool any() const
     {
-        return const_ || volatile_;
+        return const_ || volatile_ || restrict_;
     }
     /* [basic.type.qualifier]/1: both sets together (a cv-qualifier added
        twice through a typedef-name is one: [dcl.type.cv]/1) */
     constexpr CvQualifiers operator|(CvQualifiers other) const
     {
         return {.const_ = const_ || other.const_,
-                .volatile_ = volatile_ || other.volatile_};
+                .volatile_ = volatile_ || other.volatile_,
+                .restrict_ = restrict_ || other.restrict_};
     }
     friend constexpr bool operator==(CvQualifiers, CvQualifiers) = default;
 };
 
-/* the qualifiers as clang names them in a message ("const volatile") */
+/* the qualifiers as clang names them in a message ("const volatile
+   __restrict") */
 constexpr const char *cv_spelling(CvQualifiers cv)
 {
-    if (cv.const_ && cv.volatile_)
-        return "const volatile";
-    if (cv.const_)
-        return "const";
-    if (cv.volatile_)
-        return "volatile";
-    return "";
+    constexpr std::array<const char *, 8> spellings = {
+        "",
+        "const",
+        "volatile",
+        "const volatile",
+        "__restrict",
+        "const __restrict",
+        "volatile __restrict",
+        "const volatile __restrict",
+    };
+    return spellings[static_cast<size_t>(cv.const_) |
+                     (static_cast<size_t>(cv.volatile_) << 1) |
+                     (static_cast<size_t>(cv.restrict_) << 2)];
 }
 
 /* a type as storage's records hold it, without the storage a Type
@@ -178,6 +191,10 @@ enum class CompoundKind : uint8_t {
        (one record per template and argument list, so equal ids are one
        type) */
     DependentSpecialization,
+    /* [temp.res]/5, [temp.dep.type]/7.2: `element`::name, the
+       nested-name-specifier's type `element` dependent, `bound` the
+       name (Name::packed()): typename T::type, A<T>::value's class */
+    DependentName,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -254,6 +271,13 @@ class Type
     static Type dependent_specialization(Storage &storage,
                                          SpecializationIndex specialization);
     Optional<SpecializationIndex> as_dependent_specialization() const;
+    /* the same, as the specialization (its template and arguments) */
+    Optional<Specialization> dependent_specialization() const;
+    /* [temp.res]/5: the member `name` of the dependent type `qualifier`,
+       a type once the qualifier is known (typename-specifier) */
+    static Type dependent_name(Storage &storage, Type qualifier, Name name);
+    struct DependentNameParts;
+    Optional<DependentNameParts> as_dependent_name() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;
@@ -684,5 +708,11 @@ constexpr bool Type::is_scalar() const
         return true;
     return static_cast<bool>(as_pointer());
 }
+
+/* the parts of a DependentName type */
+struct Type::DependentNameParts {
+    Type qualifier;
+    Name name;
+};
 
 } // namespace cplusplus::sema2

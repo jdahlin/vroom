@@ -19,6 +19,15 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.sema2]: `name` was refused as a member of `c` or of a base */
+static bool refused_member(const Context &context, Class c, Name name)
+{
+    bool refused = context.refused(c.members(), name);
+    for (BaseClass base : c.bases())
+        refused = refused || refused_member(context, base.base, name);
+    return refused;
+}
+
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
    a glvalue.  For the second option (arrow) the first expression shall be
    a prvalue having pointer type.  The expression E1->E2 is converted to
@@ -126,6 +135,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
     if (!looked_up)
         return looked_up.failure();
     LookupResult found = looked_up->found;
+    /* [impl.sema2]: a member whose declaration was refused */
+    if (found.empty() && refused_member(context, *class_, name))
+        return context.refused_quietly();
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,

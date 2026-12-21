@@ -42,6 +42,12 @@ class Symbol
     uint32_t index = 0;
 };
 
+/* a variable's symbol: global ([basic.link]/4), local to the object
+   ([basic.link]/2.2), or an inline variable's ([dcl.inline]/6: one
+   address in every unit), weak in a COMDAT group of its own in each unit
+   that defines it ([abi:vague]) */
+enum class ObjectLinkage : uint8_t { External, Internal, Vague };
+
 class BackEnd
 {
   public:
@@ -78,7 +84,7 @@ class BackEnd
        initializer) */
     Symbol defined_object(const char *name, size_t length,
                           codegen::gen::Scalar scalar, int64_t value,
-                          bool internal);
+                          ObjectLinkage linkage);
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     Symbol static_local(const char *name, size_t length,
@@ -86,7 +92,7 @@ class BackEnd
     /* [basic.start.static]/2: a variable of `size` bytes and alignment
        `alignment` (an object of class type), zero-initialized */
     Symbol defined_bytes(const char *name, size_t length, uint64_t size,
-                         uint32_t alignment, bool internal);
+                         uint32_t alignment, ObjectLinkage linkage);
     /* the same defined in another translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
                           uint32_t alignment);

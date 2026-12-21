@@ -41,6 +41,9 @@ enum class StatementKind : uint8_t {
     Fallthrough,
     Break,    /* [stmt.break] */
     Continue, /* [stmt.cont] */
+    /* [dcl.pre]/6, [temp.res]/8: a static_assert-declaration whose
+       condition is value-dependent, evaluated at each instantiation */
+    StaticAssert,
 };
 
 class StatementNode;
@@ -66,6 +69,9 @@ class Statement : public Handle<StatementIndex>
     /* (also a For's or a Switch's init-statement) */
     Optional<Statement> init_statement() const;
     Expression condition() const;
+    /* a StaticAssert's condition and its declaration's syntax node */
+    Expression assertion() const;
+    uint32_t assertion_written() const;
     /* a While's, Do's, For's or Switch's condition (none: a for without
        one), body and a For's increment */
     Optional<Expression> loop_condition() const;

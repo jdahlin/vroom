@@ -46,10 +46,14 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
         [&](StaticAssertDeclaration s) -> Result {
-            if (Checked checked =
-                    DeclarationRules(context).static_assert_declaration(s);
-                !checked)
-                return checked.failure();
+            auto kept = DeclarationRules(context).static_assert_kept(s);
+            if (!kept)
+                return kept.failure();
+            /* [temp.res]/8: a value-dependent one waits for each
+               instantiation */
+            if (*kept)
+                return new (context) StaticAssertNode(
+                    context.location(s), **kept, SyntaxRef(s).index().index());
             return new (context)
                 ExpressionStatementNode(context.location(s), none_value);
         },
@@ -78,8 +82,15 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](UsingDirective s) -> Result {
             return context.not_yet(s, "namespace.udir", "a using-directive");
         },
+        /* [stmt.dcl]/1: a block-declaration; [namespace.udecl]/1: its
+           names introduced in the block */
         [&](UsingDeclaration s) -> Result {
-            return context.not_yet(s, "namespace.udecl", "a using-declaration");
+            if (Checked checked =
+                    DeclarationRules(context).using_declaration(s);
+                !checked)
+                return checked.failure();
+            ScratchFrame<Variable> none(context.scratch);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](AsmDeclaration s) -> Result {
             return context.not_yet(s, "dcl.asm", "an asm-declaration");

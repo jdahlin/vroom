@@ -8,6 +8,7 @@
  * A structured binding and a non-type template-parameter (/1.1, /1.2)
  * are not in the model yet: no expression names one.
  */
+#include "../expression/decltype-type.h"
 #include "declarations.h"
 #include "../expression/expressions.h"
 
@@ -42,16 +43,7 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
             break;
         }
     }
-    /* /1.4-/1.6: T&& of an xvalue, T& of an lvalue, else T */
-    switch (e->category()) {
-    case ValueCategory::Xvalue:
-        return context.reference_to(e->type(), false);
-    case ValueCategory::Lvalue:
-        return context.reference_to(e->type(), true);
-    case ValueCategory::Prvalue:
-        break;
-    }
-    return e->type();
+    return decltype_of_expression(context, *e);
 }
 
 } // namespace cplusplus::sema2

@@ -75,6 +75,12 @@ static_assert(sizeof(Storage::ExpressionRecord::Measured) <=
 /* a record holds no storage pointer for its type: a type is its form,
    its fundamental kind, and a class's declaration index or a compound
    type's record index in one union */
+/* every expression, statement, template and class of a translation unit
+   has a record: a kind that needs more keeps it in a table of its own */
+static_assert(sizeof(Storage::ExpressionRecord) <= 36);
+static_assert(sizeof(Storage::StatementRecord) <= 24);
+static_assert(sizeof(Storage::TemplateRecord) <= 52);
+static_assert(sizeof(Storage::ClassRecord) <= 104);
 static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
 /* a compound type is its kind and the stored type it is made from, and
    trivially copyable, so the interner's table moves with realloc and

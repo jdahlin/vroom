@@ -1,0 +1,2 @@
+sema2-restrict.cpp:4:12: error: restrict requires a pointer or reference ('int' is invalid) [ext:gnu_restrict]
+sema2-restrict.cpp:5:1: error: restrict requires a pointer or reference ('char' is invalid) [ext:gnu_restrict]

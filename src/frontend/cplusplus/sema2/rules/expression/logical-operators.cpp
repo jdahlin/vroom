@@ -91,6 +91,27 @@ Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
     return new (context) LogicalExpression(written, and_, **l, **r);
 }
 
+/* the same of operands analysed already, made at `at` (an instantiation's
+   dependent operation) */
+Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
+                                                     Expression left,
+                                                     Expression right)
+{
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "expr.log.and",
+                               "&& or || of a class operand in an "
+                               "instantiation");
+    auto l = contextually_converted(at, left);
+    if (!l)
+        return l.failure();
+    auto r = contextually_converted(at, right);
+    if (!r)
+        return r.failure();
+    if (!*l || !*r)
+        return invalid_operands(at, left, right);
+    return new (context) LogicalExpression(at, and_, **l, **r);
+}
+
 /* [expr.comma]/1: "A pair of expressions separated by a comma is
    evaluated left-to-right; the left expression is a discarded-value
    expression.  The left expression is sequenced before the right
