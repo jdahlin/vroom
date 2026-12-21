@@ -73,7 +73,8 @@ DeclarationRules::template_head(syntax::TemplateHead written,
             return checked.failure();
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
-    for (auto [i, parameter] : std::views::enumerate(*parameters))
+    for (auto [i, parameter] :
+         std::views::zip(std::views::iota(0u), *parameters))
         for (TemplateParameter earlier : std::views::take(*parameters, i)) {
             if (parameter.name && earlier.name &&
                 *parameter.name == *earlier.name) {
