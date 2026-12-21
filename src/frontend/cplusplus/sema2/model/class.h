@@ -111,6 +111,9 @@ class Class : public Declaration
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
     bool declares_copy_constructor() const;
+    /* [dcl.init.aggr]/1: an aggregate class (no virtual function is
+       analysed yet) */
+    bool is_aggregate() const;
     /* [class.copy.ctor]/6: "If the class definition declares a move
        constructor ..., the implicitly declared copy constructor is defined
        as deleted": that move constructor, when it declares no copy

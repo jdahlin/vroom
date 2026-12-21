@@ -635,6 +635,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
     if (defined->is_constexpr()) {
+        /* (the constant evaluator has no values of class type yet) */
+        if (defined->type().as_class())
+            return context.not_yet(id, "expr.const",
+                                   "a constexpr object of class type");
         auto constant = initialization.is_constant(*value);
         if (!constant)
             return constant.failure();

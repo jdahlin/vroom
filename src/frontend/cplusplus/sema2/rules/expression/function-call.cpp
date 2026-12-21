@@ -47,9 +47,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         return named_cast(written, cast);
     if (auto conversion = written.type_conversion()) {
         if (conversion.braced())
-            return context.not_yet(written, "expr.type.conv",
-                                   "a type conversion of a "
-                                   "braced-init-list");
+            return braced_type_conversion(written, conversion.type(),
+                                          conversion.braced());
         return type_conversion(written, conversion.type(),
                                conversion.arguments());
     }

@@ -194,6 +194,19 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         out.append(name, length);
         return;
     }
+    /* clang's: the elements braced */
+    case ExpressionKind::Aggregate: {
+        out.append("{");
+        bool first = true;
+        for (Expression element : e.arguments()) {
+            if (!first)
+                out.append(", ");
+            first = false;
+            print(element);
+        }
+        out.append("}");
+        return;
+    }
     case ExpressionKind::Call:
     case ExpressionKind::Construct:
     case ExpressionKind::IndirectCall: {

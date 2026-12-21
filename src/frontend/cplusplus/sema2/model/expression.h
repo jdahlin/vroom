@@ -59,6 +59,12 @@ enum class ExpressionKind : uint8_t {
     Construct,      /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
                        for the object the prvalue initializes, a prvalue
                        of class type (called(), arguments()) */
+    Aggregate,      /* [dcl.init.aggr]: an aggregate class's object
+                       initialized from a braced-init-list, a prvalue of
+                       the class: each of its non-static data members'
+                       initializer, in order (arguments(); the omitted
+                       ones' default member initializer or empty
+                       initializer list's) */
     Materialize,    /* [conv.rval]: a prvalue of class type made into a
                        temporary object, which it initializes, an xvalue
                        (the operand() is the prvalue) */

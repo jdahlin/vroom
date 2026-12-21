@@ -148,7 +148,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     if (record.kind == ExpressionKind::IndirectCall)
         return record.payload.call_through.arguments;
     if (record.kind == ExpressionKind::MemberCall ||
-        record.kind == ExpressionKind::Construct)
+        record.kind == ExpressionKind::Construct ||
+        record.kind == ExpressionKind::Aggregate)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -903,6 +904,19 @@ bool Class::declares_copy_constructor() const
 {
     return home->classes[home->declarations[slot].detail.class_record()]
         .copy_constructor_declared;
+}
+
+/* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
+   constructors", no private or protected direct non-static data member,
+   no private or protected direct base class */
+bool Class::is_aggregate() const
+{
+    bool aggregate = !has_constructors() &&
+                     (data_member_access() &
+                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+    for (BaseClass base : bases())
+        aggregate = aggregate && base.access == MemberAccess::Public;
+    return aggregate;
 }
 
 Optional<Function> Class::deleting_move_constructor() const

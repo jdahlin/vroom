@@ -54,6 +54,11 @@ static OperandEffects effects(Expression e)
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
+    /* [dcl.init.aggr]: its elements' */
+    case ExpressionKind::Aggregate:
+        for (Expression element : e.arguments())
+            found.add(effects(element));
+        return found;
     /* [except.spec]/13: a call through a pointer to a function whose type
        is not non-throwing is potentially-throwing */
     case ExpressionKind::IndirectCall:

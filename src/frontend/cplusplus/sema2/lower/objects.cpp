@@ -158,6 +158,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     }
     switch (initializer.kind()) {
+    case ExpressionKind::Aggregate:
+        initialize_aggregate(initializer, at, b);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);

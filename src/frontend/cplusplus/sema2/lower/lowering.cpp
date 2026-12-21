@@ -550,6 +550,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::IndirectCall:
@@ -906,6 +907,49 @@ void Lowering::initialize_subobjects(Class c, Value at,
     this_value = outer;
 }
 
+/* [dcl.init.aggr]/4.2: "the element is copy-initialized from the
+   corresponding initializer-clause", in order, each a full-expression
+   ([intro.execution]/5) */
+void Lowering::initialize_aggregate(Expression aggregate, Value at,
+                                    FunctionBuilder &b)
+{
+    Class c = *aggregate.type().as_class();
+    OwnedArray<Expression> elements;
+    for (Expression element : aggregate.arguments())
+        elements.append(element);
+    /* (a default member initializer's `this` is the aggregate's,
+       [class.mem]/9) */
+    Optional<Value> outer = this_value;
+    this_value = at;
+    uint32_t i = 0;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Expression element = elements[i++];
+        Value place = at;
+        if (member->offset())
+            place = b.offset(at, static_cast<int64_t>(member->offset()));
+        Type type = member->type();
+        if (member->bit_width()) {
+            store_bit_field(*member, place, initial_value(type, element, b),
+                            type.is_volatile(), b);
+        } else if (type.as_class()) {
+            initialize_object(element, place, b);
+        } else if (auto scalar = scalar_of(type)) {
+            b.store({.address = place,
+                     .scalar = *scalar,
+                     .align = scalar_bytes(*scalar),
+                     .is_volatile = type.is_volatile()},
+                    initial_value(type, element, b));
+        } else {
+            refuse(member->where(), "dcl.init.aggr",
+                   "lowering the initialization of a member of this type");
+        }
+    }
+    this_value = outer;
+}
+
 /* the bytes of an object of `type` and the alignment of its scalars: of
    a scalar, or an array of them of constant bounds; none for another */
 static bool constant_layout(const Lowering &lowering, Type type,
@@ -1009,10 +1053,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Materialize:
         discarded(e.operand(), b);
         return;
-    /* [class.temporary]/2: a temporary the constructor initializes */
-    case ExpressionKind::Construct: {
+    /* [class.temporary]/2: a temporary the constructor or the elements
+       initialize */
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate: {
         Value object = temporary(e.type(), b);
-        (void)call(e, b, object);
+        initialize_object(e, object, b);
         /* [class.temporary]/4: destroyed at the end of the full-expression */
         destroy(*e.type().as_class(), object, b);
         return;
@@ -1329,6 +1375,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Name:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
     case ExpressionKind::Assignment:
@@ -1566,6 +1613,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:

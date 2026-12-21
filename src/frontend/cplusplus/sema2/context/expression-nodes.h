@@ -395,6 +395,20 @@ struct Construction : ExpressionNode {
     }
 };
 
+/* [dcl.init.aggr]: the aggregate `of` initialized member by member by
+   `elements` (one a non-static data member, in order) */
+struct AggregateInitialization : ExpressionNode {
+    template <class At>
+    AggregateInitialization(At at, Class of,
+                            const ScratchFrame<Expression> &elements)
+        : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate,
+                         {.call = {.function = of.index()}})
+    {
+        record.payload.call.arguments = made_in().listed(elements.span());
+    }
+};
+
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {

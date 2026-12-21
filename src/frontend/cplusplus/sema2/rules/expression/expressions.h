@@ -93,6 +93,9 @@ class ExpressionRules
     Analysed<Expression> cast_notation(CastNotation written);
     Analysed<Expression> named_cast(PostfixOperation at,
                                     PostfixOperationNamedCast written);
+    Analysed<Expression> braced_type_conversion(SyntaxElement at,
+                                                SyntaxElement type,
+                                                SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,

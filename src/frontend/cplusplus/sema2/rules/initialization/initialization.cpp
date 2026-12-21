@@ -89,9 +89,13 @@ InitializationRules::direct_initialize(Type destination,
 Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                                           BracedInitList list)
 {
-    if (destination.as_class())
-        return context.not_yet(list, "dcl.init.list",
-                               "list-initialization of a class");
+    if (auto c = destination.as_class()) {
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        if (!syntax::braced_init_list_items(list, &items))
+            return context.not_yet(list, "dcl.init.list",
+                                   "a designated-initializer-list");
+        return class_list_initialize(destination, *c, items, list);
+    }
     /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization is
        performed ([dcl.init.aggr])" */
     if (destination.as_array())
@@ -137,17 +141,23 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
        ill-formed." */
     if (destination.as_reference())
         return copy_initialize(destination, *value);
-    Type source = value->type();
+    return list_element(destination, *value);
+}
+
+Analysed<Expression> InitializationRules::list_element(Type destination,
+                                                       Expression value)
+{
+    Type source = value.type();
     if (source.is_arithmetic() || source.as_pointer() || source.as_array() ||
         source.as_function_type()) {
-        auto converted = pointer_value(*value);
+        auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();
         auto checked = check_narrowing(destination, *converted);
         if (!checked)
             return checked.failure();
     }
-    return copy_initialize(destination, *value);
+    return copy_initialize(destination, value);
 }
 
 /* [dcl.init]/8: "To value-initialize an object of type T means: ...
@@ -244,6 +254,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     FundamentalType f = from_type.fundamental_type();
     FundamentalType t = to_type.fundamental_type();
     if (from_type.is_floating_point() && to_type.is_integral()) {
+        narrowed = true;
         (void)context.ill_formed(at, "dcl.init.list",
                                  "type '{}' cannot be narrowed to '{}' in "
                                  "initializer list",
@@ -613,7 +624,9 @@ void InitializationRules::warn_changed_value(Type destination,
     if (converted.operand().type().is_floating_point() &&
         (converted.conversion() == ConversionKind::FloatingIntegral ||
          converted.conversion() == ConversionKind::Boolean)) {
-        warn_literal_conversion(destination, converted);
+        /* (not after a narrowing error, as clang) */
+        if (!narrowed && !entity.from_list)
+            warn_literal_conversion(destination, converted);
         return;
     }
     /* [impl.clang] -Wimplicit-const-int-float-conversion: an integer
@@ -1150,6 +1163,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::This:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
         return Optional<uint64_t>();
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
@@ -1426,6 +1440,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
         if (e.kind() == ExpressionKind::MemberCall)
             (void)warn_operations(e.object_pointer());
         for (Expression argument : e.arguments())

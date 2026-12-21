@@ -133,6 +133,10 @@ ExpressionRules::member_expression(const MemberLookup &member)
 Expression ExpressionRules::data_member_access(Location at, Expression object,
                                                DataMember member, bool arrow)
 {
+    /* [class.temporary]/2: a temporary is materialized "when performing
+       member access on a class prvalue" */
+    if (object.category() == ValueCategory::Prvalue)
+        object = new (context) Materialize(object);
     /* [expr.ref]/6.2: a member of a base class is the member of the
        object's base class subobject (lookup found it unambiguous) */
     object = to_member_class(object, member);

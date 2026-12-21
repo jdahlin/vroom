@@ -169,6 +169,8 @@ class Lowering
                  codegen::gen::FunctionBuilder &b);
     void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
     void destroy_subobjects(Class c, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b);
     /* before a return: the live objects, then a destructor's subobjects */

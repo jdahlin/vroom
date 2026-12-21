@@ -143,18 +143,6 @@ static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
 }
 
 /* the answer of a trait of one type */
-/* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
-   constructors", no private or protected direct non-static data member,
-   no private or protected direct base class */
-static bool aggregate_class(Class c)
-{
-    bool aggregate = !c.has_constructors() &&
-                     (c.data_member_access() &
-                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
-    for (BaseClass base : c.bases())
-        aggregate = aggregate && base.access == MemberAccess::Public;
-    return aggregate;
-}
 
 static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
 {
@@ -287,7 +275,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         if (u.as_array())
             return true;
         if (auto k = u.as_class())
-            return aggregate_class(*k);
+            return k->is_aggregate();
         return false;
     /* [meta.unary.prop] is_empty: "T is a class type, but not a union type,
        with no non-static data members other than subobjects of zero size"

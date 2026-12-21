@@ -22,7 +22,8 @@ namespace cplusplus::sema2
    declares one */
 Analysed<Expression>
 InitializationRules::construct(SyntaxElement at, Class c,
-                               const ScratchFrame<Expression> &arguments)
+                               const ScratchFrame<Expression> &arguments,
+                               bool list_arguments)
 {
     Type type = Type::of_class(c);
     if (arguments.size() == 1 && arguments[0].type().unqualified() == type &&
@@ -75,7 +76,8 @@ InitializationRules::construct(SyntaxElement at, Class c,
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::ConstructorArgument,
                   .written = at,
-                  .constructed = c});
+                  .constructed = c,
+                  .from_list = list_arguments});
     ScratchFrame<Expression> converted(context.scratch);
     uint32_t i = 0;
     for (Parameter parameter : best->parameters()) {
