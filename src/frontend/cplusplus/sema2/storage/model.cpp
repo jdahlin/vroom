@@ -504,6 +504,12 @@ Statement Statement::then_statement() const
     return {*home, home->statements[slot].of(StatementKind::If).selection.then};
 }
 
+bool Statement::is_constexpr_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.constant;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(

@@ -38,9 +38,8 @@ StatementRules::selection_statement(SelectionStatement written)
     syntax::SelectionParts parts = syntax::selection_parts(written);
     if (parts.is_switch)
         return switch_statement(written, parts);
-    if (parts.qualifier)
-        return context.not_yet(parts.qualifier, "stmt.if",
-                               "if constexpr or if consteval");
+    if (parts.qualifier && !parts.qualifier.is(StandardKeyword::Constexpr))
+        return context.not_yet(parts.qualifier, "stmt.if", "if consteval");
     BlockScope block(context);
     Optional<Statement> init;
     if (parts.init) {
@@ -66,8 +65,54 @@ StatementRules::selection_statement(SelectionStatement written)
             return analysed.failure();
         otherwise = *analysed;
     }
-    return new (context)
-        IfNode(context.location(written), init, *condition, *then, otherwise);
+    Location at = context.location(written);
+    if (!parts.qualifier)
+        return new (context) IfNode(at, init, *condition, *then, otherwise);
+    /* [stmt.if]/2: "the value of the converted condition is ... the other
+       substatement ... is a discarded statement" */
+    if (condition->is_value_dependent())
+        return new (context)
+            IfNode(at, init, *condition, *then, otherwise, true);
+    auto held = constexpr_if_value(*condition);
+    if (!held)
+        return held.failure();
+    Optional<Statement> taken = otherwise;
+    if (*held)
+        taken = *then;
+    return constexpr_if_taken(at, init, taken);
+}
+
+Analysed<bool> StatementRules::constexpr_if_value(Expression condition)
+{
+    InitializationRules initialization(context);
+    auto value = initialization.constant_value(condition);
+    if (!value)
+        return value.failure();
+    if (!*value) {
+        Failed failed = context.ill_formed(
+            condition.where(), "stmt.if",
+            "constexpr if condition is not a constant expression");
+        initialization.explain_not_constant(condition, condition.type());
+        return failed;
+    }
+    return **value != 0;
+}
+
+/* the statement a constexpr if of this value is: its init-statement and
+   the substatement not discarded */
+Statement StatementRules::constexpr_if_taken(Location at,
+                                             Optional<Statement> init,
+                                             Optional<Statement> taken)
+{
+    if (!taken)
+        taken =
+            Statement(new (context) ExpressionStatementNode(at, none_value));
+    if (!init)
+        return *taken;
+    ScratchFrame<Statement> both(context.scratch);
+    both.append(*init);
+    both.append(*taken);
+    return new (context) CompoundNode(at, both);
 }
 
 } // namespace cplusplus::sema2

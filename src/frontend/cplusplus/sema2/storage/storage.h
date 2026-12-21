@@ -366,6 +366,9 @@ struct Storage {
     /* the same for statements */
     struct StatementRecord {
         StatementKind kind{};
+        /* If: [stmt.if]/2's constexpr if, its condition still
+           value-dependent */
+        bool constant{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {

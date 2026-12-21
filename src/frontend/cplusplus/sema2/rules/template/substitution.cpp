@@ -21,6 +21,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../statement/statements.h"
 
 namespace cplusplus::sema2
 {
@@ -935,14 +936,30 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto condition_made = condition(pattern.condition());
         if (!condition_made)
             return condition_made.failure();
+        /* [temp.inst]/1, [stmt.if]/2: the discarded substatement is not
+           instantiated */
+        if (pattern.is_constexpr_if() &&
+            !condition_made->is_value_dependent()) {
+            StatementRules statements(context);
+            auto held = statements.constexpr_if_value(*condition_made);
+            if (!held)
+                return held.failure();
+            Optional<Statement> written = pattern.else_statement();
+            if (*held)
+                written = pattern.then_statement();
+            auto taken = optional(written);
+            if (!taken)
+                return taken.failure();
+            return statements.constexpr_if_taken(at, *init, *taken);
+        }
         auto then = statement(pattern.then_statement());
         if (!then)
             return then.failure();
         auto otherwise = optional(pattern.else_statement());
         if (!otherwise)
             return otherwise.failure();
-        return new (context)
-            IfNode(at, *init, *condition_made, *then, *otherwise);
+        return new (context) IfNode(at, *init, *condition_made, *then,
+                                    *otherwise, pattern.is_constexpr_if());
     }
     case StatementKind::While:
     case StatementKind::Do:

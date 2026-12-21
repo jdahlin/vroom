@@ -140,13 +140,15 @@ struct JumpNode : StatementNode {
 /* [stmt.if] */
 struct IfNode : StatementNode {
     IfNode(Location at, Optional<Statement> init, Expression condition,
-           Statement then, Optional<Statement> otherwise)
+           Statement then, Optional<Statement> otherwise,
+           bool is_constexpr = false)
         : StatementNode(at, StatementKind::If,
                         {.selection = {.init = index_of(init),
                                        .condition = condition.index(),
                                        .then = then.index(),
                                        .otherwise = index_of(otherwise)}})
     {
+        record.constant = is_constexpr;
     }
 };
 

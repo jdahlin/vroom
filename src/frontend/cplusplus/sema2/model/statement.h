@@ -83,6 +83,7 @@ class Statement : public Handle<StatementIndex>
     Statement labeled() const;
     Statement then_statement() const;
     Optional<Statement> else_statement() const;
+    bool is_constexpr_if() const;
 
   private:
     uint32_t statement_count() const;

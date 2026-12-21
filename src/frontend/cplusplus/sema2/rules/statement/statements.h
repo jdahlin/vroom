@@ -19,6 +19,10 @@ class StatementRules
     Analysed<Statement> statement(syntax::Statement written);
     /* [stmt.block] */
     Analysed<Statement> compound_statement(syntax::CompoundStatement written);
+    /* [stmt.if]/2: a constexpr if's value, and the statement it is */
+    Analysed<bool> constexpr_if_value(Expression condition);
+    Statement constexpr_if_taken(Location at, Optional<Statement> init,
+                                 Optional<Statement> taken);
 
   private:
     /* [stmt.jump] */
