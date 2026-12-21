@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
+/* (not on Windows: sema2 refuses Microsoft's bit-field layout) */
 /* sema2: [class.bit] bit-fields laid out as the Itanium ABI lays them
    ([abi:class-types]: in the unit of their type, the next unit when one
    would straddle it), read with their sign, assigned and compound-assigned

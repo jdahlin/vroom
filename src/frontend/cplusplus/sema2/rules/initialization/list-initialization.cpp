@@ -81,7 +81,10 @@ Analysed<Expression> InitializationRules::class_list_initialize(
     /* "If a narrowing conversion (see below) is required to convert any of
        the arguments, the program is ill-formed." */
     uint32_t i = 0;
-    for (Parameter parameter : made->called().parameters()) {
+    /* (named: gcc's -Wdangling-reference on a temporary's range) */
+    Function called = made->called();
+    ParameterList parameters = called.parameters();
+    for (Parameter parameter : parameters) {
         Expression argument = arguments[i++];
         if (!parameter.type.is_arithmetic() || !argument.type().is_arithmetic())
             continue;
