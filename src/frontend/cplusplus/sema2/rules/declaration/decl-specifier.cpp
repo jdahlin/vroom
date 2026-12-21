@@ -164,8 +164,17 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         case StandardKeyword::Constinit:
             return context.not_yet(specifier, "dcl.constinit", "constinit");
+        /* [dcl.inline]/4: "The inline specifier shall not appear on ...
+           the declaration of a function parameter"; /1: where else it is
+           applied each declaration's rule checks */
         case StandardKeyword::Inline:
-            return context.not_yet(specifier, "dcl.inline", "inline");
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.inline",
+                                          "'inline' can only appear on "
+                                          "functions and non-local "
+                                          "variables");
+            specifiers->inline_ = specifier;
+            continue;
         /* [dcl.type.cv] */
         /* [dcl.type.cv]/1; [dcl.type]/2: "const can be combined
            with any type specifier except itself" (volatile likewise): the

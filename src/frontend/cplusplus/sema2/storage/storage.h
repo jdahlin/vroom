@@ -572,6 +572,8 @@ struct Storage {
         StoredType type;
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
+        /* [dcl.inline]/3 */
+        bool inline_ = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
         StorageDuration duration{};

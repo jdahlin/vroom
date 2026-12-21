@@ -1,0 +1,6 @@
+sema2-inline-ill-formed.cpp:5:5: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+sema2-inline-ill-formed.cpp:6:5: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+sema2-inline-ill-formed.cpp:8:8: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+sema2-inline-ill-formed.cpp:10:13: error: inline declaration of 'f' follows non-inline definition [dcl.inline]
+sema2-inline-ill-formed.cpp:13:5: error: inline declaration of 'y' not allowed in block scope [dcl.inline]
+sema2-inline-ill-formed.cpp:16:1: error: 'main' is not allowed to be declared inline [basic.start.main]

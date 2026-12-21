@@ -397,6 +397,15 @@ static bool trivially_destructible(Type type)
     return !c || !c->has_nontrivial_destructor();
 }
 
+static ObjectLinkage object_linkage(Variable v)
+{
+    if (v.has_internal_linkage())
+        return ObjectLinkage::Internal;
+    if (v.is_inline())
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
@@ -434,9 +443,9 @@ void Lowering::variable(Variable v)
         if (auto layout = context.layout(v.type())) {
             OwnedBuffer name;
             Mangler(context, name.get()).symbol(v);
-            symbols[v.index()] = back_end.defined_bytes(
-                name.data(), name.size(), layout->size, layout->alignment,
-                v.has_internal_linkage());
+            symbols[v.index()] =
+                back_end.defined_bytes(name.data(), name.size(), layout->size,
+                                       layout->alignment, object_linkage(v));
             return;
         }
     }
@@ -458,7 +467,7 @@ void Lowering::variable(Variable v)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     Symbol symbol = back_end.defined_object(name.data(), name.size(), *scalar,
-                                            value, v.has_internal_linkage());
+                                            value, object_linkage(v));
     symbols[v.index()] = symbol;
 }
 

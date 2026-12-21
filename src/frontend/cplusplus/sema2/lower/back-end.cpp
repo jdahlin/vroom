@@ -40,7 +40,7 @@ bool BackEnd::windows() const
 }
 
 /* a defined symbol's storage and flags: global, or local to the object */
-static void linkage(bool internal, int &storage, uint32_t &flags)
+static void linkage_flags_of(bool internal, int &storage, uint32_t &flags)
 {
     storage = cc::AstStorageNone;
     flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
@@ -50,11 +50,19 @@ static void linkage(bool internal, int &storage, uint32_t &flags)
     flags = cc::AstSymbolFlagDefined;
 }
 
+static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
+{
+    linkage_flags_of(linkage == ObjectLinkage::Internal, storage, flags);
+    if (linkage == ObjectLinkage::Vague)
+        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+                 cc::AstSymbolFlagComdat;
+}
+
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 {
     int storage = 0;
     uint32_t flags = 0;
-    linkage(internal, storage, flags);
+    linkage_flags_of(internal, storage, flags);
     cc::AstQualifiedType type = cc::ast_builder_type_function(
         &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name,
@@ -164,7 +172,8 @@ static cc::AstQualifiedType object_type(cc::Context &unit,
 Symbol BackEnd::static_local(const char *name, size_t length,
                              codegen::gen::Scalar scalar, int64_t value)
 {
-    Symbol s = defined_object(name, length, scalar, value, true);
+    Symbol s =
+        defined_object(name, length, scalar, value, ObjectLinkage::Internal);
     cc::ast_builder_symbol_keep(&unit, s.reference());
     return s;
 }
@@ -182,11 +191,11 @@ Symbol BackEnd::declared_object(const char *name, size_t length,
 
 Symbol BackEnd::defined_object(const char *name, size_t length,
                                codegen::gen::Scalar scalar, int64_t value,
-                               bool internal)
+                               ObjectLinkage linkage)
 {
     int storage = 0;
     uint32_t flags = 0;
-    linkage(internal, storage, flags);
+    object_linkage(linkage, storage, flags);
     uint32_t s =
         cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
                                object_type(unit, scalar), storage, flags, 0);
@@ -217,11 +226,11 @@ static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
 }
 
 Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
-                              uint32_t alignment, bool internal)
+                              uint32_t alignment, ObjectLinkage linkage)
 {
     int storage = 0;
     uint32_t flags = 0;
-    linkage(internal, storage, flags);
+    object_linkage(linkage, storage, flags);
     uint32_t s =
         cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
                                bytes_type(unit, size), storage, flags, 0);

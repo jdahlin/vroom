@@ -515,6 +515,14 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "requires-clause or attribute");
         return;
     }
+    /* [dcl.inline]/1: not on a bit-field or a non-static data member
+       (neither is a variable: [basic.pre]/6) */
+    if (flags.inline_ && parts.bit_field) {
+        context.ill_formed(flags.inline_, "dcl.inline",
+                           "'inline' can only appear on functions and "
+                           "non-local variables");
+        return;
+    }
     if (parts.bit_field) {
         (void)bit_field(parts, type, flags);
         return;
@@ -543,8 +551,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     if (meaning->function) {
-        (void)member_function(*meaning, type, flags.constexpr_, static_,
-                              virtuals);
+        auto declared = member_function(*meaning, type, flags.constexpr_,
+                                        static_, virtuals);
+        if (declared && flags.inline_)
+            context.make_inline(*declared);
         return;
     }
     /* [class.static.data]/3: a static data member's declaration in its
@@ -559,6 +569,12 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     if (flags.constexpr_.kind != ConstexprKind::None) {
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
+        return;
+    }
+    if (flags.inline_) {
+        context.ill_formed(flags.inline_, "dcl.inline",
+                           "'inline' can only appear on functions and "
+                           "non-local variables");
         return;
     }
     auto member_declared = data_member(

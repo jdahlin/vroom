@@ -1,0 +1,8 @@
+_Z5twicei weak comdat
+_Z6thricei weak comdat
+_ZN2ns3bigE weak comdat
+_ZN3Box5countE weak comdat
+_ZNK3Box3getEv weak comdat
+counter weak comdat
+main global
+zeroed weak comdat

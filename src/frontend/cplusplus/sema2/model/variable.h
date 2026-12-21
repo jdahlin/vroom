@@ -25,6 +25,8 @@ struct VariableSpecifics {
     bool internal;
     /* [dcl.pre]/11: not an extern declaration without an initializer */
     bool defined;
+    /* [dcl.inline]/3: declared inline */
+    bool inline_;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -52,6 +54,9 @@ class Variable : public Declaration
     Optional<Expression> initializer() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
+    /* [dcl.inline]/3: an inline variable, of one address in every
+       translation unit (/6) */
+    bool is_inline() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

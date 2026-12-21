@@ -76,7 +76,9 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
-        (void)friend_function(*meaning, befriending, flags);
+        auto befriended = friend_function(*meaning, befriending, flags);
+        if (befriended && flags.inline_)
+            context.make_inline(*befriended);
     }
 }
 

@@ -276,10 +276,32 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     return done;
 }
 
+/* [dcl.inline]/2: "A function declaration ... with an inline specifier
+   declares an inline function" */
 Analysed<Function>
 DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                        Type returns,
                                        const DeclSpecifiers &specifiers)
+{
+    auto declared = function_entity(meaning, returns, specifiers);
+    if (!declared || !specifiers.inline_)
+        return declared;
+    /* [dcl.inline]/5: "If a definition of a function or variable is
+       reachable at the point of its first declaration as inline, the
+       program is ill-formed" */
+    if (declared->is_defined() && !declared->is_inline())
+        return context.ill_formed(meaning.id, "dcl.inline",
+                                  "inline declaration of '{}' follows "
+                                  "non-inline definition",
+                                  declared->name());
+    context.make_inline(*declared);
+    return declared;
+}
+
+Analysed<Function>
+DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
+                                  Type returns,
+                                  const DeclSpecifiers &specifiers)
 {
     SyntaxElement id = meaning.id;
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
@@ -333,6 +355,10 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     if (is_main && static_)
         return context.ill_formed(specifiers.storage.at, "basic.start.main",
                                   "main declared static");
+    if (is_main && specifiers.inline_)
+        return context.ill_formed(specifiers.inline_, "basic.start.main",
+                                  "'main' is not allowed to be declared "
+                                  "inline");
     /* [basic.start.main]/2: main's two forms, () and (int, char **) */
     if (is_main && (!parameters.empty() || parameters.variadic()))
         return context.not_yet(id, "basic.start.main", "main's parameters");
@@ -533,6 +559,14 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                    (context.linkage_directly() &&
                     context.scope().kind() == ScopeKind::Namespace);
     bool block = context.scope().is_block();
+    bool inline_ = static_cast<bool>(specifiers.inline_);
+    /* [dcl.inline]/4: "The inline specifier shall not appear on a block
+       scope declaration" */
+    if (block && inline_)
+        return context.ill_formed(specifiers.inline_, "dcl.inline",
+                                  "inline declaration of '{}' not allowed "
+                                  "in block scope",
+                                  context.name(id));
     /* [basic.link]/6: a block-scope extern declaration names a member of
        the innermost enclosing namespace */
     if (block && extern_)
@@ -578,15 +612,19 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        one is inline, [dcl.constexpr]/1) */
     bool defines = !extern_ || initializer;
     if (static_member_declaration)
-        defines = constexpr_.kind != ConstexprKind::None;
+        defines = constexpr_.kind != ConstexprKind::None || inline_;
     /* (a static data member is of its class's linkage, not of static's:
        [basic.link]/5, in its class or defined out of it) */
     Optional<Declaration> owner = context.scope().owner();
     bool class_member = owner && owner->as_class();
-    if (Checked checked =
-            in_class_initializer(id, type, constexpr_, initializer);
-        !checked)
-        return checked.failure();
+    /* [class.static.data]/4: "An inline static data member may be defined
+       in the class definition and may specify a
+       brace-or-equal-initializer" */
+    if (!inline_)
+        if (Checked checked =
+                in_class_initializer(id, type, constexpr_, initializer);
+            !checked)
+            return checked.failure();
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
@@ -641,8 +679,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        unless it is declared in the scope of a module interface unit ...
        or explicitly declared extern" (no inline variable yet:
        [dcl.inline]) */
-    bool const_internal =
-        type.is_const() && !type.is_volatile() && !extern_ && !class_member;
+    bool const_internal = type.is_const() && !type.is_volatile() && !extern_ &&
+                          !inline_ && !class_member;
     /* [depr.static.constexpr]/1: "For compatibility with prior C++
        International Standards, a constexpr static data member may be
        redundantly redeclared outside the class with no initializer" */
@@ -687,6 +725,13 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (static_member_declaration)
             return context.ill_formed(id, "class.mem",
                                       "a member declared twice");
+        /* [dcl.inline]/5: an inline redeclaration of a variable not
+           declared inline before (ill-formed after its definition) is
+           not analysed */
+        if (inline_ && !earlier->is_inline())
+            return context.not_yet(specifiers.inline_, "dcl.inline",
+                                   "an inline redeclaration of a variable "
+                                   "not declared inline");
         auto again = variable_redeclaration(id, *earlier, type,
                                             static_ && !class_member, defines);
         if (!again || !defines)
@@ -707,7 +752,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             {.duration = duration,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
              .internal = (static_ || const_internal) && !block && !class_member,
-             .defined = defines});
+             .defined = defines,
+             .inline_ = inline_});
     }
     /* [class.dtor]/15: a variable's definition potentially invokes its
        destructor */

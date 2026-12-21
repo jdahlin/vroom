@@ -80,6 +80,8 @@ struct DeclSpecifiers {
     ConstexprSpecifier constexpr_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
+    /* [dcl.inline]/1: inline, where it is written */
+    SyntaxElement inline_;
     /* [dcl.fct.spec]/2: virtual, where it is written */
     SyntaxElement virtual_;
     /* [class.friend]: friend, where it is written */
@@ -254,6 +256,9 @@ class DeclarationRules
     Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
                                             Type returns,
                                             const DeclSpecifiers &specifiers);
+    Analysed<Function> function_entity(const DeclaratorMeaning &meaning,
+                                       Type returns,
+                                       const DeclSpecifiers &specifiers);
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
        initialized, never consteval */

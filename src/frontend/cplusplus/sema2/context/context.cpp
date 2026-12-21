@@ -448,6 +448,7 @@ Variable Context::declare_variable(Location at, Name name, Type type,
         storage.variables.append({.type = type.stored(),
                                   .initializer = none_value,
                                   .constexpr_ = specifics.constexpr_,
+                                  .inline_ = specifics.inline_,
                                   .duration = specifics.duration});
     return Variable(storage,
                     declare(name, at,
