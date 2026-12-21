@@ -120,6 +120,12 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    uint8_t compound = 0;
+    if (op.compound)
+        compound = static_cast<uint8_t>(static_cast<uint8_t>(*op.compound) + 1);
+    if (auto dependent = dependent_operation(
+            parts.op, DependentForm::Assignment, compound, *left, *right))
+        return *dependent;
     /* [over.match.oper]/2: an operand of class type may find an operator
        function; of a class, a simple assignment its copy assignment
        operator when the class declares none that could be chosen
@@ -267,6 +273,14 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     if (!operand)
         return operand.failure();
     bool adds = op.is(PreprocessingOpOrPunc::PlusPlus);
+    uint8_t how = 0;
+    if (!adds)
+        how |= 1;
+    if (postfix)
+        how |= 2;
+    if (auto dependent =
+            dependent_operation(op, DependentForm::Increment, how, *operand))
+        return *dependent;
     Type type = operand->type();
     if (type.as_class())
         return context.not_yet(op, "over.match.oper",

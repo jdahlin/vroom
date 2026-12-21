@@ -114,6 +114,9 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
                                                     Expression left,
                                                     Expression right)
 {
+    if (auto dependent = dependent_operation(
+            at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
+        return *dependent;
     /* [over.match.oper]/2: "If either operand has a type that is a class
        or an enumeration, a user-defined operator function might be
        declared that implements this operator" (of an enumeration, not

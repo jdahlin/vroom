@@ -22,6 +22,7 @@ class Scope;
 class Template;
 class Type;
 enum class TemplateParameterKind : uint8_t;
+struct TemplateParameter;
 class Variable;
 
 /* [temp.param]: where a template-parameter is: `depth` the number of
@@ -114,6 +115,9 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<TemplateParameterKind> as_template_parameter() const;
     /* [temp.param]: where the template-parameter it is stands */
     Optional<TemplateParameterPosition> template_parameter_position() const;
+    /* [temp.param]: the template-parameter it is, of a template
+       parameter's declaration */
+    TemplateParameter template_parameter() const;
 };
 
 } // namespace cplusplus::sema2

@@ -501,4 +501,68 @@ struct Materialize : ExpressionNode {
     }
 };
 
+/* [temp.param]/8: the value of the non-type template parameter
+   `parameter`, a prvalue of its type, known at instantiation */
+struct TemplateParameterValueNode : ExpressionNode {
+    template <class At>
+    TemplateParameterValueNode(At at, TemplateParameter parameter, Type type)
+        : ExpressionNode(
+              at, type, ValueCategory::Prvalue,
+              ExpressionKind::TemplateParameterValue,
+              {.parameter = {.position = parameter.position.packed()}})
+    {
+    }
+};
+
+/* [temp.dep.expr]: an operation of `form` (and `op`, as DependentForm
+   says) on `operands`, one of them type-dependent: of `type` when the
+   operation says it (a cast's), else of the dependent type */
+struct DependentOperationNode : ExpressionNode {
+    template <class At>
+    DependentOperationNode(At at, DependentForm form, uint8_t op,
+                           CheckedSpan<const Expression> operands,
+                           Optional<Type> type = none_value)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Prvalue,
+              ExpressionKind::Dependent,
+              {.dependent = {.operands = {}, .form = form, .op = op}})
+    {
+        if (type)
+            typed(*type);
+        else
+            typed(made_in().dependent_type());
+        record.payload.dependent.operands = made_in().listed(operands);
+    }
+};
+
+/* [temp.dep.candidate]: the unqualified name `name`, written in `scope`,
+   whose meaning in a call waits for the instantiation's arguments */
+struct UnresolvedNameNode : ExpressionNode {
+    template <class At>
+    UnresolvedNameNode(At at, Name name, Scope scope)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::UnresolvedName,
+                         {.unresolved = {.name = name,
+                                         .in = {.scope = scope.index()},
+                                         .arrow = false}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
+/* [temp.dep.expr]/5: `object`.name or `object`->name, `object`
+   type-dependent */
+struct DependentMemberNode : ExpressionNode {
+    template <class At>
+    DependentMemberNode(At at, Expression object, Name name, bool arrow)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentMember,
+                         {.unresolved = {.name = name,
+                                         .in = {.object = object.index()},
+                                         .arrow = arrow}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
 } // namespace cplusplus::sema2

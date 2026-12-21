@@ -22,6 +22,9 @@ struct MemberLookup {
     Name name;
     LookupResult found;
     bool arrow = false;
+    /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
+       until instantiation */
+    bool dependent = false;
 };
 
 class ExpressionRules
@@ -38,6 +41,25 @@ class ExpressionRules
     Analysed<Optional<Expression>> contextually_converted(SyntaxElement at,
                                                           Expression e);
     Failed not_contextually_bool(SyntaxElement at, Expression e);
+
+    /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
+       for instantiation when one of them is type-dependent; none when
+       none is, for the rule to decide now */
+    template <class At, class... Operands>
+    Optional<Expression> dependent_operation(At at, DependentForm form,
+                                             uint8_t op, Operands... operands)
+    {
+        if (!(operands.is_type_dependent() || ...))
+            return none_value;
+        const std::array<Expression, sizeof...(Operands)> all{operands...};
+        return made_dependent(
+            context.location(at), form, op,
+            CheckedSpan<const Expression>(all.data(), all.size()), none_value);
+    }
+    /* (one made of a dependent operation, of `type` when it is known) */
+    Expression made_dependent(Location at, DependentForm form, uint8_t op,
+                              CheckedSpan<const Expression> operands,
+                              Optional<Type> type);
 
   private:
     /* (a constructor's call passes its arguments as a call does) */
@@ -121,6 +143,8 @@ class ExpressionRules
                                    bool postfix);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
+    Analysed<Expression> subscript_operation(PostfixOperation at,
+                                             PostfixOperationSubscript written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */
     Checked not_deleted(SyntaxElement at, Function function);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
@@ -143,6 +167,8 @@ class ExpressionRules
     no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    Expression dependent_call(SyntaxElement at, Expression callee,
+                              const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression data_member_access(Location at, Expression object,

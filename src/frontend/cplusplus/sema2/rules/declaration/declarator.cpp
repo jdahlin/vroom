@@ -437,6 +437,10 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     auto value = expressions.expression(bound);
     if (!value)
         return value.failure();
+    /* [temp.dep.type]/7.8: a value-dependent bound, known at
+       instantiation */
+    if (value->is_value_dependent())
+        return context.dependent_array_of(element, *value);
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);

@@ -577,6 +577,10 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
         return constant(e.if_false());
     }
     case ExpressionKind::Comma:
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
@@ -1366,6 +1370,11 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         (void)assign(e, b);
         return;
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return;
@@ -1661,6 +1670,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return logical(e, b);
     /* [expr.post.incr]/1: "The value computation of the ++ expression is
        sequenced before the modification of the operand object" */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return last_old_left.value_or(Value{});
@@ -2030,6 +2044,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
     case ExpressionKind::Logical:
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         break;
     /* [expr.comma]/1: the right operand's object; [expr.cond]/7.1: the

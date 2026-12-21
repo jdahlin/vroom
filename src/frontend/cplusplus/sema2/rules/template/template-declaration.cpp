@@ -220,6 +220,7 @@ Checked DeclarationRules::non_type_parameter(
         return context.ill_formed(parameter.where, "temp.param",
                                   "a non-type template parameter of type void");
     }
+    parameter.type = type->stored();
     parameters->append(parameter);
     return done;
 }

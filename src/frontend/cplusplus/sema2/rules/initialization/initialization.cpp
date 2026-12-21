@@ -67,6 +67,17 @@ InitializationRules::direct_initialize(Type destination,
                                "a parenthesized initializer of an array");
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::parenthesized_initializer_items(list, &items);
+    /* [temp.dep.expr]: T(args) of a dependent T, made at instantiation */
+    if (destination.is_dependent()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        if (Checked analysed =
+                ExpressionRules(context).call_arguments(items, &arguments);
+            !analysed)
+            return analysed.failure();
+        return ExpressionRules(context).made_dependent(
+            context.location(list), DependentForm::Construct, 0,
+            arguments.span(), destination);
+    }
     /* /17.6.2: constructors are considered */
     if (auto c = destination.as_class()) {
         ScratchFrame<Expression> arguments(context.scratch);
@@ -360,6 +371,13 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* [temp.dep.expr]: the destination or the source decided at
+       instantiation */
+    if (destination.is_dependent() || initializer.is_type_dependent()) {
+        return ExpressionRules(context).made_dependent(
+            initializer.where(), DependentForm::Initialize, 0,
+            CheckedSpan<const Expression>(&initializer, 1), destination);
+    }
     /* 17.2: "If the destination type is a reference type, see
        [dcl.init.ref]" */
     if (auto reference = destination.as_reference())
@@ -1096,6 +1114,13 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                                                            Report report)
 {
     switch (prvalue.kind()) {
+    /* [temp.dep.constexpr]: its value is the instantiation's */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        return refuse(report, prvalue.where(), "temp.dep.constexpr",
+                      "a value-dependent constant expression");
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -1483,6 +1508,11 @@ void InitializationRules::check_full_expression(Expression full)
 Optional<uint64_t> InitializationRules::warn_operations(Expression e)
 {
     switch (e.kind()) {
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:

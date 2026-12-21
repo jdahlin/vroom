@@ -242,6 +242,14 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     auto variable = found.first()->as_variable();
     if (variable)
         return new (context) VariableName(identifier, *variable);
+    /* [temp.param]/8: a non-type template parameter's name is a prvalue
+       of its type (value-dependent, [temp.dep.constexpr]/2) */
+    if (found.first()->as_template_parameter() ==
+        TemplateParameterKind::NonType) {
+        TemplateParameter parameter = found.first()->template_parameter();
+        return new (context) TemplateParameterValueNode(
+            identifier, parameter, context.bound_type(parameter.type));
+    }
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
     if (auto enumerator = found.first()->as_enumerator())
@@ -315,6 +323,14 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
                               "use of undeclared identifier '{}'", name);
 }
 
+Expression
+ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
+                                CheckedSpan<const Expression> operands,
+                                Optional<Type> type)
+{
+    return new (context) DependentOperationNode(at, form, op, operands, type);
+}
+
 /* the punctuator of a unary operator */
 static PreprocessingOpOrPunc unary_token(SyntaxElement op)
 {
@@ -352,6 +368,11 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
+    DependentForm form = DependentForm::AddressOf;
+    if (star)
+        form = DependentForm::Indirection;
+    if (auto dependent = dependent_operation(written, form, 0, *operand))
+        return *dependent;
     Location at = context.location(written);
     /* [over.match.oper]/1: an operand of class type may find an
        operator function; /12: "If the operator is the operator ,, the
@@ -416,6 +437,9 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
+    if (auto dependent = dependent_operation(
+            written, DependentForm::Unary, static_cast<uint8_t>(op), *operand))
+        return *dependent;
     /* [over.match.oper]/2: an operand of class type finds an operator
        function, or none: with no conversion function, no built-in
        candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or

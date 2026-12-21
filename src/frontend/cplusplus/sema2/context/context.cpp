@@ -171,8 +171,12 @@ void Context::make_constructor(Function function, Class of)
     if (parameters.size() != 1 || parameters.variadic())
         return;
     auto reference = (*parameters.begin()).type.as_reference();
-    if (reference &&
-        reference->referred().unqualified() == Type::of_class(of)) {
+    /* (as_class first: an array's cv-unqualified type is another record,
+       which unqualified() does not make) */
+    Optional<Class> referred;
+    if (reference)
+        referred = reference->referred().as_class();
+    if (referred && *referred == of) {
         record.copy_constructor_declared = true;
         record.nontrivial_copy = true;
         if (reference->is_lvalue())
@@ -836,7 +840,7 @@ Scope Context::template_parameter_scope(
         if (parameter.name)
             declare(*parameter.name, parameter.where,
                     {.detail = DeclarationDetail::template_parameter(
-                         parameter.kind, parameter.position),
+                         storage.template_parameters.append(parameter)),
                      .defined = true,
                      .internal = false});
     return region;

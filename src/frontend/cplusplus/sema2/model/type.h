@@ -167,6 +167,12 @@ enum class CompoundKind : uint8_t {
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
     TemplateTypeParameter,
+    /* [temp.dep.type]/7.8: an array whose bound is value-dependent:
+       `bound` the bound's expression as VariableLengthArray's */
+    DependentBoundArray,
+    /* [temp.dep.expr]/1: the type of a type-dependent expression whose
+       type is not known before instantiation (one record) */
+    Dependent,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -235,12 +241,19 @@ class Type
     /* [temp.param]/3: the type the type-parameter at `position` names */
     static Type template_parameter(Storage &storage,
                                    TemplateParameterPosition position);
+    /* [temp.dep.expr]/1: the type of an expression whose type depends
+       on a template parameter in a way not yet known */
+    static Type dependent(Storage &storage);
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;
     /* the position of the type-parameter it is, of a template
        parameter's type */
     Optional<TemplateParameterPosition> as_template_parameter() const;
+    /* [temp.dep.type]/7.8: "array of `bound` `element`", `bound`
+       value-dependent */
+    static Type array_of_dependent_bound(Storage &storage, Type element,
+                                         ExpressionIndex bound);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
@@ -526,6 +539,10 @@ class ArrayType
        bound */
     bool is_variable() const;
     ExpressionIndex variable_bound() const;
+    /* [temp.dep.type]/7.8: its bound is value-dependent, the expression
+       dependent_bound() */
+    bool has_dependent_bound() const;
+    ExpressionIndex dependent_bound() const;
     constexpr Type type() const
     {
         return array;

@@ -103,6 +103,16 @@ class Context : public Diagnostics
     }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
+    /* the type a record holds, of this translation unit */
+    Type bound_type(StoredType stored) const
+    {
+        return Type::bound(storage, stored);
+    }
+    /* [temp.dep.expr]/1: the type of a type-dependent expression */
+    Type dependent_type()
+    {
+        return Type::dependent(storage);
+    }
     /* [temp.param]/3: the type of the type-parameter at `position` */
     Type template_parameter_type(TemplateParameterPosition position)
     {
@@ -130,6 +140,12 @@ class Context : public Diagnostics
     Type variable_array_of(Type element, Expression bound)
     {
         return Type::array_of_variable_bound(storage, element, bound.index());
+    }
+    /* [temp.dep.type]/7.8: an array of `element` whose bound `bound` is
+       value-dependent */
+    Type dependent_array_of(Type element, Expression bound)
+    {
+        return Type::array_of_dependent_bound(storage, element, bound.index());
     }
     /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
     Type qualified(Type type, CvQualifiers added)

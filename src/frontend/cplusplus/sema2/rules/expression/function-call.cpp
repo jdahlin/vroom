@@ -34,8 +34,10 @@ ExpressionRules::postfix_operation(PostfixOperation written)
             if (!looked_up)
                 return looked_up.failure();
             if (auto named = looked_up->first();
-                named && (named->as_enumeration() || named->as_type_alias() ||
-                          named->as_class()))
+                named &&
+                (named->as_enumeration() || named->as_type_alias() ||
+                 named->as_class() ||
+                 named->as_template_parameter() == TemplateParameterKind::Type))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
         }
@@ -54,7 +56,35 @@ ExpressionRules::postfix_operation(PostfixOperation written)
     }
     if (auto incremented = written.increment())
         return increment(incremented.op(), incremented.operand(), true);
+    if (auto subscript = written.subscript())
+        return subscript_operation(written, subscript);
     return context.not_yet(written, "expr.post", "a postfix-expression");
+}
+
+/* [expr.sub]/1: "A postfix expression followed by an expression in
+   square brackets is a postfix expression" (of a type-dependent operand
+   alone so far: the built-in subscript waits for pointer arithmetic,
+   [expr.add]) */
+Analysed<Expression>
+ExpressionRules::subscript_operation(PostfixOperation at,
+                                     PostfixOperationSubscript written)
+{
+    SyntaxElement index = written.index();
+    if (!index ||
+        (!index.is_token() && (BracedInitList::accepts(index.kind()) ||
+                               ExpressionList::accepts(index.kind()))))
+        return context.not_yet(written.bracket(), "expr.sub",
+                               "a subscript of other than one expression");
+    auto array = expression(written.operand());
+    if (!array)
+        return array.failure();
+    auto subscript = expression(index);
+    if (!subscript)
+        return subscript.failure();
+    if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
+                                             *array, *subscript))
+        return *dependent;
+    return context.not_yet(written.bracket(), "expr.sub", "a subscript");
 }
 
 /* [over.call.func]/1: "Of interest in [over.call.func] are only those
@@ -66,6 +96,20 @@ ExpressionRules::postfix_operation(PostfixOperation written)
    parentheses).  Any other callee is [expr.call]/1's: a function lvalue or
    a prvalue of function pointer type, from sema/expression/
    postfix-expression.cpp's call */
+/* [temp.dep.expr]: the call of `callee` with `arguments`, one of them
+   type-dependent, made at instantiation */
+Expression
+ExpressionRules::dependent_call(SyntaxElement at, Expression callee,
+                                const ScratchFrame<Expression> &arguments)
+{
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(callee);
+    for (Expression argument : arguments)
+        operands.append(argument);
+    return made_dependent(context.location(at), DependentForm::Call, 0,
+                          operands.span(), none_value);
+}
+
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
@@ -92,6 +136,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (Checked analysed = call_arguments(written_arguments, &arguments);
         !analysed)
         return analysed.failure();
+    if (member && member->dependent) {
+        auto target = member_expression(*member);
+        if (!target)
+            return target.failure();
+        return dependent_call(written.node, *target, arguments);
+    }
     if (member) {
         bool functions = true;
         for (Declaration d : member->found)
@@ -122,6 +172,21 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (!looked_up)
             return looked_up.failure();
         LookupResult found = *looked_up;
+        /* [temp.dep.candidate]: a name called with a type-dependent
+           argument is looked up again at instantiation, by ADL too, from
+           where it was written ([temp.res]/10: the functions declared
+           before the definition, which lookup from here finds) */
+        bool dependent_arguments = false;
+        for (Expression argument : arguments)
+            dependent_arguments =
+                dependent_arguments || argument.is_type_dependent();
+        if (dependent_arguments && !parenthesized &&
+            (found.empty() || found.first()->as_function() ||
+             found.first()->as_template())) {
+            Expression unresolved = new (context)
+                UnresolvedNameNode(name_written, name, context.scope());
+            return dependent_call(written.node, unresolved, arguments);
+        }
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
            empty */

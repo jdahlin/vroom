@@ -69,14 +69,9 @@ class DeclarationDetail
     {
         return {DeclarationKind::Template, i.position()};
     }
-    /* (a parameter's position and kind in one word: 14 bits of depth
-       are more than [implimits] asks) */
-    static DeclarationDetail
-    template_parameter(TemplateParameterKind kind,
-                       TemplateParameterPosition position)
+    static DeclarationDetail template_parameter(TemplateParameterIndex i)
     {
-        return {DeclarationKind::TemplateParameter,
-                position.packed() << 2 | static_cast<uint32_t>(kind)};
+        return {DeclarationKind::TemplateParameter, i.position()};
     }
 
     DeclarationKind kind() const
@@ -126,15 +121,10 @@ class DeclarationDetail
         expect(kind_ == DeclarationKind::Template);
         return TemplateRecordIndex::at(position);
     }
-    TemplateParameterKind template_parameter_kind() const
+    TemplateParameterIndex template_parameter_record() const
     {
         expect(kind_ == DeclarationKind::TemplateParameter);
-        return static_cast<TemplateParameterKind>(position & 3);
-    }
-    TemplateParameterPosition template_parameter_position() const
-    {
-        expect(kind_ == DeclarationKind::TemplateParameter);
-        return TemplateParameterPosition::unpacked(position >> 2);
+        return TemplateParameterIndex::at(position);
     }
 
   private:
@@ -281,8 +271,31 @@ struct Storage {
         struct Choice {
             ExpressionIndex condition, if_true, if_false;
         };
+        /* Dependent: the operation, its operator and its operands */
+        struct DependentOperation {
+            Run<ExpressionIndex> operands;
+            DependentForm form;
+            uint8_t op;
+        };
+        /* UnresolvedName: the name and the scope it was written in;
+           DependentMember: the name and the object (`arrow`: ->) */
+        struct Unresolved {
+            Name name;
+            union {
+                ScopeIndex scope;
+                ExpressionIndex object;
+            } in;
+            bool arrow;
+        };
+        /* TemplateParameterValue: the parameter's position, packed */
+        struct ParameterValue {
+            uint32_t position;
+        };
         union Payload {
             Literal literal{};
+            DependentOperation dependent;
+            Unresolved unresolved;
+            ParameterValue parameter;
             Sequenced sequenced;
             Choice choice;
             Named name;

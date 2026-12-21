@@ -19,6 +19,9 @@ namespace cplusplus::sema2
 Analysed<Optional<Expression>>
 ExpressionRules::contextually_converted(SyntaxElement at, Expression e)
 {
+    /* [temp.dep.expr]: converted at instantiation */
+    if (e.is_type_dependent())
+        return Optional<Expression>(e);
     if (e.type().as_class())
         return context.not_yet(at, "conv",
                                "a class contextually converted to bool");
@@ -53,6 +56,10 @@ Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    if (auto dependent =
+            dependent_operation(written, DependentForm::Logical,
+                                static_cast<uint8_t>(and_), *left, *right))
+        return *dependent;
     /* [over.match.oper]/2: an operand of class or enumeration type may
        call an operator function */
     if (left->type().as_class() || right->type().as_class()) {
@@ -99,6 +106,9 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    if (auto dependent = dependent_operation(written, DependentForm::Comma, 0,
+                                             *left, *right))
+        return *dependent;
     /* [over.match.oper]/2 */
     if (left->type().as_class() || right->type().as_class()) {
         auto called = overloaded_operator(
@@ -148,6 +158,10 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     if (!if_false)
         return if_false.failure();
     /* /1: "The first expression is contextually converted to bool" */
+    if (auto dependent =
+            dependent_operation(written, DependentForm::Conditional, 0,
+                                *condition, *if_true, *if_false))
+        return *dependent;
     auto converted = contextually_converted(parts.condition(), *condition);
     if (!converted)
         return converted.failure();

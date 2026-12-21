@@ -102,7 +102,9 @@ class TypeInterner
        parameter-type-list) */
     bool depends(const CompoundTypeRecord &record) const
     {
-        if (record.kind == CompoundKind::TemplateTypeParameter)
+        if (record.kind == CompoundKind::TemplateTypeParameter ||
+            record.kind == CompoundKind::Dependent ||
+            record.kind == CompoundKind::DependentBoundArray)
             return true;
         if (auto element = record.element.compound_record())
             if (records[*element].dependent)

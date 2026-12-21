@@ -209,6 +209,91 @@ Expression Expression::argument(uint32_t i) const
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }
 
+uint32_t Expression::operand_count() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Dependent)
+        .dependent.operands.count;
+}
+
+Expression Expression::dependent_operand(uint32_t i) const
+{
+    Run<ExpressionIndex> operands = home->expressions[slot]
+                                        .of(ExpressionKind::Dependent)
+                                        .dependent.operands;
+    check_element(i < operands.count);
+    return {*home, home->expression_lists[operands.first.after(i)]};
+}
+
+DependentForm Expression::dependent_form() const
+{
+    return home->expressions[slot].of(ExpressionKind::Dependent).dependent.form;
+}
+
+uint8_t Expression::dependent_operator() const
+{
+    return home->expressions[slot].of(ExpressionKind::Dependent).dependent.op;
+}
+
+TemplateParameterPosition Expression::template_parameter() const
+{
+    return TemplateParameterPosition::unpacked(
+        home->expressions[slot]
+            .of(ExpressionKind::TemplateParameterValue)
+            .parameter.position);
+}
+
+Name Expression::unresolved_name() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::DependentMember)
+        return record.payload.unresolved.name;
+    return record.of(ExpressionKind::UnresolvedName).unresolved.name;
+}
+
+Scope Expression::unresolved_scope() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::UnresolvedName)
+                       .unresolved.in.scope};
+}
+
+bool Expression::is_value_dependent() const
+{
+    switch (kind()) {
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        return true;
+    default:
+        break;
+    }
+    if (is_type_dependent())
+        return true;
+    switch (kind()) {
+    case ExpressionKind::Binary:
+    case ExpressionKind::Logical:
+    case ExpressionKind::Comma:
+        return left().is_value_dependent() || right().is_value_dependent();
+    case ExpressionKind::Unary:
+    case ExpressionKind::Conversion:
+    case ExpressionKind::LvalueToRvalue:
+        return operand().is_value_dependent();
+    case ExpressionKind::Conditional:
+        return condition().is_value_dependent() ||
+               if_true().is_value_dependent() ||
+               if_false().is_value_dependent();
+    case ExpressionKind::Call:
+        for (Expression argument : arguments())
+            if (argument.is_value_dependent())
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
 Expression Expression::object_pointer() const
 {
     Run<ExpressionIndex> arguments =
@@ -1158,7 +1243,7 @@ Optional<TemplateParameterKind> Declaration::as_template_parameter() const
 {
     if (kind() != DeclarationKind::TemplateParameter)
         return none_value;
-    return home->declarations[slot].detail.template_parameter_kind();
+    return template_parameter().kind;
 }
 
 Optional<TemplateParameterPosition>
@@ -1166,7 +1251,13 @@ Declaration::template_parameter_position() const
 {
     if (kind() != DeclarationKind::TemplateParameter)
         return none_value;
-    return home->declarations[slot].detail.template_parameter_position();
+    return template_parameter().position;
+}
+
+TemplateParameter Declaration::template_parameter() const
+{
+    return home->template_parameters[home->declarations[slot]
+                                         .detail.template_parameter_record()];
 }
 
 Type Type::template_parameter(Storage &storage,
@@ -1175,6 +1266,13 @@ Type Type::template_parameter(Storage &storage,
     CompoundTypeIndex made = storage.compound_types.intern(
         {.kind = CompoundKind::TemplateTypeParameter,
          .bound = position.packed()});
+    return bound(storage, StoredType::compound(made));
+}
+
+Type Type::dependent(Storage &storage)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -1299,6 +1397,17 @@ Type Type::array_of_variable_bound(Storage &storage, Type element,
     return Type::bound(storage, StoredType::compound(made));
 }
 
+Type Type::array_of_dependent_bound(Storage &storage, Type element,
+                                    ExpressionIndex bound)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::DependentBoundArray,
+         .element = element.stored_,
+         .bound = TypeInterner::bound_expression(bound)});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
 Type Type::function_of(Storage &storage, Type returns,
                        CheckedSpan<const Type> parameters, bool variadic,
                        bool non_throwing)
@@ -1406,7 +1515,8 @@ Optional<ArrayType> Type::compound_as_array() const
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Array &&
         kind != CompoundKind::ArrayOfUnknownBound &&
-        kind != CompoundKind::VariableLengthArray)
+        kind != CompoundKind::VariableLengthArray &&
+        kind != CompoundKind::DependentBoundArray)
         return none_value;
     return ArrayType(*this);
 }
@@ -1453,6 +1563,20 @@ bool ArrayType::is_variable() const
 }
 
 ExpressionIndex ArrayType::variable_bound() const
+{
+    const Storage &storage = *array.home;
+    return TypeInterner::expression_of_bound(
+        storage.compound_types[*array.stored_.compound_record()].bound);
+}
+
+bool ArrayType::has_dependent_bound() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].kind ==
+           CompoundKind::DependentBoundArray;
+}
+
+ExpressionIndex ArrayType::dependent_bound() const
 {
     const Storage &storage = *array.home;
     return TypeInterner::expression_of_bound(

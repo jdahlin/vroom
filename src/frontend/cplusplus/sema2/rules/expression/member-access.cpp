@@ -37,6 +37,16 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     if (!object)
         return object.failure();
     Type type = object->type();
+    /* [temp.dep.expr]/5: "A class member access expression is
+       type-dependent if ... the type of the object expression is
+       dependent" */
+    if (type.is_dependent())
+        return MemberLookup{.object = *object,
+                            .member = member,
+                            .name = context.name(member),
+                            .found = {},
+                            .arrow = arrow,
+                            .dependent = true};
     if (arrow) {
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
@@ -110,6 +120,9 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
 Analysed<Expression>
 ExpressionRules::member_expression(const MemberLookup &member)
 {
+    if (member.dependent)
+        return new (context) DependentMemberNode(member.member, member.object,
+                                                 member.name, member.arrow);
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
