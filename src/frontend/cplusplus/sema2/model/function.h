@@ -273,6 +273,9 @@ class Function : public Declaration
     void mark_constructor_specialization(Context &context);
     /* [temp.friend]/2: a friend function template definition's pattern */
     void mark_befriended_pattern(Context &context);
+    /* [temp.inst]/1: a friend definition made with `made`'s arguments */
+    void mark_friend_of_instance(Context &context, Class made);
+    Optional<Class> friend_of_instance() const;
     /* [class.dtor]: the destructor of `of` */
     void mark_destructor_of(Context &context, Class of);
     /* [dcl.fct.def.default]/5: the default constructor or destructor of

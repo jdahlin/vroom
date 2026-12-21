@@ -762,6 +762,14 @@ Optional<Expression> Function::member_initializer(Declaration target) const
     return none_value;
 }
 
+Optional<Class> Function::friend_of_instance() const
+{
+    auto found = record().friend_of_instance;
+    if (!found)
+        return none_value;
+    return Declaration(*home, *found).as_class();
+}
+
 Optional<Class> Function::object_class() const
 {
     if (is_static_member())
@@ -1230,26 +1238,51 @@ Optional<FriendIndex> Class::first_friend() const
     return record().friends;
 }
 
+/* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
+   template itself or its pattern.  A friend declaration that is no
+   definition records a template of the name alone (its signature is not
+   compared), in the namespace */
+static bool befriended_template(Template t, Declaration d)
+{
+    if (t.pattern() && *t.pattern() == d)
+        return true;
+    if (!(d.name() == t.name()))
+        return false;
+    /* (a pattern is in its parameters' region, and a template's only once
+       its body is analysed) */
+    auto other = d.as_template();
+    Scope scope = d.scope();
+    if (!other) {
+        if (!scope.is_template_parameters())
+            return false;
+        scope = *scope.enclosing();
+    }
+    if (!(scope == t.scope()))
+        return false;
+    if (other)
+        return other->templated() == t.templated() &&
+               other->parameter_count() == t.parameter_count();
+    return (t.templated() == DeclarationKind::Class) ==
+           static_cast<bool>(d.as_class());
+}
+
 bool Class::is_friend(Declaration d) const
 {
     for (Optional<FriendIndex> f = first_friend(); f;
          f = home->friends[*f].next) {
-        if (home->friends[*f].friend_ == d.index())
+        DeclarationIndex friend_ = home->friends[*f].friend_;
+        if (friend_ == d.index())
             return true;
-        /* [temp.friend]/1: a befriended template's pattern, where its
-           definition is analysed */
-        auto t = Declaration(*home, home->friends[*f].friend_).as_template();
-        if (t && t->pattern() && *t->pattern() == d)
-            return true;
-        /* (a class template's pattern is the template's only once its
-           body is analysed: the class of the template's name in its
-           parameters' region) */
-        if (t && t->templated() == DeclarationKind::Class && d.as_class() &&
-            d.name() == t->name() && d.scope().is_template_parameters() &&
-            d.scope().enclosing() == Optional<Scope>(t->scope()))
+        auto t = Declaration(*home, friend_).as_template();
+        if (t && befriended_template(*t, d))
             return true;
     }
     return false;
+}
+
+bool Declaration::is_hidden() const
+{
+    return home->declarations[index()].hidden;
 }
 
 Optional<Class> Class::instantiation_pattern() const

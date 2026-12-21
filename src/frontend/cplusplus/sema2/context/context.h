@@ -275,11 +275,11 @@ class Context : public Diagnostics
        declares: in `target`, found by argument-dependent lookup alone */
     Template
     declare_hidden_template(Scope target, Location at, Name name,
+                            DeclarationKind templated,
                             const ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.friend]: the friends of `pattern` befriended by `made`, its
-       specialization; false, and none, for one that is hidden (a friend
-       the class's arguments are not substituted in yet) */
-    bool befriend_as(Class made, Class pattern);
+    /* the friend at `cursor` (from first_friend(a class)), which moves
+       past it */
+    Declaration next_friend(Optional<FriendIndex> &cursor) const;
     /* [basic.lookup.argdep]/4.3: the hidden friend functions and function
        templates of a class named `name`: `cursor` starts at first_friend(the class), and each
        call returns the next one and moves `cursor` past it */

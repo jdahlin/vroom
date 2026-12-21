@@ -89,7 +89,8 @@ void DeclarationRules::friend_declaration(
 }
 
 void DeclarationRules::friend_class_template(
-    syntax::DeclSpecifierSeq specifiers)
+    syntax::DeclSpecifierSeq specifiers,
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     Optional<syntax::ElaboratedClassSpecifier> elaborated;
     for (SyntaxElement specifier : syntax::decl_specifiers(specifiers))
@@ -103,17 +104,22 @@ void DeclarationRules::friend_class_template(
                         "this friend template declaration");
         return;
     }
+    record_friend_template(context.name(elaborated->identifier()),
+                           context.location(elaborated->identifier()),
+                           DeclarationKind::Class, parameters);
+}
+
+/* [temp.friend]/1: a friend template that is no definition: its name is
+   recorded, the friendship of whatever template of the namespace has it
+   (Class::is_friend); no lookup finds it ([namespace.memdef]/3) */
+void DeclarationRules::record_friend_template(
+    Name name, Location at, DeclarationKind templated,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
     Class befriending = *context.scope().enclosing()->owner()->as_class();
-    Scope target = enclosing_namespace(context.scope());
-    Name name = context.name(elaborated->identifier());
-    for (Declaration d : context.lookup_in(target, name))
-        if (auto t = d.as_template();
-            t && t->templated() == DeclarationKind::Class) {
-            context.befriend(befriending, d);
-            return;
-        }
-    context.not_yet(specifiers, "temp.friend",
-                    "a friend class template not declared before");
+    context.befriend(befriending, context.declare_hidden_template(
+                                      enclosing_namespace(context.scope()), at,
+                                      name, templated, parameters));
 }
 
 Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
@@ -126,27 +132,9 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Scope target = enclosing_namespace(context.scope());
     Name name = declared_name(meaning.id);
     if (!definition) {
-        /* the templates it may name: of the name, with as many template
-           parameters and parameters ([temp.friend]/1 names one; the
-           signatures of a class template's friend are at another depth,
-           so not compared, and access is granted to each) */
-        uint32_t found = 0;
-        ParameterList declared = context.parameter_list(meaning.parameters);
-        for (Declaration d : context.lookup_in(target, name)) {
-            auto t = d.as_template();
-            if (!t || !same_template_head(*t, parameters))
-                continue;
-            auto pattern = t->pattern();
-            if (!pattern || !pattern->as_function() ||
-                pattern->as_function()->parameters().size() != declared.size())
-                continue;
-            context.befriend(befriending, d);
-            found++;
-        }
         context.drop_parameters(meaning.parameters);
-        if (!found)
-            context.not_yet(meaning.id, "temp.friend",
-                            "a friend function template not declared before");
+        record_friend_template(name, context.location(meaning.id),
+                               DeclarationKind::Function, parameters);
         return none_value;
     }
     /* [temp.friend]/2: a definition: a template of the namespace, hidden
@@ -162,7 +150,8 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         return none_value;
     }
     Template declared = context.declare_hidden_template(
-        target, context.location(meaning.id), name, parameters);
+        target, context.location(meaning.id), name, DeclarationKind::Function,
+        parameters);
     declared.constrain(context, constraints);
     context.redeclare_template(declared, parameters, true);
     Function pattern =

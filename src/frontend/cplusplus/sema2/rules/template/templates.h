@@ -216,6 +216,9 @@ class TemplateRules
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
     Checked instantiate_definition(Function used);
+    /* [temp.inst]/3, [temp.friend] */
+    Checked instantiate_friends(Substitution &substitution, Class pattern,
+                                Class made);
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);

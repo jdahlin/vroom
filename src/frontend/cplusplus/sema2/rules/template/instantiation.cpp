@@ -115,7 +115,11 @@ Checked TemplateRules::instantiate_definition(Function used)
     }
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
-    Class made = *used.member_of();
+    /* (a friend definition's: with the class that befriends it) */
+    Optional<Class> in = used.friend_of_instance();
+    if (!in)
+        in = used.member_of();
+    Class made = *in;
     Specialization of_class = *made.specialization();
     Template of = of_class.of();
     /* [temp.class.spec.mfunc]/1: of a partial specialization's member,
@@ -543,6 +547,53 @@ Checked TemplateRules::complete(Class c)
     return done;
 }
 
+/* [temp.inst]/3: the friends' declarations are instantiated with the
+   class: one declared elsewhere is befriended as it is; one a definition
+   here first declared (hidden) is made with the class's arguments, its
+   body where it is used */
+Checked TemplateRules::instantiate_friends(Substitution &substitution,
+                                           Class pattern, Class made)
+{
+    for (Optional<FriendIndex> f = pattern.first_friend(); f;) {
+        Declaration friend_ = context.next_friend(f);
+        auto t = friend_.as_template();
+        if (t && t->pattern() && friend_.is_hidden())
+            return context.not_yet(pattern.where(), "temp.friend",
+                                   "a friend function template defined in a "
+                                   "class template instantiated");
+        auto function = friend_.as_function();
+        if (!function || !friend_.is_hidden()) {
+            context.befriend(made, friend_);
+            continue;
+        }
+        auto returns_substituted = substitution.type(function->return_type());
+        if (!returns_substituted)
+            return returns_substituted.failure();
+        Optional<Type> returns = *returns_substituted;
+        auto substituted = substitution.parameters(*function);
+        if (!substituted)
+            return substituted.failure();
+        Optional<FunctionParameters> parameters = *substituted;
+        if (!returns || !parameters)
+            return context.ill_formed(pattern.where(), "temp.inst",
+                                      "a friend's type invalid with the "
+                                      "template's arguments");
+        if (context.hidden_friend(function->scope(), function->name(),
+                                  context.parameter_list(*parameters)))
+            return context.not_yet(pattern.where(), "temp.friend",
+                                   "a friend function two specializations "
+                                   "declare");
+        Function declared = context.declare_hidden_function(
+            function->scope(), function->where(), function->name(), *returns,
+            *parameters, function->constexpr_kind());
+        declared.mark_inline(context);
+        declared.mark_friend_of_instance(context, made);
+        context.instantiated_from(declared, *function);
+        context.befriend(made, declared);
+    }
+    return done;
+}
+
 Checked
 TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                  CheckedSpan<const TemplateArgument> arguments)
@@ -553,15 +604,12 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                   "exceeded maximum depth of 1024");
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
-    /* [temp.inst]/3: a friend's declaration is instantiated with the
-       class (a hidden one, not yet) */
-    if (!context.befriend_as(made, pattern))
-        return context.not_yet(pattern.where(), "temp.friend",
-                               "a friend function of a class template "
-                               "instantiated");
     Substitution substitution(context, pattern.where(), of.depth(), arguments);
     (void)enclose(of, substitution);
     substitution.current_instantiation(pattern, made);
+    if (Checked befriended = instantiate_friends(substitution, pattern, made);
+        !befriended)
+        return befriended;
     /* [class.derived]/2: the bases, substituted, in the order written
        (the dependent ones among the others by their position); each
        complete before any is added, so that the bases are one run */

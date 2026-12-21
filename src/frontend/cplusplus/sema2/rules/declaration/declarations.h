@@ -546,7 +546,12 @@ class DeclarationRules
     Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
     /* [temp.friend]: `template<...> friend class X;`, X a class template
        declared before */
-    void friend_class_template(syntax::DeclSpecifierSeq specifiers);
+    void
+    friend_class_template(syntax::DeclSpecifierSeq specifiers,
+                          const ScratchFrame<TemplateParameter> &parameters);
+    void
+    record_friend_template(Name name, Location at, DeclarationKind templated,
+                           const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.friend]: a friend function template; its body to analyse when
        it defines one */
     Optional<MemberFunctionBody>

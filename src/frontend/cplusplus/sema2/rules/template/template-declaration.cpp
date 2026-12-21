@@ -123,7 +123,7 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
             return none_value;
         }
         if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
-            friend_class_template(d.decl_specifier_seq());
+            friend_class_template(d.decl_specifier_seq(), parameters);
             return none_value;
         }
         class_template(d.decl_specifier_seq(), parameters, constraints);
