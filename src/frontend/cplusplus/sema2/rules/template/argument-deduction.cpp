@@ -363,6 +363,27 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         deduced.set(position.index, {.argument = found, .found = true});
         return true;
     }
+    /* /8: T(P1, ..., Pn) */
+    if (auto function = bare_parameter.as_function_type()) {
+        auto a = bare_argument.as_function_type();
+        /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
+           where P is not, converted by [conv.fctptr]) */
+        if (!a || function->is_variadic() != a->is_variadic() ||
+            parameter.qualifiers() != argument.qualifiers() ||
+            (function->is_noexcept() != a->is_noexcept() &&
+             (ordering || function->is_noexcept())))
+            return false;
+        if (!deduce_type(function->return_type(), a->return_type(), deduced))
+            return false;
+        auto given = a->parameter_types().begin();
+        auto end = a->parameter_types().end();
+        for (Type p : function->parameter_types()) {
+            if (given == end || !deduce_type(p, *given, deduced))
+                return false;
+            ++given;
+        }
+        return given == end;
+    }
     /* (the forms not deduced from yet match nothing in partial
        ordering) */
     return !ordering;

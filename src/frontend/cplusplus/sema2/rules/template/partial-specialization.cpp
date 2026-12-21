@@ -31,14 +31,16 @@ arguments_of(const OwnedArray<TemplateArgument> &a)
    deduced context, marked in `used` (a DependentName's qualifier is a
    non-deduced context, /5.1) */
 static void deducible(const Context &context, Type type, uint16_t depth,
-                      OwnedArray<bool> &used, bool &unsupported)
+                      OwnedArray<bool> &used)
 {
-    if (type.as_function_type()) {
-        unsupported = unsupported || type.is_dependent();
+    if (auto function = type.as_function_type()) {
+        deducible(context, function->return_type(), depth, used);
+        for (Type parameter : function->parameter_types())
+            deducible(context, parameter, depth, used);
         return;
     }
     if (auto array = type.as_array()) {
-        deducible(context, array->element(), depth, used, unsupported);
+        deducible(context, array->element(), depth, used);
         if (!array->has_dependent_bound())
             return;
         Expression bound = context.expression(array->dependent_bound());
@@ -54,11 +56,11 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         return;
     }
     if (auto pointer = type.as_pointer()) {
-        deducible(context, pointer->pointee(), depth, used, unsupported);
+        deducible(context, pointer->pointee(), depth, used);
         return;
     }
     if (auto reference = type.as_reference()) {
-        deducible(context, reference->referred(), depth, used, unsupported);
+        deducible(context, reference->referred(), depth, used);
         return;
     }
     if (auto written = type.as_dependent_specialization()) {
@@ -67,7 +69,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
             TemplateArgument argument = s.argument(i);
             if (argument.kind == TemplateArgumentKind::Type) {
                 deducible(context, context.bound_type(argument.type), depth,
-                          used, unsupported);
+                          used);
                 continue;
             }
             if (argument.kind != TemplateArgumentKind::Expression)
@@ -152,12 +154,7 @@ Checked DeclarationRules::partial_class_specialization(
     OwnedArray<bool> used;
     for (uint32_t i = 0; i < parameters.size(); i++)
         used.append(false);
-    bool unsupported = false;
-    deducible(context, specialized, depth, used, unsupported);
-    if (unsupported)
-        return context.not_yet(name_written, "temp.class.spec",
-                               "a partial specialization of a dependent "
-                               "function type");
+    deducible(context, specialized, depth, used);
     bool any = false;
     for (bool named : used)
         any = any || named;

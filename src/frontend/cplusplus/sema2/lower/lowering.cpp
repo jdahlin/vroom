@@ -401,7 +401,9 @@ static ObjectLinkage object_linkage(Variable v)
 {
     if (v.has_internal_linkage())
         return ObjectLinkage::Internal;
-    if (v.is_inline())
+    /* ([abi:vague]: a variable template's implicit specialization, in
+       each unit that uses it) */
+    if (v.is_inline() || v.specialization())
         return ObjectLinkage::Vague;
     return ObjectLinkage::External;
 }
@@ -412,8 +414,9 @@ void Lowering::variable(Variable v)
 {
     /* [dcl.constexpr]/10: a constexpr variable is const, so of internal
        linkage ([basic.link]/3.2): its uses are its value (constant()), it
-       needs no object */
-    if (v.is_constexpr())
+       needs no object (a variable template's specialization, made for a
+       use of its object, gets one: a template's name has its linkage) */
+    if (v.is_constexpr() && !v.specialization())
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -1608,6 +1611,12 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
     if (auto made = symbols[v.index()])
         return made;
+    /* [temp.inst]/7: a variable template's specialization is defined
+       where its object is first used */
+    if (v.specialization()) {
+        variable(v);
+        return symbols[v.index()];
+    }
     if (v.storage_duration() != StorageDuration::Static || v.is_defined())
         return none_value;
     OwnedBuffer name;
@@ -2363,9 +2372,9 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         return *slot;
     if (auto symbol = variable_symbol(v))
         return b.symbol_address(symbol->reference());
-    if (v.instantiated_from() && !v.as_data_member()) {
-        refuse(at, "temp.inst",
-               "the object of a variable template's specialization");
+    /* (why it has none was reported with its definition) */
+    if (v.specialization()) {
+        failed = true;
         return b.integer(vir::Type::Ptr, 0);
     }
     /* (a constexpr variable gets no object: its reads are its value) */

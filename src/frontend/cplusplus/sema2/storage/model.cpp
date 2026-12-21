@@ -1223,6 +1223,15 @@ Optional<Specialization> Function::specialization() const
     return Specialization(*home, *s);
 }
 
+Optional<Specialization> Variable::specialization() const
+{
+    auto s = home->variables[home->declarations[slot].detail.variable_record()]
+                 .specialization;
+    if (!s)
+        return none_value;
+    return Specialization(*home, *s);
+}
+
 Instantiation Function::instantiation() const
 {
     return home->functions[home->declarations[slot].detail.function_record()]

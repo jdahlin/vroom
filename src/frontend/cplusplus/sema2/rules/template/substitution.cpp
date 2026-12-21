@@ -56,11 +56,14 @@ Substituted<Type> Substitution::type(Type pattern)
                 Type::of_class(*instance).qualified(pattern.qualifiers()));
         return made(pattern);
     }
-    if (pattern.as_function_type()) {
+    if (auto function = pattern.as_function_type()) {
         if (!pattern.is_dependent())
             return made(pattern);
-        return context.not_yet(point, "temp.inst",
-                               "a dependent function type substituted");
+        if (pattern.qualifiers() != CvQualifiers{})
+            return context.not_yet(point, "temp.inst",
+                                   "a qualified dependent function type "
+                                   "substituted");
+        return function_type(*function);
     }
     if (auto array = pattern.as_array()) {
         auto element = type(array->element());
@@ -281,6 +284,34 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
                                      .name = parameter.name});
     }
     return Optional<FunctionParameters>(made);
+}
+
+/* [temp.deduct]/11: a function type of the substituted return and
+   parameter types (invalid: "a function type with a function or array
+   return type", or a parameter of type void) */
+Substituted<Type> Substitution::function_type(FunctionType pattern)
+{
+    auto returns = type(pattern.return_type());
+    if (!returns || !*returns)
+        return returns;
+    if ((*returns)->as_array() || (*returns)->as_function_type())
+        return invalid();
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Type parameter : pattern.parameter_types()) {
+        auto substituted = parameter_type(parameter);
+        if (!substituted || !*substituted)
+            return substituted;
+        parameters.append(**substituted);
+    }
+    FunctionParameters list = context.parameters_start();
+    list.variadic = pattern.is_variadic();
+    list.non_throwing = pattern.is_noexcept();
+    for (Type parameter : parameters)
+        context.add_parameter(
+            list, {.type = parameter, .where = point, .name = none_value});
+    Type built = context.function_type(**returns, list);
+    context.drop_parameters(list);
+    return made(built);
 }
 
 Substituted<Type> Substitution::parameter_type(Type pattern)

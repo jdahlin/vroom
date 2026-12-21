@@ -273,6 +273,7 @@ class Substitution
     /* [temp.deduct]/11: a parameter's type substituted and adjusted
        ([dcl.fct]/5); invalid when it is void */
     Substituted<Type> parameter_type(Type pattern);
+    Substituted<Type> function_type(FunctionType pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these

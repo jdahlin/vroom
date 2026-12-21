@@ -26,6 +26,10 @@ bool Mangler::is_exempt(Declaration entity) const
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
+    /* (a variable template's specialization is named by its template-id) */
+    if (auto variable = entity.as_variable();
+        variable && variable->specialization())
+        return false;
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
@@ -123,6 +127,13 @@ void Mangler::encoding(Declaration entity)
     if (auto function = entity.as_function())
         if (auto specialization = function->specialization()) {
             specialization_encoding(*specialization);
+            return;
+        }
+    /* (a variable template's specialization: its template's name and
+       arguments) */
+    if (auto variable = entity.as_variable())
+        if (auto specialization = variable->specialization()) {
+            name(specialization->of(), *specialization);
             return;
         }
     name(entity);

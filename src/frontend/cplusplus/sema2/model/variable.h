@@ -57,6 +57,9 @@ class Variable : public Declaration
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;
+    /* [temp.spec]/4: of a variable template's specialization, which it
+       is */
+    Optional<Specialization> specialization() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

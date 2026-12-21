@@ -654,6 +654,8 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.spec]/4: of a variable template's specialization */
+        Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
