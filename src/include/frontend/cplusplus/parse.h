@@ -65,7 +65,14 @@ class TokenStream
 
     /* the token at i; every index from the end of the translation unit on is
        the end_of_file token */
-    const Token &operator[](TokenIndex i);
+    const Token &operator[](TokenIndex i)
+    {
+        /* (inline: the parser reads a token made already almost always) */
+        if (i.index() < tokens.size())
+            return tokens[i];
+        return token_made(i);
+    }
+    const Token &token_made(TokenIndex i);
     /* whether i is at or after the end of the translation unit */
     bool at_end(TokenIndex i);
     /* the preprocessing tokens token i was made of: more than one for
@@ -196,6 +203,8 @@ class TokenStream
     /* the spellings, a space between a token's pieces: piece k's is from
        c_piece_end[k - 1] to [k], token i's pieces end at c_token_end[i] */
     OwnedArray<char> c_spellings;
+    /* make_more_c's pieces of one token, reused */
+    OwnedArray<pp::CxxToken> c_pieces;
     OwnedArray<uint32_t> c_piece_end;
     OwnedArray<uint32_t> c_token_end;
     pp::CxxToken c_ahead = {};

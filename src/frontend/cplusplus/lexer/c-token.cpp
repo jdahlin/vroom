@@ -3,6 +3,7 @@
  * (frontend/pp/cxx.h).  The conversion is token.cpp's; this says what each
  * token is in this front end's terms.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/pp/cxx.h"
 
@@ -146,12 +147,18 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         out.kind = K::EndOfFile;
         return;
     case lex::LexTokenIdentifier: {
-        OwnedArray<char> room;
+        /* (a heap buffer only for a long spelling: this runs per token) */
+        std::array<char, 256> stack{};
+        char *room = stack.data();
+        OwnedArray<char> heap;
         size_t length = 0;
 
         out.kind = K::Identifier;
-        room.resize(t.len);
-        const char *s = pp::cxx_token_spell(&c, room.data(), &length);
+        if (t.len > stack.size()) {
+            heap.resize(t.len);
+            room = heap.data();
+        }
+        const char *s = pp::cxx_token_spell(&c, room, &length);
         out.identifier = table.intern_written(s, length) + 1;
         return;
     }
@@ -209,13 +216,20 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
-    OwnedArray<PreprocessingToken> fields;
-
-    for (size_t k = 0; k < count; k++) {
-        fields.append(PreprocessingToken());
-        c_token_fields(pieces[k], table, fields.back());
+    /* (a heap array only for a long run of string pieces: this runs per
+       token) */
+    std::array<PreprocessingToken, 4> stack{};
+    PreprocessingToken *fields = stack.data();
+    OwnedArray<PreprocessingToken> heap;
+    if (count > stack.size()) {
+        heap.resize(count);
+        fields = heap.data();
     }
-    SpellingSource source = {.pieces = fields.data(), .c_first = *pieces};
+    for (size_t k = 0; k < count; k++) {
+        fields[k] = PreprocessingToken();
+        c_token_fields(pieces[k], table, fields[k]);
+    }
+    SpellingSource source = {.pieces = fields, .c_first = *pieces};
 
     if (count > 1)
         out = concatenate(source, count);

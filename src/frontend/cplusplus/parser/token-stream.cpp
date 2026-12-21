@@ -16,6 +16,7 @@
  * are made when first asked for, so what the parser does can still reach the
  * preprocessor before a later token is read.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -132,7 +133,9 @@ pp::CxxToken TokenStream::read_c()
 
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
-    OwnedArray<char> room;
+    /* (a heap buffer only for a long spelling: this runs per token) */
+    std::array<char, 256> stack{};
+    OwnedArray<char> heap;
 
     for (size_t k = 0; k < count; k++) {
         size_t length = 0;
@@ -140,9 +143,12 @@ void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
         if (k)
             c_spellings.append(' ');
         if (pieces[k].token.kind != lex::LexTokenEof) {
-            room.resize(pieces[k].token.len);
-            const char *s =
-                pp::cxx_token_spell(&pieces[k], room.data(), &length);
+            char *room = stack.data();
+            if (pieces[k].token.len > stack.size()) {
+                heap.resize(pieces[k].token.len);
+                room = heap.data();
+            }
+            const char *s = pp::cxx_token_spell(&pieces[k], room, &length);
             memcpy(c_spellings.extend(length), s, length);
         }
         c_piece_end.append(c_spellings.size());
@@ -189,7 +195,8 @@ void TokenStream::note_pragma_changes()
 
 void TokenStream::make_more_c(TokenIndex i)
 {
-    OwnedArray<pp::CxxToken> pieces;
+    /* (kept from one call to the next: this runs per token) */
+    OwnedArray<pp::CxxToken> &pieces = c_pieces;
 
     pp::temporary_hold(&*c_source, 1); /* the spellings of this step stay */
     while (!complete && tokens.size() <= i.index()) {
@@ -261,7 +268,7 @@ void TokenStream::make_more(TokenIndex i)
     make_more_c(i);
 }
 
-const Token &TokenStream::operator[](TokenIndex i)
+const Token &TokenStream::token_made(TokenIndex i)
 {
     make_through(i);
     if (i.index() < tokens.size())
