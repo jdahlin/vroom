@@ -27,14 +27,15 @@ ExpressionRules::postfix_operation(PostfixOperation written)
             return type_conversion(written, call.callee(), call.arguments());
         /* [expr.type.conv]/1: a simple-type-specifier followed by a
            parenthesized expression-list is a type conversion (of an
-           enumeration or a typedef-name here; a class's is refused there) */
+           enumeration, a class or a typedef-name here) */
         if (call.callee().is_identifier()) {
             auto looked_up = NameLookup(context).unqualified(
                 context.name(call.callee()), call.callee());
             if (!looked_up)
                 return looked_up.failure();
             if (auto named = looked_up->first();
-                named && (named->as_enumeration() || named->as_type_alias()))
+                named && (named->as_enumeration() || named->as_type_alias() ||
+                          named->as_class()))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
         }
@@ -307,11 +308,11 @@ Analysed<Expression> ExpressionRules::member_function_call(
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing)
 {
-    /* (a prvalue object is materialized first, [conv.rval]/1: not lowered
-       yet) */
-    if (object.category() == ValueCategory::Prvalue)
-        return context.not_yet(callee, "class.temporary",
-                               "a member function called for a prvalue");
+    /* [class.temporary]/2: a temporary is materialized "when performing
+       member access on a class prvalue" (the implicit object parameter
+       binds the xvalue, [over.match.funcs]/5) */
+    if (object.category() == ValueCategory::Prvalue && object.type().as_class())
+        object = new (context) Materialize(object);
     OverloadResolution resolution(context, context.location(callee), name,
                                   arguments);
     resolution.implied_object(object);

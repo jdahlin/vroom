@@ -596,8 +596,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     /* [stmt.expr]/1: the expression is evaluated for its effects */
     case StatementKind::Expression:
-        if (auto operand = s.operand())
+        if (auto operand = s.operand()) {
+            uint32_t mark = live.size();
             discarded(*operand, b);
+            end_full_expression(mark, b);
+        }
         return;
     case StatementKind::Return: {
         /* [stmt.return]/2: the operand copy-initializes the result; one of
@@ -663,12 +666,14 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         }
         Value object = temporary(v.type(), b);
         locals[v.index()] = object;
+        uint32_t mark = live.size();
         if (auto initializer = v.initializer())
             initialize_object(*initializer, object, b);
         /* [dcl.init]/7.1: default-initialization calls the default
            constructor */
         else
             default_initialize(*v.type().as_class(), object, b);
+        end_full_expression(mark, b);
         if (v.type().as_class()->has_nontrivial_destructor())
             live.append({.of = *v.type().as_class(), .at = object});
         return;
@@ -689,12 +694,22 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
     }
     Value slot = local_slot(v, *scalar, b);
     /* [dcl.init]/12: no initializer, an indeterminate value */
+    uint32_t mark = live.size();
     if (auto initializer = v.initializer())
         b.store({.address = slot,
                  .scalar = *scalar,
                  .align = scalar_bytes(*scalar),
                  .is_volatile = v.type().is_volatile()},
                 initial_value(v.type(), *initializer, b));
+    /* [class.temporary]/6: a temporary a reference is bound to lives as
+       long as the reference, not lowered yet */
+    if (v.type().as_reference() && live.size() > mark) {
+        refuse(v.where(), "class.temporary",
+               "lowering the lifetime extension of a temporary with a "
+               "non-trivial destructor");
+        return;
+    }
+    end_full_expression(mark, b);
 }
 
 /* [class.default.ctor]/4: "the implicitly-defined default constructor
@@ -743,6 +758,15 @@ void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
 {
     for (uint32_t i = live.size(); i > mark; i--)
         destroy(live[i - 1].of, live[i - 1].at, b);
+}
+
+/* [class.temporary]/4: the temporaries made since `mark` destroyed, in
+   the reverse order of their construction ([class.temporary]/5) */
+void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
+{
+    if (!b.is_terminated())
+        destroy_live(mark, b);
+    live.resize(mark);
 }
 
 void Lowering::leave(FunctionBuilder &b)
@@ -831,10 +855,12 @@ void Lowering::initialize_subobjects(Class c, Value at,
         Optional<Expression> initializer;
         if (constructor)
             initializer = constructor->member_initializer(base.base);
+        uint32_t mark = live.size();
         if (initializer)
             initialize_object(*initializer, place, b);
         else
             default_initialize(base.base, place, b);
+        end_full_expression(mark, b);
     }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -849,6 +875,8 @@ void Lowering::initialize_subobjects(Class c, Value at,
             initializer = constructor->member_initializer(*member);
         if (!initializer)
             initializer = member->default_initializer();
+        /* [intro.execution]/5: each initializer a full-expression */
+        uint32_t mark = live.size();
         if (initializer && member->bit_width()) {
             store_bit_field(*member, place,
                             initial_value(type, *initializer, b),
@@ -873,6 +901,7 @@ void Lowering::initialize_subobjects(Class c, Value at,
                    "lowering the default initialization of an array of "
                    "classes");
         }
+        end_full_expression(mark, b);
     }
     this_value = outer;
 }
@@ -1517,11 +1546,15 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         break;
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize: {
-        if (e.type().as_class()->has_nontrivial_destructor())
-            refuse(e.where(), "class.temporary",
-                   "lowering a temporary with a non-trivial destructor");
         Value object = temporary(e.type(), b);
         initialize_object(e.operand(), object, b);
+        /* [class.temporary]/4: "Temporary objects are destroyed as the
+           last step in evaluating the full-expression ... that (lexically)
+           contains the point where they were created": the statement's
+           end_full_expression */
+        Class c = *e.type().as_class();
+        if (c.has_nontrivial_destructor())
+            live.append({.of = c, .at = object});
         return object;
     }
     case ExpressionKind::Assigned:

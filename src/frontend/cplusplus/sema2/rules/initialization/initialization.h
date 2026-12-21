@@ -24,7 +24,9 @@ struct InitializedEntity {
         Argument,
         Assignment,
         /* a constructor's parameter, of the object `constructed` */
-        ConstructorArgument
+        ConstructorArgument,
+        /* [expr.type.conv]/2: the result object of T(expression-list) */
+        Temporary
     };
     Kind kind;
     SyntaxElement written;
