@@ -3589,6 +3589,8 @@ class SemanticAnalysis
        (unknown_names): it gives them their reason when it is refused */
     OwnedArray<sema::Scope> unknown_scopes_pending;
     OwnedArray<UnsupportedConstruct> body_failures;
+    /* some variable is c11_thread_local: lowering looks for those only then */
+    bool thread_locals_declared = false;
     /* the strings entity::target_features names, each NUL-terminated */
     OwnedBuffer target_strings;
     /* whether the token is in a system header (clang's; lowering) */

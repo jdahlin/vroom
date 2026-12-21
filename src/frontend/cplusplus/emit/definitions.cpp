@@ -1544,6 +1544,10 @@ bool CEmitter::variable_definition(sema::Declared e)
    refusal, never a definition silently missing from it */
 bool CEmitter::explicit_instantiations_complete()
 {
+    /* an unsupported body is one of body_failures: with none, no entity of
+       the table (a shared prefix's are tens of thousands) need be read */
+    if (analysis.body_failures.empty())
+        return true;
     for (EntityIndex f{1u}; f.index() < analysis.entity_table.size(); f++) {
         const Entity &x = analysis.entity_table[f];
         if (x.kind != Entity::Kind::Function || !x.details().unsupported_body ||
@@ -1735,7 +1739,9 @@ bool CEmitter::translation_unit()
         else if (named[*mentioned] == 0)
             named[*mentioned] = 2;
     }
-    for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
+    for (EntityIndex k{1u}; analysis.thread_locals_declared &&
+                            k.index() < analysis.entity_table.size();
+         k++) {
         const Entity &t = analysis.entity_table[k];
         if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
             !t.automatic && (t.defined || named[k]) &&
@@ -1761,16 +1767,16 @@ bool CEmitter::translation_unit()
         if (!x.enclosing.is_global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
             continue;
+        while (done.size() <= analysis.index_of(d.entity).index())
+            done.append(0);
+        if (done[analysis.index_of(d.entity)])
+            continue;
         /* [temp.explicit]/11: an explicit instantiation declaration's
            specialization is defined in another translation unit (clang
            emits none, not even an inline one) */
         if (analysis.explicitly_instantiated(
                 analysis.declared_of(analysis.index_of(d.entity))) ==
             EntityDetails::InstantiationKind::Declaration)
-            continue;
-        while (done.size() <= analysis.index_of(d.entity).index())
-            done.append(0);
-        if (done[analysis.index_of(d.entity)])
             continue;
         done[analysis.index_of(d.entity)] = 1;
         if (x.kind == Entity::Kind::Function) {
@@ -1793,7 +1799,10 @@ bool CEmitter::translation_unit()
         return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
-    for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
+    for (EntityIndex k{1u}; k.index() < analysis.dynamic_marks.size(); k++) {
+        /* (a byte per entity: most are no dynamic class) */
+        if (!analysis.dynamic_marks[k])
+            continue;
         Optional<sema::Class> klass = analysis.as_class(k);
         if (!klass)
             continue;

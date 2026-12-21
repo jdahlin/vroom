@@ -4543,6 +4543,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
         entity_table[variable].c11_thread_local = s.c11_thread_local;
+        thread_locals_declared |= s.c11_thread_local;
         entity_table[variable].cxx_thread_local = s.cxx_thread_local;
         entity_table[variable].constinit_ = s.constinit_;
         set_gnu_attributes(variable, m, static_member_symbol_flags);

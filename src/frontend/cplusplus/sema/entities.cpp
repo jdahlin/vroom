@@ -259,6 +259,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     declaration_refusals = base.declaration_refusals;
     unknown_scopes_pending.clone_from(base.unknown_scopes_pending);
     body_failures.clone_from(base.body_failures);
+    thread_locals_declared = base.thread_locals_declared;
     target_strings.clear();
     if (base.target_strings.size())
         common::buffer_append(target_strings.get(), base.target_strings.data(),
