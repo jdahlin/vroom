@@ -285,15 +285,13 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     default:
         break;
     }
-    ScratchFrame<Expression> children(context.scratch);
-    context.expression_children(pattern, &children);
     ScratchFrame<Expression> substituted(context.scratch);
     bool changed = false;
     /* (a call's callee, unresolved or a dependent member access, is
        looked up by the call) */
     bool call = pattern.kind() == ExpressionKind::Dependent &&
                 pattern.dependent_form() == DependentForm::Call;
-    for (Expression child : children) {
+    for (Expression child : pattern.operands()) {
         if (child.kind() == ExpressionKind::UnresolvedName ||
             (child.kind() == ExpressionKind::DependentMember && call &&
              substituted.empty())) {
@@ -333,8 +331,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return defined.failure();
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
-    return context.with_children(pattern, substituted.span(), *made_type,
-                                 renamed);
+    return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
 }
 
 Optional<Declaration> Substitution::renamed(Declaration from) const

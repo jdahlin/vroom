@@ -541,6 +541,76 @@ void literal_read_as_call(OneLiteral &one)
 {
     (void)Expression(one.storage, one.literal).called();
 }
+/* [temp.inst]: each kind's operands in the one order of
+   expression-shape.h, which rebuilding writes back: a leaf, fields
+   alone, a list alone of none and of three, a field then a list (an
+   indirect call), three fields (an assignment), a dependent member */
+struct Operands {
+    Storage storage;
+    std::array<ExpressionIndex, 4> leaves{};
+    ExpressionIndex binary, empty_call, call, indirect, assignment, member;
+    Operands()
+    {
+        for (ExpressionIndex &leaf : leaves) {
+            auto record = zeroed<Storage::ExpressionRecord>();
+            record.kind = ExpressionKind::Literal;
+            leaf = storage.expressions.append(record);
+        }
+        auto record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::Binary;
+        record.payload.binary = {.left = leaves[0], .right = leaves[1]};
+        binary = storage.expressions.append(record);
+        record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::Call;
+        empty_call = storage.expressions.append(record);
+        Run<ExpressionIndex> three{.first = storage.expression_lists.next(),
+                                   .count = 3};
+        for (uint32_t i = 1; i < 4; i++)
+            storage.expression_lists.append(leaves[i]);
+        record.payload.call.arguments = three;
+        call = storage.expressions.append(record);
+        record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::IndirectCall;
+        record.payload.call_through = {.callee = leaves[0], .arguments = three};
+        indirect = storage.expressions.append(record);
+        record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::Assignment;
+        record.payload.assignment = {
+            .object = leaves[2], .operand = leaves[1], .value = leaves[0]};
+        assignment = storage.expressions.append(record);
+        record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::DependentMember;
+        record.payload.unresolved.in.object = leaves[3];
+        member = storage.expressions.append(record);
+    }
+    /* `e`'s operands are `expected`, in order */
+    bool reads(ExpressionIndex e, std::initializer_list<uint32_t> expected)
+    {
+        Expression made(storage, e);
+        if (made.operand_count() != expected.size())
+            return false;
+        uint32_t i = 0;
+        for (uint32_t leaf : expected)
+            if (!(made.operand(i++) == Expression(storage, leaves[leaf])))
+                return false;
+        return true;
+    }
+};
+void operands_in_order(Operands &o)
+{
+    VCHECK(o.reads(o.leaves[0], {}));
+    VCHECK(o.reads(o.binary, {0, 1}));
+    VCHECK(o.reads(o.empty_call, {}));
+    VCHECK(o.reads(o.call, {1, 2, 3}));
+    VCHECK(o.reads(o.indirect, {0, 1, 2, 3}));
+    VCHECK(o.reads(o.assignment, {2, 1, 0}));
+    VCHECK(o.reads(o.member, {3}));
+}
+/* past the last operand */
+void operand_past_the_last(Operands &o)
+{
+    (void)Expression(o.storage, o.indirect).operand(4);
+}
 /* a compound statement's payload read as a return's operand */
 struct OneCompound {
     Storage storage;
@@ -678,6 +748,11 @@ int main()
            "a literal's value, both halves");
     expect(fails(literal, literal_read_as_call), true,
            "a literal's payload read as a call's");
+    Operands operands;
+    expect(fails(operands, operands_in_order), false,
+           "each kind's operands, in order");
+    expect(fails(operands, operand_past_the_last), true,
+           "an operand past the last");
     expect(fails(compound, compound_read_as_return), true,
            "a compound statement's payload read as an operand");
     expect(fails(nothing, failure_kept_through_types), false,

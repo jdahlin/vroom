@@ -1,6 +1,7 @@
 /*
  * model.cpp: the model's handles, read from storage.
  */
+#include "expression-shape.h"
 #include "storage.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
@@ -207,22 +208,6 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
-}
-
-uint32_t Expression::operand_count() const
-{
-    return home->expressions[slot]
-        .of(ExpressionKind::Dependent)
-        .dependent.operands.count;
-}
-
-Expression Expression::dependent_operand(uint32_t i) const
-{
-    Run<ExpressionIndex> operands = home->expressions[slot]
-                                        .of(ExpressionKind::Dependent)
-                                        .dependent.operands;
-    check_element(i < operands.count);
-    return {*home, home->expression_lists[operands.first.after(i)]};
 }
 
 DependentForm Expression::dependent_form() const
@@ -1098,20 +1083,30 @@ Optional<Declaration> Declaration::instantiated_from() const
 
 Optional<Declaration> Expression::declaration() const
 {
-    const Storage::ExpressionRecord &r = home->expressions[slot];
-    switch (r.kind) {
-    case ExpressionKind::Name:
-        return Declaration(*home, r.payload.name.declaration);
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-        return Declaration(*home, r.payload.call.function);
-    case ExpressionKind::Member:
-        return Declaration(*home, r.payload.member.member);
-    default:
+    auto shape = expression_shape(home->expressions[slot]);
+    if (!shape.declaration)
         return none_value;
-    }
+    return Declaration(*home, *shape.declaration);
+}
+
+uint32_t Expression::operand_count() const
+{
+    auto shape = expression_shape(home->expressions[slot]);
+    uint32_t count = shape.field_count;
+    if (shape.list)
+        count += shape.list->count;
+    return count;
+}
+
+Expression Expression::operand(uint32_t i) const
+{
+    auto shape = expression_shape(home->expressions[slot]);
+    if (i < shape.field_count)
+        return {*home, *shape.fields[i]};
+    check_element(shape.list && i - shape.field_count < shape.list->count);
+    return {
+        *home,
+        home->expression_lists[shape.list->first.after(i - shape.field_count)]};
 }
 
 uint16_t Template::depth() const

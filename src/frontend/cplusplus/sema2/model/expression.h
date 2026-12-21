@@ -218,6 +218,17 @@ class Expression : public Handle<ExpressionIndex>
     /* the declaration it names or calls, of the kinds that hold one
        (Name, Call, MemberCall, Construct, Aggregate, Member) */
     Optional<Declaration> declaration() const;
+    /* its operands, in the one order of storage/expression-shape.h (none
+       of a leaf): the fields, then a call's or dependent operation's
+       list */
+    uint32_t operand_count() const;
+    Expression operand(uint32_t i) const;
+    using Operands = Positions<Expression, Expression, &Expression::operand,
+                               &Expression::operand_count>;
+    Operands operands() const
+    {
+        return Operands(*this);
+    }
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);
@@ -349,8 +360,6 @@ class Expression : public Handle<ExpressionIndex>
   private:
     uint32_t argument_count() const;
     Expression argument(uint32_t i) const;
-    uint32_t operand_count() const;
-    Expression dependent_operand(uint32_t i) const;
 
   public:
     using Arguments = Positions<Expression, Expression, &Expression::argument,
@@ -358,14 +367,6 @@ class Expression : public Handle<ExpressionIndex>
     Arguments arguments() const
     {
         return Arguments(*this);
-    }
-    /* a Dependent's operands, in order */
-    using Operands =
-        Positions<Expression, Expression, &Expression::dependent_operand,
-                  &Expression::operand_count>;
-    Operands operands() const
-    {
-        return Operands(*this);
     }
     /* a TypeTrait's types, in order */
     using TraitArguments =

@@ -1,0 +1,112 @@
+/*
+ * expression-shape.h: where an expression record keeps its operands and
+ * the declaration it names, by kind, in one fixed order: up to three
+ * operands in fields, then a list.  Reading (Expression::operands,
+ * Expression::declaration) and rebuilding a record with other operands
+ * (ExpressionRebuilder) both go through it, so the order is written once.
+ */
+#pragma once
+
+#include "storage.h"
+#include <array>
+#include <type_traits>
+
+namespace cplusplus::sema2
+{
+
+/* `Record`: Storage::ExpressionRecord, const to read */
+template <class Record> struct ExpressionShape {
+    template <class T>
+    using Field = std::conditional_t<std::is_const_v<Record>, const T, T>;
+    std::array<Optional<Field<ExpressionIndex> &>, 3> fields;
+    uint32_t field_count = 0;
+    /* the operands after the fields, of a call or a dependent operation */
+    Optional<Field<Run<ExpressionIndex>> &> list;
+    /* the declaration it names or calls */
+    Optional<Field<DeclarationIndex> &> declaration;
+
+    void field(Field<ExpressionIndex> &operand)
+    {
+        fields[field_count++] = operand;
+    }
+};
+
+template <class Record> ExpressionShape<Record> expression_shape(Record &record)
+{
+    ExpressionShape<Record> shape;
+    auto &p = record.payload;
+    switch (record.kind) {
+    case ExpressionKind::Literal:
+    case ExpressionKind::This:
+    case ExpressionKind::TypeTrait:
+    case ExpressionKind::Enumerator:
+    case ExpressionKind::ValueInitialize:
+    case ExpressionKind::Assigned:
+    case ExpressionKind::Noexcept:
+    case ExpressionKind::SizeOf:
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::UnresolvedName:
+        break;
+    case ExpressionKind::Name:
+        shape.declaration = p.name.declaration;
+        break;
+    case ExpressionKind::LvalueToRvalue:
+        shape.field(p.lvalue_to_rvalue.glvalue);
+        break;
+    case ExpressionKind::Conversion:
+        shape.field(p.conversion.prvalue);
+        break;
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::PostIncrement:
+        shape.field(p.unary.glvalue);
+        break;
+    case ExpressionKind::Unary:
+        shape.field(p.unary_operation.operand);
+        break;
+    case ExpressionKind::Binary:
+        shape.field(p.binary.left);
+        shape.field(p.binary.right);
+        break;
+    case ExpressionKind::Assignment:
+        shape.field(p.assignment.object);
+        shape.field(p.assignment.operand);
+        shape.field(p.assignment.value);
+        break;
+    case ExpressionKind::Member:
+        shape.field(p.member.object);
+        shape.declaration = p.member.member;
+        break;
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
+        shape.list = p.call.arguments;
+        shape.declaration = p.call.function;
+        break;
+    case ExpressionKind::IndirectCall:
+        shape.field(p.call_through.callee);
+        shape.list = p.call_through.arguments;
+        break;
+    case ExpressionKind::Logical:
+    case ExpressionKind::Comma:
+        shape.field(p.sequenced.left);
+        shape.field(p.sequenced.right);
+        break;
+    case ExpressionKind::Conditional:
+        shape.field(p.choice.condition);
+        shape.field(p.choice.if_true);
+        shape.field(p.choice.if_false);
+        break;
+    case ExpressionKind::Dependent:
+        shape.list = p.dependent.operands;
+        break;
+    case ExpressionKind::DependentMember:
+        shape.field(p.unresolved.in.object);
+        break;
+    }
+    return shape;
+}
+
+} // namespace cplusplus::sema2

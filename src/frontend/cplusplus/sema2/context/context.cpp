@@ -4,6 +4,7 @@
  */
 #include "context.h"
 #include "expression-nodes.h"
+#include "../storage/expression-shape.h"
 #include "statement-nodes.h"
 
 #include <algorithm>
@@ -879,191 +880,28 @@ uint32_t Context::specialization_count() const
 }
 
 /* (the children's places in a record of each kind, in their order) */
-void Context::expression_children(Expression e,
-                                  ScratchFrame<Expression> *children) const
-{
-    const Storage::ExpressionRecord &r = storage.expressions[e.index()];
-    const Storage::ExpressionRecord::Payload &p = r.payload;
-    auto one = [&](ExpressionIndex i) {
-        children->append(Expression(storage, i));
-    };
-    auto run = [&](Run<ExpressionIndex> list) {
-        for (uint32_t i = 0; i < list.count; i++)
-            one(storage.expression_lists[list.first.after(i)]);
-    };
-    switch (r.kind) {
-    case ExpressionKind::Literal:
-    case ExpressionKind::Name:
-    case ExpressionKind::This:
-    case ExpressionKind::TypeTrait:
-    case ExpressionKind::Enumerator:
-    case ExpressionKind::ValueInitialize:
-    case ExpressionKind::Assigned:
-    case ExpressionKind::Noexcept:
-    case ExpressionKind::SizeOf:
-    case ExpressionKind::TemplateParameterValue:
-    case ExpressionKind::UnresolvedName:
-        return;
-    case ExpressionKind::LvalueToRvalue:
-        one(p.lvalue_to_rvalue.glvalue);
-        return;
-    case ExpressionKind::Conversion:
-        one(p.conversion.prvalue);
-        return;
-    case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
-    case ExpressionKind::Materialize:
-    case ExpressionKind::PostIncrement:
-        one(p.unary.glvalue);
-        return;
-    case ExpressionKind::Unary:
-        one(p.unary_operation.operand);
-        return;
-    case ExpressionKind::Binary:
-        one(p.binary.left);
-        one(p.binary.right);
-        return;
-    case ExpressionKind::Assignment:
-        one(p.assignment.object);
-        one(p.assignment.operand);
-        one(p.assignment.value);
-        return;
-    case ExpressionKind::Member:
-        one(p.member.object);
-        return;
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-        run(p.call.arguments);
-        return;
-    case ExpressionKind::IndirectCall:
-        one(p.call_through.callee);
-        run(p.call_through.arguments);
-        return;
-    case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
-        one(p.sequenced.left);
-        one(p.sequenced.right);
-        return;
-    case ExpressionKind::Conditional:
-        one(p.choice.condition);
-        one(p.choice.if_true);
-        one(p.choice.if_false);
-        return;
-    case ExpressionKind::Dependent:
-        run(p.dependent.operands);
-        return;
-    case ExpressionKind::DependentMember:
-        one(p.unresolved.in.object);
-        return;
-    }
-}
-
-Expression Context::with_children(Expression e,
-                                  CheckedSpan<const Expression> children,
-                                  Type type, Optional<Declaration> declaration)
+Expression Context::rebuilt(Expression e,
+                            CheckedSpan<const Expression> operands, Type type,
+                            Optional<Declaration> declaration)
 {
     Storage::ExpressionRecord r = storage.expressions[e.index()];
-    Storage::ExpressionRecord::Payload &p = r.payload;
     r.type = type.stored();
-    if (declaration) {
-        switch (r.kind) {
-        case ExpressionKind::Name:
-            p.name.declaration = declaration->index();
-            break;
-        case ExpressionKind::Call:
-        case ExpressionKind::MemberCall:
-        case ExpressionKind::Construct:
-        case ExpressionKind::Aggregate:
-            p.call.function = declaration->index();
-            break;
-        case ExpressionKind::Member:
-            p.member.member = declaration->index();
-            break;
-        default:
-            break;
-        }
-    }
-    uint32_t next = 0;
-    auto one = [&]() { return children[next++].index(); };
-    auto rest = [&]() {
-        CheckedSpan<const Expression> tail(&children[next],
-                                           children.size() - next);
-        next = children.size();
-        if (tail.empty())
-            return Run<ExpressionIndex>{};
-        return listed(tail);
-    };
-    switch (r.kind) {
-    case ExpressionKind::Literal:
-    case ExpressionKind::Name:
-    case ExpressionKind::This:
-    case ExpressionKind::TypeTrait:
-    case ExpressionKind::Enumerator:
-    case ExpressionKind::ValueInitialize:
-    case ExpressionKind::Assigned:
-    case ExpressionKind::Noexcept:
-    case ExpressionKind::SizeOf:
-    case ExpressionKind::TemplateParameterValue:
-    case ExpressionKind::UnresolvedName:
-        break;
-    case ExpressionKind::LvalueToRvalue:
-        p.lvalue_to_rvalue.glvalue = one();
-        break;
-    case ExpressionKind::Conversion:
-        p.conversion.prvalue = one();
-        break;
-    case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
-    case ExpressionKind::Materialize:
-    case ExpressionKind::PostIncrement:
-        p.unary.glvalue = one();
-        break;
-    case ExpressionKind::Unary:
-        p.unary_operation.operand = one();
-        break;
-    case ExpressionKind::Binary:
-        p.binary.left = one();
-        p.binary.right = one();
-        break;
-    case ExpressionKind::Assignment:
-        p.assignment.object = one();
-        p.assignment.operand = one();
-        p.assignment.value = one();
-        break;
-    case ExpressionKind::Member:
-        p.member.object = one();
-        break;
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-        p.call.arguments = rest();
-        break;
-    case ExpressionKind::IndirectCall:
-        p.call_through.callee = one();
-        p.call_through.arguments = rest();
-        break;
-    case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
-        p.sequenced.left = one();
-        p.sequenced.right = one();
-        break;
-    case ExpressionKind::Conditional:
-        p.choice.condition = one();
-        p.choice.if_true = one();
-        p.choice.if_false = one();
-        break;
-    case ExpressionKind::Dependent:
-        p.dependent.operands = rest();
-        break;
-    case ExpressionKind::DependentMember:
-        p.unresolved.in.object = one();
-        break;
-    }
-    check_element(next == children.size());
     r.lowering_nonconstant = false;
+    auto shape = expression_shape(r);
+    if (declaration && shape.declaration)
+        *shape.declaration = declaration->index();
+    check_element(operands.size() >= shape.field_count);
+    for (uint32_t i = 0; i < shape.field_count; i++)
+        *shape.fields[i] = operands[i].index();
+    if (shape.list) {
+        CheckedSpan<const Expression> tail(operands.data() + shape.field_count,
+                                           operands.size() - shape.field_count);
+        *shape.list = Run<ExpressionIndex>{};
+        if (!tail.empty())
+            *shape.list = listed(tail);
+    } else {
+        check_element(operands.size() == shape.field_count);
+    }
     return {storage, storage.expressions.append(r)};
 }
 

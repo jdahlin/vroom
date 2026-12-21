@@ -343,15 +343,13 @@ class Context : public Diagnostics
        for them; a lookup of one finds its counterpart, the last made
        first.  A mark is where an instantiation's start, released when it
        ends (instantiations nest) */
-    /* [temp.inst]: the expressions `e` is made of, in one fixed order per
-       kind (none of a leaf), and a copy of `e` made of `children` in
-       their place, its kind, type, category and payload otherwise its
-       own */
-    void expression_children(Expression e,
-                             ScratchFrame<Expression> *children) const;
-    Expression with_children(Expression e,
-                             CheckedSpan<const Expression> children, Type type,
-                             Optional<Declaration> declaration);
+    /* [temp.inst]: a copy of `e` with `operands` in place of its own (in
+       Expression::operands' order), of `type`, naming `declaration` when
+       given; its kind, category and payload otherwise its own.  A
+       structural copy: what depends on the operands is rebuilt by its
+       rule instead */
+    Expression rebuilt(Expression e, CheckedSpan<const Expression> operands,
+                       Type type, Optional<Declaration> declaration);
     /* [temp.inst]/3: a member template of a class template's
        specialization, in the current (the specialization's) scope: the
        parameters of `from`, the pattern's member template, and `pattern`,
