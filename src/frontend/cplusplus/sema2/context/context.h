@@ -443,11 +443,33 @@ class Context : public Diagnostics
     friend class FunctionScope;
     friend class Specializations;
     friend class Function;
+    friend class Class;
+    friend class DataMember;
+    friend struct BaseClass;
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
     friend class LinkageSpecified;
+    Storage::DeclarationRecord &get_declaration(Declaration declaration)
+    {
+        check_element(declaration.stored_in(storage));
+        return storage.declarations[declaration.index()];
+    }
+    Storage::FunctionRecord &get_record(Function function)
+    {
+        return storage
+            .functions[get_declaration(function).detail.function_record()];
+    }
+    Storage::ClassRecord &get_record(Class type)
+    {
+        return storage.classes[get_declaration(type).detail.class_record()];
+    }
+    Storage::VariableRecord &get_record(DataMember member)
+    {
+        return storage
+            .variables[get_declaration(member).detail.variable_record()];
+    }
     /* a new entity's record, a member of the current scope */
     /* what a new declaration's record says beyond its kind, name and place */
     /* (no default: a Declared is made with its detail) */

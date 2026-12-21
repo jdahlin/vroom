@@ -13,153 +13,130 @@
 namespace cplusplus::sema2
 {
 
-/* (the handle's storage is the context's: a function of another
-   translation unit's model is never changed through this one) */
-void Function::check_owner(const Context &context) const
+/* (the function's record, to change in place: the owner checked by the
+   context; acquired again after anything that may grow a table) */
+auto &Function::mutable_record(Context &context)
 {
-    check_element(home == &context.storage);
+    return context.get_record(*this);
 }
 
-void Function::mark_inline(Context &context) const
+void Function::mark_inline(Context &context)
 {
-    check_owner(context);
-    context.storage
-        .functions[context.storage.declarations[index()]
-                       .detail.function_record()]
-        .inline_ = true;
+    auto &record = mutable_record(context);
+    record.inline_ = true;
 }
 
-void Function::mark_static_member(Context &context) const
+void Function::mark_static_member(Context &context)
 {
-    check_owner(context);
-    context.storage
-        .functions[context.storage.declarations[index()]
-                       .detail.function_record()]
-        .static_member = true;
+    auto &record = mutable_record(context);
+    record.static_member = true;
 }
 
+/* (the function's slot and its class's count of slots together: the
+   count is where the next slot goes) */
 void Function::mark_virtual(Context &context, Class of,
-                            Optional<uint32_t> given_slot, bool final_) const
+                            Optional<uint32_t> given_slot, bool final_)
 {
-    check_owner(context);
-    Storage::ClassRecord &record =
-        context.storage.classes[context.storage.declarations[of.index()]
-                                    .detail.class_record()];
-    Storage::FunctionRecord &f =
-        context.storage.functions[context.storage.declarations[index()]
-                                      .detail.function_record()];
-    record.polymorphic = true;
+    uint32_t inherited = 0;
     if (auto primary = of.primary_base())
-        record.vtable_functions =
-            std::max(record.vtable_functions, primary->vtable_functions());
-    f.virtual_ = true;
-    f.final_ = final_;
+        inherited = primary->vtable_functions();
+    bool destructor = name().is_destructor();
+    auto &owner = context.get_record(of);
+    owner.polymorphic = true;
+    owner.vtable_functions = std::max(owner.vtable_functions, inherited);
+    auto &record = mutable_record(context);
+    record.virtual_ = true;
+    record.final_ = final_;
     if (given_slot) {
-        f.vtable_slot = *given_slot;
+        record.vtable_slot = *given_slot;
         return;
     }
     /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
-    f.vtable_slot = record.vtable_functions;
-    record.vtable_functions++;
-    if (name().is_destructor())
-        record.vtable_functions++;
+    record.vtable_slot = owner.vtable_functions;
+    owner.vtable_functions++;
+    if (destructor)
+        owner.vtable_functions++;
 }
 
 void Function::define(Context &context, Statement body,
-                      FunctionParameters parameters,
-                      Scope parameter_scope) const
+                      FunctionParameters parameters, Scope parameter_scope)
 {
-    check_owner(context);
-    Storage::DeclarationRecord &d = context.storage.declarations[index()];
-    d.defined = true;
-    Storage::FunctionRecord &f =
-        context.storage.functions[d.detail.function_record()];
-    f.body = body.index();
-    f.definition_parameters = parameters;
-    f.parameter_scope = parameter_scope.index();
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.body = body.index();
+    record.definition_parameters = parameters;
+    record.parameter_scope = parameter_scope.index();
 }
 
-void Function::mark_deleted(Context &context) const
+void Function::mark_deleted(Context &context)
 {
-    check_owner(context);
-    Storage::DeclarationRecord &d = context.storage.declarations[index()];
-    d.defined = true;
-    context.storage.functions[d.detail.function_record()].deleted = true;
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.deleted = true;
 }
 
-void Function::mark_constructor_of(Context &context, Class of) const
+void Function::mark_constructor_of(Context &context, Class of)
 {
-    check_owner(context);
-    context.storage
-        .functions[context.storage.declarations[index()]
-                       .detail.function_record()]
-        .constructor = true;
-    Storage::ClassRecord &record =
-        context.storage.classes[context.storage.declarations[of.index()]
-                                    .detail.class_record()];
-    record.constructors++;
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
        class X, a non-explicit constructor having no parameters is
        implicitly declared as defaulted"; a declared one is not trivial
        (/3: "not user-provided"; mark_defaulted_in's is) */
     ParameterList declared = parameters();
-    if (declared.empty() && !declared.variadic()) {
-        record.default_constructor = index();
-        record.nontrivial_default_constructor = true;
-    }
+    bool default_ = declared.empty() && !declared.variadic();
     /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other
        parameters or else all other parameters have default arguments";
        /2, a move constructor's, is X&& (default arguments are not
        analysed yet: one parameter) */
-    if (declared.size() != 1 || declared.variadic())
-        return;
-    auto reference = (*declared.begin()).type.as_reference();
+    Optional<ReferenceType> reference;
+    if (declared.size() == 1 && !declared.variadic())
+        reference = (*declared.begin()).type.as_reference();
     /* (as_class first: an array's cv-unqualified type is another record,
        which unqualified() does not make) */
     Optional<Class> referred;
     if (reference)
         referred = reference->referred().as_class();
-    if (referred && *referred == of) {
-        record.copy_constructor_declared = true;
-        record.nontrivial_copy = true;
-        if (reference->is_lvalue())
-            record.lvalue_copy_constructor = true;
-        else
-            record.move_constructor = index();
+    bool copy = referred && *referred == of;
+    mutable_record(context).constructor = true;
+    auto &owner = context.get_record(of);
+    owner.constructors++;
+    if (default_) {
+        owner.default_constructor = index();
+        owner.nontrivial_default_constructor = true;
     }
+    if (!copy)
+        return;
+    owner.copy_constructor_declared = true;
+    owner.nontrivial_copy = true;
+    if (reference->is_lvalue())
+        owner.lvalue_copy_constructor = true;
+    else
+        owner.move_constructor = index();
 }
 
-void Function::mark_destructor_of(Context &context, Class of) const
+void Function::mark_destructor_of(Context &context, Class of)
 {
-    check_owner(context);
-    Storage::ClassRecord &record =
-        context.storage.classes[context.storage.declarations[of.index()]
-                                    .detail.class_record()];
-    record.destructor = index();
-    record.nontrivial_destructor = true;
+    check_element(stored_in(context.storage));
+    auto &owner = context.get_record(of);
+    owner.destructor = index();
+    owner.nontrivial_destructor = true;
 }
 
-void Function::mark_defaulted_in(Context &context, Class of) const
+void Function::mark_defaulted_in(Context &context, Class of)
 {
-    check_owner(context);
-    Storage::DeclarationRecord &d = context.storage.declarations[index()];
-    d.defined = true;
-    context.storage.functions[d.detail.function_record()].defaulted = true;
-    Storage::ClassRecord &record =
-        context.storage.classes[context.storage.declarations[of.index()]
-                                    .detail.class_record()];
+    context.get_declaration(*this).defined = true;
+    mutable_record(context).defaulted = true;
     /* [class.dtor]/8: trivial "if it is not user-provided and if: the
        destructor is not virtual" and its subobjects' are */
     if (name().is_destructor()) {
-        record.nontrivial_destructor = is_virtual();
+        context.get_record(of).nontrivial_destructor = is_virtual();
         return;
     }
     if (!is_constructor())
         return;
     if (parameters().empty()) {
-        record.nontrivial_default_constructor = false;
+        context.get_record(of).nontrivial_default_constructor = false;
         return;
     }
     /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
@@ -178,21 +155,21 @@ void Function::mark_defaulted_in(Context &context, Class of) const
                    (reference &&
                     reference->referred().unqualified() == Type::of_class(of));
     }
-    record.nontrivial_copy = provided;
+    context.get_record(of).nontrivial_copy = provided;
 }
 
+/* (the lists are appended first: the record is acquired after) */
 void Function::set_member_initializers(
     Context &context, CheckedSpan<const Declaration> initialized,
-    CheckedSpan<const Expression> initializers) const
+    CheckedSpan<const Expression> initializers)
 {
-    check_owner(context);
-    Storage::FunctionRecord &record =
-        context.storage.functions[context.storage.declarations[index()]
-                                      .detail.function_record()];
     /* (the two lists in step: Function::member_initializer) */
     check_element(initialized.size() == initializers.size());
-    record.initialized = list(context.storage.variable_lists, initialized);
-    record.initializers = list(context.storage.expression_lists, initializers);
+    auto variables = list(context.storage.variable_lists, initialized);
+    auto expressions = list(context.storage.expression_lists, initializers);
+    auto &record = mutable_record(context);
+    record.initialized = variables;
+    record.initializers = expressions;
 }
 
 } // namespace cplusplus::sema2

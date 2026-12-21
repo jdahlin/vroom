@@ -87,12 +87,38 @@ explicitly, declared in `model/` (which forward-declares `Context`) and
 defined in `context/`, where it checks that the handle's storage is the
 context's. For example, `declared.mark_inline(context)` and
 `f.define(context, body, parameters, scope)` on `Function`
-(`context/function.cpp`). A separate operation class is justified only by
-state, a lifetime or an algorithm of its own:
+(`context/function.cpp`), `c.record_layout(context, laid_out)` on `Class`
+and `member.place(context, offset)` on `DataMember` (`context/class.cpp`).
+
+An entity reaches its record through two private accessors:
+- `record()` reads it (defined in `storage/model.cpp`, where the
+  queries are);
+- `mutable_record(context)` changes it in place (defined in the
+  entity's `context/` file), through the context's private
+  `get_record` overloads, whose `get_declaration` checks that the
+  handle's storage is the context's.
+
+Both have a deduced return type, so no `model/` header names a storage
+record. Acquire a record where it is written and do not hold the
+reference across anything that may grow a table (declaring, appending to
+a list): compute first, then acquire, as
+`Function::set_member_initializers` does. Copy a record out and save it
+back only where construction is staged or publication deferred. An
+operation that keeps several records in step (a function's virtual slot
+and its class's slot count) writes them together, in one mutation. No
+`const_cast`, and no raw storage access outside `context/` and
+`storage/`.
+
+A separate operation class is justified only by state, a lifetime or an
+algorithm of its own:
 - `Specializations` (`context/specializations.h`) keeps the index and
   the lifecycle of specializations across entities, over
   `SpecializationKeys` in `storage/`;
-- `ClassLayout` (`context/class-layout.h`) is the layout algorithm;
+- `ClassLayout` (`context/class-layout.h`) places one class's
+  subobjects; each placement depends on everything placed before it
+  (the data size so far, the empty subobjects at each offset), state it
+  holds while it runs;
+- `Substitution` holds one instantiation's bindings;
 - `OverloadResolution` holds one call's candidates.
 
 Whether something is allowed stays in the clause's rule; the entity or

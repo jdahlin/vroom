@@ -476,6 +476,7 @@ struct Storage {
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout = false;
+        bool holds_empty = false;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no

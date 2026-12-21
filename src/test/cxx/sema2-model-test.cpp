@@ -17,6 +17,12 @@
 #include "../../frontend/cplusplus/sema2/context/restore.h"
 #include "../../frontend/cplusplus/sema2/model/lookup.h"
 #include "../../frontend/cplusplus/sema2/storage/storage.h"
+#include "../../frontend/cplusplus/sema2/context/context.h"
+#include "frontend/cplusplus/cplusplus.h"
+#include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/parse.h"
+#include "frontend/pp/pp.h"
+#include <string.h>
 
 namespace cplusplus::sema2
 {
@@ -718,9 +724,138 @@ void expect(bool failed, bool expected, const char *name)
 } // namespace
 } // namespace cplusplus::sema2
 
+
+namespace cplusplus::sema2
+{
+namespace
+{
+
+/* a parsed translation unit (`int f();`) whose tokens a context reads:
+   enough for a Location; the declarations are made through the context */
+struct ParsedUnit {
+    DiagnosticOptions diag_opts;
+    DiagnosticConsumer diagnostics{diag_opts};
+    ImplementationDefinedBehavior behavior;
+    SourceFiles files{behavior, diagnostics};
+    PreprocessorOptions pp_opts;
+    Preprocessor pp{files, pp_opts};
+    TokenStream tokens{pp};
+    SyntaxTree tree;
+    DeclaredNames names;
+    Parser parse{tokens, tree, names, diagnostics};
+    pp::Context *source{};
+    NodeIndex root;
+    ParsedUnit()
+    {
+        diagnostics.files = files;
+        pp_opts.predefined_macros = false;
+        static const char text[] = "int f();\n";
+        pp::Opts opts{};
+        opts.main_src = text;
+        opts.main_len = strlen(text);
+        opts.main = "<sema2-model-test>";
+        opts.predef = "";
+        opts.cxx = 20;
+        source = pp::pp_open(&opts);
+        VCHECK(source);
+        tokens.read_c_preprocessor(*source);
+        root = parse.translation_unit();
+    }
+    ~ParsedUnit()
+    {
+        pp::pp_close(source);
+    }
+    ParsedUnit(const ParsedUnit &) = delete;
+    ParsedUnit &operator=(const ParsedUnit &) = delete;
+};
+
+/* two contexts over one unit, a function declared in the first */
+struct TwoContexts {
+    ParsedUnit unit;
+    /* (the views read the unit's tree while the contexts exist) */
+    SyntaxContext syntax{unit.tree, unit.tokens, unit.parse};
+    SyntaxScope reading{syntax};
+    Context first{unit.tokens, -1};
+    Context second{unit.tokens, -1};
+    Optional<Function> declared;
+    /* (the second declares one too, at the same index: only the owner
+       check, not a table's bounds, tells the two apart) */
+    TwoContexts()
+    {
+        declared = declare(first, 1);
+        (void)declare(second, 1);
+    }
+    Function declare(Context &context, uint32_t identifier)
+    {
+        return context.declare_function(
+            context.location(SyntaxRef(root())), Name(identifier),
+            Type::fundamental(FundamentalType::Int),
+            context.parameters_start(), false, ConstexprKind::None, false);
+    }
+    NodeIndex root() const
+    {
+        return unit.root;
+    }
+};
+
+/* a function's mutation is read back through its handle (and its
+   neighbour's records are untouched) */
+void function_mutations(TwoContexts &two)
+{
+    Function f = *two.declared;
+    Function g = two.declare(two.first, 2);
+    VCHECK(!f.is_inline() && !f.is_static_member() && !f.is_deleted());
+    f.mark_inline(two.first);
+    f.mark_static_member(two.first);
+    f.mark_deleted(two.first);
+    VCHECK(f.is_inline() && f.is_static_member() && f.is_deleted());
+    VCHECK(f.is_defined());
+    VCHECK(!g.is_inline() && !g.is_static_member() && !g.is_deleted());
+}
+
+/* a handle names its record by index, not by address: after the tables
+   grow (thousands of declarations, each a record in several tables) it
+   still reads and changes its own */
+void mutation_after_growth(TwoContexts &two)
+{
+    Function f = two.declare(two.first, 3);
+    for (uint32_t i = 0; i < 20000; i++)
+        (void)two.declare(two.first, 100 + i);
+    f.mark_inline(two.first);
+    VCHECK(f.is_inline());
+    VCHECK(f.name() == Name(3));
+}
+
+/* a context changes only its own storage's records: a function of the
+   first changed through the second is an internal error */
+void mutation_through_another_context(TwoContexts &two)
+{
+    Function f = *two.declared;
+    f.mark_inline(two.second);
+}
+void mutation_through_its_own_context(TwoContexts &two)
+{
+    Function f = *two.declared;
+    f.mark_static_member(two.first);
+}
+
+} // namespace
+} // namespace cplusplus::sema2
+
 int main()
 {
     using namespace cplusplus::sema2;
+    /* (on the heap: the unit and two storages are large) */
+    cplusplus::OwnedObject<TwoContexts> contexts_object;
+    TwoContexts &contexts = *contexts_object;
+    expect(fails(contexts, function_mutations), false,
+           "a function's mutations read back");
+    expect(fails(contexts, mutation_after_growth), false,
+           "a function changed after its tables grew");
+    expect(fails(contexts, mutation_through_another_context), true,
+           "a function changed through another context");
+    expect(fails(contexts, mutation_through_its_own_context), false,
+           "a function changed through its own context");
     Nothing nothing;
     TwoScopes two;
     OneLiteral literal;

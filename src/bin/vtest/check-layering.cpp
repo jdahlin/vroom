@@ -87,13 +87,23 @@ constexpr std::array<Sema2Layering, 18> sema2_layering = {{
 }};
 
 /* sema2's records with one writer (doc/STYLE-sema.md, "Give each decision an
-   owner"): the text that writes the field appears in the owner's file alone */
+   owner"): the text that writes the field appears in the owner alone (a
+   file, or every file under a directory ending in '/') */
 struct Sema2Writer {
     const char *writes;
     const char *owner;
     const char *why;
 };
-constexpr std::array<Sema2Writer, 11> sema2_writers = {{
+constexpr std::array<Sema2Writer, 15> sema2_writers = {{
+    {.writes = "mutable_record(context)",
+     .owner = "context/",
+     .why = "an entity's record is changed by its mutations, in context/"},
+    {.writes = "get_record(",
+     .owner = "context/",
+     .why = "the context's record accessors are its own and its entities'"},
+    {.writes = "get_declaration(",
+     .owner = "context/",
+     .why = "the context's record accessors are its own and its entities'"},
     {.writes = ".instantiation = ",
      .owner = "context/specializations.cpp",
      .why = "a specialization's state changes through Specializations"},
@@ -103,15 +113,18 @@ constexpr std::array<Sema2Writer, 11> sema2_writers = {{
     {.writes = ".specialization_keys",
      .owner = "storage/specialization-keys.cpp",
      .why = "the specialization index is SpecializationKeys'"},
-    {.writes = ".data_size = ",
-     .owner = "context/class-layout.cpp",
-     .why = "a class's layout is ClassLayout's"},
-    {.writes = ".pod_for_layout = ",
-     .owner = "context/class-layout.cpp",
-     .why = "a class's layout is ClassLayout's"},
-    {.writes = ".bit_shift = ",
-     .owner = "context/class-layout.cpp",
-     .why = "a class's layout is ClassLayout's"},
+    {.writes = "record.data_size = ",
+     .owner = "context/class.cpp",
+     .why = "a class's layout is recorded through Class::record_layout"},
+    {.writes = "record.pod_for_layout = ",
+     .owner = "context/class.cpp",
+     .why = "a class's layout is recorded through Class::record_layout"},
+    {.writes = "record.holds_empty = ",
+     .owner = "context/class.cpp",
+     .why = "a class's layout is recorded through Class::record_layout"},
+    {.writes = "record.bit_shift = ",
+     .owner = "context/class.cpp",
+     .why = "a member's place is recorded through DataMember::place_bit_field"},
     {.writes = ".vtable_slot = ",
      .owner = "context/function.cpp",
      .why = "a function's records change through Function's mutations"},
@@ -418,7 +431,7 @@ int run_layering(Context &c)
         if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
             continue;
         for (const Sema2Writer &rule : sema2_writers) {
-            if (!strcmp(f.path + root, rule.owner))
+            if (!strncmp(f.path + root, rule.owner, strlen(rule.owner)))
                 continue;
             const char *at = strstr(f.text, rule.writes);
             if (!at)

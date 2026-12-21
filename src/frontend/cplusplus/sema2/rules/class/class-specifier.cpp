@@ -751,7 +751,7 @@ void DeclarationRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
-        befriended->mark_inline(context);
+        Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
                         .body = written.function_body()});
@@ -780,7 +780,7 @@ void DeclarationRules::member_function_definition(
                                    *context.scope().owner()->as_class());
         return;
     }
-    declared->mark_inline(context);
+    Function(*declared).mark_inline(context);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});

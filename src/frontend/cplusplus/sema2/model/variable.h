@@ -63,6 +63,10 @@ class Variable : public Declaration
     uint64_t constant_value() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;
+
+  private:
+    /* its record, read (storage/model.cpp, where its queries are) */
+    const auto &record() const;
 };
 
 } // namespace cplusplus::sema2

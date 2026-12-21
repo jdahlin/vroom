@@ -866,7 +866,7 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
-    ClassLayout(*this).lay_out(defined);
+    ClassLayout(*this, defined).run();
     /* [class.default.ctor]/3: "A default constructor is trivial if ... for
        all the non-static data members of its class that are of class type
        (or array thereof), each such class has a trivial default

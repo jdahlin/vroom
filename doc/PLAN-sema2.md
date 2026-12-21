@@ -267,10 +267,12 @@ a rule needs them apart.
 What follows from one decision has an owner (doc/STYLE-sema.md, "Give
 each decision an owner"): the entity, whose handle's mutations take
 `Context&` (`Function::mark_inline(context)`, defined in
-`context/function.cpp`), or an operation with state or an algorithm of
-its own: `Specializations` (a specialization's key, state and explicit
-policy, over storage's `SpecializationKeys`), `ClassLayout` (a complete
-class's layout).  `vtest --check cxx-layering` holds each of
+`context/function.cpp`; `Class`, `DataMember` and `BaseClass` in
+`context/class.cpp`), reading its record through `record()` and changing
+it through `mutable_record(context)`, or an operation with state or an
+algorithm of its own: `Specializations` (a specialization's key, state
+and explicit policy, over storage's `SpecializationKeys`), `ClassLayout`
+(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-layering` holds each of
 their fields to the owner's file.
 
 ## Scoped state

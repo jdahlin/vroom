@@ -326,7 +326,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined)
-        defined->define(context, *body, parameters, parameter_scope);
+        Function(*defined).define(context, *body, parameters, parameter_scope);
     return body;
 }
 

@@ -222,37 +222,40 @@ class Function : public Declaration
        through `context` (context/function.cpp; whether it may be is the
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
-    void mark_inline(Context &context) const;
+    void mark_inline(Context &context);
     /* [class.static.mfct]: a static member */
-    void mark_static_member(Context &context) const;
+    void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
        its virtual table (a new one past the last when none:
        [abi:vtable-components]); /4: final */
     void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
-                      bool final_) const;
+                      bool final_);
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
-                Scope parameter_scope) const;
+                Scope parameter_scope);
     /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
-    void mark_deleted(Context &context) const;
+    void mark_deleted(Context &context);
     /* [class.ctor]: a constructor of `of` */
-    void mark_constructor_of(Context &context, Class of) const;
+    void mark_constructor_of(Context &context, Class of);
     /* [class.dtor]: the destructor of `of` */
-    void mark_destructor_of(Context &context, Class of) const;
+    void mark_destructor_of(Context &context, Class of);
     /* [dcl.fct.def.default]/5: the default constructor or destructor of
        `of`, explicitly defaulted on its first declaration: trivial as the
        implicit one would be ([class.default.ctor]/3, [class.dtor]/8,
        decided with the class's subobjects) */
-    void mark_defaulted_in(Context &context, Class of) const;
+    void mark_defaulted_in(Context &context, Class of);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
-    void
-    set_member_initializers(Context &context,
-                            CheckedSpan<const Declaration> initialized,
-                            CheckedSpan<const Expression> initializers) const;
+    void set_member_initializers(Context &context,
+                                 CheckedSpan<const Declaration> initialized,
+                                 CheckedSpan<const Expression> initializers);
 
   private:
-    void check_owner(const Context &context) const;
+    /* its record, to change in place (context/function.cpp: the context
+       checks the owner); the model's queries read it through storage */
+    auto &mutable_record(Context &context);
+    /* its record, read (storage/model.cpp, where its queries are) */
+    const auto &record() const;
 };
 
 } // namespace cplusplus::sema2

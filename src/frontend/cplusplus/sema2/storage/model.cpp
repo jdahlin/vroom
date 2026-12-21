@@ -479,14 +479,31 @@ Optional<Variable> Declaration::as_variable() const
     return Variable(*home, slot);
 }
 
-/* an entity's own record */
-static const Storage::FunctionRecord &
-function_record(const Storage &storage, DeclarationIndex declaration)
+/* an entity's own record, read: each model entity reads its record
+   through record(), and only here (its mutations: mutable_record, in
+   context/) */
+const auto &Function::record() const
 {
-    return storage
-        .functions[storage.declarations[declaration].detail.function_record()];
+    return home->functions[home->declarations[slot].detail.function_record()];
 }
 
+const auto &Class::record() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()];
+}
+
+const auto &DataMember::record() const
+{
+    return home->variables[home->declarations[slot].detail.variable_record()];
+}
+
+const auto &Variable::record() const
+{
+    return home->variables[home->declarations[slot].detail.variable_record()];
+}
+
+/* a variable-like declaration's record (a type alias's, a template
+   parameter's: no handle of their own) */
 static const Storage::VariableRecord &
 variable_record(const Storage &storage, DeclarationIndex declaration)
 {
@@ -496,22 +513,22 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
 
 Type Function::return_type() const
 {
-    return Type::bound(*home, function_record(*home, slot).return_type);
+    return Type::bound(*home, record().return_type);
 }
 
 ParameterList Function::parameters() const
 {
-    return {*home, function_record(*home, slot).parameters};
+    return {*home, record().parameters};
 }
 
 ParameterList Function::definition_parameters() const
 {
-    return {*home, function_record(*home, slot).definition_parameters};
+    return {*home, record().definition_parameters};
 }
 
 Optional<Scope> Function::parameter_scope() const
 {
-    return handle<Scope>(*home, function_record(*home, slot).parameter_scope);
+    return handle<Scope>(*home, record().parameter_scope);
 }
 
 Parameter ParameterList::Iterator::operator*() const
@@ -539,7 +556,7 @@ bool operator==(ParameterList a, ParameterList b)
 
 Optional<Statement> Function::body() const
 {
-    return handle<Statement>(*home, function_record(*home, slot).body);
+    return handle<Statement>(*home, record().body);
 }
 
 Optional<Class> Function::member_of() const
@@ -557,47 +574,47 @@ Optional<Class> Function::member_of() const
 
 CvQualifiers Function::object_qualifiers() const
 {
-    return function_record(*home, slot).parameters.object_cv;
+    return record().parameters.object_cv;
 }
 
 bool Function::is_inline() const
 {
-    return function_record(*home, slot).inline_;
+    return record().inline_;
 }
 
 bool Function::is_static_member() const
 {
-    return function_record(*home, slot).static_member;
+    return record().static_member;
 }
 
 bool Function::is_virtual() const
 {
-    return function_record(*home, slot).virtual_;
+    return record().virtual_;
 }
 
 uint32_t Function::vtable_slot() const
 {
-    return function_record(*home, slot).vtable_slot;
+    return record().vtable_slot;
 }
 
 bool Function::is_final() const
 {
-    return function_record(*home, slot).final_;
+    return record().final_;
 }
 
 bool Function::is_constructor() const
 {
-    return function_record(*home, slot).constructor;
+    return record().constructor;
 }
 
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
-    const Storage::FunctionRecord &record = function_record(*home, slot);
+    const auto &stored = record();
     for (auto [variable, initializer] :
-         std::views::zip(home->variable_lists.run(record.initialized.first,
-                                                  record.initialized.count),
-                         home->expression_lists.run(record.initializers.first,
-                                                    record.initializers.count)))
+         std::views::zip(home->variable_lists.run(stored.initialized.first,
+                                                  stored.initialized.count),
+                         home->expression_lists.run(stored.initializers.first,
+                                                    stored.initializers.count)))
         if (variable == target.index())
             return Expression(*home, initializer);
     return none_value;
@@ -612,22 +629,22 @@ Optional<Class> Function::object_class() const
 
 ConstexprKind Function::constexpr_kind() const
 {
-    return function_record(*home, slot).constexpr_kind;
+    return record().constexpr_kind;
 }
 
 bool Variable::is_constexpr() const
 {
-    return variable_record(*home, slot).constexpr_;
+    return record().constexpr_;
 }
 
 ConstantState Variable::constant_state() const
 {
-    return variable_record(*home, slot).constant;
+    return record().constant;
 }
 
 uint64_t Variable::constant_value() const
 {
-    return variable_record(*home, slot).value;
+    return record().value;
 }
 
 bool Variable::is_potentially_constant() const
@@ -644,7 +661,7 @@ bool Variable::is_potentially_constant() const
 
 StorageDuration Variable::storage_duration() const
 {
-    return variable_record(*home, slot).duration;
+    return record().duration;
 }
 
 bool Declaration::has_c_language_linkage() const
@@ -675,27 +692,27 @@ bool Declaration::has_internal_linkage() const
 
 bool Function::is_deleted() const
 {
-    return function_record(*home, slot).deleted;
+    return record().deleted;
 }
 
 bool Function::is_defaulted() const
 {
-    return function_record(*home, slot).defaulted;
+    return record().defaulted;
 }
 
 bool Function::is_main() const
 {
-    return function_record(*home, slot).main;
+    return record().main;
 }
 
 Type Variable::type() const
 {
-    return Type::bound(*home, variable_record(*home, slot).type);
+    return Type::bound(*home, record().type);
 }
 
 Optional<Expression> Variable::initializer() const
 {
-    return handle<Expression>(*home, variable_record(*home, slot).initializer);
+    return handle<Expression>(*home, record().initializer);
 }
 
 uint64_t Expression::value() const
@@ -1017,8 +1034,7 @@ TemplateArgument Specialization::argument(uint32_t i) const
 
 Optional<FriendIndex> Class::first_friend() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .friends;
+    return record().friends;
 }
 
 bool Class::is_friend(Declaration d) const
@@ -1032,8 +1048,7 @@ bool Class::is_friend(Declaration d) const
 
 Optional<Specialization> Class::specialization() const
 {
-    auto s = home->classes[home->declarations[slot].detail.class_record()]
-                 .specialization;
+    auto s = record().specialization;
     if (!s)
         return none_value;
     return Specialization(*home, *s);
@@ -1074,14 +1089,12 @@ Explicitly Function::explicitly() const
 
 Instantiation Class::instantiation() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .instantiation;
+    return record().instantiation;
 }
 
 Explicitly Class::explicitly() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .explicitly;
+    return record().explicitly;
 }
 
 FunctionParameters Function::declared_parameters() const
@@ -1176,26 +1189,22 @@ Optional<DataMember> Declaration::as_data_member() const
 
 Scope Class::members() const
 {
-    return {
-        *home,
-        home->classes[home->declarations[slot].detail.class_record()].members};
+    return {*home, record().members};
 }
 
 ClassKey Class::key() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()].key;
+    return record().key;
 }
 
 uint8_t Class::data_member_access() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .data_member_access;
+    return record().data_member_access;
 }
 
 bool Class::is_standard_layout() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .standard_layout;
+    return record().standard_layout;
 }
 
 BaseClass BaseList::Iterator::operator*() const
@@ -1204,13 +1213,13 @@ BaseClass BaseList::Iterator::operator*() const
     return {.base = Class(*home, stored.base),
             .where = stored.where,
             .access = stored.access,
-            .offset = stored.offset};
+            .offset = stored.offset,
+            .record = at};
 }
 
 BaseList Class::bases() const
 {
-    const Storage::ClassRecord &c =
-        home->classes[home->declarations[slot].detail.class_record()];
+    const Storage::ClassRecord &c = record();
     return {*home, c.first_base, c.base_count};
 }
 
@@ -1230,14 +1239,17 @@ Class::BaseSubobjects Class::find_base(Class base) const
 
 uint64_t Class::data_size() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .data_size;
+    return record().data_size;
+}
+
+bool Class::holds_empty() const
+{
+    return record().holds_empty;
 }
 
 bool Class::is_pod_for_layout() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .pod_for_layout;
+    return record().pod_for_layout;
 }
 
 bool Class::is_empty() const
@@ -1250,14 +1262,12 @@ bool Class::is_empty() const
 
 bool Class::has_constructors() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-               .constructors != 0;
+    return record().constructors != 0;
 }
 
 Optional<Function> Class::default_constructor() const
 {
-    auto found = home->classes[home->declarations[slot].detail.class_record()]
-                     .default_constructor;
+    auto found = record().default_constructor;
     if (!found)
         return none_value;
     return Function(*home, *found);
@@ -1309,8 +1319,7 @@ bool Class::is_const_default_constructible() const
 
 bool Class::declares_copy_constructor() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .copy_constructor_declared;
+    return record().copy_constructor_declared;
 }
 
 /* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
@@ -1328,47 +1337,40 @@ bool Class::is_aggregate() const
 
 Optional<Function> Class::deleting_move_constructor() const
 {
-    const Storage::ClassRecord &record =
-        home->classes[home->declarations[slot].detail.class_record()];
-    if (record.lvalue_copy_constructor)
+    const auto &stored = record();
+    if (stored.lvalue_copy_constructor)
         return none_value;
-    return handle<Function>(*home, record.move_constructor);
+    return handle<Function>(*home, stored.move_constructor);
 }
 
 bool Class::has_nontrivial_copy() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .nontrivial_copy;
+    return record().nontrivial_copy;
 }
 
 Optional<Function> Class::destructor() const
 {
-    return handle<Function>(
-        *home, home->classes[home->declarations[slot].detail.class_record()]
-                   .destructor);
+    return handle<Function>(*home, record().destructor);
 }
 
 bool Class::has_nontrivial_destructor() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .nontrivial_destructor;
+    return record().nontrivial_destructor;
 }
 
 bool Class::is_final() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()].final_;
+    return record().final_;
 }
 
 bool Class::is_polymorphic() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .polymorphic;
+    return record().polymorphic;
 }
 
 uint32_t Class::vtable_functions() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .vtable_functions;
+    return record().vtable_functions;
 }
 
 Optional<Class> Class::primary_base() const
@@ -1381,40 +1383,51 @@ Optional<Class> Class::primary_base() const
 
 bool Class::has_trivial_default_constructor() const
 {
-    return !home->classes[home->declarations[slot].detail.class_record()]
-                .nontrivial_default_constructor;
+    return !record().nontrivial_default_constructor;
 }
 
 uint64_t Class::size() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()].size;
+    return record().size;
 }
 
 uint32_t Class::alignment() const
 {
-    return home->classes[home->declarations[slot].detail.class_record()]
-        .alignment;
+    return record().alignment;
 }
 
 uint64_t DataMember::offset() const
 {
-    return variable_record(*home, slot).value;
+    return record().value;
 }
 
 bool DataMember::is_mutable() const
 {
-    return home->variables[home->declarations[slot].detail.variable_record()]
-        .mutable_;
+    return record().mutable_;
 }
 
 uint8_t DataMember::bit_width() const
 {
-    return variable_record(*home, slot).bit_width;
+    return record().bit_width;
 }
 
 uint8_t DataMember::bit_shift() const
 {
-    return variable_record(*home, slot).bit_shift;
+    return record().bit_shift;
+}
+
+Type DataMember::element_type() const
+{
+    Type element = type();
+    while (auto array = element.as_array())
+        element = array->element();
+    return element;
+}
+
+bool DataMember::is_pod_for_layout() const
+{
+    auto inner = element_type().as_class();
+    return !inner || inner->is_pod_for_layout();
 }
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
@@ -1431,12 +1444,12 @@ Optional<DataMember> designated_bit_field(Expression lvalue)
 
 Optional<Expression> DataMember::default_initializer() const
 {
-    return handle<Expression>(*home, variable_record(*home, slot).initializer);
+    return handle<Expression>(*home, record().initializer);
 }
 
 Type DataMember::type() const
 {
-    return Type::bound(*home, variable_record(*home, slot).type);
+    return Type::bound(*home, record().type);
 }
 
 Optional<TemplateParameterKind> Declaration::as_template_parameter() const

@@ -24,7 +24,9 @@ reviewing rules, model changes and measurements.
   The owners of one decision each, holding the context:
   `specializations.h` (a specialization's key, state and explicit
   policy), `function.cpp` (a declared function's properties and
-  definition), `class-layout.h` (a complete class's layout);
+  definition), `class.cpp` (what a layout records of a class, its bases
+  and its members), `class-layout.h` (the placement of one class's
+  subobjects);
   `encodable.h`, the dependent expressions the mangler encodes, which
   the analysis checks a signature against.
 - `storage/`: the model's records; no rule names it, and it names nothing
