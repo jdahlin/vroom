@@ -1217,7 +1217,7 @@ inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)
     return e[0];
 }
 inline uint32_t type_trait_arguments(ClangTypeTraitExpression e,
-                                     std::array<SyntaxElement, 2> &out)
+                                     std::array<SyntaxElement, 4> &out)
 {
     uint32_t count = 0;
     bool inside = false;

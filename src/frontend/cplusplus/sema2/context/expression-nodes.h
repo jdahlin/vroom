@@ -340,6 +340,16 @@ struct AssignmentExpression : ExpressionNode {
     }
 };
 
+/* [meta.trans.other] declval: an operand of a type and category alone, as
+   a trait's hypothetical expression has ([meta.unary.prop]/8) */
+struct DeclaredValue : ExpressionNode {
+    template <class At>
+    DeclaredValue(At at, Type result, ValueCategory category)
+        : ExpressionNode(at, result, category, ExpressionKind::Assigned, {})
+    {
+    }
+};
+
 /* E1's value inside E1 op= E2's value, a prvalue of `result` */
 struct AssignedValue : ExpressionNode {
     template <class At>

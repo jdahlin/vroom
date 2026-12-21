@@ -1117,6 +1117,19 @@ forms of `popcountg` and `mul_overflow`; lowering `fabsl`, and
 `__builtin_alloca` where a variable length array is in scope (the array's
 end would give the block back, as GCC documents of its own).
 
+Traits (`rules/expression/type-relations.cpp`): `__is_constructible`,
+`__is_assignable` and their trivially and nothrow forms,
+`__is_convertible`, `__is_nothrow_convertible`, `__is_base_of`,
+`__is_layout_compatible` and `__is_pointer_interconvertible_base_of`.
+The first three initialize or assign stand-in operands (declval) with the
+ordinary rules, errors trapped.  A refusal stays one.  Not yet: what
+those rules refuse (conversions to and from class types by constructors
+or conversion functions, a reference bound to a temporary, parenthesized
+aggregate initialization, declared assignment operators), the layout
+compatibility of unions or classes with bases, and more than four types.
+`__make_integer_seq` and `__type_pack_element` wait for variadic
+templates.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,

@@ -1,0 +1,5 @@
+sema2-type-relations.cpp:6:15: error: incomplete type 'I' used in type trait expression [ext:clang_type_traits]
+sema2-type-relations.cpp:7:15: error: incomplete type 'I' used in type trait expression [ext:clang_type_traits]
+sema2-type-relations.cpp:8:15: error: type trait requires 2 arguments; have 1 argument [ext:clang_type_traits]
+sema2-type-relations.cpp:10:15: error: -fsema2 does not analyse a conversion to or from a class type yet [dcl.init]
+sema2-type-relations.cpp:11:15: error: -fsema2 does not analyse binding a reference to a temporary yet [dcl.init.ref]

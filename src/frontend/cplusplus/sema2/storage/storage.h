@@ -684,7 +684,7 @@ struct Storage {
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */
     struct TypeTraitRecord {
-        std::array<StoredType, 2> arguments;
+        std::array<StoredType, 4> arguments;
         TypeTraitKind trait{};
         uint8_t arity = 0;
     };

@@ -122,6 +122,17 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsSigned:
     case TypeTraitKind::IsUnsigned:
     case TypeTraitKind::ArrayRank:
+    case TypeTraitKind::IsConstructible:
+    case TypeTraitKind::IsTriviallyConstructible:
+    case TypeTraitKind::IsNothrowConstructible:
+    case TypeTraitKind::IsAssignable:
+    case TypeTraitKind::IsTriviallyAssignable:
+    case TypeTraitKind::IsNothrowAssignable:
+    case TypeTraitKind::IsBaseOf:
+    case TypeTraitKind::IsConvertible:
+    case TypeTraitKind::IsNothrowConvertible:
+    case TypeTraitKind::IsLayoutCompatible:
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
         return Completeness::None;
@@ -350,6 +361,17 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         return !function && !is_void && !w.unbounded;
+    case TypeTraitKind::IsConstructible:
+    case TypeTraitKind::IsTriviallyConstructible:
+    case TypeTraitKind::IsNothrowConstructible:
+    case TypeTraitKind::IsAssignable:
+    case TypeTraitKind::IsTriviallyAssignable:
+    case TypeTraitKind::IsNothrowAssignable:
+    case TypeTraitKind::IsBaseOf:
+    case TypeTraitKind::IsConvertible:
+    case TypeTraitKind::IsNothrowConvertible:
+    case TypeTraitKind::IsLayoutCompatible:
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
         break;
@@ -360,7 +382,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
 Analysed<Expression>
 ExpressionRules::type_trait(ClangTypeTraitExpression written)
 {
-    std::array<SyntaxElement, 2> argument{};
+    std::array<SyntaxElement, 4> argument{};
     SyntaxElement keyword = syntax::type_trait_keyword(written);
     uint32_t arguments = syntax::type_trait_arguments(written, argument);
     std::array<char, 64> text{};
@@ -374,13 +396,36 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         return context.not_yet(written, "ext:clang_type_traits",
                                "this type trait");
     uint32_t arity = 1;
-    if (*trait == TypeTraitKind::IsSame)
+    bool variadic = false;
+    switch (*trait) {
+    case TypeTraitKind::IsConstructible:
+    case TypeTraitKind::IsTriviallyConstructible:
+    case TypeTraitKind::IsNothrowConstructible:
+        variadic = true;
+        break;
+    case TypeTraitKind::IsAssignable:
+    case TypeTraitKind::IsTriviallyAssignable:
+    case TypeTraitKind::IsNothrowAssignable:
+    case TypeTraitKind::IsBaseOf:
+    case TypeTraitKind::IsConvertible:
+    case TypeTraitKind::IsNothrowConvertible:
+    case TypeTraitKind::IsLayoutCompatible:
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+    case TypeTraitKind::IsSame:
         arity = 2;
+        break;
+    default:
+        break;
+    }
     /* [impl.clang] how many arguments each takes is not grammar */
-    if (arguments != arity)
+    if (arguments < arity || (arguments != arity && !variadic))
         return wrong_arity(keyword, arity, arguments);
-    std::array<Type, 2> types = {Type::fundamental(FundamentalType::Void),
-                                 Type::fundamental(FundamentalType::Void)};
+    if (arguments > argument.size())
+        return context.not_yet(keyword, "ext:clang_type_traits",
+                               "a type trait of more than four types");
+    arity = arguments;
+    Type none = Type::fundamental(FundamentalType::Void);
+    std::array<Type, 4> types = {none, none, none, none};
     DeclarationRules declarations(context);
     for (uint32_t i = 0; i < arity; i++) {
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
@@ -417,6 +462,14 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);
+    if (which >= TypeTraitKind::IsConstructible &&
+        which <= TypeTraitKind::IsPointerInterconvertibleBaseOf) {
+        auto related = type_relation(at, which, types);
+        if (!related)
+            return related.failure();
+        return new (context) TypeTraitExpression(
+            at, result, static_cast<uint32_t>(*related), which, types);
+    }
     if (auto required = required_class(which, types[0]))
         if (Checked made = TemplateRules(context).complete(*required); !made)
             return made.failure();

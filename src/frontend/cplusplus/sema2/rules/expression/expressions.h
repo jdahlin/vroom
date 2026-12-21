@@ -251,6 +251,17 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
+    /* [ext:clang_type_traits]: the traits of two or more types
+       (type-relations.cpp) */
+    Analysed<bool> type_relation(Location at, TypeTraitKind trait,
+                                 CheckedSpan<const Type> types);
+    Analysed<Optional<Expression>>
+    direct_initialization(Location at, CheckedSpan<const Type> types);
+    Analysed<Optional<Expression>> assignment_of(Location at, Type to,
+                                                 Type from);
+    Analysed<Optional<Expression>> conversion_of(Location at, Type from,
+                                                 Type to);
+    Analysed<bool> layout_compatible(Location at, Type a, Type b);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* [impl.clang]: a call of the builtin `name` names, none when it names
@@ -296,7 +307,7 @@ class ExpressionRules
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
-    Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
+    Analysed<Expression> class_assignment(Location at, Expression left,
                                           Expression right);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */

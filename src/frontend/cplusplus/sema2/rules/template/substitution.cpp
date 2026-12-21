@@ -399,8 +399,8 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::TypeTrait: {
         if (!pattern.is_value_dependent())
             return pattern;
-        std::array<Type, 2> types = {Type::fundamental(FundamentalType::Void),
-                                     Type::fundamental(FundamentalType::Void)};
+        Type none = Type::fundamental(FundamentalType::Void);
+        std::array<Type, 4> types = {none, none, none, none};
         for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
             auto made = type(pattern.trait_argument(i));
             if (!made)

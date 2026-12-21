@@ -59,7 +59,8 @@ enum class ExpressionKind : uint8_t {
     Assignment,      /* [expr.ass]: the left operand's object given a value,
                        the left operand (an lvalue) */
     Assigned,        /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
-                       evaluated once, by its Assignment), a prvalue */
+                       evaluated once, by its Assignment), a prvalue;
+                       a trait's declval operand, of any category */
     TypeTrait,       /* [ext:clang_type_traits]: a constant, a prvalue */
     ConstantProbe,   /* [impl.clang]: __builtin_constant_p, an int prvalue
                         that is no literal ([conv.ptr]/1), of an operand
