@@ -1,5 +1,5 @@
 /*
- * encodable.h: [abi:mangling.expression]: the expressions the mangler
+ * encodable.h: [abi:expressions]: the expressions the mangler
  * encodes as a dependent template argument of a function template's
  * signature (lower/mangling.cpp, Mangler::expression): a template
  * parameter, an integer, character or boolean literal, an implicit

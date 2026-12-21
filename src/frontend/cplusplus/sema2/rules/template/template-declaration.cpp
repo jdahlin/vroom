@@ -779,7 +779,7 @@ Function DeclarationRules::function_pattern(Template declared,
    that two different function template specializations have the same
    type": until their signatures are compared, a function template with
    parameters is analysed only as the first declaration of its name */
-/* [abi:mangling.expression]: a dependent template argument of `type`
+/* [abi:expressions]: a dependent template argument of `type`
    (through its compound types) that the mangler has no production for is
    refused here, where the function template is declared, not met while
    lowering (context/encodable.h) */
@@ -813,7 +813,7 @@ Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
         }
         if (argument.kind == TemplateArgumentKind::Expression &&
             !encodable_expression(context.expression(*argument.dependent)))
-            return context.not_yet(at, "abi:mangling.expression",
+            return context.not_yet(at, "abi:expressions",
                                    "a function template whose signature has "
                                    "this dependent template argument");
     }

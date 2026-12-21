@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* sema2: [abi:mangling.expression]: a function template whose signature
+/* sema2: [abi:expressions]: a function template whose signature
    has a value-dependent template argument, encoded as clang does
    (X <expression> E): N+1, -N, N*2+1 */
 template <int N> struct A {};

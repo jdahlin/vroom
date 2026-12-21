@@ -225,16 +225,14 @@ void Mangler::expr_primary(Type of, uint64_t value)
 }
 
 /*
- * [abi:mangling.expression]:
+ * [abi:expressions]:
  *
  *     <expression> ::= <unary operator-name> <expression>
  *                  ::= <binary operator-name> <expression> <expression>
- *                  ::= <ternary operator-name> <expression> <expression>
- *                      <expression>
  *                  ::= <template-param>
  *                  ::= <expr-primary>
  *
- * of the expressions encodable_expression accepts (context/encodable.h)
+ * and the ternary operator's (qu, then its three operands), of the expressions encodable_expression accepts (context/encodable.h)
  */
 void Mangler::expression(Expression e)
 {
