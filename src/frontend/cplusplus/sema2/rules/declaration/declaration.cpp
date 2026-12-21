@@ -95,7 +95,9 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             context.not_yet(d, "module.import", "a module-import-declaration");
         },
         [&](GnuExtensionDeclaration d) {
-            context.not_yet(d, "ext:gnu_extension_keyword", "__extension__");
+            /* [ext:gnu_extension_keyword]: it silences warnings of
+               extensions, else the declaration alone */
+            declaration(syntax::Declaration(syntax::extended(d)));
         },
     });
 }

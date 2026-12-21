@@ -223,6 +223,9 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* [dcl.fct.spec]/3 */
+    void mark_explicit(Context &context);
+    bool is_explicit() const;
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;

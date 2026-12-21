@@ -13,6 +13,14 @@
 namespace cplusplus::sema2
 {
 
+/* a cv-qualified or unqualified `c` (an array has no unqualified type a
+   Type alone can make) */
+static bool of_class(Type type, Class c)
+{
+    auto named = type.as_class();
+    return named && Type::of_class(*named) == Type::of_class(c);
+}
+
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
    direct-initialization, or if it is copy-initialization where the
    cv-unqualified version of the source type is the same class as, or a
@@ -29,7 +37,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                bool list_arguments)
 {
     Type type = Type::of_class(c);
-    if (arguments.size() == 1 && arguments[0].type().unqualified() == type &&
+    if (arguments.size() == 1 && of_class(arguments[0].type(), c) &&
         !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
     /* [dcl.fct.def.default]/5: a defaulted default constructor is called
@@ -60,7 +68,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     auto move = c.deleting_move_constructor();
     if (move && arguments.size() == 1 &&
         arguments[0].category() == ValueCategory::Lvalue &&
-        arguments[0].type().unqualified() == type) {
+        of_class(arguments[0].type(), c)) {
         Failed failed = context.ill_formed(
             at, "class.copy.ctor",
             "call to implicitly-deleted copy constructor of '{}'",

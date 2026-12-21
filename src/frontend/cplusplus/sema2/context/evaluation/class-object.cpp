@@ -78,11 +78,11 @@ void Evaluator::activate(uint32_t object, Class c, Declaration member)
     }
 }
 
-EvaluationResult Evaluator::object(Type type, Expression init)
+EvaluationResult Evaluator::object(Type type, Expression init, bool destroyed)
 {
     auto count = slot_count(type);
     auto c = type.as_class();
-    if (!count || (c && c->has_nontrivial_destructor()))
+    if (!count || (destroyed && c && c->has_nontrivial_destructor()))
         return unsupported_class(init.where(),
                                  "a constexpr object of this class");
     return with_objects([&] {

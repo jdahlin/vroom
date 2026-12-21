@@ -74,6 +74,7 @@ static OperandEffects effects(Expression e)
     switch (e.kind()) {
     /* (a noexcept-expression's own operand is unevaluated: a leaf) */
     case ExpressionKind::Literal:
+    case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Assigned:

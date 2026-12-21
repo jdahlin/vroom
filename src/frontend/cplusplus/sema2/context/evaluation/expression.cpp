@@ -308,6 +308,10 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
             return value_of(1);
         }
         return value_of(prvalue.value());
+    /* /11: an address of an object of static storage duration is a
+       constant (addresses are not modelled yet) */
+    case ExpressionKind::StringLiteral:
+        return unsupported(prvalue, "expr.const", "an address constant");
     case ExpressionKind::Literal:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:

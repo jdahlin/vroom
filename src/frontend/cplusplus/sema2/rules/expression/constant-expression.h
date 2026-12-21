@@ -37,7 +37,7 @@ class ConstantExpressionRules
     immediate_construction(Location place, Expression construction, Function f);
     /* [dcl.constexpr]/10: whether a class object's initialization is
        constant (explain() says why not) */
-    Analysed<bool> object(Type type, Expression init);
+    Analysed<bool> object(Type type, Expression init, bool destroyed = true);
     /* [expr.const]/13: `call` of the consteval function `f`: its value in
        its place, or the call itself in an immediate function context */
     Analysed<Expression> immediate(Location place, Expression call, Function f);

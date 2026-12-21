@@ -1,6 +1,6 @@
 /*
  * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
- * [lex.fcon] Floating-point literals.
+ * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
@@ -25,7 +25,7 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
     case LiteralKind::FloatingPointLiteral:
         return floating_literal(token);
     case LiteralKind::StringLiteral:
-        return context.not_yet(token, "lex.string", "a string-literal");
+        return string_literal(token);
     case LiteralKind::PointerLiteral:
         return context.not_yet(token, "lex.nullptr", "a pointer-literal");
     case LiteralKind::UserDefinedLiteral:
@@ -56,6 +56,22 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
         context.integral_value(context.integer_literal_value(token),
                                type.fundamental_type()),
         category);
+}
+
+/* [lex.string]/6, /7, /10, /11: "array of n const char" (char8_t, char16_t,
+   char32_t, wchar_t by its encoding-prefix), "where n is the size of the
+   string": its code units and, /12, the '\0' appended to them */
+Analysed<Expression> ExpressionRules::string_literal(SyntaxElement token)
+{
+    Type character = Type::fundamental(context.string_literal_type(token));
+    if (!character.is_integral())
+        return context.not_yet(token, "lex.string", "this string-literal");
+    StringUnits units = context.string_literal_units(token);
+    return new (context) StringLiteralExpression(
+        token,
+        context.array_of(character.qualified({.const_ = true}),
+                         Optional<uint32_t>(units.count + 1)),
+        units);
 }
 
 /* [lex.fcon]/1: "The type of a floating-point-literal is determined by its

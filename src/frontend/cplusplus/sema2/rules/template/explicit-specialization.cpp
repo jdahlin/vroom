@@ -157,13 +157,13 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     Restore<bool> template_ids(instantiating, true);
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto returns =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!returns)
         return returns.failure();
     if (specifiers.storage.kind != StorageClass::None || specifiers.typedef_ ||
-        specifiers.friend_ || specifiers.virtual_ ||
+        specifiers.friend_ || specifiers.virtual_ || specifiers.typeless ||
         specifiers.constexpr_.kind != ConstexprKind::None)
         return context.not_yet(written.decl_specifier_seq(), "temp.expl.spec",
                                "an explicit specialization with these "
@@ -171,6 +171,8 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
     auto meaning = declarator(written.declarator(), *returns);
     if (!meaning)
         return meaning.failure();
+    if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
+        return checked.failure();
     if (!meaning->function)
         return context.not_yet(meaning->id, "temp.expl.spec",
                                "an explicit specialization of a variable "

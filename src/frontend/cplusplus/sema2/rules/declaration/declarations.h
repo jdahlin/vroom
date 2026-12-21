@@ -41,6 +41,8 @@ struct DeclaratorMeaning {
             return AttributeSubject::DataMember;
         return AttributeSubject::Variable;
     }
+    /* [dcl.fct]/2: `type` is a trailing-return-type's */
+    bool trailing_return = false;
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
@@ -123,6 +125,8 @@ struct DeclSpecifiers {
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
+    /* [dcl.fct.spec]/3: explicit, where it is written */
+    SyntaxElement explicit_;
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
@@ -255,6 +259,16 @@ class DeclarationRules
     /* [expr.prim.req.type]/1: the type a type-requirement names */
     Analysed<Type> type_requirement(TypeRequirement written);
 
+    Analysed<DeclaratorMeaning>
+    declared_function(SyntaxElement whole, SyntaxElement d1,
+                      syntax::ParametersAndQualifiers written_parameters,
+                      Type specified, FunctionParameters parameters);
+    Analysed<DeclaratorMeaning>
+    trailing_return_declarator(TrailingReturnDeclarator written, Type specified,
+                               bool composed);
+    Checked return_placeholder(const DeclSpecifiers &specifiers,
+                               const DeclaratorMeaning &meaning);
+
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
@@ -320,6 +334,8 @@ class DeclarationRules
     /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
        `function`, among `leading` and its declarator's, is its first
        declaration's too */
+    Checked constructor_specifiers(const DeclSpecifiers &specifiers,
+                                   const DeclaratorMeaning &meaning);
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);

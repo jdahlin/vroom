@@ -148,13 +148,13 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     if (!attributes(context, d.attribute_specifier_seq(),
                     AttributeSubject::Function))
         return none_value;
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto return_type =
         decl_specifier_seq(d.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return none_value;
     auto meaning = declarator(d.declarator(), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
     /* [temp.mem]/3: "A member function template shall not be virtual" */
     if (specifiers.virtual_) {
@@ -167,7 +167,7 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
-        !meaning->function) {
+        specifiers.typeless || specifiers.explicit_ || !meaning->function) {
         context.not_yet(d, "temp.mem", "this member function template");
         return none_value;
     }
@@ -616,12 +616,17 @@ void DeclarationRules::templated_simple_declaration(
         class_template(written.decl_specifier_seq(), parameters, constraints);
         return;
     }
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return;
     /* [temp.pre]/2: a template declares no typedef-name */
+    /* (a constructor template is not analysed yet) */
+    if (specifiers.typeless || specifiers.explicit_) {
+        context.not_yet(written, "temp.mem", "a constructor template");
+        return;
+    }
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "temp.pre",
                            "a typedef in a template-declaration");
@@ -645,7 +650,7 @@ void DeclarationRules::templated_simple_declaration(
                              constraints))
         return;
     auto meaning = declarator(parts.declarator, *type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     if (!entity_attributes(context, leading.attributes, *meaning,
                            meaning->declared(false, false)))
@@ -818,14 +823,19 @@ void DeclarationRules::templated_function_definition(
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Function))
         return;
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return;
     auto meaning = declarator(written.declarator(), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
+    /* (a constructor template is not analysed yet) */
+    if (specifiers.typeless || specifiers.explicit_) {
+        context.not_yet(written, "temp.mem", "a constructor template");
+        return;
+    }
     if (specifiers.typedef_) {
         context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
                            "typedef in a function definition");

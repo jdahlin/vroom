@@ -92,6 +92,10 @@ class Lowering
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
+    Symbol string_symbol(Expression literal);
+    Symbol static_object(Variable v, const OwnedBuffer &name,
+                         Optional<Expression> pointed, int64_t value,
+                         ObjectLinkage linkage);
     codegen::gen::Value variable_address(Variable v, Location at,
                                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value initial_value(Type type, Expression initializer,

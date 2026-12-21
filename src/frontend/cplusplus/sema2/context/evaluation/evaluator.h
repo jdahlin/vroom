@@ -89,8 +89,10 @@ class Evaluator
     EvaluationResult definition(Function f, Statement body);
     /* whether an object of class `type` initializes from `init` in a
        constant expression (no value: the object's members are read where
-       they are used) */
-    EvaluationResult object(Type type, Expression init);
+       they are used).  One that is also `destroyed` in it has a destructor
+       to run, which is not evaluated yet ([expr.const]/13: an immediate
+       invocation is the constructor's call alone) */
+    EvaluationResult object(Type type, Expression init, bool destroyed = true);
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {

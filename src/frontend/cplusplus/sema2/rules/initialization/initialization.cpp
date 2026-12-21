@@ -37,7 +37,8 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
             /* [dcl.init.list]/1: "List-initialization in a copy-initialization
                context is called copy-list-initialization" */
             if (!clause.is_token() && BracedInitList::accepts(clause.kind()))
-                return list_initialize(destination, BracedInitList(clause));
+                return list_initialize(destination, BracedInitList(clause),
+                                       true);
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
             auto value = expressions.expression(clause);
@@ -107,7 +108,8 @@ InitializationRules::direct_initialize(Type destination,
    type T is defined as follows", of the model's types: no class, no
    aggregate (an array's is [dcl.init.aggr]) */
 Analysed<Expression> InitializationRules::list_initialize(Type destination,
-                                                          BracedInitList list)
+                                                          BracedInitList list,
+                                                          bool copy)
 {
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = TemplateRules(context).complete(destination); !made)
@@ -117,7 +119,7 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         if (!syntax::braced_init_list_items(list, &items))
             return context.not_yet(list, "dcl.init.list",
                                    "a designated-initializer-list");
-        return class_list_initialize(destination, *c, items, list);
+        return class_list_initialize(destination, *c, items, list, copy);
     }
     /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization is
        performed ([dcl.init.aggr])" */
@@ -477,7 +479,13 @@ Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
     if (c.declares_copy_constructor()) {
         ScratchFrame<Expression> arguments(context.scratch);
         arguments.append(glvalue);
-        return construct(entity.written, c, arguments);
+        auto made = construct(entity.written, c, arguments);
+        /* [over.match.copy]/1.1: of the converting constructors alone */
+        if (made && made->kind() == ExpressionKind::Construct &&
+            made->called().is_explicit())
+            return context.not_yet(glvalue.where(), "over.match.copy",
+                                   "an explicit copy or move constructor");
+        return made;
     }
     if (c.has_nontrivial_copy())
         return context.not_yet(glvalue.where(), "class.copy.ctor",
@@ -875,6 +883,10 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
+    if (writable_string(written, destination))
+        return context.not_yet(written.where(), "conv.qual",
+                               "a string-literal converted to a pointer to "
+                               "a non-const character");
     auto classified =
         ConversionRules(context).classify_pointer(*value, source, destination);
     if (!classified)
@@ -906,6 +918,10 @@ InitializationRules::bind_reference(ReferenceType reference,
         return made.failure();
     Type t1 = reference.referred();
     Type t2 = initializer.type();
+    /* (5.1 of an array: of the same type only so far) */
+    if (t1.as_array() && t1 == t2 && reference.is_lvalue() &&
+        initializer.is_lvalue())
+        return initializer;
     if (t1.as_array() || t2.as_array())
         return context.not_yet(initializer.where(), "dcl.init.ref",
                                "binding a reference to an array");
@@ -1157,6 +1173,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::VariableTemplateId:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
+    case ExpressionKind::StringLiteral:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

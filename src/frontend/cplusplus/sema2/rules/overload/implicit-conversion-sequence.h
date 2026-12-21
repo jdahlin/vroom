@@ -17,6 +17,11 @@ namespace cplusplus::sema2
    class `from` */
 bool derived_to_base(Type from, Type to);
 
+/* [impl.clang]: a string-literal converted to a pointer to
+   its character type without const, which no standard conversion does and
+   clang allows with a warning */
+bool writable_string(Expression argument, Type to);
+
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
        [over.match.viable]/3), a standard conversion sequence or an

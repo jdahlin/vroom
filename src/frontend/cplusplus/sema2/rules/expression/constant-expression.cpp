@@ -291,9 +291,10 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     return new (context) LiteralExpression(place, type, **value, category);
 }
 
-Analysed<bool> ConstantExpressionRules::object(Type type, Expression init)
+Analysed<bool> ConstantExpressionRules::object(Type type, Expression init,
+                                               bool destroyed)
 {
-    EvaluationResult result = evaluator.object(type, init);
+    EvaluationResult result = evaluator.object(type, init, destroyed);
     if (result.status == EvaluationStatus::Value)
         return true;
     if (result.status == EvaluationStatus::Unsupported)
@@ -317,7 +318,7 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
                                "an immediate invocation in a default member "
                                "initializer");
     forget_refusals();
-    auto constant = object(construction.type(), construction);
+    auto constant = object(construction.type(), construction, false);
     if (!constant)
         return constant.failure();
     if (*constant)
