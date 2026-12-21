@@ -287,6 +287,8 @@ class DeclarationRules
                                        ConstexprSpecifier constexpr_,
                                        bool static_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
+    Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
+                      const DeclSpecifiers &flags);
     Checked default_member_initializer(Class of,
                                        const DeferredInitializer &deferred);
     void member_declarator(SyntaxElement member, Type type,

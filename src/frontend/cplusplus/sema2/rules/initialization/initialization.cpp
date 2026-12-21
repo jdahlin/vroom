@@ -814,6 +814,19 @@ InitializationRules::bind_reference(ReferenceType reference,
     if (t1.as_class() && !related)
         return context.not_yet(initializer.where(), "dcl.init.ref",
                                "binding a reference to another class type");
+    /* [class.bit]/3: "A non-const reference shall not bind to a
+       bit-field"; a const one is bound to a temporary (5.4.2, not lowered
+       yet) */
+    if (!initializer.is_prvalue())
+        if (auto field = designated_bit_field(initializer)) {
+            if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+                return context.ill_formed(initializer.where(), "class.bit",
+                                          "non-const reference cannot bind "
+                                          "to bit-field '{}'",
+                                          field->name());
+            return context.not_yet(initializer.where(), "dcl.init.ref",
+                                   "binding a reference to a bit-field");
+        }
     /* 5.1: an lvalue reference and an lvalue initializer, T1
        reference-compatible with T2: "the reference is bound to the
        initializer expression lvalue" */

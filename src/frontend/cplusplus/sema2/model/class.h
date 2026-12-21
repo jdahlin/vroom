@@ -58,8 +58,19 @@ class DataMember : public Declaration
     uint64_t offset() const;
     /* [dcl.stc]/8: declared mutable */
     bool is_mutable() const;
+    /* [class.bit]/1: a bit-field's width in bits (0: not a bit-field);
+       [abi:class-types]: its bits begin `bit_shift()` bits into the unit
+       of its type at offset() (little-endian: from the least significant
+       bit) */
+    uint8_t bit_width() const;
+    uint8_t bit_shift() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
 };
+
+/* [class.bit]/1: the bit-field an lvalue designates: a class member
+   access of one, or an assignment to one ([expr.ass]/1: "The result in all
+   cases is a bit-field if the left operand is a bit-field") */
+Optional<DataMember> designated_bit_field(Expression lvalue);
 
 } // namespace cplusplus::sema2

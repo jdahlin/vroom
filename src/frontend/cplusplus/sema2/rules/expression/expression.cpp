@@ -301,6 +301,12 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
             return context.ill_formed(syntax::unary_operand(written),
                                       "expr.unary.op",
                                       "the address of an rvalue");
+        /* [class.bit]/3: "The address-of operator & shall not be applied
+           to a bit-field" */
+        if (auto field = designated_bit_field(*operand))
+            return context.ill_formed(syntax::unary_operand(written),
+                                      "class.bit",
+                                      "address of bit-field requested");
         return new (context) AddressOf(at, *operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall
@@ -374,7 +380,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         return invalid_argument(written, *operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
-    FundamentalType promoted = conversions.promoted(type.fundamental_type());
+    FundamentalType promoted = conversions.promoted(operand_value);
     return new (context)
         UnaryExpression(at, op, conversions.integral(operand_value, promoted),
                         Type::fundamental(promoted));

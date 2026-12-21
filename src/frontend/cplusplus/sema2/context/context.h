@@ -244,6 +244,12 @@ class Context : public Diagnostics
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type,
                                    bool mutable_);
+    /* [class.bit]/1: the data member is a bit-field of `width` bits */
+    void make_bit_field(DataMember member, uint8_t width);
+    /* [class.bit]/1: "Allocation of bit-fields within a class object is
+       implementation-defined": the Itanium ABI's here, not Microsoft's
+       (Windows x64, whose long is 32 bits wide, is not laid out yet) */
+    bool lays_out_bit_fields() const;
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);

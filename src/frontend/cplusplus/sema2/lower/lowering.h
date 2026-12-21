@@ -89,6 +89,15 @@ class Lowering
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
+       assignment */
+    codegen::gen::Value bit_field_value(DataMember field,
+                                        codegen::gen::Value unit,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b);
+    void store_bit_field(DataMember field, codegen::gen::Value unit,
+                         codegen::gen::Value value, bool is_volatile,
+                         codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);

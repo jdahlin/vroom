@@ -408,6 +408,9 @@ struct Storage {
            non-static data member, its offset in bytes in its class
            ([abi:class-types]) */
         ConstantState constant = ConstantState::Unknown;
+        /* of a bit-field ([class.bit]): its width (0: not one), and where
+           its bits begin in the unit of its type at `value` */
+        uint8_t bit_width = 0, bit_shift = 0;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;

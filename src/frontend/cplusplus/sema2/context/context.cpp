@@ -594,6 +594,19 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
                                .internal = false}));
 }
 
+void Context::make_bit_field(DataMember member, uint8_t width)
+{
+    storage
+        .variables[storage.declarations[member.index()]
+                       .detail.variable_record()]
+        .bit_width = width;
+}
+
+bool Context::lays_out_bit_fields() const
+{
+    return width(FundamentalType::LongInt) == 64;
+}
+
 void Context::name_for_linkage(Declaration unnamed, Name name)
 {
     storage.declarations[unnamed.index()].name = name;
@@ -695,7 +708,8 @@ Optional<ObjectLayout> Context::layout(Type type) const
 void Context::lay_out(Class c)
 {
     bool union_ = c.key() == ClassKey::Union;
-    uint64_t data_size = 0;
+    /* (in bits: a bit-field ends within a byte) */
+    uint64_t data_bits = 0;
     uint32_t alignment = 1;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -704,17 +718,35 @@ void Context::lay_out(Class c)
         auto placed = layout(member->type());
         if (!placed)
             return;
+        Storage::VariableRecord &record =
+            storage.variables[storage.declarations[member->index()]
+                                  .detail.variable_record()];
+        alignment = std::max(alignment, placed->alignment);
+        /* [abi:class-types]: a bit-field "is allocated starting at the
+           next available bit" when it fits in a unit of its type's size
+           aligned to it, else at the next such unit (its width is at most
+           its type's: [class.bit]) */
+        if (uint8_t width = member->bit_width()) {
+            uint64_t unit = placed->size * 8;
+            uint64_t start = 0;
+            if (!union_)
+                start = data_bits;
+            if (start / unit != (start + width - 1) / unit)
+                start = (start + unit - 1) / unit * unit;
+            uint64_t unit_start = start / unit * unit;
+            record.value = unit_start / 8;
+            record.bit_shift = static_cast<uint8_t>(start - unit_start);
+            data_bits = std::max(data_bits, start + width);
+            continue;
+        }
         uint64_t offset = 0;
         if (!union_)
-            offset = (data_size + placed->alignment - 1) / placed->alignment *
-                     placed->alignment;
-        storage
-            .variables[storage.declarations[member->index()]
-                           .detail.variable_record()]
-            .value = offset;
-        data_size = std::max(data_size, offset + placed->size);
-        alignment = std::max(alignment, placed->alignment);
+            offset = ((data_bits + 7) / 8 + placed->alignment - 1) /
+                     placed->alignment * placed->alignment;
+        record.value = offset;
+        data_bits = std::max(data_bits, (offset + placed->size) * 8);
     }
+    uint64_t data_size = (data_bits + 7) / 8;
     uint64_t size = (data_size + alignment - 1) / alignment * alignment;
     if (!size)
         size = alignment;

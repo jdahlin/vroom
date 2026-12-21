@@ -793,6 +793,28 @@ bool DataMember::is_mutable() const
         .mutable_;
 }
 
+uint8_t DataMember::bit_width() const
+{
+    return variable_record(*home, slot).bit_width;
+}
+
+uint8_t DataMember::bit_shift() const
+{
+    return variable_record(*home, slot).bit_shift;
+}
+
+Optional<DataMember> designated_bit_field(Expression lvalue)
+{
+    while (lvalue.kind() == ExpressionKind::Assignment)
+        lvalue = lvalue.assigned_object();
+    if (lvalue.kind() != ExpressionKind::Member)
+        return none_value;
+    DataMember member = lvalue.accessed_member();
+    if (!member.bit_width())
+        return none_value;
+    return member;
+}
+
 Optional<Expression> DataMember::default_initializer() const
 {
     return handle<Expression>(*home, variable_record(*home, slot).initializer);

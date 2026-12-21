@@ -49,6 +49,12 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
         auto e = expression(at);
         if (!e)
             return e.failure();
+        /* [expr.sizeof]/1: "The sizeof operator shall not be applied to
+           ... an lvalue that designates a bit-field" */
+        if (!e->is_prvalue() && designated_bit_field(*e))
+            return context.ill_formed(at, "expr.sizeof",
+                                      "invalid application of 'sizeof' to "
+                                      "bit-field");
         operand = e->type();
         measured = *e;
     }

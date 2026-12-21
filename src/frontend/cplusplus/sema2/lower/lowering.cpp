@@ -974,6 +974,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             if (variable && variable->is_constexpr())
                 return expression(*variable->initializer(), b);
         }
+        if (auto field = designated_bit_field(e.operand()))
+            return bit_field_value(*field, address(e.operand(), b),
+                                   e.operand().type().is_volatile(), b);
         /* [intro.execution]/7: a volatile object's read is a side
            effect, kept as written */
         Value at = address(e.operand(), b);
@@ -1063,11 +1066,12 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
         if (codegen::gen::scalar_is_float(*scalar))
             return b.negate(value);
         bool is_signed = context.is_signed(e.type().representation());
-        return b.binary(Binary::Sub, b.integer(type, 0), value, is_signed,
-                        is_signed);
+        return b.binary(codegen::gen::Binary::Sub, b.integer(type, 0), value,
+                        is_signed, is_signed);
     }
     case UnaryOperator::Complement:
-        return b.binary(Binary::Xor, value, b.integer(type, -1), false, false);
+        return b.binary(codegen::gen::Binary::Xor, value, b.integer(type, -1),
+                        false, false);
     case UnaryOperator::Not:
         return b.compare(codegen::gen::Compare::Eq, value, b.integer(type, 0),
                          false);
@@ -1280,6 +1284,23 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         refuse(e.where(), "expr.ass", "lowering an assignment of this type");
         return b.integer(vir::Type::Ptr, 0);
     }
+    /* [class.bit]: a bit-field's unit is read, its bits replaced, and
+       written (the same order of evaluation as below) */
+    if (auto field = designated_bit_field(object)) {
+        bool is_volatile = object.type().is_volatile();
+        Value right = expression(e.assigned_operand(), b);
+        Value unit = address(object, b);
+        Optional<Value> old_left;
+        if (e.compound_operator())
+            old_left = bit_field_value(*field, unit, is_volatile, b);
+        Restore<Optional<AssignmentState>> active(
+            assignment, AssignmentState{.operand = e.assigned_operand(),
+                                        .right = right,
+                                        .old_left = old_left});
+        Value value = expression(e.assigned_value(), b);
+        store_bit_field(*field, unit, value, is_volatile, b);
+        return unit;
+    }
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand"; "the assignment is sequenced after the value computation
        of the right and left operands": the right operand's value, then
@@ -1300,6 +1321,64 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     Value value = expression(e.assigned_value(), b);
     b.store(access, value);
     return access.address;
+}
+
+/* [abi:class-types]: a bit-field's bits in the unit of its type, from
+   bit_shift(): the unit shifted left to put its last bit at the top, then
+   right (arithmetically when the type is signed) to put its first at the
+   bottom */
+Value Lowering::bit_field_value(DataMember field, Value unit, bool is_volatile,
+                                FunctionBuilder &b)
+{
+    Scalar scalar = *scalar_of(field.type());
+    vir::Type t = codegen::gen::scalar_type(scalar);
+    uint32_t bits = scalar_bytes(scalar) * 8;
+    Value v = b.load({.address = unit,
+                      .scalar = scalar,
+                      .align = scalar_bytes(scalar),
+                      .is_volatile = is_volatile});
+    uint32_t above = bits - field.bit_shift() - field.bit_width();
+    if (above)
+        v = b.binary(codegen::gen::Binary::Shl, v, b.integer(t, above), false,
+                     false);
+    uint32_t below = bits - field.bit_width();
+    if (below)
+        v = b.binary(codegen::gen::Binary::Shr, v, b.integer(t, below),
+                     context.is_signed(field.type().representation()), false);
+    return v;
+}
+
+/* [expr.ass]/2, [conv.integral]/3: the value's low bit_width() bits put in
+   the unit's, the others kept */
+void Lowering::store_bit_field(DataMember field, Value unit, Value value,
+                               bool is_volatile, FunctionBuilder &b)
+{
+    Scalar scalar = *scalar_of(field.type());
+    vir::Type t = codegen::gen::scalar_type(scalar);
+    const codegen::gen::Place access = {.address = unit,
+                                        .scalar = scalar,
+                                        .align = scalar_bytes(scalar),
+                                        .is_volatile = is_volatile};
+    uint64_t ones = ~uint64_t{0};
+    if (field.bit_width() < 64)
+        ones = (uint64_t{1} << field.bit_width()) - 1;
+    uint64_t mask = ones << field.bit_shift();
+    /* (the unit's bits alone) */
+    uint64_t unit_bits = ~uint64_t{0};
+    if (scalar_bytes(scalar) < 8)
+        unit_bits = (uint64_t{1} << (scalar_bytes(scalar) * 8)) - 1;
+    Value placed = value;
+    if (field.bit_shift())
+        placed = b.binary(codegen::gen::Binary::Shl, placed,
+                          b.integer(t, field.bit_shift()), false, false);
+    placed = b.binary(codegen::gen::Binary::And, placed,
+                      b.integer(t, static_cast<int64_t>(mask)), false, false);
+    Value old = b.load(access);
+    Value kept = b.binary(codegen::gen::Binary::And, old,
+                          b.integer(t, static_cast<int64_t>(~mask & unit_bits)),
+                          false, false);
+    b.store(access,
+            b.binary(codegen::gen::Binary::Or, kept, placed, false, false));
 }
 
 /* a variable's object: a local's slot, or a symbol's address */

@@ -16,6 +16,7 @@
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "../initialization/initialization.h"
+#include "../expression/expressions.h"
 
 namespace cplusplus::sema2
 {
@@ -338,9 +339,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "pure-specifier, requires-clause or attribute");
         return;
     }
-    /* [class.bit] */
     if (parts.bit_field) {
-        context.not_yet(member, "class.bit", "a bit-field");
+        (void)bit_field(parts, type, flags);
         return;
     }
     /* (a recovery point, as each member declarator below: its failure is
@@ -386,6 +386,98 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     if (member_declared && parts.initializer)
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
+}
+
+/*
+ * [class.bit]/1:
+ *
+ *     identifier_opt attribute-specifier-seq_opt : constant-expression brace-or-equal-initializer_opt
+ *
+ * "The constant-expression shall be an integral constant expression with a
+ * value greater than or equal to zero and is called the width of the
+ * bit-field."  clang's messages
+ */
+Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
+                                    Type type, const DeclSpecifiers &flags)
+{
+    SyntaxElement id = parts.declarator;
+    /* /2: "A declaration for a bit-field that omits the identifier
+       declares an unnamed bit-field" (not a member: not yet) */
+    if (!id)
+        return context.not_yet(parts.width, "class.bit",
+                               "an unnamed bit-field");
+    if (!context.lays_out_bit_fields())
+        return context.not_yet(id, "class.bit",
+                               "a bit-field of Microsoft's layout");
+    if (flags.typedef_)
+        return context.ill_formed(id, "class.bit",
+                                  "typedef member '{}' cannot be a bit-field",
+                                  context.name(id));
+    /* [class.static.data]/1: "A static data member is not part of the
+       subobjects of a class" */
+    if (flags.storage.kind == StorageClass::Static)
+        return context.ill_formed(id, "class.bit",
+                                  "static member '{}' cannot be a bit-field",
+                                  context.name(id));
+    if (flags.constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
+                                  "a non-static data member declared "
+                                  "constexpr");
+    /* /3: "A bit-field shall have integral or (possibly cv-qualified)
+       enumeration type" */
+    if (!type.is_integral() && !type.is_enumeration())
+        return context.ill_formed(id, "class.bit",
+                                  "bit-field '{}' has non-integral type '{}'",
+                                  context.name(id), type);
+    if (!id.is_identifier())
+        return context.not_yet(id, "class.bit",
+                               "a bit-field of this declarator");
+    ExpressionRules expressions(context);
+    auto written_width = expressions.expression(parts.width);
+    if (!written_width)
+        return written_width.failure();
+    if (!written_width->type().is_integral() &&
+        !written_width->type().is_enumeration())
+        return context.ill_formed(parts.width, "class.bit",
+                                  "integral constant expression must have "
+                                  "integral or unscoped enumeration type");
+    Expression prvalue = *written_width;
+    if (!prvalue.is_prvalue())
+        prvalue = context.lvalue_to_rvalue(prvalue);
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(parts.width, "expr.const",
+                                  "expression is not an integral constant "
+                                  "expression");
+    auto width = static_cast<int64_t>(**constant);
+    bool negative =
+        context.is_signed(prvalue.type().representation()) && width < 0;
+    if (negative)
+        return context.ill_formed(id, "class.bit",
+                                  "bit-field '{}' has negative width ({})",
+                                  context.name(id), width);
+    if (width == 0)
+        return context.ill_formed(id, "class.bit",
+                                  "named bit-field '{}' has zero width",
+                                  context.name(id));
+    /* /1: "the extra bits are padding bits": not laid out yet */
+    auto layout = context.layout(type);
+    if (!layout || static_cast<uint64_t>(width) > layout->size * 8)
+        return context.not_yet(parts.width, "class.bit",
+                               "a bit-field wider than its type");
+    auto declared =
+        data_member(id, type, flags.storage.kind == StorageClass::Mutable);
+    if (!declared)
+        return declared.failure();
+    context.make_bit_field(*declared, static_cast<uint8_t>(width));
+    /* [class.mem]/10: a bit-field may have a default member initializer */
+    if (parts.initializer)
+        deferred_initializers->append(
+            {.member = *declared, .initializer = parts.initializer});
+    return done;
 }
 
 /* [class.mem]/10: "A default member initializer ... is used to initialize

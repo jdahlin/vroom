@@ -87,6 +87,9 @@ class ConversionRules
     /* [conv.prom]/1-/6: the type an integral type promotes to: itself
        when no integral promotion applies */
     FundamentalType promoted(FundamentalType type) const;
+    /* ... of the integral prvalue `prvalue`, a bit-field's value by
+       [conv.prom]/5 */
+    FundamentalType promoted(Expression prvalue) const;
     /* [conv]/1: the prvalue `value` of an arithmetic type converted to
        the arithmetic type `destination` (cv-unqualified) by the one
        standard conversion of the third group that applies; a pointer

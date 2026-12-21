@@ -52,6 +52,28 @@ unsigned integer_rank(FundamentalType type)
     }
 }
 
+FundamentalType ConversionRules::promoted(Expression prvalue) const
+{
+    FundamentalType type = prvalue.type().fundamental_type();
+    /* [conv.prom]/5: "A prvalue for an integral bit-field can be converted
+       to a prvalue of type int if int can represent all the values of the
+       bit-field; otherwise, it can be converted to unsigned int if
+       unsigned int can represent all the values of the bit-field" (bool's
+       is /6's) */
+    if (prvalue.kind() == ExpressionKind::LvalueToRvalue &&
+        prvalue.type().is_integral() && type != FundamentalType::Bool)
+        if (auto field = designated_bit_field(prvalue.operand())) {
+            unsigned width = field->bit_width();
+            unsigned int_width = context.width(FundamentalType::Int);
+            if (width < int_width ||
+                (width == int_width && context.is_signed(type)))
+                return FundamentalType::Int;
+            if (width == int_width)
+                return FundamentalType::UnsignedInt;
+        }
+    return promoted(type);
+}
+
 FundamentalType ConversionRules::promoted(FundamentalType type) const
 {
     switch (type) {
@@ -457,7 +479,7 @@ Analysed<Expression> ConversionRules::promote(Expression prvalue)
             ConversionKind::FloatingPromotion);
     if (!source.is_integral())
         return prvalue;
-    FundamentalType to = promoted(source.fundamental_type());
+    FundamentalType to = promoted(prvalue);
     if (to == source.fundamental_type())
         return prvalue;
     return new (context) ConversionExpression(

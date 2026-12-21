@@ -155,9 +155,9 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     if (op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight) {
         /* [expr.shift]/1: "integral promotions are performed.  The type of
            the result is that of the promoted left operand." */
-        FundamentalType promoted = conversions.promoted(x.fundamental_type());
+        FundamentalType promoted = conversions.promoted(l);
         l = conversions.integral(l, promoted);
-        r = conversions.integral(r, conversions.promoted(y.fundamental_type()));
+        r = conversions.integral(r, conversions.promoted(r));
         type = Type::fundamental(promoted);
     } else {
         /* [expr.mul]/2 and the others: "The usual arithmetic conversions
