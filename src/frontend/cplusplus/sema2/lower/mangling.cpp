@@ -813,11 +813,7 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
-    /* [impl.clang]: __builtin_va_list's struct, a class of its name */
-    bool va_list =
-        written.fundamental_type() == FundamentalType::BuiltinVaList ||
-        written.fundamental_type() == FundamentalType::BuiltinVaListTag;
-    if (written.form() == TypeForm::Fundamental && !qualified && !va_list) {
+    if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;
     }
@@ -855,15 +851,6 @@ void Mangler::type(Type written)
 /* the <type> of an unqualified compound type, its own production */
 void Mangler::compound_type(Type written)
 {
-    if (written.fundamental_type() == FundamentalType::BuiltinVaListTag) {
-        writer.source_name("__va_list_tag");
-        return;
-    }
-    if (written.fundamental_type() == FundamentalType::BuiltinVaList) {
-        writer.write(itanium::Terminal::StStdPrefix);
-        writer.source_name("__va_list");
-        return;
-    }
     if (auto pointer = written.as_pointer()) {
         writer.write(itanium::Terminal::PPointer);
         type(pointer->pointee());

@@ -139,6 +139,11 @@ Name SourceReader::name(SyntaxElement identifier)
     return Name(tokens.identifier(identifier.token()));
 }
 
+Name SourceReader::name_of(const char *spelled)
+{
+    return Name(tokens.files.identifiers.intern(spelled, strlen(spelled)) + 1);
+}
+
 size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
 {
     return tokens.spelling(token.token(), out);

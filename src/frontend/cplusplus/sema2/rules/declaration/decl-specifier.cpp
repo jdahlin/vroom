@@ -373,17 +373,7 @@ static Optional<Type> predeclared_type(Context &context,
         return Type::fundamental(FundamentalType::UnsignedInt128);
     if (!context.spells(identifier, "__builtin_va_list"))
         return none_value;
-    switch (context.va_list_form()) {
-    case VaListForm::TagArray:
-        return context.array_of(
-            Type::fundamental(FundamentalType::BuiltinVaListTag),
-            Optional<uint32_t>(1u));
-    case VaListForm::Struct:
-        return Type::fundamental(FundamentalType::BuiltinVaList);
-    case VaListForm::CharPointer:
-        return context.pointer_to(Type::fundamental(FundamentalType::Char));
-    }
-    return none_value;
+    return context.builtin_va_list(context.location(identifier));
 }
 
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
