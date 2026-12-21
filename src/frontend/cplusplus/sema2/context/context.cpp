@@ -6,6 +6,7 @@
 #include "expression-nodes.h"
 
 #include <algorithm>
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -234,6 +235,8 @@ void Context::member_initializers(Function constructor,
     Storage::FunctionRecord &record =
         storage.functions[storage.declarations[constructor.index()]
                               .detail.function_record()];
+    /* (the two lists in step: Function::member_initializer) */
+    check_element(initialized.size() == initializers.size());
     record.initialized = list(storage.variable_lists, initialized);
     record.initializers = list(storage.expression_lists, initializers);
 }
@@ -848,10 +851,10 @@ void Context::redeclare_template(
         storage.templates[d.detail.template_record()];
     check_element(parameters.size() == t.count);
     /* (the two lists in step) */
-    for (uint32_t i = 0; i < t.count; i++)
-        if (parameters[i].default_argument)
-            storage.template_parameters[t.first.after(i)].default_argument =
-                parameters[i].default_argument;
+    for (auto [stored, parameter] : std::views::zip(
+             storage.template_parameters.run(t.first, t.count), parameters))
+        if (parameter.default_argument)
+            stored.default_argument = parameter.default_argument;
     if (definition)
         d.defined = true;
 }

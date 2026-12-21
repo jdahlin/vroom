@@ -5,6 +5,7 @@
  * ([abi:vtable-components]).
  */
 #include "../declaration/declarations.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -15,8 +16,7 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
     if (!seq)
         return;
     syntax::VirtSpecifierWords words = syntax::virt_specifier_words(seq);
-    for (uint32_t i = 0; i < words.count; i++) {
-        SyntaxElement word = words.words[i];
+    for (SyntaxElement word : std::views::take(words.words, words.count)) {
         if (context.spells(word, "override"))
             out.override_ = word;
         else if (context.spells(word, "final"))

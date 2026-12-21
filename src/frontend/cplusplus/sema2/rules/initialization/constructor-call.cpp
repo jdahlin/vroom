@@ -7,6 +7,7 @@
 #include "../class/access.h"
 #include "../class/special-members.h"
 #include "../overload/overload-resolution.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -104,8 +105,8 @@ InitializationRules::construct(SyntaxElement at, Class c,
                   .constructed = c,
                   .from_list = list_arguments});
     ScratchFrame<Expression> converted(context.scratch);
-    uint32_t i = 0;
-    for (Parameter parameter : best->parameters()) {
+    for (auto [i, parameter] :
+         std::views::zip(std::views::iota(0u), best->parameters())) {
         Analysed<Expression> value = arguments[i];
         if (sequences.empty())
             value =
@@ -116,7 +117,6 @@ InitializationRules::construct(SyntaxElement at, Class c,
         if (!value)
             return value.failure();
         converted.append(*value);
-        i++;
     }
     return new (context) Construction(at, *best, c, converted);
 }

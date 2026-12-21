@@ -12,6 +12,7 @@
 #include <bit>
 #include <math.h>
 #include <stdio.h>
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -589,27 +590,16 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
     auto from = function_of(source);
     if (!to || !from)
         return;
-    uint32_t to_count = 0;
-    for (Type parameter : to->parameter_types()) {
-        (void)parameter;
-        to_count++;
-    }
-    uint32_t from_count = 0;
-    for (Type parameter : from->parameter_types()) {
-        (void)parameter;
-        from_count++;
-    }
+    auto to_count = std::ranges::distance(to->parameter_types());
+    auto from_count = std::ranges::distance(from->parameter_types());
     if (to_count != from_count) {
         context.format(message, ": different number of parameters ({} vs {})",
                        common::Int128{to_count}, common::Int128{from_count});
         return;
     }
-    auto other = from->parameter_types().begin();
-    uint32_t at = 0;
-    for (Type parameter : to->parameter_types()) {
-        at++;
-        Type against = *other;
-        ++other;
+    for (auto [at, parameter, against] :
+         std::views::zip(std::views::iota(1u), to->parameter_types(),
+                         from->parameter_types())) {
         if (parameter == against)
             continue;
         context.format(

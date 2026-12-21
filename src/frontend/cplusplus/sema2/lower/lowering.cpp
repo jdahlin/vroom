@@ -326,10 +326,8 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
     }
     /* (the named parameters' variables, in the order of the list) */
     Scope::Members variable = f.parameter_scope()->begin();
-    uint32_t at = 0;
-    for (Parameter parameter : f.definition_parameters()) {
-        const Passed &p = passed[at];
-        uint32_t pieces = first[at++];
+    for (auto [parameter, p, pieces] :
+         std::views::zip(f.definition_parameters(), passed, first)) {
         if (!parameter.name)
             continue;
         /* an object of class type: the caller's copy in memory, or a
@@ -1463,10 +1461,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
        unspecified: left to right here); a parameter of class type is a
        temporary the argument initializes, passed by its pieces or its
        address */
-    uint32_t at = 0;
-    for (Expression argument : e.arguments()) {
-        Type type = parameter_types[at];
-        const Passed &p = passed[at++];
+    for (auto [argument, type, p] :
+         std::views::zip(e.arguments(), parameter_types, passed)) {
         if (!p.aggregate) {
             arguments.append(
                 b.to_piece(initial_value(type, argument, b), p.scalar));

@@ -15,6 +15,7 @@
 #pragma once
 
 #include "context.h"
+#include <ranges>
 
 namespace cplusplus::sema2
 {
@@ -211,8 +212,9 @@ struct TypeTraitExpression : ExpressionNode {
     {
         Storage::TypeTraitRecord asked{
             .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
-        for (size_t i = 0; i < arguments.size(); i++)
-            asked.arguments[i] = arguments[i].stored();
+        for (auto [slot, argument] :
+             std::views::zip(asked.arguments, arguments))
+            slot = argument.stored();
         record.payload.type_trait.record = made_in().asked(asked);
     }
 };
