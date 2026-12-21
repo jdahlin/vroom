@@ -115,7 +115,10 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
     EnteredScope template_scope(context, pattern.scope());
-    FunctionScope scope(context, used.return_type(), used.parameters(), used);
+    /* (named as the definition names them: [temp.over.link]/5, an
+       earlier declaration's names do not matter) */
+    FunctionScope scope(context, used.return_type(), used.parameters(), used,
+                        pattern.definition_parameters());
     Scope parameter_scope = context.scope();
     /* (the named parameters, in order, in both scopes) */
     auto instance_parameters = parameter_scope.begin();

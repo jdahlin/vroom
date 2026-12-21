@@ -125,8 +125,17 @@ class TemplateRules
        parameters in order, else a dependent type */
     Type dependent_class(Template of,
                          CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.func.order]: `a` at least as specialized as `b`, for a call
+       of `count` arguments */
+    bool at_least_as_specialized(Template a, Template b, uint32_t count);
+    /* [temp.over.link]/5 (equivalence.cpp) */
+    Equivalence equivalent(Type a, Type b);
+    Equivalence equivalent(Expression a, Expression b);
+    /* [temp.over.link]/7: two function templates */
+    Equivalence equivalent(Template a, Template b);
 
   private:
+    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`
        (false: of no such class) */
@@ -148,6 +157,9 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.deduct.partial]: deducing for partial ordering, where a P
+       must match its A */
+    bool ordering = false;
     /* [temp.class.spec.match]/2: whether `partial` matches `actual`,
        substituted to `target`; its deduced arguments in `deduced` */
     Analysed<bool> partial_matches(Template partial,

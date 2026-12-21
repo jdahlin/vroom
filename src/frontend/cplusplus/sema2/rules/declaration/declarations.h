@@ -372,7 +372,7 @@ class DeclarationRules
        declaration, no declarator) */
     Function function_pattern(Template declared,
                               const DeclaratorMeaning &meaning,
-                              ConstexprKind constexpr_kind);
+                              ConstexprKind constexpr_kind, bool definition);
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
@@ -506,6 +506,18 @@ class DeclarationRules
     template_named(SyntaxElement id, DeclarationKind templated,
                    const ScratchFrame<TemplateParameter> &parameters,
                    bool definition);
+    /* [temp.over.link]/7: the function template a declaration with this
+       template-head and declarator declares: an equivalent one declared
+       before, or a new one, which overloads the others of the name */
+    Analysed<Template>
+    function_template_named(const DeclaratorMeaning &meaning,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            bool definition);
+    /* [temp.over.link]/7: whether `earlier` and the declaration of
+       `meaning` with `parameters` are equivalent */
+    Equivalence equivalent_function_template(
+        Template earlier, const DeclaratorMeaning &meaning,
+        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.param]/14 */
     Checked
     defaults_in_order(const ScratchFrame<TemplateParameter> &parameters);

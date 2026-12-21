@@ -338,6 +338,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
             bool functions = true;
             for (Declaration d : *found) {
                 auto f = d.as_function();
+                /* (a member function template: as its specializations,
+                   its pattern) */
+                if (auto t = d.as_template())
+                    if (auto pattern = t->pattern())
+                        f = pattern->as_function();
                 /* [class.mfct.non-static]/1: of no object where there
                    is no this */
                 Optional<Function> enclosing = context.enclosing_function();
@@ -354,7 +359,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     return context.not_yet(identifier, "class.qual",
                                            "a qualified call of a "
                                            "non-static member of a class");
-                functions = functions && (f || d.as_template());
+                functions = functions && f;
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,

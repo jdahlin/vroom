@@ -16,6 +16,7 @@
 
 #include "declarations.h"
 #include "../basic/qualified-lookup.h"
+#include "../template/templates.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -140,6 +141,31 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
         if (function && other &&
             !(function->parameters() == other->parameters()))
             continue;
+        /* [temp.over.link]/1: a function and a function template are
+           never one; two function templates are one when equivalent
+           ([temp.over.link]/7) */
+        auto target_template = target.as_template();
+        auto earlier_template = earlier.as_template();
+        bool target_function_template =
+            target_template &&
+            target_template->templated() == DeclarationKind::Function;
+        bool earlier_function_template =
+            earlier_template &&
+            earlier_template->templated() == DeclarationKind::Function;
+        if ((target_function_template && other) ||
+            (earlier_function_template && function))
+            continue;
+        if (target_function_template && earlier_function_template) {
+            Equivalence equivalence = TemplateRules(context).equivalent(
+                *target_template, *earlier_template);
+            if (equivalence == Equivalence::Unknown)
+                return context.not_yet(id, "temp.over.link",
+                                       "a using-declaration of a function "
+                                       "template whose signature has this "
+                                       "dependent expression");
+            if (equivalence == Equivalence::Different)
+                continue;
+        }
         /* (clang's words, of any other declaration of the name in the
            region) */
         Failed failed = context.ill_formed(

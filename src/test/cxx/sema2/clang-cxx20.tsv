@@ -92,7 +92,7 @@ CXX/drs/cwg2881.cpp	agree
 CXX/drs/cwg28xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg292.cpp	not-yet	expr.new
 CXX/drs/cwg29xx.cpp	not-yet	dcl.decl
-CXX/drs/cwg2xx.cpp	not-yet	temp.over.link
+CXX/drs/cwg2xx.cpp	not-yet	dcl.fct.def.delete
 CXX/drs/cwg3088.cpp	not-parsed
 CXX/drs/cwg30xx.cpp	not-yet	class.union.anon
 CXX/drs/cwg31xx.cpp	not-yet	lex.string
@@ -172,7 +172,7 @@ CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp#2	not-yet	over.ma
 CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	not-yet	temp.deduct.guide
 CXX/over/over.match/over.match.funcs/over.match.oper/p9-2a.cpp	not-yet	over.match.oper
 CXX/over/over.match/over.match.viable/p3.cpp	not-yet	class.mfct
-CXX/over/over.oper/over.oper.general/p1.cpp	not-yet	temp.over.link
+CXX/over/over.oper/over.oper.general/p1.cpp	not-yet	expr.prim.lambda
 CXX/over/over.over/p4-2a.cpp	not-yet	basic.link
 CXX/special/class.copy/p3-cxx11.cpp	not-yet	expr.throw
 CXX/temp/concept/p4.cpp	not-yet	temp.concept
@@ -220,7 +220,7 @@ SemaCXX/GH161671.cpp	not-yet	dcl.spec.auto
 SemaCXX/GH190333.cpp	not-yet	temp.constr.decl
 SemaCXX/GH195416.cpp	not-yet	class.local
 SemaCXX/GH222605.cpp	not-yet	stmt.pre
-SemaCXX/GH62596.cpp	not-yet	temp.mem
+SemaCXX/GH62596.cpp	not-yet	expr.const
 SemaCXX/GH83461.cpp	not-yet	dcl.spec.auto
 SemaCXX/P1155.cpp	not-yet	dcl.fct.def.delete
 SemaCXX/PR172001.cpp	not-yet	expr.spaceship
@@ -347,7 +347,7 @@ SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
 SemaCXX/cxx11-default-member-initializers.cpp	not-yet	ext:clang_type_traits
 SemaCXX/cxx17-compat.cpp	not-yet	class.mfct.non-static
-SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	temp.over.link
+SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	expr.prim.lambda
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-parsed
 SemaCXX/cxx1z-constexpr-lambdas.cpp	not-parsed
 SemaCXX/cxx1z-decomposition.cpp	not-parsed
@@ -628,7 +628,7 @@ SemaTemplate/cxx2a-constraint-caching.cpp	not-yet	temp.concept
 SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	temp.concept
 SemaTemplate/deduction-guide-partial-ordering.cpp	not-yet	dcl.spec.auto
 SemaTemplate/deduction-guide.cpp	not-yet	dcl.spec.auto
-SemaTemplate/default-arguments-cxx0x.cpp	not-yet	over.load
+SemaTemplate/default-arguments-cxx0x.cpp	not-yet	dcl.spec.auto
 SemaTemplate/default-member-init.cpp	not-yet	namespace.udecl
 SemaTemplate/defaulted.cpp	not-yet	dcl.fct.def.default
 SemaTemplate/deferred-concept-inst.cpp	not-yet	class.mfct
@@ -711,7 +711,7 @@ src/test/cxx/sema/gram/class.base.init-reference-default-initializer.cpp	not-yet
 src/test/cxx/sema/gram/class.base.init-union-default-initializer.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/class.base.init-union-implicit-default-initializer.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/class.copy.assign-nonconst-subobject.cpp	not-yet	ext:clang_type_traits
-src/test/cxx/sema/gram/class.copy.assign-nonconst-template.cpp	not-yet	temp.over.link
+src/test/cxx/sema/gram/class.copy.assign-nonconst-template.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/class.copy.assign-qualified-lookup.cpp	not-yet	dcl.mptr
 src/test/cxx/sema/gram/class.copy.ctor-nonconst.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.type.simple
@@ -911,7 +911,7 @@ src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	not-yet	temp.deduct
 src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	not-yet	temp.deduct.guide
 src/test/cxx/sema/gram/over.match.oper-assignment-conversion.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/over.match.viable.constraints.cpp	not-yet	temp.concept
-src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	temp.over.link
+src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/placeholder-member.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/stmt.ill-formed.cpp	not-yet	dcl.init.list
@@ -930,7 +930,7 @@ src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	not-y
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	not-yet	temp.mem
 src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	not-yet	expr.pre
 src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	not-yet	temp.dep.constexpr
-src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	not-yet	temp.over.link
+src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	agree
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	not-yet	temp.mem
 src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	agree
@@ -964,7 +964,7 @@ src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	not-yet	class.local
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	class.mfct
-src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	not-yet	temp.over.link
+src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	not-yet	abi:expressions
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	agree
@@ -974,6 +974,6 @@ src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	not-yet	
 src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	not-yet	temp.variadic
 src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	not-yet	dcl.decl
 src/test/cxx/sema/gram/type-traits-arrays.cpp	not-yet	ext:gnu_zero_length_array
-src/test/cxx/sema/gram/using-overload-set-unusable.cpp	not-yet	temp.over.link
+src/test/cxx/sema/gram/using-overload-set-unusable.cpp	agree
 src/test/cxx/sema/gram/variable-template-no-init.cpp	not-yet	temp.names
 src/test/cxx/sema/gram/variable-template-placeholder.cpp	not-yet	dcl.spec.auto

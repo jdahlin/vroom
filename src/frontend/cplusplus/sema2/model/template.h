@@ -58,6 +58,11 @@ enum class TemplateArgumentKind : uint8_t {
 /* [temp.arg]: one template-argument: a type, or a non-type parameter's
    value (its converted constant value, [temp.arg.nontype]/2, the bits of
    its type) */
+/* [temp.over.link]/5: whether two types or expressions involving
+   template parameters are equivalent; Unknown: of a form not compared
+   yet */
+enum class Equivalence : uint8_t { Same, Different, Unknown };
+
 struct TemplateArgument {
     TemplateArgumentKind kind{};
     /* a Type's type; a Value's type */

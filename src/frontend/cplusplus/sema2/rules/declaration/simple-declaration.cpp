@@ -420,11 +420,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.not_yet(id, "class.name",
                                    "a class and a variable or function of "
                                    "one name");
+        /* [temp.over.link]/1: a function and a function template of one
+           name are always two, overloads of each other */
         if (auto earlier = previous.as_template())
             if (earlier->templated() == DeclarationKind::Function)
-                return context.not_yet(id, "over.load",
-                                       "a function and a function template "
-                                       "of one name");
+                continue;
         auto function = previous.as_function();
         if (!function)
             return context.ill_formed(id, "basic.scope.declarative",

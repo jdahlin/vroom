@@ -1244,11 +1244,16 @@ Steps:
   template template-parameters, ordering of non-type arguments, and the
   point of use: `TemplateRules::complete` has no location of the use, so
   an ambiguity is reported at the primary template, not where clang does
-  ([temp.point]).
+  ([temp.point]).  Function templates overloaded and redeclared done
+  ([temp.over.link]/7 in `rules/template/equivalence.cpp`: types by
+  identity, dependent expressions node by node, a form not compared yet
+  refused), with [over.match.best]/2.4-/2.5 and [temp.func.order] (types
+  of a call's arguments, /9's references); left: packs in ordering,
+  non-deduced contexts, and expressions of forms the comparison lacks.
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids
-  done): member templates, out-of-class members of templates,
+  done; static member function templates done): member templates, out-of-class members of templates,
   variable and friend templates, `template`.
 - Later: constraints and concepts, deduction guides, class-type non-type
   arguments, the definition-time diagnostics clang gives.

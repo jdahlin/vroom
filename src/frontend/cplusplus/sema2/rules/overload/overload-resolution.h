@@ -87,6 +87,8 @@ class OverloadResolution
     Function viable(uint32_t row) const;
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
+    static Optional<Template> template_of(Function f);
+    void candidate_note(Function f);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);
     /* [over.match.viable]/3: row `f` has an implicit conversion sequence

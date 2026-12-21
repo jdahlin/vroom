@@ -96,8 +96,36 @@ static const char *fundamental_name(FundamentalType type)
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl);
 
-/* clang: a specialization's template-argument-list, "<int, 3>" (a
+/* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
+static void spell_argument(const Diagnostics &d, DiagnosticText &out,
+                           Specialization s, uint32_t i)
+{
+    TemplateArgument argument = s.argument(i);
+    Type type = s.argument_type(i);
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        spell(d, out, type, DiagnosticText());
+        break;
+    case TemplateArgumentKind::Value: {
+        uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
+        if (type.fundamental_type() == FundamentalType::Bool) {
+            if (value)
+                out.append("true");
+            else
+                out.append("false");
+            break;
+        }
+        out.append_integer(value, d.is_signed(type.fundamental_type()));
+        break;
+    }
+    case TemplateArgumentKind::Expression:
+        out.append("<expr>");
+        break;
+    }
+}
+
+/* clang: a specialization's template-argument-list, "<int, 3>" */
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s)
 {
@@ -105,30 +133,24 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
     for (uint32_t i = 0; i < s.argument_count(); i++) {
         if (i)
             out.append(", ");
-        TemplateArgument argument = s.argument(i);
-        Type type = s.argument_type(i);
-        switch (argument.kind) {
-        case TemplateArgumentKind::Type:
-            spell(d, out, type, DiagnosticText());
-            break;
-        case TemplateArgumentKind::Value: {
-            uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
-            if (type.fundamental_type() == FundamentalType::Bool) {
-                if (value)
-                    out.append("true");
-                else
-                    out.append("false");
-                break;
-            }
-            out.append_integer(value, d.is_signed(type.fundamental_type()));
-            break;
-        }
-        case TemplateArgumentKind::Expression:
-            out.append("<expr>");
-            break;
-        }
+        spell_argument(d, out, s, i);
     }
     out.append(">");
+}
+
+void Diagnostics::append_argument(DiagnosticText &out,
+                                  TemplateBindings bindings) const
+{
+    Specialization s = bindings.of;
+    Template of = s.of();
+    for (uint32_t i = 0; i < s.argument_count(); i++) {
+        if (i)
+            out.append(", ");
+        if (auto name = of.parameter(i).name)
+            append_argument(out, *name);
+        out.append(" = ");
+        spell_argument(*this, out, s, i);
+    }
 }
 
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,

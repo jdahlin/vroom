@@ -263,7 +263,44 @@ bool OverloadResolution::better(
         if (c < 0)
             some = true;
     }
-    return some;
+    if (some)
+        return true;
+    /* /2.4: "F1 is not a function template specialization and F2 is a
+       function template specialization"; /2.5: "F1 and F2 are function
+       template specializations, and the function template for F1 is more
+       specialized than the template for F2 according to the partial
+       ordering rules described in [temp.func.order]" */
+    Optional<Template> t1 = template_of(viable(f1));
+    Optional<Template> t2 = template_of(viable(f2));
+    if (!t2)
+        return false;
+    if (!t1)
+        return true;
+    TemplateRules templates(context);
+    return templates.at_least_as_specialized(*t1, *t2, arguments.size()) &&
+           !templates.at_least_as_specialized(*t2, *t1, arguments.size());
+}
+
+/* clang's "candidate function", of a template's specialization with its
+   arguments: "candidate function [with T = int]" */
+void OverloadResolution::candidate_note(Function f)
+{
+    if (template_of(f)) {
+        context.note(f.where(), "candidate {} [with {}]", candidate_kind(),
+                     TemplateBindings{*f.specialization()});
+        return;
+    }
+    context.note(f.where(), "candidate {}", candidate_kind());
+}
+
+/* the function template `f` is a specialization of, if it is one */
+Optional<Template> OverloadResolution::template_of(Function f)
+{
+    auto specialization = f.specialization();
+    if (!specialization ||
+        specialization->of().templated() != DeclarationKind::Function)
+        return none_value;
+    return specialization->of();
 }
 
 uint32_t OverloadResolution::width() const
@@ -468,7 +505,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))
-            context.note(viable(f).where(), "candidate {}", candidate_kind());
+            candidate_note(viable(f));
     return failed;
 }
 

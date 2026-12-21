@@ -527,8 +527,11 @@ class Context : public Diagnostics
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);
-    /* [basic.scope.param]: a function's parameter scope, entered */
-    void enter_function(Type returns, ParameterList parameters);
+    /* [basic.scope.param]: a function's parameter scope, entered; the
+       parameters' names those of `names` when given (a specialization's,
+       named as its template's definition names them) */
+    void enter_function(Type returns, ParameterList parameters,
+                        ParameterList names);
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
@@ -582,10 +585,15 @@ class FunctionScope
   public:
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function)
+        : FunctionScope(context, return_type, parameters, function, parameters)
+    {
+    }
+    FunctionScope(Context &context, Type return_type, ParameterList parameters,
+                  Optional<Function> function, ParameterList names)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {})
     {
-        context.enter_function(return_type, parameters);
+        context.enter_function(return_type, parameters, names);
         context.function_ = function;
     }
 

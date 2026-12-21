@@ -169,19 +169,24 @@ void Context::default_member_initializer(DataMember member,
         .nontrivial_default_constructor = true;
 }
 
-void Context::enter_function(Type returns, ParameterList parameters)
+void Context::enter_function(Type returns, ParameterList parameters,
+                             ParameterList names)
 {
     return_type = returns;
     current = Scope(storage, region(none_value, ScopeKind::FunctionParameters));
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope */
-    for (Parameter parameter : parameters)
-        if (parameter.name)
-            declare_variable(parameter.where, *parameter.name, parameter.type,
+    auto named = names.begin();
+    for (Parameter parameter : parameters) {
+        Parameter name = *named;
+        ++named;
+        if (name.name)
+            declare_variable(name.where, *name.name, parameter.type,
                              {.duration = StorageDuration::Automatic,
                               .constexpr_ = false,
                               .internal = false,
                               .defined = true});
+    }
 }
 
 DeclarationIndex Context::next_declaration() const

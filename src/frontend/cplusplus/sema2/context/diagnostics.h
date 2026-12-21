@@ -11,6 +11,7 @@
 #include "common/fail.h"
 
 #include "../model/declaration.h"
+#include "../model/template.h"
 #include "../model/type.h"
 #include "analysed.h"
 #include "diagnostic-text.h"
@@ -34,6 +35,11 @@ struct GroupedInteger {
 struct FloatingValue {
     double value;
     unsigned digits;
+};
+/* [impl.clang] a function template specialization's arguments by its
+   template's parameter names, "T = int, U = char" */
+struct TemplateBindings {
+    Specialization of;
 };
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
@@ -166,6 +172,7 @@ class Diagnostics : public SourceReader
     {
         out.append_floating(value.value, value.digits);
     }
+    void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
     int errfd;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;
