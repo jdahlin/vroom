@@ -74,6 +74,9 @@ struct TemplateArgument {
     /* a Type's type; a Value's type */
     StoredType type;
     uint32_t low = 0, high = 0;
+    /* [temp.variadic]/5: a pack expansion whose pattern is a template
+       parameter pack, `type` */
+    bool expansion = false;
     static TemplateArgument of_type(Type type)
     {
         return {.kind = TemplateArgumentKind::Type, .type = type.stored()};
@@ -122,6 +125,10 @@ class Template : public Declaration
     /* [temp.param]: its template-parameters, in order */
     uint32_t parameter_count() const;
     TemplateParameter parameter(uint32_t i) const;
+    /* [temp.variadic]/1: where its template parameter pack is, when it is
+       the last parameter: a specialization's arguments from there on are
+       the pack's */
+    Optional<uint32_t> trailing_pack() const;
     using Parameters =
         Positions<Template, TemplateParameter, &Template::parameter,
                   &Template::parameter_count>;

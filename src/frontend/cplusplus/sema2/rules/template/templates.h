@@ -322,11 +322,26 @@ class Substitution
     Optional<TemplateArgument>
     argument(TemplateParameterPosition position) const
     {
-        if (position.depth == depth)
+        /* (past the end: an empty pack's) */
+        if (position.depth == depth && position.index < arguments.size())
             return arguments[position.index];
-        if (outer && position.depth == *outer)
+        if (outer && position.depth == *outer && position.index < outers.size())
             return outers[position.index];
         return none_value;
+    }
+    /* [temp.variadic]/7: the arguments of the pack at `position` appended
+       to `made` (false: a pack this substitution leaves) */
+    bool expand(TemplateParameterPosition position,
+                ScratchFrame<TemplateArgument> &made) const
+    {
+        const SubstitutedArguments *list = &arguments;
+        if (outer && position.depth == *outer)
+            list = &outers;
+        else if (position.depth != depth)
+            return false;
+        for (uint32_t i = position.index; i < list->size(); i++)
+            made.append((*list)[i]);
+        return true;
     }
 
   private:

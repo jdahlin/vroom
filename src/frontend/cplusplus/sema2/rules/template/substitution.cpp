@@ -211,6 +211,13 @@ Substitution::substituted_arguments(SpecializationIndex written,
          context.specialization(written).arguments()) {
         if (i++ < from)
             continue;
+        /* [temp.variadic]/7: an expansion, one argument for each of the
+           pack's */
+        if (argument.expansion) {
+            auto pattern = context.bound_type(argument.type);
+            if (expand(*pattern.as_template_parameter(), made))
+                continue;
+        }
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;

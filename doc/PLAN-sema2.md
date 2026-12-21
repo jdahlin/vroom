@@ -1319,6 +1319,12 @@ Steps:
   members (analysed when the class is complete), constructors and templates
   (substituted where used); left: naming an earlier parameter (refused),
   ones added by a redeclared function template.
+- Variadic templates ([temp.variadic]), in part: template-ids of class
+  templates with a trailing type or integral pack, `T...` of a pack's name
+  in a type argument list, and their mangling.  Left: function parameter
+  packs, other expansion patterns, `sizeof...`, non-type pack
+  declarators (`int... N`), partial specializations and function templates
+  with packs.
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids

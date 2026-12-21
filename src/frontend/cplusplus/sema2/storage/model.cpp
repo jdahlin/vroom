@@ -1143,6 +1143,14 @@ DeclarationKind Template::templated() const
     return template_record(*home, slot).templated;
 }
 
+Optional<uint32_t> Template::trailing_pack() const
+{
+    uint32_t count = parameter_count();
+    if (!count || !parameter(count - 1).pack)
+        return none_value;
+    return count - 1;
+}
+
 uint32_t Template::parameter_count() const
 {
     return template_record(*home, slot).count;

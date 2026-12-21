@@ -114,6 +114,8 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
         spell(d, out, type, DiagnosticText());
+        if (argument.expansion)
+            out.append("...");
         break;
     case TemplateArgumentKind::Value: {
         uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
@@ -154,7 +156,10 @@ void Diagnostics::append_argument(DiagnosticText &out,
     for (uint32_t i = 0; i < s.argument_count(); i++) {
         if (i)
             out.append(", ");
-        if (auto name = of.parameter(i).name)
+        uint32_t parameter = i;
+        if (Optional<uint32_t> pack = of.trailing_pack(); pack && i > *pack)
+            parameter = *pack;
+        if (auto name = of.parameter(parameter).name)
             append_argument(out, *name);
         out.append(" = ");
         spell_argument(*this, out, s, i);

@@ -206,18 +206,30 @@ void Mangler::template_args(Specialization specialization,
                             Optional<Template> constrained, uint32_t from)
 {
     writer.write(itanium::Terminal::ITemplateArgs);
+    /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
+       E", an argument pack */
+    Optional<uint32_t> pack = specialization.of().trailing_pack();
     uint32_t i = 0;
     for (TemplateArgument argument : specialization.arguments()) {
+        if (pack && i == *pack)
+            writer.write(itanium::Terminal::JTemplateArgPack);
         i++;
         if (i <= from)
             continue;
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
            a parameter declared with a type-constraint */
         if (constrained)
-            if (auto constraint = constrained->parameter(i - 1).type_constraint)
+            if (auto constraint =
+                    constrained
+                        ->parameter(
+                            std::min(i - 1, constrained->parameter_count() - 1))
+                        .type_constraint)
                 type_constraint(context.expression(*constraint));
         Type argument_type = context.bound_type(argument.type);
         if (argument.kind == TemplateArgumentKind::Type) {
+            /* [abi:mangling-type]: Dp of a pack expansion */
+            if (argument.expansion)
+                writer.write(itanium::Terminal::DpPackExpansion);
             type(argument_type);
             continue;
         }
@@ -231,6 +243,11 @@ void Mangler::template_args(Specialization specialization,
             continue;
         }
         expr_primary(argument_type, argument.value());
+    }
+    if (pack) {
+        if (i == *pack)
+            writer.write(itanium::Terminal::JTemplateArgPack);
+        writer.write(itanium::Terminal::EEnd);
     }
     /* [impl.clang]: <template-args> ::= I <template-arg>+ Q
        <requires-clause expression> E */

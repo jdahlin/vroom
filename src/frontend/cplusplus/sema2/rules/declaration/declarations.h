@@ -547,6 +547,9 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
+    Checked pack_expansion(SyntaxElement ellipsis,
+                           Optional<SyntaxElement> pattern,
+                           ScratchFrame<TemplateArgument> &out);
     Checked default_arguments(syntax::TemplateHead written,
                               ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,

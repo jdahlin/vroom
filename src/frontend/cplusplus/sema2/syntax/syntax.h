@@ -709,6 +709,31 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* [temp.variadic]/5: a template-argument's type-id that is a pack
+   expansion: its `...`, the last part (none: no expansion), and the
+   pattern, a name when the type-id is a name and `...` alone */
+struct ExpandedTypeId {
+    SyntaxElement ellipsis, name;
+};
+inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
+{
+    ExpandedTypeId expanded{};
+    if (type_id.is_token())
+        return expanded;
+    uint32_t parts = 0;
+    for (SyntaxElement part : SyntaxRef(type_id).elements()) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis))
+            expanded.ellipsis = part;
+        else if (parts == 0 && !part.is_token())
+            for (SyntaxElement name : SyntaxRef(part).elements())
+                expanded.name = name;
+        parts++;
+    }
+    if (parts != 2)
+        expanded.name = SyntaxElement();
+    return expanded;
+}
+
 /*
  * [namespace.udecl]/1:
  *

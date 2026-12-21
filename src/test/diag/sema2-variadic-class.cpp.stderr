@@ -1,0 +1,2 @@
+sema2-variadic-class.cpp:5:52: error: -fsema2 does not analyse a pack expansion of this pattern yet [temp.variadic]
+sema2-variadic-class.cpp:6:1: error: too few template arguments for template 'Head' [temp.arg]
