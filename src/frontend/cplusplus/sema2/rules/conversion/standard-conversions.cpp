@@ -3,6 +3,7 @@
  * [conv.prom], [conv.integral], [conv.bool].
  */
 #include "standard-conversions.h"
+#include "../../context/expression-nodes.h"
 
 #include <array>
 
@@ -207,9 +208,9 @@ Expression ConversionRules::promote_enumeration(Expression prvalue)
     auto enumeration = prvalue.type().unqualified().as_enumeration();
     if (!enumeration || enumeration->is_scoped())
         return prvalue;
-    return context.convert(prvalue,
-                           Type::fundamental(enumeration->promotion_type()),
-                           ConversionKind::IntegralPromotion);
+    return new (context) ConversionExpression(
+        prvalue, Type::fundamental(enumeration->promotion_type()),
+        ConversionKind::IntegralPromotion);
 }
 
 Analysed<Optional<ConversionKind>>
@@ -390,8 +391,8 @@ Expression ConversionRules::apply(Expression prvalue, Type destination,
 {
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
-    return context.convert(prvalue, destination.unqualified(),
-                           classified.operation);
+    return new (context) ConversionExpression(
+        prvalue, destination.unqualified(), classified.operation);
 }
 
 /* [over.ics.scs]/3: "If that sequence contains a Conversion, the sequence
@@ -451,16 +452,16 @@ Analysed<Expression> ConversionRules::promote(Expression prvalue)
        call" (float alone is: another floating-point type is passed as it
        is) */
     if (source.fundamental_type() == FundamentalType::Float)
-        return context.convert(prvalue,
-                               Type::fundamental(FundamentalType::Double),
-                               ConversionKind::FloatingPromotion);
+        return new (context) ConversionExpression(
+            prvalue, Type::fundamental(FundamentalType::Double),
+            ConversionKind::FloatingPromotion);
     if (!source.is_integral())
         return prvalue;
     FundamentalType to = promoted(source.fundamental_type());
     if (to == source.fundamental_type())
         return prvalue;
-    return context.convert(prvalue, Type::fundamental(to),
-                           ConversionKind::IntegralPromotion);
+    return new (context) ConversionExpression(
+        prvalue, Type::fundamental(to), ConversionKind::IntegralPromotion);
 }
 
 } // namespace cplusplus::sema2

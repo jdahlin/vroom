@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
@@ -120,8 +121,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
     if (to.is_void()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return context.cast(context.location(at), operand, to.unqualified(),
-                            ConversionKind::ToVoid, kinds);
+        return new (context) ConversionExpression(
+            at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
     }
     /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
        the operand ([dcl.init.aggr]) */
@@ -143,16 +144,16 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        operand." */
     if (kinds == WrittenCast::Reinterpret && from == result &&
         (from.is_integral() || from.is_enumeration() || from.as_pointer()))
-        return context.cast(context.location(at), *value, result,
-                            ConversionKind::Identity, kinds);
+        return new (context) ConversionExpression(
+            at, *value, result, ConversionKind::Identity, kinds);
     if (result.is_enumeration() || from.is_enumeration()) {
         auto kind = enumeration_cast(*value, result);
         if (!kind)
             return kind.failure();
         if (!*kind || !by_static)
             return no_cast(at, kinds, *value, to);
-        return context.cast(context.location(at), *value, result, **kind,
-                            kinds);
+        return new (context)
+            ConversionExpression(at, *value, result, **kind, kinds);
     }
     /* [expr.static.cast]/4 by [conv]: the standard conversions of
        arithmetic types, and a pointer to bool ([conv.bool]) */
@@ -168,8 +169,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
             return classified.failure();
         if (!*classified)
             return no_cast(at, kinds, *value, to);
-        return context.cast(context.location(at), *value, result,
-                            (*classified)->operation, kinds);
+        return new (context) ConversionExpression(
+            at, *value, result, (*classified)->operation, kinds);
     }
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */

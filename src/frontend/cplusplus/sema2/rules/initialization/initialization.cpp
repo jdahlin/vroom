@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -150,19 +151,24 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
 {
     Type type = destination.unqualified();
     if (type.as_pointer()) {
-        Expression zero =
-            context.prvalue_literal(at, Type::fundamental(FundamentalType::Int),
-                                    0, LiteralCategory::Integer);
-        return context.convert(zero, type, ConversionKind::NullPointer);
+        Expression zero = new (context)
+            LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
+                              LiteralCategory::Integer);
+        return new (context)
+            ConversionExpression(zero, type, ConversionKind::NullPointer);
     }
     if (type == Type::fundamental(FundamentalType::StdNullptrT))
-        return context.prvalue_literal(at, type, 0, LiteralCategory::Pointer);
+        return new (context)
+            LiteralExpression(at, type, 0, LiteralCategory::Pointer);
     if (type == Type::fundamental(FundamentalType::Bool))
-        return context.prvalue_literal(at, type, 0, LiteralCategory::Boolean);
+        return new (context)
+            LiteralExpression(at, type, 0, LiteralCategory::Boolean);
     if (type.is_floating_point())
-        return context.prvalue_literal(at, type, 0, LiteralCategory::Floating);
+        return new (context)
+            LiteralExpression(at, type, 0, LiteralCategory::Floating);
     if (type.is_integral())
-        return context.prvalue_literal(at, type, 0, LiteralCategory::Integer);
+        return new (context)
+            LiteralExpression(at, type, 0, LiteralCategory::Integer);
     return context.not_yet(at, "dcl.init", "value-initialization of this type");
 }
 
@@ -376,7 +382,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return initializer;
     if (initializer.type().as_class())
         return class_copy(initializer);
-    return context.lvalue_to_rvalue(initializer);
+    return new (context) LvalueToRvalue{initializer};
 }
 
 /* [class.copy.ctor]/14: "The implicitly-defined copy/move constructor for
@@ -393,7 +399,7 @@ Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
     if (glvalue.type().is_volatile())
         return context.not_yet(glvalue.where(), "class.copy.ctor",
                                "copying a volatile object of class type");
-    return context.lvalue_to_rvalue(glvalue);
+    return new (context) LvalueToRvalue{glvalue};
 }
 
 /* [dcl.init]/17.9: an object of a type other than a pointer's from an
@@ -713,7 +719,7 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
         return e;
     if (e.type().as_class())
         return class_copy(e);
-    return context.lvalue_to_rvalue(e);
+    return new (context) LvalueToRvalue{e};
 }
 
 /* [conv.array]/1: "An lvalue or rvalue of type 'array of N T' or 'array
@@ -723,11 +729,12 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
 Analysed<Expression> InitializationRules::pointer_value(Expression e)
 {
     if (auto array = e.type().as_array())
-        return context.convert(e, context.pointer_to(array->element()),
-                               ConversionKind::ArrayToPointer);
+        return new (context)
+            ConversionExpression(e, context.pointer_to(array->element()),
+                                 ConversionKind::ArrayToPointer);
     if (e.type().as_function_type())
-        return context.convert(e, context.pointer_to(e.type()),
-                               ConversionKind::FunctionToPointer);
+        return new (context) ConversionExpression(
+            e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
     return prvalue(e);
 }
 
@@ -743,8 +750,8 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
     if (initializer.is_null_pointer_constant())
-        return context.convert(initializer, destination,
-                               ConversionKind::NullPointer);
+        return new (context) ConversionExpression(initializer, destination,
+                                                  ConversionKind::NullPointer);
     /* [conv.array]/1, [conv.func]/1: an array or a function as a value is
        a pointer to it, which the conversions below may convert further */
     if (source.as_array() || source.as_function_type()) {
@@ -776,7 +783,8 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         return no_conversion(declared, written);
     if ((*classified)->operation == ConversionKind::Identity)
         return *value;
-    return context.convert(*value, destination, (*classified)->operation);
+    return new (context)
+        ConversionExpression(*value, destination, (*classified)->operation);
 }
 
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
@@ -836,7 +844,7 @@ InitializationRules::bind_reference(ReferenceType reference,
     if (t1.as_class() && compatible &&
         initializer.category() != ValueCategory::Lvalue) {
         if (initializer.is_prvalue())
-            return context.materialize(initializer);
+            return new (context) Materialize{initializer};
         return initializer;
     }
     /* 5.4.4: "if T1 is reference-related to T2 ... if the reference is
@@ -867,7 +875,7 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
             return context.not_yet(argument.where(), "dcl.init.ref",
                                    "binding a reference to a temporary");
         if (argument.is_prvalue())
-            return context.materialize(argument);
+            return new (context) Materialize{argument};
         return argument;
     }
     auto value = pointer_value(argument);

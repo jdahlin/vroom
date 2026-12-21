@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
@@ -129,8 +130,8 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     if (x.is_scoped_enumeration() || y.is_scoped_enumeration()) {
         if (!compares(op) || !(x == y))
             return invalid_operands(at, left, right);
-        return context.binary(context.location(at), op, *a, *b,
-                              Type::fundamental(FundamentalType::Bool));
+        return new (context) BinaryExpression(
+            at, op, *a, *b, Type::fundamental(FundamentalType::Bool));
     }
     /* [expr.mul]/2: "the operands of % shall have integral or unscoped
        enumeration type"; [expr.shift]/1, [expr.bit.and]/1, [expr.xor]/1,
@@ -172,7 +173,7 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
         if (!compares(op))
             type = *common;
     }
-    return context.binary(context.location(at), op, l, r, type);
+    return new (context) BinaryExpression(at, op, l, r, type);
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

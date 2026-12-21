@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -194,12 +195,11 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     }
     auto variable = found.first()->as_variable();
     if (variable)
-        return context.name_expression(context.location(identifier), *variable);
+        return new (context) VariableName(identifier, *variable);
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
     if (auto enumerator = found.first()->as_enumerator())
-        return context.enumerator_expression(context.location(identifier),
-                                             *enumerator);
+        return new (context) EnumeratorName(identifier, *enumerator);
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
     auto function = found.first()->as_function();
@@ -212,7 +212,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of anything but a variable or one "
                                "function");
-    return context.function_name(context.location(identifier), *function);
+    return new (context) FunctionName(identifier, *function);
 }
 
 /*
@@ -301,8 +301,7 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
             return context.ill_formed(syntax::unary_operand(written),
                                       "expr.unary.op",
                                       "the address of an rvalue");
-        return context.address_of(at, *operand,
-                                  context.pointer_to(operand->type()));
+        return new (context) AddressOf(at, *operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall
        be a prvalue of type 'pointer to T', where T is an object or
@@ -322,7 +321,7 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return context.ill_formed(syntax::unary_operand(written),
                                   "expr.unary.op",
                                   "indirection through a pointer to void");
-    return context.indirection(at, *pointer, type->pointee());
+    return new (context) Indirection(at, *pointer, type->pointee());
 }
 
 /* [expr.unary.op]/7-/10: the unary +, -, ! and ~ */
@@ -353,7 +352,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
             return converted.failure();
         if (!*converted)
             return invalid_argument(written, *operand);
-        return context.unary(at, op, **converted, boolean);
+        return new (context) UnaryExpression(at, op, **converted, boolean);
     }
     /* /7: "The operand of the unary + operator shall have arithmetic,
        unscoped enumeration, or pointer type and the result is the value of
@@ -369,15 +368,16 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
             return context.not_yet(written, "expr.unary.op",
                                    unmodelled->operation);
-        return context.unary(at, op, operand_value, type);
+        return new (context) UnaryExpression(at, op, operand_value, type);
     }
     if (!type.is_integral())
         return invalid_argument(written, *operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
     FundamentalType promoted = conversions.promoted(type.fundamental_type());
-    return context.unary(at, op, conversions.integral(operand_value, promoted),
-                         Type::fundamental(promoted));
+    return new (context)
+        UnaryExpression(at, op, conversions.integral(operand_value, promoted),
+                        Type::fundamental(promoted));
 }
 
 /* clang: "invalid argument type 'T' to unary expression" */
@@ -399,9 +399,8 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
        a prvalue of type std::nullptr_t" */
     case StandardKeyword::Nullptr:
-        return context.prvalue_literal(
-            context.location(token),
-            Type::fundamental(FundamentalType::StdNullptrT), 0,
+        return new (context) LiteralExpression(
+            token, Type::fundamental(FundamentalType::StdNullptrT), 0,
             LiteralCategory::Pointer);
     case StandardKeyword::True:
     case StandardKeyword::False:

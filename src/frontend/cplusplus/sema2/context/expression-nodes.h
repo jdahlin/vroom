@@ -1,0 +1,399 @@
+/*
+ * expression-nodes.h: expressions that make themselves.  A node's
+ * constructor builds its record; operator new(size_t, Context &) gives it
+ * a staging slot of the context; the node converts to Expression, which
+ * appends the record to the table.  A rule writes
+ *
+ *     return new (context) BinaryExpression(at, op, l, r, type);
+ *
+ * (`at` the syntax written or a Location)
+ *
+ * and Context keeps no factory per kind.  A node is never kept: the
+ * slot is reused (a ring of Context::staged_nodes, so a node's operands
+ * may make their own in its new-initializer).
+ */
+#pragma once
+
+#include "context.h"
+
+namespace cplusplus::sema2
+{
+
+/* what every node shares: its context and its record */
+class ExpressionNode
+{
+  public:
+    static void *operator new(size_t size, Context &context);
+    /* (pairs with the above; the slot is the context's) */
+    static void operator delete(void *, Context &)
+    {
+    }
+
+  protected:
+    /* `at`: a Location, or the syntax written, located through the
+       context operator new recorded */
+    template <class At>
+    // `context` is operator new's, kept: NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+    ExpressionNode(At at, Type type, ValueCategory category,
+                   ExpressionKind kind,
+                   const Storage::ExpressionRecord::Payload &payload)
+        : record({.type = type.stored(),
+                  .category = category,
+                  .kind = kind,
+                  .where = place(at),
+                  .payload = payload})
+    {
+    }
+
+    /* the record's type, once the context can make it */
+    void typed(Type type)
+    {
+        record.type = type.stored();
+    }
+    Type pointer_to(Type pointee) const
+    {
+        return context->pointer_to(pointee);
+    }
+    /* [expr.call]/14: a call's type and value category, of a function
+       returning `result` */
+    void returns(Type result);
+    /* `expressions`, appended to the storage's lists together */
+    Run<ExpressionIndex>
+    listed(CheckedSpan<const Expression> expressions) const;
+    /* the context the node is made in, and its storage */
+    Context &made_in() const
+    {
+        return *context;
+    }
+    Storage &storage() const
+    {
+        return context->storage;
+    }
+
+  private:
+    static Location place(Location at)
+    {
+        return at;
+    }
+    /* the syntax written: a SyntaxRef, a SyntaxElement or a view */
+    template <class Written> Location place(Written at) const
+    {
+        return context->location(at);
+    }
+    friend class Expression;
+    /* the record appended to the table, as a handle */
+    static Expression append(const ExpressionNode *made);
+    /* set by operator new, before the constructor runs: kept by it */
+    Context *context;
+
+  protected:
+    /* (after `context`, which its initializer reads) */
+    Storage::ExpressionRecord record;
+};
+/* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `result` */
+struct BinaryExpression : ExpressionNode {
+    template <class At>
+    BinaryExpression(At at, BinaryOperator op, Expression left,
+                     Expression right, Type result)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::Binary,
+              {.binary = {
+                   .left = left.index(), .right = right.index(), .op = op}})
+    {
+    }
+};
+
+/* [expr.unary.op]/7-/10: op `operand`, a prvalue of `result` */
+struct UnaryExpression : ExpressionNode {
+    template <class At>
+    UnaryExpression(At at, UnaryOperator op, Expression operand, Type result)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::Unary,
+              {.unary_operation = {.operand = operand.index(), .op = op}})
+    {
+    }
+};
+
+/* [expr.unary.op]/3: &operand, "a prvalue of type 'pointer to T'" */
+struct AddressOf : ExpressionNode {
+    template <class At>
+    AddressOf(At at, Expression operand)
+        : ExpressionNode(at, operand.type(), ValueCategory::Prvalue,
+                         ExpressionKind::AddressOf,
+                         {.unary = {.glvalue = operand.index()}})
+    {
+        typed(pointer_to(operand.type()));
+    }
+};
+
+/* [expr.unary.op]/1: *operand, an lvalue of type `object` */
+struct Indirection : ExpressionNode {
+    template <class At>
+    Indirection(At at, Expression operand, Type object)
+        : ExpressionNode(at, object, ValueCategory::Lvalue,
+                         ExpressionKind::Indirection,
+                         {.unary = {.glvalue = operand.index()}})
+    {
+    }
+};
+
+/* [lex.literal]: a literal's value, a prvalue of `result` */
+struct LiteralExpression : ExpressionNode {
+    template <class At>
+    LiteralExpression(At at, Type result, uint64_t value,
+                      LiteralCategory category)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::Literal,
+              {.literal = {.low = static_cast<uint32_t>(value),
+                           .high = static_cast<uint32_t>(value >> 32),
+                           .category = category}})
+    {
+    }
+};
+
+/* a type trait's `value`, of `trait` asked about `arguments` (one or two
+   types), a prvalue of `result` */
+struct TypeTraitExpression : ExpressionNode {
+    template <class At>
+    TypeTraitExpression(At at, Type result, uint32_t value, TypeTraitKind trait,
+                        CheckedSpan<const Type> arguments)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::TypeTrait,
+                         {.type_trait = {.value = value}})
+    {
+        Storage::TypeTraitRecord asked{
+            .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
+        for (size_t i = 0; i < arguments.size(); i++)
+            asked.arguments[i] = arguments[i].stored();
+        record.payload.type_trait.record = storage().type_traits.append(asked);
+    }
+};
+
+/* [expr.unary.noexcept]: noexcept(operand), `value`, a prvalue of
+   `result` */
+struct NoexceptResult : ExpressionNode {
+    template <class At>
+    NoexceptResult(At at, Type result, Expression operand, bool value)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::Noexcept,
+              {.noexcept_ = {.operand = operand.index(), .value = value}})
+    {
+    }
+};
+
+/* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
+struct EnumeratorName : ExpressionNode {
+    template <class At>
+    EnumeratorName(At at, Enumerator enumerator)
+        : ExpressionNode(at, enumerator.type(), ValueCategory::Prvalue,
+                         ExpressionKind::Enumerator,
+                         {.name = {.declaration = enumerator.index()}})
+    {
+    }
+};
+
+/* [expr.prim.id.unqual]/2: a variable's name, an lvalue; [expr.type]/1:
+   "If an expression initially has the type 'reference to T', the type is
+   adjusted to T prior to any further analysis" (a reference names its
+   object) */
+class VariableName : public ExpressionNode
+{
+  public:
+    template <class At>
+    VariableName(At at, Variable variable)
+        : ExpressionNode(at, referred(variable.type()), ValueCategory::Lvalue,
+                         ExpressionKind::Name,
+                         {.name = {.declaration = variable.index()}})
+    {
+    }
+
+  private:
+    static Type referred(Type type)
+    {
+        if (auto reference = type.as_reference())
+            return reference->referred();
+        return type;
+    }
+};
+
+/* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
+struct FunctionName : ExpressionNode {
+    template <class At>
+    FunctionName(At at, Function function)
+        : ExpressionNode(at, function.return_type(), ValueCategory::Lvalue,
+                         ExpressionKind::Name,
+                         {.name = {.declaration = function.index()}})
+    {
+        typed(made_in().type_of(function));
+    }
+};
+
+/* [conv.lval]/1: the prvalue of a glvalue's value; "If T is a non-class
+   type, the type of the prvalue is the cv-unqualified version of T" (a
+   class type's copy is refused before) */
+struct LvalueToRvalue : ExpressionNode {
+    explicit LvalueToRvalue(Expression glvalue);
+};
+
+/* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue; a cast's
+   conversion is written at the cast only for a reinterpret_cast
+   ([expr.const]/5.15's note points there; another's faults are its
+   operand's) */
+struct ConversionExpression : ExpressionNode {
+    ConversionExpression(Expression prvalue, Type to, ConversionKind conversion,
+                         WrittenCast written = WrittenCast::Implicit)
+        : ExpressionNode(prvalue.where(), to, ValueCategory::Prvalue,
+                         ExpressionKind::Conversion,
+                         {.conversion = {.prvalue = prvalue.index(),
+                                         .conversion = conversion,
+                                         .written = written}})
+    {
+    }
+    template <class At>
+    ConversionExpression(At at, Expression prvalue, Type to,
+                         ConversionKind conversion, WrittenCast written)
+        : ConversionExpression(prvalue, to, conversion, written)
+    {
+        if (written == WrittenCast::Reinterpret)
+            record.where = made_in().location(at);
+    }
+};
+
+/* [expr.ass]: `object` (a modifiable lvalue) given `value`, of E1 op= E2
+   by `compound`; `operand` the right operand's prvalue */
+struct AssignmentExpression : ExpressionNode {
+    template <class At>
+    AssignmentExpression(At at, Expression object, Expression operand,
+                         Expression value, Optional<BinaryOperator> compound)
+        : ExpressionNode(
+              at, object.type(), ValueCategory::Lvalue,
+              ExpressionKind::Assignment,
+              {.assignment = {.object = object.index(),
+                              .value = value.index(),
+                              .operand = operand.index(),
+                              .op = BinaryOperator::Add,
+                              .compound = static_cast<bool>(compound)}})
+    {
+        if (compound)
+            record.payload.assignment.op = *compound;
+    }
+};
+
+/* E1's value inside E1 op= E2's value, a prvalue of `result` */
+struct AssignedValue : ExpressionNode {
+    template <class At>
+    AssignedValue(At at, Type result)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::Assigned, {})
+    {
+    }
+};
+
+/* [expr.call]: `function` called with `arguments`, each converted */
+struct CallExpression : ExpressionNode {
+    template <class At>
+    CallExpression(At at, Function function,
+                   const ScratchFrame<Expression> &arguments)
+        : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
+                         ExpressionKind::Call,
+                         {.call = {.function = function.index()}})
+    {
+        returns(function.return_type());
+        record.payload.call.arguments = listed(arguments.span());
+    }
+};
+
+/* [expr.call]/2: a call of the non-static member function `function` for
+   the object `object_pointer` points to, its arguments converted */
+struct MemberCall : ExpressionNode {
+    template <class At>
+    MemberCall(At at, Function function, Expression object_pointer,
+               const ScratchFrame<Expression> &arguments)
+        : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
+                         ExpressionKind::MemberCall,
+                         {.call = {.function = function.index()}})
+    {
+        returns(function.return_type());
+        /* (the object's pointer first, then the arguments: one run) */
+        ScratchFrame<Expression> all(made_in().scratch);
+        all.append(object_pointer);
+        for (Expression argument : arguments)
+            all.append(argument);
+        record.payload.call.arguments = listed(all.span());
+    }
+};
+
+/* [expr.call]/1: a call through `callee`, a prvalue of function pointer
+   type, its arguments converted; [expr.call]/14 as of a call of a named
+   function, of the function type `callee` points to */
+struct IndirectCall : ExpressionNode {
+    template <class At>
+    IndirectCall(At at, Expression callee,
+                 const ScratchFrame<Expression> &arguments)
+        : ExpressionNode(at, callee.type(), ValueCategory::Prvalue,
+                         ExpressionKind::IndirectCall,
+                         {.call_through = {.callee = callee.index()}})
+    {
+        returns(callee.type()
+                    .as_pointer()
+                    ->pointee()
+                    .as_function_type()
+                    ->return_type());
+        record.payload.call_through.arguments = listed(arguments.span());
+    }
+};
+
+/* [expr.prim.this]/2: `this`, a prvalue of type `pointer` */
+struct ThisPointer : ExpressionNode {
+    template <class At>
+    ThisPointer(At at, Type pointer)
+        : ExpressionNode(at, pointer, ValueCategory::Prvalue,
+                         ExpressionKind::This, {})
+    {
+    }
+};
+
+/* [expr.ref]/6.2: `member` of the object `object` designates, of `result`
+   and `category` (written E1->E2 when `arrow`) */
+struct DataMemberAccess : ExpressionNode {
+    template <class At>
+    DataMemberAccess(At at, Expression object, DataMember member, Type result,
+                     ValueCategory category, bool arrow)
+        : ExpressionNode(at, result, category, ExpressionKind::Member,
+                         {.member = {.object = object.index(),
+                                     .member = member.index(),
+                                     .arrow = arrow}})
+    {
+    }
+};
+
+/* [expr.sizeof], [expr.alignof]: `value`, of type `result`, measured of
+   `operand` (unevaluated) or of the type-id's `measured` */
+struct SizeOf : ExpressionNode {
+    template <class At>
+    SizeOf(At at, Type result, uint32_t value, bool alignof_,
+           Optional<Expression> operand, Type measured)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::SizeOf,
+              {.measured = {.value = value,
+                            .of = {.type = measured.stored()},
+                            .alignof_ = alignof_,
+                            .of_expression = static_cast<bool>(operand)}})
+    {
+        if (operand)
+            record.payload.measured.of.operand = operand->index();
+    }
+};
+
+/* [conv.rval]: the temporary materialization conversion of a prvalue of
+   class type, an xvalue of its type */
+struct Materialize : ExpressionNode {
+    explicit Materialize(Expression prvalue)
+        : ExpressionNode(prvalue.where(), prvalue.type(), ValueCategory::Xvalue,
+                         ExpressionKind::Materialize,
+                         {.unary = {.glvalue = prvalue.index()}})
+    {
+    }
+};
+
+} // namespace cplusplus::sema2

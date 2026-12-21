@@ -4,6 +4,7 @@
  * operands (the model has no long double values yet).
  */
 #include "standard-conversions.h"
+#include "../../context/expression-nodes.h"
 
 namespace cplusplus::sema2
 {
@@ -35,7 +36,8 @@ Expression ConversionRules::integral(Expression prvalue, FundamentalType to)
     ConversionKind kind = ConversionKind::Integral;
     if (promoted(from) == to)
         kind = ConversionKind::IntegralPromotion;
-    return context.convert(prvalue, Type::fundamental(to), kind);
+    return new (context)
+        ConversionExpression(prvalue, Type::fundamental(to), kind);
 }
 
 /* [expr.arith.conv]/1: "Many binary operators that expect operands of

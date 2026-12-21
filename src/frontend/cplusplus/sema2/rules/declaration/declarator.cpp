@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
 #include "../../model/namespace.h"
@@ -408,7 +409,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return context.not_yet(bound, "conv", "an array bound of this type");
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
-        prvalue = context.lvalue_to_rvalue(prvalue);
+        prvalue = new (context) LvalueToRvalue{prvalue};
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)

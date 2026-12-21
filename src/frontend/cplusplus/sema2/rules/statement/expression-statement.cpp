@@ -5,6 +5,7 @@
  *         expression_opt ;
  */
 #include "statements.h"
+#include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -45,7 +46,7 @@ StatementRules::expression_statement(ExpressionStatement written)
             return context.not_yet(operand, "expr.context",
                                    "a discarded volatile object of class "
                                    "type");
-        discarded = context.lvalue_to_rvalue(discarded);
+        discarded = new (context) LvalueToRvalue{discarded};
     }
     return context.expression_statement(at, discarded);
 }

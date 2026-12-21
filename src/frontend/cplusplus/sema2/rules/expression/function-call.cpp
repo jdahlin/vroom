@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
@@ -269,7 +270,7 @@ ExpressionRules::named_call(SyntaxElement callee, Name name, LookupResult found,
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return context.call(context.location(callee), *best, converted);
+    return new (context) CallExpression(callee, *best, converted);
 }
 
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
@@ -315,10 +316,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                  sequences, 1, &converted);
     if (!passed)
         return passed.failure();
-    Expression pointer = context.address_of(object.where(), object,
-                                            context.pointer_to(object.type()));
-    return context.member_call(context.location(callee), *best, pointer,
-                               converted);
+    Expression pointer = new (context) AddressOf(object.where(), object);
+    return new (context) MemberCall(callee, *best, pointer, converted);
 }
 
 /* [expr.call]/1: "For a call to a non-member function or to a static
@@ -376,7 +375,7 @@ ExpressionRules::call_through(PostfixOperationCall call,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return context.call_through(context.location(callee), *pointer, converted);
+    return new (context) IndirectCall(callee, *pointer, converted);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

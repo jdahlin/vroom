@@ -3,26 +3,12 @@
  * is.
  */
 #include "context.h"
+#include "expression-nodes.h"
 
 #include <algorithm>
 
 namespace cplusplus::sema2
 {
-
-Expression Context::prvalue_literal(Location at, Type type, uint64_t value,
-                                    LiteralCategory category)
-{
-    return Expression(
-        storage,
-        storage.expressions.append(
-            {.type = type.stored(),
-             .category = ValueCategory::Prvalue,
-             .kind = ExpressionKind::Literal,
-             .where = at,
-             .payload = {.literal = {.low = static_cast<uint32_t>(value),
-                                     .high = static_cast<uint32_t>(value >> 32),
-                                     .category = category}}}));
-}
 
 void Context::mark_lowering_nonconstant(Expression e)
 {
@@ -36,156 +22,6 @@ void Context::parenthesized(Expression e)
         count++;
 }
 
-Expression Context::type_trait(Location at, Type type, uint32_t value,
-                               TypeTraitKind trait,
-                               CheckedSpan<const Type> arguments)
-{
-    Storage::TypeTraitRecord record{
-        .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
-    for (size_t i = 0; i < arguments.size(); i++)
-        record.arguments[i] = arguments[i].stored();
-    TypeTraitIndex index = storage.type_traits.append(record);
-    return Expression(
-        storage,
-        storage.expressions.append(
-            {.type = type.stored(),
-             .category = ValueCategory::Prvalue,
-             .kind = ExpressionKind::TypeTrait,
-             .where = at,
-             .payload = {.type_trait = {.value = value, .record = index}}}));
-}
-
-Expression Context::noexcept_result(Location at, Type type, Expression operand,
-                                    bool value)
-{
-    return Expression(storage,
-                      storage.expressions.append(
-                          {.type = type.stored(),
-                           .category = ValueCategory::Prvalue,
-                           .kind = ExpressionKind::Noexcept,
-                           .where = at,
-                           .payload = {.noexcept_ = {.operand = operand.index(),
-                                                     .value = value}}}));
-}
-
-Expression Context::size_of(Location at, Type type, uint32_t value,
-                            bool alignof_, Optional<Expression> operand,
-                            Type measured)
-{
-    Storage::ExpressionRecord::Measured payload{
-        .value = value,
-        .of = {.type = measured.stored()},
-        .alignof_ = alignof_,
-        .of_expression = static_cast<bool>(operand)};
-    if (operand)
-        payload.of.operand = operand->index();
-    return Expression(storage, storage.expressions.append(
-                                   {.type = type.stored(),
-                                    .category = ValueCategory::Prvalue,
-                                    .kind = ExpressionKind::SizeOf,
-                                    .where = at,
-                                    .payload = {.measured = payload}}));
-}
-
-Expression Context::member_access(Location at, Expression object,
-                                  DataMember member, Type type,
-                                  ValueCategory category, bool arrow)
-{
-    return Expression(storage,
-                      storage.expressions.append(
-                          {.type = type.stored(),
-                           .category = category,
-                           .kind = ExpressionKind::Member,
-                           .where = at,
-                           .payload = {.member = {.object = object.index(),
-                                                  .member = member.index(),
-                                                  .arrow = arrow}}}));
-}
-
-/* [expr.type]/1: an expression's type, a reference's adjusted to T */
-static Type referred_type(Type type)
-{
-    if (auto reference = type.as_reference())
-        return reference->referred();
-    return type;
-}
-
-Expression Context::enumerator_expression(Location at, Enumerator enumerator)
-{
-    return Expression(
-        storage,
-        storage.expressions.append(
-            {.type = enumerator.type().stored(),
-             .category = ValueCategory::Prvalue,
-             .kind = ExpressionKind::Enumerator,
-             .where = at,
-             .payload = {.name = {.declaration = enumerator.index()}}}));
-}
-
-Expression Context::name_expression(Location at, Variable variable)
-{
-    return Expression(
-        storage, storage.expressions.append(
-                     /* [expr.type]/1: "If an expression initially has the
-                        type 'reference to T', the type is adjusted to T
-                        prior to any further analysis"; a reference
-                        names its object, an lvalue ([expr.prim.id.unqual]/2) */
-                     {.type = referred_type(variable.type()).stored(),
-                      .category = ValueCategory::Lvalue,
-                      .kind = ExpressionKind::Name,
-                      .where = at,
-                      .payload = {.name = {.declaration = variable.index()}}}));
-}
-
-Expression Context::lvalue_to_rvalue(Expression glvalue)
-{
-    /* [expr.ass]/5: "A simple assignment whose left operand is of a
-       volatile-qualified type is deprecated ([depr.volatile.type]) unless
-       the (possibly parenthesized) assignment is a discarded-value
-       expression or an unevaluated operand" (clang warns of its value
-       read, at the assignment) */
-    if (glvalue.kind() == ExpressionKind::Assignment &&
-        !glvalue.compound_operator() && glvalue.type().is_volatile())
-        warning(glvalue.assigned_object().where(), "deprecated-volatile",
-                "use of result of assignment to object of volatile-qualified "
-                "type '{}' is deprecated",
-                glvalue.type());
-    return Expression(
-        storage,
-        storage.expressions.append(
-            /* [conv.lval]/1: "If T is a non-class type, the type of the
-               prvalue is the cv-unqualified version of T" (a class type's
-               copy is refused before) */
-            {.type = glvalue.type().unqualified().stored(),
-             .category = ValueCategory::Prvalue,
-             .kind = ExpressionKind::LvalueToRvalue,
-             .where = glvalue.where(),
-             .payload = {.lvalue_to_rvalue = {.glvalue = glvalue.index()}}}));
-}
-
-Expression Context::convert(Expression prvalue, Type to,
-                            ConversionKind conversion, WrittenCast written)
-{
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = to.stored(),
-                      .category = ValueCategory::Prvalue,
-                      .kind = ExpressionKind::Conversion,
-                      .where = prvalue.where(),
-                      .payload = {.conversion = {.prvalue = prvalue.index(),
-                                                 .conversion = conversion,
-                                                 .written = written}}}));
-}
-
-Expression Context::cast(Location at, Expression prvalue, Type to,
-                         ConversionKind conversion, WrittenCast written)
-{
-    Expression made = convert(prvalue, to, conversion, written);
-    if (written == WrittenCast::Reinterpret)
-        storage.expressions[made.index()].where = at;
-    return made;
-}
-
 Type Context::type_of(Function function)
 {
     ScratchFrame<Type> types(scratch);
@@ -196,109 +32,85 @@ Type Context::type_of(Function function)
                              parameters.variadic(), parameters.non_throwing());
 }
 
-Expression Context::function_name(Location at, Function function)
+void *ExpressionNode::operator new(size_t size, Context &context)
 {
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = type_of(function).stored(),
-                      .category = ValueCategory::Lvalue,
-                      .kind = ExpressionKind::Name,
-                      .where = at,
-                      .payload = {.name = {.declaration = function.index()}}}));
+    static_assert(sizeof(ExpressionNode) <= sizeof(Context::StagedNode));
+    (void)size;
+    void *slot = context.staged_nodes[context.staged_next].bytes.data();
+    context.staged_next = (context.staged_next + 1) % Context::staged_count;
+    /* the constructor keeps `context`: a base's member it leaves alone */
+    static_cast<ExpressionNode *>(slot)->context = &context;
+    return slot;
 }
 
-Expression Context::address_of(Location at, Expression operand, Type pointer)
+Expression::Expression(const ExpressionNode *made)
+    : Expression(ExpressionNode::append(made))
 {
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = pointer.stored(),
-                      .category = ValueCategory::Prvalue,
-                      .kind = ExpressionKind::AddressOf,
-                      .where = at,
-                      .payload = {.unary = {.glvalue = operand.index()}}}));
 }
 
-Expression Context::assignment(Location at, Expression object,
-                               Expression operand, Expression value,
-                               Optional<BinaryOperator> compound)
+Expression ExpressionNode::append(const ExpressionNode *made)
 {
-    binaries++;
-    BinaryOperator op = BinaryOperator::Add;
-    if (compound)
-        op = *compound;
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = object.type().stored(),
-                      .category = ValueCategory::Lvalue,
-                      .kind = ExpressionKind::Assignment,
-                      .where = at,
-                      .payload = {.assignment = {.object = object.index(),
-                                                 .value = value.index(),
-                                                 .operand = operand.index(),
-                                                 .op = op,
-                                                 .compound = static_cast<bool>(
-                                                     compound)}}}));
+    Context &context = *made->context;
+    const Storage::ExpressionRecord &record = made->record;
+    /* how many operators were applied (binary_count) */
+    if (record.kind == ExpressionKind::Binary ||
+        record.kind == ExpressionKind::Unary ||
+        record.kind == ExpressionKind::Assignment)
+        context.binaries++;
+    return {context.storage, context.storage.expressions.append(record)};
 }
 
-Expression Context::assigned(Location at, Type type)
+/* [expr.call]/14: "A function call is an lvalue if the result type is an
+   lvalue reference type or an rvalue reference to function type, an
+   xvalue if the result type is an rvalue reference to object type, and a
+   prvalue otherwise" (no function type is referred to yet), the type
+   adjusted to T ([expr.type]/1); [expr.type]/2: "If a prvalue initially
+   has the type cv T, where T is a cv-unqualified non-class, non-array
+   type, the type of the expression is adjusted to T" (a class's cv
+   stays) */
+void ExpressionNode::returns(Type result)
 {
-    return Expression(
-        storage, storage.expressions.append({.type = type.stored(),
-                                             .category = ValueCategory::Prvalue,
-                                             .kind = ExpressionKind::Assigned,
-                                             .where = at,
-                                             .payload = {}}));
+    ValueCategory category = ValueCategory::Prvalue;
+    if (auto reference = result.as_reference()) {
+        category = ValueCategory::Xvalue;
+        if (reference->is_lvalue())
+            category = ValueCategory::Lvalue;
+        result = reference->referred();
+    } else if (!result.as_class()) {
+        result = result.unqualified();
+    }
+    record.type = result.stored();
+    record.category = category;
 }
 
-Expression Context::unary(Location at, UnaryOperator op, Expression operand,
-                          Type type)
+Run<ExpressionIndex>
+ExpressionNode::listed(CheckedSpan<const Expression> expressions) const
 {
-    binaries++;
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = type.stored(),
-                      .category = ValueCategory::Prvalue,
-                      .kind = ExpressionKind::Unary,
-                      .where = at,
-                      .payload = {.unary_operation = {
-                                      .operand = operand.index(), .op = op}}}));
+    List<ExpressionIndex> &lists = context->storage.expression_lists;
+    Run<ExpressionIndex> run{.first = lists.next(),
+                             .count = expressions.size()};
+    for (Expression e : expressions)
+        lists.append(e.index());
+    return run;
 }
 
-Expression Context::binary(Location at, BinaryOperator op, Expression left,
-                           Expression right, Type type)
+LvalueToRvalue::LvalueToRvalue(Expression glvalue)
+    : ExpressionNode(glvalue.where(), glvalue.type().unqualified(),
+                     ValueCategory::Prvalue, ExpressionKind::LvalueToRvalue,
+                     {.lvalue_to_rvalue = {.glvalue = glvalue.index()}})
 {
-    binaries++;
-    return Expression(storage,
-                      storage.expressions.append(
-                          {.type = type.stored(),
-                           .category = ValueCategory::Prvalue,
-                           .kind = ExpressionKind::Binary,
-                           .where = at,
-                           .payload = {.binary = {.left = left.index(),
-                                                  .right = right.index(),
-                                                  .op = op}}}));
-}
-
-Expression Context::materialize(Expression prvalue)
-{
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = prvalue.type().stored(),
-                      .category = ValueCategory::Xvalue,
-                      .kind = ExpressionKind::Materialize,
-                      .where = prvalue.where(),
-                      .payload = {.unary = {.glvalue = prvalue.index()}}}));
-}
-
-Expression Context::indirection(Location at, Expression operand, Type object)
-{
-    return Expression(
-        storage, storage.expressions.append(
-                     {.type = object.stored(),
-                      .category = ValueCategory::Lvalue,
-                      .kind = ExpressionKind::Indirection,
-                      .where = at,
-                      .payload = {.unary = {.glvalue = operand.index()}}}));
+    /* [expr.ass]/5: "A simple assignment whose left operand is of a
+       volatile-qualified type is deprecated ([depr.volatile.type]) unless
+       the (possibly parenthesized) assignment is a discarded-value
+       expression or an unevaluated operand" (clang warns of its value
+       read, at the assignment) */
+    if (glvalue.kind() == ExpressionKind::Assignment &&
+        !glvalue.compound_operator() && glvalue.type().is_volatile())
+        made_in().warning(
+            glvalue.assigned_object().where(), "deprecated-volatile",
+            "use of result of assignment to object of volatile-qualified "
+            "type '{}' is deprecated",
+            glvalue.type());
 }
 
 /* a run of a list: the elements' indexes, appended together */
@@ -315,82 +127,6 @@ static Run<Element> list(List<Element> &elements,
                          const ScratchFrame<H> &handles)
 {
     return list(elements, handles.span());
-}
-
-Expression Context::call(Location at, Function function,
-                         const ScratchFrame<Expression> &arguments)
-{
-    /* [expr.call]/14: "A function call is an lvalue if the result type is
-       an lvalue reference type or an rvalue reference to function type,
-       an xvalue if the result type is an rvalue reference to object type,
-       and a prvalue otherwise" (no function type is referred to yet),
-       the type adjusted to T ([expr.type]/1); [expr.type]/2:
-       "If a prvalue initially has the type cv T, where T is a
-       cv-unqualified non-class, non-array type, the type of the
-       expression is adjusted to T" (a class's cv stays) */
-    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
-    Storage::ExpressionRecord record =
-        call_result(function.return_type(), ExpressionKind::Call, at);
-    record.payload = {.call = {.function = function.index(), .arguments = run}};
-    return {storage, storage.expressions.append(record)};
-}
-
-Expression Context::member_call(Location at, Function function,
-                                Expression object_pointer,
-                                const ScratchFrame<Expression> &arguments)
-{
-    /* (the object's pointer first, then the arguments: one run) */
-    ScratchFrame<Expression> all(scratch);
-    all.append(object_pointer);
-    for (Expression argument : arguments)
-        all.append(argument);
-    Run<ExpressionIndex> run = list(storage.expression_lists, all.span());
-    Storage::ExpressionRecord record =
-        call_result(function.return_type(), ExpressionKind::MemberCall, at);
-    record.payload = {.call = {.function = function.index(), .arguments = run}};
-    return {storage, storage.expressions.append(record)};
-}
-
-Expression Context::this_pointer(Location at, Type pointer)
-{
-    return Expression(
-        storage, storage.expressions.append({.type = pointer.stored(),
-                                             .category = ValueCategory::Prvalue,
-                                             .kind = ExpressionKind::This,
-                                             .where = at}));
-}
-
-Storage::ExpressionRecord Context::call_result(Type result, ExpressionKind kind,
-                                               Location at)
-{
-    ValueCategory category = ValueCategory::Prvalue;
-    if (auto reference = result.as_reference()) {
-        category = ValueCategory::Xvalue;
-        if (reference->is_lvalue())
-            category = ValueCategory::Lvalue;
-        result = reference->referred();
-    } else if (!result.as_class()) {
-        result = result.unqualified();
-    }
-    return {.type = result.stored(),
-            .category = category,
-            .kind = kind,
-            .where = at};
-}
-
-/* [expr.call]/14, as of a call of a named function: of the function type
-   `callee` points to */
-Expression Context::call_through(Location at, Expression callee,
-                                 const ScratchFrame<Expression> &arguments)
-{
-    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
-    FunctionType function =
-        *callee.type().as_pointer()->pointee().as_function_type();
-    Storage::ExpressionRecord record =
-        call_result(function.return_type(), ExpressionKind::IndirectCall, at);
-    record.payload = {
-        .call_through = {.callee = callee.index(), .arguments = run}};
-    return {storage, storage.expressions.append(record)};
 }
 
 /* an operand's index, or none */

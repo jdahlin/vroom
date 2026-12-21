@@ -11,6 +11,8 @@
  */
 #pragma once
 
+#include <type_traits>
+
 #include <stdint.h>
 
 #include "common/fail.h"
@@ -34,6 +36,13 @@ template <class T> class [[nodiscard]] Analysed
     {
     }
     // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
+    /* a node `new (context)` made (expression-nodes.h): converted to T,
+       which appends it */
+    template <class Node>
+        requires std::is_convertible_v<Node *, T>
+    Analysed(Node *made) : result(T(made))
+    {
+    }
     constexpr Analysed(Failed failed) : why(failed.why)
     {
     }

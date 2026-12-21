@@ -20,6 +20,7 @@
  * enumeration, and its enumerators are scoped enumerators."
  */
 #include "declarations.h"
+#include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -254,7 +255,7 @@ EnumerationDefinition::increment(SyntaxElement id, EnumeratorValue before) const
        only for a diagnostic */
     common::Int128 exact = value;
     if (beyond)
-        exact = common::Int128(1) << 64;
+        exact = static_cast<common::Int128>(1) << 64;
     else if (negative)
         exact = static_cast<int64_t>(value);
     if (fixed) {
@@ -296,7 +297,7 @@ EnumerationDefinition::initialized(SyntaxElement initializer) const
         return analysed.failure();
     Expression prvalue = *analysed;
     if (!prvalue.is_prvalue())
-        prvalue = context.lvalue_to_rvalue(prvalue);
+        prvalue = new (context) LvalueToRvalue{prvalue};
     Type type = prvalue.type().unqualified();
     /* [expr.const]/10: an integral constant expression is "of integral or
        unscoped enumeration type" (a converted constant expression of an
