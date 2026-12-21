@@ -43,7 +43,7 @@ void template_argument_items(SyntaxElement list,
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
 Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
-    ScratchFrame<TemplateArgument> *out)
+    ScratchFrame<TemplateArgument> *out, bool leading)
 {
     for (TemplateParameter parameter : of.parameters())
         if (parameter.pack)
@@ -58,7 +58,7 @@ Checked DeclarationRules::template_arguments(
                                   "too many template arguments for "
                                   "template '{}'",
                                   of.name());
-    if (written.size() < of.parameter_count())
+    if (written.size() < of.parameter_count() && !leading)
         return context.not_yet(at, "temp.arg", "a default template-argument");
     uint32_t i = 0;
     for (SyntaxElement argument : written) {

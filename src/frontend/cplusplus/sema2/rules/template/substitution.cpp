@@ -80,7 +80,8 @@ Optional<Type> Substitution::type(Type pattern)
            ignored"; [dcl.fct]/7 a function type's likewise */
         if (argument_type.as_reference() || argument_type.as_function_type())
             return argument_type;
-        return argument_type.qualified(cv);
+        /* (of an array, its elements', [basic.type.qualifier]/3) */
+        return context.qualified(argument_type, cv);
     }
     if (auto pointer = unqualified.as_pointer()) {
         Optional<Type> pointee = type(pointer->pointee());
@@ -109,39 +110,47 @@ Optional<Type> Substitution::type(Type pattern)
 /* [temp.dep.type]/9.6: a dependent simple-template-id's class, its
    arguments substituted ([temp.arg.nontype]/2: a value converted to its
    parameter's type then) */
-Optional<Class> Substitution::specialization_class(SpecializationIndex written)
+bool Substitution::substituted_arguments(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made)
 {
-    Template of = context.specialization_of(written);
-    /* (copied: a specialization made below appends to their table) */
-    ScratchFrame<TemplateArgument> pattern(context.scratch);
-    for (const TemplateArgument &argument :
-         context.specialization_arguments(written))
-        pattern.append(argument);
-    ScratchFrame<TemplateArgument> made(context.scratch);
-    for (TemplateArgument argument : pattern) {
+    /* (each read again: a specialization made below appends to their
+       table) */
+    uint32_t count = context.specialization_arguments(written).size();
+    for (uint32_t i = 0; i < count; i++) {
+        TemplateArgument argument =
+            context.specialization_arguments(written)[i];
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;
         }
         Optional<Type> substituted = type(context.bound_type(argument.type));
         if (!substituted)
-            return none_value;
+            return false;
         if (argument.kind == TemplateArgumentKind::Type) {
             made.append(TemplateArgument::of_type(*substituted));
             continue;
         }
         auto value = expression(context.expression(*argument.dependent));
         if (!value)
-            return none_value;
+            return false;
         InitializationRules initialization(context);
         auto converted = initialization.copy_initialize(*substituted, *value);
         if (!converted)
-            return none_value;
+            return false;
         auto constant = initialization.constant_value(*converted);
         if (!constant || !*constant)
-            return none_value;
+            return false;
         made.append(TemplateArgument::of_value(*substituted, **constant));
     }
+    return true;
+}
+
+Optional<Class> Substitution::specialization_class(SpecializationIndex written)
+{
+    Template of = context.specialization_of(written);
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    if (!substituted_arguments(written, made))
+        return none_value;
     auto instance = TemplateRules(context).class_specialization(of, made.span(),
                                                                 of.where());
     if (!instance)
@@ -311,6 +320,18 @@ Substitution::dependent(Expression pattern,
         return expressions.address_or_indirection(
             at, pattern.dependent_form() == DependentForm::Indirection,
             operands[0]);
+    case DependentForm::Cast: {
+        /* [expr.cast], [expr.type.conv]/2, the named casts: the cast
+           written, to the substituted type */
+        Optional<Type> to = type(pattern.type());
+        if (!to)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return expressions.explicit_conversion(
+            at, *to, operands[0],
+            static_cast<WrittenCast>(pattern.dependent_operator()));
+    }
     case DependentForm::Construct: {
         /* [dcl.init]/17.6.2, /16.3: T(args) direct-initialized */
         if (pattern.dependent_operator() != 0)
@@ -386,12 +407,25 @@ Substitution::dependent(Expression pattern,
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
+        /* [temp.arg.explicit]: a template-id's explicit arguments,
+           substituted */
+        ScratchFrame<TemplateArgument> specified(context.scratch);
+        auto explicit_ = callee.type().as_dependent_specialization();
+        if (explicit_ && !substituted_arguments(*explicit_, specified))
+            return context.ill_formed(at, "temp.deduct",
+                                      "an explicit template argument "
+                                      "invalid with the template's "
+                                      "arguments");
         ScratchFrame<Expression> call_arguments(context.scratch);
         for (uint32_t i = 1; i < operands.size(); i++)
             call_arguments.append(operands[i]);
         ScratchFrame<SyntaxElement> written(context.scratch);
-        return expressions.named_call(SyntaxElement(), at, name, found, true,
-                                      call_arguments, written);
+        Optional<CheckedSpan<const TemplateArgument>> given;
+        if (explicit_)
+            given = CheckedSpan<const TemplateArgument>(specified.span());
+        return expressions.named_call(SyntaxElement(), at, name, found,
+                                      !explicit_, call_arguments, written,
+                                      none_value, given);
     }
     default:
         return context.not_yet(at, "temp.inst",

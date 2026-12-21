@@ -166,10 +166,13 @@ class DeclarationRules
     Analysed<Type> type_id(SyntaxElement written);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out` */
+    /* (`leading`: the first arguments alone may be written, a function
+       template's explicit ones, [temp.arg.explicit]/3) */
     Checked template_arguments(Template of,
                                const ScratchFrame<SyntaxElement> &written,
                                SyntaxElement at,
-                               ScratchFrame<TemplateArgument> *out);
+                               ScratchFrame<TemplateArgument> *out,
+                               bool leading = false);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
     Analysed<Type> template_id_type(SimpleTemplateId written, Template of);

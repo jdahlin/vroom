@@ -548,6 +548,15 @@ struct UnresolvedNameNode : ExpressionNode {
     {
         typed(made_in().dependent_type());
     }
+    /* [temp.arg.explicit]: a template-id's name, its explicit arguments
+       kept as the dependent specialization `specified` of the template
+       found */
+    template <class At>
+    UnresolvedNameNode(At at, Name name, Scope scope, Type specified)
+        : UnresolvedNameNode(at, name, scope)
+    {
+        typed(specified);
+    }
 };
 
 /* [temp.dep.expr]/5: `object`.name or `object`->name, `object`

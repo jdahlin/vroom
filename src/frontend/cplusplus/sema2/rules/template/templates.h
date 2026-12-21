@@ -33,6 +33,9 @@ class Substitution;
 struct Deduced {
     TemplateArgument argument;
     bool found = false;
+    /* [temp.arg.explicit]/6: specified, not deduced: an argument is
+       converted to its parameter's type ([temp.deduct.call]/4) */
+    bool explicit_ = false;
 };
 
 class TemplateRules
@@ -46,7 +49,8 @@ class TemplateRules
        substituted into its declaration (none: deduction or substitution
        fails, [temp.deduct]/8: not a candidate) */
     Analysed<Optional<Function>>
-    call_candidate(Template of, const ScratchFrame<Expression> &arguments);
+    call_candidate(Template of, const ScratchFrame<Expression> &arguments,
+                   CheckedSpan<const TemplateArgument> specified = {});
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
@@ -144,6 +148,10 @@ class Substitution
                                    CheckedSpan<const Expression> operands);
     Analysed<Expression> condition(Expression pattern);
     Optional<Class> specialization_class(SpecializationIndex written);
+    /* [temp.dep.type]/9.6: a dependent specialization's arguments,
+       substituted (false: one invalid, [temp.deduct]/8) */
+    bool substituted_arguments(SpecializationIndex written,
+                               ScratchFrame<TemplateArgument> &made);
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);

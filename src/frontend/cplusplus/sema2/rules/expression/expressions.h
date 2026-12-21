@@ -197,11 +197,17 @@ class ExpressionRules
                                          SyntaxElement list);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
                                                         Type result);
-    Analysed<Expression> explicit_conversion(SyntaxElement at, Type to,
+    Analysed<Expression> explicit_conversion(Location at, Type to,
                                              Expression operand,
                                              WrittenCast kinds);
-    [[gnu::cold, gnu::noinline]] Failed
-    no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
+    Analysed<Expression> explicit_conversion(SyntaxElement at, Type to,
+                                             Expression operand,
+                                             WrittenCast kinds)
+    {
+        return explicit_conversion(context.location(at), to, operand, kinds);
+    }
+    [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
+                                                Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     Expression dependent_call(SyntaxElement at, Expression callee,
@@ -244,11 +250,14 @@ class ExpressionRules
                                           Expression right);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
-    Analysed<Expression> named_call(SyntaxElement callee, Location place,
-                                    Name name, LookupResult found,
-                                    bool argument_dependent,
-                                    const ScratchFrame<Expression> &arguments,
-                                    const ScratchFrame<SyntaxElement> &written);
+    /* (`specified`: a template-id's template-argument-list, its
+       templates' explicit arguments, [temp.arg.explicit]) */
+    Analysed<Expression> named_call(
+        SyntaxElement callee, Location place, Name name, LookupResult found,
+        bool argument_dependent, const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<SyntaxElement> &written,
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,
                                     LookupResult found, bool argument_dependent,
                                     const ScratchFrame<Expression> &arguments,

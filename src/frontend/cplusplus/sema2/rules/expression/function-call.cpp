@@ -11,6 +11,7 @@
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../basic/qualified-lookup.h"
+#include "../declaration/declarations.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
@@ -180,6 +181,54 @@ ExpressionRules::function_call(PostfixOperationCall written)
         return call_through(written, *target, arguments, written_arguments);
     }
 
+    /* [temp.arg.explicit]/2: "Template arguments can be specified when
+       referring to a function template specialization that is not a
+       specialization of a constructor template by qualifying the function
+       template name with the list of template-arguments"; /8 (C++20): a
+       template-id called finds functions by argument-dependent lookup */
+    if (!name_written.is_token() &&
+        name_written.kind() == SyntaxKind::SimpleTemplateId) {
+        SyntaxElement id = SimpleTemplateId(name_written).template_id().name();
+        Name name = context.name(id);
+        auto looked_up = NameLookup(context).unqualified(name, id);
+        if (!looked_up)
+            return looked_up.failure();
+        Optional<Template> first;
+        for (Declaration d : *looked_up)
+            if (!first)
+                first = d.as_template();
+        if (!first)
+            return context.ill_formed(id, "temp.names",
+                                      "'{}' does not name a template", name);
+        /* [temp.dep.candidate]: called with a type-dependent argument, or
+           of a dependent explicit argument, the call is made at
+           instantiation, the explicit arguments kept as the first
+           template's dependent specialization */
+        bool dependent = false;
+        for (Expression argument : arguments)
+            dependent = dependent || argument.is_type_dependent();
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        if (SyntaxElement list =
+                SimpleTemplateId(name_written).template_id().arguments())
+            template_argument_items(list, &items);
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (Checked checked = DeclarationRules(context).template_arguments(
+                *first, items, name_written, &given, true);
+            !checked)
+            return checked.failure();
+        for (TemplateArgument argument : given)
+            dependent = dependent || context.is_dependent(argument);
+        if (dependent) {
+            Type specified =
+                context.dependent_specialization(*first, given.span());
+            Expression unresolved = new (context)
+                UnresolvedNameNode(id, name, context.scope(), specified);
+            return dependent_call(written.node, unresolved, arguments);
+        }
+        return named_call(id, context.location(id), name, *looked_up,
+                          !parenthesized, arguments, written_arguments,
+                          name_written);
+    }
     if (name_written.is_identifier()) {
         /* [over.call.func]/3: "the name is looked up in the context of the
            function call following the normal rules for name lookup": the
@@ -335,31 +384,79 @@ Checked ExpressionRules::call_arguments(
 }
 
 /* [over.call.func]/3: a call of the functions `found` names */
-Analysed<Expression>
-ExpressionRules::named_call(SyntaxElement callee, Location place, Name name,
-                            LookupResult found, bool argument_dependent,
-                            const ScratchFrame<Expression> &arguments,
-                            const ScratchFrame<SyntaxElement> &written)
+Analysed<Expression> ExpressionRules::named_call(
+    SyntaxElement callee, Location place, Name name, LookupResult found,
+    bool argument_dependent, const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written,
+    Optional<SyntaxElement> specified,
+    Optional<CheckedSpan<const TemplateArgument>> substituted)
 {
+    /* [temp.arg.explicit]/3: each template's explicit arguments, before
+       the frames below (the scratch frames are a stack): `given` holds
+       them for the templates of `found` in order */
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (specified)
+        if (SyntaxElement list =
+                SimpleTemplateId(*specified).template_id().arguments())
+            template_argument_items(list, &items);
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    std::array<uint32_t, 16> ends{};
+    uint32_t templates_given = 0;
+    if (specified) {
+        for (Declaration d : found) {
+            auto t = d.as_template();
+            if (!t)
+                continue;
+            if (templates_given == ends.size())
+                return context.not_yet(place, "temp.arg.explicit",
+                                       "explicit arguments of this many "
+                                       "templates");
+            if (Checked checked = DeclarationRules(context).template_arguments(
+                    *t, items, *specified, &given, true);
+                !checked)
+                return checked.failure();
+            ends[templates_given++] = given.size();
+        }
+    }
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
     OverloadResolution resolution(context, place, name, arguments);
     TemplateRules templates(context);
+    uint32_t next_given = 0;
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             /* [temp.over]/1: a function template's candidate is the
-               specialization deduction finds, if it does */
-            auto candidate = templates.call_candidate(*t, arguments);
+               specialization deduction finds, if it does;
+               [temp.arg.explicit]/3 its explicit arguments first */
+            CheckedSpan<const TemplateArgument> mine;
+            /* (an instantiation's: the same for each template) */
+            if (substituted)
+                mine = *substituted;
+            if (specified) {
+                uint32_t start = 0;
+                if (next_given > 0)
+                    start = ends[next_given - 1];
+                mine = CheckedSpan<const TemplateArgument>(
+                    given.span().data() + start, ends[next_given] - start);
+                next_given++;
+            }
+            auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
                 resolution.consider(**candidate);
             continue;
         }
-        resolution.consider(*d.as_function());
+        /* [temp.arg.explicit]/4: a template-id names templates alone */
+        if (!specified && !substituted)
+            resolution.consider(*d.as_function());
     }
     while (Optional<Declaration> d = dependent.next()) {
+        if (specified || substituted)
+            return context.not_yet(place, "temp.arg.explicit",
+                                   "a template-id's templates found by "
+                                   "argument-dependent lookup");
         if (auto t = d->as_template()) {
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)

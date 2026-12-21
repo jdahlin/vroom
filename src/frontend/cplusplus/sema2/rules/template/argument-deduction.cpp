@@ -21,7 +21,8 @@ namespace cplusplus::sema2
    the template ([temp.deduct]/8: a failure is no error) */
 Analysed<Optional<Function>>
 TemplateRules::call_candidate(Template of,
-                              const ScratchFrame<Expression> &arguments)
+                              const ScratchFrame<Expression> &arguments,
+                              CheckedSpan<const TemplateArgument> specified)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
@@ -39,9 +40,20 @@ TemplateRules::call_candidate(Template of,
         if (parameter.pack)
             return context.not_yet(of.where(), "temp.variadic",
                                    "a call of a variadic function template");
+    /* [temp.arg.explicit]/3: "Trailing template arguments that can be
+       deduced or obtained from default template-arguments may be omitted
+       from the list of explicit template-arguments"; more than the
+       parameters is no candidate ([temp.deduct]/2) */
+    if (specified.size() > of.parameter_count())
+        return Optional<Function>();
     ScratchFrame<Deduced> deduced(context.scratch);
-    for (uint32_t i = 0; i < of.parameter_count(); i++)
-        deduced.append({});
+    for (uint32_t i = 0; i < of.parameter_count(); i++) {
+        if (i < specified.size())
+            deduced.append(
+                {.argument = specified[i], .found = true, .explicit_ = true});
+        else
+            deduced.append({});
+    }
     depth = of.depth();
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
@@ -112,7 +124,15 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
 {
     if (!parameter.is_dependent())
         return true;
-    if (auto position = parameter.unqualified().as_template_parameter()) {
+    /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
+       it is no template parameter or class) */
+    Type bare_parameter = parameter;
+    if (!parameter.as_array())
+        bare_parameter = parameter.unqualified();
+    Type bare_argument = argument;
+    if (!argument.as_array())
+        bare_argument = argument.unqualified();
+    if (auto position = bare_parameter.as_template_parameter()) {
         /* (an enclosing template's parameter is known here) */
         if (position->depth != depth)
             return true;
@@ -125,12 +145,14 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!argument.as_array() && !argument.as_reference()) {
             CvQualifiers p = parameter.qualifiers();
             CvQualifiers a = argument.qualifiers();
-            t = argument.unqualified().qualified(
+            t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
                  .volatile_ = a.volatile_ && !p.volatile_});
         }
         TemplateArgument found = TemplateArgument::of_type(t);
         Deduced earlier = deduced[position->index];
+        if (earlier.explicit_)
+            return true;
         /* /2: "if a template parameter is used only in non-deduced
            contexts ..."; [temp.deduct.call]/1: each deduction of one
            parameter must give the same argument */
@@ -142,8 +164,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     /* /8: TT<T>, TT<i>: a class template specialization's arguments
        against A's, a specialization of the same template (not yet: A's
        base classes, [temp.deduct.call]/4.3) */
-    if (auto written = parameter.unqualified().as_dependent_specialization()) {
-        auto a = argument.unqualified().as_class();
+    if (auto written = bare_parameter.as_dependent_specialization()) {
+        auto a = bare_argument.as_class();
         if (!a)
             return false;
         auto s = context.specialization_of(*a);
@@ -174,6 +196,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             if (position.depth != depth)
                 continue;
             Deduced earlier = deduced[position.index];
+            if (earlier.explicit_)
+                continue;
             if (earlier.found) {
                 if (!(earlier.argument == as[i]))
                     return false;
@@ -214,6 +238,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         TemplateArgument found =
             TemplateArgument::of_value(bound.type(), a->bound());
         Deduced earlier = deduced[position.index];
+        if (earlier.explicit_)
+            return true;
         if (earlier.found)
             return earlier.argument == found;
         deduced.set(position.index, {.argument = found, .found = true});

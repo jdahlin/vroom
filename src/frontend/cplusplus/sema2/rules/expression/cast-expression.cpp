@@ -22,7 +22,7 @@ namespace cplusplus::sema2
 /* the rule a conversion none of the casts in `kinds` performs breaks, in
    clang's words: a named cast's "No other conversion" sentence
    ([expr.static.cast]/5, [expr.reinterpret.cast]/1) */
-Failed ExpressionRules::no_cast(SyntaxElement at, WrittenCast kinds,
+Failed ExpressionRules::no_cast(Location at, WrittenCast kinds,
                                 Expression operand, Type to)
 {
     if (kinds == WrittenCast::Static)
@@ -105,15 +105,14 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
    perform */
-Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
-                                                          Type to,
+Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                                                           Expression operand,
                                                           WrittenCast kinds)
 {
     /* [temp.dep.expr]/3: a cast to a dependent type, or of a
        type-dependent operand, is made at instantiation */
     if (to.is_dependent() || operand.is_type_dependent()) {
-        return made_dependent(context.location(at), DependentForm::Cast,
+        return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }

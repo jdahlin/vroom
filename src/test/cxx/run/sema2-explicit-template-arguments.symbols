@@ -1,0 +1,8 @@
+_Z4halfIiET_S0_ weak comdat
+_Z4zeroIlET_v weak comdat
+_Z5timesILi3EEii weak comdat
+_Z5twiceIL5Color1EEiv weak comdat
+_Z7convertIidET_T0_ weak comdat
+_Z7forwardIL5Color0EEiv weak comdat
+_Z7forwardIL5Color1EEiv weak comdat
+main global
