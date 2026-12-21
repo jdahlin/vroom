@@ -95,6 +95,13 @@ class Class : public Declaration
     }
     /* [class.mem]/1: the region of its member-specification */
     Scope members() const;
+    /* [temp.spec]/4: the specialization it is, if one */
+    Optional<Specialization> specialization() const;
+    /* [class.friend]/1: `d` is a friend of it */
+    bool is_friend(Declaration d) const;
+    /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
+       Context::next_hidden_friend) */
+    Optional<FriendIndex> first_friend() const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
     /* [class.access]: the accesses its non-static data members have, as

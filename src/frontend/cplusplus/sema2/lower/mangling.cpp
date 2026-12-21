@@ -119,7 +119,7 @@ void Mangler::mangled_name(Declaration entity)
 void Mangler::encoding(Declaration entity)
 {
     if (auto function = entity.as_function())
-        if (auto specialization = context.specialization_of(*function)) {
+        if (auto specialization = function->specialization()) {
             specialization_encoding(*specialization);
             return;
         }
@@ -141,9 +141,9 @@ void Mangler::encoding(Declaration entity)
  * signature is the template's, its parameters written T_, T0_, ...
  * ([abi:mangle.template-param])
  */
-void Mangler::specialization_encoding(SpecializationIndex specialization)
+void Mangler::specialization_encoding(Specialization specialization)
 {
-    Template of = context.specialization_of(specialization);
+    Template of = specialization.of();
     Function pattern = *of.pattern()->as_function();
     Scope region = of.scope();
     bool nested = !region.is_global() && !is_std(region);
@@ -166,7 +166,7 @@ void Mangler::specialization_encoding(SpecializationIndex specialization)
     /* [abi:mangling-compression]: "<unscoped-template-name>" and
        "<template-prefix>" are substitution candidates */
     candidates.append({.declaration = of.index()});
-    template_args(context.specialization_arguments(specialization));
+    template_args(specialization);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
     type(pattern.return_type());
@@ -183,10 +183,10 @@ void Mangler::specialization_encoding(SpecializationIndex specialization)
  * [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E",
  * "false and true ... are encoded as 0 and 1"
  */
-void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)
+void Mangler::template_args(Specialization specialization)
 {
     writer.write(itanium::Terminal::ITemplateArgs);
-    for (const TemplateArgument &argument : arguments) {
+    for (TemplateArgument argument : specialization.arguments()) {
         Type argument_type = context.bound_type(argument.type);
         if (argument.kind == TemplateArgumentKind::Type) {
             type(argument_type);
@@ -233,7 +233,7 @@ void Mangler::template_args(CheckedSpan<const TemplateArgument> arguments)
  * no template, no local entity yet: a member of the global namespace or of
  * ::std is an <unscoped-name>, of another namespace a <nested-name>
  */
-void Mangler::name(Declaration entity, Optional<SpecializationIndex> dependent)
+void Mangler::name(Declaration entity, Optional<Specialization> dependent)
 {
     Scope region = entity.scope();
     if (region.is_global() || is_std(region))
@@ -249,7 +249,7 @@ void Mangler::name(Declaration entity, Optional<SpecializationIndex> dependent)
  *                     ::= St <unqualified-name>   # ::std::
  */
 void Mangler::unscoped_name(Declaration entity,
-                            Optional<SpecializationIndex> dependent)
+                            Optional<Specialization> dependent)
 {
     if (is_std(entity.scope()))
         writer.write(itanium::Terminal::StStdPrefix);
@@ -267,21 +267,21 @@ void Mangler::unscoped_name(Declaration entity,
  * another entity's <unqualified-name>
  */
 void Mangler::entity_name(Declaration entity,
-                          Optional<SpecializationIndex> dependent)
+                          Optional<Specialization> dependent)
 {
-    Optional<SpecializationIndex> specialization = dependent;
+    Optional<Specialization> specialization = dependent;
     if (auto c = entity.as_class(); c && !specialization)
-        specialization = context.specialization_of(*c);
+        specialization = c->specialization();
     if (!specialization) {
         unqualified_name(entity);
         return;
     }
-    Template of = context.specialization_of(*specialization);
+    Template of = specialization->of();
     if (!substitution(of)) {
         unqualified_name(entity);
         candidates.append({.declaration = of.index()});
     }
-    template_args(context.specialization_arguments(*specialization));
+    template_args(*specialization);
 }
 
 /*
@@ -293,7 +293,7 @@ void Mangler::entity_name(Declaration entity,
  * [r] [V] [K]"), no ref-qualifier yet
  */
 void Mangler::nested_name(Declaration entity,
-                          Optional<SpecializationIndex> dependent)
+                          Optional<Specialization> dependent)
 {
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
@@ -678,7 +678,8 @@ void Mangler::compound_type(Type written)
     /* [abi:mangling.named]: "<class-enum-type> ::= <name>", a dependent
        simple-template-id's the template's name and its arguments */
     if (auto specialization = written.as_dependent_specialization()) {
-        name(context.specialization_of(*specialization), *specialization);
+        Specialization s = context.specialization(*specialization);
+        name(s.of(), s);
         return;
     }
     VBUG("a compound type the mangler has no production for");

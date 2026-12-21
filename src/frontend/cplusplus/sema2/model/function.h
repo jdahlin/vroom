@@ -5,6 +5,7 @@
 #pragma once
 
 #include "declaration.h"
+#include "expression.h"
 #include "scope.h"
 #include "statement.h"
 #include "iterator.h"
@@ -118,6 +119,15 @@ class ParameterList
     FunctionParameters list;
 };
 
+class Specialization;
+
+/* [class.base.init]: one mem-initializer, the base class or data member
+   it initializes and its initializer */
+struct MemberInitializer {
+    Declaration target;
+    Expression initializer;
+};
+
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
@@ -128,6 +138,21 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [temp.spec]/4: the specialization it is, if one */
+    Optional<Specialization> specialization() const;
+    /* [dcl.fct]/3: its parameters as its declaration lists them */
+    FunctionParameters declared_parameters() const;
+    /* [class.base.init]: a constructor's mem-initializers, in order: the
+       base class or data member each initializes, and its initializer */
+    uint32_t initializer_count() const;
+    MemberInitializer initializer(uint32_t i) const;
+    using Initializers =
+        Positions<Function, MemberInitializer, &Function::initializer,
+                  &Function::initializer_count>;
+    Initializers initializers() const
+    {
+        return Initializers(*this);
+    }
     /* [dcl.fct]/3: its parameter-type-list */
     ParameterList parameters() const;
     /* [dcl.fct.def.general]: its definition's parameters (their names are

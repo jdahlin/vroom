@@ -17,6 +17,7 @@ class DataMember;
 class Enumeration;
 class Enumerator;
 class Function;
+class Specialization;
 class Namespace;
 class Scope;
 class Template;
@@ -83,6 +84,10 @@ class Declaration : public Handle<DeclarationIndex>
     Name name() const;
     /* the declarator-id of its first declaration */
     Location where() const;
+    /* [temp.inst]/3: of a member of a class template specialization (a
+       function, variable or member template), the template's member it is
+       instantiated from */
+    Optional<Declaration> instantiated_from() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
     /* [basic.link]/2.2: of a function or variable, "the entity it denotes

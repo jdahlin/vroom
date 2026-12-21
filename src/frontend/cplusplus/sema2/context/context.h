@@ -265,7 +265,6 @@ class Context : public Diagnostics
     /* [class.friend]/1: `friend_` (a function or class) made a friend of
        `of` */
     void befriend(Class of, Declaration friend_);
-    bool is_friend(Class of, Declaration d) const;
     /* [namespace.memdef]/3: the hidden function of `target` named `name`
        of these parameters, if a friend declaration declared one */
     Optional<Function> hidden_friend(Scope target, Name name,
@@ -273,14 +272,12 @@ class Context : public Diagnostics
     /* ... a class a friend declaration first declared */
     Class declare_hidden_class(Scope target, Location at, Name name,
                                ClassKey key);
-    Optional<Class> hidden_class(Scope target, Name name) const;
     /* ... declared in its namespace: ordinary lookup finds it from here
        on */
     void reveal(Declaration hidden);
     /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
        named `name`: `cursor` starts at first_friend(the class), and each
        call returns the next one and moves `cursor` past it */
-    Optional<FriendIndex> first_friend(Class of) const;
     Optional<Function> next_hidden_friend(Name name,
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
@@ -336,10 +333,6 @@ class Context : public Diagnostics
     add_specialization(Template of,
                        CheckedSpan<const TemplateArgument> arguments,
                        Declaration made);
-    Declaration specialization_made(SpecializationIndex s) const;
-    /* the specialization a function or class is, if one */
-    Optional<SpecializationIndex> specialization_of(Function f) const;
-    Optional<SpecializationIndex> specialization_of(Class c) const;
     /* [temp.dep.type]/9.6: the type of `of`'s simple-template-id with
        `arguments`, one of them dependent */
     Type
@@ -355,24 +348,13 @@ class Context : public Diagnostics
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
     void instantiated_from(Declaration made, Declaration pattern);
-    Optional<Declaration> instantiated_from(Declaration made) const;
     /* [temp.inst]/4: the function's definition is to be instantiated:
        false when it was already (or is being) */
     bool begin_instantiation(Function f);
-    /* [class.base.init]: a constructor's mem-initializers, in order: the
-       base class or data member each initializes, and its initializer */
-    uint32_t member_initializer_count(Function constructor) const;
-    Declaration initialized_at(Function constructor, uint32_t i) const;
-    Expression initializer_at(Function constructor, uint32_t i) const;
-    Template specialization_of(SpecializationIndex s) const;
     Specialization specialization(SpecializationIndex s) const
     {
         return {storage, s};
     }
-    CheckedSpan<const TemplateArgument>
-    specialization_arguments(SpecializationIndex s) const;
-    /* [temp.inst]/4: its definition is instantiated (or being) */
-    bool specialization_defined(SpecializationIndex s) const;
     void define_specialization(SpecializationIndex s);
     /* the specializations made so far: an index past the last */
     uint32_t specialization_count() const;
@@ -390,12 +372,6 @@ class Context : public Diagnostics
     Expression with_children(Expression e,
                              CheckedSpan<const Expression> children, Type type,
                              Optional<Declaration> declaration);
-    /* the declaration `e` names or calls, of the kinds that hold one
-       (Name, Call, MemberCall, Construct, Aggregate, Member) */
-    Optional<Declaration> expression_declaration(Expression e) const;
-    /* [dcl.fct]/3: a function's parameters as its declaration lists
-       them */
-    FunctionParameters declared_parameters(Function f) const;
     struct SubstitutionMark {
         Index<struct SubstitutedTag> next;
         uint32_t count = 0;

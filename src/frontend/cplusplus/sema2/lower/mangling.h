@@ -57,21 +57,19 @@ class Mangler
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
-    void specialization_encoding(SpecializationIndex specialization);
-    void template_args(CheckedSpan<const TemplateArgument> arguments);
+    void specialization_encoding(Specialization specialization);
+    void template_args(Specialization specialization);
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
     void name(Declaration entity,
-              Optional<SpecializationIndex> dependent = none_value);
-    void unscoped_name(Declaration entity,
-                       Optional<SpecializationIndex> dependent);
-    void nested_name(Declaration entity,
-                     Optional<SpecializationIndex> dependent);
+              Optional<Specialization> dependent = none_value);
+    void unscoped_name(Declaration entity, Optional<Specialization> dependent);
+    void nested_name(Declaration entity, Optional<Specialization> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
     void entity_name(Declaration entity,
-                     Optional<SpecializationIndex> dependent = none_value);
+                     Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);

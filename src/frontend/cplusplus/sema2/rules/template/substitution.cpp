@@ -147,7 +147,7 @@ Optional<Type> Substitution::specialization_type(SpecializationIndex written)
 {
     /* [temp.mem]/1: a member template of the current instantiation is the
        instance's */
-    Template of = context.specialization_of(written);
+    Template of = context.specialization(written).of();
     if (auto mapped = declaration(of))
         if (auto t = mapped->as_template())
             of = *t;
@@ -168,7 +168,7 @@ Optional<Type> Substitution::specialization_type(SpecializationIndex written)
 
 Optional<FunctionParameters> Substitution::parameters(Function pattern)
 {
-    FunctionParameters declared = context.declared_parameters(pattern);
+    FunctionParameters declared = pattern.declared_parameters();
     FunctionParameters made = context.parameters_start();
     made.variadic = declared.variadic;
     made.non_throwing = declared.non_throwing;
@@ -274,7 +274,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return dependent(pattern, substituted.span());
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
-    Optional<Declaration> named = context.expression_declaration(pattern);
+    Optional<Declaration> named = pattern.declaration();
     Optional<Declaration> renamed;
     if (named)
         renamed = declaration(*named);
@@ -315,7 +315,7 @@ Optional<Declaration> Substitution::declaration(Declaration from)
     if (!instance)
         return from;
     for (Declaration member : instance->members())
-        if (auto origin = context.instantiated_from(member))
+        if (auto origin = member.instantiated_from())
             if (*origin == from)
                 return member;
     return from;

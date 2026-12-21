@@ -198,7 +198,7 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             }
             if (!list) {
                 auto c = type->as_class();
-                if (!c || !context.specialization_of(*c)) {
+                if (!c || !c->specialization()) {
                     result = context.not_yet(d, "temp.explicit",
                                              "this explicit-instantiation");
                     return;
@@ -226,7 +226,7 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
         auto f = member.as_function();
         if (!f)
             continue;
-        Optional<Declaration> from = context.instantiated_from(member);
+        Optional<Declaration> from = member.instantiated_from();
         if (!from || !from->as_function() || !from->as_function()->body())
             continue;
         if (!definition) {

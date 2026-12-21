@@ -30,9 +30,8 @@ Checked TemplateRules::define(Function used)
 {
     if (used.body())
         return done;
-    Optional<SpecializationIndex> specialization =
-        context.specialization_of(used);
-    Optional<Declaration> member = context.instantiated_from(used);
+    Optional<Specialization> specialization = used.specialization();
+    Optional<Declaration> member = used.instantiated_from();
     if (!specialization && !member)
         return done;
     /* (marked first: a recursive call of the same function finds it
@@ -40,24 +39,22 @@ Checked TemplateRules::define(Function used)
     if (!context.begin_instantiation(used))
         return done;
     if (specialization) {
-        Template of = context.specialization_of(*specialization);
+        Template of = specialization->of();
         Function pattern = *of.pattern()->as_function();
-        Substitution substitution(context, of.depth(),
-                                  context.specialization(*specialization));
+        Substitution substitution(context, of.depth(), *specialization);
         /* [temp.mem]/1: of a class template specialization's member
            template, the body is the class template's member template's,
            with the class's arguments too */
         if (enclose(of, substitution))
-            pattern = *context.instantiated_from(pattern)->as_function();
+            pattern = *pattern.instantiated_from()->as_function();
         return instantiate_body(substitution, used, pattern);
     }
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
     Class made = *used.member_of();
-    SpecializationIndex of_class = *context.specialization_of(made);
-    Template of = context.specialization_of(of_class);
-    Substitution substitution(context, of.depth(),
-                              context.specialization(of_class));
+    Specialization of_class = *made.specialization();
+    Template of = of_class.of();
+    Substitution substitution(context, of.depth(), of_class);
     (void)enclose(of, substitution);
     substitution.current_instantiation(*of.pattern()->as_class(), made);
     return instantiate_body(substitution, used, *member->as_function());
@@ -95,11 +92,10 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     }
     /* [class.base.init]: a constructor's mem-initializers, each
        substituted, of the specialization's bases and members */
-    uint32_t initializers = context.member_initializer_count(pattern);
-    if (initializers) {
+    if (pattern.initializer_count()) {
         ScratchFrame<Declaration> initialized(context.scratch);
-        for (uint32_t i = 0; i < initializers; i++) {
-            Declaration target = context.initialized_at(pattern, i);
+        for (MemberInitializer initializer : pattern.initializers()) {
+            Declaration target = initializer.target;
             if (auto base = target.as_class()) {
                 Optional<Type> made = substitution.type(Type::of_class(*base));
                 if (!made || !made->as_class())
@@ -111,9 +107,8 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
             initialized.append(*substitution.declaration(target));
         }
         ScratchFrame<Expression> values(context.scratch);
-        for (uint32_t i = 0; i < initializers; i++) {
-            auto value =
-                substitution.expression(context.initializer_at(pattern, i));
+        for (MemberInitializer initializer : pattern.initializers()) {
+            auto value = substitution.expression(initializer.initializer);
             if (!value)
                 return value.failure();
             values.append(*value);
@@ -123,7 +118,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     auto made = substitution.statement(*body);
     if (!made)
         return made.failure();
-    context.define_function(used, *made, context.declared_parameters(used),
+    context.define_function(used, *made, used.declared_parameters(),
                             parameter_scope);
     return done;
 }
@@ -134,12 +129,11 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
     if (!owner || !owner->as_class())
         return false;
     Class made = *owner->as_class();
-    Optional<SpecializationIndex> of_class = context.specialization_of(made);
+    Optional<Specialization> of_class = made.specialization();
     if (!of_class)
         return false;
-    Template class_template = context.specialization_of(*of_class);
-    substitution.enclosing(class_template.depth(),
-                           context.specialization(*of_class));
+    Template class_template = of_class->of();
+    substitution.enclosing(class_template.depth(), *of_class);
     substitution.current_instantiation(*class_template.pattern()->as_class(),
                                        made);
     return true;
@@ -237,7 +231,7 @@ Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
     if (auto made = context.find_specialization(of, arguments))
-        return *context.specialization_made(*made).as_class();
+        return *context.specialization(*made).declaration().as_class();
     Optional<Declaration> declared = of.pattern();
     if (!declared || !declared->as_class())
         return context.not_yet(at, "temp.class",
@@ -269,7 +263,7 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                              context.instantiation_depth + 1);
     /* [temp.inst]/3: a friend's declaration is instantiated with the
        class (not yet) */
-    if (context.first_friend(pattern))
+    if (pattern.first_friend())
         return context.not_yet(pattern.where(), "temp.friend",
                                "a friend function of a class template "
                                "instantiated");
@@ -304,7 +298,7 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         auto data = member.as_data_member();
         if (!data)
             continue;
-        auto origin = context.instantiated_from(member);
+        auto origin = member.instantiated_from();
         if (!origin)
             continue;
         Optional<Expression> initializer =

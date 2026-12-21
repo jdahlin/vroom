@@ -45,10 +45,10 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
     for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
         if (*s == region)
             return true;
-        if (auto owner = s->owner(); owner && context.is_friend(n, *owner))
+        if (auto owner = s->owner(); owner && n.is_friend(*owner))
             return true;
     }
-    return r.function && context.is_friend(n, *r.function);
+    return r.function && n.is_friend(*r.function);
 }
 
 /* [class.access.base]/1: "If a class is declared to be a base class

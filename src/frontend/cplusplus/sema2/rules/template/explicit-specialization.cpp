@@ -93,7 +93,7 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
                                    "a partial specialization");
     /* (clang: "explicit specialization of 'B<int>' after instantiation") */
     if (auto earlier = context.find_specialization(*of, arguments.span())) {
-        Declaration made = context.specialization_made(*earlier);
+        Declaration made = context.specialization(*earlier).declaration();
         if (made.is_defined())
             return context.ill_formed(id, "temp.expl.spec",
                                       "explicit specialization of '{}' "

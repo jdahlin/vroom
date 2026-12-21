@@ -119,7 +119,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
             Scope region = namespaces[searched++];
             if (region.kind() == ScopeKind::Class) {
                 befriending = region.owner()->as_class();
-                friend_at = context.first_friend(*befriending);
+                friend_at = befriending->first_friend();
                 break;
             }
             at = context.lookup_in(region, name).begin();

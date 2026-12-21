@@ -183,7 +183,7 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     /* [namespace.memdef]/3: a class a friend declaration first declared,
        declared here */
     if (!previous)
-        if (auto hidden = context.hidden_class(context.scope(), name)) {
+        if (auto hidden = context.scope().hidden_class(name)) {
             context.reveal(*hidden);
             previous = *hidden;
         }

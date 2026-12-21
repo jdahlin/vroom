@@ -12,6 +12,7 @@
 namespace cplusplus::sema2
 {
 
+class Declaration;
 class Function;
 class DataMember;
 class ExpressionNode;
@@ -214,6 +215,9 @@ class Expression : public Handle<ExpressionIndex>
         : Handle<ExpressionIndex>(storage, record)
     {
     }
+    /* the declaration it names or calls, of the kinds that hold one
+       (Name, Call, MemberCall, Construct, Aggregate, Member) */
+    Optional<Declaration> declaration() const;
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);

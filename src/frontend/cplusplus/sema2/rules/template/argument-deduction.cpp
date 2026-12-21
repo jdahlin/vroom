@@ -238,23 +238,21 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         auto a = bare_argument.as_class();
         if (!a)
             return false;
-        auto s = context.specialization_of(*a);
-        if (!s || !(Declaration(context.specialization_of(*s)) ==
-                    Declaration(context.specialization_of(*written))))
-            return false;
+        auto as = a->specialization();
         Specialization ps = context.specialization(*written);
-        Specialization as = context.specialization(*s);
+        if (!as || !(Declaration(as->of()) == Declaration(ps.of())))
+            return false;
         for (uint32_t i = 0; i < ps.argument_count(); i++) {
             TemplateArgument p = ps.argument(i);
             if (p.kind == TemplateArgumentKind::Type) {
                 if (!deduce_type(context.bound_type(p.type),
-                                 context.bound_type(as.argument(i).type),
+                                 context.bound_type(as->argument(i).type),
                                  deduced))
                     return false;
                 continue;
             }
             if (p.kind == TemplateArgumentKind::Value) {
-                if (!(p == as.argument(i)))
+                if (!(p == as->argument(i)))
                     return false;
                 continue;
             }
@@ -268,12 +266,12 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             if (earlier.explicit_)
                 continue;
             if (earlier.found) {
-                if (!(earlier.argument == as.argument(i)))
+                if (!(earlier.argument == as->argument(i)))
                     return false;
                 continue;
             }
             deduced.set(position.index,
-                        {.argument = as.argument(i), .found = true});
+                        {.argument = as->argument(i), .found = true});
         }
         return true;
     }
@@ -327,7 +325,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments)
 {
     if (auto made = context.find_specialization(of, arguments))
-        return context.specialization_made(*made).as_function();
+        return context.specialization(*made).declaration().as_function();
     Function pattern = *of.pattern()->as_function();
     Substitution substitution(context, of.depth(), arguments);
     Optional<Type> returns = substitution.type(pattern.return_type());

@@ -582,28 +582,12 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
 
 void Context::befriend(Class of, Declaration friend_)
 {
-    if (is_friend(of, friend_))
+    if (of.is_friend(friend_))
         return;
     Storage::ClassRecord &c =
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     c.friends = storage.friends.append(
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
-}
-
-Optional<FriendIndex> Context::first_friend(Class of) const
-{
-    return storage
-        .classes[storage.declarations[of.index()].detail.class_record()]
-        .friends;
-}
-
-bool Context::is_friend(Class of, Declaration d) const
-{
-    for (Optional<FriendIndex> f = first_friend(of); f;
-         f = storage.friends[*f].next)
-        if (storage.friends[*f].friend_ == d.index())
-            return true;
-    return false;
 }
 
 Optional<Function> Context::hidden_friend(Scope target, Name name,
@@ -635,18 +619,6 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
     current = outer;
     hide(declared);
     return {storage, declared};
-}
-
-Optional<Class> Context::hidden_class(Scope target, Name name) const
-{
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
-         d; d = storage.declarations[*d].next) {
-        Declaration declared(storage, *d);
-        if (declared.name() == name)
-            if (auto c = declared.as_class())
-                return c;
-    }
-    return none_value;
 }
 
 void Context::reveal(Declaration hidden)
@@ -936,13 +908,6 @@ Type Context::dependent_specialization(
     return Type::dependent_specialization(storage, *s);
 }
 
-Optional<SpecializationIndex> Context::specialization_of(Class c) const
-{
-    return storage
-        .classes[storage.declarations[c.index()].detail.class_record()]
-        .specialization;
-}
-
 void Context::instantiated_from(Declaration made, Declaration pattern)
 {
     const DeclarationDetail &detail = storage.declarations[made.index()].detail;
@@ -966,79 +931,6 @@ bool Context::begin_instantiation(Function f)
         return false;
     record.instantiated = true;
     return true;
-}
-
-uint32_t Context::member_initializer_count(Function constructor) const
-{
-    return storage
-        .functions[storage.declarations[constructor.index()]
-                       .detail.function_record()]
-        .initialized.count;
-}
-
-Declaration Context::initialized_at(Function constructor, uint32_t i) const
-{
-    const Storage::FunctionRecord &record =
-        storage.functions[storage.declarations[constructor.index()]
-                              .detail.function_record()];
-    check_element(i < record.initialized.count);
-    return {storage, storage.variable_lists[record.initialized.first.after(i)]};
-}
-
-Expression Context::initializer_at(Function constructor, uint32_t i) const
-{
-    const Storage::FunctionRecord &record =
-        storage.functions[storage.declarations[constructor.index()]
-                              .detail.function_record()];
-    check_element(i < record.initializers.count);
-    return {storage,
-            storage.expression_lists[record.initializers.first.after(i)]};
-}
-
-Optional<Declaration> Context::instantiated_from(Declaration made) const
-{
-    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
-    Optional<DeclarationIndex> pattern;
-    if (made.as_function())
-        pattern = storage.functions[detail.function_record()].instantiated_from;
-    else if (made.as_data_member() || made.as_variable())
-        pattern = storage.variables[detail.variable_record()].instantiated_from;
-    else if (made.as_template())
-        pattern = storage.templates[detail.template_record()].instantiated_from;
-    if (!pattern)
-        return none_value;
-    return Declaration(storage, *pattern);
-}
-
-Optional<SpecializationIndex> Context::specialization_of(Function f) const
-{
-    return storage
-        .functions[storage.declarations[f.index()].detail.function_record()]
-        .specialization;
-}
-
-Declaration Context::specialization_made(SpecializationIndex s) const
-{
-    return {storage, storage.specializations[s].made};
-}
-
-Template Context::specialization_of(SpecializationIndex s) const
-{
-    return {storage, storage.specializations[s].of};
-}
-
-CheckedSpan<const TemplateArgument>
-Context::specialization_arguments(SpecializationIndex s) const
-{
-    Run<TemplateArgument> run = storage.specializations[s].arguments;
-    if (run.count == 0)
-        return {};
-    return {&storage.template_arguments[run.first], run.count};
-}
-
-bool Context::specialization_defined(SpecializationIndex s) const
-{
-    return storage.specializations[s].defined;
 }
 
 void Context::define_specialization(SpecializationIndex s)
@@ -1130,24 +1022,6 @@ void Context::expression_children(Expression e,
     case ExpressionKind::DependentMember:
         one(p.unresolved.in.object);
         return;
-    }
-}
-
-Optional<Declaration> Context::expression_declaration(Expression e) const
-{
-    const Storage::ExpressionRecord &r = storage.expressions[e.index()];
-    switch (r.kind) {
-    case ExpressionKind::Name:
-        return Declaration(storage, r.payload.name.declaration);
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-        return Declaration(storage, r.payload.call.function);
-    case ExpressionKind::Member:
-        return Declaration(storage, r.payload.member.member);
-    default:
-        return none_value;
     }
 }
 
@@ -1256,13 +1130,6 @@ Expression Context::with_children(Expression e,
     check_element(next == children.size());
     r.lowering_nonconstant = false;
     return {storage, storage.expressions.append(r)};
-}
-
-FunctionParameters Context::declared_parameters(Function f) const
-{
-    return storage
-        .functions[storage.declarations[f.index()].detail.function_record()]
-        .parameters;
 }
 
 void Context::substitute_declaration(Declaration from, Declaration to)

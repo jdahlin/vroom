@@ -1011,6 +1011,109 @@ TemplateArgument Specialization::argument(uint32_t i) const
     return home->template_arguments[run.first.after(i)];
 }
 
+Optional<FriendIndex> Class::first_friend() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .friends;
+}
+
+bool Class::is_friend(Declaration d) const
+{
+    for (Optional<FriendIndex> f = first_friend(); f;
+         f = home->friends[*f].next)
+        if (home->friends[*f].friend_ == d.index())
+            return true;
+    return false;
+}
+
+Optional<Specialization> Class::specialization() const
+{
+    auto s = home->classes[home->declarations[slot].detail.class_record()]
+                 .specialization;
+    if (!s)
+        return none_value;
+    return Specialization(*home, *s);
+}
+
+Optional<Class> Scope::hidden_class(Name name) const
+{
+    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
+         d = home->declarations[*d].next) {
+        Declaration declared(*home, *d);
+        if (declared.name() == name)
+            if (auto c = declared.as_class())
+                return c;
+    }
+    return none_value;
+}
+
+Optional<Specialization> Function::specialization() const
+{
+    auto s = home->functions[home->declarations[slot].detail.function_record()]
+                 .specialization;
+    if (!s)
+        return none_value;
+    return Specialization(*home, *s);
+}
+
+FunctionParameters Function::declared_parameters() const
+{
+    return home->functions[home->declarations[slot].detail.function_record()]
+        .parameters;
+}
+
+uint32_t Function::initializer_count() const
+{
+    return home->functions[home->declarations[slot].detail.function_record()]
+        .initialized.count;
+}
+
+MemberInitializer Function::initializer(uint32_t i) const
+{
+    const Storage::FunctionRecord &record =
+        home->functions[home->declarations[slot].detail.function_record()];
+    check_element(i < record.initialized.count &&
+                  i < record.initializers.count);
+    return {
+        .target = {*home,
+                   home->variable_lists[record.initialized.first.after(i)]},
+        .initializer = {
+            *home, home->expression_lists[record.initializers.first.after(i)]}};
+}
+
+Optional<Declaration> Declaration::instantiated_from() const
+{
+    const DeclarationDetail &detail = home->declarations[slot].detail;
+    Optional<DeclarationIndex> pattern;
+    if (as_function())
+        pattern = home->functions[detail.function_record()].instantiated_from;
+    else if (as_data_member() || as_variable())
+        pattern = home->variables[detail.variable_record()].instantiated_from;
+    else if (as_template())
+        pattern = home->templates[detail.template_record()].instantiated_from;
+    if (!pattern)
+        return none_value;
+    return Declaration(*home, *pattern);
+}
+
+Optional<Declaration> Expression::declaration() const
+{
+    const Storage::ExpressionRecord &r = home->expressions[slot];
+    switch (r.kind) {
+    case ExpressionKind::Name:
+        return Declaration(*home, r.payload.name.declaration);
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
+        return Declaration(*home, r.payload.call.function);
+    case ExpressionKind::Member:
+        return Declaration(*home, r.payload.member.member);
+    default:
+        return none_value;
+    }
+}
+
 uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
