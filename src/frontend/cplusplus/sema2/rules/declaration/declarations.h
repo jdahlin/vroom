@@ -178,6 +178,10 @@ class DeclarationRules
     void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
+    Analysed<Type> alias_type(syntax::AliasDeclaration written);
+    /* [temp.alias]/1: an alias template's declaration */
+    void alias_template(syntax::AliasDeclaration written,
+                        const ScratchFrame<TemplateParameter> &parameters);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
     /* (`member`: in a member-specification, the access its
@@ -380,6 +384,10 @@ class DeclarationRules
                                            bool defining);
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
     Analysed<Type> qualified_type_name(SimpleTypeName written);
+    Analysed<Type> typename_specifier(TypenameSpecifier written);
+    Analysed<Type> type_named_in(NestedNameSpecifier qualifier,
+                                 SyntaxElement identifier,
+                                 SimpleTemplateId template_id, bool typename_);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier);
     /* [class.pre]: the class a declaration of this name declares, new or
@@ -400,6 +408,10 @@ class DeclarationRules
     Checked explicit_class_specialization(syntax::ClassSpecifier written,
                                           SimpleTemplateId id);
     Checked explicit_function_specialization(FunctionDefinition written);
+    Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
+    Checked partial_class_specialization(
+        syntax::ClassSpecifier written, SimpleTemplateId id,
+        const ScratchFrame<TemplateParameter> &parameters);
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,

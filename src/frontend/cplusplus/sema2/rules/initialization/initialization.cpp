@@ -1200,6 +1200,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         return refuse(report, prvalue.where(), "temp.dep.constexpr",
                       "a value-dependent constant expression");
     case ExpressionKind::Literal:
@@ -1593,6 +1594,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

@@ -246,53 +246,21 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
 {
     ScratchFrame<syntax::BaseSpecifierParts> specifiers(context.scratch);
     syntax::base_specifiers(written, &specifiers);
+    /* [temp.dep.type]: a pattern's bases of dependent type, made bases
+       at instantiation (their members not found before: [temp.dep]/3) */
+    OwnedArray<DependentBaseRecord> dependent;
+    uint32_t written_before = 0;
     for (syntax::BaseSpecifierParts parts : specifiers) {
-        if (parts.other || !parts.identifier)
+        if (parts.other || (!parts.identifier && !parts.template_id))
             return context.not_yet(parts.at, "class.derived",
                                    "this base-specifier");
         /* [class.mi]/4: a virtual base class */
         if (parts.virtual_)
             return context.not_yet(parts.at, "class.mi",
                                    "a virtual base class");
-        auto base = base_class(parts);
-        if (!base)
-            return base.failure();
-        /* [class.union]/2: "A union shall not have base classes.  A union
-           shall not be used as a base class." */
-        if (derived.key() == ClassKey::Union)
-            return context.ill_formed(derived.where(), "class.union",
-                                      "unions cannot have base classes");
-        if (base->key() == ClassKey::Union)
-            return context.ill_formed(parts.identifier, "class.union",
-                                      "unions cannot be base classes");
-        /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
-           cv-qualified) class type that is not an incompletely defined
-           class" */
-        if (Checked made = TemplateRules(context).complete(*base); !made)
-            return made.failure();
-        if (!base->is_defined())
-            return context.ill_formed(parts.identifier, "class.derived",
-                                      "base class has incomplete type");
-        /* [class.mi]/3: "A class shall not be specified as a direct base
-           class of a derived class more than once" */
-        for (BaseClass earlier : derived.bases())
-            if (Declaration(earlier.base) == Declaration(*base))
-                return context.ill_formed(parts.identifier, "class.mi",
-                                          "base class '{}' specified more "
-                                          "than once as a direct base class",
-                                          Declaration(*base));
-        if (base->is_final()) {
-            Failed failed = context.ill_formed(parts.identifier, "class.pre",
-                                               "base '{}' is marked 'final'",
-                                               Declaration(*base));
-            context.note(base->where(), "'{}' declared here",
-                         Declaration(*base));
-            return failed;
-        }
-        /* [class.access.base]/2: "In the absence of an access-specifier
-           for a base class, public is assumed when the derived class is
-           defined with the class-key struct and private is assumed when the
-           class is defined with the class-key class" */
+        SyntaxElement named_at = parts.identifier;
+        if (parts.template_id)
+            named_at = parts.template_id;
         MemberAccess access = MemberAccess::Public;
         if (derived.key() == ClassKey::Class)
             access = MemberAccess::Private;
@@ -309,9 +277,91 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
                 break;
             }
         }
+        auto base_type = base_class_type(parts);
+        if (!base_type)
+            return base_type.failure();
+        if (base_type->is_dependent()) {
+            dependent.append({.type = base_type->stored(),
+                              .where = context.location(parts.at),
+                              .access = access,
+                              .position = written_before++});
+            continue;
+        }
+        written_before++;
+        Optional<Class> base = base_type->as_class();
+        if (!base)
+            return context.ill_formed(named_at, "class.derived",
+                                      "expected class name");
+        /* [class.union]/2: "A union shall not have base classes.  A union
+           shall not be used as a base class." */
+        if (derived.key() == ClassKey::Union)
+            return context.ill_formed(derived.where(), "class.union",
+                                      "unions cannot have base classes");
+        if (base->key() == ClassKey::Union)
+            return context.ill_formed(named_at, "class.union",
+                                      "unions cannot be base classes");
+        /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
+           cv-qualified) class type that is not an incompletely defined
+           class" */
+        if (Checked made = TemplateRules(context).complete(*base); !made)
+            return made.failure();
+        if (!base->is_defined())
+            return context.ill_formed(named_at, "class.derived",
+                                      "base class has incomplete type");
+        /* [class.mi]/3: "A class shall not be specified as a direct base
+           class of a derived class more than once" */
+        for (BaseClass earlier : derived.bases())
+            if (Declaration(earlier.base) == Declaration(*base))
+                return context.ill_formed(named_at, "class.mi",
+                                          "base class '{}' specified more "
+                                          "than once as a direct base class",
+                                          Declaration(*base));
+        if (base->is_final()) {
+            Failed failed = context.ill_formed(named_at, "class.pre",
+                                               "base '{}' is marked 'final'",
+                                               Declaration(*base));
+            context.note(base->where(), "'{}' declared here",
+                         Declaration(*base));
+            return failed;
+        }
         context.add_base(derived, *base, access, context.location(parts.at));
     }
+    if (!dependent.empty()) {
+        ScratchFrame<DependentBaseRecord> made(context.scratch);
+        for (DependentBaseRecord base : dependent)
+            made.append(base);
+        context.add_dependent_bases(derived, made);
+    }
     return done;
+}
+
+/* [class.derived]/2: the type a base-specifier's class-or-decltype
+   denotes: a class, or in a template a dependent type (a template
+   parameter, a dependent simple-template-id) */
+Analysed<Type>
+DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
+{
+    if (parts.template_id) {
+        if (parts.nested_name_specifier)
+            return context.not_yet(parts.template_id, "class.derived",
+                                   "a qualified template-id as a base");
+        return template_id_type(parts.template_id);
+    }
+    if (!parts.nested_name_specifier) {
+        auto looked_up = NameLookup(context).unqualified(
+            context.name(parts.identifier), parts.identifier);
+        if (!looked_up)
+            return looked_up.failure();
+        if (auto found = looked_up->first();
+            found &&
+            found->as_template_parameter() == TemplateParameterKind::Type)
+            return context.template_parameter_type(
+                *found->template_parameter_position());
+    }
+    auto base = base_class(parts);
+    if (!base)
+        return base.failure();
+    return Type::of_class(*base);
 }
 
 /* [class.derived]/2: "The class-or-decltype shall denote a (possibly

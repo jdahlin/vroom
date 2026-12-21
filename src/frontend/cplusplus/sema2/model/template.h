@@ -118,6 +118,14 @@ class Template : public Declaration
     {
         return Parameters(*this);
     }
+    /* [temp.spec.partial]/1: a class template's first partial
+       specialization, and the one after this one */
+    Optional<Template> first_partial() const;
+    Optional<Template> next_partial() const;
+    /* [temp.spec.partial]/1: a partial specialization's template-id, its
+       arguments dependent on its own parameters (none: a primary
+       template) */
+    Optional<Type> partial_of() const;
 };
 
 /* [temp.spec]/4: a specialization of a template: the template, its
@@ -137,6 +145,8 @@ class Specialization : public Handle<SpecializationIndex>
     Declaration declaration() const;
     uint32_t argument_count() const;
     TemplateArgument argument(uint32_t i) const;
+    /* its i-th argument's type (a type argument's, a value's type) */
+    Type argument_type(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,
                   &Specialization::argument_count>;

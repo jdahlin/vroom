@@ -158,6 +158,15 @@ struct BaseRecord {
     uint64_t offset = 0;
 };
 
+/* [temp.dep.type]: a class template pattern's base of a dependent type,
+   made a base at instantiation; `position` the bases written before it */
+struct DependentBaseRecord {
+    StoredType type;
+    Location where;
+    MemberAccess access{};
+    uint32_t position = 0;
+};
+
 /* [class.friend]/1: a friend of a class, a function or a class */
 /* [class.friend]/1: `friend_` is a friend of the class `of`; the next
    friend of the same class (ClassRecord::friends) */
@@ -291,6 +300,11 @@ struct Storage {
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
         };
+        /* DependentScopeName: the name and its qualifier's type */
+        struct ScopedName {
+            Name name;
+            StoredType qualifier;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -299,6 +313,7 @@ struct Storage {
             Literal literal{};
             DependentOperation dependent;
             Unresolved unresolved;
+            ScopedName scoped;
             ParameterValue parameter;
             Sequenced sequenced;
             Choice choice;
@@ -473,6 +488,9 @@ struct Storage {
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
+        /* [temp.dep.type]: a pattern's dependent bases */
+        DependentBaseIndex first_dependent_base;
+        uint32_t dependent_base_count = 0;
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout = false;
@@ -516,6 +534,13 @@ struct Storage {
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.spec.partial]/1: a class template's partial
+           specializations, from first_partial on, chained through
+           next_partial; a partial specialization's arguments as the
+           primary's dependent template-id (`partial_of`) */
+        Optional<DeclarationIndex> first_partial, next_partial;
+        StoredType partial_of;
+        bool partial = false;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -604,6 +629,7 @@ struct Storage {
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<BaseIndex, BaseRecord> bases;
+    Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;

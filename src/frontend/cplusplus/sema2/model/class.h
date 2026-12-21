@@ -130,6 +130,16 @@ class Class : public Declaration
     bool has_trivial_default_constructor() const;
     /* [class.derived]/2: its direct base classes */
     BaseList bases() const;
+    /* [temp.dep.type]: a class template pattern's bases of dependent
+       type, each with the count of bases written before it */
+    uint32_t dependent_base_count() const;
+    struct DependentBase {
+        Type type;
+        Location where;
+        MemberAccess access{};
+        uint32_t position = 0;
+    };
+    DependentBase dependent_base(uint32_t i) const;
     /* [class.derived]/2, [class.mi]/4: its base class subobjects of class
        `base` (direct or not; not itself): how many (more than one: a
        conversion to it is ambiguous, [conv.ptr]/3) and where the first

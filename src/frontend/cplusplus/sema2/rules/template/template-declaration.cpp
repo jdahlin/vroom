@@ -53,10 +53,30 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
         [&](FunctionDefinition d) {
             templated_function_definition(d, parameters);
         },
-        [&](AliasDeclaration d) {
-            context.not_yet(d, "temp.alias", "an alias template");
-        },
+        [&](AliasDeclaration d) { alias_template(d, parameters); },
     });
+}
+
+/* [temp.alias]/1: "A template-declaration in which the declaration is an
+   alias-declaration declares the identifier to be an alias template"; its
+   type-id is the pattern each template-id substitutes into (/2) */
+void DeclarationRules::alias_template(
+    syntax::AliasDeclaration written,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    if (!defaults_in_order(parameters))
+        return;
+    auto aliased = alias_type(written);
+    if (!aliased)
+        return;
+    auto declared = template_named(
+        written.identifier(), DeclarationKind::TypeAlias, parameters, true);
+    if (!declared)
+        return;
+    context.set_pattern(*declared,
+                        context.declare_alias_pattern(
+                            context.location(written.identifier()),
+                            context.name(written.identifier()), *aliased));
 }
 
 /* [temp.mem]/1: "A template can be declared within a class or class
@@ -513,14 +533,25 @@ Checked DeclarationRules::non_type_parameter(
        following (possibly cv-qualified) types: a structural type ..."
        ([temp.param]/7: a scalar type is one): any fundamental type but
        void */
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    TemplateParameterPosition position =
+        next_position(context.scope(), *parameters);
+    /* [basic.scope.pdecl]/12: "The point of declaration for a template
+       parameter is immediately after its complete template-parameter":
+       the earlier ones are named in its type (template <class T, T v>) */
+    Scope region = context.scope();
+    if (!parameters->empty())
+        region = context.template_parameter_scope(*parameters);
+    Analysed<Type> type = Failed{Failure::Diagnosed};
+    {
+        EnteredScope earlier(context, region);
+        type = decl_specifier_seq(written.decl_specifier_seq());
+    }
     if (!type)
         return type.failure();
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
                                 .name = none_value,
                                 .where = context.location(written),
-                                .position =
-                                    next_position(context.scope(), *parameters),
+                                .position = position,
                                 .pack = false,
                                 .default_argument = none_value};
     syntax::ParameterDeclarationParts parts =
@@ -680,7 +711,18 @@ void DeclarationRules::class_template(
         },
         [&](ClassSpecifier s) {
             if (!s.class_head().identifier()) {
-                context.not_yet(s, "temp.class", "this class template's head");
+                /* [temp.class.spec]/1: a simple-template-id there */
+                Optional<SimpleTemplateId> id;
+                s.class_head().class_head_name().visit(Overloaded{
+                    [&](ClassHeadName) {},
+                    [&](SimpleTemplateId t) { id = t; },
+                });
+                if (!id) {
+                    context.not_yet(s, "temp.class",
+                                    "this class template's head");
+                    return;
+                }
+                (void)partial_class_specialization(s, *id, parameters);
                 return;
             }
             auto declared =

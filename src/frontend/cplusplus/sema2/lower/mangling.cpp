@@ -565,6 +565,16 @@ itanium::OperatorName Mangler::operator_name(Function f)
  *
  *     <source-name> ::= <positive length number> <identifier>
  */
+void Mangler::nested_prefix(Type qualifier)
+{
+    if (auto inner = qualifier.as_dependent_name()) {
+        nested_prefix(inner->qualifier);
+        source_name(inner->name);
+        return;
+    }
+    type(qualifier);
+}
+
 void Mangler::source_name(Name identifier)
 {
     size_t length = 0;
@@ -773,6 +783,17 @@ void Mangler::compound_type(Type written)
     if (auto specialization = written.as_dependent_specialization()) {
         Specialization s = context.specialization(*specialization);
         name(s.of(), s);
+        return;
+    }
+    /* [abi:mangle.nested-name]: "<nested-name> ::= N <prefix>
+       <unqualified-name> E", "<prefix> ::= <template-param>" (and a
+       dependent template-id's class, its <template-prefix> and
+       <template-args>): typename T::type is NT_4typeE */
+    if (auto dependent = written.as_dependent_name()) {
+        writer.write(itanium::Terminal::NNestedName);
+        nested_prefix(dependent->qualifier);
+        source_name(dependent->name);
+        writer.write(itanium::Terminal::EEnd);
         return;
     }
     VBUG("a compound type the mangler has no production for");

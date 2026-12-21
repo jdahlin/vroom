@@ -567,6 +567,36 @@ Scope Context::template_parameter_scope(
     return region;
 }
 
+Template Context::declare_partial_specialization(
+    Template primary, Location at, Type written,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    TemplateParameterIndex first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
+    TemplateRecordIndex primary_record =
+        storage.declarations[primary.index()].detail.template_record();
+    Optional<DeclarationIndex> next =
+        storage.templates[primary_record].first_partial;
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = DeclarationKind::Class,
+                                  .first = first,
+                                  .count = parameters.size(),
+                                  .next_partial = next,
+                                  .partial_of = written.stored(),
+                                  .partial = true});
+    DeclarationIndex declared =
+        create(primary.name(), at,
+               {.detail = DeclarationDetail::template_(record),
+                .defined = false,
+                .internal = false},
+               primary.scope());
+    hide(declared);
+    /* (the newest first: chosen by matching, in no order) */
+    storage.templates[primary_record].first_partial = declared;
+    return {storage, declared};
+}
+
 void Context::set_pattern(Template declared, Declaration pattern)
 {
     storage
@@ -773,6 +803,16 @@ void Context::declare_type_alias(Location at, Name name, Type type)
              .internal = false});
 }
 
+Declaration Context::declare_alias_pattern(Location at, Name name, Type type)
+{
+    VariableRecordIndex record = storage.variables.append(
+        {.type = type.stored(), .initializer = none_value});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::type_alias(record),
+                              .defined = true,
+                              .internal = false})};
+}
+
 /* each base class subobject of `c`, by its class, depth first */
 static void base_subobjects(Class c, OwnedArray<Class> &out)
 {
@@ -860,6 +900,18 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     storage.bases.append(
         {.base = base.index(), .where = where, .access = access, .offset = 0});
     record.base_count++;
+}
+
+void Context::add_dependent_bases(
+    Class derived, const ScratchFrame<DependentBaseRecord> &bases)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[derived.index()]
+                            .detail.class_record()];
+    record.first_dependent_base = storage.dependent_bases.next();
+    record.dependent_base_count = bases.size();
+    for (DependentBaseRecord base : bases)
+        storage.dependent_bases.append(base);
 }
 
 void Context::define_class(Class defined)

@@ -75,6 +75,9 @@ class Mangler
     /* [abi:mangling-operator] */
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);
+    /* a DependentName's qualifier as a <prefix>: a template parameter, a
+       dependent template-id, or another DependentName's parts */
+    void nested_prefix(Type qualifier);
     bool complete_constructor = false;
     bool deleting_destructor = false;
     /* [abi:mangle.function-type] */

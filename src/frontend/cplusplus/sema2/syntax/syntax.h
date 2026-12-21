@@ -614,6 +614,18 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
  * the init-declarator-list ({} without one): the element after the
  * decl-specifier-seq
  */
+/* [dcl.pre]/1: a structured binding declaration, `[ identifier-list ]`
+   (of one identifier, the identifier a token of the declaration) */
+inline bool structured_binding(SimpleDeclaration d)
+{
+    if (d.identifier_list())
+        return true;
+    bool bracket = false;
+    for (SyntaxElement e : d.elements())
+        bracket = bracket || e.is(PreprocessingOpOrPunc::LeftBracket);
+    return bracket;
+}
+
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
     /* (a declarator that is an identifier alone is a token of the
@@ -1267,6 +1279,9 @@ member_declarator_parts(MemberDeclaratorWithParts d)
  */
 struct BaseSpecifierParts {
     SyntaxElement at, access, nested_name_specifier, identifier;
+    /* [temp.names]: a class template's simple-template-id, in place of
+       the identifier */
+    SimpleTemplateId template_id;
     bool virtual_ = false, other = false;
 };
 inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
@@ -1281,9 +1296,15 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
     }
     BaseSpecifier(e).visit(Overloaded{
         [&](BaseSpecifier) { parts.other = true; },
+        [&](SimpleTemplateId t) { parts.template_id = t; },
         [&](QualifiedClassName named) {
             parts.nested_name_specifier = named.nested_name_specifier();
             parts.identifier = named.identifier();
+            for (SyntaxElement k : named.elements())
+                if (!k.is_token() && SimpleTemplateId::accepts(k.kind()))
+                    parts.template_id = SimpleTemplateId(k);
+            if (!parts.identifier && !parts.template_id)
+                parts.other = true;
         },
         [&](AnnotatedBaseSpecifier annotated) {
             if (annotated.attribute_specifier_seq())
@@ -1305,6 +1326,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                 BaseSpecifierParts inner = base_specifier_parts(named);
                 parts.nested_name_specifier = inner.nested_name_specifier;
                 parts.identifier = inner.identifier;
+                parts.template_id = inner.template_id;
                 parts.other = parts.other || inner.other;
             }
         },

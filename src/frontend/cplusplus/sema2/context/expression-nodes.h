@@ -565,4 +565,18 @@ struct DependentMemberNode : ExpressionNode {
     }
 };
 
+/* [temp.dep.expr]/3: Q::name, Q a dependent type: what it names is known
+   at instantiation */
+struct DependentScopeNameNode : ExpressionNode {
+    template <class At>
+    DependentScopeNameNode(At at, Type qualifier, Name name)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::DependentScopeName,
+              {.scoped = {.name = name, .qualifier = qualifier.stored()}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
 } // namespace cplusplus::sema2

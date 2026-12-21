@@ -122,6 +122,11 @@ class Context : public Diagnostics
     {
         return Type::template_parameter(storage, position);
     }
+    /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
+    Type dependent_name_type(Type qualifier, Name name)
+    {
+        return Type::dependent_name(storage, qualifier, name);
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);
@@ -282,6 +287,12 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.spec.partial]/1: a partial specialization of `primary`,
+       `written` its template-id, with these parameters; no lookup finds
+       it (the primary is found), its pattern is set as a template's */
+    Template declare_partial_specialization(
+        Template primary, Location at, Type written,
+        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.pre]: the declaration `declared`'s specializations are made
        from */
     void set_pattern(Template declared, Declaration pattern);
@@ -359,6 +370,9 @@ class Context : public Diagnostics
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
+    /* [temp.alias]/1: an alias template's pattern, the type-id's type, a
+       member of the current scope (its parameters') */
+    Declaration declare_alias_pattern(Location at, Name name, Type type);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
@@ -366,6 +380,9 @@ class Context : public Diagnostics
        `derived`, of `access` ([class.access.base]/1) */
     void add_base(Class derived, Class base, MemberAccess access,
                   Location where);
+    /* [temp.dep.type]: a pattern's dependent bases, one run */
+    void add_dependent_bases(Class derived,
+                             const ScratchFrame<DependentBaseRecord> &bases);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);

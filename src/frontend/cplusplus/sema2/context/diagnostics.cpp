@@ -6,6 +6,7 @@
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/namespace.h"
+#include "../model/template.h"
 
 #include <array>
 #include <math.h>
@@ -97,6 +98,44 @@ static const char *fundamental_name(FundamentalType type)
    an array its bound and a function its parameters after it, and the
    type at the bottom is written before it */
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
+                  const DiagnosticText &decl);
+
+/* clang: a specialization's template-argument-list, "<int, 3>" (a
+   value-dependent argument as "<expr>") */
+static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
+                            Specialization s)
+{
+    out.append("<");
+    for (uint32_t i = 0; i < s.argument_count(); i++) {
+        if (i)
+            out.append(", ");
+        TemplateArgument argument = s.argument(i);
+        Type type = s.argument_type(i);
+        switch (argument.kind) {
+        case TemplateArgumentKind::Type:
+            spell(d, out, type, DiagnosticText());
+            break;
+        case TemplateArgumentKind::Value: {
+            uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
+            if (type.fundamental_type() == FundamentalType::Bool) {
+                if (value)
+                    out.append("true");
+                else
+                    out.append("false");
+                break;
+            }
+            out.append_integer(value, d.is_signed(type.fundamental_type()));
+            break;
+        }
+        case TemplateArgumentKind::Expression:
+            out.append("<expr>");
+            break;
+        }
+    }
+    out.append(">");
+}
+
+static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl)
 {
     CvQualifiers cv = type.qualifiers();
@@ -160,8 +199,27 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         append_qualifiers(out, cv);
         out.append(" ");
     }
-    if (auto class_ = type.as_class()) {
+    if (auto dependent = type.as_dependent_name()) {
+        /* clang: "typename T::type" */
+        out.append("typename ");
+        spell(d, out, dependent->qualifier, DiagnosticText());
+        out.append("::");
+        size_t length = 0;
+        const char *name = d.spelling(dependent->name, &length);
+        out.append(name, length);
+    } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
+        if (auto s = class_->specialization())
+            spell_arguments(d, out, *s);
+    } else if (auto written = type.dependent_specialization()) {
+        d.append_qualified_name(out, written->of());
+        spell_arguments(d, out, *written);
+    } else if (auto parameter = type.as_template_parameter()) {
+        /* clang's canonical spelling of a template parameter's type */
+        out.append("type-parameter-");
+        out.append_integer(parameter->depth, false);
+        out.append("-");
+        out.append_integer(parameter->index, false);
     } else if (auto enumeration = type.as_enumeration()) {
         d.append_qualified_name(out, *enumeration);
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {

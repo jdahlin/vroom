@@ -598,6 +598,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
@@ -1394,6 +1395,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -1724,6 +1726,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
@@ -2146,6 +2149,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         break;

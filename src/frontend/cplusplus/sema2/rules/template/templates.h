@@ -148,6 +148,20 @@ class TemplateRules
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
+    /* [temp.class.spec.match]/2: whether `partial` matches `actual`,
+       substituted to `target`; its deduced arguments in `deduced` */
+    Analysed<bool> partial_matches(Template partial,
+                                   CheckedSpan<const TemplateArgument> given,
+                                   Type target,
+                                   OwnedArray<TemplateArgument> &deduced);
+    /* [temp.class.order]: `a` more specialized than `b` */
+    Analysed<bool> more_specialized(Template a, Template b);
+    /* [temp.class.spec.match]/1: the partial specialization `made` is
+       instantiated from (none: the primary), its deduced arguments */
+    Analysed<Optional<Template>>
+    instantiated_from(Template of, Class made,
+                      CheckedSpan<const TemplateArgument> arguments,
+                      OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
@@ -255,6 +269,8 @@ class Substitution
                                    const ScratchFrame<Expression> &operands);
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
+    Substituted<Type> member_type(Type qualifier, Name name);
+    Analysed<Expression> scoped_name(Expression pattern);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
     Analysed<bool> substituted_arguments(SpecializationIndex written,

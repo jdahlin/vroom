@@ -21,7 +21,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
     /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
        structured binding declaration" */
-    if (written.identifier_list()) {
+    if (syntax::structured_binding(written)) {
         return context.not_yet(written, "dcl.struct.bind",
                                "a structured binding declaration");
     }
@@ -118,6 +118,16 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
    if it were introduced by the typedef specifier" */
 Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
 {
+    auto aliased = alias_type(written);
+    if (!aliased)
+        return aliased.failure();
+    return declare_typedef_name(written.identifier(), *aliased);
+}
+
+/* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
+   names */
+Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
+{
     /* [dcl.typedef]/2: the attributes appertain to the typedef-name */
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Declared);
@@ -138,7 +148,7 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
             return made.failure();
         aliased = *made;
     }
-    return declare_typedef_name(written.identifier(), aliased);
+    return aliased;
 }
 
 /* [basic.def]/5, in clang's words: an array of unknown bound, or the
@@ -652,7 +662,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (defines)
         if (Checked made = TemplateRules(context).complete(type); !made)
             return made.failure();
-    if (defines && !type.is_complete() && !(initializer && type.as_array()))
+    if (defines && !type.is_complete() && !type.is_dependent() &&
+        !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
        initializer ... except when the declaration contains an explicit
@@ -812,7 +823,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return value.failure();
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
-    if (defined->is_constexpr()) {
+    /* [temp.res]/8: a value-dependent initializer is checked in each
+       instantiation ([temp.dep.constexpr]) */
+    bool dependent = value->is_type_dependent() ||
+                     value->is_value_dependent() || type.is_dependent();
+    if (defined->is_constexpr() && !dependent) {
         /* (the constant evaluator has no values of class type yet) */
         if (defined->type().as_class())
             return context.not_yet(id, "expr.const",

@@ -424,6 +424,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         out.append("<dependent>");
         return;
     /* [expr.post.incr]: E++ or E-- */

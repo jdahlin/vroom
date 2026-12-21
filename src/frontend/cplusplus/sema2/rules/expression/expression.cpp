@@ -288,11 +288,16 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (!identifier)
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id of other than an identifier");
-    auto region =
-        nested_name_specifier(context, written.nested_name_specifier());
-    if (!region)
-        return region.failure();
+    auto named = qualifier(context, written.nested_name_specifier());
+    if (!named)
+        return named.failure();
     Name name = context.name(identifier);
+    /* [temp.dep.expr]/3: of a dependent qualifier, what it names is known
+       at instantiation */
+    if (named->dependent)
+        return new (context)
+            DependentScopeNameNode(identifier, *named->dependent, name);
+    Optional<QualifiedRegion> region = named->region;
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();

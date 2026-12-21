@@ -1224,10 +1224,19 @@ Steps:
 - **TS7**: variadic templates, `sizeof...`, folds.
 - **TS8**: partial specializations and partial ordering; explicit
   specializations and instantiations (these two done: one matcher for
-  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).
+  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).  Class
+  template partial specializations of type and non-type parameters done
+  (`rules/template/partial-specialization.cpp`: matching, deducibility,
+  the most specialized of two by [temp.class.order]); left: packs,
+  template template-parameters, ordering of non-type arguments, and the
+  point of use: `TemplateRules::complete` has no location of the use, so
+  an ambiguity is reported at the primary template, not where clang does
+  ([temp.point]).
 - **TS9** (in part: member templates and member class templates of
-  class templates done): member templates, out-of-class members of templates, alias,
-  variable and friend templates, `typename` and `template`.
+  class templates done; alias templates, dependent bases, static data
+  members of class templates, `typename` and dependent qualified-ids
+  done): member templates, out-of-class members of templates,
+  variable and friend templates, `template`.
 - Later: constraints and concepts, deduction guides, class-type non-type
   arguments, the definition-time diagnostics clang gives.
 

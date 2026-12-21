@@ -109,6 +109,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 [&](SimpleTypeName s) -> Analysed<Type> {
                     return qualified_type_name(s);
                 },
+                [&](TypenameSpecifier s) -> Analysed<Type> {
+                    return typename_specifier(s);
+                },
             });
             if (!specified)
                 return specified.failure();
@@ -372,10 +375,58 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!identifier || !written.nested_name_specifier())
         return context.not_yet(written, "dcl.type.simple",
                                "this simple-type-specifier");
-    auto region =
-        nested_name_specifier(context, written.nested_name_specifier());
-    if (!region)
-        return region.failure();
+    return type_named_in(written.nested_name_specifier(), identifier,
+                         template_id, false);
+}
+
+/*
+ * [temp.res]/5:
+ *
+ *     typename-specifier:
+ *         'typename' nested-name-specifier identifier
+ *         'typename' nested-name-specifier 'template'_opt simple-template-id
+ *
+ * "A qualified name used as the name in a class-or-decltype or an
+ * elaborated-type-specifier is implicitly assumed to name a type", and
+ * one after typename is: the type a dependent qualifier's member names
+ * in each instantiation
+ */
+Analysed<Type> DeclarationRules::typename_specifier(TypenameSpecifier written)
+{
+    SyntaxElement identifier = written.identifier();
+    SimpleTemplateId template_id = written.simple_template_id();
+    if (template_id)
+        identifier = template_id.template_id().name();
+    return type_named_in(written.nested_name_specifier(), identifier,
+                         template_id, true);
+}
+
+/* [dcl.type.simple], [temp.res]/5: the type `identifier` names in what
+   `qualifier` nominates; of a dependent qualifier, its member's type,
+   known at instantiation (without typename: [temp.res]/6's implicit
+   typename contexts are not told apart yet, so not in a function body,
+   where clang asks for typename) */
+Analysed<Type>
+DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
+                                SyntaxElement identifier,
+                                SimpleTemplateId template_id, bool typename_)
+{
+    auto named = qualifier(context, qualifier_written);
+    if (!named)
+        return named.failure();
+    if (named->dependent) {
+        if (template_id)
+            return context.not_yet(identifier, "temp.names",
+                                   "a template-id of a dependent "
+                                   "nested-name-specifier");
+        if (!typename_ && context.enclosing_return_type())
+            return context.not_yet(identifier, "temp.res",
+                                   "a dependent name without typename in "
+                                   "a function body");
+        return context.dependent_name_type(*named->dependent,
+                                           context.name(identifier));
+    }
+    Optional<QualifiedRegion> region = named->region;
     Name name = context.name(identifier);
     auto in = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!in)

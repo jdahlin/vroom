@@ -104,6 +104,9 @@ enum class ExpressionKind : uint8_t {
                                the scope it was written in */
     DependentMember,        /* [temp.dep.expr]/5: E1.name or E1->name of a
                                type-dependent E1 */
+    DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
+                               nested-name-specifier's type Q dependent
+                               (unresolved_name(), scoped_qualifier()) */
 };
 
 /* the operations a Dependent expression keeps, each made again at
@@ -327,6 +330,8 @@ class Expression : public Handle<ExpressionIndex>
        template's definition */
     DeclarationIndex unresolved_before() const;
     Expression dependent_object() const;
+    /* a DependentScopeName's nested-name-specifier's type */
+    Type scoped_qualifier() const;
     bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;

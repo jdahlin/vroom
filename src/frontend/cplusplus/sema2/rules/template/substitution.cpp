@@ -16,6 +16,7 @@
 #include "templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -129,8 +130,54 @@ Substituted<Type> Substitution::type(Type pattern)
             return invalid();
         return made((*instance)->qualified(cv));
     }
+    if (auto dependent = unqualified.as_dependent_name()) {
+        auto named = member_type(dependent->qualifier, dependent->name);
+        if (!named)
+            return named.failure();
+        if (!*named)
+            return invalid();
+        /* (cv-qualifiers on a reference or function type named through a
+           typedef-name are ignored: [dcl.ref]/1, [dcl.fct]/7) */
+        if ((*named)->as_reference() || (*named)->as_function_type())
+            return made(**named);
+        return made(context.qualified(**named, cv));
+    }
     return context.not_yet(point, "temp.inst",
                            "this dependent type substituted");
+}
+
+/* [temp.res]/5, [temp.deduct]/8: the type `name` names in the class
+   `qualifier` substitutes to (none: no class, or no type of that name in
+   it: invalid with these arguments) */
+Substituted<Type> Substitution::member_type(Type qualifier, Name name)
+{
+    auto enclosing = type(qualifier);
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return invalid();
+    if ((*enclosing)->is_dependent())
+        return made(context.dependent_name_type(**enclosing, name));
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return invalid();
+    /* [temp.inst]/2: its members are needed */
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    Optional<Declaration> first = found->first();
+    if (!first)
+        return invalid();
+    if (auto member = first->as_class())
+        return made(Type::of_class(*member));
+    if (auto enumeration = first->as_enumeration())
+        return made(Type::of_enumeration(*enumeration));
+    if (auto aliased = first->as_type_alias())
+        return made(*aliased);
+    return invalid();
 }
 
 /* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
@@ -240,6 +287,8 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return new (context)
             LiteralExpression(at, value_type, argument.value(), category);
     }
+    case ExpressionKind::DependentScopeName:
+        return scoped_name(pattern);
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
            or operand */
@@ -330,6 +379,47 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
     return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+}
+
+/* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
+   or enumerator the class Q names (a member function not yet) */
+Analysed<Expression> Substitution::scoped_name(Expression pattern)
+{
+    Location at = pattern.where();
+    Name name = pattern.unresolved_name();
+    auto enclosing = type(pattern.scoped_qualifier());
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return context.ill_formed(at, "temp.inst",
+                                  "a nested-name-specifier invalid with the "
+                                  "template's arguments");
+    if ((*enclosing)->is_dependent())
+        return new (context) DependentScopeNameNode(at, **enclosing, name);
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "'{}' is not a class, namespace, or "
+                                  "enumeration",
+                                  **enclosing);
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    Optional<Declaration> first = found->first();
+    if (!first)
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "no member named '{}' in '{}'", name,
+                                  Declaration(*c));
+    if (auto variable = first->as_variable())
+        return new (context) VariableName(at, *variable);
+    if (auto enumerator = first->as_enumerator())
+        return new (context) EnumeratorName(at, *enumerator);
+    return context.not_yet(at, "temp.dep.expr",
+                           "a dependent qualified-id naming other than a "
+                           "static data member or enumerator");
 }
 
 Optional<Declaration> Substitution::renamed(Declaration from) const

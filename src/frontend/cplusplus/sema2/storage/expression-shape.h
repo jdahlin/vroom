@@ -105,6 +105,8 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::DependentMember:
         shape.field(p.unresolved.in.object);
         break;
+    case ExpressionKind::DependentScopeName:
+        break;
     }
     return shape;
 }

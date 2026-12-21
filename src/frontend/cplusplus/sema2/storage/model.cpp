@@ -228,11 +228,20 @@ TemplateParameterPosition Expression::template_parameter() const
             .parameter.position);
 }
 
+Type Expression::scoped_qualifier() const
+{
+    return Type::bound(*home, home->expressions[slot]
+                                  .of(ExpressionKind::DependentScopeName)
+                                  .scoped.qualifier);
+}
+
 Name Expression::unresolved_name() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::DependentMember)
         return record.payload.unresolved.name;
+    if (record.kind == ExpressionKind::DependentScopeName)
+        return record.payload.scoped.name;
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
 }
 
@@ -271,6 +280,7 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
+    case ExpressionKind::DependentScopeName:
         return true;
     default:
         break;
@@ -1030,6 +1040,11 @@ uint32_t Specialization::argument_count() const
     return home->specializations[slot].arguments.count;
 }
 
+Type Specialization::argument_type(uint32_t i) const
+{
+    return Type::bound(*home, argument(i).type);
+}
+
 TemplateArgument Specialization::argument(uint32_t i) const
 {
     Run<TemplateArgument> run = home->specializations[slot].arguments;
@@ -1170,6 +1185,24 @@ Expression Expression::operand(uint32_t i) const
         home->expression_lists[shape.list->first.after(i - shape.field_count)]};
 }
 
+Optional<Template> Template::first_partial() const
+{
+    return handle<Template>(*home, template_record(*home, slot).first_partial);
+}
+
+Optional<Template> Template::next_partial() const
+{
+    return handle<Template>(*home, template_record(*home, slot).next_partial);
+}
+
+Optional<Type> Template::partial_of() const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    if (!t.partial)
+        return none_value;
+    return Type::bound(*home, t.partial_of);
+}
+
 uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
@@ -1220,6 +1253,23 @@ BaseClass BaseList::Iterator::operator*() const
             .access = stored.access,
             .offset = stored.offset,
             .record = at};
+}
+
+uint32_t Class::dependent_base_count() const
+{
+    return record().dependent_base_count;
+}
+
+Class::DependentBase Class::dependent_base(uint32_t i) const
+{
+    const Storage::ClassRecord &c = record();
+    check_element(i < c.dependent_base_count);
+    const DependentBaseRecord &d =
+        home->dependent_bases[c.first_dependent_base.after(i)];
+    return {.type = Type::bound(*home, d.type),
+            .where = d.where,
+            .access = d.access,
+            .position = d.position};
 }
 
 BaseList Class::bases() const
@@ -1509,6 +1559,14 @@ Type Type::dependent_specialization(Storage &storage,
     return bound(storage, StoredType::compound(made));
 }
 
+Optional<Specialization> Type::dependent_specialization() const
+{
+    auto index = as_dependent_specialization();
+    if (!index)
+        return none_value;
+    return Specialization(*home, *index);
+}
+
 Optional<SpecializationIndex> Type::as_dependent_specialization() const
 {
     auto record = stored_.compound_record();
@@ -1518,6 +1576,27 @@ Optional<SpecializationIndex> Type::as_dependent_specialization() const
     if (r.kind != CompoundKind::DependentSpecialization)
         return none_value;
     return TypeInterner::specialization_of_bound(r.bound);
+}
+
+Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::DependentName,
+                                       .element = qualifier.stored(),
+                                       .bound = name.packed()});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type::DependentNameParts> Type::as_dependent_name() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DependentName)
+        return none_value;
+    return DependentNameParts{.qualifier = bound(*home, r.element),
+                              .name = Name(r.bound)};
 }
 
 Optional<TemplateParameterPosition> Type::as_template_parameter() const
