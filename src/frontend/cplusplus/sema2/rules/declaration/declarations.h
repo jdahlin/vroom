@@ -90,6 +90,13 @@ struct MemberFunctionBody {
     SyntaxElement body;
 };
 
+/* [class.mem]/10: a default member initializer, analysed once its class
+   is complete ([class.mem]/6) */
+struct DeferredInitializer {
+    DataMember member;
+    SyntaxElement initializer;
+};
+
 class DeclarationRules
 {
   public:
@@ -280,6 +287,8 @@ class DeclarationRules
                                        ConstexprSpecifier constexpr_,
                                        bool static_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
+    Checked default_member_initializer(Class of,
+                                       const DeferredInitializer &deferred);
     void member_declarator(SyntaxElement member, Type type,
                            const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
@@ -334,6 +343,10 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
+    /* the class being defined's default member initializers, deferred */
+    /* (an array of its own: they are found under the scratch frames of
+       the declarations that give them) */
+    Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
 };
 
 } // namespace cplusplus::sema2

@@ -70,6 +70,10 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
                          codegen::gen::FunctionBuilder &b);
+    /* [class.default.ctor]/4: the implicit default constructor of a class
+       with default member initializers, run on the object at `at` */
+    void default_initialize(Class c, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void local_array(Variable v, ArrayType array,
                      codegen::gen::FunctionBuilder &b);

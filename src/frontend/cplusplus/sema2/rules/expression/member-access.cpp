@@ -150,15 +150,17 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
 Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
 {
     Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_;
+    Optional<Class> class_ = context.enclosing_initializer_class();
     if (function)
         class_ = function->object_class();
     if (!class_)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
                                   "non-static member function");
-    Type object =
-        Type::of_class(*class_).qualified(function->object_qualifiers());
+    CvQualifiers cv;
+    if (function)
+        cv = function->object_qualifiers();
+    Type object = Type::of_class(*class_).qualified(cv);
     return new (context) ThisPointer(at, context.pointer_to(object));
 }
 
@@ -177,7 +179,7 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
                                                       Declaration member)
 {
     Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_;
+    Optional<Class> class_ = context.enclosing_initializer_class();
     if (function)
         class_ = function->object_class();
     Declaration owner = *member.scope().owner();

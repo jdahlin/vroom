@@ -271,6 +271,17 @@ Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
     return slot;
 }
 
+/* [class.default.ctor]/3: an object of `type` is default-initialized by
+   nothing: a scalar, or (an array of) a class whose default constructor
+   is trivial */
+static bool trivially_default_constructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || c->has_trivial_default_constructor();
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
@@ -287,6 +298,14 @@ void Lowering::variable(Variable v)
     /* (a reference's object, the address bound, is a dynamic or an
        address constant: not lowered yet) */
     Optional<Scalar> scalar = scalar_of(v.type());
+    /* [basic.start.dynamic]: a default constructor that is not trivial
+       is dynamic initialization, not lowered yet */
+    if (!v.initializer() && !trivially_default_constructible(v.type())) {
+        context.not_yet(v.where(), "basic.start.dynamic",
+                        "lowering a variable of a class with default member "
+                        "initializers");
+        return;
+    }
     /* [basic.start.static]/2: an object of class type (or an array) with
        no initializer is zero-initialized: bytes of zero */
     if (!scalar && !v.initializer()) {
@@ -534,6 +553,10 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         locals[v.index()] = object;
         if (auto initializer = v.initializer())
             initialize_object(*initializer, object, b);
+        /* [dcl.init]/7.1: default-initialization calls the default
+           constructor */
+        else
+            default_initialize(*v.type().as_class(), object, b);
         return;
     }
     if (auto array = v.type().as_array();
@@ -558,6 +581,52 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
                  .align = scalar_bytes(*scalar),
                  .is_volatile = v.type().is_volatile()},
                 initial_value(v.type(), *initializer, b));
+}
+
+/* [class.default.ctor]/4: "the implicitly-defined default constructor
+   performs the set of initializations of the class that would be performed
+   by a user-written default constructor for that class with no
+   ctor-initializer and an empty compound-statement": [class.base.init]/9,
+   each member with a default member initializer is initialized by it, in
+   declaration order, a member of class type by its own default
+   constructor, another left indeterminate.  `this` is the object's
+   address while the initializers are evaluated */
+void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
+{
+    if (c.has_trivial_default_constructor())
+        return;
+    Optional<Value> outer = this_value;
+    this_value = at;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Value place = at;
+        if (member->offset())
+            place = b.offset(at, static_cast<int64_t>(member->offset()));
+        Type type = member->type();
+        if (auto initializer = member->default_initializer()) {
+            if (type.as_class()) {
+                initialize_object(*initializer, place, b);
+            } else if (auto scalar = scalar_of(type)) {
+                b.store({.address = place,
+                         .scalar = *scalar,
+                         .align = scalar_bytes(*scalar),
+                         .is_volatile = type.is_volatile()},
+                        initial_value(type, *initializer, b));
+            } else {
+                refuse(member->where(), "class.base.init",
+                       "lowering a default member initializer of this type");
+            }
+        } else if (auto inner = type.as_class()) {
+            default_initialize(*inner, place, b);
+        } else if (!trivially_default_constructible(type)) {
+            refuse(member->where(), "class.base.init",
+                   "lowering the default initialization of an array of "
+                   "classes");
+        }
+    }
+    this_value = outer;
 }
 
 /* the bytes of an object of `type` and the alignment of its scalars: of
@@ -586,6 +655,12 @@ static bool constant_layout(const Lowering &lowering, Type type,
    vir-build's variable_array: a stack_save before the block's first) */
 void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
 {
+    if (!trivially_default_constructible(v.type())) {
+        refuse(v.where(), "class.default.ctor",
+               "lowering an array of a class with default member "
+               "initializers");
+        return;
+    }
     if (v.initializer()) {
         refuse(v.where(), "dcl.init.aggr", "lowering an initialized array");
         return;

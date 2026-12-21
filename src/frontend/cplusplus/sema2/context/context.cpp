@@ -167,6 +167,18 @@ void Context::initialize_variable(Variable variable, Expression initializer)
         initializer.index();
 }
 
+void Context::default_member_initializer(DataMember member,
+                                         Expression initializer)
+{
+    Storage::DeclarationRecord &d = storage.declarations[member.index()];
+    storage.variables[d.detail.variable_record()].initializer =
+        initializer.index();
+    storage
+        .classes[storage.declarations[member.scope().owner()->index()]
+                     .detail.class_record()]
+        .nontrivial_default_constructor = true;
+}
+
 Statement Context::return_statement(Location at, Optional<Expression> operand)
 {
     return Statement(storage, storage.statements.append(
@@ -625,6 +637,25 @@ void Context::define_class(Class defined)
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
     lay_out(defined);
+    /* [class.default.ctor]/3: "A default constructor is trivial if ... for
+       all the non-static data members of its class that are of class type
+       (or array thereof), each such class has a trivial default
+       constructor" (/3.3, its own default member initializers, comes as
+       they are analysed) */
+    for (Declaration d : defined.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto inner = type.as_class();
+            inner && !inner->has_trivial_default_constructor())
+            storage
+                .classes[storage.declarations[defined.index()]
+                             .detail.class_record()]
+                .nontrivial_default_constructor = true;
+    }
 }
 
 Optional<ObjectLayout> Context::layout(Type type) const

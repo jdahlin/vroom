@@ -349,6 +349,10 @@ struct Storage {
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
         bool standard_layout = false;
+        /* [class.default.ctor]/3: its implicit default constructor is not
+           trivial: a non-static data member has a default member
+           initializer, or is of (an array of) a class whose is not */
+        bool nontrivial_default_constructor = false;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */

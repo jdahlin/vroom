@@ -311,12 +311,21 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
+       initializer is being analysed, where `this` is of it */
+    Optional<Class> enclosing_initializer_class() const
+    {
+        return initializer_class;
+    }
+    /* [class.mem]/10: `member`'s default member initializer */
+    void default_member_initializer(DataMember member, Expression initializer);
 
   private:
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
     friend class LinkageSpecified;
@@ -346,6 +355,7 @@ class Context : public Diagnostics
     Scope global;
     Optional<Type> return_type;
     Optional<Function> function_;
+    Optional<Class> initializer_class;
     uint32_t binaries = 0;
     bool c_language = false;
     bool linkage_direct = false;
@@ -400,6 +410,26 @@ class FunctionScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
+};
+
+/* [class.mem]/10: while it lives, a default member initializer of `of` is
+   analysed: in no function, `this` of the class ([expr.prim.this]/2) */
+class MemberInitializerScope
+{
+  public:
+    MemberInitializerScope(Context &context, Class of)
+        : returns(context.return_type), function_(context.function_),
+          class_(context.initializer_class)
+    {
+        context.return_type = none_value;
+        context.function_ = none_value;
+        context.initializer_class = of;
+    }
+
+  private:
+    Restore<Optional<Type>> returns;
+    Restore<Optional<Function>> function_;
+    Restore<Optional<Class>> class_;
 };
 
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */

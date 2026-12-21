@@ -15,6 +15,7 @@
  */
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
 {
@@ -61,11 +62,20 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         return defined.failure();
     EnteredScope body(context, defined->members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
-    if (written.member_specification())
-        member_specification(written.member_specification(), &bodies);
+    OwnedArray<DeferredInitializer> initializers;
+    {
+        Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
+            deferred_initializers, initializers);
+        if (written.member_specification())
+            member_specification(written.member_specification(), &bodies);
+    }
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(*defined);
+    /* [class.mem]/6: a default member initializer is a complete-class
+       context, too (each a recovery point) */
+    for (DeferredInitializer deferred : initializers)
+        (void)default_member_initializer(*defined, deferred);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is
@@ -361,21 +371,40 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         (void)variable_definition(meaning->id, type, flags, parts.initializer);
         return;
     }
-    /* [class.mem]/10: a brace-or-equal-initializer of a non-static data
-       member is its default member initializer */
-    if (parts.initializer) {
-        context.not_yet(parts.initializer, "class.mem",
-                        "a default member initializer");
-        return;
-    }
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
        non-static one */
-    if (flags.constexpr_.kind != ConstexprKind::None)
+    if (flags.constexpr_.kind != ConstexprKind::None) {
         context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                            "a non-static data member declared constexpr");
-    else
-        (void)data_member(meaning->id, type,
-                          flags.storage.kind == StorageClass::Mutable);
+        return;
+    }
+    auto member_declared = data_member(
+        meaning->id, type, flags.storage.kind == StorageClass::Mutable);
+    /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
+       the declaration of a data member" (it is its default member
+       initializer), analysed once the class is complete */
+    if (member_declared && parts.initializer)
+        deferred_initializers->append(
+            {.member = *member_declared, .initializer = parts.initializer});
+}
+
+/* [class.mem]/10: "A default member initializer ... is used to initialize
+   the member in a constructor ... that does not have a mem-initializer
+   for the member": its initialization of the member's type, as a
+   variable's ([dcl.init]), `this` of the class */
+Checked DeclarationRules::default_member_initializer(
+    Class of, const DeferredInitializer &deferred)
+{
+    MemberInitializerScope scope(context, of);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable,
+                  .written = deferred.initializer});
+    auto value =
+        initialization.initialize(deferred.member.type(), deferred.initializer);
+    if (!value)
+        return value.failure();
+    context.default_member_initializer(deferred.member, *value);
+    return done;
 }
 
 /* [class.mfct]/1: "A member function may be defined in its class

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "declaration.h"
+#include "expression.h"
 #include "scope.h"
 #include "type.h"
 
@@ -34,6 +35,9 @@ class Class : public Declaration
     uint8_t data_member_access() const;
     /* [class.prop]/3: a standard-layout class (once it is complete) */
     bool is_standard_layout() const;
+    /* [class.default.ctor]/3: its default constructor is trivial: no
+       default member initializer, in it or in a member of class type */
+    bool has_trivial_default_constructor() const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
@@ -54,6 +58,8 @@ class DataMember : public Declaration
     uint64_t offset() const;
     /* [dcl.stc]/8: declared mutable */
     bool is_mutable() const;
+    /* [class.mem]/10: its default member initializer, once analysed */
+    Optional<Expression> default_initializer() const;
 };
 
 } // namespace cplusplus::sema2

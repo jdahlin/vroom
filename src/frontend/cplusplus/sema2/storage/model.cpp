@@ -765,6 +765,12 @@ bool Class::is_standard_layout() const
         .standard_layout;
 }
 
+bool Class::has_trivial_default_constructor() const
+{
+    return !home->classes[home->declarations[slot].detail.class_record()]
+                .nontrivial_default_constructor;
+}
+
 uint64_t Class::size() const
 {
     return home->classes[home->declarations[slot].detail.class_record()].size;
@@ -785,6 +791,11 @@ bool DataMember::is_mutable() const
 {
     return home->variables[home->declarations[slot].detail.variable_record()]
         .mutable_;
+}
+
+Optional<Expression> DataMember::default_initializer() const
+{
+    return handle<Expression>(*home, variable_record(*home, slot).initializer);
 }
 
 Type DataMember::type() const

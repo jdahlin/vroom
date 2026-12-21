@@ -6,9 +6,10 @@
  * types sema2's model has: the traits of a type's category, __is_same,
  * and the properties of [class.prop] and [basic.types] of a scalar, an
  * array and a class.  A class of the model has only implicitly-declared
- * special members, no virtual function, base class, default member
- * initializer, or cv-qualified or reference member: it is trivial, and
- * its other properties are its members' and their accesses.
+ * special members, no virtual function, base class, or cv-qualified or
+ * reference member: it is trivially copyable, trivial unless a default
+ * member initializer makes its default constructor non-trivial, and its
+ * other properties are its members' and their accesses.
  *
  *     clang-type-trait-expression:
  *         clang-type-trait ( clang-type-trait-argument-list )
@@ -246,7 +247,13 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     }
     /* [class.prop]/1, /2: trivially copyable and trivial classes; a scalar
        is ([basic.types]/9) */
+    /* [class.prop]/2: "A trivial class is a class that is trivially
+       copyable and has one or more eligible default constructors, all of
+       which are trivial" */
     case TypeTraitKind::IsTrivial:
+        if (c)
+            return object && c->has_trivial_default_constructor();
+        return object;
     case TypeTraitKind::IsTriviallyCopyable:
         return object;
     case TypeTraitKind::IsStandardLayout:
