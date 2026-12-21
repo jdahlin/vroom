@@ -244,8 +244,14 @@ class ExpressionRules
                                ScratchFrame<TemplateArgument> &given,
                                ExplicitEnds &ends);
     static CheckedSpan<const TemplateArgument>
-    explicit_of(const ScratchFrame<TemplateArgument> &given,
+    explicit_of(CheckedSpan<const TemplateArgument> given,
                 const ExplicitEnds &ends, uint32_t i);
+    /* [temp.arg.explicit]/3: a template-id's explicit arguments, analysed
+       once for each template of its lookup (explicit_arguments) */
+    struct ExplicitArguments {
+        CheckedSpan<const TemplateArgument> given;
+        ExplicitEnds ends;
+    };
     Analysed<Expression> member_function_call(
         SyntaxElement callee, Name name, Expression object, LookupResult found,
         const ScratchFrame<Expression> &arguments,
@@ -267,13 +273,13 @@ class ExpressionRules
                                           Expression right);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
-    /* (`specified`: a template-id's template-argument-list, its
-       templates' explicit arguments, [temp.arg.explicit]) */
+    /* (`specified`: a template-id's templates' explicit arguments,
+       [temp.arg.explicit]) */
     Analysed<Expression> named_call(
         SyntaxElement callee, Location place, Name name, LookupResult found,
         bool argument_dependent, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written,
-        Optional<SyntaxElement> specified = none_value,
+        Optional<ExplicitArguments> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,
                                     LookupResult found, bool argument_dependent,

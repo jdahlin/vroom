@@ -67,6 +67,13 @@ class InitializationRules
     Analysed<bool> is_constant(Expression prvalue);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
+    /* [expr.const]/10: `value` as a converted constant expression of type
+       `destination` (none: not a constant expression, the caller says
+       so); a narrowing integral conversion or a floating-integral one is
+       ill-formed, `what` names the value in the message ("non-type
+       template argument") */
+    Analysed<Optional<uint64_t>>
+    converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to

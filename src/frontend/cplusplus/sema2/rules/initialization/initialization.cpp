@@ -1100,6 +1100,57 @@ InitializationRules::constant_value(Expression prvalue)
     return evaluate(prvalue, Report::Refusals);
 }
 
+/* [expr.const]/10: "A converted constant expression of type T is an
+   expression, implicitly converted to type T, where the converted
+   expression is a constant expression and the implicit conversion sequence
+   contains only ... integral conversions ([conv.integral]) other than
+   narrowing conversions ([dcl.init.list])" (no floating-integral
+   conversion among them) */
+Analysed<Optional<uint64_t>>
+InitializationRules::converted_constant(Type destination, Expression value,
+                                        const char *what)
+{
+    Type from = value.type().unqualified();
+    Type to = destination.unqualified();
+    if (from.is_floating_point() && to.is_integral())
+        return context.ill_formed(value.where(), "expr.const",
+                                  "conversion from '{}' to '{}' is not "
+                                  "allowed in a converted constant expression",
+                                  from, to);
+    /* (narrowing judged on the value before it is converted, so the
+       conversion's own change-of-value warning is not given too) */
+    if (from.is_integral() && to.is_integral() &&
+        context.width(from.fundamental_type()) <= 64 &&
+        context.width(to.fundamental_type()) <= 64) {
+        FundamentalType f = from.fundamental_type();
+        FundamentalType t = to.fundamental_type();
+        auto own = copy_initialize(from, value);
+        if (!own)
+            return own.failure();
+        auto before = constant_value(*own);
+        if (!before)
+            return before.failure();
+        if (!*before)
+            return Optional<uint64_t>();
+        OperationValue after = context.converted_value(**before, f, t);
+        /* (clang: "non-type template argument evaluates to 256, which
+           cannot be narrowed to type 'unsigned char'") */
+        if (integer_value(context, **before, f) !=
+            integer_value(context, after.value, t))
+            return context.ill_formed(
+                value.where(), "expr.const",
+                "{} evaluates to {}, which cannot be narrowed to type '{}'",
+                what,
+                ModelInteger{.value = **before,
+                             .is_signed = context.is_signed(f)},
+                to);
+    }
+    auto converted = copy_initialize(destination, value);
+    if (!converted)
+        return converted.failure();
+    return constant_value(*converted);
+}
+
 /* [expr.const]/5.7: "an operation that would have undefined behavior":
    [expr.static.cast]/10, of an enumeration whose underlying type is not
    fixed, "the value is unchanged if the original value is within the

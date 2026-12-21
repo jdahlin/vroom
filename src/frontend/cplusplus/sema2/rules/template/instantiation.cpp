@@ -220,11 +220,8 @@ TemplateRules::default_argument(Template of, uint32_t i,
                                   "with the template's arguments");
     /* [temp.arg.nontype]/2: a converted constant expression of the
        parameter's type */
-    InitializationRules initialization(context);
-    auto converted = initialization.copy_initialize(*type, *value);
-    if (!converted)
-        return converted.failure();
-    auto constant = initialization.constant_value(*converted);
+    auto constant = InitializationRules(context).converted_constant(
+        *type, *value, "non-type template argument");
     if (!constant)
         return constant.failure();
     if (!*constant)

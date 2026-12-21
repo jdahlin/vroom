@@ -208,27 +208,32 @@ ExpressionRules::function_call(PostfixOperationCall written)
         bool dependent = false;
         for (Expression argument : arguments)
             dependent = dependent || argument.is_type_dependent();
+        /* [temp.arg.explicit]/3: each template's explicit arguments,
+           analysed once, here */
         ScratchFrame<SyntaxElement> items(context.scratch);
         if (SyntaxElement list =
                 SimpleTemplateId(name_written).template_id().arguments())
             template_argument_items(list, &items);
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (Checked checked = DeclarationRules(context).template_arguments(
-                *first, items, name_written, &given, true);
+        ExplicitArguments specified{};
+        if (Checked checked =
+                explicit_arguments(context.location(id), name_written,
+                                   *looked_up, items, given, specified.ends);
             !checked)
             return checked.failure();
+        specified.given = given.span();
         for (TemplateArgument argument : given)
             dependent = dependent || context.is_dependent(argument);
         if (dependent) {
-            Type specified =
-                Specializations(context).written(*first, given.span());
+            Type written_id = Specializations(context).written(
+                *first, explicit_of(specified.given, specified.ends, 0));
             Expression unresolved = new (context)
-                UnresolvedNameNode(id, name, context.scope(), specified);
+                UnresolvedNameNode(id, name, context.scope(), written_id);
             return dependent_call(written.node, unresolved, arguments);
         }
         return named_call(id, context.location(id), name, *looked_up,
                           !parenthesized, arguments, written_arguments,
-                          name_written);
+                          specified);
     }
     if (name_written.is_identifier()) {
         /* [over.call.func]/3: "the name is looked up in the context of the
@@ -421,13 +426,13 @@ Checked ExpressionRules::explicit_arguments(
 
 /* the explicit arguments of the `i`th template explicit_arguments read */
 CheckedSpan<const TemplateArgument>
-ExpressionRules::explicit_of(const ScratchFrame<TemplateArgument> &given,
+ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
                              const ExplicitEnds &ends, uint32_t i)
 {
     uint32_t start = 0;
     if (i > 0)
         start = ends[i - 1];
-    return {given.span().data() + start, ends[i] - start};
+    return {given.data() + start, ends[i] - start};
 }
 
 /* [over.call.func]/3: a call of the functions `found` names */
@@ -435,23 +440,9 @@ Analysed<Expression> ExpressionRules::named_call(
     SyntaxElement callee, Location place, Name name, LookupResult found,
     bool argument_dependent, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written,
-    Optional<SyntaxElement> specified,
+    Optional<ExplicitArguments> specified,
     Optional<CheckedSpan<const TemplateArgument>> substituted)
 {
-    /* [temp.arg.explicit]/3: each template's explicit arguments, before
-       the frames below (the scratch frames are a stack): `given` holds
-       them for the templates of `found` in order */
-    ScratchFrame<SyntaxElement> items(context.scratch);
-    if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
-            template_argument_items(list, &items);
-    ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitEnds ends{};
-    if (Checked checked =
-            explicit_arguments(place, specified, found, items, given, ends);
-        !checked)
-        return checked.failure();
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
@@ -468,7 +459,8 @@ Analysed<Expression> ExpressionRules::named_call(
             if (substituted)
                 mine = *substituted;
             if (specified)
-                mine = explicit_of(given, ends, next_given++);
+                mine = explicit_of(specified->given, specified->ends,
+                                   next_given++);
             auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
@@ -557,7 +549,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
             if (specified)
-                mine = explicit_of(given, ends, next_given++);
+                mine = explicit_of(given.span(), ends, next_given++);
             auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();

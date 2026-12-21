@@ -159,11 +159,8 @@ Substitution::substituted_arguments(SpecializationIndex written,
         auto value = expression(context.expression(*argument.dependent));
         if (!value)
             return value.failure();
-        InitializationRules initialization(context);
-        auto converted = initialization.copy_initialize(**substituted, *value);
-        if (!converted)
-            return converted.failure();
-        auto constant = initialization.constant_value(*converted);
+        auto constant = InitializationRules(context).converted_constant(
+            **substituted, *value, "non-type template argument");
         if (!constant)
             return constant.failure();
         if (!*constant)

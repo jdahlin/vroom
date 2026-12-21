@@ -94,11 +94,8 @@ Checked DeclarationRules::template_arguments(
                template-parameter shall be a converted constant
                expression ([expr.const]) of the type of the
                template-parameter" */
-            InitializationRules initialization(context);
-            auto converted = initialization.copy_initialize(type, *value);
-            if (!converted)
-                return converted.failure();
-            auto constant = initialization.constant_value(*converted);
+            auto constant = InitializationRules(context).converted_constant(
+                type, *value, "non-type template argument");
             if (!constant)
                 return constant.failure();
             if (!*constant)
