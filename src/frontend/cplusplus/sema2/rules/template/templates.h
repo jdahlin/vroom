@@ -190,12 +190,13 @@ class TemplateRules
                            const TemplateConstraints &b);
     Equivalence equivalent(Optional<Expression> a, Optional<Expression> b);
 
-  private:
-    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
+
+  private:
+    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>

@@ -295,6 +295,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
         }
         Substitution substitution(context, context.location(written),
                                   of.depth(), analysed.span());
+        (void)TemplateRules(context).enclose(of, substitution);
         auto aliased = substitution.type(*pattern->as_type_alias());
         if (!aliased)
             return aliased.failure();

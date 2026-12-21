@@ -701,7 +701,9 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     if (auto t = member.as_template()) {
         /* a member class template: its specializations made with the
            class's arguments too (enclose) */
-        if (t->templated() == DeclarationKind::Class && t->pattern()) {
+        if ((t->templated() == DeclarationKind::Class ||
+             t->templated() == DeclarationKind::TypeAlias) &&
+            t->pattern()) {
             Template made_template = context.declare_member_template(
                 at, member.name(), *t, *t->pattern());
             context.member_accessed(made_template, member.member_access(),

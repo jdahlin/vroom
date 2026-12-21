@@ -130,6 +130,7 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
         [&](FunctionDefinition d) {
             body = member_function_template(d, parameters, constraints);
         },
+        [&](AliasDeclaration d) { alias_template(d, parameters, constraints); },
     });
     return body;
 }
