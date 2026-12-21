@@ -31,9 +31,15 @@ InitializationRules::construct(SyntaxElement at, Class c,
         !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
     /* [dcl.fct.def.default]/5: a defaulted default constructor is called
-       as the implicit one is (none written to call) */
+       as the implicit one is (none written to call), once [class.access]/4
+       allows calling the declared one */
     if (!c.has_constructors() ||
         (arguments.empty() && c.default_constructor_is_implicit())) {
+        if (auto declared = c.default_constructor())
+            if (Checked checked =
+                    AccessRules(context).accessible(at, *declared);
+                !checked)
+                return checked.failure();
         /* [dcl.init]/8.2: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
@@ -123,6 +129,10 @@ InitializationRules::construct(SyntaxElement at, Class c,
 Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement at, Class c)
 {
+    if (auto declared = c.default_constructor())
+        if (Checked checked = AccessRules(context).accessible(at, *declared);
+            !checked)
+            return checked.failure();
     if (!c.default_constructor_is_implicit()) {
         ScratchFrame<Expression> none(context.scratch);
         auto made = construct(at, c, none);

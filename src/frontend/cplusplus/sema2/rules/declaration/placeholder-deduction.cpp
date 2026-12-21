@@ -86,10 +86,21 @@ static Type decayed(Context &context, Type argument)
     return argument.unqualified();
 }
 
+/* [temp.deduct.call]/4: U, of a deduced A that P's cv-qualifiers
+   `of_p` qualify: A without them */
+static Type without(Context &context, Type a, CvQualifiers of_p)
+{
+    CvQualifiers left = a.qualifiers();
+    left.const_ = left.const_ && !of_p.const_;
+    left.volatile_ = left.volatile_ && !of_p.volatile_;
+    return context.qualified(a.unqualified(), left);
+}
+
 /* [dcl.type.auto.deduct]/4: T' from T and E, U deduced as from the call
    f(E) of `template <class U> void f(P)`, P being T with U for auto */
-Analysed<Type> DeclarationRules::deduced_type(SyntaxElement id, Type declared,
-                                              Expression initial)
+Analysed<DeclarationRules::Deduction>
+DeclarationRules::deduced_type(SyntaxElement id, Type declared,
+                               Expression initial)
 {
     Type argument = initial.type();
     /* [temp.deduct.call]/3: "If P is a cv-qualified type, the top-level
@@ -102,8 +113,10 @@ Analysed<Type> DeclarationRules::deduced_type(SyntaxElement id, Type declared,
         if (argument.is_void())
             return context.ill_formed(id, "basic.def",
                                       "variable has incomplete type 'void'");
-        return context.qualified(decayed(context, argument),
-                                 declared.qualifiers());
+        Type u = decayed(context, argument);
+        return Deduction{.replacement = u,
+                         .completed =
+                             context.qualified(u, declared.qualifiers())};
     }
     /* [temp.deduct.call]/3: "If P is a reference type, the type referred
        to by P is used for type deduction" */
@@ -116,9 +129,13 @@ Analysed<Type> DeclarationRules::deduced_type(SyntaxElement id, Type declared,
            argument is an lvalue, the type 'lvalue reference to A' is used
            in place of A" (auto&& is one: [temp.deduct.call]/3) */
         if (!reference->is_lvalue() && !referred.qualifiers().any()) {
-            if (initial.is_lvalue())
-                return context.reference_to(argument, true);
-            return context.reference_to(argument, false);
+            if (initial.is_lvalue()) {
+                Type u = context.reference_to(argument, true);
+                return Deduction{.replacement = u, .completed = u};
+            }
+            return Deduction{.replacement = argument,
+                             .completed =
+                                 context.reference_to(argument, false)};
         }
         /* (a void A deduces a reference to void: ill-formed as clang
            puts it) */
@@ -129,9 +146,11 @@ Analysed<Type> DeclarationRules::deduced_type(SyntaxElement id, Type declared,
         /* [temp.deduct.call]/4: "the deduced A (i.e., the type referred
            to by the reference) can be more cv-qualified than the
            transformed A": U is A, P's own cv-qualifiers added */
-        return context.reference_to(
-            context.qualified(argument, referred.qualifiers()),
-            reference->is_lvalue());
+        return Deduction{.replacement =
+                             without(context, argument, referred.qualifiers()),
+                         .completed = context.reference_to(
+                             context.qualified(argument, referred.qualifiers()),
+                             reference->is_lvalue())};
     }
     /* [temp.deduct.call]/4.2: "The transformed A can be another pointer
        ... type that can be converted to the deduced A via a function
@@ -153,8 +172,11 @@ Analysed<Type> DeclarationRules::deduced_type(SyntaxElement id, Type declared,
                 "initializer of type '{}'",
                 context.name(id), argument);
         Type deduced = context.qualified(from->pointee(), pointee.qualifiers());
-        return context.qualified(context.pointer_to(deduced),
-                                 declared.qualifiers());
+        return Deduction{
+            .replacement =
+                without(context, from->pointee(), pointee.qualifiers()),
+            .completed = context.qualified(context.pointer_to(deduced),
+                                           declared.qualifiers())};
     }
     return context.not_yet(id, "dcl.type.auto.deduct",
                            "this declared type with auto");

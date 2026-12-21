@@ -20,6 +20,9 @@ namespace cplusplus::sema2
 Analysed<Statement> StatementRules::substatement(SyntaxElement written)
 {
     BlockScope block(context);
+    Context::Nesting inner = context.nesting;
+    inner.controlled = context.scope();
+    Restore<Context::Nesting> nesting(context.nesting, inner);
     return statement(syntax::Statement(written));
 }
 

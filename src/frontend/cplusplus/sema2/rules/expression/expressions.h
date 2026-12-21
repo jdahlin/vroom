@@ -53,6 +53,8 @@ class ExpressionRules
                                       LookupResult found,
                                       bool unqualified = false);
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    Checked not_being_deduced(SyntaxElement identifier, Name name,
+                              Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);

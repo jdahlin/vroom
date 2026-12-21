@@ -147,6 +147,31 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
                               "outermost block");
 }
 
+/* [basic.scope.block]/3: "Names declared in the init-statement, the
+   for-range-declaration, and in the condition of if, while, for, and
+   switch statements are local to the if, while, for, or switch statement
+   (including the controlled statement), and shall not be redeclared ...
+   in the outermost block (or, for the if statement, any of the outermost
+   blocks) of the controlled statement": the controlled statement's block
+   scope, or the compound statement's directly in it (clang's message) */
+Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
+{
+    Optional<Scope> controlled = context.nesting.controlled;
+    if (!controlled)
+        return done;
+    Scope block = context.scope();
+    if (!(block == *controlled) &&
+        !(block.kind() == ScopeKind::Block && block.enclosing() == controlled))
+        return done;
+    auto previous = controlled->enclosing()->find(context.name(id));
+    if (!previous)
+        return done;
+    Failed failed = context.ill_formed(
+        id, "basic.scope.block", "redefinition of '{}'", context.name(id));
+    context.note(previous->where(), "previous definition is here");
+    return failed;
+}
+
 /* (a class type, or an array of one: its class) */
 static Optional<Class> destroyed_class(Type type)
 {

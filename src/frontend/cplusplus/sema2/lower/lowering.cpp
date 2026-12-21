@@ -692,9 +692,13 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         if (live.size() != jump_targets[jump_targets.size() - 1].mark)
             refuse(s.where(), "stmt.dcl",
                    "a case label past an object with a destructor");
-        for (uint32_t i = case_base; i < case_labels.size(); i++)
-            if (case_labels[i].label == s)
-                b.place(case_labels[i].at);
+        /* (each_case collected the labels in the order they are lowered
+           in) */
+        if (case_next >= case_labels.size() ||
+            !(case_labels[case_next].label == s))
+            VBUG("a case label out of its switch's order");
+        b.place(case_labels[case_next].at);
+        case_next++;
         statement(s.labeled(), b);
         return;
     }
@@ -852,7 +856,9 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     if (bytes < 8)
         mask = (uint64_t{1} << 32) - 1;
     uint32_t outer_base = case_base;
+    uint32_t outer_next = case_next;
     case_base = case_labels.size();
+    case_next = case_base;
     Label exit = b.label();
     Label fallback = exit;
     struct Collect {
@@ -887,6 +893,7 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     jump_targets.resize(jump_targets.size() - 1);
     case_labels.resize(case_base);
     case_base = outer_base;
+    case_next = outer_next;
     b.place(exit);
     destroy_live(mark, b);
     live.resize(mark);
@@ -1335,8 +1342,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Aggregate: {
         Value object = temporary(e.type(), b);
         initialize_object(e, object, b);
-        /* [class.temporary]/4: destroyed at the end of the full-expression */
-        destroy(*e.type().as_class(), object, b);
+        /* [class.temporary]/4: destroyed as the last step of the
+           full-expression (after a comma's right operand,
+           [expr.comma]/1): the statement's end_full_expression */
+        Class c = *e.type().as_class();
+        if (c.has_nontrivial_destructor())
+            live.append({.of = c, .at = object});
         return;
     }
     /* (and [expr.comma]/1: the left operand, then the right) */

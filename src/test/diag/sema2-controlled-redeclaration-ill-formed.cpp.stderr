@@ -1,0 +1,10 @@
+sema2-controlled-redeclaration-ill-formed.cpp:8:13: error: redefinition of 'y' [basic.scope.block]
+sema2-controlled-redeclaration-ill-formed.cpp:7:13: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:17:13: error: redefinition of 'i' [basic.scope.block]
+sema2-controlled-redeclaration-ill-formed.cpp:16:14: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:27:13: error: redefinition of 'y' [basic.scope.block]
+sema2-controlled-redeclaration-ill-formed.cpp:24:13: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:34:13: error: redefinition of 'i' [basic.scope.block]
+sema2-controlled-redeclaration-ill-formed.cpp:33:14: note: previous definition is here
+sema2-controlled-redeclaration-ill-formed.cpp:40:9: error: redefinition of 'y' [basic.def.odr]
+sema2-controlled-redeclaration-ill-formed.cpp:39:9: note: previous definition is here

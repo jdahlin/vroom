@@ -174,8 +174,22 @@ class Context : public Diagnostics
         bool case_here = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
+        /* the scope its body is entered from ([stmt.dcl]/3) */
+        Optional<Scope> switch_outer;
+        /* [basic.scope.block]/3: the block scope of the innermost
+           controlled statement, which the controlling statement's own
+           block scope encloses */
+        Optional<Scope> controlled;
     };
     Nesting nesting;
+    /* [basic.scope.pdecl]/1: a variable whose placeholder type its
+       initializer, being analysed, deduces: its name, declared before the
+       initializer, in `scope` ([dcl.spec.auto]/11) */
+    struct Deducing {
+        Name name;
+        Scope scope;
+    };
+    Optional<Deducing> deducing;
     /* [stmt.if] */
     Statement if_statement(Location at, Optional<Statement> init,
                            Expression condition, Statement then,

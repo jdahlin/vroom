@@ -1,0 +1,1 @@
+sema2-fallthrough-loop-ill-formed.cpp:13:13: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]

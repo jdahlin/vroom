@@ -258,9 +258,13 @@ class DeclarationRules
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
                                                  SyntaxElement initializer);
-    /* [dcl.type.auto.deduct]/4: the type that replaces T */
-    Analysed<Type> deduced_type(SyntaxElement id, Type declared,
-                                Expression initial);
+    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
+       placeholder, and T', the variable's type: T with U for it */
+    struct Deduction {
+        Type replacement, completed;
+    };
+    Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
+                                     Expression initial);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
@@ -286,6 +290,7 @@ class DeclarationRules
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);
+    Checked controlling_not_redeclared(SyntaxElement id);
 
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */

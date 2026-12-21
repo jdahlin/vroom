@@ -14,6 +14,7 @@
 #include "../model/name.h"
 #include "../model/type.h"
 #include "frontend/cplusplus/syntax.h"
+#include "../syntax/syntax.h"
 
 namespace cplusplus::sema2
 {
@@ -71,6 +72,12 @@ class SourceReader
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
     size_t spelling(SyntaxElement token, common::Buffer *out) const;
+    /* [dcl.attr.grammar]/6: an attribute-token sema2 has rules for: its
+       identifier without GNU's __ around it, unscoped or (fallthrough)
+       of an implementation's namespace, clang:: or gnu:: (or GNU's
+       __attribute__); Other for anything else */
+    enum class AttributeKind : uint8_t { Fallthrough, Likely, Unlikely, Other };
+    AttributeKind attribute_kind(const syntax::SyntaxAttribute &a);
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a

@@ -196,6 +196,8 @@ class Lowering
     };
     OwnedArray<CaseLabel> case_labels;
     uint32_t case_base = 0;
+    /* the next of them to be placed */
+    uint32_t case_next = 0;
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);

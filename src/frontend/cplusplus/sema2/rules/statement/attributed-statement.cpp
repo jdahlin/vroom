@@ -10,8 +10,6 @@
  */
 #include "statements.h"
 
-#include <string.h>
-
 namespace cplusplus::sema2
 {
 
@@ -24,46 +22,25 @@ struct StatementAttributes {
     SyntaxElement fallthrough, fallthrough_arguments;
     SyntaxElement unknown;
 
-    /* the identifier without GNU's __ around it, under no namespace or
-       one of the implementations' (std's own, clang's or GNU's) */
-    bool is(const syntax::SyntaxAttribute &a, const char *name) const
-    {
-        size_t length = 0;
-        const char *spelled = context.spelling(context.name(a.name), &length);
-        if (length > 4 && spelled[0] == '_' && spelled[1] == '_' &&
-            spelled[length - 1] == '_' && spelled[length - 2] == '_') {
-            spelled += 2;
-            length -= 4;
-        }
-        return length == strlen(name) && !memcmp(spelled, name, length);
-    }
-    bool std_or_vendor(const syntax::SyntaxAttribute &a) const
-    {
-        if (!a.scope || a.gnu)
-            return true;
-        size_t length = 0;
-        const char *scope = context.spelling(context.name(a.scope), &length);
-        return (length == 5 && !memcmp(scope, "clang", 5)) ||
-               (length == 3 && !memcmp(scope, "gnu", 3));
-    }
     void operator()(const syntax::SyntaxAttribute &a)
     {
-        if (a.other || !a.name.is_token()) {
-            if (!unknown)
-                unknown = a.other;
-            return;
-        }
+        switch (context.attribute_kind(a)) {
         /* [dcl.attr.fallthrough]/1, also clang::fallthrough and GNU's */
-        if (std_or_vendor(a) && is(a, "fallthrough")) {
+        case SourceReader::AttributeKind::Fallthrough:
             if (!fallthrough) {
                 fallthrough = a.name;
                 fallthrough_arguments = a.arguments;
             }
             return;
-        }
         /* [dcl.attr.likelihood]: a hint only */
-        if (!a.scope && !a.gnu && (is(a, "likely") || is(a, "unlikely")))
+        case SourceReader::AttributeKind::Likely:
+        case SourceReader::AttributeKind::Unlikely:
             return;
+        case SourceReader::AttributeKind::Other:
+            break;
+        }
+        if (!unknown && a.other)
+            unknown = a.other;
         if (!unknown)
             unknown = a.name;
     }
@@ -112,34 +89,75 @@ StatementRules::attributed_statement(AttributedStatement written)
     return context.jump(StatementKind::Fallthrough, context.location(written));
 }
 
+/* [dcl.attr.fallthrough]/1: the fallthrough statement executed last in
+   `s`, whose next statement is the one after `s`: s itself, or the last
+   of a labeled or compound statement, or of either substatement of an if
+   (a loop's next statement is its next iteration: loop_body checks it; a
+   switch's labels are its own) */
+static Optional<Statement> pending_fallthrough(Statement s)
+{
+    switch (s.kind()) {
+    case StatementKind::Fallthrough:
+        return s;
+    case StatementKind::Case:
+        return pending_fallthrough(s.labeled());
+    case StatementKind::Compound: {
+        Optional<Statement> last;
+        for (Statement inner : s.statements())
+            last = inner;
+        if (!last)
+            return none_value;
+        return pending_fallthrough(*last);
+    }
+    case StatementKind::If: {
+        if (auto then = pending_fallthrough(s.then_statement()))
+            return then;
+        if (auto otherwise = s.else_statement())
+            return pending_fallthrough(*otherwise);
+        return none_value;
+    }
+    default:
+        return none_value;
+    }
+}
+
+Failed StatementRules::fallthrough_misplaced(Statement fallthrough)
+{
+    return context.ill_formed(fallthrough.where(), "dcl.attr.fallthrough",
+                              "fallthrough annotation does not directly "
+                              "precede switch label");
+}
+
 /* [dcl.attr.fallthrough]/1: "The next statement that would be executed
    after a fallthrough statement shall be a labeled statement whose label
-   is a case label or default label for the same switch statement": of a
-   block's statements, one followed by a statement that is not a case
-   label; `last`: the block is the switch's body, after which nothing of
-   the switch is executed (a fallthrough statement last in another block
-   is not checked) */
+   is a case label or default label for the same switch statement and, if
+   the fallthrough statement is contained in an iteration statement, the
+   next statement shall be part of the same execution of the substatement
+   of the innermost enclosing iteration statement": of a block's
+   statements, one followed by a statement that is not a case label;
+   `last`: the block is the switch's body, after which nothing of the
+   switch is executed (another block's last is its enclosing statement's
+   to check, through pending_fallthrough) */
 Checked StatementRules::fallthrough_precedes_label(Statement block, bool last)
 {
     Optional<Statement> pending;
-    bool followed_by_other = false;
     for (Statement s : block.statements()) {
-        if (pending && s.kind() != StatementKind::Case) {
-            followed_by_other = true;
-            break;
-        }
-        pending = none_value;
-        Statement tail = s;
-        while (tail.kind() == StatementKind::Case)
-            tail = tail.labeled();
-        if (tail.kind() == StatementKind::Fallthrough)
-            pending = tail;
+        if (pending && s.kind() != StatementKind::Case)
+            return fallthrough_misplaced(*pending);
+        pending = pending_fallthrough(s);
     }
-    if (!pending || (!followed_by_other && !last))
-        return done;
-    return context.ill_formed(pending->where(), "dcl.attr.fallthrough",
-                              "fallthrough annotation does not directly "
-                              "precede switch label");
+    if (pending && last)
+        return fallthrough_misplaced(*pending);
+    return done;
+}
+
+/* (the same of a loop's body, whose next statement is the loop's next
+   iteration or what follows the loop: never in the same execution) */
+Checked StatementRules::fallthrough_not_last(Statement body)
+{
+    if (auto pending = pending_fallthrough(body))
+        return fallthrough_misplaced(*pending);
+    return done;
 }
 
 } // namespace cplusplus::sema2

@@ -210,12 +210,18 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
        to a common type, and the result is of that type." */
     bool arithmetic = (x.is_arithmetic() || x.is_enumeration()) &&
                       (y.is_arithmetic() || y.is_enumeration());
+    /* [expr.arith.conv]/1.1: "If either operand is of scoped enumeration
+       type, no conversions are performed; if the other operand does not
+       have the same type, the expression is ill-formed." (not the same
+       type: /7.1 took that) */
+    if (arithmetic && (x.is_scoped_enumeration() || y.is_scoped_enumeration()))
+        arithmetic = false;
     if (!arithmetic) {
-        if (x.as_pointer() || y.as_pointer() || x.is_scoped_enumeration() ||
-            y.is_scoped_enumeration())
+        if (x.as_pointer() || y.as_pointer())
             return context.not_yet(written, "expr.cond",
                                    "a conditional of pointer operands");
-        return context.ill_formed(written, "expr.cond",
+        return context.ill_formed(syntax::conditional_question(written),
+                                  "expr.cond",
                                   "incompatible operand types ('{}' and '{}')",
                                   if_true->type(), if_false->type());
     }

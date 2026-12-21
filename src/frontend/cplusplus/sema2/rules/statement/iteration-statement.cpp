@@ -10,6 +10,8 @@
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
 #include "statements.h"
+
+#include <algorithm>
 #include "../../context/restore.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
@@ -52,7 +54,12 @@ Analysed<Statement> StatementRules::loop_body(SyntaxElement written)
     inner.breakable++;
     inner.case_here = false;
     Restore<Context::Nesting> nesting(context.nesting, inner);
-    return substatement(written);
+    auto body = substatement(written);
+    if (!body)
+        return body.failure();
+    if (Checked checked = fallthrough_not_last(*body); !checked)
+        return checked.failure();
+    return *body;
 }
 
 /* [stmt.while]/1: "the substatement is executed repeatedly until the value
@@ -72,6 +79,9 @@ StatementRules::iteration_statement(IterationStatement written)
         return context.not_yet(written, "stmt.ranged",
                                "a range-based for statement");
     if (parts.keyword == StandardKeyword::Do) {
+        /* (its own scope, empty: the body's is not the enclosing
+           block's outermost, [basic.scope.block]/3) */
+        BlockScope block(context);
         auto body = loop_body(parts.body);
         if (!body)
             return body.failure();
@@ -169,6 +179,7 @@ StatementRules::switch_statement(SelectionStatement written,
     inner.breakable++;
     inner.case_here = true;
     inner.switch_type = promoted.type().unqualified();
+    inner.switch_outer = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto body = substatement(parts.then);
     if (!body)
@@ -188,50 +199,61 @@ StatementRules::switch_statement(SelectionStatement written,
    label of the form default : within a switch statement." */
 Checked StatementRules::distinct_cases(Statement body, Type type)
 {
-    struct Seen {
-        Context &context;
-        ScratchFrame<Statement> &cases;
-        bool is_signed = false;
-        /* clang's order: the default labels as they come, then the
-           values */
-        bool defaults = false;
-        Optional<Failed> failed;
+    struct Collect {
+        ScratchFrame<Statement> &labels;
         void operator()(Statement label)
         {
-            Optional<uint64_t> value = label.case_value();
-            if (value.has_value() == defaults)
-                return;
-            for (Statement earlier : cases) {
-                Optional<uint64_t> other = earlier.case_value();
-                if (value.has_value() != other.has_value() ||
-                    (value && *value != *other))
-                    continue;
-                if (value)
-                    failed = context.ill_formed(
-                        label.where(), "stmt.switch",
-                        "duplicate case value '{}'",
-                        ModelInteger{.value = *value, .is_signed = is_signed});
-                else
-                    failed = context.ill_formed(label.where(), "stmt.switch",
-                                                "multiple default labels in "
-                                                "one switch");
-                context.note(earlier.where(), "previous case defined here");
-                break;
-            }
-            cases.append(label);
+            labels.append(label);
         }
     };
-    ScratchFrame<Statement> cases(context.scratch);
-    Seen seen{.context = context,
-              .cases = cases,
-              .is_signed = type.is_enumeration() ||
-                           context.is_signed(type.representation()),
-              .defaults = true};
-    each_case(body, seen);
-    seen.defaults = false;
-    each_case(body, seen);
-    if (seen.failed)
-        return *seen.failed;
+    ScratchFrame<Statement> labels(context.scratch);
+    Collect collect{.labels = labels};
+    each_case(body, collect);
+    Optional<Failed> failed;
+    /* clang's order: the default labels as they come, then the values */
+    Optional<Statement> first_default;
+    for (Statement label : labels) {
+        if (label.case_value())
+            continue;
+        if (!first_default) {
+            first_default = label;
+            continue;
+        }
+        failed = context.ill_formed(label.where(), "stmt.switch",
+                                    "multiple default labels in one switch");
+        context.note(first_default->where(), "previous case defined here");
+    }
+    /* (clang's order: the values sorted, in the switch type's order, a
+       duplicate's previous case the one before it among its equals) */
+    bool is_signed =
+        type.is_enumeration() || context.is_signed(type.representation());
+    struct Keyed {
+        /* (a signed value with its sign bit flipped: sorted as unsigned) */
+        uint64_t key;
+        uint32_t order;
+    };
+    uint64_t flip = 0;
+    if (is_signed)
+        flip = uint64_t{1} << 63;
+    OwnedArray<Keyed> keyed;
+    for (uint32_t i = 0; i < labels.size(); i++)
+        if (auto value = labels[i].case_value())
+            keyed.append({.key = *value ^ flip, .order = i});
+    std::sort(keyed.begin(), keyed.end(), [](const Keyed &x, const Keyed &y) {
+        return x.key < y.key || (x.key == y.key && x.order < y.order);
+    });
+    for (uint32_t i = 1; i < keyed.size(); i++) {
+        if (keyed[i].key != keyed[i - 1].key)
+            continue;
+        Statement label = labels[keyed[i].order];
+        failed = context.ill_formed(
+            label.where(), "stmt.switch", "duplicate case value '{}'",
+            ModelInteger{.value = *label.case_value(), .is_signed = is_signed});
+        context.note(labels[keyed[i - 1].order].where(),
+                     "previous case defined here");
+    }
+    if (failed)
+        return *failed;
     return done;
 }
 
@@ -261,6 +283,8 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     if (!context.nesting.case_here)
         return context.not_yet(written, "stmt.switch",
                                "a case label in a nested statement");
+    if (Checked checked = jump_into_scope(written); !checked)
+        return checked.failure();
     Optional<uint64_t> value;
     if (label.keyword == StandardKeyword::Case) {
         SyntaxElement operand = label.value;
@@ -283,6 +307,9 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
                                       "expression is not an integral "
                                       "constant expression");
         }
+        if (Checked checked = case_fits(operand, *prvalue, *switch_type);
+            !checked)
+            return checked.failure();
         Expression converted = *prvalue;
         if (!(from == *switch_type)) {
             auto arithmetic =
@@ -309,6 +336,98 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     if (label.value)
         at = context.location(label.value);
     return context.case_statement(at, value, *labeled);
+}
+
+/* [stmt.dcl]/3: "A program that jumps from a point where a variable with
+   automatic storage duration is not in scope to a point where it is in
+   scope is ill-formed unless the variable has vacuous initialization":
+   the switch's jump to the label at `written`, past the variables declared
+   so far in the scopes the label is in, inside the switch's body (a block
+   that ended took its variables with it).  [basic.life]/1: "A variable is
+   said to have vacuous initialization if it is default-initialized and,
+   if it is of class type or a (possibly multi-dimensional) array thereof,
+   that class type has a trivial default constructor"; clang also refuses
+   to bypass a non-trivial destructor (the jump's note) */
+Checked StatementRules::jump_into_scope(LabeledStatement written)
+{
+    for (Optional<Scope> s = context.scope();
+         s && !(s == context.nesting.switch_outer); s = s->enclosing())
+        for (Declaration d : *s) {
+            auto v = d.as_variable();
+            if (!v || v->storage_duration() != StorageDuration::Automatic)
+                continue;
+            Type type = v->type();
+            while (auto array = type.as_array())
+                type = array->element();
+            auto class_ = type.as_class();
+            /* (default-initialized: no initializer, or a class's
+               constructor called with no arguments) */
+            Optional<Expression> initializer = v->initializer();
+            bool vacuous = !initializer;
+            if (initializer &&
+                initializer->kind() == ExpressionKind::Construct) {
+                auto arguments = initializer->arguments();
+                vacuous = !(arguments.begin() != arguments.end());
+            }
+            if (class_ && !class_->has_trivial_default_constructor())
+                vacuous = false;
+            const char *bypasses = "jump bypasses variable initialization";
+            if (vacuous) {
+                if (!class_ || !class_->has_nontrivial_destructor())
+                    continue;
+                bypasses =
+                    "jump bypasses variable with a non-trivial destructor";
+            }
+            Failed failed = context.ill_formed(
+                written, "stmt.dcl",
+                "cannot jump from switch statement to this case label");
+            context.note(v->where(), "{}", bypasses);
+            return failed;
+        }
+    return done;
+}
+
+/* [stmt.switch]/2: the case's constant-expression "shall be a converted
+   constant expression ([expr.const]) of the adjusted type of the switch
+   condition"; [expr.const]/10 allows no narrowing conversion
+   ([dcl.init.list]/7): of an integer, a value the switch's type cannot
+   represent (clang's message) */
+Checked StatementRules::case_fits(SyntaxElement operand, Expression value,
+                                  Type switch_type)
+{
+    FundamentalType from = value.type().unqualified().fundamental_type();
+    FundamentalType to = switch_type.representation();
+    if (from == FundamentalType::None || to == FundamentalType::None ||
+        from == to || context.width(from) > 64 || context.width(to) > 64)
+        return done;
+    auto constant = InitializationRules(context).constant_value(value);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return done;
+    uint64_t v = **constant;
+    bool negative = context.is_signed(from) && static_cast<int64_t>(v) < 0;
+    unsigned width = context.width(to);
+    bool fits = true;
+    if (negative) {
+        fits = context.is_signed(to) &&
+               (width == 64 ||
+                static_cast<int64_t>(v) >= -(int64_t{1} << (width - 1)));
+    } else {
+        uint64_t max = ~uint64_t{0};
+        if (context.is_signed(to))
+            max = (uint64_t{1} << (width - 1)) - 1;
+        else if (width < 64)
+            max = (uint64_t{1} << width) - 1;
+        fits = v <= max;
+    }
+    if (fits)
+        return done;
+    return context.ill_formed(
+        operand, "stmt.switch",
+        "case value evaluates to {}, which cannot be narrowed to type '{}'",
+        ModelInteger{.value = v, .is_signed = context.is_signed(from)},
+        switch_type);
 }
 
 /* [stmt.break]/1: "The break statement shall occur only in an

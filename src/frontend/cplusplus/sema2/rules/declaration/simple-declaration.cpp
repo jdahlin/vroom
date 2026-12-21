@@ -11,6 +11,7 @@
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
 #include "../class/access.h"
+#include "../../context/restore.h"
 
 namespace cplusplus::sema2
 {
@@ -492,6 +493,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        the type deduced from its initializer, analysed once, here */
     Optional<Expression> deduced_from;
     if (specifiers.placeholder) {
+        Restore<Optional<Context::Deducing>> deducing(
+            context.deducing, Context::Deducing{.name = context.name(id),
+                                                .scope = context.scope()});
         auto initial =
             placeholder_initializer(id, specifiers.placeholder, initializer);
         if (!initial)
@@ -501,18 +505,18 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return deduced.failure();
         /* [dcl.spec.auto]/7: "if the type that replaces the
            placeholder type is not the same in each deduction, the program
-           is ill-formed" (clang compares the deduced types whole) */
+           is ill-formed": U, not the variables' types */
         if (specifiers.first_deduced &&
-            !(*specifiers.first_deduced == *deduced))
+            !(*specifiers.first_deduced == deduced->replacement))
             return context.ill_formed(
                 specifiers.placeholder, "dcl.spec.auto",
                 "'auto' deduced as '{}' in declaration of '{}' and deduced "
                 "as '{}' in declaration of '{}'",
                 *specifiers.first_deduced, context.name(specifiers.first_id),
-                *deduced, context.name(id));
-        specifiers.first_deduced = *deduced;
+                deduced->replacement, context.name(id));
+        specifiers.first_deduced = deduced->replacement;
         specifiers.first_id = id;
-        type = *deduced;
+        type = deduced->completed;
         deduced_from = *initial;
     }
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
@@ -643,6 +647,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return checked.failure();
     if (Checked checked = parameter_not_redeclared(id); !checked)
         return checked.failure();
+    if (Checked checked = controlling_not_redeclared(id); !checked)
+        return checked.failure();
     Name name = context.name(id);
     Optional<Variable> defined;
     if (auto previous = context.scope().find(name)) {
@@ -657,9 +663,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "redefinition as a different kind of "
                                       "entity");
         /* (a block's variable is declared once: [basic.def.odr]/1) */
-        if (block)
-            return context.ill_formed(id, "basic.def.odr",
-                                      "redefinition of a variable");
+        if (block) {
+            Failed failed = context.ill_formed(id, "basic.def.odr",
+                                               "redefinition of '{}'", name);
+            context.note(earlier->where(), "previous definition is here");
+            return failed;
+        }
         /* (a redeclaration keeps the first's linkage: [basic.link]/3.2's
            "not ... previously declared to have external linkage") */
         /* [class.static.data]/3: a static data member is declared once in

@@ -171,6 +171,8 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     if (!looked_up)
         return looked_up.failure();
     auto found = looked_up->first();
+    if (Checked checked = not_being_deduced(identifier, name, found); !checked)
+        return checked.failure();
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
@@ -180,6 +182,34 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     if (!found)
         return undeclared(identifier, name);
     return named_entity(identifier, *looked_up, true);
+}
+
+/* [basic.scope.pdecl]/1: "The point of declaration for a name is
+   immediately after its complete declarator and before its initializer
+   (if any)"; [dcl.spec.auto]/11: "If the name of an entity with an
+   undeduced placeholder type appears in an expression, the program is
+   ill-formed": the variable being deduced is what the lookup of its name
+   finds unless it found a declaration in a scope inside the variable's
+   (one that hides it) */
+Checked ExpressionRules::not_being_deduced(SyntaxElement identifier, Name name,
+                                           Optional<Declaration> found)
+{
+    Optional<Context::Deducing> deducing = context.deducing;
+    if (!deducing || !(deducing->name == name))
+        return done;
+    if (found) {
+        Scope home = found->scope();
+        bool hidden = false;
+        for (Optional<Scope> s = deducing->scope; s; s = s->enclosing())
+            if (*s == home)
+                hidden = true;
+        if (!hidden)
+            return done;
+    }
+    return context.ill_formed(identifier, "dcl.spec.auto",
+                              "variable '{}' declared with deduced type "
+                              "'auto' cannot appear in its own initializer",
+                              name);
 }
 
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup

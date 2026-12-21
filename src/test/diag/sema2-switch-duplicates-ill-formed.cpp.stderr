@@ -1,0 +1,12 @@
+sema2-switch-duplicates-ill-formed.cpp:14:5: error: multiple default labels in one switch [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:10:5: note: previous case defined here
+sema2-switch-duplicates-ill-formed.cpp:11:10: error: duplicate case value '1' [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:8:10: note: previous case defined here
+sema2-switch-duplicates-ill-formed.cpp:15:10: error: duplicate case value '1' [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:11:10: note: previous case defined here
+sema2-switch-duplicates-ill-formed.cpp:13:10: error: duplicate case value '2' [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:9:10: note: previous case defined here
+sema2-switch-duplicates-ill-formed.cpp:25:10: error: duplicate case value '-3' [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:23:10: note: previous case defined here
+sema2-switch-duplicates-ill-formed.cpp:24:10: error: duplicate case value '5' [stmt.switch]
+sema2-switch-duplicates-ill-formed.cpp:22:10: note: previous case defined here

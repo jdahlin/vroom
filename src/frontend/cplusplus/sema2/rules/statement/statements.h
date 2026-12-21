@@ -35,6 +35,11 @@ class StatementRules
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
     Checked fallthrough_precedes_label(Statement block, bool last);
+    Checked fallthrough_not_last(Statement body);
+    Failed fallthrough_misplaced(Statement fallthrough);
+    Checked jump_into_scope(LabeledStatement written);
+    Checked case_fits(SyntaxElement operand, Expression value,
+                      Type switch_type);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);

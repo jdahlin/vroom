@@ -252,7 +252,8 @@ inline LabelKind label_kind(LabeledStatement s)
     }
     return kind;
 }
-/* [dcl.attr.grammar]/1:
+/* [dcl.attr.grammar]/1 (an attribute's name is a token; `other` set
+ * instead for any other shape):
  *     attribute-specifier:
  *         [ [ attribute-using-prefix_opt attribute-list ] ]
  *         alignment-specifier
@@ -284,6 +285,12 @@ void each_attribute_item(SyntaxElement item, SyntaxElement scope, bool gnu,
     if (!token.is_token() && token.is(SyntaxKind::AttributeScopedToken)) {
         a.scope = token[0];
         token = token[2];
+    }
+    /* (any other shape, or a keyword as the identifier, [[msvc::constexpr]]:
+       as it is) */
+    if (!token.is_token() || !token.is_identifier()) {
+        visit(SyntaxAttribute{.other = item});
+        return;
     }
     a.name = token;
     visit(a);

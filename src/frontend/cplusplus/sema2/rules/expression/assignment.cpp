@@ -131,16 +131,22 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         bool implicit =
             !op.compound && left->type().as_class() &&
             left->type().unqualified() == right->type().unqualified() &&
-            !declared.copy && !declared.move;
+            !declared.copy && !declared.move && !declared.defaulted;
         if (implicit)
             return class_assignment(parts.op, *left, *right);
-        if (!op.compound && left->type().as_class() && !declared.any)
+        if (!op.compound && left->type().as_class() && !declared.any &&
+            !declared.defaulted)
             return context.not_yet(parts.op, "over.match.oper",
                                    "an assignment of an operand of class "
                                    "type");
         auto called = overloaded_operator(parts.op, op.token, *left, *right);
         if (!called)
             return called.failure();
+        /* [class.copy.assign]/12: a defaulted operator chosen (viable
+           and accessible) assigns as the implicit one does */
+        if (*called && (*called)->kind() == ExpressionKind::MemberCall &&
+            (*called)->called().is_defaulted())
+            return class_assignment(parts.op, *left, *right);
         if (*called)
             return **called;
         return context.not_yet(parts.op, "over.match.oper",

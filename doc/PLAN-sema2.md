@@ -986,6 +986,28 @@ rather than clang's.  Not yet: any other attribute on a statement
 32 -> 33 runs agree (statement attributes are rarely what the suite
 first refuses: the bodies of its functions are refused earlier).
 
+### Review fixes on #1511
+
+Twelve findings of the review, each checked against clang and fixed:
+a discarded temporary (a comma's left operand) joins the full-expression's
+live temporaries ([class.temporary]/4); multi-declarator `auto` compares
+U, the type that replaces the placeholder, and uses T' for the variable
+([dcl.spec.auto]/7); a deduced variable named in its own initializer is
+found through lookup ([basic.scope.pdecl]/1, [dcl.spec.auto]/11); a case
+label past an initialized declaration ([stmt.dcl]/3) and a case value
+the switch's type cannot represent ([stmt.switch]/2) are errors; a
+controlling statement's names redeclared in the controlled statement's
+outermost block ([basic.scope.block]/3); a defaulted constructor or
+assignment operator keeps its declaration's access and parameter type
+through overload resolution before the implicit path is taken; scoped
+enumerations in `?:` ([expr.arith.conv]/1.1); a fallthrough statement
+last in a nested block or an if is checked against what follows, and in
+a loop's body it is an error; attribute names are classified by
+`SourceReader::attribute_kind`; duplicate case values are found by one
+sort, and lowering places case labels by a cursor (a 20,000-case switch:
+0.47 s to 0.10 s).  The block redefinition and constructor access
+messages are clang's now.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

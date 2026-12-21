@@ -152,6 +152,23 @@ void OverloadResolution::conversion_note(
             suffix = "rd";
     }
     ModelInteger ordinal{.value = n, .is_signed = false};
+    /* (clang: a reference to the argument's class less qualified than
+       the argument) */
+    Type from = arguments[argument].type();
+    if (auto reference = (*parameter).type.as_reference()) {
+        Type referred = reference->referred();
+        CvQualifiers lost = from.qualifiers();
+        lost.const_ = lost.const_ && !referred.qualifiers().const_;
+        lost.volatile_ = lost.volatile_ && !referred.qualifiers().volatile_;
+        if (lost.any() && referred.unqualified() == from.unqualified()) {
+            context.note(f.where(),
+                         "candidate {} not viable: {}{} argument ('{}') would "
+                         "lose {} qualifier",
+                         candidate_kind(), ordinal, suffix, from,
+                         cv_spelling(lost));
+            return;
+        }
+    }
     context.note(f.where(),
                  "candidate {} not viable: no known conversion from "
                  "'{}' to '{}' for {}{} argument",
@@ -159,12 +176,39 @@ void OverloadResolution::conversion_note(
                  (*parameter).type, ordinal, suffix);
 }
 
+/* [expr.ass]/1: = and the compound assignment operators (clang names the
+   operator when none is viable) */
+static bool is_assignment_operator(PreprocessingOpOrPunc op)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::BarEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
-    if (operator_form && arguments.size() == 2)
+    if (operator_form && arguments.size() == 2 &&
+        is_assignment_operator(name.operator_token()))
+        operator_failed = context.ill_formed(
+            at, "over.match.oper", "no viable overloaded '{}'",
+            preprocessing_op_or_punc_spelling(name.operator_token()));
+    else if (operator_form && arguments.size() == 2)
         operator_failed = context.ill_formed(
             at, "over.match.oper",
             "invalid operands to binary expression ('{}' and '{}')",
