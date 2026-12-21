@@ -62,10 +62,22 @@ void *ExpressionNode::operator new(size_t size, Context &context)
 {
     static_assert(sizeof(ExpressionNode) <= 64);
     (void)size;
-    void *slot = context.node_slot();
-    /* the constructor keeps `context`: a base's member it leaves alone */
-    static_cast<ExpressionNode *>(slot)->context = &context;
-    return slot;
+    /* a header of 16 bytes holds the context, the node follows it */
+    auto *slot = static_cast<unsigned char *>(context.node_slot());
+    Context *made = &context;
+    memcpy(slot, &made, sizeof made);
+    return slot + 16;
+}
+
+Context *ExpressionNode::header_context(const ExpressionNode *node)
+{
+    Context *made{};
+    /* the node's storage is a slot after its header */
+    memcpy(&made,
+           static_cast<const unsigned char *>(static_cast<const void *>(node)) -
+               16,
+           sizeof made);
+    return made;
 }
 
 Expression::Expression(const ExpressionNode *made)

@@ -39,11 +39,11 @@ class ExpressionNode
     ExpressionNode(At at, Type type, ValueCategory category,
                    ExpressionKind kind,
                    const Storage::ExpressionRecord::Payload &payload)
-        : record({.type = type.stored(),
-                  .category = category,
-                  .kind = kind,
-                  .where = place(at),
-                  .payload = payload})
+        : context(header_context(this)), record({.type = type.stored(),
+                                                 .category = category,
+                                                 .kind = kind,
+                                                 .where = place(at),
+                                                 .payload = payload})
     {
     }
 
@@ -76,7 +76,8 @@ class ExpressionNode
         return context->location(at);
     }
     friend class Expression;
-    /* set by operator new, before the constructor runs: kept by it */
+    /* the context operator new put in the slot's header, before the node */
+    static Context *header_context(const ExpressionNode *node);
     Context *context;
 
   protected:

@@ -310,7 +310,7 @@ class Context : public Diagnostics
 
   private:
     /* the slots `new (context)` gives expression nodes, in turn */
-    alignas(16) std::array<std::array<unsigned char, 64>, 8> node_slots{};
+    alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
     friend class BlockScope;
