@@ -401,9 +401,21 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
    the implicit one, trivial ([class.copy.ctor]/11), its members' too: the
    copy is the object's bytes, modelled as the glvalue's value.  (Its
    parameter is a const X&, which a volatile glvalue does not bind to:
-   clang's "no matching constructor", not analysed yet.) */
+   clang's "no matching constructor", not analysed yet.)  A class that
+   declares a copy or move constructor ([class.copy.ctor]/1) is copied by
+   the one overload resolution chooses ([dcl.init]/17.6.2) */
 Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
 {
+    Class c = *glvalue.type().as_class();
+    if (c.declares_copy_constructor()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(glvalue);
+        return construct(entity.written, c, arguments);
+    }
+    if (c.has_nontrivial_copy())
+        return context.not_yet(glvalue.where(), "class.copy.ctor",
+                               "an implicitly-defined non-trivial copy "
+                               "constructor");
     if (glvalue.type().is_volatile())
         return context.not_yet(glvalue.where(), "class.copy.ctor",
                                "copying a volatile object of class type");

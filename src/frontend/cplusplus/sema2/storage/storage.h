@@ -369,6 +369,19 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
+        /* [class.copy.ctor]/1: it declares a copy or move constructor;
+           /11: its copy constructor is not trivial (declared, or a base's
+           or member's is not) */
+        bool copy_constructor_declared = false;
+        bool nontrivial_copy = false;
+        /* /2: a move constructor it declares; /6: with no copy constructor
+           declared the implicit one is deleted */
+        bool lvalue_copy_constructor = false;
+        Optional<DeclarationIndex> move_constructor;
+        /* [class.dtor]: its declared destructor; /8: its destructor is
+           not trivial (declared, or a base's or member's is not) */
+        Optional<DeclarationIndex> destructor;
+        bool nontrivial_destructor = false;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;

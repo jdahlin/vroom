@@ -1,0 +1,3 @@
+sema2-destructors-ill-formed.cpp:6:5: error: destructor cannot have any parameters [class.dtor]
+sema2-destructors-ill-formed.cpp:16:14: error: call to implicitly-deleted copy constructor of 'MoveOnly' [class.copy.ctor]
+sema2-destructors-ill-formed.cpp:11:5: note: copy constructor is implicitly deleted because 'MoveOnly' has a user-declared move constructor

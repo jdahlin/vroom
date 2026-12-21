@@ -149,9 +149,29 @@ class Lowering
     OwnedArray<Function> inline_used;
     /* [class.default.ctor]/4: the classes whose implicitly-defined default
        constructor a function calls, each defined once, inline */
-    OwnedArray<Class> implicit_constructors_used;
-    Symbol implicit_default_constructor(Class c);
-    void implicit_default_constructor_body(Class c);
+    struct ImplicitMember {
+        Class of;
+        bool destructor = false;
+        Symbol symbol;
+    };
+    OwnedArray<ImplicitMember> implicit_members;
+    Symbol implicit_member(Class c, bool destructor);
+    void implicit_member_body(const ImplicitMember &member);
+    /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
+       duration with a destructor to call, in the order made; a block
+       destroys back to its mark as it ends, a return all of them */
+    struct LiveObject {
+        Class of;
+        codegen::gen::Value at;
+    };
+    OwnedArray<LiveObject> live;
+    void destroy(Class c, codegen::gen::Value at,
+                 codegen::gen::FunctionBuilder &b);
+    void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void destroy_subobjects(Class c, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
+    /* before a return: the live objects, then a destructor's subobjects */
+    void leave(codegen::gen::FunctionBuilder &b);
     void call_constructor(Symbol constructor, codegen::gen::Value at,
                           codegen::gen::FunctionBuilder &b);
     /* how the function being lowered returns its result, and of one

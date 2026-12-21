@@ -129,6 +129,9 @@ class Diagnostics : public SourceReader
     {
         size_t length = 0;
         const char *text = spelling(name, &length);
+        /* [class.dtor]/1: a destructor is spelled ~ class-name */
+        if (name.is_destructor())
+            out.append("~");
         out.append(text, length);
     }
     void append_argument(DiagnosticText &out, Declaration d) const

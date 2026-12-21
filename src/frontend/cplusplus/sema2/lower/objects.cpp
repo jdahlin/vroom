@@ -57,6 +57,10 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!type.as_class())
         return false;
+    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
+       is passed and returned through memory, not lowered yet */
+    if (type.as_class()->is_nontrivial_for_calls())
+        return false;
     auto layout = context.layout(type);
     if (!layout)
         return false;

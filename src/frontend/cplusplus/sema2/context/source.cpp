@@ -64,6 +64,10 @@ Location SourceReader::last_location(SyntaxRef written) const
 
 Name SourceReader::name(SyntaxElement identifier)
 {
+    /* [class.dtor]/1: ~ class-name, a destructor's name */
+    if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
+        return Name::destructor_of(
+            name(DestructorTypeId(identifier).identifier()));
     return Name(tokens.identifier(identifier.token()));
 }
 

@@ -31,10 +31,22 @@ class Name
     {
         return (identifier & constructor_bit) != 0;
     }
-    /* the class name a constructor's name is made from, or itself */
+    /* [class.dtor]/1: the destructor of the class named `class_name`,
+       declared by ~ class-name, its name in the class's scope (no
+       identifier's either) */
+    static constexpr Name destructor_of(Name class_name)
+    {
+        return Name(class_name.identifier | destructor_bit);
+    }
+    constexpr bool is_destructor() const
+    {
+        return (identifier & destructor_bit) != 0;
+    }
+    /* the class name a constructor's or destructor's name is made from,
+       or itself */
     constexpr Name identifier_name() const
     {
-        return Name(identifier & ~constructor_bit);
+        return Name(identifier & ~(constructor_bit | destructor_bit));
     }
     friend constexpr bool operator==(Name a, Name b)
     {
@@ -47,6 +59,7 @@ class Name
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
     static constexpr uint32_t constructor_bit = 0x80000000U;
+    static constexpr uint32_t destructor_bit = 0x40000000U;
     uint32_t identifier = 0;
 };
 

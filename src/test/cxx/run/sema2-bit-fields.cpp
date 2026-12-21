@@ -28,6 +28,12 @@ struct Mixed {
     long long rest : 24;
 };
 static_assert(sizeof(Mixed) == 8);
+/* a unit narrower than int with its upper bits set: the low field is
+   read from the unit's bits alone */
+struct Halves {
+    short lo : 4;
+    short hi : 12;
+};
 int check()
 {
     Flags f;
@@ -52,6 +58,10 @@ int check()
     m.big = -2;
     m.rest = 77;
     r = r + (int(m.big) + 2) * 2048 + (int(m.rest) - 77) * 4096;
+    Halves h;
+    h.lo = 5;
+    h.hi = -1;
+    r = r + (h.lo != 5) + (h.hi != -1) * 2;
     /* [conv.prom]/5: an unsigned bit-field narrower than int is an int */
     int negative = f.a - 2;
     r = r + (negative + 1) * 8192;

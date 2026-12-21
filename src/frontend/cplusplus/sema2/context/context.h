@@ -252,6 +252,8 @@ class Context : public Diagnostics
     bool lays_out_bit_fields() const;
     /* [class.ctor]: `function` is a constructor of class `of` */
     void make_constructor(Function function, Class of);
+    /* [class.dtor]: `function` is the destructor of class `of` */
+    void make_destructor(Function function, Class of);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void member_initializers(Function constructor,

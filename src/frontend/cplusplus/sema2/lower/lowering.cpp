@@ -92,65 +92,71 @@ void Lowering::translation_unit()
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
-    uint32_t next_class = 0;
+    uint32_t next_implicit = 0;
     while (next < inline_used.size() ||
-           next_class < implicit_constructors_used.size()) {
-        if (next < inline_used.size())
+           next_implicit < implicit_members.size()) {
+        if (next < inline_used.size()) {
             function(inline_used[next++]);
-        else
-            implicit_default_constructor_body(
-                implicit_constructors_used[next_class++]);
+        } else {
+            /* (a copy: the body may append to the list) */
+            ImplicitMember member = implicit_members[next_implicit++];
+            implicit_member_body(member);
+        }
     }
 }
 
 /* [class.default.ctor]/4: "A default constructor that is defaulted and
-   not defined as deleted is implicitly defined when it is odr-used", "an
-   inline public member of its class" ([class.default.ctor]/1): weak, in
-   each unit that uses it ([abi:vague]) */
-Symbol Lowering::implicit_default_constructor(Class c)
+   not defined as deleted is implicitly defined when it is odr-used";
+   [class.dtor]/10: "A destructor that is defaulted and not defined as
+   deleted is implicitly defined when it is odr-used"; each "an inline
+   public member of its class" ([class.default.ctor]/1, [class.dtor]/2):
+   weak, in each unit that uses it ([abi:vague]) */
+Symbol Lowering::implicit_member(Class c, bool destructor)
 {
-    if (auto made = symbols[c.index()])
-        return *made;
+    for (const ImplicitMember &made : implicit_members)
+        if (made.of == c && made.destructor == destructor)
+            return made.symbol;
     OwnedBuffer name;
-    Mangler(context, name.get()).implicit_default_constructor_symbol(c);
+    Mangler(context, name.get()).implicit_member_symbol(c, destructor);
     Symbol made = back_end.inline_function(name.data(), name.size());
-    symbols[c.index()] = made;
-    implicit_constructors_used.append(c);
+    implicit_members.append(
+        {.of = c, .destructor = destructor, .symbol = made});
     return made;
 }
 
-void Lowering::implicit_default_constructor_body(Class c)
+void Lowering::implicit_member_body(const ImplicitMember &member)
 {
     AbiSignature abi;
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
                   abi);
-    Symbol symbol = *symbols[c.index()];
     vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), symbol.reference(),
+    FunctionBuilder b(&built, back_end.target(), member.symbol.reference(),
                       abi.signature, back_end.windows());
     locals.clear();
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
     result_object = none_value;
     static_locals.resize(0);
+    live.resize(0);
     failed = false;
     this_value = b.parameter(0, Scalar::Ptr);
-    initialize_subobjects(c, *this_value, none_value, b);
+    if (member.destructor)
+        destroy_subobjects(member.of, *this_value, b);
+    else
+        initialize_subobjects(member.of, *this_value, none_value, b);
     if (failed)
         return;
     b.return_void();
     if (!b.finish()) {
-        context.not_yet(c.where(), "implimits", "a function past a VIR limit");
+        context.not_yet(member.of.where(), "implimits",
+                        "a function past a VIR limit");
         return;
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
-    back_end.function_body(symbol, built, named);
+    back_end.function_body(member.symbol, built, named);
 }
 
-/* the variables, or the functions, of a namespace's or class's region,
-   those of the namespaces and classes among them in turn (an inline
-   function is lowered where it is used, [dcl.inline]/6) */
 void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
@@ -212,6 +218,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     returned = result;
     result_object = none_value;
     static_locals.resize(0);
+    live.resize(0);
     failed = false;
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
@@ -237,12 +244,14 @@ void Lowering::function(Function f, Optional<Symbol> as)
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
-        if (returns.is_void())
+        if (returns.is_void()) {
+            leave(b);
             b.return_void();
-        else if (f.is_main())
+        } else if (f.is_main()) {
+            leave(b);
             b.return_value(
                 b.to_piece(b.integer(vir::Type::I32, 0), Scalar::I32));
-        else
+        } else
             b.trap();
     }
     if (!b.finish()) {
@@ -257,7 +266,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
        constructor's (C2) body ([impl.clang]: an alias of it; another copy
        here, the back end making no alias); an inline one's C1 is made
        where it is used, which calls only C2 */
-    if (f.is_constructor() && !as && !f.is_inline()) {
+    if ((f.is_constructor() || f.name().is_destructor()) && !as &&
+        !f.is_inline()) {
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
         function(f, back_end.defined_function(name.data(), name.size(),
@@ -349,6 +359,16 @@ static bool trivially_default_constructible(Type type)
     return !c || c->has_trivial_default_constructor();
 }
 
+/* [class.dtor]/8: an object of `type` is destroyed by nothing: a scalar,
+   or (an array of) a class whose destructor is trivial */
+static bool trivially_destructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || !c->has_nontrivial_destructor();
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
@@ -365,6 +385,13 @@ void Lowering::variable(Variable v)
     /* (a reference's object, the address bound, is a dynamic or an
        address constant: not lowered yet) */
     Optional<Scalar> scalar = scalar_of(v.type());
+    /* [basic.start.term]/1: a destructor registered to run at exit, not
+       lowered yet */
+    if (!trivially_destructible(v.type())) {
+        context.not_yet(v.where(), "basic.start.term",
+                        "lowering a variable with a non-trivial destructor");
+        return;
+    }
     /* [basic.start.dynamic]: a default constructor that is not trivial
        is dynamic initialization, not lowered yet */
     if (!v.initializer() && !trivially_default_constructible(v.type())) {
@@ -545,8 +572,15 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::Compound: {
         Optional<Value> outer = block_stack;
         block_stack = none_value;
+        uint32_t mark = live.size();
         for (Statement inner : s.statements())
             statement(inner, b);
+        /* [stmt.dcl]/2: "Variables with automatic storage duration
+           declared in the block are destroyed on exit from the block", in
+           the reverse order of their construction ([stmt.jump]/2) */
+        if (!b.is_terminated())
+            destroy_live(mark, b);
+        live.resize(mark);
         /* [ext:clang_vla] the block's arrays end with it (a return gives
            the stack back too) */
         if (block_stack && !b.is_terminated())
@@ -568,13 +602,20 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::Return: {
         /* [stmt.return]/2: the operand copy-initializes the result; one of
            type void is evaluated, then the function returns */
+        /* [stmt.jump]/2: "On exit from a scope (however accomplished),
+           objects with automatic storage duration ... that have been
+           constructed in that scope are destroyed in the reverse order of
+           their construction", after the result is initialized
+           ([stmt.return]/3) */
         auto operand = s.operand();
         if (!operand) {
+            leave(b);
             b.return_void();
             return;
         }
         if (operand->type().is_void()) {
             discarded(*operand, b);
+            leave(b);
             if (!failed)
                 b.return_void();
             return;
@@ -590,6 +631,7 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             std::array<Value, 4> pieces{};
             if (p.kind == Passing::Kind::Registers)
                 b.load_pieces(p, at, p.align, pieces.data());
+            leave(b);
             if (!failed)
                 b.return_pieces(p, pieces.data());
             return;
@@ -598,6 +640,7 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
            glvalue: its address is returned */
         Scalar scalar = *scalar_of(lowered->return_type());
         Value value = initial_value(lowered->return_type(), *operand, b);
+        leave(b);
         if (!failed)
             b.return_value(b.to_piece(value, scalar));
         return;
@@ -626,6 +669,8 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
            constructor */
         else
             default_initialize(*v.type().as_class(), object, b);
+        if (v.type().as_class()->has_nontrivial_destructor())
+            live.append({.of = *v.type().as_class(), .at = object});
         return;
     }
     if (auto array = v.type().as_array();
@@ -665,7 +710,7 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
     }
     if (c.has_trivial_default_constructor())
         return;
-    call_constructor(implicit_default_constructor(c), at, b);
+    call_constructor(implicit_member(c, false), at, b);
 }
 
 /* [class.default.ctor]/1: the class's default constructor, called for the
@@ -679,6 +724,76 @@ void Lowering::call_default_constructor(Class c, Value at, FunctionBuilder &b)
         return;
     }
     call_constructor(function_symbol(*constructor), at, b);
+}
+
+/* [class.dtor]/15: "A destructor is invoked implicitly ... for a
+   constructed object with automatic storage duration ... when the block
+   in which an object is created exits"; a trivial one, never */
+void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
+{
+    if (!c.has_nontrivial_destructor())
+        return;
+    if (auto declared = c.destructor())
+        call_constructor(function_symbol(*declared), at, b);
+    else
+        call_constructor(implicit_member(c, true), at, b);
+}
+
+void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
+{
+    for (uint32_t i = live.size(); i > mark; i--)
+        destroy(live[i - 1].of, live[i - 1].at, b);
+}
+
+void Lowering::leave(FunctionBuilder &b)
+{
+    destroy_live(0, b);
+    if (lowered && lowered->name().is_destructor())
+        destroy_subobjects(*lowered->object_class(), *this_value, b);
+}
+
+/* [class.dtor]/14: "After executing the body of the destructor and
+   destroying any objects with automatic storage duration allocated within
+   the body, a destructor for class X calls the destructors for X’s direct
+   non-variant non-static data members, the destructors for X’s
+   non-virtual direct base classes", "in the reverse order of the
+   completion of their constructor" */
+void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
+{
+    OwnedArray<DataMember> members;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            members.append(*member);
+    for (uint32_t i = members.size(); i > 0; i--) {
+        DataMember member = members[i - 1];
+        Type type = member.type();
+        if (auto array = type.as_array()) {
+            Type element = array->element();
+            while (auto inner = element.as_array())
+                element = inner->element();
+            auto inner = element.as_class();
+            if (inner && inner->has_nontrivial_destructor())
+                refuse(member.where(), "class.dtor",
+                       "lowering the destruction of an array member");
+            continue;
+        }
+        auto inner = type.as_class();
+        if (!inner || !inner->has_nontrivial_destructor())
+            continue;
+        Value place = at;
+        if (member.offset())
+            place = b.offset(at, static_cast<int64_t>(member.offset()));
+        destroy(*inner, place, b);
+    }
+    OwnedArray<BaseClass> bases;
+    for (BaseClass base : c.bases())
+        bases.append(base);
+    for (uint32_t i = bases.size(); i > 0; i--) {
+        Value place = at;
+        if (bases[i - 1].offset)
+            place = b.offset(at, static_cast<int64_t>(bases[i - 1].offset));
+        destroy(bases[i - 1].base, place, b);
+    }
 }
 
 /* a call of a constructor without parameters for the object at `at` */
@@ -788,6 +903,11 @@ static bool constant_layout(const Lowering &lowering, Type type,
    vir-build's variable_array: a stack_save before the block's first) */
 void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
 {
+    if (!trivially_destructible(v.type())) {
+        refuse(v.where(), "class.dtor",
+               "lowering an array of a class with a non-trivial destructor");
+        return;
+    }
     if (!trivially_default_constructible(v.type())) {
         refuse(v.where(), "class.default.ctor",
                "lowering an array of a class with default member "
@@ -861,9 +981,13 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         discarded(e.operand(), b);
         return;
     /* [class.temporary]/2: a temporary the constructor initializes */
-    case ExpressionKind::Construct:
-        (void)call(e, b, temporary(e.type(), b));
+    case ExpressionKind::Construct: {
+        Value object = temporary(e.type(), b);
+        (void)call(e, b, object);
+        /* [class.temporary]/4: destroyed at the end of the full-expression */
+        destroy(*e.type().as_class(), object, b);
         return;
+    }
     case ExpressionKind::Binary:
         discarded(e.left(), b);
         discarded(e.right(), b);
@@ -1393,6 +1517,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         break;
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize: {
+        if (e.type().as_class()->has_nontrivial_destructor())
+            refuse(e.where(), "class.temporary",
+                   "lowering a temporary with a non-trivial destructor");
         Value object = temporary(e.type(), b);
         initialize_object(e.operand(), object, b);
         return object;
@@ -1489,7 +1616,11 @@ Value Lowering::bit_field_value(DataMember field, Value unit, bool is_volatile,
 {
     Scalar scalar = *scalar_of(field.type());
     vir::Type t = codegen::gen::scalar_type(scalar);
-    uint32_t bits = scalar_bytes(scalar) * 8;
+    /* (the shifts are of the value's type: a unit narrower than int is
+       loaded extended to i32, its bits above the unit's not zero) */
+    uint32_t bits = 32;
+    if (t == vir::Type::I64)
+        bits = 64;
     Value v = b.load({.address = unit,
                       .scalar = scalar,
                       .align = scalar_bytes(scalar),

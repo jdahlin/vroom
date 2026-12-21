@@ -20,8 +20,8 @@ CXX/class/class.compare/class.rel/p2.cpp	not-yet	dcl.fct
 CXX/class/class.compare/class.spaceship/p1.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.spaceship/p3.cpp	not-yet	dcl.spec.auto
-CXX/class/class.dtor/p4.cpp	not-yet	class.dtor
-CXX/class/class.init/class.copy.elision/p1.cpp	not-yet	class.dtor
+CXX/class/class.dtor/p4.cpp	not-yet	class.mfct
+CXX/class/class.init/class.copy.elision/p1.cpp	agree
 CXX/class/class.init/class.copy.elision/p3.cpp	not-yet	dcl.fct.def.delete
 CXX/dcl.dcl/basic.namespace/namespace.def/p7.cpp	not-parsed
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p7-cxx20.cpp	not-yet	namespace.udecl
@@ -51,7 +51,7 @@ CXX/drs/cwg0xx.cpp	not-parsed
 CXX/drs/cwg10xx.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg118.cpp	not-yet	dcl.fct.spec
 CXX/drs/cwg11xx.cpp	not-parsed
-CXX/drs/cwg124.cpp	not-yet	class.dtor
+CXX/drs/cwg124.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg12xx.cpp	not-yet	expr.post
 CXX/drs/cwg13xx.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg14xx.cpp	not-yet	temp.dep.type
@@ -62,15 +62,15 @@ CXX/drs/cwg1736.cpp	not-yet	temp.pre
 CXX/drs/cwg1748.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg177x.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg17xx.cpp	not-yet	class.derived
-CXX/drs/cwg1807.cpp	not-yet	class.dtor
+CXX/drs/cwg1807.cpp	agree
 CXX/drs/cwg1818.cpp	not-yet	basic.link
 CXX/drs/cwg185.cpp	not-yet	dcl.fct.spec
 CXX/drs/cwg18xx.cpp	not-yet	class.pre
-CXX/drs/cwg193.cpp	not-yet	class.dtor
-CXX/drs/cwg199.cpp	not-yet	class.dtor
+CXX/drs/cwg193.cpp	agree
+CXX/drs/cwg199.cpp	not-yet	expr.comma
 CXX/drs/cwg19xx.cpp	not-parsed
 CXX/drs/cwg1xx.cpp	not-parsed
-CXX/drs/cwg201.cpp	not-yet	class.dtor
+CXX/drs/cwg201.cpp	not-yet	expr.prim.id.unqual
 CXX/drs/cwg2026.cpp	not-yet	temp.names
 CXX/drs/cwg20xx.cpp	not-parsed
 CXX/drs/cwg210.cpp	not-yet	dcl.fct.spec
@@ -104,17 +104,17 @@ CXX/drs/cwg412.cpp	not-yet	ext:gnu_extension_keyword
 CXX/drs/cwg438.cpp	not-yet	expr.post
 CXX/drs/cwg439.cpp	not-yet	expr.new
 CXX/drs/cwg441.cpp	agree
-CXX/drs/cwg462.cpp	not-yet	class.dtor
+CXX/drs/cwg462.cpp	not-yet	expr.comma
 CXX/drs/cwg492.cpp	not-yet	expr.post
 CXX/drs/cwg4xx.cpp	not-parsed
 CXX/drs/cwg519.cpp	not-yet	expr.add
 CXX/drs/cwg563.cpp	agree
 CXX/drs/cwg571.cpp	agree
-CXX/drs/cwg593.cpp	not-yet	class.dtor
+CXX/drs/cwg593.cpp	not-yet	except.pre
 CXX/drs/cwg5xx.cpp	not-parsed
 CXX/drs/cwg6.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg605.cpp	not-yet	temp.dep.type
-CXX/drs/cwg650.cpp	not-yet	class.dtor
+CXX/drs/cwg650.cpp	not-yet	expr.comma
 CXX/drs/cwg653.cpp	agree
 CXX/drs/cwg658.cpp	not-yet	expr.static.cast
 CXX/drs/cwg661.cpp	agree
@@ -449,7 +449,7 @@ SemaCXX/libstdcxx_is_nothrow_convertible_hack.cpp	not-yet	dcl.spec.auto
 SemaCXX/literal-type.cpp	not-yet	dcl.type.decltype
 SemaCXX/lookup-template-name-extern-CXX.cpp	not-yet	temp.names
 SemaCXX/lookup-through-export.cpp	not-parsed
-SemaCXX/member-class-11.cpp	not-yet	class.dtor
+SemaCXX/member-class-11.cpp	not-yet	class.ctor
 SemaCXX/member-enum-declarations.cpp	not-yet	temp.dep.type
 SemaCXX/microsoft-constexpr.cpp	not-parsed
 SemaCXX/microsoft-constexpr3.cpp	not-yet	dcl.fct.spec
@@ -462,7 +462,7 @@ SemaCXX/new-delete.cpp#2	not-parsed
 SemaCXX/no-exceptions.cpp	not-yet	over.oper
 SemaCXX/noexcept-destroying-delete.cpp	not-yet	dcl.fct.spec
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	temp.dep.type
-SemaCXX/os_log.cpp	not-yet	class.dtor
+SemaCXX/os_log.cpp	not-yet	lex.string
 SemaCXX/overload-ary-bind.cpp	not-yet	expr.pre
 SemaCXX/overload-bitint.cpp	not-yet	dcl.mptr
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	dcl.type.decltype
@@ -475,7 +475,7 @@ SemaCXX/pr62174.cpp	not-yet	dcl.inline
 SemaCXX/pr64462.cpp	not-yet	dcl.spec.auto
 SemaCXX/pr98102.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.attr.grammar
-SemaCXX/recovery-expr-type.cpp	not-yet	class.dtor
+SemaCXX/recovery-expr-type.cpp	not-yet	dcl.fct.def.delete
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	not-yet	temp.concept
 SemaCXX/return-stack-addr.cpp	not-yet	expr.post
@@ -510,7 +510,7 @@ SemaCXX/warn-array-comparion.cpp	not-yet	class.pre
 SemaCXX/warn-array-comparion.cpp#2	not-yet	class.pre
 SemaCXX/warn-assignment-condition.cpp	not-yet	class.friend
 SemaCXX/warn-constant-evaluated-constexpr.cpp	not-yet	lex.name
-SemaCXX/warn-exit-time-destructors.cpp	not-yet	class.dtor
+SemaCXX/warn-exit-time-destructors.cpp	not-yet	expr.post
 SemaCXX/warn-global-constructors.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/warn-implicit-unicode-conversions.cpp	not-yet	dcl.attr.grammar
 SemaCXX/warn-maybe-unused-private-field.cpp	not-yet	dcl.attr.grammar
@@ -599,7 +599,7 @@ SemaCXX/warn-unused-parameters-coroutine.cpp	not-yet	temp.dep.type
 SemaCXX/warn-unused-private-field.cpp	not-yet	dcl.fct
 SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	dcl.spec.auto
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
-SemaCXX/zero-length-arrays.cpp	not-yet	class.dtor
+SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
 SemaTemplate/GH161657.cpp	not-yet	temp.pre
 SemaTemplate/GH164330.cpp	not-yet	expr.prim.id.unqual
 SemaTemplate/GH176155.cpp	not-yet	temp.pre
@@ -716,10 +716,10 @@ src/test/cxx/sema/gram/class.copy.assign-qualified-lookup.cpp	not-yet	dcl.mptr
 src/test/cxx/sema/gram/class.copy.ctor-nonconst.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.type.simple
 src/test/cxx/sema/gram/class.default.ctor-nsdmi-error.cpp	not-yet	class.default.ctor
-src/test/cxx/sema/gram/class.dtor-deleted-dynamic-class.cpp	not-yet	class.dtor
-src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	not-yet	class.dtor
-src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	not-yet	class.dtor
-src/test/cxx/sema/gram/class.dtor-variable-private-destructor.cpp	not-yet	class.dtor
+src/test/cxx/sema/gram/class.dtor-deleted-dynamic-class.cpp	not-yet	dcl.fct.def.delete
+src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	not-yet	dcl.fct.def.delete
+src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	not-yet	class.friend
+src/test/cxx/sema/gram/class.dtor-variable-private-destructor.cpp	not-yet	class.friend
 src/test/cxx/sema/gram/class.friend-template-head-access.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/class.friend.cpp	not-parsed
 src/test/cxx/sema/gram/class.mem.body-error-keeps-class.cpp	not-yet	expr.post
@@ -755,7 +755,7 @@ src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	not-yet	dcl.fct.def
 src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp	not-yet	dcl.fct.default
 src/test/cxx/sema/gram/dcl.fct.function-type-qualifiers.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/dcl.ill-formed.cpp	not-parsed
-src/test/cxx/sema/gram/dcl.init.aggr-element-destructor.cpp	not-yet	class.dtor
+src/test/cxx/sema/gram/dcl.init.aggr-element-destructor.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.init.aggr-union-unnamed-bit-field.cpp	not-yet	class.bit
 src/test/cxx/sema/gram/dcl.init.aggr.default-member-names-members.cpp	not-yet	expr.post
 src/test/cxx/sema/gram/dcl.init.list.cpp	not-yet	dcl.fct.spec

@@ -26,16 +26,17 @@ class Mangler
        duration local to function, after earlier ones of its name there */
     void local_symbol(Function function, Declaration entity, uint32_t earlier);
     /* [abi:mangling-special-ctor-dtor]: a constructor's complete object
-       constructor (C1) symbol; symbol() gives its base object
-       constructor's (C2) */
+       constructor (C1) symbol, a destructor's complete object destructor
+       (D1); symbol() gives the base object one's (C2, D2) */
     void complete_constructor_symbol(Function constructor)
     {
         complete_constructor = true;
         symbol(constructor);
     }
-    /* [class.default.ctor]/4: the implicitly-defined default constructor
-       of `c`, its base object constructor: _ZN <prefix> C2 E v */
-    void implicit_default_constructor_symbol(Class c);
+    /* [class.default.ctor]/4, [class.dtor]/10: the implicitly-defined
+       default constructor or destructor of `c`, its base object one:
+       _ZN <prefix> C2 E v, _ZN <prefix> D2 E v */
+    void implicit_member_symbol(Class c, bool destructor);
 
   private:
     /* [abi:mangling-structure] */

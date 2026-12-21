@@ -108,6 +108,26 @@ class Class : public Declaration
     bool has_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
+    /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
+       overload resolution chooses the copy, /6) */
+    bool declares_copy_constructor() const;
+    /* [class.copy.ctor]/6: "If the class definition declares a move
+       constructor ..., the implicitly declared copy constructor is defined
+       as deleted": that move constructor, when it declares no copy
+       constructor */
+    Optional<Function> deleting_move_constructor() const;
+    /* [class.copy.ctor]/11: its copy constructor is not trivial */
+    bool has_nontrivial_copy() const;
+    /* [class.dtor]: its declared destructor */
+    Optional<Function> destructor() const;
+    /* [class.dtor]/8: its destructor is not trivial */
+    bool has_nontrivial_destructor() const;
+    /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
+       purposes of calls: passed and returned through memory */
+    bool is_nontrivial_for_calls() const
+    {
+        return has_nontrivial_copy() || has_nontrivial_destructor();
+    }
     /* [class.default.ctor]: it can be default-initialized: a declared
        default constructor, or an implicit one not deleted (/2) */
     bool is_default_constructible() const;

@@ -899,6 +899,40 @@ bool Class::is_default_constructible() const
     return constructible;
 }
 
+bool Class::declares_copy_constructor() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .copy_constructor_declared;
+}
+
+Optional<Function> Class::deleting_move_constructor() const
+{
+    const Storage::ClassRecord &record =
+        home->classes[home->declarations[slot].detail.class_record()];
+    if (record.lvalue_copy_constructor)
+        return none_value;
+    return handle<Function>(*home, record.move_constructor);
+}
+
+bool Class::has_nontrivial_copy() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .nontrivial_copy;
+}
+
+Optional<Function> Class::destructor() const
+{
+    return handle<Function>(
+        *home, home->classes[home->declarations[slot].detail.class_record()]
+                   .destructor);
+}
+
+bool Class::has_nontrivial_destructor() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .nontrivial_destructor;
+}
+
 bool Class::has_trivial_default_constructor() const
 {
     return !home->classes[home->declarations[slot].detail.class_record()]

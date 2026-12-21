@@ -713,6 +713,14 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   cv_spelling(meaning.parameters.object_cv));
     }
     Name name = declared_name(id);
+    /* [class.dtor]/1: "A prospective destructor shall take no
+       arguments" */
+    if (name.is_destructor() &&
+        (meaning.parameters.count != 0 || meaning.parameters.variadic)) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(id, "class.dtor",
+                                  "destructor cannot have any parameters");
+    }
     ParameterList parameters = context.parameter_list(meaning.parameters);
     if (Checked named = named_types(id, returns, parameters); !named) {
         context.drop_parameters(meaning.parameters);
@@ -734,7 +742,9 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  false, constexpr_.kind, false);
     if (static_)
         context.make_static_member(declared);
-    if (constructor_declarator)
+    if (name.is_destructor())
+        context.make_destructor(declared, *context.scope().owner()->as_class());
+    else if (constructor_declarator)
         context.make_constructor(declared,
                                  *context.scope().owner()->as_class());
     return declared;
@@ -743,18 +753,24 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
 Name DeclarationRules::declared_name(SyntaxElement id)
 {
     Name name = context.name(id);
-    if (constructor_declarator)
+    if (constructor_declarator && !name.is_destructor())
         return Name::constructor_of(name);
     return name;
 }
 
+/* [class.ctor]/1: the declarator-id is the class's injected-class-name;
+   [class.dtor]/1: or ~ followed by it */
 bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
 {
     auto owner = context.scope().owner();
-    if (!meaning.function || !owner || !owner->as_class() ||
-        !meaning.id.is_identifier())
+    if (!meaning.function || !owner || !owner->as_class())
         return false;
-    return context.name(meaning.id) == owner->name();
+    SyntaxElement id = meaning.id;
+    if (DestructorTypeId destructor = syntax::destructor_declarator_id(id))
+        id = destructor.identifier();
+    if (!id || !id.is_identifier())
+        return false;
+    return context.name(id) == owner->name();
 }
 
 /* [class.ctor]/1: a member-declaration without decl-specifiers declares

@@ -214,6 +214,19 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
+/* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
+   nested-name-specifier ({} for another) */
+inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token())
+        return {};
+    if (QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
+    if (!id || id.is_token() || !DestructorTypeId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
    ({} for another declarator-id) */
 inline QualifiedId qualified_declarator_id(SyntaxElement d)

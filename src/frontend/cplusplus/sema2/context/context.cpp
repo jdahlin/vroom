@@ -160,6 +160,32 @@ void Context::make_constructor(Function function, Class of)
     ParameterList parameters = function.parameters();
     if (parameters.empty() && !parameters.variadic())
         record.default_constructor = function.index();
+    /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
+       a copy constructor if its first parameter is of type X&, const X&,
+       volatile X& or const volatile X&, and either there are no other
+       parameters or else all other parameters have default arguments";
+       /2, a move constructor's, is X&& (default arguments are not
+       analysed yet: one parameter) */
+    if (parameters.size() != 1 || parameters.variadic())
+        return;
+    auto reference = (*parameters.begin()).type.as_reference();
+    if (reference &&
+        reference->referred().unqualified() == Type::of_class(of)) {
+        record.copy_constructor_declared = true;
+        record.nontrivial_copy = true;
+        if (reference->is_lvalue())
+            record.lvalue_copy_constructor = true;
+        else
+            record.move_constructor = function.index();
+    }
+}
+
+void Context::make_destructor(Function function, Class of)
+{
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[of.index()].detail.class_record()];
+    record.destructor = function.index();
+    record.nontrivial_destructor = true;
 }
 
 void Context::member_initializers(Function constructor,
@@ -767,6 +793,20 @@ void Context::define_class(Class defined)
         record.nontrivial_default_constructor =
             record.nontrivial_default_constructor ||
             (inner && !inner->has_trivial_default_constructor());
+        /* [class.copy.ctor]/11.3, [class.dtor]/8.3: a member's (a copy
+       constructor "selected" is the declared one or the implicit one) */
+        record.nontrivial_copy =
+            record.nontrivial_copy || (inner && inner->has_nontrivial_copy());
+        record.nontrivial_destructor =
+            record.nontrivial_destructor ||
+            (inner && inner->has_nontrivial_destructor());
+    }
+    /* [class.copy.ctor]/11.2, [class.dtor]/8.2: a base's */
+    for (BaseClass base : defined.bases()) {
+        record.nontrivial_copy =
+            record.nontrivial_copy || base.base.has_nontrivial_copy();
+        record.nontrivial_destructor = record.nontrivial_destructor ||
+                                       base.base.has_nontrivial_destructor();
     }
 }
 

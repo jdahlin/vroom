@@ -18,13 +18,15 @@ namespace cplusplus::sema2
    ([over.match.ctor]), and the best one is chosen through overload
    resolution ([over.match])."  The implicit copy constructor
    ([class.copy.ctor]/6) is no function of the model: an argument of the
-   class is copied as copy-initialization copies it */
+   class is copied as copy-initialization copies it, unless the class
+   declares one */
 Analysed<Expression>
 InitializationRules::construct(SyntaxElement at, Class c,
                                const ScratchFrame<Expression> &arguments)
 {
     Type type = Type::of_class(c);
-    if (arguments.size() == 1 && arguments[0].type().unqualified() == type)
+    if (arguments.size() == 1 && arguments[0].type().unqualified() == type &&
+        !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
     if (!c.has_constructors()) {
         if (arguments.empty())
@@ -33,6 +35,23 @@ InitializationRules::construct(SyntaxElement at, Class c,
         return context.not_yet(at, "dcl.init",
                                "a parenthesized initializer of a class "
                                "without constructors");
+    }
+    /* [class.copy.ctor]/6: an lvalue of the class copied by the implicit
+       copy constructor a declared move constructor deleted (clang's
+       message; a glvalue of a derived class is not analysed so) */
+    auto move = c.deleting_move_constructor();
+    if (move && arguments.size() == 1 &&
+        arguments[0].category() == ValueCategory::Lvalue &&
+        arguments[0].type().unqualified() == type) {
+        Failed failed = context.ill_formed(
+            at, "class.copy.ctor",
+            "call to implicitly-deleted copy constructor of '{}'",
+            Declaration(c));
+        context.note(move->where(),
+                     "copy constructor is implicitly deleted because '{}' "
+                     "has a user-declared move constructor",
+                     Declaration(c));
+        return failed;
     }
     /* [over.match.ctor]/1: "the candidate functions are all of the
        constructors of the class of the object being initialized" */

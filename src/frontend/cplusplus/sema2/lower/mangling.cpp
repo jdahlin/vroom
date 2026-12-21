@@ -27,12 +27,15 @@ bool Mangler::is_exempt(Declaration entity) const
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
-void Mangler::implicit_default_constructor_symbol(Class c)
+void Mangler::implicit_member_symbol(Class c, bool destructor)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::NNestedName);
     prefix(c);
-    writer.write(itanium::Terminal::C2BaseConstructor);
+    if (destructor)
+        writer.write(itanium::Terminal::D2BaseDestructor);
+    else
+        writer.write(itanium::Terminal::C2BaseConstructor);
     writer.write(itanium::Terminal::EEnd);
     writer.write(itanium::Builtin::Void);
 }
@@ -261,6 +264,15 @@ void Mangler::unqualified_name(Declaration entity)
             writer.write(itanium::Terminal::C1CompleteConstructor);
         else
             writer.write(itanium::Terminal::C2BaseConstructor);
+        return;
+    }
+    /* "::= D1  # complete object destructor ::= D2  # base object
+       destructor" */
+    if (entity.name().is_destructor()) {
+        if (complete_constructor)
+            writer.write(itanium::Terminal::D1CompleteDestructor);
+        else
+            writer.write(itanium::Terminal::D2BaseDestructor);
         return;
     }
     if (entity.has_internal_linkage())

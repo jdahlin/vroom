@@ -42,6 +42,10 @@ namespace cplusplus::sema2
 Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
 {
     SyntaxElement identifier = written.identifier();
+    /* [class.dtor]/1: ~ class-name, the destructor's name */
+    DestructorTypeId destructor = syntax::destructor_declarator_id(written);
+    if (destructor)
+        identifier = destructor.identifier();
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -71,6 +75,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id outside namespace "
                                "scope");
     Name name = context.name(identifier);
+    if (destructor)
+        name = Name::destructor_of(name);
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();
@@ -97,7 +103,7 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
                                                  bool function, bool definition)
 {
     Scope here = context.scope();
-    Name name = context.name(id);
+    Name name = declared_name(id);
     if (!function) {
         Optional<QualifiedRegion> region;
         if (auto owner = here.owner(); owner && owner->as_class())
@@ -206,7 +212,12 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (qualified_declarator && !d1.is_token() &&
                 QualifiedId::accepts(d1.kind()))
                 id = QualifiedId(d1).identifier();
-            if (!id || !id.is_identifier()) {
+            /* [class.dtor]/1: ~ class-name names a destructor */
+            if (DestructorTypeId destructor =
+                    syntax::destructor_declarator_id(d1))
+                id = destructor;
+            if (!id || (!id.is_identifier() &&
+                        !syntax::destructor_declarator_id(id))) {
                 if (parameters->object_cv.any()) {
                     context.drop_parameters(*parameters);
                     return context.not_yet(d, "dcl.fct",
