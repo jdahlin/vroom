@@ -36,8 +36,7 @@ static bool any_non_static(const LookupResult &found)
    Bi, and merge each such lookup set S(f,Bi) in turn into S(f,C)"; /6:
    merging: an empty set is replaced; the same declaration set from other
    subobjects joins them; another is "ambiguous" */
-Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name,
-                                                SyntaxElement at)
+Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
     LookupResult here = context.lookup_in(c.members(), name);
     if (!here.empty())

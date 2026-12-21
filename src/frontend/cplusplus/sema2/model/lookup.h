@@ -68,12 +68,14 @@ class LookupResult
 
       private:
         friend class LookupResult;
-        Iterator(const Storage *home, Optional<DeclarationIndex> at)
-            : home(home), at(at)
+        Iterator(const Storage *home, Optional<DeclarationIndex> at,
+                 Optional<DeclarationIndex> bound)
+            : home(home), at(at), bound(bound)
         {
         }
         const Storage *home{};
         Optional<DeclarationIndex> at;
+        Optional<DeclarationIndex> bound;
     };
     /* nothing found */
     LookupResult() : found(none_value)
@@ -82,7 +84,7 @@ class LookupResult
     Iterator begin() const;
     Iterator end() const
     {
-        return {{}, none_value};
+        return {{}, none_value, none_value};
     }
     [[nodiscard]] bool empty() const
     {
@@ -99,6 +101,9 @@ class LookupResult
     }
     /* the scope where the lookup stopped, if it found anything */
     [[nodiscard]] Optional<Scope> scope() const;
+    /* [temp.dep.candidate]: of these, the declarations made before
+       `limit` (the lookup as it was at a template's definition) */
+    [[nodiscard]] LookupResult declared_before(DeclarationIndex limit) const;
 
   private:
     /* (made by the lookup alone, from the first declaration that
@@ -108,6 +113,7 @@ class LookupResult
     {
     }
     Optional<Declaration> found;
+    Optional<DeclarationIndex> bound;
 };
 
 } // namespace cplusplus::sema2

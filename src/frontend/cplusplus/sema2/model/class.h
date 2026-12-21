@@ -10,6 +10,7 @@
 #include "scope.h"
 #include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -26,6 +27,18 @@ class Class;
 /* [class.derived]/2: a direct base class of a class, its access
    ([class.access.base]) and its offset ([abi:class-types]) */
 struct BaseClass;
+
+/* [abi:class-types]: what laying a class out establishes: sizeof(C),
+   align(C), dsize(C) (the bytes another subobject may not reuse) and
+   whether it is a POD for the purpose of layout */
+struct LaidOutClass {
+    uint64_t size = 0;
+    uint32_t alignment = 0;
+    uint64_t data_size = 0;
+    bool pod_for_layout = false;
+    /* an empty class subobject in it (itself included) */
+    bool holds_empty = false;
+};
 
 /* a class's direct base classes, in the order of its base-clause (a range
    of the model, valid while tables grow) */
@@ -95,6 +108,16 @@ class Class : public Declaration
     }
     /* [class.mem]/1: the region of its member-specification */
     Scope members() const;
+    /* [temp.spec]/4: the specialization it is, if one */
+    Optional<Specialization> specialization() const;
+    /* [temp.inst]/2: its instantiated definition's state */
+    Instantiation instantiation() const;
+    Explicitly explicitly() const;
+    /* [class.friend]/1: `d` is a friend of it */
+    bool is_friend(Declaration d) const;
+    /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
+       Context::next_hidden_friend) */
+    Optional<FriendIndex> first_friend() const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
     /* [class.access]: the accesses its non-static data members have, as
@@ -181,13 +204,32 @@ class Class : public Declaration
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+    /* [abi:class-types]: an empty class subobject in it, itself included
+       (once laid out) */
+    bool holds_empty() const;
+    /* [abi:class-types]: its layout recorded once ClassLayout has placed
+       its subobjects (context/class.cpp) */
+    void record_layout(Context &context, const LaidOutClass &laid_out);
+
+  private:
+    /* its record, to change in place (context/class.cpp) */
+    auto &mutable_record(Context &context);
+    /* its record, read (storage/model.cpp, where its queries are) */
+    const auto &record() const;
 };
 
+/* [class.derived]/2: a direct base class of a class, as its base-clause
+   names it, and where the class's layout put it */
 struct BaseClass {
     Class base;
     Location where;
     MemberAccess access{};
     uint64_t offset = 0;
+    /* (its record: for the context's placement alone) */
+    BaseIndex record;
+    /* [abi:class-types]: its offset in the derived class, placed there
+       (context/class.cpp) */
+    void place(Context &context, uint64_t at) const;
 };
 
 /* [class.mem]/3: a non-static data member */
@@ -212,6 +254,23 @@ class DataMember : public Declaration
     uint8_t bit_shift() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [dcl.array]/1: its type with every array bound taken off: what each
+       of its elements is (its type itself when not an array) */
+    Type element_type() const;
+    /* [abi:class-types] "POD for the purpose of layout": what the member
+       contributes: its elements' class is one, or they are of no class */
+    bool is_pod_for_layout() const;
+    /* [abi:class-types]: placed by its class's layout at byte `at`
+       (context/class.cpp); a bit-field in the unit of its type at `unit`,
+       its bits `shift` bits into it */
+    void place(Context &context, uint64_t at);
+    void place_bit_field(Context &context, uint64_t unit, uint8_t shift);
+
+  private:
+    /* its record, to change in place (context/class.cpp) */
+    auto &mutable_record(Context &context);
+    /* its record, read (storage/model.cpp, where its queries are) */
+    const auto &record() const;
 };
 
 /* [class.bit]/1: the bit-field an lvalue designates: a class member

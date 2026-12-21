@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../template/templates.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -332,6 +333,17 @@ Function OverloadResolution::viable(uint32_t row) const
 
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
+{
+    auto chosen = choose(sequences);
+    if (!chosen)
+        return chosen;
+    if (Checked defined = TemplateRules(context).define(*chosen); !defined)
+        return defined.failure();
+    return chosen;
+}
+
+Analysed<Function>
+OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
     /* [over.match]/3: with no viable function the call is ill-formed
        (clang: of member functions, "no matching member function ...") */

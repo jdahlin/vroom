@@ -97,12 +97,31 @@ class Context : public Diagnostics
     void *node_slot();
     Expression append(const Storage::ExpressionRecord &record);
     Run<ExpressionIndex> listed(CheckedSpan<const Expression> expressions);
+    /* for statement nodes (statement-nodes.h): the same */
+    Statement append(const Storage::StatementRecord &record);
+    Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
+    Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
     TypeTraitIndex asked(const Storage::TypeTraitRecord &trait)
     {
         return storage.type_traits.append(trait);
     }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
+    /* the type a record holds, of this translation unit */
+    Type bound_type(StoredType stored) const
+    {
+        return Type::bound(storage, stored);
+    }
+    /* [temp.dep.expr]/1: the type of a type-dependent expression */
+    Type dependent_type()
+    {
+        return Type::dependent(storage);
+    }
+    /* [temp.param]/3: the type of the type-parameter at `position` */
+    Type template_parameter_type(TemplateParameterPosition position)
+    {
+        return Type::template_parameter(storage, position);
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);
@@ -126,6 +145,12 @@ class Context : public Diagnostics
     {
         return Type::array_of_variable_bound(storage, element, bound.index());
     }
+    /* [temp.dep.type]/7.8: an array of `element` whose bound `bound` is
+       value-dependent */
+    Type dependent_array_of(Type element, Expression bound)
+    {
+        return Type::array_of_dependent_bound(storage, element, bound.index());
+    }
     /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
     Type qualified(Type type, CvQualifiers added)
     {
@@ -139,31 +164,11 @@ class Context : public Diagnostics
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);
-    /* [stmt.return] */
-    Statement return_statement(Location at, Optional<Expression> operand);
-    /* [stmt.expr] */
-    Statement expression_statement(Location at, Optional<Expression> operand);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
-    /* [stmt.dcl]: a declaration-statement of these variables */
-    Statement declaration_statement(Location at,
-                                    const ScratchFrame<Variable> &declared);
-    /* [stmt.block] */
-    Statement compound_statement(Location at,
-                                 const ScratchFrame<Statement> &statements);
-    /* [stmt.iter], [stmt.switch]: kind While, Do, For or Switch */
-    Statement loop_statement(StatementKind kind, Location at,
-                             Optional<Statement> init,
-                             Optional<Expression> condition,
-                             Optional<Expression> increment, Statement body);
-    /* [stmt.label]: a case label of `value` (none: default) */
-    Statement case_statement(Location at, Optional<uint64_t> value,
-                             Statement labeled);
-    /* [stmt.break], [stmt.cont] */
-    Statement jump(StatementKind kind, Location at);
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
     struct Nesting {
@@ -190,10 +195,12 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
-    /* [stmt.if] */
-    Statement if_statement(Location at, Optional<Statement> init,
-                           Expression condition, Statement then,
-                           Optional<Statement> otherwise);
+    /* [basic.scope.param]/1: a later parameter-declaration of a
+       parameter-declaration-clause is being read, in which an earlier
+       parameter's name is in scope (not declared there yet) */
+    bool after_first_parameter = false;
+    /* [temp.inst]/16: the instantiations being made, one inside another */
+    uint32_t instantiation_depth = 0;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -219,13 +226,6 @@ class Context : public Diagnostics
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);
-    /* [dcl.inline]/2: the function is inline */
-    void make_inline(Function function);
-    /* [class.static.mfct]: the function is a static member */
-    void make_static_member(Function function);
-    /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
-       slot `slot` of its virtual table (a new one past the last when
-       none: [abi:vtable-components]); /4: final */
     /* [namespace.memdef]/3: a function a friend declaration first
        declares, a member of `target` its name is not introduced in */
     Function declare_hidden_function(Scope target, Location at, Name name,
@@ -235,7 +235,6 @@ class Context : public Diagnostics
     /* [class.friend]/1: `friend_` (a function or class) made a friend of
        `of` */
     void befriend(Class of, Declaration friend_);
-    bool is_friend(Class of, Declaration d) const;
     /* [namespace.memdef]/3: the hidden function of `target` named `name`
        of these parameters, if a friend declaration declared one */
     Optional<Function> hidden_friend(Scope target, Name name,
@@ -243,26 +242,16 @@ class Context : public Diagnostics
     /* ... a class a friend declaration first declared */
     Class declare_hidden_class(Scope target, Location at, Name name,
                                ClassKey key);
-    Optional<Class> hidden_class(Scope target, Name name) const;
     /* ... declared in its namespace: ordinary lookup finds it from here
        on */
     void reveal(Declaration hidden);
     /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
        named `name`: `cursor` starts at first_friend(the class), and each
        call returns the next one and moves `cursor` past it */
-    Optional<FriendIndex> first_friend(Class of) const;
     Optional<Function> next_hidden_friend(Name name,
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
-    void make_virtual(Function function, Class of, Optional<uint32_t> slot,
-                      bool final_);
-    /* [dcl.fct.def.general]: the function's definition gives it its body */
-    void define_function(Function function, Statement body,
-                         FunctionParameters parameters, Scope parameter_scope);
-    /* [dcl.fct.def.delete]/1: a deleted definition, a definition with
-       no body */
-    void delete_function(Function function);
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
@@ -293,6 +282,46 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.pre]: the declaration `declared`'s specializations are made
+       from */
+    void set_pattern(Template declared, Declaration pattern);
+    /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
+    bool is_dependent(const TemplateArgument &argument) const
+    {
+        return argument.kind == TemplateArgumentKind::Expression ||
+               (argument.kind == TemplateArgumentKind::Type &&
+                bound_type(argument.type).is_dependent());
+    }
+    /* [temp.inst]/3: `made`, a member of a class template specialization,
+       is instantiated from the template's member `pattern` */
+    void instantiated_from(Declaration made, Declaration pattern);
+    Specialization specialization(SpecializationIndex s) const
+    {
+        return {storage, s};
+    }
+    /* [temp.inst]: while an instantiation is made, the declarations of the
+       pattern (its parameters, its block's variables) and the ones made
+       for them; a lookup of one finds its counterpart, the last made
+       first.  A mark is where an instantiation's start, released when it
+       ends (instantiations nest) */
+    /* [temp.inst]: a copy of `e` with `operands` in place of its own (in
+       Expression::operands' order), of `type`, naming `declaration` when
+       given; its kind, category and payload otherwise its own.  A
+       structural copy: what depends on the operands is rebuilt by its
+       rule instead */
+    Expression rebuilt(Expression e, CheckedSpan<const Expression> operands,
+                       Type type, Optional<Declaration> declaration);
+    /* [temp.inst]/3: a member template of a class template's
+       specialization, in the current (the specialization's) scope: the
+       parameters of `from`, the pattern's member template, and `pattern`,
+       its declaration with the class's arguments substituted */
+    Template declare_member_template(Location at, Name name, Template from,
+                                     Declaration pattern);
+    /* [temp.explicit]/2: the functions explicit instantiation definitions
+       and explicit specializations define, in the order declared (their
+       state is the function's: Function::explicitly) */
+    uint32_t explicit_instantiation_count() const;
+    Function explicit_instantiation(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -327,20 +356,6 @@ class Context : public Diagnostics
        implementation-defined": the Itanium ABI's here, not Microsoft's
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
     bool lays_out_bit_fields() const;
-    /* [class.ctor]: `function` is a constructor of class `of` */
-    void make_constructor(Function function, Class of);
-    /* [class.dtor]: `function` is the destructor of class `of` */
-    void make_destructor(Function function, Class of);
-    /* [dcl.fct.def.default]/5: the default constructor or destructor
-       `function` of `of`, explicitly defaulted on its first declaration:
-       trivial as the implicit one would be ([class.default.ctor]/3,
-       [class.dtor]/8, decided with the class's subobjects) */
-    void make_defaulted(Function function, Class of);
-    /* [class.base.init]: a constructor's mem-initializers: the base
-       classes and data members initialized, and their initializers */
-    void member_initializers(Function constructor,
-                             CheckedSpan<const Declaration> initialized,
-                             CheckedSpan<const Expression> initializers);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
@@ -426,10 +441,35 @@ class Context : public Diagnostics
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class Specializations;
+    friend class Function;
+    friend class Class;
+    friend class DataMember;
+    friend struct BaseClass;
+    friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
     friend class EnteredScope;
     friend class LinkageSpecified;
+    Storage::DeclarationRecord &get_declaration(Declaration declaration)
+    {
+        check_element(declaration.stored_in(storage));
+        return storage.declarations[declaration.index()];
+    }
+    Storage::FunctionRecord &get_record(Function function)
+    {
+        return storage
+            .functions[get_declaration(function).detail.function_record()];
+    }
+    Storage::ClassRecord &get_record(Class type)
+    {
+        return storage.classes[get_declaration(type).detail.class_record()];
+    }
+    Storage::VariableRecord &get_record(DataMember member)
+    {
+        return storage
+            .variables[get_declaration(member).detail.variable_record()];
+    }
     /* a new entity's record, a member of the current scope */
     /* what a new declaration's record says beyond its kind, name and place */
     /* (no default: a Declared is made with its detail) */
@@ -461,9 +501,8 @@ class Context : public Diagnostics
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
+    Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     Scope current;
-    /* [abi:class-types]: the class's members' offsets, size and alignment */
-    void lay_out(Class c);
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;

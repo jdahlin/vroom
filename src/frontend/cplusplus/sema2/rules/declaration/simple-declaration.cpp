@@ -8,6 +8,7 @@
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
 #include "../class/access.h"
@@ -506,7 +507,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         /* [dcl.spec.auto]/7: "if the type that replaces the
            placeholder type is not the same in each deduction, the program
            is ill-formed": U, not the variables' types */
+        /* ([temp.dep.type]: a dependent one is compared at
+           instantiation) */
         if (specifiers.first_deduced &&
+            !specifiers.first_deduced->is_dependent() &&
+            !deduced->replacement.is_dependent() &&
             !(*specifiers.first_deduced == deduced->replacement))
             return context.ill_formed(
                 specifiers.placeholder, "dcl.spec.auto",
@@ -586,6 +591,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object shall not be an incomplete type" */
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
+    /* [temp.inst]/2: only a definition needs the class complete (an
+       extern declaration of a specialization's object instantiates
+       nothing: an explicit specialization may still follow) */
+    if (defines)
+        if (Checked made = TemplateRules(context).complete(type); !made)
+            return made.failure();
     if (defines && !type.is_complete() && !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an

@@ -6,6 +6,7 @@
  *         if constexpr_opt ( init-statement_opt condition ) statement else statement
  *         switch ( init-statement_opt condition ) statement
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../../context/restore.h"
 #include "../expression/expressions.h"
@@ -65,8 +66,8 @@ StatementRules::selection_statement(SelectionStatement written)
             return analysed.failure();
         otherwise = *analysed;
     }
-    return context.if_statement(context.location(written), init, *condition,
-                                *then, otherwise);
+    return new (context)
+        IfNode(context.location(written), init, *condition, *then, otherwise);
 }
 
 } // namespace cplusplus::sema2

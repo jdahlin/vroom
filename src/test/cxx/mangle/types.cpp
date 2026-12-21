@@ -22,6 +22,12 @@ struct S {
 };
 void members(int S::*, int (S::*)(int) const) {}
 void arrays(int (*)[4], int (&)[2][3], char (*)[]) {}
+/* a value-dependent bound: its expression (review on #1514) */
+template <int N> int dependent_bound(int (*p)[N]) { return N; }
+template <int N> int dependent_sum(int (*p)[N + 1]) { return N; }
+int (*three)[3];
+int (*five)[5];
+int dependent_bounds() { return dependent_bound(three) + dependent_sum<4>(five); }
 enum E { e1 };
 enum class F : char { f1 };
 void enums(E, F) {}
@@ -37,6 +43,8 @@ void (*bitint_address)(_BitInt(7), unsigned _BitInt(9)) = bitint;
 // MANGLE: _Z9functionsPFviERFicEPFvzE
 // MANGLE: _Z7membersM1SiMS_KFiiE
 // MANGLE: _Z6arraysPA4_iRA2_A3_iPA_c
+// MANGLE: _Z15dependent_boundILi3EEiPAT__i
+// MANGLE: _Z13dependent_sumILi4EEiPAplT_Li1E_i
 // MANGLE: _Z5enums1E1F
 // MANGLE: _Z7float16DF16_
 // MANGLE: _Z6bitintDB7_DU9_

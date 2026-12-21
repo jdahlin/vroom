@@ -4,6 +4,7 @@
  *     expression-statement:
  *         expression_opt ;
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
@@ -21,7 +22,7 @@ StatementRules::expression_statement(ExpressionStatement written)
     Location at = context.location(written);
     SyntaxElement operand = syntax::expression_statement_operand(written);
     if (!operand)
-        return context.expression_statement(at, none_value);
+        return new (context) ExpressionStatementNode(at, none_value);
     ExpressionRules expressions(context);
     uint32_t binaries = context.binary_count();
     auto value = expressions.expression(operand);
@@ -48,7 +49,7 @@ StatementRules::expression_statement(ExpressionStatement written)
                                    "type");
         discarded = new (context) LvalueToRvalue{discarded};
     }
-    return context.expression_statement(at, discarded);
+    return new (context) ExpressionStatementNode(at, discarded);
 }
 
 /* [impl.clang] -Wunused-comparison: a comparison's result discarded,

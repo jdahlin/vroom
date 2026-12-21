@@ -69,10 +69,9 @@ class DeclarationDetail
     {
         return {DeclarationKind::Template, i.position()};
     }
-    static DeclarationDetail template_parameter(TemplateParameterKind kind)
+    static DeclarationDetail template_parameter(TemplateParameterIndex i)
     {
-        return {DeclarationKind::TemplateParameter,
-                static_cast<uint32_t>(kind)};
+        return {DeclarationKind::TemplateParameter, i.position()};
     }
 
     DeclarationKind kind() const
@@ -122,10 +121,10 @@ class DeclarationDetail
         expect(kind_ == DeclarationKind::Template);
         return TemplateRecordIndex::at(position);
     }
-    TemplateParameterKind template_parameter_kind() const
+    TemplateParameterIndex template_parameter_record() const
     {
         expect(kind_ == DeclarationKind::TemplateParameter);
-        return static_cast<TemplateParameterKind>(position);
+        return TemplateParameterIndex::at(position);
     }
 
   private:
@@ -272,8 +271,35 @@ struct Storage {
         struct Choice {
             ExpressionIndex condition, if_true, if_false;
         };
+        /* Dependent: the operation, its operator and its operands */
+        struct DependentOperation {
+            Run<ExpressionIndex> operands;
+            DependentForm form;
+            uint8_t op;
+        };
+        /* UnresolvedName: the name and the scope it was written in;
+           DependentMember: the name and the object (`arrow`: ->) */
+        struct Unresolved {
+            Name name;
+            union {
+                ScopeIndex scope;
+                ExpressionIndex object;
+            } in;
+            bool arrow;
+            /* [temp.dep.candidate]: of a dependent call's name, the
+               declarations made before its template's definition (the
+               ones its ordinary lookup may find) end before this one */
+            DeclarationIndex before;
+        };
+        /* TemplateParameterValue: the parameter's position, packed */
+        struct ParameterValue {
+            uint32_t position;
+        };
         union Payload {
             Literal literal{};
+            DependentOperation dependent;
+            Unresolved unresolved;
+            ParameterValue parameter;
             Sequenced sequenced;
             Choice choice;
             Named name;
@@ -401,6 +427,11 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/2: its definition, instantiated (a specialization's) */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
         ClassKey key{};
@@ -445,6 +476,7 @@ struct Storage {
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout = false;
+        bool holds_empty = false;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
@@ -479,6 +511,26 @@ struct Storage {
         /* its parameters, from first on */
         TemplateParameterIndex first;
         uint32_t count = 0;
+        /* the declaration specializations are made from */
+        Optional<DeclarationIndex> pattern;
+        /* [temp.inst]/3: of a class template specialization's member
+           template, the class template's member template it is from */
+        Optional<DeclarationIndex> instantiated_from;
+    };
+    /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
+       declaration made */
+    struct SpecializationRecord {
+        DeclarationIndex of;
+        Run<TemplateArgument> arguments;
+        DeclarationIndex made;
+        /* (the next record of its bucket in specialization_keys) */
+        Optional<SpecializationIndex> next;
+        /* [temp.dep.type]/9.6: a template-id written with a dependent
+           argument, not a specialization made: `made` is the template
+           (the same arguments may name one of each: f<int>(x), x
+           dependent) */
+        bool written = false;
+        uint32_t hash = 0;
     };
     struct FunctionRecord {
         StoredType return_type;
@@ -506,6 +558,15 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
+        /* [temp.inst]/4: its definition, instantiated: a specialization's
+           or a class template specialization's member's */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
     };
     struct VariableRecord {
         StoredType type;
@@ -521,6 +582,9 @@ struct Storage {
         /* of a bit-field ([class.bit]): its width (0: not one), and where
            its bits begin in the unit of its type at `value` */
         uint8_t bit_width = 0, bit_shift = 0;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
@@ -549,6 +613,12 @@ struct Storage {
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
+    List<TemplateArgument> template_arguments;
+    Table<SpecializationIndex, SpecializationRecord> specializations;
+    /* [temp.spec]/4: the specializations by template and arguments
+       (storage/specialization-keys.h), open hashing: the first record of
+       each bucket, chained through SpecializationRecord::next */
+    OwnedArray<Optional<SpecializationIndex>> specialization_keys;
     TypeInterner compound_types;
 };
 

@@ -127,11 +127,11 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                          "overridden virtual function is here");
             return failed;
         }
-        context.make_virtual(f, of, overridden->vtable_slot(),
-                             static_cast<bool>(virtuals.final_));
+        f.mark_virtual(context, of, overridden->vtable_slot(),
+                       static_cast<bool>(virtuals.final_));
         return done;
     }
-    context.make_virtual(f, of, none_value, static_cast<bool>(virtuals.final_));
+    f.mark_virtual(context, of, none_value, static_cast<bool>(virtuals.final_));
     return done;
 }
 

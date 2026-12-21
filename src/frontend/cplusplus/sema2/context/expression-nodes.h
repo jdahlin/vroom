@@ -14,24 +14,15 @@
  */
 #pragma once
 
-#include "context.h"
+#include "staged-node.h"
 #include <ranges>
 
 namespace cplusplus::sema2
 {
 
 /* what every node shares: its context and its record */
-class ExpressionNode
+class ExpressionNode : public StagedNode
 {
-  public:
-    static void *operator new(size_t size, Context &context);
-    /* only `new (context)`: a node lives in its context's slot */
-    static void *operator new(size_t size) = delete;
-    /* (pairs with the above; the slot is the context's) */
-    static void operator delete(void *, Context &)
-    {
-    }
-
   protected:
     /* `at`: a Location, or the syntax written, located through the
        context operator new recorded */
@@ -77,8 +68,6 @@ class ExpressionNode
         return context->location(at);
     }
     friend class Expression;
-    /* the context operator new put in the slot's header, before the node */
-    static Context *header_context(const ExpressionNode *node);
     Context *context;
 
   protected:
@@ -498,6 +487,81 @@ struct Materialize : ExpressionNode {
                          ExpressionKind::Materialize,
                          {.unary = {.glvalue = prvalue.index()}})
     {
+    }
+};
+
+/* [temp.param]/8: the value of the non-type template parameter
+   `parameter`, a prvalue of its type, known at instantiation */
+struct TemplateParameterValueNode : ExpressionNode {
+    template <class At>
+    TemplateParameterValueNode(At at, TemplateParameter parameter, Type type)
+        : ExpressionNode(
+              at, type, ValueCategory::Prvalue,
+              ExpressionKind::TemplateParameterValue,
+              {.parameter = {.position = parameter.position.packed()}})
+    {
+    }
+};
+
+/* [temp.dep.expr]: an operation of `form` (and `op`, as DependentForm
+   says) on `operands`, one of them type-dependent: of `type` when the
+   operation says it (a cast's), else of the dependent type */
+struct DependentOperationNode : ExpressionNode {
+    template <class At>
+    DependentOperationNode(At at, DependentForm form, uint8_t op,
+                           CheckedSpan<const Expression> operands,
+                           Optional<Type> type = none_value)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Prvalue,
+              ExpressionKind::Dependent,
+              {.dependent = {.operands = {}, .form = form, .op = op}})
+    {
+        if (type)
+            typed(*type);
+        else
+            typed(made_in().dependent_type());
+        record.payload.dependent.operands = made_in().listed(operands);
+    }
+};
+
+/* [temp.dep.candidate]: the unqualified name `name`, written in `scope`,
+   whose meaning in a call waits for the instantiation's arguments */
+struct UnresolvedNameNode : ExpressionNode {
+    template <class At>
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::UnresolvedName,
+                         {.unresolved = {.name = name,
+                                         .in = {.scope = scope.index()},
+                                         .arrow = false,
+                                         .before = before}})
+    {
+        typed(made_in().dependent_type());
+    }
+    /* [temp.arg.explicit]: a template-id's name, its explicit arguments
+       kept as the dependent specialization `specified` of the template
+       found */
+    template <class At>
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
+                       Type specified)
+        : UnresolvedNameNode(at, name, scope, before)
+    {
+        typed(specified);
+    }
+};
+
+/* [temp.dep.expr]/5: `object`.name or `object`->name, `object`
+   type-dependent */
+struct DependentMemberNode : ExpressionNode {
+    template <class At>
+    DependentMemberNode(At at, Expression object, Name name, bool arrow)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentMember,
+                         {.unresolved = {.name = name,
+                                         .in = {.object = object.index()},
+                                         .arrow = arrow}})
+    {
+        typed(made_in().dependent_type());
     }
 };
 

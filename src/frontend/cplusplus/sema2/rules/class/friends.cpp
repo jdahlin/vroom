@@ -180,7 +180,7 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
         key = ClassKey::Class;
     else if (syntax::class_key(written).keyword() == StandardKeyword::Union)
         key = ClassKey::Union;
-    Optional<Class> declared = context.hidden_class(target, name);
+    Optional<Class> declared = target.hidden_class(name);
     if (!declared)
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);

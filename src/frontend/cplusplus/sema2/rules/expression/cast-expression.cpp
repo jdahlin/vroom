@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../declaration/declarations.h"
@@ -22,7 +23,7 @@ namespace cplusplus::sema2
 /* the rule a conversion none of the casts in `kinds` performs breaks, in
    clang's words: a named cast's "No other conversion" sentence
    ([expr.static.cast]/5, [expr.reinterpret.cast]/1) */
-Failed ExpressionRules::no_cast(SyntaxElement at, WrittenCast kinds,
+Failed ExpressionRules::no_cast(Location at, WrittenCast kinds,
                                 Expression operand, Type to)
 {
     if (kinds == WrittenCast::Static)
@@ -105,11 +106,17 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
    perform */
-Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
-                                                          Type to,
+Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                                                           Expression operand,
                                                           WrittenCast kinds)
 {
+    /* [temp.dep.expr]/3: a cast to a dependent type, or of a
+       type-dependent operand, is made at instantiation */
+    if (to.is_dependent() || operand.is_type_dependent()) {
+        return made_dependent(at, DependentForm::Cast,
+                              static_cast<uint8_t>(kinds),
+                              CheckedSpan<const Expression>(&operand, 1), to);
+    }
     bool by_static = kinds != WrittenCast::Reinterpret;
     /* (the cast notation and the functional one may perform either) */
     if (to.as_reference())
@@ -255,6 +262,8 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         return to.failure();
     if (to->is_void())
         return context.not_yet(at, "expr.type.conv", "void{}");
+    if (Checked made = TemplateRules(context).complete(*to); !made)
+        return made.failure();
     if (auto c = to->as_class(); c && !to->is_complete()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
@@ -285,10 +294,21 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
                                    "a pack expansion");
+    /* [temp.dep.expr]/3: T(...) of a dependent T other than one
+       expression's cast, made at instantiation */
+    if (to->is_dependent() && arguments.size() != 1) {
+        ScratchFrame<Expression> values(context.scratch);
+        if (Checked analysed = call_arguments(arguments, &values); !analysed)
+            return analysed.failure();
+        return made_dependent(context.location(at), DependentForm::Construct, 0,
+                              values.span(), *to);
+    }
     /* /2: "the expression is a prvalue of the specified type whose result
        object is direct-initialized ([dcl.init]) with the initializer": of
        a class, by its constructors ([dcl.init]/17.6.2; one expression's
        cast notation is the same, [expr.static.cast]/4) */
+    if (Checked made = TemplateRules(context).complete(*to); !made)
+        return made.failure();
     if (auto c = to->as_class()) {
         if (!to->is_complete()) {
             Failed failed = context.ill_formed(

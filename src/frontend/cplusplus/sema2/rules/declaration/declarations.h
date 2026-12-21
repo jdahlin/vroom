@@ -107,6 +107,10 @@ struct VirtualSpecifiers {
 /* [class.mem]/6: a member function's body, analysed once its class is
    complete (the declaration's analysis is done; the body is kept as the
    grammar's production) */
+/* [class.pre]/1: class-key ::= class | struct | union (none: another
+   keyword) */
+Optional<ClassKey> class_key(SyntaxElement keyword);
+
 struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
@@ -164,6 +168,18 @@ class DeclarationRules
     void template_declaration(syntax::TemplateDeclaration written);
     /* [dcl.name]/1: the type a type-id names */
     Analysed<Type> type_id(SyntaxElement written);
+    /* [temp.arg]: the template-arguments `written` (of
+       template_argument_items) for `of`'s parameters, appended to `out` */
+    /* (`leading`: the first arguments alone may be written, a function
+       template's explicit ones, [temp.arg.explicit]/3) */
+    Checked template_arguments(Template of,
+                               const ScratchFrame<SyntaxElement> &written,
+                               SyntaxElement at,
+                               ScratchFrame<TemplateArgument> *out,
+                               bool leading = false);
+    /* [temp.names]/1: the class a class template's template-id names */
+    Analysed<Type> template_id_type(SimpleTemplateId written);
+    Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);
@@ -307,6 +323,9 @@ class DeclarationRules
     /* [class.pre]: the class a class-specifier defines, or an
        elaborated-type-specifier names or declares (alone: the whole
        declaration, no declarator) */
+    Function function_pattern(Template declared,
+                              const DeclaratorMeaning &meaning,
+                              ConstexprKind constexpr_kind);
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
@@ -330,6 +349,44 @@ class DeclarationRules
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
                               ScratchFrame<MemberFunctionBody> *bodies);
+    /* [temp.mem]/1: a member template of the class being defined */
+    /* (its pattern's body, for the class's caller to analyse once the
+       class is complete) */
+    Optional<MemberFunctionBody>
+    member_template(syntax::TemplateDeclaration written);
+    Checked explicit_instantiation(ExplicitInstantiation written);
+    Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
+    Checked explicit_specialization(ExplicitSpecialization written);
+    Checked explicit_class_specialization(syntax::ClassSpecifier written,
+                                          SimpleTemplateId id);
+    Checked explicit_function_specialization(FunctionDefinition written);
+    Checked explicitly_instantiated_class(Class c, SyntaxElement at,
+                                          bool definition);
+    Checked explicitly_instantiated_function(SimpleDeclaration written,
+                                             Type returns, bool definition);
+    /* [temp.expl.spec], [temp.explicit]/4: the function template
+       specialization a declaration of `meaning` names (its declarator-id a
+       template-name or template-id), its arguments deduced from the
+       declared type ([temp.deduct.decl]); made with `own`'s properties
+       when new, and only of a template whose namespace `here` is (when
+       given: the templates elsewhere are not matched, nothing is made of
+       them).  `matches` counts the templates it matches: the caller
+       judges none or several */
+    struct NamedSpecialization {
+        SyntaxElement id;
+        Name name;
+        Optional<Function> chosen;
+        uint32_t matches = 0;
+    };
+    Analysed<NamedSpecialization>
+    named_specialization(const DeclaratorMeaning &meaning,
+                         Optional<SpecializationDeclared> own,
+                         Optional<Scope> here);
+    static bool in_namespace_of(Scope here, Declaration d);
+    Checked signature_encodable(Type type, SyntaxElement at);
+    Optional<MemberFunctionBody>
+    member_function_template(syntax::FunctionDefinition d,
+                             const ScratchFrame<TemplateParameter> &parameters);
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);
@@ -368,6 +425,8 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
+    Checked default_arguments(syntax::TemplateHead written,
+                              ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);
     Checked template_parameter(syntax::TemplateParameter written,
@@ -417,6 +476,10 @@ class DeclarationRules
     /* [class.ctor]/1: the declarator being analysed declares a
        constructor: its declarator-id names the constructors */
     bool constructor_declarator = false;
+    /* [temp.explicit]/4: an explicit instantiation's declaration, whose
+       elaborated-type-specifier or declarator-id may be a
+       simple-template-id */
+    bool instantiating = false;
     /* the name a function's declarator-id declares (a constructor's,
        [class.ctor]/1) */
     Name declared_name(SyntaxElement id);

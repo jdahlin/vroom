@@ -68,10 +68,13 @@ class OverloadResolution
        to the arguments.  It is left empty when a lone viable function is
        taken without ranking: initialization classifies its arguments
        itself (once), and says why one does not convert */
+    /* [temp.inst]/4: a specialization chosen is defined (its body
+       instantiated, once) */
     Analysed<Function>
     best_viable_function(ScratchFrame<ConversionSequence> &sequences);
 
   private:
+    Analysed<Function> choose(ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const

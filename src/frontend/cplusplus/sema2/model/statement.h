@@ -43,6 +43,8 @@ enum class StatementKind : uint8_t {
     Continue, /* [stmt.cont] */
 };
 
+class StatementNode;
+
 class Statement : public Handle<StatementIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Statement)
@@ -50,6 +52,9 @@ class Statement : public Handle<StatementIndex>
         : Handle<StatementIndex>(storage, record)
     {
     }
+    /* a node `new (context)` just made (context/statement-nodes.h),
+       appended to the table */
+    Statement(const StatementNode *made);
     StatementKind kind() const;
     /* where it was written */
     Location where() const;

@@ -1,0 +1,14 @@
+_Z5countIcLi6EEiRK3ArrIT_XT0_EE weak comdat
+_Z5unboxIiET_RK3BoxIS0_E weak comdat
+_Z5unboxIlET_RK3BoxIS0_E weak comdat
+_ZN3BoxIPiEC2ES0_ weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN4PairIiEC2EiPi weak comdat
+_ZNK3ArrIcLi6EE4sizeEv weak comdat
+_ZNK3BoxIPiE3getEv weak comdat
+_ZNK3BoxIiE3getEv weak comdat
+_ZNK3BoxIiE4copyEv weak comdat
+_ZNK3BoxIiE4sameEv weak comdat
+_ZNK3BoxIlE3getEv weak comdat
+main global

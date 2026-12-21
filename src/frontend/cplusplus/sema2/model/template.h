@@ -7,7 +7,9 @@
 #pragma once
 
 #include "declaration.h"
+#include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -25,11 +27,69 @@ struct TemplateParameter {
     /* [temp.param]/2: its identifier, when it has one */
     Optional<Name> name;
     Location where;
+    /* its depth and place among its template-head's parameters */
+    TemplateParameterPosition position;
+    /* [temp.param]/6: a non-type parameter's type (adjusted, /10) */
+    StoredType type;
     /* [temp.param]/18: a template parameter pack */
     bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this
        declaration or a prior one ([temp.param]/13) */
     Optional<Location> default_argument;
+    /* [temp.param]/12: the default analysed in the template's parameter
+       scope ([temp.local]/6, earlier parameters named in it): a type
+       parameter's type, a non-type parameter's expression (none: not
+       analysed) */
+    StoredType default_type;
+    Optional<ExpressionIndex> default_value;
+};
+
+/* [temp.arg]/1: "There are three forms of template-argument,
+   corresponding to the three forms of template-parameter: type, non-type
+   and template" (a template's not yet) */
+enum class TemplateArgumentKind : uint8_t {
+    Type,
+    Value,
+    /* [temp.dep.constexpr]: a value-dependent non-type argument, the
+       expression in `dependent`, its parameter's type in `type` */
+    Expression,
+};
+
+/* [temp.arg]: one template-argument: a type, or a non-type parameter's
+   value (its converted constant value, [temp.arg.nontype]/2, the bits of
+   its type) */
+struct TemplateArgument {
+    TemplateArgumentKind kind{};
+    /* a Type's type; a Value's type */
+    StoredType type;
+    uint32_t low = 0, high = 0;
+    static TemplateArgument of_type(Type type)
+    {
+        return {.kind = TemplateArgumentKind::Type, .type = type.stored()};
+    }
+    static TemplateArgument of_value(Type type, uint64_t value)
+    {
+        return {.kind = TemplateArgumentKind::Value,
+                .type = type.stored(),
+                .low = static_cast<uint32_t>(value),
+                .high = static_cast<uint32_t>(value >> 32)};
+    }
+    /* an Expression's expression */
+    Optional<ExpressionIndex> dependent;
+    static TemplateArgument of_expression(Type type, ExpressionIndex e)
+    {
+        return {.kind = TemplateArgumentKind::Expression,
+                .type = type.stored(),
+                .dependent = e};
+    }
+    constexpr uint64_t value() const
+    {
+        return uint64_t{high} << 32 | low;
+    }
+    /* [temp.type]/2: "Two values are template-argument-equivalent if they
+       are of the same type and ... have the same value" */
+    friend bool operator==(const TemplateArgument &,
+                           const TemplateArgument &) = default;
 };
 
 class Template : public Declaration
@@ -47,9 +107,42 @@ class Template : public Declaration
     using Parameters =
         Positions<Template, TemplateParameter, &Template::parameter,
                   &Template::parameter_count>;
+    /* [temp.pre]: the declaration its template-declarations declare, of
+       dependent types, which each specialization is made from: a
+       function, class or variable (none: not declared yet) */
+    Optional<Declaration> pattern() const;
+    /* [temp.param]: its parameters' depth, one more than the
+       template-heads around it */
+    uint16_t depth() const;
     Parameters parameters() const
     {
         return Parameters(*this);
+    }
+};
+
+/* [temp.spec]/4: a specialization of a template: the template, its
+   arguments and the declaration made for them.  Its arguments are read by
+   position from their table at each read, so a range over them stays
+   valid while specializations made meanwhile grow the table */
+class Specialization : public Handle<SpecializationIndex>
+{
+    SEMA2_HANDLE_OPTIONAL(Specialization)
+    Specialization(const Storage &storage, SpecializationIndex record)
+        : Handle<SpecializationIndex>(storage, record)
+    {
+    }
+    Template of() const;
+    /* the class or function made (a dependent specialization's: the
+       template, never defined) */
+    Declaration declaration() const;
+    uint32_t argument_count() const;
+    TemplateArgument argument(uint32_t i) const;
+    using Arguments =
+        Positions<Specialization, TemplateArgument, &Specialization::argument,
+                  &Specialization::argument_count>;
+    Arguments arguments() const
+    {
+        return Arguments(*this);
     }
 };
 

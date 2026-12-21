@@ -17,6 +17,8 @@
 #include "name-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
+#include "../declaration/declarations.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -111,7 +113,13 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     Optional<QualifiedRegion> region;
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
-    for (SyntaxElement id : names) {
+    for (SyntaxElement component : names) {
+        /* [temp.names]/1: a simple-template-id names a class, looked up
+           by its template-name */
+        SyntaxElement id = component;
+        bool template_id = !component.is_token();
+        if (template_id)
+            id = SimpleTemplateId(component).template_id().name();
         Name name = context.name(id);
         Optional<Declaration> found;
         /* [basic.lookup.qual]/1: the first name is looked up as an
@@ -140,8 +148,27 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
             return context.ill_formed(id, "basic.lookup.qual",
                                       "use of undeclared identifier '{}'",
                                       name);
+        if (template_id) {
+            Optional<Template> of = injected_template(*found);
+            if (!of)
+                return context.ill_formed(id, "temp.names",
+                                          "'{}' is not a template", name);
+            auto named = DeclarationRules(context).template_id_type(
+                SimpleTemplateId(component), *of);
+            if (!named)
+                return named.failure();
+            if (!named->as_class())
+                return context.not_yet(id, "temp.names",
+                                       "a template-id of a non-class");
+            /* [temp.inst]/2: its members are looked up */
+            if (Checked made = TemplateRules(context).complete(*named); !made)
+                return made.failure();
+            region = QualifiedRegion::of_class(*named->as_class());
+            continue;
+        }
         /* [temp.dep.type]/1: a class template's own name inside it */
-        if (found->scope().is_template_parameters() || found->as_template())
+        if ((found->scope().is_template_parameters() && !found->as_class()) ||
+            found->as_template())
             return context.not_yet(id, "temp.dep.type",
                                    "a nested-name-specifier naming a "
                                    "template");

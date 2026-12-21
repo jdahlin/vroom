@@ -264,6 +264,17 @@ source), so a rule still writes `context.name(id)` and
 tracking the position share the current scope and stay one class until
 a rule needs them apart.
 
+What follows from one decision has an owner (doc/STYLE-sema.md, "Give
+each decision an owner"): the entity, whose handle's mutations take
+`Context&` (`Function::mark_inline(context)`, defined in
+`context/function.cpp`; `Class`, `DataMember` and `BaseClass` in
+`context/class.cpp`), reading its record through `record()` and changing
+it through `mutable_record(context)`, or an operation with state or an
+algorithm of its own: `Specializations` (a specialization's key, state
+and explicit policy, over storage's `SpecializationKeys`), `ClassLayout`
+(one class's placement, empty subobjects included), `Substitution`.  `vtest --check cxx-layering` holds each of
+their fields to the owner's file.
+
 ## Scoped state
 
 What analysis sets for a while (the current scope, the enclosing
@@ -1125,6 +1136,100 @@ Each question has one owner:
   conversion and the checks that follow selection (access, deleted,
   consteval) are one function.  Candidate discovery and the expression
   made stay with each rule.
+
+## Templates (TS0-TS9)
+
+A template is analysed once, at its definition, into dependent sema nodes;
+an instantiation transforms them ([temp.inst]), as clang's TreeTransform
+does.  The old analysis analyses the syntax again under a binding and keeps
+dependent expressions as written tokens; its rules for deduction, partial
+ordering, specialization matching, argument checking and the order of
+instantiation are proven against clang's tests and come across as
+knowledge (each ported rule names the old file it came from), not as code.
+
+**Dependent types.**  `TypeForm` gains `TemplateParameter` (depth, index,
+pack), `DependentSpecialization` (template and argument list),
+`DependentMember` (`typename Q::name`), `DependentDecltype` and
+`PackExpansion`, interned as the compound types are, so that `==` stays one
+compare.  A type knows whether it is dependent ([temp.dep.type]) from its
+record, without a walk.
+
+**Dependent expressions.**  A rule that meets a type-dependent or
+value-dependent operand ([temp.dep.expr], [temp.dep.constexpr]) makes a
+dependent node in place of a refusal: a template parameter's value, an
+unresolved name (its lookup set at the definition, ADL left for the
+instantiation, [temp.dep.candidate]), a dependent member access, call,
+operator, cast or construction, `sizeof...`, a pack expansion, a fold.
+Names that do not depend are bound at the definition ([temp.res]/10):
+two-phase lookup is the model, not a pass.  The template keeps its
+analysed pattern: a function's body, a class's members.
+
+**Rebuild entries.**  Substitution makes each node again through the rule
+that made it, with substituted operands: a rule is a syntax reader over an
+operation on model values (`binary_operator(op, Expression, Expression)`,
+a call of a candidate set with arguments, a member access, an
+initialization).  Rules that read and decide in one function are split
+first, with no change in behaviour (TS3).
+
+**Arguments and specializations.**  An argument list is interned (type,
+value, template or pack; packs interned so that equal slices are one
+index).  A specialization is a record keyed by its template and list: the
+declaration made, the pattern chosen (primary, partial or explicit), the
+deduced arguments of a partial specialization, and its state (declared,
+pending, defining, defined, failed).
+
+**Substitution failure** ([temp.deduct]/8).  `Failure::SubstitutionFailure`
+is a third failure, and substitution in a deduction runs in a speculative
+context entered through a guard: no diagnostic is reported (the first is
+kept as the candidate's note), declarations made under it are not
+published, and a specialization it started is marked failed, not left
+half-made.  A hard error inside an instantiated definition is not a
+substitution failure ([temp.deduct]/8, "immediate context").
+
+**Order** (the old analysis's, which is clang's): a declaration is
+instantiated at its use; a definition is queued for the end of the
+translation unit ([temp.point]/7), except a constexpr function and a class
+that must be complete; member function bodies are instantiated when used;
+nesting is limited to 1024 ([temp.inst]/16); an instantiation wanted only
+by a member never used reports nothing.
+
+**Lowering and mangling.**  An instantiated function is a `Function` with a
+body, lowered from the used-inline worklist (a COMDAT, as an inline
+function).  The mangler adds template-args (`I...E`), template parameters
+(`T_`), literals (`L...E`), the return type of a function template's
+encoding and the dependent forms of a signature ([abi:mangling-template]).
+
+**Non-type arguments** take today's constants (integral, enumeration,
+bool, null pointer, the address of an object or function).  Class-type
+arguments wait for the constant evaluator's redesign: one evaluator over
+sema nodes, its values kept by the analysis and read by lowering.
+
+Steps:
+- **TS0** (done): this section.
+- **TS1** (done): dependent types and expressions; a type parameter names a type;
+  template bodies analyse into dependent nodes and are kept.
+- **TS2** (done): template-ids as types and expressions ([temp.names]), argument
+  checking and conversion ([temp.arg]), default arguments, the
+  argument-list and specialization tables.
+- **TS3** (done): rebuild entries (no change in behaviour).
+- **TS4** (done): substitution; class templates instantiated; lazy member
+  bodies; the queue; lowering of instances.
+- **TS5** (done): function templates: deduction ([temp.deduct.call],
+  [temp.deduct.type]), substitution failure, candidates in overload
+  resolution, explicit arguments.
+- **TS6** (done): mangling of specializations and function template
+  signatures, value-dependent arguments in them (`X <expression> E`); a
+  signature of an expression the mangler has no production for is
+  refused where the template is declared.
+- **TS7**: variadic templates, `sizeof...`, folds.
+- **TS8**: partial specializations and partial ordering; explicit
+  specializations and instantiations (these two done: one matcher for
+  both, [temp.expl.spec]/14's properties, [temp.explicit]/4).
+- **TS9** (in part: member templates and member class templates of
+  class templates done): member templates, out-of-class members of templates, alias,
+  variable and friend templates, `typename` and `template`.
+- Later: constraints and concepts, deduction guides, class-type non-type
+  arguments, the definition-time diagnostics clang gives.
 
 ## Steps
 

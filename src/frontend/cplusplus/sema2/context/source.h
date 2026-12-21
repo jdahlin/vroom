@@ -60,6 +60,11 @@ class SourceReader
     /* where the syntax was written (a node: its first token) */
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* (a place already found: an instantiation's, from its pattern) */
+    static Location location(Location at)
+    {
+        return at;
+    }
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
@@ -110,6 +115,10 @@ class SourceReader
        implementation-defined unsigned integer type": unsigned long, or
        unsigned long long where long is narrower than 64 bits (Windows) */
     FundamentalType size_type() const;
+    /* [support.types.layout]/2: "The type ptrdiff_t is an
+       implementation-defined signed integer type": long, or long long
+       where long is narrower than 64 bits (Windows) */
+    FundamentalType difference_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
        targets have them); none for void, _BitInt and va_list, which the

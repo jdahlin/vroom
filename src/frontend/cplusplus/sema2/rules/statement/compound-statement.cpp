@@ -4,6 +4,7 @@
  *     compound-statement:
  *         { statement-seq_opt }
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 
 namespace cplusplus::sema2
@@ -26,7 +27,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     if (context.binary_count() != operators)
         unused_values(statements);
     Statement compound =
-        context.compound_statement(context.location(written), statements);
+        new (context) CompoundNode(context.location(written), statements);
     if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
         return checked.failure();
     return compound;

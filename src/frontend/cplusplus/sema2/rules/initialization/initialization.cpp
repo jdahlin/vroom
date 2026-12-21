@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
@@ -23,6 +24,9 @@ namespace cplusplus::sema2
 Analysed<Expression>
 InitializationRules::initialize(Type destination, const SyntaxElement &written)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     using Result = Analysed<Expression>;
     return Initializer(written).visit(Overloaded{
         [&](Initializer) -> Result {
@@ -62,11 +66,25 @@ Analysed<Expression>
 InitializationRules::direct_initialize(Type destination,
                                        ParenthesizedInitializer list)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     if (destination.as_array())
         return context.not_yet(list, "dcl.init",
                                "a parenthesized initializer of an array");
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::parenthesized_initializer_items(list, &items);
+    /* [temp.dep.expr]: T(args) of a dependent T, made at instantiation */
+    if (destination.is_dependent()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        if (Checked analysed =
+                ExpressionRules(context).call_arguments(items, &arguments);
+            !analysed)
+            return analysed.failure();
+        return ExpressionRules(context).made_dependent(
+            context.location(list), DependentForm::Construct, 0,
+            arguments.span(), destination);
+    }
     /* /17.6.2: constructors are considered */
     if (auto c = destination.as_class()) {
         ScratchFrame<Expression> arguments(context.scratch);
@@ -91,6 +109,9 @@ InitializationRules::direct_initialize(Type destination,
 Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                                           BracedInitList list)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     if (auto c = destination.as_class()) {
         ScratchFrame<SyntaxElement> items(context.scratch);
         if (!syntax::braced_init_list_items(list, &items))
@@ -169,6 +190,9 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                                            Location at)
 {
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     Type type = destination.unqualified();
     if (type.as_pointer()) {
         Expression zero = new (context)
@@ -195,7 +219,7 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
 /* clang: "excess elements in scalar initializer", at the declarator-id */
 Failed InitializationRules::excess_elements()
 {
-    return context.ill_formed(entity.written, "dcl.init",
+    return context.ill_formed(entity_place(), "dcl.init",
                               "excess elements in scalar initializer");
 }
 
@@ -360,6 +384,21 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* [temp.inst]/2: the classes the conversion inspects */
+    if (Checked made = ConversionSequenceRules(context).complete_inspected(
+            initializer.type(), destination);
+        !made)
+        return made.failure();
+
+    /* [temp.dep.expr]: the destination or the source decided at
+       instantiation */
+    if (destination.is_dependent() || initializer.is_type_dependent()) {
+        /* (the entity's kind kept: a return's diagnostics differ) */
+        return ExpressionRules(context).made_dependent(
+            initializer.where(), DependentForm::Initialize,
+            static_cast<uint8_t>(entity.kind),
+            CheckedSpan<const Expression>(&initializer, 1), destination);
+    }
     /* 17.2: "If the destination type is a reference type, see
        [dcl.init.ref]" */
     if (auto reference = destination.as_reference())
@@ -484,12 +523,15 @@ InitializationRules::converted_value(Type destination, Expression initializer)
 Failed InitializationRules::no_conversion(Type destination,
                                           Expression initializer)
 {
+    if (entity.kind == InitializedEntity::Kind::Argument && !entity.written)
+        return context.ill_formed(*entity.place, "over.match.viable",
+                                  "no matching function for call");
     if (entity.kind == InitializedEntity::Kind::Argument)
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
     if (entity.kind == InitializedEntity::Kind::ConstructorArgument)
-        return context.ill_formed(entity.written, "over.match.viable",
+        return context.ill_formed(entity_place(), "over.match.viable",
                                   "no matching constructor for "
                                   "initialization of '{}'",
                                   Declaration(*entity.constructed));
@@ -498,7 +540,7 @@ Failed InitializationRules::no_conversion(Type destination,
     Location at = initializer.where();
     const char *object = "return object";
     if (entity.kind != InitializedEntity::Kind::Return) {
-        at = context.location(entity.written);
+        at = entity_place();
         object = "a variable";
     }
     const char *category = "rvalue";
@@ -870,6 +912,12 @@ Analysed<Expression>
 InitializationRules::bind_reference(ReferenceType reference,
                                     Expression initializer)
 {
+    /* [temp.inst]/2: the classes the binding inspects (a derived class
+       bound to a reference to its base) */
+    if (Checked made = ConversionSequenceRules(context).complete_inspected(
+            initializer.type(), reference.referred());
+        !made)
+        return made.failure();
     Type t1 = reference.referred();
     Type t2 = initializer.type();
     if (t1.as_array() || t2.as_array())
@@ -1044,6 +1092,57 @@ InitializationRules::constant_value(Expression prvalue)
     return evaluate(prvalue, Report::Refusals);
 }
 
+/* [expr.const]/10: "A converted constant expression of type T is an
+   expression, implicitly converted to type T, where the converted
+   expression is a constant expression and the implicit conversion sequence
+   contains only ... integral conversions ([conv.integral]) other than
+   narrowing conversions ([dcl.init.list])" (no floating-integral
+   conversion among them) */
+Analysed<Optional<uint64_t>>
+InitializationRules::converted_constant(Type destination, Expression value,
+                                        const char *what)
+{
+    Type from = value.type().unqualified();
+    Type to = destination.unqualified();
+    if (from.is_floating_point() && to.is_integral())
+        return context.ill_formed(value.where(), "expr.const",
+                                  "conversion from '{}' to '{}' is not "
+                                  "allowed in a converted constant expression",
+                                  from, to);
+    /* (narrowing judged on the value before it is converted, so the
+       conversion's own change-of-value warning is not given too) */
+    if (from.is_integral() && to.is_integral() &&
+        context.width(from.fundamental_type()) <= 64 &&
+        context.width(to.fundamental_type()) <= 64) {
+        FundamentalType f = from.fundamental_type();
+        FundamentalType t = to.fundamental_type();
+        auto own = copy_initialize(from, value);
+        if (!own)
+            return own.failure();
+        auto before = constant_value(*own);
+        if (!before)
+            return before.failure();
+        if (!*before)
+            return Optional<uint64_t>();
+        OperationValue after = context.converted_value(**before, f, t);
+        /* (clang: "non-type template argument evaluates to 256, which
+           cannot be narrowed to type 'unsigned char'") */
+        if (integer_value(context, **before, f) !=
+            integer_value(context, after.value, t))
+            return context.ill_formed(
+                value.where(), "expr.const",
+                "{} evaluates to {}, which cannot be narrowed to type '{}'",
+                what,
+                ModelInteger{.value = **before,
+                             .is_signed = context.is_signed(f)},
+                to);
+    }
+    auto converted = copy_initialize(destination, value);
+    if (!converted)
+        return converted.failure();
+    return constant_value(*converted);
+}
+
 /* [expr.const]/5.7: "an operation that would have undefined behavior":
    [expr.static.cast]/10, of an enumeration whose underlying type is not
    fixed, "the value is unchanged if the original value is within the
@@ -1096,6 +1195,13 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
                                                            Report report)
 {
     switch (prvalue.kind()) {
+    /* [temp.dep.constexpr]: its value is the instantiation's */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        return refuse(report, prvalue.where(), "temp.dep.constexpr",
+                      "a value-dependent constant expression");
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -1483,6 +1589,11 @@ void InitializationRules::check_full_expression(Expression full)
 Optional<uint64_t> InitializationRules::warn_operations(Expression e)
 {
     switch (e.kind()) {
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:

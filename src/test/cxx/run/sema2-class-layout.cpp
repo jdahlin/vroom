@@ -1,41 +1,100 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* sema2: [expr.sizeof], [expr.alignof] and the Itanium layout of classes
-   without bases ([abi:class-types]): members at their aligned offsets in
-   order, a union's at 0, the size
-   rounded up to the alignment, an empty class of one byte; the type and
-   expression forms, arrays of classes, references stripped */
-struct A { char c; int i; };
-struct B { char c; double d; char e; };
-struct E {};
-struct F { E e; char c; };
-union U { char c; long long l; short s; };
-struct G { A a; U u; char tail; };
-struct H { char c[3]; short s; };
-struct C { A a[3]; B b; };
-static_assert(sizeof(A) == 8);
-static_assert(alignof(A) == 4);
-static_assert(sizeof(B) == 24);
-static_assert(alignof(B) == 8);
-static_assert(sizeof(E) == 1);
-static_assert(alignof(E) == 1);
-static_assert(sizeof(F) == 2);
-static_assert(sizeof(U) == 8);
-static_assert(alignof(U) == 8);
-static_assert(sizeof(G) == 24);
-static_assert(sizeof(H) == 6);
-static_assert(alignof(H) == 2);
-static_assert(sizeof(C) == 48);
-static_assert(sizeof(C[3]) == 144);
-static_assert(alignof(C[3]) == 8);
-static_assert(sizeof(A &) == 8);
-static_assert(alignof(B &) == 8);
-static_assert(sizeof(int *) == 8);
-static_assert(alignof(double) == 8);
-static_assert(sizeof(char) == 1);
-A a;
-static_assert(sizeof a == 8);
-static_assert(sizeof(a) == 8);
+/* cxx-run-requires: os!=windows */
+/* sema2: [abi:class-types]: class layouts (ClassLayout), each size and
+   alignment clang's for x86-64 and arm64 Linux: padding, an empty base,
+   a base's tail padding reused unless it is a POD for layout, bit-fields,
+   a virtual table pointer, a union, an empty member, arrays, two empty
+   bases, class template specializations */
+struct Empty {};
+struct E2 {};
+struct A {
+    char c;
+    int i;
+};
+struct B : Empty {
+    int x;
+};
+struct C : A {
+    char d;
+};
+struct Pod {
+    int a;
+    char b;
+};
+struct D : Pod {
+    char e;
+};
+struct NonPod {
+    int a;
+    char b;
+    NonPod() {}
+};
+struct F : NonPod {
+    char e;
+};
+struct Bits {
+    unsigned a : 3;
+    unsigned b : 7;
+    unsigned char c : 4;
+    int d : 20;
+};
+struct V {
+    virtual int f() { return 1; }
+    int x;
+};
+struct W : V {
+    char y;
+};
+union U {
+    char c;
+    double d;
+    int i;
+};
+struct M {
+    Empty e;
+    int x;
+};
+struct Arr {
+    short s[3];
+    char c;
+};
+struct Both : Empty, E2 {
+    char z;
+};
+template <class T> struct T1 {
+    T a;
+    char b;
+};
+
 int main()
 {
-    return 0;
+    int wrong = 0;
+    wrong += sizeof(A) != 8;
+    wrong += sizeof(B) != 4;
+    wrong += sizeof(C) != 12;
+    wrong += sizeof(D) != 12;
+    wrong += sizeof(F) != 8;
+    wrong += sizeof(Bits) != 8;
+    wrong += sizeof(V) != 16;
+    wrong += sizeof(W) != 16;
+    wrong += sizeof(U) != 8;
+    wrong += sizeof(M) != 8;
+    wrong += sizeof(Arr) != 8;
+    wrong += sizeof(Both) != 1;
+    wrong += sizeof(T1<double>) != 16;
+    wrong += alignof(U) != 8;
+    wrong += alignof(W) != 8;
+    wrong += sizeof(T1<char>) != 2;
+    wrong += sizeof(Empty) != 1;
+    Bits bits;
+    bits.a = 5;
+    bits.b = 100;
+    bits.c = 9;
+    bits.d = -1000;
+    wrong += bits.a != 5 || bits.b != 100 || bits.c != 9 || bits.d != -1000;
+    F f;
+    f.b = 3;
+    f.e = 4;
+    wrong += f.b != 3 || f.e != 4;
+    return wrong;
 }

@@ -42,6 +42,15 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             befriends || (specifier.is_token() &&
                           specifier.keyword() == StandardKeyword::Friend);
     for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
+        /* [temp.names]/1: a class template's template-id names a class */
+        if (specifier.is_node() &&
+            SimpleTemplateId::accepts(specifier.kind())) {
+            auto specified = template_id_type(SimpleTemplateId(specifier));
+            if (!specified)
+                return specified.failure();
+            named = *specified;
+            continue;
+        }
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Type> {
@@ -262,6 +271,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
+        return template_id_type(SimpleTemplateId(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
@@ -289,10 +300,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
     /* [temp.dep.type]/1: inside a class template, its name is the current
-       instantiation, a dependent type */
-    if (found->as_class() && found->scope().is_template_parameters())
-        return context.not_yet(identifier, "temp.dep.type",
-                               "the current instantiation as a type");
+       instantiation, the pattern class (an instantiation's substitution
+       makes it the specialization) */
     if (found->as_class())
         return Type::of_class(*found);
     /* [dcl.enum]/1: an enum-name; [dcl.enum]/6: incomplete before its
@@ -312,8 +321,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
        a type not known until instantiation */
     if (found->as_template_parameter() == TemplateParameterKind::Type)
-        return context.not_yet(identifier, "temp.dep.type",
-                               "a type that depends on a template parameter");
+        return context.template_parameter_type(
+            *found->template_parameter_position());
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }
@@ -324,6 +333,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
 Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
 {
     SyntaxElement identifier = written.identifier();
+    /* "nested-name-specifier 'template'_opt simple-template-id": the
+       template the nested-name-specifier's region declares */
+    SimpleTemplateId template_id = syntax::qualified_template_id(written);
+    if (template_id)
+        identifier = template_id.template_id().name();
     if (!identifier || !written.nested_name_specifier())
         return context.not_yet(written, "dcl.type.simple",
                                "this simple-type-specifier");
@@ -345,6 +359,13 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
+    if (template_id) {
+        auto of = found->as_template();
+        if (!of)
+            return context.ill_formed(identifier, "temp.names",
+                                      "'{}' is not a template", name);
+        return template_id_type(template_id, *of);
+    }
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");

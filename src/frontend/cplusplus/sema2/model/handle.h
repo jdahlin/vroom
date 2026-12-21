@@ -33,6 +33,12 @@ template <typename I> class Handle
     {
         return slot;
     }
+    /* (its record is in `storage`: the context's mutations check their
+       handle's owner with it) */
+    bool stored_in(const Storage &storage) const
+    {
+        return home == &storage;
+    }
     friend bool operator==(Handle a, Handle b)
     {
         return a.home == b.home && a.slot == b.slot;

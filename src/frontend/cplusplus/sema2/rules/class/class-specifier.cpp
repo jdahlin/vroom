@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -24,7 +25,7 @@ namespace cplusplus::sema2
 {
 
 /* [class.pre]/1: class-key ::= class | struct | union */
-static Optional<ClassKey> class_key(SyntaxElement keyword)
+Optional<ClassKey> class_key(SyntaxElement keyword)
 {
     switch (keyword.keyword()) {
     case StandardKeyword::Class:
@@ -59,18 +60,27 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
+    return class_body(written, *defined);
+}
+
+/* [class.mem]: the class-specifier's base-clause and members, of the class
+   `defined` it declares */
+Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
+                                             Class defined)
+{
+    syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
        final and it appears as a class-or-decltype in a base-clause, the
        program is ill-formed" (the base-clause's check) */
     if (SyntaxElement virt = syntax::class_virt_specifier(head);
         virt && context.spells(virt, "final"))
-        context.make_final(*defined);
+        context.make_final(defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
     if (BaseClause clause = head.base_clause())
-        if (Checked checked = base_clause(*defined, clause); !checked)
+        if (Checked checked = base_clause(defined, clause); !checked)
             return checked.failure();
-    EnteredScope body(context, defined->members());
+    EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
     {
@@ -81,11 +91,11 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     }
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
-    context.define_class(*defined);
+    context.define_class(defined);
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
     for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(*defined, deferred);
+        (void)default_member_initializer(defined, deferred);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is
@@ -93,6 +103,12 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     for (MemberFunctionBody deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
+        /* [temp.local]/6: a member template's pattern in its parameters'
+           region */
+        Scope around = context.scope();
+        if (deferred.function.scope().is_template_parameters())
+            around = deferred.function.scope();
+        EnteredScope in(context, around);
         (void)function_body(deferred.body, deferred.function.return_type(),
                             deferred.parameters, deferred.function);
     }
@@ -112,6 +128,20 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    bool declaration_alone)
 {
     auto key = class_key(syntax::class_key(written));
+    /* [temp.explicit]/4: "If the explicit instantiation is for a class or
+       member class, the elaborated-type-specifier in the declaration
+       shall include a simple-template-id" */
+    if (key && instantiating && written.simple_template_id() &&
+        !written.attribute_specifier_seq() &&
+        !written.nested_name_specifier()) {
+        auto type = template_id_type(written.simple_template_id());
+        if (!type)
+            return type.failure();
+        if (!type->as_class())
+            return context.not_yet(written, "temp.explicit",
+                                   "an explicit instantiation of this type");
+        return *type->as_class();
+    }
     if (!key || written.attribute_specifier_seq() ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())
@@ -154,7 +184,7 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     /* [namespace.memdef]/3: a class a friend declaration first declared,
        declared here */
     if (!previous)
-        if (auto hidden = context.hidden_class(context.scope(), name)) {
+        if (auto hidden = context.scope().hidden_class(name)) {
             context.reveal(*hidden);
             previous = *hidden;
         }
@@ -230,6 +260,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
            cv-qualified) class type that is not an incompletely defined
            class" */
+        if (Checked made = TemplateRules(context).complete(*base); !made)
+            return made.failure();
         if (!base->is_defined())
             return context.ill_formed(parts.identifier, "class.derived",
                                       "base class has incomplete type");
@@ -381,6 +413,10 @@ void DeclarationRules::member_specification(
             },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
+            },
+            [&](syntax::TemplateDeclaration d) {
+                if (auto body = member_template(d))
+                    bodies->append(*body);
             },
         });
         for (Declaration member : context.scope().members_after(before)) {
@@ -715,7 +751,7 @@ void DeclarationRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
-        context.make_inline(*befriended);
+        Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
                         .body = written.function_body()});
@@ -744,7 +780,7 @@ void DeclarationRules::member_function_definition(
                                    *context.scope().owner()->as_class());
         return;
     }
-    context.make_inline(*declared);
+    Function(*declared).mark_inline(context);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});
@@ -846,12 +882,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
     if (static_)
-        context.make_static_member(declared);
+        declared.mark_static_member(context);
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
-        context.make_destructor(declared, of);
+        declared.mark_destructor_of(context, of);
     else if (constructor_declarator)
-        context.make_constructor(declared, of);
+        declared.mark_constructor_of(context, of);
     if (!static_ && (!constructor_declarator || name.is_destructor()))
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)
@@ -939,10 +975,14 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        an incomplete type" */
     /* a flexible array member, the last member of an array of unknown
        bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
-    if (auto array = type.as_array(); array && !array->has_bound())
+    if (auto array = type.as_array();
+        array && !array->has_bound() && !array->has_dependent_bound())
         return context.not_yet(id, "ext:gnu_zero_length_array",
                                "a flexible array member");
-    if (!type.is_complete())
+    /* (a dependent type is complete or not in each specialization) */
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
+    if (!type.is_complete() && !type.is_dependent())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     Name name = context.name(id);

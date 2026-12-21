@@ -8,6 +8,7 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -43,7 +44,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */
     if (!operand && returns.is_void())
-        return context.return_statement(at, none_value);
+        return new (context) ReturnNode(at, none_value);
     if (!operand)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
@@ -67,7 +68,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
        in a function whose return type is cv void." */
     if (value->type().is_void()) {
         if (returns.is_void())
-            return context.return_statement(at, *value);
+            return new (context) ReturnNode(at, *value);
         return context.ill_formed(operand, "stmt.return",
                                   "a return statement with an operand of "
                                   "type void in a function that does not "
@@ -86,7 +87,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return result.failure();
     if (context.binary_count() != binaries)
         initialization.check_full_expression(*result);
-    return context.return_statement(at, *result);
+    return new (context) ReturnNode(at, *result);
 }
 
 } // namespace cplusplus::sema2

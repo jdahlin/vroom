@@ -59,6 +59,20 @@ reviews:
           use grammar views and typed model queries. Flag token decoding,
           positional syntax access and raw table walks in rules. Lowering
           consumes resolved meaning. Only sema2.cpp joins rules and lowering.
+        - Before accepting a new Context method, ask which object or
+          operation owns the decision. Queries and mutations of an entity
+          go on its handle (a const method taking Context&, defined in
+          context/, owner identity checked), as Function::mark_inline(
+          context): reads through the private record(), writes through
+          mutable_record(context), whose context accessor checks the owner.
+          Flag a record reference held across a call that may grow a table,
+          a copy saved back where staging is not needed, const_cast, and
+          raw storage access outside context/ and storage/. Flag a new
+          operation class that has no state, lifetime
+          or algorithm of its own (a "writer" or "builder" wrapping one
+          entity), and policy or bookkeeping added to Context that belongs
+          to an entity or to Specializations, ClassLayout or
+          OverloadResolution.
         - Check the order of visibility, lookup and mutations against the
           cited n4861 paragraphs. Distinguish current-scope redeclaration
           from unqualified lookup. Candidate order must not decide ties.

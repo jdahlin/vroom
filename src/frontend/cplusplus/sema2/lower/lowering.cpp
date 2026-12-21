@@ -88,6 +88,10 @@ void Lowering::translation_unit()
     /* (every variable's object first: a function's body may name one of
        a namespace declared after the function, [dcl.meaning]/1's
        out-of-line definition) */
+    /* [temp.explicit]/2: an explicit instantiation definition's
+       specializations, used or not (first: a use finds the symbol) */
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
+        explicit_instantiation(context.explicit_instantiation(i));
     scope(context.global_scope(), false);
     scope(context.global_scope(), true);
     /* (a function lowered may use another inline one: the list grows as
@@ -170,7 +174,11 @@ void Lowering::scope(Scope region, bool functions)
 {
     for (Declaration d : region) {
         if (auto f = d.as_function()) {
-            if (functions && !f->is_inline())
+            /* (a specialization or a class template specialization's
+               member: emitted where used, or as its explicit declaration
+               says) */
+            bool instantiated = f->specialization() || f->instantiated_from();
+            if (functions && !f->is_inline() && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
@@ -577,9 +585,16 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
         return constant(e.if_false());
     }
     case ExpressionKind::Comma:
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
     case ExpressionKind::PostIncrement:
         return none_value;
     case ExpressionKind::Binary: {
+        /* (an address is not a constant the lowering folds) */
+        if (e.left().type().as_pointer() || e.right().type().as_pointer())
+            return none_value;
         auto left = constant(e.left());
         if (!left)
             return none_value;
@@ -1366,6 +1381,11 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         (void)assign(e, b);
         return;
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return;
@@ -1501,6 +1521,27 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+void Lowering::explicit_instantiation(Function f)
+{
+    if (symbols[f.index()] || !f.body())
+        return;
+    OwnedBuffer name;
+    Mangler(context, name.get()).symbol(f);
+    /* [temp.explicit]/2, [abi:vague]: an explicit instantiation's
+       definition is weak; [temp.expl.spec]: an explicit specialization's
+       is this unit's alone, unless declared inline */
+    Symbol made;
+    if (f.explicitly() == Explicitly::Specialized && f.is_inline())
+        made = back_end.inline_function(name.data(), name.size());
+    else if (f.explicitly() == Explicitly::Specialized)
+        made = back_end.defined_function(name.data(), name.size(), false);
+    else
+        made =
+            back_end.explicitly_instantiated_function(name.data(), name.size());
+    symbols[f.index()] = made;
+    inline_used.append(f);
+}
+
 Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
@@ -1508,9 +1549,18 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
+    /* [temp.explicit]/10: another unit's (an explicit instantiation
+       declaration's, not instantiated here) */
+    if (f.explicitly() == Explicitly::InstantiatedElsewhere) {
+        symbols[f.index()] = made;
+        return made;
+    }
     /* [class.mfct]/1: a member function defined in its class is inline,
-       emitted where it is used ([dcl.inline]/6) */
-    if (f.body() && f.is_inline()) {
+       emitted where it is used ([dcl.inline]/6); [abi:vague]: an implicit
+       instantiation likewise, in each unit that uses it */
+    bool instantiated = f.explicitly() == Explicitly::No &&
+                        (f.specialization() || f.instantiated_from());
+    if (f.body() && (f.is_inline() || instantiated)) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
@@ -1661,6 +1711,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return logical(e, b);
     /* [expr.post.incr]/1: "The value computation of the ++ expression is
        sequenced before the modification of the operand object" */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return last_old_left.value_or(Value{});
@@ -1827,10 +1882,58 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
 
 /* [expr.mul] to [expr.or]: the operation on the operands' values, in
    their (common) type; a comparison's is 0 or 1 */
+/* [expr.add]/4: a pointer plus or minus an integer J points J elements
+   on; /5: two pointers' difference is the number of elements between
+   them; [expr.rel], [expr.eq]: pointers compare as addresses */
+Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    using codegen::gen::Compare;
+    Value left = expression(e.left(), b);
+    Value right = expression(e.right(), b);
+    BinaryOperator op = e.binary_operator();
+    if (op != BinaryOperator::Add && op != BinaryOperator::Subtract) {
+        Compare compare = Compare::Eq;
+        switch (op) {
+        case BinaryOperator::Less:
+            compare = Compare::Lt;
+            break;
+        case BinaryOperator::Greater:
+            compare = Compare::Gt;
+            break;
+        case BinaryOperator::LessEqual:
+            compare = Compare::Le;
+            break;
+        case BinaryOperator::GreaterEqual:
+            compare = Compare::Ge;
+            break;
+        case BinaryOperator::NotEqual:
+            compare = Compare::Ne;
+            break;
+        default:
+            break;
+        }
+        return b.compare(compare, left, right, false);
+    }
+    Type pointee = e.left().type().unqualified().as_pointer()->pointee();
+    auto size = static_cast<int64_t>(context.layout(pointee)->size);
+    Value scale = b.integer(vir::Type::I64, size);
+    if (e.right().type().as_pointer()) {
+        Value bytes = b.difference(left, right);
+        return b.binary(Binary::Div, bytes, scale, true, false);
+    }
+    Value bytes = b.binary(Binary::Mul, right, scale, true, true);
+    if (op == BinaryOperator::Subtract)
+        bytes = b.negate(bytes);
+    return b.offset(left, bytes);
+}
+
 Value Lowering::binary(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     using codegen::gen::Compare;
+    if (e.left().type().as_pointer() || e.right().type().as_pointer())
+        return pointer_binary(e, b);
     Type operands = e.left().type().unqualified();
     if (!scalar_of(operands) || !scalar_of(e.right().type()) ||
         !scalar_of(e.type())) {
@@ -2030,6 +2133,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Binary:
     case ExpressionKind::Unary:
     case ExpressionKind::Logical:
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
+        VBUG("a template's dependent expression lowered");
     case ExpressionKind::PostIncrement:
         break;
     /* [expr.comma]/1: the right operand's object; [expr.cond]/7.1: the

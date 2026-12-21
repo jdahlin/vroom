@@ -225,13 +225,19 @@ void run_one(Run &r)
         return;
     }
     /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error
-       elsewhere counts as line 0, which clang never has */
+       elsewhere counts as line 0, which clang never has.  A note "in
+       instantiation of ... requested here" is an error line too: the
+       oracle's err= lists an instantiation's point with its error (inst=) */
     Array<int> lines;
     for (char *line = diagnostics; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
             *next = 0;
-        if (char *error = strstr(line, ": error: ")) {
+        char *error = strstr(line, ": error: ");
+        if (!error)
+            if (char *note = strstr(line, ": note: in instantiation of "))
+                error = note;
+        if (error) {
             *error = 0;
             /* PATH:LINE:COL */
             char *column = strrchr(line, ':');

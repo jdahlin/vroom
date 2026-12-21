@@ -23,6 +23,9 @@ namespace cplusplus::sema2
    made from */
 struct CompoundTypeRecord {
     CompoundKind kind{};
+    /* [temp.dep.type]/7: a dependent type, found from its parts when it
+       is interned (in what was padding) */
+    bool dependent = false;
     /* [dcl.ptr]/1: a pointer's T, a reference's, an array's element */
     StoredType element;
     /* [dcl.array]/1: an array's N (0 for any other kind) */
@@ -35,8 +38,9 @@ class TypeInterner
 {
   public:
     /* the type of `record`: its existing record, or a new one */
-    CompoundTypeIndex intern(const CompoundTypeRecord &record)
+    CompoundTypeIndex intern(CompoundTypeRecord record)
     {
+        record.dependent = depends(record);
         if ((records.size() + 1) * 4 > slots.size() * 3)
             grow();
         uint32_t mask = slots.size() - 1;
@@ -91,8 +95,39 @@ class TypeInterner
     {
         return ExpressionIndex::at(bound - 1);
     }
+    /* [temp.dep.type]/9.6: a dependent specialization's record */
+    static uint32_t bound_specialization(SpecializationIndex s)
+    {
+        return s.number;
+    }
+    static SpecializationIndex specialization_of_bound(uint32_t bound)
+    {
+        return SpecializationIndex::at(bound - 1);
+    }
 
   private:
+    /* [temp.dep.type]/7: a template parameter is dependent, and a type
+       made from a dependent type is (its element, a function type's
+       parameter-type-list) */
+    bool depends(const CompoundTypeRecord &record) const
+    {
+        if (record.kind == CompoundKind::TemplateTypeParameter ||
+            record.kind == CompoundKind::Dependent ||
+            record.kind == CompoundKind::DependentSpecialization ||
+            record.kind == CompoundKind::DependentBoundArray)
+            return true;
+        if (auto element = record.element.compound_record())
+            if (records[*element].dependent)
+                return true;
+        bool linked_list =
+            record.kind == CompoundKind::ParameterTypeLink ||
+            record.kind == CompoundKind::Function ||
+            record.kind == CompoundKind::VariadicFunction ||
+            record.kind == CompoundKind::NoexceptFunction ||
+            record.kind == CompoundKind::NoexceptVariadicFunction;
+        return linked_list && record.bound != 0 &&
+               records[linked(record.bound)].dependent;
+    }
     static uint32_t hash(const CompoundTypeRecord &record)
     {
         StoredType element = record.element;

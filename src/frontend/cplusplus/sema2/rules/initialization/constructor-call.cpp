@@ -23,7 +23,7 @@ namespace cplusplus::sema2
    class is copied as copy-initialization copies it, unless the class
    declares one */
 Analysed<Expression>
-InitializationRules::construct(SyntaxElement at, Class c,
+InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                const ScratchFrame<Expression> &arguments,
                                bool list_arguments)
 {
@@ -45,7 +45,7 @@ InitializationRules::construct(SyntaxElement at, Class c,
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
         if (arguments.empty()) {
-            if (auto made = default_initialize(at, c); !made)
+            if (auto made = default_initialize(written, at, c); !made)
                 return made.failure();
             return new (context) ValueInitialized(at, type);
         }
@@ -73,8 +73,7 @@ InitializationRules::construct(SyntaxElement at, Class c,
     /* [over.match.ctor]/1: "the candidate functions are all of the
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
-    OverloadResolution resolution(context, context.location(at), name,
-                                  arguments);
+    OverloadResolution resolution(context, at, name, arguments);
     for (Declaration d : context.lookup_in(c.members(), name))
         resolution.consider(*d.as_function());
     ScratchFrame<ConversionSequence> sequences(context.scratch);
@@ -101,7 +100,8 @@ InitializationRules::construct(SyntaxElement at, Class c,
        ([expr.call]/7) */
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::ConstructorArgument,
-                  .written = at,
+                  .written = written,
+                  .place = at,
                   .constructed = c,
                   .from_list = list_arguments});
     ScratchFrame<Expression> converted(context.scratch);
@@ -127,7 +127,8 @@ InitializationRules::construct(SyntaxElement at, Class c,
    best one for the initializer () is chosen through overload resolution";
    [class.default.ctor]/2: the implicit one may be deleted */
 Analysed<Optional<Expression>>
-InitializationRules::default_initialize(SyntaxElement at, Class c)
+InitializationRules::default_initialize(SyntaxElement written, Location at,
+                                        Class c)
 {
     if (auto declared = c.default_constructor())
         if (Checked checked = AccessRules(context).accessible(at, *declared);
@@ -135,7 +136,7 @@ InitializationRules::default_initialize(SyntaxElement at, Class c)
             return checked.failure();
     if (!c.default_constructor_is_implicit()) {
         ScratchFrame<Expression> none(context.scratch);
-        auto made = construct(at, c, none);
+        auto made = construct(written, at, c, none);
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);

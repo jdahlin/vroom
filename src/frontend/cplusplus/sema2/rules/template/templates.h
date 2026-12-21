@@ -1,0 +1,268 @@
+/*
+ * templates.h: the rules of [temp] that make specializations: argument
+ * deduction ([temp.deduct]), substitution ([temp.inst], over the
+ * pattern's sema nodes) and instantiation (doc/PLAN-sema2.md TS4, TS5).
+ *
+ * A template is analysed once into its pattern: a declaration whose
+ * types and expressions may be dependent ([temp.dep]).  A specialization
+ * is made by substituting its arguments for the parameters in the
+ * pattern: each dependent node is rebuilt by the rule that built it, on
+ * the substituted operands; a node that does not depend is copied (its
+ * local names renamed to the instantiation's).
+ *
+ * Ported from sema1's knowledge (sema/template/argument-deduction.cpp,
+ * sema/instantiation.cpp); no code of it.
+ */
+#pragma once
+
+#include "../../context/context.h"
+#include "../expression/expressions.h"
+
+namespace cplusplus::sema2
+{
+
+/* [temp.deduct]/1: the arguments deduced so far for a template's
+   parameters, by index (none: not deduced yet) */
+/* [temp.names]: the template-arguments of a template-argument-list, in
+   order */
+void template_argument_items(SyntaxElement list,
+                             ScratchFrame<SyntaxElement> *written);
+
+class Substitution;
+
+/* a substitution's result: none, invalid with the arguments
+   ([temp.deduct]/8, nothing reported); a failure, reported, of what it
+   instantiated */
+template <class T> using Substituted = Analysed<Optional<T>>;
+
+/* the template arguments a substitution reads: a specialization's, read
+   from its table at each use (specializations made during the
+   substitution grow it), or a copy of the operation's own (a scratch
+   frame moves as frames above it grow) */
+class SubstitutedArguments
+{
+  public:
+    SubstitutedArguments() = default;
+    explicit SubstitutedArguments(Specialization stored) : stored(stored)
+    {
+    }
+    explicit SubstitutedArguments(CheckedSpan<const TemplateArgument> local)
+    {
+        for (const TemplateArgument &argument : local)
+            copied.append(argument);
+    }
+    TemplateArgument operator[](uint32_t i) const
+    {
+        if (stored)
+            return stored->argument(i);
+        return copied[i];
+    }
+    uint32_t size() const
+    {
+        if (stored)
+            return stored->argument_count();
+        return copied.size();
+    }
+
+  private:
+    Optional<Specialization> stored;
+    OwnedArray<TemplateArgument> copied;
+};
+
+struct Deduced {
+    TemplateArgument argument;
+    bool found = false;
+    /* [temp.arg.explicit]/6: specified, not deduced: an argument is
+       converted to its parameter's type ([temp.deduct.call]/4) */
+    bool explicit_ = false;
+};
+
+class TemplateRules
+{
+  public:
+    explicit TemplateRules(Context &context) : context(context)
+    {
+    }
+    /* [temp.deduct.call]: the specialization of the function template
+       `of` a call of `arguments` names, its arguments deduced and
+       substituted into its declaration (none: deduction or substitution
+       fails, [temp.deduct]/8: not a candidate) */
+    Analysed<Optional<Function>>
+    call_candidate(Template of, const ScratchFrame<Expression> &arguments,
+                   CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
+       return type `returns` and parameters `declared` names, its
+       arguments deduced from the declaration's types (none: no match) */
+    Analysed<Optional<Function>>
+    declared_specialization(Template of, Type returns, ParameterList declared,
+                            CheckedSpan<const TemplateArgument> specified,
+                            Optional<SpecializationDeclared> own = {});
+    /* [temp.inst]/4: a specialization of a function template is defined
+       when it is used (odr-used, or needed for a constant): its body
+       instantiated, once */
+    Checked define(Function used);
+    /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
+       template `of` for `arguments`, its definition instantiated */
+    Analysed<Class>
+    class_specialization(Template of,
+                         CheckedSpan<const TemplateArgument> arguments,
+                         Location at);
+    /* [temp.inst]/2: a class template specialization's definition, made
+       where the program needs the class complete: of `type`'s class (or
+       its arrays' element's; which classes a conversion inspects is
+       ConversionSequenceRules::complete_inspected's to decide) */
+    Checked complete(Type type);
+    Checked complete(Class c);
+
+    /* [temp.param]/12, [temp.deduct]/5: `of`'s parameter `i`'s default
+       argument with `earlier`, the arguments before it, substituted into
+       it (none: no default; a failure: invalid with them) */
+    Analysed<Optional<TemplateArgument>>
+    default_argument(Template of, uint32_t i,
+                     CheckedSpan<const TemplateArgument> earlier);
+    /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
+       `arguments`: the current instantiation when they are its own
+       parameters in order, else a dependent type */
+    Type dependent_class(Template of,
+                         CheckedSpan<const TemplateArgument> arguments);
+
+  private:
+    /* [temp.mem]/1: `of` a member template of a class template's
+       specialization: the class's arguments added to `substitution`
+       (false: of no such class) */
+    bool enclose(Template of, Substitution &substitution);
+    /* [temp.deduct]/5: `deduced` completed from the defaults, then
+       substituted into `of`'s declaration */
+    Analysed<Optional<Function>>
+    deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced,
+                           Optional<SpecializationDeclared> own = {});
+    /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
+    Checked instantiate_class(Template of, Class pattern, Class made,
+                              CheckedSpan<const TemplateArgument> arguments);
+    Checked instantiate_member(Substitution &substitution, Class made,
+                               Declaration member);
+    Checked instantiate_definition(Function used);
+    /* [temp.inst]/4: a function's body from its pattern's */
+    Checked instantiate_body(Substitution &substitution, Function used,
+                             Function pattern);
+    Context &context;
+    /* the depth of the template whose arguments are deduced */
+    uint16_t depth = 0;
+    /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
+    bool deduce_from_argument(Type parameter, Expression argument,
+                              ScratchFrame<Deduced> &deduced);
+    /* [temp.deduct.type]/8: P against A, their forms matched */
+    bool deduce_type(Type parameter, Type argument,
+                     ScratchFrame<Deduced> &deduced);
+    /* [temp.spec]/4: the specialization for `arguments`, declared (none:
+       a type invalid with them, [temp.deduct]/8) */
+    Analysed<Optional<Function>>
+    function_specialization(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Optional<SpecializationDeclared> own = {});
+};
+
+/* [temp.local]/1: the template `found` names before a <, itself or the
+   class template whose injected-class-name it is */
+Optional<Template> injected_template(Declaration found);
+
+/* [temp.inst]: one instantiation's substitution of `arguments` for the
+   parameters of a template of `depth` (an outer template's are kept) */
+class Substitution
+{
+  public:
+    /* (`at`: the pattern's place, where what substituting cannot do yet
+       is reported) */
+    Substitution(Context &context, Location at, uint16_t depth,
+                 CheckedSpan<const TemplateArgument> arguments)
+        : context(context), point(at), depth(depth), arguments(arguments)
+    {
+    }
+    Substitution(Context &context, Location at, uint16_t depth,
+                 Specialization arguments)
+        : context(context), point(at), depth(depth), arguments(arguments)
+    {
+    }
+    Substitution(const Substitution &) = delete;
+    Substitution &operator=(const Substitution &) = delete;
+    /* [temp.inst]/1: a type of the pattern (none: invalid with these
+       arguments, [temp.deduct]/8; nothing is reported) */
+    Substituted<Type> type(Type pattern);
+    /* [dcl.fct]/3: a function's parameters with their types substituted
+       (none: one is invalid; nothing is kept) */
+    Substituted<FunctionParameters> parameters(Function pattern);
+    Analysed<Expression> expression(Expression pattern);
+    Analysed<Statement> statement(Statement pattern);
+    /* [temp.inst]: the pattern's declaration `from` (a parameter, a
+       variable of its body) is `to` in this instantiation alone; a
+       substitution made inside it has bindings of its own, and its end
+       leaves these as they were */
+    void rename(Declaration from, Declaration to)
+    {
+        bindings.append({.from = from, .to = to});
+    }
+    /* ... the last binding of `from`, if one */
+    Optional<Declaration> renamed(Declaration from) const;
+    /* [temp.dep.type]/1: within a class template's members, the class
+       `pattern` (the current instantiation) is the specialization
+       `instance`, and its members are the specialization's */
+    void current_instantiation(Class pattern, Class instance)
+    {
+        check_element(currents < from_classes.size());
+        from_classes[currents] = pattern;
+        to_classes[currents] = instance;
+        currents++;
+    }
+    /* the declaration `from` of the pattern names here */
+    Optional<Declaration> declaration(Declaration from);
+    /* [temp.mem]/1: a member template of a class template's
+       specialization: the class's parameters, of depth `outer_depth`,
+       replaced by `outer_arguments` too */
+    void enclosing(uint16_t outer_depth, Specialization outer_arguments)
+    {
+        outer = outer_depth;
+        outers = SubstitutedArguments(outer_arguments);
+    }
+    /* the argument of the parameter at `position` (none: a parameter
+       this substitution leaves) */
+    Optional<TemplateArgument>
+    argument(TemplateParameterPosition position) const
+    {
+        if (position.depth == depth)
+            return arguments[position.index];
+        if (outer && position.depth == *outer)
+            return outers[position.index];
+        return none_value;
+    }
+
+  private:
+    Context &context;
+    Location point;
+    uint16_t depth;
+    SubstitutedArguments arguments;
+    struct Binding {
+        Declaration from, to;
+    };
+    OwnedArray<Binding> bindings;
+    /* (a member class template's: its own and its enclosing class's) */
+    std::array<Optional<Class>, 2> from_classes, to_classes;
+    uint32_t currents = 0;
+    /* the instance of `pattern` when it is a current instantiation */
+    Optional<Class> instance_of(Declaration pattern) const;
+    Optional<uint16_t> outer;
+    SubstitutedArguments outers;
+    Analysed<Expression> dependent(Expression pattern,
+                                   const ScratchFrame<Expression> &operands);
+    Analysed<Expression> condition(Expression pattern);
+    Substituted<Type> specialization_type(SpecializationIndex written);
+    /* [temp.dep.type]/9.6: a dependent specialization's arguments,
+       substituted (false: one invalid, [temp.deduct]/8) */
+    Analysed<bool> substituted_arguments(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made);
+    Analysed<MemberLookup> dependent_member(Expression pattern);
+    Analysed<Statement> declaration_statement(Statement pattern);
+    Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
+    Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
+};
+
+} // namespace cplusplus::sema2

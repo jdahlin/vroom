@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
 
@@ -123,6 +124,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
 Checked DeclarationRules::parameters_complete(Function function)
 {
     for (Parameter parameter : function.parameters()) {
+        if (Checked made = TemplateRules(context).complete(parameter.type);
+            !made)
+            return made.failure();
         if (parameter.type.is_complete())
             continue;
         return context.ill_formed(parameter.where, "dcl.fct.def.general",
@@ -222,7 +226,7 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
         context.note(function.where(), "previous declaration is here");
         return failed;
     }
-    context.delete_function(function);
+    function.mark_deleted(context);
     return function;
 }
 
@@ -271,7 +275,7 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
         return context.not_yet(written, "dcl.fct.def.default",
                                "a defaulted move assignment or comparison "
                                "function");
-    context.make_defaulted(function, of);
+    function.mark_defaulted_in(context, of);
     return function;
 }
 
@@ -322,7 +326,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined)
-        context.define_function(*defined, *body, parameters, parameter_scope);
+        Function(*defined).define(context, *body, parameters, parameter_scope);
     return body;
 }
 

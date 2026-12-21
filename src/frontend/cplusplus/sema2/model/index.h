@@ -46,6 +46,11 @@ template <typename Tag> class Index
         return at(from - offset);
     }
     friend constexpr bool operator==(Index, Index) = default;
+    /* made before `other` (an index is given in order) */
+    constexpr bool precedes(Index other) const
+    {
+        return number < other.number;
+    }
 
   private:
     /* a position is made and read by storage alone: its table and a
@@ -54,6 +59,7 @@ template <typename Tag> class Index
     friend class DeclarationDetail;
     friend class NameIndex;
     friend class TypeInterner;
+    friend class SpecializationKeys;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */
@@ -93,6 +99,7 @@ using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
+using SpecializationIndex = Index<struct SpecializationTag>;
 using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 
 /* a list's elements, indexes of Element's table, kept in a table of their

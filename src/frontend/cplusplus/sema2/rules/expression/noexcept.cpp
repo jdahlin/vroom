@@ -75,6 +75,12 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    /* (a dependent operand is decided at instantiation: the
+       noexcept-expression is value-dependent then) */
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Dependent:
+    case ExpressionKind::UnresolvedName:
+    case ExpressionKind::DependentMember:
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:

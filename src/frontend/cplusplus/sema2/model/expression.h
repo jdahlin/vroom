@@ -12,9 +12,11 @@
 namespace cplusplus::sema2
 {
 
+class Declaration;
 class Function;
 class DataMember;
 class ExpressionNode;
+class Scope;
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -84,6 +86,46 @@ enum class ExpressionKind : uint8_t {
     PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's
                         value before the Assignment (the operand()) that
                         adds or subtracts 1 */
+    /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
+       cannot decide, kept for its instantiation to make again
+       ([temp.inst]) */
+    TemplateParameterValue, /* [temp.param]/8: a non-type template
+                               parameter's name, a prvalue of its type
+                               (value-dependent) */
+    Dependent,              /* an operation one of whose operands is
+                               type-dependent: its form, operator and
+                               operands (dependent_form(), operands()),
+                               of the type the operation's result has when
+                               that is known (a cast's), else of the
+                               dependent type */
+    UnresolvedName,         /* [temp.dep.candidate]: an unqualified name
+                               called with dependent arguments, looked up
+                               again (and by ADL) at instantiation from
+                               the scope it was written in */
+    DependentMember,        /* [temp.dep.expr]/5: E1.name or E1->name of a
+                               type-dependent E1 */
+};
+
+/* the operations a Dependent expression keeps, each made again at
+   instantiation by the rule that makes it ([temp.inst]) */
+enum class DependentForm : uint8_t {
+    Binary,      /* operands[0] op operands[1], `op` a BinaryOperator */
+    Unary,       /* op operands[0], `op` a UnaryOperator */
+    AddressOf,   /* &operands[0] */
+    Indirection, /* *operands[0] */
+    Assignment,  /* operands[0] = operands[1]; `op` a BinaryOperator + 1 of
+                    a compound assignment, 0 of = */
+    Increment,   /* ++, --: `op` bit 0 decrement, bit 1 postfix */
+    Logical,     /* && (op 1) or || (op 0) */
+    Comma,
+    Conditional, /* operands[0] ? operands[1] : operands[2] */
+    Call,        /* operands[0] the callee, then the arguments */
+    Subscript,   /* operands[0][operands[1]] */
+    Cast,        /* (T) operands[0] and the named casts: `op` the
+                    WrittenCast, T the expression's type */
+    Construct,   /* T(operands...) or T{operands...}: `op` 1 for braces */
+    Initialize,  /* (in a statement) operands[0] given to an object of the
+                    expression's type ([dcl.init]) */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -173,6 +215,20 @@ class Expression : public Handle<ExpressionIndex>
         : Handle<ExpressionIndex>(storage, record)
     {
     }
+    /* the declaration it names or calls, of the kinds that hold one
+       (Name, Call, MemberCall, Construct, Aggregate, Member) */
+    Optional<Declaration> declaration() const;
+    /* its operands, in the one order of storage/expression-shape.h (none
+       of a leaf): the fields, then a call's or dependent operation's
+       list */
+    uint32_t operand_count() const;
+    Expression operand(uint32_t i) const;
+    using Operands = Positions<Expression, Expression, &Expression::operand,
+                               &Expression::operand_count>;
+    Operands operands() const
+    {
+        return Operands(*this);
+    }
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);
@@ -247,6 +303,31 @@ class Expression : public Handle<ExpressionIndex>
     /* a Binary's operator and its operands (after the usual arithmetic
        conversions, or for a shift the integral promotions) */
     BinaryOperator binary_operator() const;
+    /* [temp.dep.expr]: a type-dependent expression (of a dependent
+       type) */
+    bool is_type_dependent() const
+    {
+        return type().is_dependent();
+    }
+    /* [temp.dep.constexpr]: a value-dependent expression: a template
+       parameter's value, or an expression made of one or of a
+       type-dependent expression (a walk of its operands) */
+    bool is_value_dependent() const;
+    /* a TemplateParameterValue's parameter */
+    TemplateParameterPosition template_parameter() const;
+    /* a Dependent's form, its operator (as DependentForm says), its
+       operands */
+    DependentForm dependent_form() const;
+    uint8_t dependent_operator() const;
+    /* an UnresolvedName's or DependentMember's name, an UnresolvedName's
+       scope it was written in, a DependentMember's object and -> */
+    Name unresolved_name() const;
+    Scope unresolved_scope() const;
+    /* [temp.dep.candidate]: the first declaration made after its
+       template's definition */
+    DeclarationIndex unresolved_before() const;
+    Expression dependent_object() const;
+    bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;
     Expression right() const;

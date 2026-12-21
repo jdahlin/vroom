@@ -96,6 +96,8 @@ class Lowering
     Optional<int64_t> constant(Expression e);
     Optional<int64_t> constant_impl(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value pointer_binary(Expression e,
+                                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     /* [expr.log.and], [expr.log.or]: the right operand evaluated only
        when the left does not decide */
@@ -127,6 +129,9 @@ class Lowering
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);
+    /* [temp.explicit]/2: an explicit instantiation definition's
+       specialization, emitted */
+    void explicit_instantiation(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     void static_local(Variable v);
     void refuse(Location at, const char *subclause, const char *what);

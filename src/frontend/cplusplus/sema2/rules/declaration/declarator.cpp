@@ -224,9 +224,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                                            "this operator function");
                 id = op;
             }
+            bool template_id = instantiating && id && !id.is_token() &&
+                               id.kind() == SyntaxKind::SimpleTemplateId;
             if (!id ||
                 (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
-                 !syntax::operator_declarator_id(id))) {
+                 !syntax::operator_declarator_id(id) && !template_id)) {
                 if (parameters->object_cv.any()) {
                     context.drop_parameters(*parameters);
                     return context.not_yet(d, "dcl.fct",
@@ -437,6 +439,10 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     auto value = expressions.expression(bound);
     if (!value)
         return value.failure();
+    /* [temp.dep.type]/7.8: a value-dependent bound, known at
+       instantiation */
+    if (value->is_value_dependent())
+        return context.dependent_array_of(element, *value);
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
@@ -600,12 +606,14 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     list.object_cv = object_cv;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
+    Restore<bool> later(context.after_first_parameter, false);
     for (syntax::ParameterDeclaration declaration : declarations) {
         if (Checked checked = parameter_declaration(declaration, list, names);
             !checked) {
             context.drop_parameters(list);
             return checked.failure();
         }
+        context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty

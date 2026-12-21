@@ -30,6 +30,9 @@ struct InitializedEntity {
     };
     Kind kind;
     SyntaxElement written;
+    /* [temp.inst]: an instantiation's, which has no syntax: where it is
+       (when `written` is empty) */
+    Optional<Location> place;
     Optional<Class> constructed;
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
@@ -41,6 +44,13 @@ class InitializationRules
   public:
     explicit InitializationRules(Context &context) : context(context)
     {
+    }
+    /* where a diagnostic of the entity is */
+    Location entity_place() const
+    {
+        if (entity.written)
+            return context.location(entity.written);
+        return *entity.place;
     }
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
@@ -57,6 +67,13 @@ class InitializationRules
     Analysed<bool> is_constant(Expression prvalue);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
+    /* [expr.const]/10: `value` as a converted constant expression of type
+       `destination` (none: not a constant expression, the caller says
+       so); a narrowing integral conversion or a floating-integral one is
+       ill-formed, `what` names the value in the message ("non-type
+       template argument") */
+    Analysed<Optional<uint64_t>>
+    converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to
@@ -83,14 +100,26 @@ class InitializationRules
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
-    Analysed<Expression> construct(SyntaxElement at, Class c,
+    /* (`written` empty and `at` its place: an instantiation's) */
+    Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
                                    bool list_arguments = false);
+    Analysed<Expression> construct(SyntaxElement at, Class c,
+                                   const ScratchFrame<Expression> &arguments,
+                                   bool list_arguments = false)
+    {
+        return construct(at, context.location(at), c, arguments,
+                         list_arguments);
+    }
     /* [dcl.init]/7: an object of class `c` default-initialized: the
        default constructor's call, or none when the implicit one runs (or
        nothing does) */
-    Analysed<Optional<Expression>> default_initialize(SyntaxElement at,
-                                                      Class c);
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
+                                                      Location at, Class c);
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement at, Class c)
+    {
+        return default_initialize(at, context.location(at), c);
+    }
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);

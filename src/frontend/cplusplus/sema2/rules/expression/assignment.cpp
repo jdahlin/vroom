@@ -61,7 +61,7 @@ static AssignmentOperator assignment_operator(SyntaxElement op)
    const-qualified or is a function type" (and an array's elements are
    assigned one by one, never the array: clang's "array type 'T' is not
    assignable"); clang's messages */
-Failed ExpressionRules::not_modifiable(SyntaxElement op, Expression left)
+Failed ExpressionRules::not_modifiable(Location op, Expression left)
 {
     Type type = left.type();
     if (!left.is_lvalue())
@@ -120,6 +120,12 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    uint8_t compound = 0;
+    if (op.compound)
+        compound = static_cast<uint8_t>(static_cast<uint8_t>(*op.compound) + 1);
+    if (auto dependent = dependent_operation(
+            parts.op, DependentForm::Assignment, compound, *left, *right))
+        return *dependent;
     /* [over.match.oper]/2: an operand of class type may find an operator
        function; of a class, a simple assignment its copy assignment
        operator when the class declares none that could be chosen
@@ -152,35 +158,48 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
     }
-    Type type = left->type();
-    if (!left->is_lvalue() || type.is_const() || type.as_array() ||
+    return assignment_values(context.location(parts.op), op.compound, *left,
+                             *right);
+}
+
+/* [expr.ass]/2-/6 of analysed operands, not of class type */
+Analysed<Expression>
+ExpressionRules::assignment_values(Location at,
+                                   Optional<BinaryOperator> compound,
+                                   Expression left, Expression right)
+{
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "over.match.oper",
+                               "an assignment of a class operand in an "
+                               "instantiation");
+    Type type = left.type();
+    if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
-        return not_modifiable(parts.op, *left);
+        return not_modifiable(at, left);
     if (auto reference = type.as_reference())
-        return context.not_yet(parts.op, "expr.ass",
+        return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");
     Type target = type.unqualified();
-    Location at = context.location(parts.op);
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand": its value apart, computed first */
-    auto operand = InitializationRules(context).pointer_value(*right);
+    auto operand = InitializationRules(context).pointer_value(right);
     if (!operand)
         return operand.failure();
-    if (!op.compound) {
+    if (!compound) {
         InitializationRules initialization(
             context,
-            {.kind = InitializedEntity::Kind::Assignment, .written = parts.op});
+            {.kind = InitializedEntity::Kind::Assignment, .place = at});
         auto value = initialization.copy_initialize(target, *operand);
         if (!value)
             return value.failure();
         return new (context)
-            AssignmentExpression(at, *left, *operand, *value, none_value);
+            AssignmentExpression(at, left, *operand, *value, none_value);
     }
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
        type.  In all other cases, E1 shall have arithmetic type." */
     Expression old = new (context) AssignedValue(at, target);
-    auto computed = binary_values(parts.op, *op.compound, old, *operand);
+    auto computed = binary_values(at, *compound, old, *operand);
     if (!computed)
         return computed.failure();
     InitializationRules initialization(context);
@@ -188,7 +207,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (!value)
         return value.failure();
     return new (context)
-        AssignmentExpression(at, *left, *operand, *value, op.compound);
+        AssignmentExpression(at, left, *operand, *value, compound);
 }
 
 /* [over.ass]/1: "A simple assignment operator function shall be a
@@ -266,21 +285,37 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     auto operand = expression(written_operand);
     if (!operand)
         return operand.failure();
-    bool adds = op.is(PreprocessingOpOrPunc::PlusPlus);
-    Type type = operand->type();
+    uint8_t how = 0;
+    if (!op.is(PreprocessingOpOrPunc::PlusPlus))
+        how |= 1;
+    if (postfix)
+        how |= 2;
+    if (auto dependent =
+            dependent_operation(op, DependentForm::Increment, how, *operand))
+        return *dependent;
+    return increment_values(context.location(op), how, *operand);
+}
+
+/* [expr.pre.incr], [expr.post.incr] of an analysed operand (`how`:
+   DependentForm::Increment's bits) */
+Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
+                                                       Expression operand)
+{
+    bool adds = (how & 1) == 0;
+    bool postfix = (how & 2) != 0;
+    Type type = operand.type();
     if (type.as_class())
-        return context.not_yet(op, "over.match.oper",
+        return context.not_yet(at, "over.match.oper",
                                "++ or -- of an operand of class type");
     if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
-        return context.not_yet(op, "expr.pre.incr", "++ or -- of a bool");
-    if (!operand->is_lvalue() || type.is_const() || type.as_array() ||
+        return context.not_yet(at, "expr.pre.incr", "++ or -- of a bool");
+    if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
-        return not_modifiable(op, *operand);
+        return not_modifiable(at, operand);
     if (type.as_reference())
-        return context.not_yet(op, "expr.ass",
+        return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");
     Type target = type.unqualified();
-    Location at = context.location(op);
     BinaryOperator binary = BinaryOperator::Subtract;
     if (adds)
         binary = BinaryOperator::Add;
@@ -288,7 +323,7 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
         LiteralExpression(at, Type::fundamental(FundamentalType::Int), 1,
                           LiteralCategory::Integer);
     Expression old = new (context) AssignedValue(at, target);
-    auto computed = binary_values(op, binary, old, one);
+    auto computed = binary_values(at, binary, old, one);
     if (!computed)
         return computed.failure();
     auto value =
@@ -296,7 +331,7 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     if (!value)
         return value.failure();
     Expression assigned =
-        new (context) AssignmentExpression(at, *operand, one, *value, binary);
+        new (context) AssignmentExpression(at, operand, one, *value, binary);
     if (!postfix)
         return assigned;
     return new (context) PostIncrementExpression(at, assigned);

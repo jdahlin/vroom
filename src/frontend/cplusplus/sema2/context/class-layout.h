@@ -1,0 +1,74 @@
+/*
+ * class-layout.h: [abi:class-types]: laying out one class once it is
+ * complete.  Where a component goes depends on every component placed
+ * before it (the data size so far, the empty subobjects already at each
+ * offset), which this operation holds while it runs; what it decides is
+ * recorded through the class, its bases and its data members
+ * (context/class.cpp) and read through the model.  What the target
+ * decides (a pointer's and each fundamental type's size and alignment)
+ * comes from the context.
+ */
+#pragma once
+
+#include "context.h"
+
+namespace cplusplus::sema2
+{
+
+class ClassLayout
+{
+  public:
+    ClassLayout(Context &context, Class c);
+    /* lays `c` out and records it; records nothing (its size stays 0, the
+       model's "not laid out") for what the model does not lay out yet */
+    void run();
+
+  private:
+    /* [abi:class-types]: an empty class subobject and its offset in `c`:
+       no two of one type may share an offset */
+    struct EmptySubobject {
+        Class type;
+        uint64_t offset = 0;
+    };
+    void place_vptr();
+    bool place_bases();
+    bool place_base(BaseClass base);
+    bool place_members();
+    bool place_member(DataMember member);
+    void place_bit_field(DataMember member, ObjectLayout layout);
+    void finalize();
+    /* the first offset from `start`, stepping by `step`, where a
+       component of class `type` (`count` of them, `stride` apart: an
+       array's elements) makes no conflict */
+    uint64_t free_offset(Class type, uint64_t start, uint64_t step,
+                         uint64_t count, uint64_t stride);
+    bool conflicts(Class type, uint64_t at) const;
+    void record_empty(Class type, uint64_t at);
+    uint64_t data_bytes() const
+    {
+        return (data_bits + 7) / 8;
+    }
+
+    Context &context;
+    Class c;
+    bool union_;
+    /* dsize(C) so far, in bits (a bit-field ends within a byte) */
+    uint64_t data_bits = 0;
+    /* sizeof(C) so far: an empty base placed past dsize(C) grows it alone */
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+    bool pod;
+    /* (an array of more elements holding empty subobjects than this is
+       not laid out yet) */
+    static constexpr uint64_t element_limit = 1024;
+    /* (more empty subobjects of the bases than this: not laid out yet) */
+    static constexpr uint32_t empty_limit = 4096;
+    bool too_many = false;
+    /* the largest offset of an empty subobject recorded */
+    uint64_t last = 0;
+    /* an empty class subobject placed in `c` */
+    bool holds = false;
+    OwnedArray<EmptySubobject> empty;
+};
+
+} // namespace cplusplus::sema2

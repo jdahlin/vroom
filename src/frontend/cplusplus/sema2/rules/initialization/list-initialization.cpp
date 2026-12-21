@@ -4,6 +4,7 @@
  * constructor's arguments.
  */
 #include "initialization.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -25,6 +26,8 @@ Analysed<Expression> InitializationRules::class_list_initialize(
     for (SyntaxElement item : items)
         if (item.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(item, "temp.variadic", "a pack expansion");
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
     if (!destination.is_complete())
         return context.not_yet(at, "dcl.init.list",
                                "list-initialization of an incomplete class");

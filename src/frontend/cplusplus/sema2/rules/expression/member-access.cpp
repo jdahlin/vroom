@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
@@ -30,50 +31,89 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         return context.not_yet(written.template_keyword(), "temp.names",
                                "template before a member name");
     SyntaxElement member = written.member();
-    if (!member.is_identifier())
+    /* [temp.names]/3: a member named by a simple-template-id, its
+       template's explicit arguments read at the call */
+    Optional<SyntaxElement> specified;
+    SyntaxElement id = member;
+    if (!member.is_token() && member.kind() == SyntaxKind::SimpleTemplateId) {
+        specified = member;
+        id = SimpleTemplateId(member).template_id().name();
+    }
+    if (!id.is_identifier())
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
     if (!object)
         return object.failure();
-    Type type = object->type();
+    auto found =
+        member_lookup(context.location(written.op()), id, context.location(id),
+                      *object, context.name(id), arrow);
+    if (!found)
+        return found.failure();
+    if (specified && found->dependent)
+        return context.not_yet(member, "temp.names",
+                               "a dependent member template-id");
+    MemberLookup looked_up = *found;
+    looked_up.specified = specified;
+    return looked_up;
+}
+
+Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
+                                                      SyntaxElement written,
+                                                      Location member,
+                                                      Expression object,
+                                                      Name name, bool arrow)
+{
+    Type type = object.type();
+    /* [temp.dep.expr]/5: "A class member access expression is
+       type-dependent if ... the type of the object expression is
+       dependent" */
+    if (type.is_dependent())
+        return MemberLookup{.object = object,
+                            .member = written,
+                            .place = member,
+                            .name = name,
+                            .found = {},
+                            .arrow = arrow,
+                            .dependent = true};
     if (arrow) {
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
         if (type.as_class())
             return context.ill_formed(
-                written.op(), "expr.ref",
+                op, "expr.ref",
                 "member reference type '{}' is not a pointer; did you mean "
                 "to use '.'?",
                 type);
-        auto pointer = InitializationRules(context).pointer_value(*object);
+        auto pointer = InitializationRules(context).pointer_value(object);
         if (!pointer)
             return pointer.failure();
         auto pointed = pointer->type().as_pointer();
         if (!pointed)
-            return not_a_class(written.op(), type);
+            return not_a_class(op, type);
         type = pointed->pointee();
-        object = new (context)
-            Indirection(context.location(written.object()), *pointer, type);
+        object = new (context) Indirection(object.where(), *pointer, type);
     } else if (auto pointer = type.as_pointer();
                pointer && pointer->pointee().as_class()) {
-        return context.ill_formed(written.op(), "expr.ref",
+        return context.ill_formed(op, "expr.ref",
                                   "member reference type '{}' is a pointer; "
                                   "did you mean to use '->'?",
                                   type);
     }
     auto class_ = type.as_class();
     if (!class_)
-        return not_a_class(written.op(), type);
+        return not_a_class(op, type);
     /* [expr.ref]/4: "The class type shall be complete unless the class
        member access appears in the definition of that class." (clang:
        "member access into incomplete type 'T'"; in the class's own
        definition, a member function's body is analysed once it is
        complete) */
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made.failure();
     if (!type.is_complete()) {
         Failed failed = context.ill_formed(
-            written.op(), "expr.ref", "member access into incomplete type '{}'",
+            op, "expr.ref", "member access into incomplete type '{}'",
             type.unqualified());
         context.note(class_->where(), "forward declaration of '{}'",
                      Declaration(*class_));
@@ -82,7 +122,6 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     /* [class.member.lookup]/3: "The lookup set for f in C, called S(f,C),
        consists of two component sets: the declaration set, a set of
        members named f; and the subobject set" */
-    Name name = context.name(member);
     auto looked_up = MemberLookupRules(context).lookup(*class_, name, member);
     if (!looked_up)
         return looked_up.failure();
@@ -91,8 +130,9 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
                                   type.unqualified());
-    return MemberLookup{.object = *object,
-                        .member = member,
+    return MemberLookup{.object = object,
+                        .member = written,
+                        .place = member,
                         .name = name,
                         .found = found,
                         .arrow = arrow};
@@ -110,18 +150,24 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
 Analysed<Expression>
 ExpressionRules::member_expression(const MemberLookup &member)
 {
+    if (member.specified)
+        return context.not_yet(*member.specified, "temp.arg.explicit",
+                               "a member template-id other than called");
+    if (member.dependent)
+        return new (context) DependentMemberNode(member.place, member.object,
+                                                 member.name, member.arrow);
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
-                member.member, *data_member, *member.object.type().as_class());
+                member.place, *data_member, *member.object.type().as_class());
             !checked)
             return checked.failure();
     if (!data_member)
-        return context.not_yet(member.member, "expr.ref",
+        return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "
                                "member");
-    return data_member_access(context.location(member.member), member.object,
-                              *data_member, member.arrow);
+    return data_member_access(member.place, member.object, *data_member,
+                              member.arrow);
 }
 
 /* [expr.ref]/6.2: "If E2 is a non-static data member and the type of E1
@@ -232,7 +278,7 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */
-Failed ExpressionRules::not_a_class(SyntaxElement op, Type type)
+Failed ExpressionRules::not_a_class(Location op, Type type)
 {
     return context.ill_formed(op, "expr.ref",
                               "member reference base type '{}' is not a "

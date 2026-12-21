@@ -27,12 +27,20 @@ class AccessRules
     Checked accessible(SyntaxElement at, LookupEntry found);
     /* the same of a member found by its own declaration (a member
        function selected by overload resolution), named in its own class */
-    Checked accessible(SyntaxElement at, Declaration member);
+    Checked accessible(SyntaxElement at, Declaration member)
+    {
+        return accessible(context.location(at), member);
+    }
+    Checked accessible(Location at, Declaration member);
     /* [class.access.base]/5: `member` named in class `naming` (an object
        expression's class, or the class whose scope an unqualified name was
        found from), which may reach it through bases; [class.protected]/1:
        a protected non-static member through an object of `naming` */
-    Checked accessible(SyntaxElement at, Declaration member, Class naming);
+    Checked accessible(Location at, Declaration member, Class naming);
+    Checked accessible(SyntaxElement at, Declaration member, Class naming)
+    {
+        return accessible(context.location(at), member, naming);
+    }
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
     Checked accessible_found(SyntaxElement at, const LookupResult &found);

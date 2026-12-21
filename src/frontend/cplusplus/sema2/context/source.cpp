@@ -287,6 +287,13 @@ FundamentalType SourceReader::size_type() const
     return FundamentalType::UnsignedLongInt;
 }
 
+FundamentalType SourceReader::difference_type() const
+{
+    if (width(FundamentalType::LongInt) < 64)
+        return FundamentalType::LongLongInt;
+    return FundamentalType::LongInt;
+}
+
 bool SourceReader::is_signed(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;

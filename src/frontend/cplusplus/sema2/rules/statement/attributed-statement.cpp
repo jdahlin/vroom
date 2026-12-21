@@ -8,6 +8,7 @@
  *         attribute-specifier-seq_opt expression-statement
  *         ...
  */
+#include "../../context/statement-nodes.h"
 #include "statements.h"
 
 namespace cplusplus::sema2
@@ -86,7 +87,8 @@ StatementRules::attributed_statement(AttributedStatement written)
         return context.ill_formed(seen.fallthrough, "dcl.attr.fallthrough",
                                   "'fallthrough' attribute only applies to "
                                   "empty statements");
-    return context.jump(StatementKind::Fallthrough, context.location(written));
+    return new (context)
+        JumpNode(StatementKind::Fallthrough, context.location(written));
 }
 
 /* [dcl.attr.fallthrough]/1: the fallthrough statement executed last in

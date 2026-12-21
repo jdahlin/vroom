@@ -1,0 +1,14 @@
+_Z5unboxR3BoxIiE global
+_ZN3BoxIiE3getEv weak comdat
+_ZN3BoxIiE3setEi weak comdat
+_ZN3BoxIiE5twiceEv weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIiED2Ev weak comdat
+_ZN3BoxIlE3getEv weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN3BoxIlED2Ev weak comdat
+_ZN6ScaledIiLi3EE5countEv weak comdat
+_ZN6ScaledIiLi3EE5valueEv weak comdat
+_ZN6ScaledIlLi2EE5valueEv weak comdat
+destroyed global
+main global

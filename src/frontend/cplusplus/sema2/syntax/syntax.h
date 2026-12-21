@@ -793,6 +793,38 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
     return {};
 }
 
+/* [dcl.type.simple]/1: "nested-name-specifier 'template'_opt
+   simple-template-id": its simple-template-id (none: a type-name) */
+inline SimpleTemplateId qualified_template_id(SimpleTypeName written)
+{
+    for (uint32_t i = 0; i < written.size(); i++) {
+        SyntaxElement child = written[i];
+        if (!child.is_token() && SimpleTemplateId::accepts(child.kind()))
+            return {child};
+    }
+    return {};
+}
+
+/* [temp.mem]/1: a member template's member-declaration (none: its
+   declaration is another kind, TemplateDeclaration::declaration's) */
+inline MemberSimpleDeclaration
+templated_member_declaration(TemplateDeclaration written)
+{
+    for (uint32_t i = 0; i < written.size(); i++) {
+        SyntaxElement child = written[i];
+        if (!child.is_token() && MemberSimpleDeclaration::accepts(child.kind()))
+            return {child};
+    }
+    return {};
+}
+
+/* [temp.explicit]/2: "An explicit instantiation declaration begins with
+   the extern keyword" */
+inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
+{
+    return written[0].is(StandardKeyword::Extern);
+}
+
 /*
  * [dcl.decl]/1:
  *
@@ -1622,9 +1654,9 @@ template <typename Out> void enumerator_definitions(SyntaxRef written, Out *out)
  *         nested-name-specifier identifier ::
  *         ...
  *
- * its identifiers in order; whether it begins with the global ::, and
- * whether it is made of identifiers alone (no template-id or
- * decltype-specifier)
+ * its identifiers and simple-template-ids in order; whether it begins with
+ * the global ::, and whether it is made of them alone (no other template-id
+ * or decltype-specifier)
  */
 struct NestedNameParts {
     bool global = false;
@@ -1646,7 +1678,10 @@ void nested_name_component(SyntaxElement e, NestedNameParts *parts, bool *first,
         return;
     }
     *first = false;
-    if (e.is_identifier()) {
+    /* (a simple-template-id is a component of its own: its template-name
+       and arguments) */
+    if (e.is_identifier() ||
+        (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)) {
         out->append(e);
         return;
     }

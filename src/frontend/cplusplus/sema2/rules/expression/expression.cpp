@@ -242,6 +242,14 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     auto variable = found.first()->as_variable();
     if (variable)
         return new (context) VariableName(identifier, *variable);
+    /* [temp.param]/8: a non-type template parameter's name is a prvalue
+       of its type (value-dependent, [temp.dep.constexpr]/2) */
+    if (found.first()->as_template_parameter() ==
+        TemplateParameterKind::NonType) {
+        TemplateParameter parameter = found.first()->template_parameter();
+        return new (context) TemplateParameterValueNode(
+            identifier, parameter, context.bound_type(parameter.type));
+    }
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
     if (auto enumerator = found.first()->as_enumerator())
@@ -306,8 +314,21 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
+    /* [basic.scope.param]/1: it may name an earlier parameter, whose
+       names this analysis does not declare before the body */
+    if (context.after_first_parameter)
+        return context.not_yet(identifier, "basic.scope.param",
+                               "a name in a later parameter-declaration");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
+}
+
+Expression
+ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
+                                CheckedSpan<const Expression> operands,
+                                Optional<Type> type)
+{
+    return new (context) DependentOperationNode(at, form, op, operands, type);
 }
 
 /* the punctuator of a unary operator */
@@ -347,6 +368,11 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
+    DependentForm form = DependentForm::AddressOf;
+    if (star)
+        form = DependentForm::Indirection;
+    if (auto dependent = dependent_operation(written, form, 0, *operand))
+        return *dependent;
     Location at = context.location(written);
     /* [over.match.oper]/1: an operand of class type may find an
        operator function; /12: "If the operator is the operator ,, the
@@ -367,39 +393,44 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
                                       "('{}' invalid)",
                                       operand->type());
     }
+    return address_or_indirection(at, star, *operand);
+}
+
+/* [expr.unary.op]/1, /3: * or & of an analysed operand, not of class
+   type (an instantiation's, or the built-in operator chosen) */
+Analysed<Expression> ExpressionRules::address_or_indirection(Location at,
+                                                             bool star,
+                                                             Expression operand)
+{
     if (!star) {
         /* /3: "The operand of the unary & operator shall be an lvalue of
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
-        if (operand->category() != ValueCategory::Lvalue)
-            return context.ill_formed(syntax::unary_operand(written),
-                                      "expr.unary.op",
+        if (operand.category() != ValueCategory::Lvalue)
+            return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
-        if (auto field = designated_bit_field(*operand))
-            return context.ill_formed(syntax::unary_operand(written),
-                                      "class.bit",
+        if (auto field = designated_bit_field(operand))
+            return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
-        return new (context) AddressOf(at, *operand);
+        return new (context) AddressOf(at, operand);
     }
     /* /1: "The unary * operator performs indirection.  Its operand shall
        be a prvalue of type 'pointer to T', where T is an object or
        function type.  The operator yields an lvalue of type T"; an array
        or function operand is converted to a pointer first ([basic.lval]/6) */
     InitializationRules initialization(context);
-    auto pointer = initialization.pointer_value(*operand);
+    auto pointer = initialization.pointer_value(operand);
     if (!pointer)
         return pointer.failure();
     auto type = pointer->type().as_pointer();
     if (!type)
-        return context.ill_formed(syntax::unary_operand(written),
-                                  "expr.unary.op",
+        return context.ill_formed(operand.where(), "expr.unary.op",
                                   "indirection through an operand that is "
                                   "not a pointer");
     if (type->pointee().is_void())
-        return context.ill_formed(syntax::unary_operand(written),
-                                  "expr.unary.op",
+        return context.ill_formed(operand.where(), "expr.unary.op",
                                   "indirection through a pointer to void");
     return new (context) Indirection(at, *pointer, type->pointee());
 }
@@ -411,6 +442,19 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
+    /* [temp.res]/6: of a pointer, - and ~ are invalid whatever it points
+       to ([expr.unary.op]/8, /10): diagnosed at the definition, as clang
+       does, though the pointee is dependent */
+    Type operand_type = operand->type();
+    if (auto reference = operand_type.as_reference())
+        operand_type = reference->referred();
+    if (operand_type.as_pointer() &&
+        (op == UnaryOperator::Minus || op == UnaryOperator::Complement))
+        return invalid_argument(
+            context.location(syntax::unary_operator(written)), *operand);
+    if (auto dependent = dependent_operation(
+            written, DependentForm::Unary, static_cast<uint8_t>(op), *operand))
+        return *dependent;
     /* [over.match.oper]/2: an operand of class type finds an operator
        function, or none: with no conversion function, no built-in
        candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
@@ -428,11 +472,18 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
                                   "expression",
                                   operand->type());
     }
+    return unary_values(context.location(syntax::unary_operator(written)), op,
+                        *operand);
+}
+
+/* [expr.unary.op]/7-/10 of an analysed operand, not of class type */
+Analysed<Expression>
+ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
+{
     InitializationRules initialization(context);
-    auto value = initialization.pointer_value(*operand);
+    auto value = initialization.pointer_value(operand);
     if (!value)
         return value.failure();
-    Location at = context.location(syntax::unary_operator(written));
     Type type = value->type().unqualified();
     ConversionRules conversions(context);
     /* /9: "The operand of the logical negation operator ! is contextually
@@ -445,7 +496,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
         if (!converted)
             return converted.failure();
         if (!*converted)
-            return invalid_argument(written, *operand);
+            return invalid_argument(at, operand);
         return new (context) UnaryExpression(at, op, **converted, boolean);
     }
     /* /7: "The operand of the unary + operator shall have arithmetic,
@@ -460,12 +511,11 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        integral or unscoped enumeration type" */
     if (type.is_floating_point() && op != UnaryOperator::Complement) {
         if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
-            return context.not_yet(written, "expr.unary.op",
-                                   unmodelled->operation);
+            return context.not_yet(at, "expr.unary.op", unmodelled->operation);
         return new (context) UnaryExpression(at, op, operand_value, type);
     }
     if (!type.is_integral())
-        return invalid_argument(written, *operand);
+        return invalid_argument(at, operand);
     /* "Integral promotion is performed on integral or enumeration operands.
        ... The type of the result is the type of the promoted operand." */
     FundamentalType promoted = conversions.promoted(operand_value);
@@ -475,10 +525,9 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
 }
 
 /* clang: "invalid argument type 'T' to unary expression" */
-Failed ExpressionRules::invalid_argument(UnaryOperation written,
-                                         Expression operand)
+Failed ExpressionRules::invalid_argument(Location at, Expression operand)
 {
-    return context.ill_formed(syntax::unary_operator(written), "expr.unary.op",
+    return context.ill_formed(at, "expr.unary.op",
                               "invalid argument type '{}' to unary expression",
                               operand.type());
 }

@@ -14,7 +14,12 @@
  * instantiated yet.
  */
 #include "../declaration/declarations.h"
+#include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../basic/name-lookup.h"
+#include "templates.h"
+#include "../../context/encodable.h"
+#include "../../context/specializations.h"
 #include <algorithm>
 #include <ranges>
 
@@ -35,6 +40,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        scope */
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
+    if (!default_arguments(written.template_head(), &parameters))
+        return;
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
             context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -50,6 +57,288 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
             context.not_yet(d, "temp.alias", "an alias template");
         },
     });
+}
+
+/* [temp.mem]/1: "A template can be declared within a class or class
+   template; such a template is called a member template"; of a member
+   function template's definition, its body analysed with the class's
+   other member functions' once the class is complete ([class.mem]/7) */
+Optional<MemberFunctionBody>
+DeclarationRules::member_template(syntax::TemplateDeclaration written)
+{
+    if (written.concept_definition()) {
+        context.not_yet(written.concept_definition(), "temp.concept",
+                        "a concept-definition");
+        return none_value;
+    }
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
+    if (!template_head(written.template_head(), &parameters))
+        return none_value;
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
+    if (!default_arguments(written.template_head(), &parameters))
+        return none_value;
+    /* [temp.mem]/1: a member class template */
+    if (MemberSimpleDeclaration d =
+            syntax::templated_member_declaration(written)) {
+        if (d.attribute_specifier_seq() || !d.decl_specifier_seq() ||
+            d.member_declarator_list()) {
+            context.not_yet(d, "temp.mem",
+                            "a member template other than a member function "
+                            "template's definition or a member class "
+                            "template");
+            return none_value;
+        }
+        class_template(d.decl_specifier_seq(), parameters);
+        return none_value;
+    }
+    Optional<MemberFunctionBody> body;
+    written.declaration().visit(Overloaded{
+        [&](syntax::Declaration other) {
+            context.not_yet(other, "temp.mem",
+                            "a member template other than a member function "
+                            "template's definition");
+        },
+        [&](FunctionDefinition d) {
+            body = member_function_template(d, parameters);
+        },
+    });
+    return body;
+}
+
+Optional<MemberFunctionBody> DeclarationRules::member_function_template(
+    FunctionDefinition d, const ScratchFrame<TemplateParameter> &parameters)
+{
+    if (d.attribute_specifier_seq() || d.virt_specifier_seq() ||
+        d.requires_clause() || !d.decl_specifier_seq()) {
+        context.not_yet(d, "temp.mem", "this member function template");
+        return none_value;
+    }
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(d.decl_specifier_seq(), true, specifiers);
+    if (!return_type)
+        return none_value;
+    auto meaning = declarator(d.declarator(), *return_type);
+    if (!meaning)
+        return none_value;
+    /* [temp.mem]/3: "A member function template shall not be virtual" */
+    if (specifiers.virtual_) {
+        context.ill_formed(specifiers.virtual_, "temp.mem",
+                           "'virtual' cannot be specified on member function "
+                           "templates");
+        return none_value;
+    }
+    if (specifiers.typedef_ || specifiers.friend_ ||
+        specifiers.storage.kind != StorageClass::None || !meaning->function) {
+        context.not_yet(d, "temp.mem", "this member function template");
+        return none_value;
+    }
+    if (!function_template_alone(*meaning))
+        return none_value;
+    auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                   parameters, true);
+    if (!declared)
+        return none_value;
+    Function pattern =
+        function_pattern(*declared, *meaning, specifiers.constexpr_.kind);
+    pattern.mark_inline(context);
+    return MemberFunctionBody{.function = pattern,
+                              .parameters = meaning->parameters,
+                              .body = d.function_body()};
+}
+
+/*
+ * [temp.explicit]/2:
+ *
+ *     explicit-instantiation:
+ *         'extern'_opt 'template' declaration
+ *
+ * "If the explicit instantiation is for a class or member class, the
+ * elaborated-type-specifier in the declaration shall include a
+ * simple-template-id; otherwise, the declaration shall be a
+ * simple-declaration whose init-declarator-list comprises a single
+ * init-declarator that does not have an initializer" (/4)
+ */
+Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
+{
+    bool definition = !syntax::explicit_instantiation_declaration(written);
+    Checked result = done;
+    written.declaration().visit(Overloaded{
+        [&](syntax::Declaration other) {
+            result = context.not_yet(other, "temp.explicit",
+                                     "this explicit-instantiation");
+        },
+        [&](SimpleDeclaration d) {
+            if (d.attribute_specifier_seq() || !d.decl_specifier_seq()) {
+                result = context.not_yet(d, "temp.explicit",
+                                         "this explicit-instantiation");
+                return;
+            }
+            Restore<bool> template_ids(instantiating, true);
+            SyntaxElement list = syntax::init_declarator_list(d);
+            DeclSpecifiers specifiers;
+            auto type = decl_specifier_seq(d.decl_specifier_seq(),
+                                           static_cast<bool>(list), specifiers);
+            if (!type) {
+                result = type.failure();
+                return;
+            }
+            /* /3: "An explicit instantiation shall not use a
+               storage-class-specifier ... An explicit instantiation of a
+               function template ... shall not use the inline, constexpr,
+               or consteval specifiers" */
+            if (specifiers.storage.kind != StorageClass::None ||
+                specifiers.typedef_ || specifiers.friend_ ||
+                specifiers.virtual_ ||
+                specifiers.constexpr_.kind != ConstexprKind::None) {
+                result =
+                    context.not_yet(d.decl_specifier_seq(), "temp.explicit",
+                                    "an explicit instantiation with "
+                                    "these specifiers");
+                return;
+            }
+            if (!list) {
+                auto c = type->as_class();
+                if (!c || !c->specialization()) {
+                    result = context.not_yet(d, "temp.explicit",
+                                             "this explicit-instantiation");
+                    return;
+                }
+                result = explicitly_instantiated_class(*c, d, definition);
+                return;
+            }
+            result = explicitly_instantiated_function(d, *type, definition);
+        },
+    });
+    return result;
+}
+
+/* [temp.explicit]/12: "An explicit instantiation definition that names a
+   class template specialization explicitly instantiates the class
+   template specialization and is an explicit instantiation definition of
+   only those members that have been defined at the point of
+   instantiation" */
+Checked DeclarationRules::explicitly_instantiated_class(Class c,
+                                                        SyntaxElement at,
+                                                        bool definition)
+{
+    TemplateRules templates(context);
+    /* [temp.explicit]/12: the class instantiated first */
+    if (definition)
+        if (Checked made = templates.complete(c); !made)
+            return made.failure();
+    Specializations published(context);
+    for (Declaration member : c.members()) {
+        auto f = member.as_function();
+        if (!f)
+            continue;
+        Optional<Declaration> from = member.instantiated_from();
+        if (!from || !from->as_function() || !from->as_function()->body())
+            continue;
+        if (!definition) {
+            /* /11: of one not instantiated here before */
+            if (f->explicitly() == Explicitly::No)
+                published.explicitly(*f, Explicitly::InstantiatedElsewhere);
+            continue;
+        }
+        published.explicitly(*f, Explicitly::Instantiated);
+        if (Checked defined = templates.define(*f); !defined) {
+            context.note(context.location(at),
+                         "in instantiation of member function '{}' "
+                         "requested here",
+                         member);
+            return defined.failure();
+        }
+    }
+    return done;
+}
+
+/* [temp.explicit]/4: "If the explicit instantiation is for a function or
+   member function, the unqualified-id in the declarator shall be either a
+   template-id or, where all template arguments can be deduced, a
+   template-name"; [temp.deduct.decl]/1: the arguments deduced from the
+   declaration's type */
+Checked DeclarationRules::explicitly_instantiated_function(
+    SimpleDeclaration written, Type returns, bool definition)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    syntax::init_declarators(syntax::init_declarator_list(written),
+                             &declarators);
+    if (declarators.size() != 1 ||
+        syntax::init_declarator_parts(declarators[0]).initializer)
+        return context.ill_formed(written, "temp.explicit",
+                                  "an explicit instantiation of more than "
+                                  "one declarator or with an initializer");
+    auto meaning = declarator(
+        syntax::init_declarator_parts(declarators[0]).declarator, returns);
+    if (!meaning)
+        return meaning.failure();
+    if (!meaning->function) {
+        context.drop_parameters(meaning->parameters);
+        return context.not_yet(meaning->id, "temp.explicit",
+                               "an explicit instantiation of a variable");
+    }
+    auto named = named_specialization(*meaning, none_value, none_value);
+    if (!named) {
+        context.drop_parameters(meaning->parameters);
+        return named.failure();
+    }
+    SyntaxElement id = named->id;
+    Optional<Function> chosen = named->chosen;
+    uint32_t matches = named->matches;
+    Name name = named->name;
+    /* (clang: "explicit instantiation of 'f' does not refer to a function
+       template, variable template, member function, member class, or
+       static data member") */
+    if (matches != 1)
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation of '{}' does not "
+                                  "refer to a function template, variable "
+                                  "template, member function, member class, "
+                                  "or static data member",
+                                  name);
+    /* /4: "If the name declared in the explicit instantiation is an
+       unqualified name, the explicit instantiation shall appear in the
+       namespace where its template is declared or, if that namespace is
+       inline ([namespace.def]), any namespace from its enclosing
+       namespace set" */
+    if (!in_namespace_of(context.scope(), *chosen))
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation of '{}' must "
+                                  "occur in its template's namespace",
+                                  Declaration(*chosen));
+    TemplateRules templates(context);
+    Specializations published(context);
+    if (!definition) {
+        /* /11: of one not instantiated here before */
+        if (chosen->explicitly() == Explicitly::No)
+            published.explicitly(*chosen, Explicitly::InstantiatedElsewhere);
+        return done;
+    }
+    published.explicitly(*chosen, Explicitly::Instantiated);
+    if (Checked defined = templates.define(*chosen); !defined) {
+        context.note(context.location(id),
+                     "in instantiation of function template "
+                     "specialization '{}' requested here",
+                     Declaration(*chosen));
+        return defined.failure();
+    }
+    return done;
+}
+
+/* [temp.param]: the position of the next parameter of the template-head
+   being read: its depth the template-heads enclosing it (each a region of
+   template parameters, [temp.local]/6), its index the parameters before
+   it */
+static TemplateParameterPosition
+next_position(Scope current, const ScratchFrame<TemplateParameter> &parameters)
+{
+    uint16_t depth = 0;
+    for (Optional<Scope> s = current; s; s = s->enclosing())
+        if (s->is_template_parameters())
+            depth++;
+    return {.depth = depth, .index = static_cast<uint16_t>(parameters.size())};
 }
 
 /*
@@ -83,6 +372,53 @@ DeclarationRules::template_head(syntax::TemplateHead written,
                     "redeclaration of a template parameter");
             }
         }
+    return done;
+}
+
+/* [temp.param]/12: "A default template-argument is a template-argument
+   ([temp.arg]) specified after = in a template-parameter"; analysed here,
+   in the parameters' scope, for each use to substitute the arguments
+   before it into ([temp.deduct]/5) */
+Checked
+DeclarationRules::default_arguments(syntax::TemplateHead written,
+                                    ScratchFrame<TemplateParameter> *parameters)
+{
+    uint32_t i = 0;
+    for (syntax::TemplateParameter p :
+         written.template_parameter_list().template_parameters()) {
+        TemplateParameter parameter = (*parameters)[i];
+        Checked analysed = p.visit(Overloaded{
+            [&](syntax::TemplateParameter) -> Checked { return done; },
+            [&](TypeParameter t) -> Checked {
+                SyntaxElement given =
+                    syntax::type_parameter_parts(t).default_argument;
+                if (!given)
+                    return done;
+                Analysed<Type> type = type_id(given);
+                if (given.is_token())
+                    type = simple_type_specifier(given);
+                if (!type)
+                    return type.failure();
+                parameter.default_type = type->stored();
+                return done;
+            },
+            [&](ParameterDeclaration d) -> Checked {
+                SyntaxElement given =
+                    syntax::parameter_declaration_parts(d).default_argument;
+                if (!given)
+                    return done;
+                auto value = ExpressionRules(context).expression(given);
+                if (!value)
+                    return value.failure();
+                parameter.default_value = value->index();
+                return done;
+            },
+        });
+        if (!analysed)
+            return analysed.failure();
+        parameters->set(i, parameter);
+        i++;
+    }
     return done;
 }
 
@@ -137,6 +473,8 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
     TemplateParameter parameter{.kind = TemplateParameterKind::Type,
                                 .name = none_value,
                                 .where = context.location(written),
+                                .position =
+                                    next_position(context.scope(), *parameters),
                                 .pack = false,
                                 .default_argument = none_value};
     syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
@@ -181,6 +519,8 @@ Checked DeclarationRules::non_type_parameter(
     TemplateParameter parameter{.kind = TemplateParameterKind::NonType,
                                 .name = none_value,
                                 .where = context.location(written),
+                                .position =
+                                    next_position(context.scope(), *parameters),
                                 .pack = false,
                                 .default_argument = none_value};
     syntax::ParameterDeclarationParts parts =
@@ -202,6 +542,7 @@ Checked DeclarationRules::non_type_parameter(
         return context.ill_formed(parameter.where, "temp.param",
                                   "a non-type template parameter of type void");
     }
+    parameter.type = type->stored();
     parameters->append(parameter);
     return done;
 }
@@ -262,11 +603,16 @@ void DeclarationRules::templated_simple_declaration(
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
-        (void)template_named(meaning->id, DeclarationKind::Function, parameters,
-                             false);
+        auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                       parameters, false);
+        if (declared)
+            (void)function_pattern(*declared, *meaning,
+                                   specifiers.constexpr_.kind);
         return;
     }
     if (!defaults_in_order(parameters))
+        return;
+    if (Checked made = TemplateRules(context).complete(*type); !made)
         return;
     if (!type->is_complete()) {
         context.ill_formed(meaning->id, "basic.def",
@@ -338,9 +684,14 @@ void DeclarationRules::class_template(
                 context.not_yet(s, "temp.class", "this class template's head");
                 return;
             }
-            if (template_named(s.class_head().identifier(),
-                               DeclarationKind::Class, parameters, true))
-                (void)class_specifier(s);
+            auto declared =
+                template_named(s.class_head().identifier(),
+                               DeclarationKind::Class, parameters, true);
+            if (!declared)
+                return;
+            /* [temp.class]: the class specializations are made from */
+            if (auto pattern = class_specifier(s))
+                context.set_pattern(*declared, *pattern);
         },
         [&](ElaboratedClassSpecifier s) {
             if (!s.identifier()) {
@@ -389,23 +740,102 @@ void DeclarationRules::templated_function_definition(
                         "no function");
         return;
     }
-    if (!function_template_alone(*meaning) ||
-        !template_named(meaning->id, DeclarationKind::Function, parameters,
-                        true))
+    if (!function_template_alone(*meaning))
         return;
-    /* [temp.res]/8: the definition is checked as far as it is not
-       dependent; nothing of it is kept until instantiation */
+    auto declared = template_named(meaning->id, DeclarationKind::Function,
+                                   parameters, true);
+    if (!declared)
+        return;
+    Function pattern =
+        function_pattern(*declared, *meaning, specifiers.constexpr_.kind);
+    /* [temp.res]/8: the definition is analysed once, into the pattern's
+       body of dependent nodes ([temp.dep]) that each specialization's
+       definition is instantiated from ([temp.inst]) */
     (void)function_body(written.function_body(), meaning->type,
-                        meaning->parameters, none_value);
+                        meaning->parameters, pattern);
+}
+
+/* [temp.pre]: the function a function template's specializations are
+   made from, declared once (a later declaration's parameters are the
+   first's: [temp.over.link]) in the parameters' region, where no lookup
+   finds it */
+Function DeclarationRules::function_pattern(Template declared,
+                                            const DeclaratorMeaning &meaning,
+                                            ConstexprKind constexpr_kind)
+{
+    if (auto earlier = declared.pattern()) {
+        context.drop_parameters(meaning.parameters);
+        return *earlier->as_function();
+    }
+    Function pattern = context.declare_hidden_function(
+        context.scope(), context.location(meaning.id), context.name(meaning.id),
+        meaning.type, meaning.parameters, constexpr_kind);
+    context.set_pattern(declared, pattern);
+    return pattern;
 }
 
 /* [temp.over.link]/1: "It is possible to overload function templates so
    that two different function template specializations have the same
    type": until their signatures are compared, a function template with
    parameters is analysed only as the first declaration of its name */
+/* [abi:expressions]: a dependent template argument of `type`
+   (through its compound types) that the mangler has no production for is
+   refused here, where the function template is declared, not met while
+   lowering (context/encodable.h) */
+Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
+{
+    if (auto pointer = type.as_pointer())
+        return signature_encodable(pointer->pointee(), at);
+    if (auto reference = type.as_reference())
+        return signature_encodable(reference->referred(), at);
+    if (auto array = type.as_array()) {
+        /* (a value-dependent bound is written as its expression) */
+        if (array->has_dependent_bound() &&
+            !encodable_expression(context.expression(array->dependent_bound())))
+            return context.not_yet(at, "abi:expressions",
+                                   "a function template whose signature has "
+                                   "this dependent array bound");
+        return signature_encodable(array->element(), at);
+    }
+    if (auto function = type.as_function_type()) {
+        if (Checked c = signature_encodable(function->return_type(), at); !c)
+            return c;
+        for (Type parameter : function->parameter_types())
+            if (Checked c = signature_encodable(parameter, at); !c)
+                return c;
+        return done;
+    }
+    auto written = type.as_dependent_specialization();
+    if (!written)
+        return done;
+    for (TemplateArgument argument :
+         context.specialization(*written).arguments()) {
+        if (argument.kind == TemplateArgumentKind::Type) {
+            if (Checked c =
+                    signature_encodable(context.bound_type(argument.type), at);
+                !c)
+                return c;
+            continue;
+        }
+        if (argument.kind == TemplateArgumentKind::Expression &&
+            !encodable_expression(context.expression(*argument.dependent)))
+            return context.not_yet(at, "abi:expressions",
+                                   "a function template whose signature has "
+                                   "this dependent template argument");
+    }
+    return done;
+}
+
 Checked
 DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
 {
+    if (Checked encodable = signature_encodable(meaning.type, meaning.id);
+        !encodable)
+        return encodable;
+    for (Parameter parameter : context.parameter_list(meaning.parameters))
+        if (Checked encodable = signature_encodable(parameter.type, meaning.id);
+            !encodable)
+            return encodable;
     ParameterList list = context.parameter_list(meaning.parameters);
     if (list.empty() && !list.variadic())
         return done;

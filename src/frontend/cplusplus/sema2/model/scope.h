@@ -23,6 +23,8 @@ enum class ScopeKind : uint8_t {
     Enumeration,        /* [basic.scope.enum] */
 };
 
+class Class;
+
 class Scope : public Handle<ScopeIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Scope)
@@ -30,6 +32,9 @@ class Scope : public Handle<ScopeIndex>
         : Handle<ScopeIndex>(storage, record)
     {
     }
+    /* [namespace.memdef]/3: the class of this name a friend declaration
+       first declared, a member of it no lookup finds yet */
+    Optional<Class> hidden_class(Name name) const;
     /* [basic.scope.namespace]/4: the outermost declarative region, the
        global namespace's */
     bool is_global() const;

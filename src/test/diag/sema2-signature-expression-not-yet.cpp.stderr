@@ -1,0 +1,1 @@
+sema2-signature-expression-not-yet.cpp:6:24: error: -fsema2 does not analyse a function template whose signature has this dependent template argument yet [abi:expressions]

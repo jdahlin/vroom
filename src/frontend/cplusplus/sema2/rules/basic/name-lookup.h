@@ -22,10 +22,18 @@ class NameLookup
     /* [basic.lookup.unqual]/1: the declarations of this name in the
        current scope or, outward, the first scope enclosing it that has
        one, a function's overloads among them ([over.load]) */
-    Analysed<LookupResult> unqualified(Name name, SyntaxElement at);
+    Analysed<LookupResult> unqualified(Name name, Location at);
+    Analysed<LookupResult> unqualified(Name name, SyntaxElement at)
+    {
+        return unqualified(name, context.location(at));
+    }
     /* [namespace.def]/7: the declarations of this name in `region` and its
        inline namespace set; in more than one of them: not yet, at `at` */
-    Analysed<LookupResult> in_scope(Scope region, Name name, SyntaxElement at);
+    Analysed<LookupResult> in_scope(Scope region, Name name, Location at);
+    Analysed<LookupResult> in_scope(Scope region, Name name, SyntaxElement at)
+    {
+        return in_scope(region, name, context.location(at));
+    }
     /* [basic.lookup.argdep]/2: the namespace `region` added to the
        associated namespaces `set`, with the inline namespaces around and
        in it, transitively (each one added is an associated namespace the
@@ -35,7 +43,7 @@ class NameLookup
   private:
     /* the declaration of `name` in `region`'s inline namespace set, into
        `found` */
-    Checked inline_namespace_set(Scope region, Name name, SyntaxElement at,
+    Checked inline_namespace_set(Scope region, Name name, Location at,
                                  Optional<Declaration> &found);
     Context &context;
 };

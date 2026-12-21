@@ -3,7 +3,11 @@
  * is.
  */
 #include "context.h"
+#include "class-layout.h"
+#include "lists.h"
 #include "expression-nodes.h"
+#include "../storage/expression-shape.h"
+#include "statement-nodes.h"
 
 #include <algorithm>
 #include <ranges>
@@ -59,9 +63,10 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
-void *ExpressionNode::operator new(size_t size, Context &context)
+void *StagedNode::operator new(size_t size, Context &context)
 {
-    static_assert(sizeof(ExpressionNode) <= 64);
+    /* (the largest node: a slot holds it) */
+    check_element(size <= 64);
     (void)size;
     /* a header of 16 bytes holds the context, the node follows it */
     auto *slot = static_cast<unsigned char *>(context.node_slot());
@@ -70,15 +75,17 @@ void *ExpressionNode::operator new(size_t size, Context &context)
     return slot + 16;
 }
 
-Context *ExpressionNode::header_context(const ExpressionNode *node)
+Context *StagedNode::header_context(const void *node)
 {
     Context *made{};
     /* the node's storage is a slot after its header */
-    memcpy(&made,
-           static_cast<const unsigned char *>(static_cast<const void *>(node)) -
-               16,
-           sizeof made);
+    memcpy(&made, static_cast<const unsigned char *>(node) - 16, sizeof made);
     return made;
+}
+
+Statement::Statement(const StatementNode *made)
+    : Statement(made->context->append(made->record))
+{
 }
 
 Expression::Expression(const ExpressionNode *made)
@@ -128,134 +135,19 @@ LvalueToRvalue::LvalueToRvalue(Expression glvalue)
             glvalue.type());
 }
 
-/* a run of a list: the elements' indexes, appended together */
-template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements, CheckedSpan<const H> handles)
+Statement Context::append(const Storage::StatementRecord &record)
 {
-    Run<Element> run{.first = elements.next(), .count = handles.size()};
-    for (H handle : handles)
-        elements.append(handle.index());
-    return run;
-}
-template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements,
-                         const ScratchFrame<H> &handles)
-{
-    return list(elements, handles.span());
+    return {storage, storage.statements.append(record)};
 }
 
-void Context::make_constructor(Function function, Class of)
+Run<StatementIndex> Context::listed(CheckedSpan<const Statement> statements)
 {
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .constructor = true;
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    record.constructors++;
-    /* [class.default.ctor]/1: "If there is no user-declared constructor for
-       class X, a non-explicit constructor having no parameters is
-       implicitly declared as defaulted"; a declared one is not trivial
-       (/3: "not user-provided"; make_defaulted's is) */
-    ParameterList parameters = function.parameters();
-    if (parameters.empty() && !parameters.variadic()) {
-        record.default_constructor = function.index();
-        record.nontrivial_default_constructor = true;
-    }
-    /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
-       a copy constructor if its first parameter is of type X&, const X&,
-       volatile X& or const volatile X&, and either there are no other
-       parameters or else all other parameters have default arguments";
-       /2, a move constructor's, is X&& (default arguments are not
-       analysed yet: one parameter) */
-    if (parameters.size() != 1 || parameters.variadic())
-        return;
-    auto reference = (*parameters.begin()).type.as_reference();
-    if (reference &&
-        reference->referred().unqualified() == Type::of_class(of)) {
-        record.copy_constructor_declared = true;
-        record.nontrivial_copy = true;
-        if (reference->is_lvalue())
-            record.lvalue_copy_constructor = true;
-        else
-            record.move_constructor = function.index();
-    }
+    return list(storage.statement_lists, statements);
 }
 
-void Context::make_destructor(Function function, Class of)
+Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 {
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    record.destructor = function.index();
-    record.nontrivial_destructor = true;
-}
-
-void Context::make_defaulted(Function function, Class of)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    storage.functions[d.detail.function_record()].defaulted = true;
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    /* [class.dtor]/8: trivial "if it is not user-provided and if: the
-       destructor is not virtual" and its subobjects' are */
-    if (function.name().is_destructor()) {
-        record.nontrivial_destructor = function.is_virtual();
-        return;
-    }
-    if (!function.is_constructor())
-        return;
-    if (function.parameters().empty()) {
-        record.nontrivial_default_constructor = false;
-        return;
-    }
-    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
-       is not user-provided" (and its subobjects' are, decided at the
-       class's closing brace): not trivial while another is user-provided */
-    bool provided = false;
-    for (Declaration member : of.members()) {
-        auto other = member.as_function();
-        if (!other || !other->is_constructor() || other->is_defaulted())
-            continue;
-        ParameterList parameters = other->parameters();
-        if (parameters.size() != 1 || parameters.variadic())
-            continue;
-        auto reference = (*parameters.begin()).type.as_reference();
-        provided = provided ||
-                   (reference &&
-                    reference->referred().unqualified() == Type::of_class(of));
-    }
-    record.nontrivial_copy = provided;
-}
-
-void Context::member_initializers(Function constructor,
-                                  CheckedSpan<const Declaration> initialized,
-                                  CheckedSpan<const Expression> initializers)
-{
-    Storage::FunctionRecord &record =
-        storage.functions[storage.declarations[constructor.index()]
-                              .detail.function_record()];
-    /* (the two lists in step: Function::member_initializer) */
-    check_element(initialized.size() == initializers.size());
-    record.initialized = list(storage.variable_lists, initialized);
-    record.initializers = list(storage.expression_lists, initializers);
-}
-
-/* an operand's index, or none */
-static Optional<ExpressionIndex> index_of(Optional<Expression> e)
-{
-    if (!e)
-        return none_value;
-    return e->index();
-}
-
-Statement Context::expression_statement(Location at,
-                                        Optional<Expression> operand)
-{
-    return Statement(storage, storage.statements.append(
-                                  {.kind = StatementKind::Expression,
-                                   .where = at,
-                                   .payload = {.operand = index_of(operand)}}));
+    return list(storage.variable_lists, variables);
 }
 
 void Context::initialize_variable(Variable variable, Expression initializer)
@@ -275,97 +167,6 @@ void Context::default_member_initializer(DataMember member,
         .classes[storage.declarations[member.scope().owner()->index()]
                      .detail.class_record()]
         .nontrivial_default_constructor = true;
-}
-
-Statement Context::return_statement(Location at, Optional<Expression> operand)
-{
-    return Statement(storage, storage.statements.append(
-                                  {.kind = StatementKind::Return,
-                                   .where = at,
-                                   .payload = {.operand = index_of(operand)}}));
-}
-
-Statement Context::loop_statement(StatementKind kind, Location at,
-                                  Optional<Statement> init,
-                                  Optional<Expression> condition,
-                                  Optional<Expression> increment,
-                                  Statement body)
-{
-    Optional<StatementIndex> init_index;
-    if (init)
-        init_index = init->index();
-    return Statement(storage,
-                     storage.statements.append(
-                         {.kind = kind,
-                          .where = at,
-                          .payload = {.loop = {.init = init_index,
-                                               .condition = index_of(condition),
-                                               .increment = index_of(increment),
-                                               .body = body.index()}}}));
-}
-
-Statement Context::case_statement(Location at, Optional<uint64_t> value,
-                                  Statement labeled)
-{
-    uint64_t bits = value.value_or(0);
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = StatementKind::Case,
-             .where = at,
-             .payload = {.labeled = {.low = static_cast<uint32_t>(bits),
-                                     .high = static_cast<uint32_t>(bits >> 32),
-                                     .is_default = !value,
-                                     .statement = labeled.index()}}}));
-}
-
-Statement Context::jump(StatementKind kind, Location at)
-{
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = kind, .where = at, .payload = {.operand = none_value}}));
-}
-
-Statement Context::if_statement(Location at, Optional<Statement> init,
-                                Expression condition, Statement then,
-                                Optional<Statement> otherwise)
-{
-    Optional<StatementIndex> init_index;
-    if (init)
-        init_index = init->index();
-    Optional<StatementIndex> otherwise_index;
-    if (otherwise)
-        otherwise_index = otherwise->index();
-    return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = StatementKind::If,
-             .where = at,
-             .payload = {.selection = {.init = init_index,
-                                       .condition = condition.index(),
-                                       .then = then.index(),
-                                       .otherwise = otherwise_index}}}));
-}
-
-Statement Context::compound_statement(Location at,
-                                      const ScratchFrame<Statement> &statements)
-{
-    Run<StatementIndex> run = list(storage.statement_lists, statements);
-    return Statement(
-        storage, storage.statements.append({.kind = StatementKind::Compound,
-                                            .where = at,
-                                            .payload = {.statements = run}}));
-}
-
-Statement Context::declaration_statement(Location at,
-                                         const ScratchFrame<Variable> &declared)
-{
-    Run<DeclarationIndex> run = list(storage.variable_lists, declared);
-    return Statement(
-        storage, storage.statements.append({.kind = StatementKind::Declaration,
-                                            .where = at,
-                                            .payload = {.variables = run}}));
 }
 
 void Context::enter_function(Type returns, ParameterList parameters)
@@ -497,6 +298,17 @@ FunctionParameters Context::parameters_start() const
 
 void Context::add_parameter(FunctionParameters &list, Parameter parameter)
 {
+    /* (a list is one run: when another was made after its last parameter,
+       an instantiation's while this one's declarator is read, its
+       parameters so far are moved to the end) */
+    if (!(list.first.after(list.count) == storage.parameters.next())) {
+        ParameterIndex moved = storage.parameters.next();
+        for (uint32_t i = 0; i < list.count; i++) {
+            ParameterRecord copy = storage.parameters[list.first.after(i)];
+            storage.parameters.append(copy);
+        }
+        list.first = moved;
+    }
     storage.parameters.append({.type = parameter.type.stored(),
                                .where = parameter.where,
                                .name = parameter.name});
@@ -536,14 +348,6 @@ Function Context::declare_function(Location at, Name name, Type returns,
                              .internal = internal}));
 }
 
-void Context::make_inline(Function function)
-{
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .inline_ = true;
-}
-
 Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           Type returns,
                                           FunctionParameters parameters,
@@ -559,28 +363,12 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
 
 void Context::befriend(Class of, Declaration friend_)
 {
-    if (is_friend(of, friend_))
+    if (of.is_friend(friend_))
         return;
     Storage::ClassRecord &c =
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     c.friends = storage.friends.append(
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
-}
-
-Optional<FriendIndex> Context::first_friend(Class of) const
-{
-    return storage
-        .classes[storage.declarations[of.index()].detail.class_record()]
-        .friends;
-}
-
-bool Context::is_friend(Class of, Declaration d) const
-{
-    for (Optional<FriendIndex> f = first_friend(of); f;
-         f = storage.friends[*f].next)
-        if (storage.friends[*f].friend_ == d.index())
-            return true;
-    return false;
 }
 
 Optional<Function> Context::hidden_friend(Scope target, Name name,
@@ -612,18 +400,6 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
     current = outer;
     hide(declared);
     return {storage, declared};
-}
-
-Optional<Class> Context::hidden_class(Scope target, Name name) const
-{
-    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
-         d; d = storage.declarations[*d].next) {
-        Declaration declared(storage, *d);
-        if (declared.name() == name)
-            if (auto c = declared.as_class())
-                return c;
-    }
-    return none_value;
 }
 
 void Context::reveal(Declaration hidden)
@@ -663,58 +439,6 @@ void Context::make_final(Class c)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]
         .final_ = true;
-}
-
-void Context::make_virtual(Function function, Class of, Optional<uint32_t> slot,
-                           bool final_)
-{
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[of.index()].detail.class_record()];
-    Storage::FunctionRecord &f =
-        storage.functions[storage.declarations[function.index()]
-                              .detail.function_record()];
-    record.polymorphic = true;
-    if (auto primary = of.primary_base())
-        record.vtable_functions =
-            std::max(record.vtable_functions, primary->vtable_functions());
-    f.virtual_ = true;
-    f.final_ = final_;
-    if (slot) {
-        f.vtable_slot = *slot;
-        return;
-    }
-    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
-    f.vtable_slot = record.vtable_functions;
-    record.vtable_functions++;
-    if (function.name().is_destructor())
-        record.vtable_functions++;
-}
-
-void Context::make_static_member(Function function)
-{
-    storage
-        .functions[storage.declarations[function.index()]
-                       .detail.function_record()]
-        .static_member = true;
-}
-
-void Context::define_function(Function function, Statement body,
-                              FunctionParameters parameters,
-                              Scope parameter_scope)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    Storage::FunctionRecord &f = storage.functions[d.detail.function_record()];
-    f.body = body.index();
-    f.definition_parameters = parameters;
-    f.parameter_scope = parameter_scope.index();
-}
-
-void Context::delete_function(Function function)
-{
-    Storage::DeclarationRecord &d = storage.declarations[function.index()];
-    d.defined = true;
-    storage.functions[d.detail.function_record()].deleted = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,
@@ -835,11 +559,71 @@ Scope Context::template_parameter_scope(
     for (TemplateParameter parameter : parameters)
         if (parameter.name)
             declare(*parameter.name, parameter.where,
-                    {.detail =
-                         DeclarationDetail::template_parameter(parameter.kind),
+                    {.detail = DeclarationDetail::template_parameter(
+                         storage.template_parameters.append(parameter)),
                      .defined = true,
                      .internal = false});
     return region;
+}
+
+void Context::set_pattern(Template declared, Declaration pattern)
+{
+    storage
+        .templates[storage.declarations[declared.index()]
+                       .detail.template_record()]
+        .pattern = pattern.index();
+}
+
+void Context::instantiated_from(Declaration made, Declaration pattern)
+{
+    const DeclarationDetail &detail = storage.declarations[made.index()].detail;
+    if (made.as_function())
+        storage.functions[detail.function_record()].instantiated_from =
+            pattern.index();
+    else if (made.as_data_member() || made.as_variable())
+        storage.variables[detail.variable_record()].instantiated_from =
+            pattern.index();
+    else if (made.as_template())
+        storage.templates[detail.template_record()].instantiated_from =
+            pattern.index();
+}
+
+/* (the children's places in a record of each kind, in their order) */
+Expression Context::rebuilt(Expression e,
+                            CheckedSpan<const Expression> operands, Type type,
+                            Optional<Declaration> declaration)
+{
+    Storage::ExpressionRecord r = storage.expressions[e.index()];
+    r.type = type.stored();
+    r.lowering_nonconstant = false;
+    auto shape = expression_shape(r);
+    if (declaration && shape.declaration)
+        *shape.declaration = declaration->index();
+    check_element(operands.size() >= shape.field_count);
+    for (uint32_t i = 0; i < shape.field_count; i++)
+        *shape.fields[i] = operands[i].index();
+    if (shape.list) {
+        CheckedSpan<const Expression> tail(operands.data() + shape.field_count,
+                                           operands.size() - shape.field_count);
+        *shape.list = Run<ExpressionIndex>{};
+        if (!tail.empty())
+            *shape.list = listed(tail);
+    } else {
+        check_element(operands.size() == shape.field_count);
+    }
+    return {storage, storage.expressions.append(r)};
+}
+
+uint32_t Context::explicit_instantiation_count() const
+{
+    return static_cast<uint32_t>(explicit_instantiations.end() -
+                                 explicit_instantiations.begin());
+}
+
+Function Context::explicit_instantiation(uint32_t i) const
+{
+    check_element(i < explicit_instantiation_count());
+    return {storage, explicit_instantiations.begin()[i]};
 }
 
 void Context::redeclare_template(
@@ -853,10 +637,32 @@ void Context::redeclare_template(
     /* (the two lists in step) */
     for (auto [stored, parameter] : std::views::zip(
              storage.template_parameters.run(t.first, t.count), parameters))
-        if (parameter.default_argument)
+        if (parameter.default_argument) {
             stored.default_argument = parameter.default_argument;
+            stored.default_type = parameter.default_type;
+            stored.default_value = parameter.default_value;
+        }
     if (definition)
         d.defined = true;
+}
+
+Template Context::declare_member_template(Location at, Name name, Template from,
+                                          Declaration pattern)
+{
+    const Storage::TemplateRecord &t =
+        storage.templates[storage.declarations[from.index()]
+                              .detail.template_record()];
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = t.templated,
+                                  .first = t.first,
+                                  .count = t.count,
+                                  .pattern = pattern.index()});
+    DeclarationIndex declared =
+        declare(name, at,
+                {.detail = DeclarationDetail::template_(record),
+                 .defined = true,
+                 .internal = false});
+    return {storage, declared};
 }
 
 Class Context::declare_class(Location at, Name name, ClassKey key)
@@ -1060,7 +866,7 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
-    lay_out(defined);
+    ClassLayout(*this, defined).run();
     /* [class.default.ctor]/3: "A default constructor is trivial if ... for
        all the non-static data members of its class that are of class type
        (or array thereof), each such class has a trivial default
@@ -1132,146 +938,6 @@ Optional<ObjectLayout> Context::layout(Type type) const
     if (type.as_function_type())
         return none_value;
     return fundamental_layout(type.fundamental_type());
-}
-
-/*
- * [abi:class-types] II, IV for a class of no base class and no virtual
- * function (what the model has): each non-static data member in
- * declaration order at the next offset its alignment allows after the
- * ones before it (a union's all at 0), a reference as a pointer; the size
- * the end of the last, rounded up to the class's alignment, the largest
- * of its members'; a class of no data member takes one byte
- * ([intro.object]/8: a complete object has a nonzero size).  Ported from
- * abi/itanium/layout.cpp's data_member and finalization.
- */
-/* [abi:class-types]: a subobject of class `placed` at offset zero would
-   share it with an empty base there of a related type (the same, a base
-   of it, or one derived from it): Itanium moves it, the model does not
-   lay it out */
-static bool overlaps_empty(const OwnedArray<Class> &empty_at_zero, Class placed)
-{
-    bool overlaps = false;
-    for (const Class &empty : empty_at_zero)
-        overlaps = overlaps || Declaration(empty) == Declaration(placed) ||
-                   placed.derives_from(empty) || empty.derives_from(placed);
-    return overlaps;
-}
-
-void Context::lay_out(Class c)
-{
-    bool union_ = c.key() == ClassKey::Union;
-    /* (in bits: a bit-field ends within a byte) */
-    uint64_t data_bits = 0;
-    uint32_t alignment = 1;
-    /* [abi:class-types]: "If C is a dynamic class type: ... If C has
-       no primary base class, allocate the virtual table pointer for C at
-       offset zero, and set sizeof(C), align(C), and dsize(C) to the
-       appropriate values for a pointer" */
-    if (c.is_polymorphic() && !c.primary_base()) {
-        data_bits = 64;
-        alignment = 8;
-    }
-    /* [abi:class-types]: the non-virtual bases first, in declaration
-       order: an empty one at offset zero, another at the data size
-       rounded up to its alignment, which then grows by its data size
-       (dsize: a base's tail padding is reused unless it is a POD for
-       layout).  An empty base that a subobject of a related type at
-       offset zero would move is not laid out (the model refuses it) */
-    OwnedArray<Class> empty_at_zero;
-    BaseIndex at =
-        storage.classes[storage.declarations[c.index()].detail.class_record()]
-            .first_base;
-    for (BaseClass base : c.bases()) {
-        BaseRecord &record = storage.bases[at];
-        at = at.after(1);
-        /* (a base the model did not lay out leaves this one unlaid too) */
-        if (base.base.alignment() == 0)
-            return;
-        alignment = std::max(alignment, base.base.alignment());
-        if (base.base.is_empty()) {
-            if (overlaps_empty(empty_at_zero, base.base))
-                return;
-            empty_at_zero.append(base.base);
-            record.offset = 0;
-            continue;
-        }
-        uint64_t offset = ((data_bits + 7) / 8 + base.base.alignment() - 1) /
-                          base.base.alignment() * base.base.alignment();
-        if (offset == 0 && overlaps_empty(empty_at_zero, base.base))
-            return;
-        record.offset = offset;
-        data_bits = (offset + base.base.data_size()) * 8;
-    }
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto placed = layout(member->type());
-        if (!placed)
-            return;
-        Storage::VariableRecord &record =
-            storage.variables[storage.declarations[member->index()]
-                                  .detail.variable_record()];
-        alignment = std::max(alignment, placed->alignment);
-        /* [abi:class-types]: a bit-field "is allocated starting at the
-           next available bit" when it fits in a unit of its type's size
-           aligned to it, else at the next such unit (its width is at most
-           its type's: [class.bit]) */
-        if (uint8_t width = member->bit_width()) {
-            uint64_t unit = placed->size * 8;
-            uint64_t start = 0;
-            if (!union_)
-                start = data_bits;
-            if (start / unit != (start + width - 1) / unit)
-                start = (start + unit - 1) / unit * unit;
-            uint64_t unit_start = start / unit * unit;
-            record.value = unit_start / 8;
-            record.bit_shift = static_cast<uint8_t>(start - unit_start);
-            data_bits = std::max(data_bits, start + width);
-            continue;
-        }
-        uint64_t offset = 0;
-        if (!union_)
-            offset = ((data_bits + 7) / 8 + placed->alignment - 1) /
-                     placed->alignment * placed->alignment;
-        Type element = member->type();
-        while (auto array = element.as_array())
-            element = array->element();
-        if (auto inner = element.as_class();
-            inner && offset == 0 && overlaps_empty(empty_at_zero, *inner))
-            return;
-        record.value = offset;
-        data_bits = std::max(data_bits, (offset + placed->size) * 8);
-    }
-    uint64_t data_size = (data_bits + 7) / 8;
-    uint64_t size = (data_size + alignment - 1) / alignment * alignment;
-    if (!size)
-        size = alignment;
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[c.index()].detail.class_record()];
-    record.size = size;
-    record.alignment = alignment;
-    /* [abi:class-types] "POD for the purpose of layout": C++03's POD, an
-       aggregate of no base class, no private or protected non-static data
-       member, no default member initializer, its members' classes PODs */
-    bool pod = c.bases().empty() &&
-               (c.data_member_access() &
-                ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
-               c.has_trivial_default_constructor();
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type element = member->type();
-        while (auto array = element.as_array())
-            element = array->element();
-        if (auto inner = element.as_class())
-            pod = pod && inner->is_pod_for_layout();
-    }
-    record.pod_for_layout = pod;
-    record.data_size = data_size;
-    if (pod)
-        record.data_size = size;
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

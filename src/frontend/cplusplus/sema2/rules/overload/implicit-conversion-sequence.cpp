@@ -18,6 +18,7 @@
  * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
+#include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
 namespace cplusplus::sema2
@@ -100,9 +101,46 @@ bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
            context.pointer_to_throwing(*function) == to.unqualified();
 }
 
+/* [temp.inst]/2: a class is completed ("implicitly instantiated") where
+   "the completeness of the class type affects the semantics of the
+   program": a conversion between two classes (derived to base, through
+   pointers or a reference too), to a class (its constructors) or from
+   one (its conversion functions).  The same class on both sides (an
+   identity), a null pointer converted to a pointer to a class, or a
+   pointer to a class converted to void* inspects no class */
+Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
+{
+    bool through_pointer = static_cast<bool>(to.as_pointer());
+    Optional<Class> target;
+    if (auto pointer = to.as_pointer())
+        target = pointer->pointee().as_class();
+    else if (auto reference = to.as_reference())
+        target = reference->referred().as_class();
+    else
+        target = to.as_class();
+    Optional<Class> source;
+    /* (`from` may be an array, before its decay: no unqualified()) */
+    if (!through_pointer)
+        source = from.as_class();
+    else if (auto pointer = from.as_pointer())
+        source = pointer->pointee().as_class();
+    if (target && source && *target == *source)
+        return done;
+    TemplateRules templates(context);
+    if (target && (source || !through_pointer))
+        if (Checked made = templates.complete(*target); !made)
+            return made;
+    if (source && (target || !through_pointer))
+        if (Checked made = templates.complete(*source); !made)
+            return made;
+    return done;
+}
+
 Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                                                      Type parameter)
 {
+    if (Checked made = complete_inspected(argument.type(), parameter); !made)
+        return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
     return standard(argument, parameter);
@@ -380,6 +418,26 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     if (a.conversion.to_fixed_underlying != b.conversion.to_fixed_underlying)
         return prefer(a.conversion.to_fixed_underlying,
                       b.conversion.to_fixed_underlying);
+    /* /4.3: "If class B is derived directly or indirectly from class A,
+       conversion of B* to A* is better than conversion of B* to void*"
+       (of one argument: the same B*) */
+    ConversionKind ka = a.conversion.operation;
+    ConversionKind kb = b.conversion.operation;
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::PointerToVoid && ta.as_pointer())
+        return -1;
+    if (kb == ConversionKind::DerivedToBase &&
+        ka == ConversionKind::PointerToVoid && tb.as_pointer())
+        return 1;
+    /* /4.4.1: "conversion of C* to B* is better than conversion of C* to
+       A*" (B derived from A) */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_pointer() &&
+        tb.as_pointer() && !(ta == tb)) {
+        Type pa = ta.as_pointer()->pointee().unqualified();
+        Type pb = tb.as_pointer()->pointee().unqualified();
+        return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
+    }
     return 0;
 }
 

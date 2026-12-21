@@ -5,12 +5,16 @@
 #pragma once
 
 #include "declaration.h"
+#include "expression.h"
 #include "scope.h"
 #include "statement.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
+
+class Context;
 
 /* [dcl.constexpr]/2: a function declared constexpr or consteval (an
    immediate function) */
@@ -18,6 +22,15 @@ enum class ConstexprKind : uint8_t {
     None,
     Constexpr,
     Consteval,
+};
+
+/* [temp.expl.spec]/14: what an explicit specialization's own declaration
+   says of the specialization it declares, in place of its template's
+   (none: an implicit instantiation's or explicit instantiation's, as the
+   template) */
+struct SpecializationDeclared {
+    ConstexprKind constexpr_kind = ConstexprKind::None;
+    bool inline_ = false;
 };
 
 /* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
@@ -118,6 +131,15 @@ class ParameterList
     FunctionParameters list;
 };
 
+class Specialization;
+
+/* [class.base.init]: one mem-initializer, the base class or data member
+   it initializes and its initializer */
+struct MemberInitializer {
+    Declaration target;
+    Expression initializer;
+};
+
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
@@ -128,6 +150,27 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [temp.spec]/4: the specialization it is, if one */
+    Optional<Specialization> specialization() const;
+    /* [temp.inst]/4: its instantiated definition's state (of a
+       specialization or a class template specialization's member) */
+    Instantiation instantiation() const;
+    /* [temp.expl.spec], [temp.explicit]: what an explicit declaration
+       made of it */
+    Explicitly explicitly() const;
+    /* [dcl.fct]/3: its parameters as its declaration lists them */
+    FunctionParameters declared_parameters() const;
+    /* [class.base.init]: a constructor's mem-initializers, in order: the
+       base class or data member each initializes, and its initializer */
+    uint32_t initializer_count() const;
+    MemberInitializer initializer(uint32_t i) const;
+    using Initializers =
+        Positions<Function, MemberInitializer, &Function::initializer,
+                  &Function::initializer_count>;
+    Initializers initializers() const
+    {
+        return Initializers(*this);
+    }
     /* [dcl.fct]/3: its parameter-type-list */
     ParameterList parameters() const;
     /* [dcl.fct.def.general]: its definition's parameters (their names are
@@ -174,6 +217,45 @@ class Function : public Declaration
     /* [class.mfct.non-static]: the class of a non-static member function,
        whose object it is called for; none of another function */
     Optional<Class> object_class() const;
+
+    /* What the analysis establishes once the function is declared, written
+       through `context` (context/function.cpp; whether it may be is the
+       clause's rule to decide): */
+    /* [dcl.inline]/2: inline */
+    void mark_inline(Context &context);
+    /* [class.static.mfct]: a static member */
+    void mark_static_member(Context &context);
+    /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
+       its virtual table (a new one past the last when none:
+       [abi:vtable-components]); /4: final */
+    void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
+                      bool final_);
+    /* [dcl.fct.def.general]: defined, with this body */
+    void define(Context &context, Statement body, FunctionParameters parameters,
+                Scope parameter_scope);
+    /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
+    void mark_deleted(Context &context);
+    /* [class.ctor]: a constructor of `of` */
+    void mark_constructor_of(Context &context, Class of);
+    /* [class.dtor]: the destructor of `of` */
+    void mark_destructor_of(Context &context, Class of);
+    /* [dcl.fct.def.default]/5: the default constructor or destructor of
+       `of`, explicitly defaulted on its first declaration: trivial as the
+       implicit one would be ([class.default.ctor]/3, [class.dtor]/8,
+       decided with the class's subobjects) */
+    void mark_defaulted_in(Context &context, Class of);
+    /* [class.base.init]: a constructor's mem-initializers: the base
+       classes and data members initialized, and their initializers */
+    void set_member_initializers(Context &context,
+                                 CheckedSpan<const Declaration> initialized,
+                                 CheckedSpan<const Expression> initializers);
+
+  private:
+    /* its record, to change in place (context/function.cpp: the context
+       checks the owner); the model's queries read it through storage */
+    auto &mutable_record(Context &context);
+    /* its record, read (storage/model.cpp, where its queries are) */
+    const auto &record() const;
 };
 
 } // namespace cplusplus::sema2

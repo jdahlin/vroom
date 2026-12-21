@@ -28,7 +28,11 @@ class MemberLookupRules
     }
     /* [class.member.lookup]/4-/7: S(name, c); an ambiguous result is an
        error at `at` */
-    Analysed<ClassLookup> lookup(Class c, Name name, SyntaxElement at);
+    Analysed<ClassLookup> lookup(Class c, Name name, Location at);
+    Analysed<ClassLookup> lookup(Class c, Name name, SyntaxElement at)
+    {
+        return lookup(c, name, context.location(at));
+    }
 
   private:
     Context &context;

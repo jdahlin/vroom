@@ -64,6 +64,10 @@ class BackEnd
        this unit, as in every unit that uses it: weak, in a COMDAT group of
        its own ([abi:vague]) */
     Symbol inline_function(const char *name, size_t length);
+    /* [temp.explicit]/2: an explicit instantiation definition's function:
+       weak and in a COMDAT group as an inline one, but emitted whether
+       used or not (clang's weak_odr, [abi:vague]) */
+    Symbol explicitly_instantiated_function(const char *name, size_t length);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

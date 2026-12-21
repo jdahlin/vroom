@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -114,10 +115,10 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
                                                     Expression left,
                                                     Expression right)
 {
-    /* [over.match.oper]/2: "If either operand has a type that is a class
-       or an enumeration, a user-defined operator function might be
-       declared that implements this operator" (of an enumeration, not
-       yet) */
+    if (auto dependent = dependent_operation(
+            at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
+        return *dependent;
+    /* [over.match.oper]/2 (below) */
     if (left.type().as_class() || right.type().as_class()) {
         auto called = overloaded_operator(at, binary_token(op), left, right);
         if (!called)
@@ -126,6 +127,22 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
             return **called;
         return invalid_operands(at, left, right);
     }
+    return binary_values(context.location(at), op, left, right);
+}
+
+Analysed<Expression> ExpressionRules::binary_values(Location at,
+                                                    BinaryOperator op,
+                                                    Expression left,
+                                                    Expression right)
+{
+    /* [over.match.oper]/2: "If either operand has a type that is a class
+       or an enumeration, a user-defined operator function might be
+       declared that implements this operator" (of an enumeration, not
+       yet); an instantiation's has no syntax to name it by yet */
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "temp.inst",
+                               "an operator of a class operand in an "
+                               "instantiation");
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -139,8 +156,7 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
-        return context.not_yet(at, "expr.add",
-                               "an operator on a pointer operand");
+        return pointer_operation(at, op, *a, *b);
     /* [expr.rel]/2, [expr.eq]/2: "The usual arithmetic conversions are
        performed on operands of arithmetic or enumeration type"; of a
        scoped enumeration [expr.arith.conv]/1.1: "no conversions are
@@ -195,9 +211,159 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
     return new (context) BinaryExpression(at, op, l, r, type);
 }
 
+/* (two types the same but for their cv-qualifiers; an array's are its
+   elements') */
+static bool same_unqualified(Type a, Type b)
+{
+    if (a.as_array() || b.as_array())
+        return a == b;
+    return a.unqualified() == b.unqualified();
+}
+
+/* [expr.eq]/3: a null pointer constant, of std::nullptr_t or integral */
+static bool is_null(Expression e)
+{
+    return e.type().unqualified() ==
+               Type::fundamental(FundamentalType::StdNullptrT) ||
+           (e.type().is_integral() && e.is_null_pointer_constant());
+}
+
+/* [expr.type]/3: the composite pointer type of two pointers or a pointer
+   and a null pointer constant, each operand converted to it (of pointers
+   to the same type but for cv-qualifiers, or to void, so far) */
+Analysed<Expression> ExpressionRules::pointer_operation(Location at,
+                                                        BinaryOperator op,
+                                                        Expression left,
+                                                        Expression right)
+{
+    Type x = left.type().unqualified();
+    Type y = right.type().unqualified();
+    Type difference = Type::fundamental(context.difference_type());
+    if (op == BinaryOperator::Add || op == BinaryOperator::Subtract) {
+        /* [expr.add]/1: "For addition, either both operands shall have
+           arithmetic or unscoped enumeration type, or one operand shall be
+           a pointer to a completely-defined object type and the other
+           shall have integral or unscoped enumeration type"; /2: of
+           subtraction, the pointer first, or two pointers */
+        Expression pointer = left;
+        Expression integer = right;
+        if (!x.as_pointer() && op == BinaryOperator::Add) {
+            pointer = right;
+            integer = left;
+        }
+        auto p = pointer.type().unqualified().as_pointer();
+        if (!p)
+            return invalid_operands(at, left, right);
+        Type pointee = p->pointee();
+        if (pointee.as_function_type())
+            return context.ill_formed(at, "expr.add",
+                                      "arithmetic on a pointer to the "
+                                      "function type '{}'",
+                                      pointee);
+        if (pointee.is_void())
+            return context.not_yet(at, "expr.add",
+                                   "arithmetic on a "
+                                   "pointer to void");
+        /* [temp.inst]/2: the stride needs the pointee complete, a
+           class template specialization's implicitly instantiated */
+        if (Checked made = TemplateRules(context).complete(pointee); !made)
+            return made.failure();
+        if (!context.layout(pointee))
+            return context.ill_formed(at, "expr.add",
+                                      "arithmetic on a pointer to an "
+                                      "incomplete type '{}'",
+                                      pointee);
+        /* /5: "When two pointer expressions P and Q are subtracted, the
+           type of the result is an implementation-defined signed integral
+           type; this type shall be the same type that is defined as
+           std::ptrdiff_t" (SourceReader::difference_type) */
+        if (op == BinaryOperator::Subtract && integer.type().as_pointer()) {
+            auto q = integer.type().unqualified().as_pointer();
+            if (!same_unqualified(q->pointee(), pointee))
+                return invalid_operands(at, left, right);
+            return new (context)
+                BinaryExpression(at, op, pointer, integer, difference);
+        }
+        Type index = integer.type().unqualified();
+        if (!index.is_integral() && !index.is_unscoped_enumeration())
+            return invalid_operands(at, left, right);
+        ConversionRules conversions(context);
+        Expression promoted = conversions.promote_enumeration(integer);
+        Expression offset =
+            conversions.integral(promoted, context.difference_type());
+        return new (context) BinaryExpression(at, op, pointer, offset,
+                                              pointer.type().unqualified());
+    }
+    /* [expr.rel]/2, [expr.eq]/2: "The lvalue-to-rvalue, array-to-pointer,
+       function-to-pointer, ... conversions are performed on both operands
+       ... the composite pointer type"; [expr.eq]/3 a null pointer
+       constant converts to the other pointer's type */
+    Type boolean = Type::fundamental(FundamentalType::Bool);
+    bool equality =
+        op == BinaryOperator::Equal || op == BinaryOperator::NotEqual;
+    if (is_null(left) && is_null(right))
+        return context.not_yet(at, "expr.eq",
+                               "a comparison of two null pointer constants");
+    if (is_null(left) && y.as_pointer()) {
+        if (!equality)
+            return invalid_operands(at, left, right);
+        Expression converted = new (context)
+            ConversionExpression(left, y, ConversionKind::NullPointer);
+        return new (context)
+            BinaryExpression(at, op, converted, right, boolean);
+    }
+    if (is_null(right) && x.as_pointer()) {
+        if (!equality)
+            return invalid_operands(at, left, right);
+        Expression converted = new (context)
+            ConversionExpression(right, x, ConversionKind::NullPointer);
+        return new (context) BinaryExpression(at, op, left, converted, boolean);
+    }
+    auto p = x.as_pointer();
+    auto q = y.as_pointer();
+    if (!p || !q)
+        return invalid_operands(at, left, right);
+    Type a = p->pointee();
+    Type b = q->pointee();
+    /* (pointers that differ in the cv-qualifiers of what they point to,
+       or one to void: the same address compared) */
+    bool same = same_unqualified(a, b) || a.is_void() || b.is_void();
+    if (!same)
+        return context.not_yet(at, "expr.type",
+                               "a composite pointer type of distinct "
+                               "pointees");
+    return new (context) BinaryExpression(at, op, left, right, boolean);
+}
+
+/* [expr.sub]/1: "The expression E1[E2] is identical (by definition) to
+   *((E1)+(E2))" (one operand an array or pointer, the other integral) */
+Analysed<Expression> ExpressionRules::subscript_values(Location at,
+                                                       Expression left,
+                                                       Expression right)
+{
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "over.sub",
+                               "a subscript of an operand of class type");
+    InitializationRules initialization(context);
+    auto a = initialization.pointer_value(left);
+    if (!a)
+        return a.failure();
+    auto b = initialization.pointer_value(right);
+    if (!b)
+        return b.failure();
+    if (!a->type().as_pointer() && !b->type().as_pointer())
+        return context.ill_formed(at, "expr.sub",
+                                  "subscripted value is not an array or "
+                                  "pointer");
+    auto sum = pointer_operation(at, BinaryOperator::Add, *a, *b);
+    if (!sum)
+        return sum.failure();
+    return address_or_indirection(at, true, *sum);
+}
+
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the
    operands' types as written */
-Failed ExpressionRules::invalid_operands(SyntaxElement op, Expression left,
+Failed ExpressionRules::invalid_operands(Location op, Expression left,
                                          Expression right)
 {
     return context.ill_formed(op, "expr.compound",
