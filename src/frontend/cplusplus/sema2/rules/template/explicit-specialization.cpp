@@ -281,6 +281,27 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
             named.matches++;
         }
     }
+    /* [temp.explicit]/4: or a member function of a class template
+       specialization, of the declared parameter types */
+    if (named.matches || specified || !instantiating)
+        return named;
+    for (Declaration d : *found) {
+        auto f = d.as_function();
+        if (!f || !d.instantiated_from() || !(f->return_type() == meaning.type))
+            continue;
+        ParameterList of = f->parameters();
+        auto theirs = of.begin();
+        auto mine = declared.begin();
+        while (theirs != of.end() && mine != declared.end() &&
+               (*theirs).type == (*mine).type) {
+            ++theirs;
+            ++mine;
+        }
+        if (theirs == of.end() && mine == declared.end()) {
+            named.chosen = *f;
+            named.matches++;
+        }
+    }
     return named;
 }
 

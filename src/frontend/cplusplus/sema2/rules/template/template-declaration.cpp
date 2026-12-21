@@ -323,8 +323,23 @@ Checked DeclarationRules::explicitly_instantiated_function(
         return context.ill_formed(written, "temp.explicit",
                                   "an explicit instantiation of more than "
                                   "one declarator or with an initializer");
-    auto meaning = declarator(
-        syntax::init_declarator_parts(declarators[0]).declarator, returns);
+    SyntaxElement declarator_written =
+        syntax::init_declarator_parts(declarators[0]).declarator;
+    /* [temp.explicit]/4: a member named by a qualified-id is looked up
+       where the nested-name-specifier nominates */
+    Scope target = context.scope();
+    QualifiedId qualified_id =
+        syntax::qualified_declarator_id(declarator_written);
+    if (qualified_id) {
+        auto nominated = declarator_qualifier(qualified_id);
+        if (!nominated)
+            return nominated.failure();
+        target = *nominated;
+    }
+    EnteredScope entered(context, target);
+    Restore<bool> qualified(qualified_declarator,
+                            static_cast<bool>(qualified_id));
+    auto meaning = declarator(declarator_written, returns);
     if (!meaning)
         return meaning.failure();
     if (!meaning->function) {
@@ -356,7 +371,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
        namespace where its template is declared or, if that namespace is
        inline ([namespace.def]), any namespace from its enclosing
        namespace set" */
-    if (!in_namespace_of(context.scope(), *chosen))
+    if (!qualified_id && !in_namespace_of(context.scope(), *chosen))
         return context.ill_formed(id, "temp.explicit",
                                   "explicit instantiation of '{}' must "
                                   "occur in its template's namespace",

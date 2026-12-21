@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
@@ -58,6 +59,12 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
     Scope here = context.scope();
     while (here.kind() == ScopeKind::TemplateParameters)
         here = *here.enclosing();
+    /* [temp.inst]/2: an explicit instantiation names its members */
+    if (instantiating && region->kind() == QualifiedRegion::Kind::Class)
+        if (Checked made = TemplateRules(context).complete(
+                *region->members().owner()->as_class());
+            !made)
+            return made.failure();
     /* [class.mfct]/2: "a member function definition that appears outside
        of the class definition shall appear in a namespace scope enclosing
        the class definition" (the loop below); [dcl.meaning]/1: the class
