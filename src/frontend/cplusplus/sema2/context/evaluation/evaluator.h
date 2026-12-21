@@ -92,20 +92,46 @@ class Evaluator
         bool initialized = false;
         uint64_t value = 0;
     };
-    /* how a statement ended: on to the next, or with the call's result (a
-       return's value, or why there is none) */
+    /* how a statement ended: on to the next, by a jump, or with the
+       call's result (a return's value, or why there is none) */
+    enum class Jump : uint8_t { None, Break, Continue, Done };
     struct Flow {
-        bool done = false;
+        Jump jump = Jump::None;
         EvaluationResult result;
+    };
+    /* the object a glvalue designates, or why it has none */
+    struct Located {
+        Optional<uint32_t> slot;
+        Optional<Variable> variable;
+        /* an assigned object's value before */
+        uint64_t before = 0;
+        EvaluationResult failure;
+    };
+    /* the assignment being evaluated: its right operand's value, and its
+       object, which Assigned reads */
+    struct Assignment {
+        Expression operand;
+        uint64_t right;
+        Expression object;
+        Variable variable;
+        uint32_t slot;
     };
     EvaluationResult call(Expression call);
     EvaluationResult invoke(Expression call, Function f, Statement body);
+    EvaluationResult out_of_steps() const;
     Flow execute(Statement s);
-    Flow declare(Variable variable, Location at);
+    static Flow failed_flow(const EvaluationResult &result);
+    Flow block(Statement s);
+    Flow selection(Statement s);
+    Flow iteration(Statement s);
+    Flow switched(Statement s);
+    Flow declare(Variable variable, Location at, bool initialize);
     EvaluationResult discard(Expression e);
     EvaluationResult read(Expression prvalue);
-    Optional<EvaluationResult> read_local(Expression glvalue,
-                                          Variable variable);
+    Optional<uint32_t> object_of(Variable variable) const;
+    EvaluationResult load(Expression glvalue, Variable variable, uint32_t slot);
+    Located locate(Expression glvalue);
+    Located assign(Expression assignment);
     EvaluationResult conversion(Expression prvalue);
     EvaluationResult within_enumeration(Expression conversion, uint64_t operand,
                                         uint64_t converted);
@@ -127,6 +153,11 @@ class Evaluator
     uint32_t depth = 0;
     uint32_t steps = 0;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
+    /* the case label a switch is going to, the innermost call and the
+       assignment being evaluated */
+    Optional<Statement> seeking;
+    Optional<Expression> calling;
+    Optional<Assignment> assigning;
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;
 };

@@ -826,7 +826,7 @@ src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp	not-yet	dcl.spec
 src/test/cxx/sema/gram/expr.const-immediate-object-pointer.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-inactive-union-member-address.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-inactive-union-member.ill-formed.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-indeterminate-read.ill-formed.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-indeterminate-read.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-indirection-no-object.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	not-yet	expr.const

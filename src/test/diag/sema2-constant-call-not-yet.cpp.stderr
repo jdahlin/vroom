@@ -1,1 +1,1 @@
-sema2-constant-call-not-yet.cpp:6:5: error: -fsema2 does not analyse the constant evaluation of this statement yet [expr.const]
+sema2-constant-call-not-yet.cpp:6:5: error: -fsema2 does not analyse a variable of this kind in a constexpr function yet [expr.const]

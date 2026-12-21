@@ -1,8 +1,9 @@
 /*
- * statement.cpp: the execution of a constexpr function's statements, and
- * its objects (evaluator.h).
+ * statement.cpp: the execution of a constexpr function's statements
+ * (evaluator.h).
  */
 #include "evaluator.h"
+#include "../restore.h"
 
 namespace cplusplus::sema2
 {
@@ -15,34 +16,180 @@ static EvaluationResult unsupported_statement(Location at, const char *what)
             .what = what};
 }
 
+Evaluator::Flow Evaluator::failed_flow(const EvaluationResult &result)
+{
+    return {.jump = Jump::Done, .result = result};
+}
+
+/* a block, whose objects end with it */
+Evaluator::Flow Evaluator::block(Statement s)
+{
+    uint32_t mark = bindings->size();
+    Flow flow;
+    for (Statement inner : s.statements()) {
+        flow = execute(inner);
+        if (flow.jump != Jump::None)
+            break;
+    }
+    bindings->truncate(mark);
+    return flow;
+}
+
+/* [stmt.if]/1: the first substatement if the condition yields true, else
+   the second */
+Evaluator::Flow Evaluator::selection(Statement s)
+{
+    uint32_t mark = bindings->size();
+    Flow flow;
+    if (auto init = s.init_statement())
+        flow = execute(*init);
+    if (flow.jump == Jump::None) {
+        EvaluationResult condition = evaluate(s.condition());
+        if (condition.status != EvaluationStatus::Value)
+            flow = failed_flow(condition);
+        else if (condition.value)
+            flow = execute(s.then_statement());
+        else if (auto second = s.else_statement())
+            flow = execute(*second);
+    }
+    bindings->truncate(mark);
+    return flow;
+}
+
+/* [stmt.while], [stmt.do], [stmt.for] */
+Evaluator::Flow Evaluator::iteration(Statement s)
+{
+    uint32_t mark = bindings->size();
+    Flow flow;
+    if (auto init = s.init_statement())
+        flow = execute(*init);
+    bool test = s.kind() != StatementKind::Do;
+    while (flow.jump == Jump::None) {
+        /* (each iteration is a step, of an empty body too) */
+        if (++steps > step_limit) {
+            flow = failed_flow(out_of_steps());
+            break;
+        }
+        if (test) {
+            if (auto condition = s.loop_condition()) {
+                EvaluationResult holds = evaluate(*condition);
+                if (holds.status != EvaluationStatus::Value) {
+                    flow = failed_flow(holds);
+                    break;
+                }
+                if (!holds.value)
+                    break;
+            }
+        }
+        test = true;
+        flow = execute(s.body());
+        if (flow.jump == Jump::Break) {
+            flow = {};
+            break;
+        }
+        if (flow.jump == Jump::Continue)
+            flow = {};
+        if (flow.jump == Jump::None) {
+            if (auto increment = s.increment()) {
+                EvaluationResult result = discard(*increment);
+                if (result.status != EvaluationStatus::Value)
+                    flow = failed_flow(result);
+            }
+        }
+    }
+    bindings->truncate(mark);
+    return flow;
+}
+
+/* [stmt.switch]/5: "control is passed to the statement following the
+   matched case label" */
+Evaluator::Flow Evaluator::switched(Statement s)
+{
+    uint32_t mark = bindings->size();
+    Flow flow;
+    if (auto init = s.init_statement())
+        flow = execute(*init);
+    if (flow.jump == Jump::None) {
+        EvaluationResult condition = evaluate(*s.loop_condition());
+        if (condition.status != EvaluationStatus::Value) {
+            flow = failed_flow(condition);
+        } else {
+            Optional<Statement> matched;
+            Optional<Statement> otherwise;
+            auto visit = [&](Statement label) {
+                auto value = label.case_value();
+                if (!value)
+                    otherwise = label;
+                else if (*value == condition.value)
+                    matched = label;
+            };
+            each_case(s.body(), visit);
+            if (!matched)
+                matched = otherwise;
+            if (matched) {
+                Restore<Optional<Statement>> outer(seeking);
+                seeking = matched;
+                flow = execute(s.body());
+                if (flow.jump == Jump::Break)
+                    flow = {};
+            }
+        }
+    }
+    bindings->truncate(mark);
+    return flow;
+}
+
 Evaluator::Flow Evaluator::execute(Statement s)
 {
-    if (++steps > step_limit)
-        return {.done = true,
-                .result =
-                    unsupported_statement(s.where(), "so long an evaluation")};
+    /* (on the way to a case label: only the blocks and labels that may hold
+       it are entered; a declaration passed over has an object with no
+       value) */
+    if (seeking && s.kind() != StatementKind::Compound &&
+        s.kind() != StatementKind::Case) {
+        if (s.kind() == StatementKind::Declaration)
+            for (Variable variable : s.variables()) {
+                Flow flow = declare(variable, s.where(), false);
+                if (flow.jump != Jump::None)
+                    return flow;
+            }
+        return {};
+    }
     switch (s.kind()) {
     case StatementKind::Compound:
-        for (Statement inner : s.statements()) {
-            Flow flow = execute(inner);
-            if (flow.done)
-                return flow;
+        /* (a switch's body keeps the objects it passed over) */
+        if (seeking) {
+            for (Statement inner : s.statements()) {
+                Flow flow = execute(inner);
+                if (flow.jump != Jump::None)
+                    return flow;
+            }
+            return {};
         }
-        return {};
+        return block(s);
+    case StatementKind::Case:
+        if (seeking && *seeking == s)
+            seeking = none_value;
+        return execute(s.labeled());
+    default:
+        break;
+    }
+    if (++steps > step_limit)
+        return failed_flow(out_of_steps());
+    switch (s.kind()) {
     case StatementKind::Return: {
         auto operand = s.operand();
         if (!operand)
-            return {.done = true};
+            return {.jump = Jump::Done};
         /* [stmt.return]/2: a void function's operand is a void
            expression */
         if (operand->type().is_void())
-            return {.done = true, .result = discard(*operand)};
-        return {.done = true, .result = evaluate(*operand)};
+            return failed_flow(discard(*operand));
+        return failed_flow(evaluate(*operand));
     }
     case StatementKind::Declaration:
         for (Variable variable : s.variables()) {
-            Flow flow = declare(variable, s.where());
-            if (flow.done)
+            Flow flow = declare(variable, s.where(), true);
+            if (flow.jump != Jump::None)
                 return flow;
         }
         return {};
@@ -50,80 +197,31 @@ Evaluator::Flow Evaluator::execute(Statement s)
         if (auto operand = s.operand()) {
             EvaluationResult result = discard(*operand);
             if (result.status != EvaluationStatus::Value)
-                return {.done = true, .result = result};
+                return failed_flow(result);
         }
+        return {};
+    case StatementKind::If:
+        return selection(s);
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+        return iteration(s);
+    case StatementKind::Switch:
+        return switched(s);
+    case StatementKind::Break:
+        return {.jump = Jump::Break};
+    case StatementKind::Continue:
+        return {.jump = Jump::Continue};
+    /* [dcl.attr.fallthrough]: a null statement; [dcl.pre]/6: it declares
+       nothing */
+    case StatementKind::Fallthrough:
+    case StatementKind::StaticAssert:
         return {};
     default:
         break;
     }
-    return {.done = true,
-            .result = unsupported_statement(
-                s.where(), "the constant evaluation of this statement")};
-}
-
-/* [stmt.dcl]/2: an object of automatic storage duration, its lifetime
-   beginning after its initialization ([basic.life]/1) */
-Evaluator::Flow Evaluator::declare(Variable variable, Location at)
-{
-    Type type = variable.type();
-    if (variable.storage_duration() != StorageDuration::Automatic ||
-        !(type.is_integral() || type.is_enumeration() ||
-          type.is_floating_point()))
-        return {.done = true,
-                .result = unsupported_statement(
-                    at, "a variable of this kind in a constexpr function")};
-    uint32_t slot = bindings->size();
-    bindings->append({.variable = variable.index()});
-    auto initializer = variable.initializer();
-    if (!initializer)
-        return {};
-    EvaluationResult value = evaluate(*initializer);
-    if (value.status != EvaluationStatus::Value)
-        return {.done = true, .result = value};
-    bindings->set(slot, {.variable = variable.index(),
-                         .initialized = true,
-                         .value = value.value});
-    return {};
-}
-
-/* [stmt.expr]/1: "The expression is a discarded-value expression" */
-EvaluationResult Evaluator::discard(Expression e)
-{
-    if (e.kind() == ExpressionKind::Conversion &&
-        e.conversion() == ConversionKind::ToVoid)
-        e = e.operand();
-    if (e.is_prvalue() || e.is_call())
-        return evaluate(e);
-    /* (a name's glvalue is not read: [expr.context]/2 aside, of a volatile
-       one) */
-    if (e.kind() == ExpressionKind::Name && !e.type().is_volatile())
-        return {};
-    return unsupported_statement(e.where(), "this discarded expression");
-}
-
-/* the value of an object of the current call; none of another variable */
-Optional<EvaluationResult> Evaluator::read_local(Expression glvalue,
-                                                 Variable variable)
-{
-    if (!bindings)
-        return none_value;
-    for (uint32_t i = frame_base; i < bindings->size(); i++) {
-        Binding binding = (*bindings)[i];
-        if (binding.variable != variable.index())
-            continue;
-        EvaluationResult failed{.status = EvaluationStatus::NotConstant,
-                                .violation = Violation::NonConstantVariable,
-                                .at = glvalue,
-                                .variable = variable};
-        if (variable.type().is_volatile())
-            return failed;
-        if (!binding.initialized) {
-            failed.violation = Violation::OutsideLifetime;
-            return failed;
-        }
-        return EvaluationResult{.value = binding.value};
-    }
-    return none_value;
+    return failed_flow(unsupported_statement(
+        s.where(), "the constant evaluation of this statement"));
 }
 
 } // namespace cplusplus::sema2

@@ -26,7 +26,7 @@ nothing.
 | EC0 | The evaluator's clients and baselines | done |
 | EC1 | Scalar evaluation extracted; notes from structured failures; lowering's second walker removed | done |
 | EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | scalars done |
-| EC3 | Statements, loops, mutation, control flow | |
+| EC3 | Statements, loops, mutation, control flow | scalars done |
 | EC4 | References, pointers, subobjects, lifetimes | |
 | EC5 | Constructors, aggregates, member functions, destruction | |
 | EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | |
@@ -68,9 +68,17 @@ changes neither.
 - `vtest sema2`: 73 to 76 agree, 11284 to 11005 refusals.
 
 Refused: member functions, class, reference and pointer types, `__int128`,
-every other statement, a modification (EC3), an immediate function.  Notes
-have no "in call to" backtrace.  clang rejects a constexpr function with no
-return statement where it is defined; sema2 only at a call.
+an immediate function.  Notes have no "in call to" backtrace.  clang rejects
+a constexpr function with no return statement where it is defined; sema2
+only at a call.
+
+## EC3: statements and modification
+
+- `if`, `while`, `do`, `for`, `switch`, `break`, `continue`; assignment,
+  compound assignment, `++` and `--` of the objects of the active calls
+  ([expr.const]/5.16).  A block's objects end with it; a `switch` enters its
+  body at the label, passing declarations over with no value.
+- `vtest sema2`: 76 to 77 agree, 11005 to 11001 refusals.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

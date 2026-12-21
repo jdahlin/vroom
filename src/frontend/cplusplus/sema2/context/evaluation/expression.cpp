@@ -85,7 +85,18 @@ EvaluationResult Evaluator::read(Expression prvalue)
     if (!folding()) {
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
-        if (glvalue.is_call() || glvalue.kind() == ExpressionKind::Assignment)
+        if (glvalue.is_call())
+            return evaluate(glvalue);
+        /* within a call, the object an operation designates */
+        if (depth && (glvalue.kind() == ExpressionKind::Assignment ||
+                      glvalue.kind() == ExpressionKind::Comma ||
+                      glvalue.kind() == ExpressionKind::Conditional)) {
+            Located object = locate(glvalue);
+            if (!object.slot)
+                return object.failure;
+            return load(glvalue, *object.variable, *object.slot);
+        }
+        if (glvalue.kind() == ExpressionKind::Assignment)
             return evaluate(glvalue);
         /* /5.8: through a pointer, the object it points to (addresses are
            not modelled yet) */
@@ -103,8 +114,8 @@ EvaluationResult Evaluator::read(Expression prvalue)
     auto variable = glvalue.named().as_variable();
     if (!variable)
         return not_constant();
-    if (auto local = read_local(glvalue, *variable))
-        return *local;
+    if (auto slot = object_of(*variable))
+        return load(glvalue, *variable, *slot);
     if (!variable->is_potentially_constant())
         return violated(Violation::NonConstantVariable, glvalue, *variable);
     /* (none in its own initializer, `constexpr int b = b;`, nor before
@@ -260,6 +271,10 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
 
 EvaluationResult Evaluator::evaluate_node(Expression prvalue)
 {
+    /* (the right operand of the assignment being evaluated, evaluated
+       before its object) */
+    if (assigning && assigning->operand == prvalue)
+        return value_of(assigning->right);
     switch (prvalue.kind()) {
     /* [temp.dep.constexpr]: its value is the instantiation's */
     case ExpressionKind::TemplateParameterValue:
@@ -382,21 +397,28 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         if (left.kind() == ExpressionKind::Conversion &&
             left.conversion() == ConversionKind::ToVoid)
             left = left.operand();
-        if (!left.is_prvalue())
+        if (!depth && !left.is_prvalue())
             return unsupported(prvalue, "expr.const",
                                "a comma operator of a glvalue operand");
-        EvaluationResult first = evaluate(left);
+        EvaluationResult first;
+        if (depth)
+            first = discard(left);
+        else
+            first = evaluate(left);
         if (!has_value(first))
             return first;
         return evaluate(prvalue.right());
     }
     }
-    /* (within a call, an object of the call may be modified: not modelled
-       yet) */
-    if (depth && (prvalue.kind() == ExpressionKind::Assignment ||
-                  prvalue.kind() == ExpressionKind::PostIncrement))
-        return unsupported(prvalue, "expr.const",
-                           "a modification in a constexpr function");
+    if (depth && prvalue.kind() == ExpressionKind::PostIncrement) {
+        Located object = assign(prvalue.operand());
+        if (!object.slot)
+            return object.failure;
+        return value_of(object.before);
+    }
+    /* [expr.ass]/6: E1's value in E1 op= E2 */
+    if (assigning && prvalue.kind() == ExpressionKind::Assigned)
+        return load(assigning->object, assigning->variable, assigning->slot);
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
        literal type that refers to a non-volatile object whose lifetime

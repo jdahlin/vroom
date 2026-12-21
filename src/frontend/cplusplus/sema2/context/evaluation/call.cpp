@@ -65,7 +65,7 @@ EvaluationResult Evaluator::call(Expression call)
         return failed_call(Violation::DepthExceeded, call);
     /* (a step is a call or a statement) */
     if (bindings && ++steps > step_limit)
-        return failed_call(Violation::StepsExceeded, call);
+        return out_of_steps();
     if (bindings)
         return invoke(call, f, *body);
     ScratchFrame<Binding> objects(context.scratch);
@@ -74,6 +74,12 @@ EvaluationResult Evaluator::call(Expression call)
     Restore<uint32_t> base(frame_base, 0);
     steps = 0;
     return invoke(call, f, *body);
+}
+
+/* [implimits]: of the innermost call */
+EvaluationResult Evaluator::out_of_steps() const
+{
+    return failed_call(Violation::StepsExceeded, *calling);
 }
 
 EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
@@ -112,8 +118,11 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
         Restore<uint32_t> frame(frame_base, base);
         Restore<uint32_t> deeper(depth, depth + 1);
         Restore<bool> initializer(in_initializer, false);
+        Restore<Optional<Statement>> label(seeking, none_value);
+        Restore<Optional<Expression>> innermost(calling, call);
+        Restore<Optional<Assignment>> assignment(assigning, none_value);
         Flow flow = execute(body);
-        if (flow.done)
+        if (flow.jump == Jump::Done)
             result = flow.result;
         else if (!f.return_type().is_void())
             result = failed_call(Violation::NoReturn, call);

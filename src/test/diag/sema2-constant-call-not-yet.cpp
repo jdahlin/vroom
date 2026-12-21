@@ -1,10 +1,9 @@
 /* diag-vxx-flags: -std=c++20 -fsema2 */
-/* sema2: a constexpr function's statements it does not execute yet are
+/* sema2: an object of a constexpr function it has no value for yet is
    refused, never taken as not constant */
-constexpr int sign(int n)
+constexpr int narrow(int n)
 {
-    if (n < 0)
-        return -1;
-    return 1;
+    int &r = n;
+    return r;
 }
-constexpr int s = sign(3);
+constexpr int s = narrow(3);
