@@ -577,7 +577,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
         if (declared && flags.inline_)
-            context.make_inline(*declared);
+            Function(*declared).mark_inline(context);
         return;
     }
     /* [class.static.data]/3: a static data member's declaration in its

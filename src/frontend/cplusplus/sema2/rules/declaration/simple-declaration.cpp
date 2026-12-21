@@ -311,7 +311,7 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
                                   "inline declaration of '{}' follows "
                                   "non-inline definition",
                                   declared->name());
-    context.make_inline(*declared);
+    Function(*declared).mark_inline(context);
     return declared;
 }
 

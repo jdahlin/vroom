@@ -79,7 +79,7 @@ void DeclarationRules::friend_declaration(
         }
         auto befriended = friend_function(*meaning, befriending, flags);
         if (befriended && flags.inline_)
-            context.make_inline(*befriended);
+            Function(*befriended).mark_inline(context);
     }
 }
 
