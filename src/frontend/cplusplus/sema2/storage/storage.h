@@ -307,6 +307,19 @@ struct Storage {
             /* VariableTemplateId: written with a nested-name-specifier */
             bool qualified = false;
         };
+        /* Requires: its requirements and its parameters' scope */
+        struct Requirements {
+            Run<ExpressionIndex> list;
+            ScopeIndex parameters;
+            bool has_parameters;
+        };
+        /* Requirement: what one requires */
+        struct Required {
+            ExpressionIndex expression, constraint;
+            StoredType type;
+            RequirementKind kind;
+            bool noexcept_, constrained;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -317,6 +330,8 @@ struct Storage {
             Unresolved unresolved;
             ScopedName scoped;
             ParameterValue parameter;
+            Requirements requires_;
+            Required requirement;
             Sequenced sequenced;
             Choice choice;
             Named name;

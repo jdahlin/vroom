@@ -141,13 +141,13 @@ CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	not-yet	expr
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	not-yet	expr.prim.lambda
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	not-yet	expr.prim.lambda
-CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	expr.prim.req
+CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	lex.string
 CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
-CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	expr.prim.req
+CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	abi:mangle.template-arg
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	temp.names
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	expr.prim.req
-CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	expr.prim.req
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	lex.string
+CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	temp.names
 CXX/expr/expr.unary/expr.delete/p10.cpp	not-yet	dcl.fct.spec
 CXX/module/dcl.dcl/dcl.module/p2.cpp	not-parsed
 CXX/module/module.interface/p2-2.cpp	not-parsed
@@ -269,7 +269,7 @@ SemaCXX/char8_t.cpp	not-yet	lex.string
 SemaCXX/co_await-ast.cpp	not-yet	temp.mem
 SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	not-yet	expr.spaceship
-SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	expr.prim.req
+SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	abi:mangle.template-arg
 SemaCXX/concept-fatal-error.cpp	not-parsed
 SemaCXX/concepts-subsumption.cpp	not-yet	temp.param
 SemaCXX/constant-expression-cxx11.cpp	not-parsed
@@ -408,7 +408,7 @@ SemaCXX/deprecated.cpp	not-yet	dcl.meaning
 SemaCXX/deprecated.cpp#2	not-yet	dcl.meaning
 SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	dcl.init.aggr
 SemaCXX/diagnose_if.cpp	not-yet	dcl.attr.grammar
-SemaCXX/disallow_void_deref.cpp	not-yet	expr.prim.req
+SemaCXX/disallow_void_deref.cpp	agree
 SemaCXX/dllexport-constrained-inherited-ctor.cpp	not-yet	class.mfct
 SemaCXX/enable_if.cpp	not-yet	dcl.attr.grammar
 SemaCXX/enum-scoped.cpp	not-parsed
@@ -610,14 +610,14 @@ SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	temp.names
 SemaTemplate/alias-template-nondependent.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-GH53354.cpp	not-yet	temp.param
 SemaTemplate/concepts-GH86757.cpp	not-parsed
-SemaTemplate/concepts-PR54629.cpp	not-yet	expr.prim.req
+SemaTemplate/concepts-PR54629.cpp	not-yet	abi:mangle.template-arg
 SemaTemplate/concepts-friends.cpp	not-yet	class.mfct
 SemaTemplate/concepts-inherited-ctor.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.spec.auto
-SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
+SemaTemplate/concepts-no-early-substitution.cpp	not-yet	temp.mem
 SemaTemplate/concepts-out-of-line-def.cpp	not-yet	dcl.meaning
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	lex.string
-SemaTemplate/concepts-recursive-inst.cpp	not-yet	expr.prim.req
+SemaTemplate/concepts-recursive-inst.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-using-decl.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts.cpp	not-parsed
 SemaTemplate/constraints.cpp	not-yet	temp.names
@@ -639,7 +639,7 @@ SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	class.mfct
 SemaTemplate/fun-template-def.cpp	not-yet	dcl.attr.grammar
 SemaTemplate/generic-lambda.cpp	not-yet	temp.names
 SemaTemplate/gh57362.cpp	not-yet	temp.names
-SemaTemplate/gh57943.cpp	not-yet	expr.prim.req
+SemaTemplate/gh57943.cpp	not-yet	temp.mem
 SemaTemplate/gh61159.cpp	not-yet	temp.expl.spec
 SemaTemplate/instantiate-abbreviated-template.cpp	not-yet	temp.mem
 SemaTemplate/instantiate-expanded-type-constraint.cpp	not-yet	temp.names
@@ -654,7 +654,7 @@ SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
 SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep.type
 SemaTemplate/nested-implicit-deduction-guides.cpp	not-yet	temp.mem
 SemaTemplate/operator-template.cpp	not-yet	over.oper
-SemaTemplate/pr52909.cpp	not-yet	expr.prim.req
+SemaTemplate/pr52909.cpp	not-yet	expr.ref
 SemaTemplate/pr52970.cpp	not-yet	dcl.spec.auto
 SemaTemplate/recovery-crash-cxx20.cpp	not-yet	dcl.spec.auto
 SemaTemplate/sort-types-builtin.cpp	not-parsed

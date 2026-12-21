@@ -172,6 +172,11 @@ class ExpressionRules
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
+    /* [except.spec]/6 */
+    static bool potentially_throwing(Expression e);
+    /* [expr.prim.req] (requires-expression.cpp) */
+    Analysed<Expression> requires_expression(RequiresExpression written);
+    Analysed<Expression> requirement(cplusplus::Requirement written);
     Analysed<Expression> variable_template_id(SimpleTemplateId written,
                                               LookupResult found,
                                               bool qualified);

@@ -1273,8 +1273,17 @@ Steps:
   ([temp.deduct]/5) and for a class or variable template-id
   ([temp.names]/7), redeclarations compared by their constraints
   ([temp.over.link]/6), and clang's mangling of them (`Tk`, `Q`, `sr`,
-  `st`, `u`; the symbols of `cxx/run/sema2-concepts` are clang's).  Left:
-  requires-expressions, ordering by constraints ([temp.constr.order]:
+  `st`, `u`; the symbols of `cxx/run/sema2-concepts` are clang's).
+  Requires-expressions ([expr.prim.req], `rules/expression/
+  requires-expression.cpp`): simple, type, compound (noexcept and a
+  return-type-requirement on `decltype((E))`) and nested requirements,
+  local parameters, a non-dependent one decided where it is written, a
+  dependent one a `Requires` node decided at substitution, a failure
+  under the trap making it false ([expr.prim.req]/6); a parameter
+  substituted to an array or function type is adjusted ([dcl.fct]/5),
+  in a function template too (`cxx/run/sema2-requires`).  Left: clang's
+  mangling of a requires-expression (`rq`), an operator of a class
+  operand at substitution, ordering by constraints ([temp.constr.order]:
   two candidates equal but for their constraints are ambiguous), a
   type-constraint of a pack or in a parameter-type-list, a trailing
   requires-clause naming a function parameter, clang's notes on why a

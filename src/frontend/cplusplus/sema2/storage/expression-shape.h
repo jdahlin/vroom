@@ -108,6 +108,15 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
         break;
+    case ExpressionKind::Requires:
+        shape.list = p.requires_.list;
+        break;
+    case ExpressionKind::Requirement:
+        if (p.requirement.kind != RequirementKind::Type)
+            shape.field(p.requirement.expression);
+        if (p.requirement.constrained)
+            shape.field(p.requirement.constraint);
+        break;
     }
     return shape;
 }

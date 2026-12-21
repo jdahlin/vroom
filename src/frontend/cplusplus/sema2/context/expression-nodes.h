@@ -595,4 +595,72 @@ struct VariableTemplateIdNode : ExpressionNode {
     }
 };
 
+/* [expr.prim.req]: a requires-expression with a dependent requirement,
+   satisfied or not at instantiation */
+struct RequiresNode : ExpressionNode {
+    template <class At>
+    RequiresNode(At at, CheckedSpan<const Expression> requirements,
+                 Optional<Scope> parameters)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requires,
+                         {.requires_ = {.list = {},
+                                        .parameters = {},
+                                        .has_parameters = false}})
+    {
+        record.payload.requires_.list = made_in().listed(requirements);
+        if (parameters) {
+            record.payload.requires_.parameters = parameters->index();
+            record.payload.requires_.has_parameters = true;
+        }
+    }
+};
+
+/* [expr.prim.req]/1: one requirement of a RequiresNode */
+struct RequirementNode : ExpressionNode {
+    /* a simple or nested one's expression */
+    template <class At>
+    RequirementNode(At at, RequirementKind kind, Expression expression)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = expression.index(),
+                                          .constraint = {},
+                                          .type = {},
+                                          .kind = kind,
+                                          .noexcept_ = false,
+                                          .constrained = false}})
+    {
+    }
+    /* a type requirement's type */
+    template <class At>
+    RequirementNode(At at, Type type)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = {},
+                                          .constraint = {},
+                                          .type = type.stored(),
+                                          .kind = RequirementKind::Type,
+                                          .noexcept_ = false,
+                                          .constrained = false}})
+    {
+    }
+    /* a compound one's */
+    template <class At>
+    RequirementNode(At at, Expression expression, bool noexcept_,
+                    Optional<Expression> constraint)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
+                         ValueCategory::Prvalue, ExpressionKind::Requirement,
+                         {.requirement = {.expression = expression.index(),
+                                          .constraint = {},
+                                          .type = {},
+                                          .kind = RequirementKind::Compound,
+                                          .noexcept_ = noexcept_,
+                                          .constrained = false}})
+    {
+        if (constraint) {
+            record.payload.requirement.constraint = constraint->index();
+            record.payload.requirement.constrained = true;
+        }
+    }
+};
+
 } // namespace cplusplus::sema2

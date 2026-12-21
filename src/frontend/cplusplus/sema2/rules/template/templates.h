@@ -113,6 +113,8 @@ class TemplateRules
     concept_satisfied(Template concept_,
                       CheckedSpan<const TemplateArgument> arguments,
                       Location at);
+    /* [expr.prim.req]/6: a requires-expression's value now */
+    Analysed<bool> requirements_satisfied(Expression made, Substitution &none);
     /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
        of the constrained template shall be satisfied
        ([temp.constr.constr])", of a non-function template's
@@ -243,6 +245,12 @@ class Substitution
     Substituted<FunctionParameters> parameters(Function pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
+    /* [temp.constr.constr]: whether `constraint` is satisfied by these
+       arguments (requirements.cpp) */
+    Analysed<bool> satisfied(Expression constraint);
+    /* [expr.prim.req]/6: whether the requirements of the
+       requires-expression `pattern` hold with these arguments */
+    Analysed<bool> requirements(Expression pattern);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -310,8 +318,13 @@ class Substitution
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
     Analysed<bool> substituted_arguments(SpecializationIndex written,
-                                         ScratchFrame<TemplateArgument> &made);
+                                         ScratchFrame<TemplateArgument> &made,
+                                         uint32_t from = 0);
     Analysed<MemberLookup> dependent_member(Expression pattern);
+    Analysed<bool> requirement(Expression pattern);
+    /* a substituted expression (none: invalid with these arguments, its
+       error trapped, [temp.deduct]/8) */
+    Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);

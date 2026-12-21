@@ -434,6 +434,24 @@ Analysed<Type> DeclarationRules::typename_specifier(TypenameSpecifier written)
                          template_id, true);
 }
 
+/* [expr.prim.req.type]/1:
+ *
+ *     type-requirement:
+ *         typename nested-name-specifier_opt type-name ;
+ */
+Analysed<Type> DeclarationRules::type_requirement(TypeRequirement written)
+{
+    SyntaxElement identifier = written.identifier();
+    SimpleTemplateId template_id = written.type_name();
+    if (template_id)
+        identifier = template_id.template_id().name();
+    if (NestedNameSpecifier qualifier = written.nested_name_specifier())
+        return type_named_in(qualifier, identifier, template_id, true);
+    if (template_id)
+        return simple_type_specifier(template_id);
+    return simple_type_specifier(identifier);
+}
+
 /* [dcl.type.simple], [temp.res]/5: the type `identifier` names in what
    `qualifier` nominates; of a dependent qualifier, its member's type,
    known at instantiation (without typename: [temp.res]/6's implicit

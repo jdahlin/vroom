@@ -1142,6 +1142,18 @@ inline SyntaxElement requires_clause_expression(RequiresClause d)
     }
     return {};
 }
+/* [expr.prim.req.nested]/1: a nested-requirement's constraint-expression,
+   the element after `requires` (a token when it is one) */
+inline SyntaxElement nested_requirement_expression(NestedRequirement d)
+{
+    bool after = false;
+    for (SyntaxElement e : d.elements()) {
+        if (after)
+            return e;
+        after = e.is(StandardKeyword::Requires);
+    }
+    return {};
+}
 /* [temp.concept]/1: a concept-definition's constraint-expression, the
    element after `=` (a token when it is one) */
 inline SyntaxElement concept_constraint(ConceptDefinition d)

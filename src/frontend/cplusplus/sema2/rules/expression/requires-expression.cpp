@@ -1,0 +1,176 @@
+/*
+ * requires-expression.cpp: [expr.prim.req] Requires expressions.
+ *
+ *     requires-expression:
+ *         requires requirement-parameter-list_opt requirement-body
+ *     requirement-parameter-list:
+ *         ( parameter-declaration-clause_opt )
+ *     requirement-body:
+ *         { requirement-seq }
+ *
+ * Each requirement is analysed where it is written, its parameters
+ * variables of a block of its own ([expr.prim.req]/4: "Each name
+ * introduced by a local parameter is in scope from the point of its
+ * declaration until the closing brace of the requirement-body").  One that
+ * depends on a template parameter makes the requires-expression a
+ * Requires node, decided when the arguments are substituted
+ * (TemplateRules::requirements_satisfied); with none, it is decided here.
+ */
+#include "expressions.h"
+#include "../declaration/declarations.h"
+#include "../template/templates.h"
+#include "../../context/expression-nodes.h"
+#include "../../syntax/syntax.h"
+
+namespace cplusplus::sema2
+{
+
+/* a requirement that waits for a template's arguments */
+static bool dependent_requirement(Context &context, Expression requirement)
+{
+    switch (requirement.requirement_kind()) {
+    case RequirementKind::Type:
+        return requirement.requirement_type().is_dependent();
+    case RequirementKind::Nested:
+        return requirement.requirement_expression().is_value_dependent();
+    case RequirementKind::Simple:
+    case RequirementKind::Compound:
+        break;
+    }
+    Expression e = requirement.requirement_expression();
+    bool dependent = e.is_type_dependent() || e.is_value_dependent();
+    if (auto constraint = requirement.requirement_constraint()) {
+        Specialization written =
+            context.specialization(constraint->written_variable());
+        for (uint32_t i = 1; i < written.argument_count(); i++)
+            dependent = dependent || context.is_dependent(written.argument(i));
+    }
+    return dependent;
+}
+
+/* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
+   whose value is described below." */
+Analysed<Expression>
+ExpressionRules::requires_expression(RequiresExpression written)
+{
+    /* /4: its parameters, in a scope of their own; "The
+       parameter-declaration-clause of a requirement-parameter-list shall
+       not terminate with an ellipsis." */
+    BlockScope block(context);
+    Optional<Scope> parameters;
+    bool dependent = false;
+    if (RequirementParameterList list = written.requirement_parameter_list()) {
+        auto declared = DeclarationRules(context).parameter_clause(
+            SyntaxRef(list), context.parameters_start());
+        if (!declared)
+            return declared.failure();
+        if (declared->variadic)
+            return context.not_yet(list, "expr.prim.req",
+                                   "a requirement-parameter-list ending in "
+                                   "an ellipsis");
+        for (Parameter parameter : context.parameter_list(*declared)) {
+            dependent = dependent || parameter.type.is_dependent();
+            if (parameter.name)
+                (void)context.declare_variable(
+                    parameter.where, *parameter.name, parameter.type,
+                    {.duration = StorageDuration::Automatic,
+                     .constexpr_ = false,
+                     .internal = false,
+                     .defined = true,
+                     .inline_ = false});
+        }
+        parameters = context.scope();
+    }
+    ScratchFrame<Expression> requirements(context.scratch);
+    for (cplusplus::Requirement r :
+         written.requirement_body().requirement_seq().requirements()) {
+        auto made = requirement(r);
+        if (!made)
+            return made.failure();
+        requirements.append(*made);
+        dependent = dependent || dependent_requirement(context, *made);
+    }
+    Expression made =
+        new (context) RequiresNode(written, requirements.span(), parameters);
+    if (dependent)
+        return made;
+    /* [expr.prim.req]/6: with no template argument in it, its value now */
+    Substitution none(context, context.location(written), 0,
+                      CheckedSpan<const TemplateArgument>());
+    auto satisfied = TemplateRules(context).requirements_satisfied(made, none);
+    if (!satisfied)
+        return satisfied.failure();
+    return new (context)
+        LiteralExpression(written, Type::fundamental(FundamentalType::Bool),
+                          *satisfied, LiteralCategory::Boolean);
+}
+
+/*
+ * [expr.prim.req]/1:
+ *
+ *     requirement:
+ *         simple-requirement
+ *         type-requirement
+ *         compound-requirement
+ *         nested-requirement
+ */
+Analysed<Expression>
+ExpressionRules::requirement(cplusplus::Requirement written)
+{
+    return written.visit(Overloaded{
+        [&](cplusplus::Requirement r) -> Analysed<Expression> {
+            return context.not_yet(r, "expr.prim.req", "this requirement");
+        },
+        /* [expr.prim.req.simple]/1: "A simple-requirement asserts the
+           validity of an expression." */
+        [&](SimpleRequirement r) -> Analysed<Expression> {
+            auto e = expression(r.written().expression());
+            if (!e)
+                return e.failure();
+            return new (context)
+                RequirementNode(r, RequirementKind::Simple, *e);
+        },
+        /* [expr.prim.req.type]/1: "A type-requirement asserts the validity
+           of a type." */
+        [&](TypeRequirement r) -> Analysed<Expression> {
+            auto type = DeclarationRules(context).type_requirement(r);
+            if (!type)
+                return type.failure();
+            return new (context) RequirementNode(r, *type);
+        },
+        /* [expr.prim.req.compound]/1: "A compound-requirement asserts
+           properties of the expression E." */
+        [&](CompoundRequirement r) -> Analysed<Expression> {
+            auto e = expression(r.written().expression());
+            if (!e)
+                return e.failure();
+            Optional<Expression> constraint;
+            if (SyntaxElement returns = r.written().return_type()) {
+                /* /1: "The immediately-declared constraint ([temp.param])
+                   of the type-constraint for decltype((E)) shall be
+                   satisfied." (its first argument decided by
+                   substitution) */
+                auto made = DeclarationRules(context).type_constraint(
+                    ReturnTypeRequirement(returns).type_constraint(),
+                    context.dependent_type());
+                if (!made)
+                    return made.failure();
+                constraint = *made;
+            }
+            return new (context) RequirementNode(
+                r, *e, static_cast<bool>(r.written().noexcept_keyword()),
+                constraint);
+        },
+        /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
+           specify additional constraints in terms of local parameters." */
+        [&](NestedRequirement r) -> Analysed<Expression> {
+            auto e = expression(syntax::nested_requirement_expression(r));
+            if (!e)
+                return e.failure();
+            return new (context)
+                RequirementNode(r, RequirementKind::Nested, *e);
+        },
+    });
+}
+
+} // namespace cplusplus::sema2

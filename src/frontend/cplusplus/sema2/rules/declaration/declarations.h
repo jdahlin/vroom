@@ -238,6 +238,10 @@ class DeclarationRules
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);
+    Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
+                                                  FunctionParameters list);
+    /* [expr.prim.req.type]/1: the type a type-requirement names */
+    Analysed<Type> type_requirement(TypeRequirement written);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */

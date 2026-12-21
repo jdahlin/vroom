@@ -64,9 +64,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](FoldExpression e) -> Result {
             return context.not_yet(e, "expr.prim.fold", "a fold-expression");
         },
-        [&](RequiresExpression e) -> Result {
-            return context.not_yet(e, "expr.prim.req", "a requires-expression");
-        },
+        [&](RequiresExpression e) -> Result { return requires_expression(e); },
         /* [expr.compound] */
         [&](PostfixOperation e) -> Result { return postfix_operation(e); },
         [&](UnaryOperation e) -> Result { return unary_operation(e); },

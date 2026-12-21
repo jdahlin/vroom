@@ -147,6 +147,12 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     Expression constraint, uint16_t of_depth,
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
+    Substitution substitution(context, at, of_depth, arguments);
+    return substitution.satisfied(constraint);
+}
+
+Analysed<bool> Substitution::satisfied(Expression constraint)
+{
     bool and_ = false;
     Expression left = constraint;
     Expression right = constraint;
@@ -155,38 +161,32 @@ Analysed<bool> TemplateRules::constraint_satisfied(
            satisfied, the satisfaction of the first operand is checked.
            If that is not satisfied, the conjunction is not satisfied.";
            /3: "If that is satisfied, the disjunction is satisfied." */
-        auto first = constraint_satisfied(left, of_depth, arguments, at);
+        auto first = satisfied(left);
         if (!first)
             return first;
         if (*first != and_)
             return *first;
-        return constraint_satisfied(right, of_depth, arguments, at);
+        return satisfied(right);
     }
     /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
        satisfied, the parameter mapping and template arguments are first
        substituted into its expression.  If substitution results in an
        invalid type or expression, the constraint is not satisfied." */
-    Optional<Expression> substituted;
-    {
-        Diagnostics::Trap trap(context);
-        Substitution substitution(context, at, of_depth, arguments);
-        auto made = substitution.expression(constraint);
-        if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
-            return false;
-        if (!made)
-            return made.failure();
-        substituted = *made;
-    }
+    auto substituted = trapped(constraint);
+    if (!substituted)
+        return substituted.failure();
+    if (!*substituted)
+        return false;
     /* "Otherwise, the lvalue-to-rvalue conversion ([conv.lval]) is
        performed if necessary, and E shall be a constant expression of
        type bool." */
     InitializationRules initialization(context);
-    auto value = initialization.pointer_value(*substituted);
+    auto value = initialization.pointer_value(**substituted);
     if (!value)
         return value.failure();
     Type type = value->type().unqualified();
     if (!(type == Type::fundamental(FundamentalType::Bool)))
-        return context.ill_formed(at, "temp.constr.atomic",
+        return context.ill_formed(point, "temp.constr.atomic",
                                   "atomic constraint must be of type 'bool' "
                                   "(found '{}')",
                                   type);
@@ -194,10 +194,132 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return context.ill_formed(at, "temp.constr.atomic",
+        return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
     return **constant != 0;
+}
+
+Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
+{
+    Diagnostics::Trap trap(context);
+    auto made = expression(pattern);
+    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
+        return Optional<Expression>();
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
+}
+
+/* [expr.prim.req]/6: "The substitution of template arguments
+   into a requires-expression may result in the formation of invalid
+   types or expressions in its requirements or the violation of the
+   semantic constraints of those requirements.  In such cases, the
+   requires-expression evaluates to false; it does not cause the program
+   to be ill-formed." */
+Analysed<bool> Substitution::requirements(Expression pattern)
+{
+    /* [expr.prim.req]/4: its parameters, of the substituted types */
+    BlockScope block(context);
+    if (Optional<Scope> parameters = pattern.requirement_parameters())
+        for (Declaration d : *parameters) {
+            auto variable = d.as_variable();
+            if (!variable)
+                continue;
+            auto substituted = type(variable->type());
+            if (!substituted)
+                return substituted.failure();
+            if (!*substituted)
+                return false;
+            Variable made = context.declare_variable(
+                variable->where(), variable->name(),
+                context.adjusted_parameter(**substituted),
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true,
+                 .inline_ = false});
+            rename(d, made);
+        }
+    /* "The substitution and semantic constraint checking proceeds in
+       lexical order and stops when a condition that determines the result
+       of the requires-expression is encountered." */
+    for (Expression requirement_ : pattern.operands()) {
+        auto held = requirement(requirement_);
+        if (!held)
+            return held;
+        if (!*held)
+            return false;
+    }
+    return true;
+}
+
+Analysed<bool> Substitution::requirement(Expression pattern)
+{
+    switch (pattern.requirement_kind()) {
+    /* [expr.prim.req.type]/1: "The enclosing requires-expression will
+       evaluate to false if substitution of template arguments fails." */
+    case RequirementKind::Type: {
+        auto substituted = type(pattern.requirement_type());
+        if (!substituted)
+            return substituted.failure();
+        return substituted->has_value();
+    }
+    /* [expr.prim.req.nested]/1: "The constraint-expression shall be
+       satisfied ([temp.constr.decl]) by the substituted template
+       arguments, if any." */
+    case RequirementKind::Nested:
+        return satisfied(pattern.requirement_expression());
+    case RequirementKind::Simple:
+    case RequirementKind::Compound:
+        break;
+    }
+    auto substituted = trapped(pattern.requirement_expression());
+    if (!substituted)
+        return substituted.failure();
+    if (!*substituted)
+        return false;
+    if (pattern.requirement_kind() == RequirementKind::Simple)
+        return true;
+    Expression e = **substituted;
+    /* [expr.prim.req.compound]/1: "If the noexcept specifier is present,
+       E shall not be a potentially-throwing expression ([except.spec])." */
+    if (pattern.requirement_noexcept() &&
+        ExpressionRules::potentially_throwing(e))
+        return false;
+    Optional<Expression> constraint = pattern.requirement_constraint();
+    if (!constraint)
+        return true;
+    /* /1: the type-constraint's immediately-declared constraint for
+       decltype((E)) ([dcl.type.decltype]/1.5: an lvalue's T&, an xvalue's
+       T&&) */
+    Type decltype_ = e.type();
+    if (e.category() == ValueCategory::Lvalue)
+        decltype_ = context.reference_to(decltype_, true);
+    if (e.category() == ValueCategory::Xvalue)
+        decltype_ = context.reference_to(decltype_, false);
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    made.append(TemplateArgument::of_type(decltype_));
+    auto valid = substituted_arguments(constraint->written_variable(), made, 1);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return false;
+    Template concept_ =
+        context.specialization(constraint->written_variable()).of();
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : made)
+        kept.append(argument);
+    return TemplateRules(context).concept_satisfied(
+        concept_, {kept.data(), kept.size()}, point);
+}
+
+/* [expr.prim.req]/6, of a requires-expression with no dependent
+   requirement */
+Analysed<bool> TemplateRules::requirements_satisfied(Expression made,
+                                                     Substitution &none)
+{
+    return none.requirements(made);
 }
 
 Checked TemplateRules::constraints_hold(

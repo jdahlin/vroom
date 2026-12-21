@@ -652,13 +652,21 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                      AttributeSubject::Type);
         !checked)
         return checked.failure();
-    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
-    bool variadic =
-        syntax::parameter_declarations(SyntaxRef(written), &declarations);
     FunctionParameters list = context.parameters_start();
-    list.variadic = variadic;
     list.non_throwing = non_throwing;
     list.object_cv = object_cv;
+    return parameter_clause(SyntaxRef(written), list);
+}
+
+/* [dcl.fct]/3: the parameter-declaration-clause of `written` (a
+   parameters-and-qualifiers or a requirement-parameter-list), its
+   parameters appended to `list` */
+Analysed<FunctionParameters>
+DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
+{
+    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
+    bool variadic = syntax::parameter_declarations(written, &declarations);
+    list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
     Restore<bool> later(context.after_first_parameter, false);
@@ -773,18 +781,12 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         }
         id = meaning->id;
     }
-    /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
-       to be 'pointer to T'" (the element keeps its cv: `const int a[2]`
-       is a `const int *`).  The parameter's top-level cv-qualifiers stay
-       on it, for the function body; the function's parameter-type-list
-       is "after ... deleting any top-level cv-qualifiers", which
-       ParameterList's comparison and the mangling read unqualified */
-    if (auto array = parameter.type.as_array())
-        parameter.type = context.pointer_to(array->element());
-    /* [dcl.fct]/5: "the type of a parameter ... of type 'function
-       returning T' is adjusted to be 'pointer to function returning T'" */
-    if (parameter.type.as_function_type())
-        parameter.type = context.pointer_to(parameter.type);
+    /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
+       top-level cv-qualifiers stay on it, for the function body; the
+       function's parameter-type-list is "after ... deleting any top-level
+       cv-qualifiers", which ParameterList's comparison and the mangling
+       read unqualified */
+    parameter.type = context.adjusted_parameter(parameter.type);
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two

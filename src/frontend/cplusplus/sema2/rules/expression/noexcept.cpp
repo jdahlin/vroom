@@ -33,6 +33,11 @@ struct OperandEffects {
 };
 static OperandEffects effects(Expression e);
 
+bool ExpressionRules::potentially_throwing(Expression e)
+{
+    return effects(e).throwing;
+}
+
 /* [except.spec]/7: the implicit default constructor of `c` is
    potentially-throwing when a subobject's default construction or a
    default member initializer is */
@@ -83,6 +88,8 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
+    case ExpressionKind::Requirement:
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:

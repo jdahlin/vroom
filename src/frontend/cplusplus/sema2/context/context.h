@@ -131,6 +131,17 @@ class Context : public Diagnostics
     {
         return Type::pointer_to(storage, pointee);
     }
+    /* [dcl.fct]/5: "any parameter of type 'array of T' or of function
+       type T is adjusted to be 'pointer to T'" (the element keeps its cv:
+       `const int a[2]` is a `const int *`) */
+    Type adjusted_parameter(Type type)
+    {
+        if (auto array = type.as_array())
+            return pointer_to(array->element());
+        if (type.as_function_type())
+            return pointer_to(type);
+        return type;
+    }
     /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
        (none) of unknown bound */
     Type array_of(Type element, Optional<uint32_t> bound)

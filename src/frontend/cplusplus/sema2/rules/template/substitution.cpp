@@ -185,12 +185,16 @@ Substituted<Type> Substitution::member_type(Type qualifier, Name name)
    substituted (none: one invalid, [temp.deduct]/8) */
 Analysed<bool>
 Substitution::substituted_arguments(SpecializationIndex written,
-                                    ScratchFrame<TemplateArgument> &made)
+                                    ScratchFrame<TemplateArgument> &made,
+                                    uint32_t from)
 {
     /* (each read by position: a specialization made below appends to
        their table) */
+    uint32_t i = 0;
     for (TemplateArgument argument :
          context.specialization(written).arguments()) {
+        if (i++ < from)
+            continue;
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;
@@ -259,9 +263,11 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
                 return substituted.failure();
             return Optional<FunctionParameters>();
         }
-        context.add_parameter(made, {.type = **substituted,
-                                     .where = parameter.where,
-                                     .name = parameter.name});
+        /* [dcl.fct]/5: an argument's array or function type, adjusted */
+        context.add_parameter(
+            made, {.type = context.adjusted_parameter(**substituted),
+                   .where = parameter.where,
+                   .name = parameter.name});
     }
     return Optional<FunctionParameters>(made);
 }
@@ -290,6 +296,17 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     case ExpressionKind::DependentScopeName:
         return scoped_name(pattern);
+    /* [expr.prim.req]/6: its value, the requirements substituted */
+    case ExpressionKind::Requires: {
+        auto held = requirements(pattern);
+        if (!held)
+            return held.failure();
+        return new (context)
+            LiteralExpression(at, Type::fundamental(FundamentalType::Bool),
+                              *held, LiteralCategory::Boolean);
+    }
+    case ExpressionKind::Requirement:
+        VBUG("a requirement substituted apart from its requires-expression");
     /* [temp.inst]/7: the specialization of the substituted arguments */
     case ExpressionKind::VariableTemplateId: {
         ScratchFrame<TemplateArgument> made(context.scratch);

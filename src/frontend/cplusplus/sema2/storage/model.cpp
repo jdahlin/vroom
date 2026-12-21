@@ -249,6 +249,50 @@ bool Expression::written_qualified() const
         .scoped.qualified;
 }
 
+Optional<Scope> Expression::requirement_parameters() const
+{
+    const auto &r = home->expressions[slot].of(ExpressionKind::Requires);
+    if (!r.requires_.has_parameters)
+        return none_value;
+    return Scope(*home, r.requires_.parameters);
+}
+
+RequirementKind Expression::requirement_kind() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Requirement)
+        .requirement.kind;
+}
+
+Type Expression::requirement_type() const
+{
+    return Type::bound(*home, home->expressions[slot]
+                                  .of(ExpressionKind::Requirement)
+                                  .requirement.type);
+}
+
+Expression Expression::requirement_expression() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Requirement)
+                       .requirement.expression};
+}
+
+bool Expression::requirement_noexcept() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Requirement)
+        .requirement.noexcept_;
+}
+
+Optional<Expression> Expression::requirement_constraint() const
+{
+    const auto &r = home->expressions[slot].of(ExpressionKind::Requirement);
+    if (!r.requirement.constrained)
+        return none_value;
+    return Expression(*home, r.requirement.constraint);
+}
+
 SpecializationIndex Expression::written_variable() const
 {
     return *written_variable_type().as_dependent_specialization();
@@ -301,6 +345,7 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::Requires:
         return true;
     default:
         break;

@@ -112,6 +112,21 @@ enum class ExpressionKind : uint8_t {
                                (written_variable(): the written
                                specialization), the specialization's
                                variable at instantiation */
+    Requires,               /* [expr.prim.req]: a requires-expression
+                               with a dependent requirement, a bool
+                               prvalue at instantiation (operands(): its
+                               Requirements; requirement_parameters()) */
+    Requirement,            /* [expr.prim.req]/1: one requirement
+                               of a Requires (requirement_kind()) */
+};
+
+/* [expr.prim.req]/1: "requirement: simple-requirement
+   type-requirement compound-requirement nested-requirement" */
+enum class RequirementKind : uint8_t {
+    Simple,   /* its expression, valid */
+    Type,     /* requirement_type(), valid */
+    Compound, /* its expression valid, noexcept and its type constrained */
+    Nested,   /* its constraint-expression, satisfied */
 };
 
 /* the operations a Dependent expression keeps, each made again at
@@ -342,6 +357,18 @@ class Expression : public Handle<ExpressionIndex>
     Type written_variable_type() const;
     /* ... written with a nested-name-specifier */
     bool written_qualified() const;
+    /* Requires: the scope of its requirement-parameter-list (none: it
+       has none) */
+    Optional<Scope> requirement_parameters() const;
+    /* Requirement: its kind; a type requirement's type; a simple,
+       compound or nested one's expression; a compound one's noexcept and
+       return-type-requirement (a concept-id whose first argument stands
+       for decltype((E)), [expr.prim.req.compound]/1.3) */
+    RequirementKind requirement_kind() const;
+    Type requirement_type() const;
+    Expression requirement_expression() const;
+    bool requirement_noexcept() const;
+    Optional<Expression> requirement_constraint() const;
     bool is_dependent_arrow() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;
