@@ -189,6 +189,16 @@ struct LiteralExpression : ExpressionNode {
     }
 };
 
+/* [lex.string]: a string-literal, an lvalue of its array type */
+struct StringLiteralExpression : ExpressionNode {
+    template <class At>
+    StringLiteralExpression(At at, Type array, StringUnits units)
+        : ExpressionNode(at, array, ValueCategory::Lvalue,
+                         ExpressionKind::StringLiteral, {.string = units})
+    {
+    }
+};
+
 /* a type trait's `value`, of `trait` asked about `arguments` (one or two
    types), a prvalue of `result` */
 struct TypeTraitExpression : ExpressionNode {

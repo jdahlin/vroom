@@ -37,6 +37,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     auto &p = record.payload;
     switch (record.kind) {
     case ExpressionKind::Literal:
+    case ExpressionKind::StringLiteral:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Enumerator:

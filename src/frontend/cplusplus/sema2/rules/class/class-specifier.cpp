@@ -526,7 +526,8 @@ void DeclarationRules::member_declaration(
         });
     else if (SyntaxElement id = written.identifier())
         declarators.append(id);
-    DeclSpecifiers flags{.attributes = written.attribute_specifier_seq()};
+    DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
+                         .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
     if (!type)
@@ -540,6 +541,11 @@ void DeclarationRules::member_declaration(
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
+    if (flags.placeholder && (flags.friend_ || flags.typedef_)) {
+        context.not_yet(flags.placeholder, "dcl.spec.auto",
+                        "a placeholder type");
+        return;
+    }
     if (flags.friend_) {
         if (!attributes(context, flags.attributes, AttributeSubject::Declared))
             return;
@@ -594,6 +600,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "requires-clause");
         return;
     }
+    if (parts.bit_field && flags.placeholder) {
+        context.not_yet(flags.placeholder, "dcl.spec.auto",
+                        "a placeholder type");
+        return;
+    }
     if (!attributes(context, own_attributes, AttributeSubject::DataMember))
         return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member
@@ -618,7 +629,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     auto meaning = declarator(parts.declarator, type);
-    if (!meaning || !member_storage(flags.storage, meaning->function))
+    if (!meaning || !return_placeholder(flags, *meaning) ||
+        !member_storage(flags.storage, meaning->function))
         return;
     if (!entity_attributes(context, flags.attributes, *meaning,
                            meaning->declared(true, flags.storage.kind ==
@@ -630,6 +642,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                            "functions");
         return;
     }
+    if (!constructor_specifiers(flags, *meaning))
+        return;
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
     if (parts.initializer && (meaning->function || flags.typedef_)) {
@@ -646,6 +660,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             return;
         if (declared && flags.inline_)
             Function(*declared).mark_inline(context);
+        if (declared && flags.explicit_)
+            Function(*declared).mark_explicit(context);
         return;
     }
     /* [class.static.data]/3: a static data member's declaration in its
@@ -806,7 +822,7 @@ void DeclarationRules::member_function_definition(
         return;
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers;
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
@@ -815,7 +831,7 @@ void DeclarationRules::member_function_definition(
         return;
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
-    if (!meaning)
+    if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
@@ -868,7 +884,8 @@ void DeclarationRules::member_function_definition(
                         .body = written.function_body()});
         return;
     }
-    if (!member_storage(specifiers.storage, true))
+    if (!member_storage(specifiers.storage, true) ||
+        !constructor_specifiers(specifiers, *meaning))
         return;
     VirtualSpecifiers virtuals{
         .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
@@ -894,6 +911,8 @@ void DeclarationRules::member_function_definition(
         return;
     }
     Function(*declared).mark_inline(context);
+    if (specifiers.explicit_)
+        Function(*declared).mark_explicit(context);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});
@@ -1113,6 +1132,27 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
         return context.ill_formed(id, "class.mem", "a member declared twice");
     return context.declare_data_member(context.location(id), name, type,
                                        mutable_);
+}
+
+/* [dcl.fct.spec]/3: explicit is a constructor's or conversion function's
+   alone (clang's words); [dcl.type]/3: a declaration that declares no
+   constructor or destructor has a type-specifier */
+Checked
+DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
+                                         const DeclaratorMeaning &meaning)
+{
+    bool constructor = constructor_declarator && meaning.function &&
+                       names_constructor(meaning);
+    if (specifiers.explicit_ &&
+        (!constructor || context.name(meaning.id).is_destructor()))
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only appear on non-static "
+                                  "member functions");
+    if (specifiers.typeless && !constructor &&
+        !(meaning.function && context.name(meaning.id).is_destructor()))
+        return context.not_yet(meaning.id, "dcl.type",
+                               "a declaration without a type-specifier");
+    return done;
 }
 
 } // namespace cplusplus::sema2

@@ -208,53 +208,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 parameters_and_qualifiers(d.parameters_and_qualifiers());
             if (!parameters)
                 return parameters.failure();
-            /* [dcl.fct]/1: D1 another declarator, `(*p)(int)`: its type is
-               "function of (parameter-type-list) returning T", the names
-               of the parameters gone with the declarator's scope
-               ([basic.scope.param]) */
-            SyntaxElement id = d1;
-            /* (a qualified declarator-id names the function too: its
-               nested-name-specifier is declarator_qualifier's) */
-            if (qualified_declarator && !d1.is_token() &&
-                QualifiedId::accepts(d1.kind()))
-                id = QualifiedId(d1).identifier();
-            /* [class.dtor]/1: ~ class-name names a destructor */
-            if (DestructorTypeId destructor =
-                    syntax::destructor_declarator_id(d1))
-                id = destructor;
-            /* [over.oper]/1: operator @ names an operator function (of
-               new, delete and co_await not yet) */
-            if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
-                if (!syntax::operator_function_operator(op))
-                    return context.not_yet(op, "over.oper",
-                                           "this operator function");
-                id = op;
-            }
-            bool template_id = instantiating && id && !id.is_token() &&
-                               id.kind() == SyntaxKind::SimpleTemplateId;
-            if (!id ||
-                (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
-                 !syntax::operator_declarator_id(id) && !template_id)) {
-                if (parameters->object_cv.any()) {
-                    context.drop_parameters(*parameters);
-                    return context.not_yet(d, "dcl.fct",
-                                           "a function type with a "
-                                           "cv-qualifier-seq");
-                }
-                Type function = context.function_type(specified, *parameters);
-                context.drop_parameters(*parameters);
-                return declarator(d1, function, true);
-            }
-            return DeclaratorMeaning{
-                .id = id,
-                .type = specified,
-                .function = true,
-                .parameters = *parameters,
-                .object_cv_written =
-                    syntax::cv_qualifier_seq(d.parameters_and_qualifiers())};
+            return declared_function(d, d1, d.parameters_and_qualifiers(),
+                                     specified, *parameters);
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "dcl.fct", "a trailing-return-type");
+            return trailing_return_declarator(d, specified, composed);
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
             auto made = ptr_operator(d.ptr_operator(), specified, composed);
@@ -602,6 +560,135 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "const and volatile");
     }
     return context.pointer_to(pointee).qualified(cv);
+}
+
+/* D1 ( parameter-declaration-clause ) ..., `whole`, declaring a function
+   of parameters `parameters` returning `specified` */
+Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
+    SyntaxElement whole, SyntaxElement d1,
+    syntax::ParametersAndQualifiers written_parameters, Type specified,
+    FunctionParameters parameters)
+{
+    /* [dcl.fct]/1: D1 another declarator, `(*p)(int)`: its type is
+       "function of (parameter-type-list) returning T", the names
+       of the parameters gone with the declarator's scope
+       ([basic.scope.param]) */
+    SyntaxElement id = d1;
+    /* (a qualified declarator-id names the function too: its
+       nested-name-specifier is declarator_qualifier's) */
+    if (qualified_declarator && !d1.is_token() &&
+        QualifiedId::accepts(d1.kind()))
+        id = QualifiedId(d1).identifier();
+    /* [class.dtor]/1: ~ class-name names a destructor */
+    if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
+        id = destructor;
+    /* [over.oper]/1: operator @ names an operator function (of
+       new, delete and co_await not yet) */
+    if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
+        if (!syntax::operator_function_operator(op))
+            return context.not_yet(op, "over.oper", "this operator function");
+        id = op;
+    }
+    bool template_id = instantiating && id && !id.is_token() &&
+                       id.kind() == SyntaxKind::SimpleTemplateId;
+    if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
+                !syntax::operator_declarator_id(id) && !template_id)) {
+        if (parameters.object_cv.any()) {
+            context.drop_parameters(parameters);
+            return context.not_yet(whole, "dcl.fct",
+                                   "a function type with a "
+                                   "cv-qualifier-seq");
+        }
+        Type function = context.function_type(specified, parameters);
+        context.drop_parameters(parameters);
+        return declarator(d1, function, true);
+    }
+    return DeclaratorMeaning{.id = id,
+                             .type = specified,
+                             .function = true,
+                             .parameters = parameters,
+                             .object_cv_written =
+                                 syntax::cv_qualifier_seq(written_parameters)};
+}
+
+/* [dcl.fct]/2: "D1 ( parameter-declaration-clause ) cv-qualifier-seq_opt
+   ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
+   trailing-return-type", the decl-specifier-seq auto alone; the function
+   returns the trailing-return-type's type */
+Analysed<DeclaratorMeaning>
+DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
+                                             Type specified, bool composed)
+{
+    if (composed || specified.qualifiers().any())
+        return context.not_yet(written, "dcl.fct",
+                               "a trailing-return-type of a declarator other "
+                               "than a function's");
+    if (written.gnu_asm_label() || written.gnu_attribute_specifier_seq())
+        return context.not_yet(written, "ext:gnu_attributes",
+                               "an attribute or asm label after a "
+                               "trailing-return-type");
+    SyntaxElement inner = syntax::declarator_before_trailing_return(written);
+    if (inner.is_token() || !SuffixedDeclarator::accepts(inner.kind()) ||
+        !SuffixedDeclarator(inner).parameters_and_qualifiers())
+        return context.not_yet(written, "dcl.fct",
+                               "a trailing-return-type of a declarator other "
+                               "than a function's");
+    SuffixedDeclarator function(inner);
+    ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
+    syntax::declarator_suffixes(function, &suffixes);
+    /* (of a function: none left to the declaration) */
+    SyntaxElement entity;
+    if (Checked known = declarator_suffixes(suffixes, entity); !known)
+        return known.failure();
+    if (suffixes.size() != 1)
+        return context.not_yet(written, "dcl.fct",
+                               "a trailing-return-type of a declarator other "
+                               "than a function's");
+    auto parameters =
+        parameters_and_qualifiers(function.parameters_and_qualifiers());
+    if (!parameters)
+        return parameters.failure();
+    /* [basic.scope.param]/1: the type may name a parameter, which this
+       analysis does not declare before the body */
+    bool named = false;
+    for (Parameter parameter : context.parameter_list(*parameters))
+        named = named || parameter.name;
+    Restore<bool> later(context.after_first_parameter, named);
+    auto returns = type_id(written.trailing_return_type().type_id());
+    if (!returns) {
+        context.drop_parameters(*parameters);
+        return returns.failure();
+    }
+    auto meaning = declared_function(
+        written, syntax::declarator_before_parameters(function),
+        function.parameters_and_qualifiers(), *returns, *parameters);
+    if (!meaning)
+        return meaning;
+    if (!meaning->function)
+        return context.not_yet(written, "dcl.fct",
+                               "a trailing-return-type of a declarator other "
+                               "than a function's");
+    DeclaratorMeaning trailing = *meaning;
+    trailing.trailing_return = true;
+    return trailing;
+}
+
+/* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
+   a function's placeholder return type deduced from its return statements
+   is not analysed yet, nor a placeholder of anything else here */
+Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
+                                             const DeclaratorMeaning &meaning)
+{
+    if (meaning.trailing_return == static_cast<bool>(specifiers.placeholder))
+        return done;
+    if (meaning.function)
+        context.drop_parameters(meaning.parameters);
+    if (meaning.trailing_return)
+        return context.ill_formed(meaning.id, "dcl.fct",
+                                  "a function with a trailing-return-type "
+                                  "whose decl-specifier-seq is not auto");
+    return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
+                           "a placeholder type");
 }
 
 /*

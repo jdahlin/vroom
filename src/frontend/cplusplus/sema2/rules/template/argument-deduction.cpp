@@ -274,7 +274,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             CvQualifiers a = argument.qualifiers();
             t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
-                 .volatile_ = a.volatile_ && !p.volatile_});
+                 .volatile_ = a.volatile_ && !p.volatile_,
+                 .restrict_ = a.restrict_ && !p.restrict_});
         }
         TemplateArgument found = TemplateArgument::of_type(t);
         Deduced earlier = deduced[position->index];

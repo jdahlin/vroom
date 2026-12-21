@@ -342,6 +342,7 @@ class ExpressionRules
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */
     Analysed<Expression> integral_literal(SyntaxElement token,
                                           LiteralCategory category);
+    Analysed<Expression> string_literal(SyntaxElement token);
     Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;

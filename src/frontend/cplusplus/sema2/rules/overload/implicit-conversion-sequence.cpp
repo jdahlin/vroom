@@ -163,7 +163,9 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
     s.form = Sequence::Form::Standard;
     to = to.unqualified();
     s.target = to;
-    Type from = argument.type().unqualified();
+    Type from = argument.type();
+    if (!from.as_array())
+        from = from.unqualified();
     if (from.as_class() || to.as_class()) {
         if (from == to)
             return s;
@@ -177,6 +179,10 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                    "ranking a user-defined conversion");
         return bad();
     }
+    if (writable_string(argument, to))
+        return context.not_yet(argument.where(), "conv.qual",
+                               "a string-literal converted to a pointer to "
+                               "a non-const character");
     auto classified = ConversionRules(context).sequence(argument, to);
     if (!classified)
         return classified.failure();
@@ -199,6 +205,16 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
 {
     Type t1 = reference.referred();
     Type t2 = argument.type();
+    /* [dcl.init.ref]/5.1: bound directly (an array's so far only to the
+       same type) */
+    if (t1.as_array() && t1 == t2 && reference.is_lvalue() &&
+        argument.is_lvalue()) {
+        Sequence identity;
+        identity.form = Sequence::Form::Standard;
+        identity.reference = true;
+        identity.target = t1;
+        return identity;
+    }
     if (t1.as_array() || t2.as_array())
         return context.not_yet(argument.where(), "dcl.init.ref",
                                "binding a reference to an array");
@@ -268,6 +284,16 @@ bool derived_to_base(Type from, Type to)
     auto derived = from.as_class();
     auto base = to.as_class();
     return derived && base && derived->derives_from(*base);
+}
+
+bool writable_string(Expression argument, Type to)
+{
+    if (argument.kind() != ExpressionKind::StringLiteral)
+        return false;
+    auto pointer = to.as_pointer();
+    return pointer && !pointer->pointee().is_const() &&
+           pointer->pointee().unqualified() ==
+               argument.type().as_array()->element().unqualified();
 }
 
 /* [over.match.funcs]/5: "For non-static member functions declared without

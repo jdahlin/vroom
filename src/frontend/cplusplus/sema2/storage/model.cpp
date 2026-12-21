@@ -685,6 +685,11 @@ bool Function::is_noreturn() const
     return record().noreturn_;
 }
 
+bool Function::is_explicit() const
+{
+    return record().explicit_;
+}
+
 bool Function::is_inline() const
 {
     return record().inline_;
@@ -889,6 +894,11 @@ Type Expression::measured_type() const
 LiteralCategory Expression::literal_category() const
 {
     return home->expressions[slot].of(ExpressionKind::Literal).literal.category;
+}
+
+StringUnits Expression::string_units() const
+{
+    return home->expressions[slot].of(ExpressionKind::StringLiteral).string;
 }
 
 bool Expression::is_null_pointer_constant() const

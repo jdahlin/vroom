@@ -49,6 +49,11 @@ void DeclarationRules::friend_declaration(
                            storage_class_spelling(flags.storage.kind));
         return;
     }
+    if (flags.explicit_ || (flags.typeless && !flags.virtual_)) {
+        context.not_yet(written, "class.friend",
+                        "a friend declaration without a type-specifier");
+        return;
+    }
     if (flags.virtual_) {
         context.ill_formed(flags.virtual_, "class.friend",
                            "'virtual' is invalid in friend declarations");

@@ -408,6 +408,21 @@ static ObjectLinkage object_linkage(Variable v)
     return ObjectLinkage::External;
 }
 
+/* the string-literal whose first element the pointer `e` points to */
+static Optional<Expression> string_pointer(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion &&
+           (e.conversion() == ConversionKind::Qualification ||
+            e.conversion() == ConversionKind::Identity ||
+            e.conversion() == ConversionKind::PointerToVoid))
+        e = e.operand();
+    if (e.kind() == ExpressionKind::Conversion &&
+        e.conversion() == ConversionKind::ArrayToPointer &&
+        e.operand().kind() == ExpressionKind::StringLiteral)
+        return e.operand();
+    return none_value;
+}
+
 /* [basic.start.static]/2: an int with a constant initializer, or none
    (zero-initialized) */
 void Lowering::variable(Variable v)
@@ -458,20 +473,38 @@ void Lowering::variable(Variable v)
         return;
     }
     int64_t value = 0;
+    Optional<Expression> literal;
     if (auto initializer = v.initializer()) {
+        literal = string_pointer(*initializer);
         auto known = constant(*initializer);
-        if (!known) {
+        if (!known && !literal) {
             context.not_yet(v.where(), "basic.start.dynamic",
                             "a dynamic initialization");
             return;
         }
-        value = *known;
+        if (known)
+            value = *known;
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    Symbol symbol = back_end.defined_object(name.data(), name.size(), *scalar,
-                                            value, object_linkage(v));
-    symbols[v.index()] = symbol;
+    symbols[v.index()] =
+        static_object(v, name, literal, value, object_linkage(v));
+}
+
+/* [basic.start.static]/2: the object of a variable of scalar type
+   initialized with a constant: `value`, or the address of the
+   string-literal `pointed` ([expr.const]/11: "a pointer to an object with
+   static storage duration") */
+Symbol Lowering::static_object(Variable v, const OwnedBuffer &name,
+                               Optional<Expression> pointed, int64_t value,
+                               ObjectLinkage linkage)
+{
+    if (pointed)
+        return back_end.defined_pointer(name.data(), name.size(),
+                                        string_symbol(*pointed),
+                                        v.type().is_const(), linkage);
+    return back_end.defined_object(name.data(), name.size(),
+                                   *scalar_of(v.type()), value, linkage);
 }
 
 /* A failed fold is probed again as expression() emits each child.
@@ -606,6 +639,7 @@ Optional<int64_t> Lowering::constant_impl(Expression e)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
     case ExpressionKind::PostIncrement:
+    case ExpressionKind::StringLiteral:
         return none_value;
     case ExpressionKind::Binary: {
         /* (an address is not a constant the lowering folds) */
@@ -1423,6 +1457,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         (void)assign(e.operand(), b);
         return;
     case ExpressionKind::Literal:
+    case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
     case ExpressionKind::This:
     case ExpressionKind::Assigned:
@@ -1645,14 +1680,17 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 void Lowering::static_local(Variable v)
 {
     int64_t value = 0;
+    Optional<Expression> literal;
     if (auto initializer = v.initializer()) {
+        literal = string_pointer(*initializer);
         auto known = constant(*initializer);
-        if (!known) {
+        if (!known && !literal) {
             refuse(v.where(), "stmt.dcl",
                    "a static local's dynamic initialization");
             return;
         }
-        value = *known;
+        if (known)
+            value = *known;
     }
     /* [abi:mangling-scope]: the static locals of its name before it in
        the function */
@@ -1663,8 +1701,10 @@ void Lowering::static_local(Variable v)
     static_locals.append(v.name());
     OwnedBuffer name;
     Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    symbols[v.index()] = back_end.static_local(name.data(), name.size(),
-                                               *scalar_of(v.type()), value);
+    Symbol made =
+        static_object(v, name, literal, value, ObjectLinkage::Internal);
+    back_end.keep(made);
+    symbols[v.index()] = made;
 }
 
 /* a prvalue's value: an int's, or a pointer's */
@@ -1776,6 +1816,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             return *assignment->old_left;
         break;
     case ExpressionKind::Literal:
+    case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
@@ -2085,6 +2126,25 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
     return b.convert(value, *from, *to);
 }
 
+/* [lex.string]/12: the string-literal's object: its code units and a '\0',
+   each of the character type's size */
+Symbol Lowering::string_symbol(Expression literal)
+{
+    StringUnits units = literal.string_units();
+    auto size = static_cast<uint8_t>(
+        context.layout(literal.type().as_array()->element())->size);
+    OwnedArray<uint8_t> bytes;
+    bytes.resize((static_cast<size_t>(units.count) + 1) * size);
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = context.code_unit(units, i);
+        /* little-endian, as the targets are */
+        for (uint8_t b = 0; b < size; b++)
+            bytes[static_cast<size_t>(i) * size + b] =
+                static_cast<uint8_t>(unit >> (8 * b));
+    }
+    return back_end.string_literal(bytes.data(), units.count + 1, size);
+}
+
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */
 Value Lowering::address(Expression e, FunctionBuilder &b)
 {
@@ -2104,6 +2164,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
                            .align = scalar_bytes(Scalar::Ptr)});
         return at;
     }
+    /* [lex.string]/13: an object of static storage duration */
+    case ExpressionKind::StringLiteral:
+        return b.symbol_address(string_symbol(e).reference());
     /* [expr.unary.op]/1: the object the pointer points to */
     case ExpressionKind::Indirection:
         return expression(e.operand(), b);

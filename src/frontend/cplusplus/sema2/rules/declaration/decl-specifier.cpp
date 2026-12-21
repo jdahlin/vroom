@@ -162,8 +162,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             specifiers->virtual_ = specifier;
             continue;
         case StandardKeyword::Explicit:
-            return context.not_yet(specifier, "dcl.fct.spec",
-                                   "a function-specifier");
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'explicit' can only appear on "
+                                          "non-static member functions");
+            specifiers->explicit_ = specifier;
+            continue;
         /* [class.friend] (a member-declaration's: of another declaration,
            its rules say) */
         case StandardKeyword::Friend:
@@ -240,6 +244,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             specifiers->placeholder = specifier;
             continue;
         }
+        /* (clang's words) */
+        if (specifier.extension_keyword() == ExtensionKeyword::Float128 &&
+            !context.has_float128())
+            return context.ill_formed(specifier, "ext:gnu_float128",
+                                      "__float128 is not supported on this "
+                                      "target");
         bool added = keywords.add(specifier.keyword());
         if (specifier.extension_keyword() != ExtensionKeyword::None)
             added = keywords.add(specifier.extension_keyword());
@@ -295,10 +305,11 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return context.qualified(*named, cv);
     auto type = keywords.type();
     /* [class.ctor]/1, [class.dtor]/1: a constructor's or destructor's
-       decl-specifier-seq has function-specifiers alone (the declarator
-       says which it is) */
-    if (!type && specifiers && specifiers->virtual_ && !cv.const_ &&
-        !cv.volatile_) {
+       decl-specifier-seq has function-specifiers, inline or constexpr
+       alone (the declarator says which it is) */
+    if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
+        (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
+         specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
     }
@@ -349,6 +360,32 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
     return Type::fundamental(*type);
 }
 
+/* [impl.clang]: the typedef-names every translation unit starts with,
+   reserved ([lex.name]/3) and so of no declaration: __builtin_va_list
+   (x86-64 System V's array of one __va_list_tag, AAPCS64's struct
+   std::__va_list, Windows' char *) and __int128's */
+static Optional<Type> predeclared_type(Context &context,
+                                       SyntaxElement identifier)
+{
+    if (context.spells(identifier, "__int128_t"))
+        return Type::fundamental(FundamentalType::Int128);
+    if (context.spells(identifier, "__uint128_t"))
+        return Type::fundamental(FundamentalType::UnsignedInt128);
+    if (!context.spells(identifier, "__builtin_va_list"))
+        return none_value;
+    switch (context.va_list_form()) {
+    case VaListForm::TagArray:
+        return context.array_of(
+            Type::fundamental(FundamentalType::BuiltinVaListTag),
+            Optional<uint32_t>(1u));
+    case VaListForm::Struct:
+        return Type::fundamental(FundamentalType::BuiltinVaList);
+    case VaListForm::CharPointer:
+        return context.pointer_to(Type::fundamental(FundamentalType::Char));
+    }
+    return none_value;
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
@@ -358,11 +395,17 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!looked_up)
         return looked_up.failure();
     auto found = looked_up->first();
+    if (!found)
+        if (auto predeclared = predeclared_type(context, identifier))
+            return *predeclared;
     /* [lex.name]/3: a reserved name no declaration has is the
        implementation's (clang's __builtin_va_list, __float128's kin) */
     if (!found && context.is_reserved(context.name(identifier)))
         return context.not_yet(identifier, "lex.name",
                                "a builtin type of the implementation");
+    if (!found)
+        if (auto predeclared = predeclared_type(context, identifier))
+            return *predeclared;
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
@@ -662,6 +705,11 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         return true;
     case ExtensionKeyword::Bfloat16:
         alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    /* [ext:gnu_float128] */
+    case ExtensionKeyword::Float128:
+        alone = FundamentalType::Float128;
         alone_count++;
         return true;
     default:

@@ -48,6 +48,13 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                   "'friend' used outside of class");
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" */
+    if (specifiers.explicit_)
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only be specified inside "
+                                  "the class definition");
+    if (specifiers.typeless)
+        return context.not_yet(written, "dcl.type",
+                               "a declaration without a type-specifier");
     if (specifiers.virtual_)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only appear on non-static "
@@ -238,6 +245,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
+    if (meaning->trailing_return)
+        if (Checked checked = return_placeholder(specifiers, *meaning);
+            !checked)
+            return checked.failure();
     if (Checked checked = entity_attributes(
             context, specifiers.attributes, *meaning,
             meaning->declared(false,
@@ -265,7 +276,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     }
     /* [dcl.spec.auto]/3: a function's placeholder return type,
        deduced from its return statements, is not analysed yet */
-    if (specifiers.placeholder &&
+    if (specifiers.placeholder && !meaning->trailing_return &&
         (meaning->function || type.as_function_type()))
         return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
                                "a function's placeholder return type");

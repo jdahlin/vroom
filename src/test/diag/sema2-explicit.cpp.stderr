@@ -1,0 +1,3 @@
+sema2-explicit.cpp:8:3: error: chosen constructor is explicit in copy-initialization [over.match.list]
+sema2-explicit.cpp:9:1: error: 'explicit' can only be specified inside the class definition [dcl.fct.spec]
+sema2-explicit.cpp:11:5: error: 'explicit' can only appear on non-static member functions [dcl.fct.spec]

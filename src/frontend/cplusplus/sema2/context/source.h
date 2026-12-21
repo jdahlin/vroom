@@ -54,6 +54,11 @@ struct OperationValue {
     common::Int128 exact;
 };
 
+/* [impl.clang]: __builtin_va_list by target: struct __va_list_tag[1]
+   (x86-64 System V), struct std::__va_list (AAPCS64) or char *
+   (Windows) */
+enum class VaListForm : uint8_t { TagArray, Struct, CharPointer };
+
 class SourceReader
 {
   public:
@@ -108,6 +113,12 @@ class SourceReader
     LiteralKind literal_kind(SyntaxElement literal);
     Type integer_literal_type(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* [lex.string]: a string-literal's character type (none when the
+       lexer refused it) and its code units, its pieces concatenated; the
+       i-th of those units */
+    FundamentalType string_literal_type(SyntaxElement literal) const;
+    StringUnits string_literal_units(SyntaxElement literal) const;
+    uint32_t code_unit(StringUnits units, uint32_t i) const;
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
        is exactly a double's); none for a long double literal or one the
@@ -138,6 +149,10 @@ class SourceReader
        targets have them); none for void, _BitInt and va_list, which the
        model does not lay out */
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
+    /* [impl.clang]: what the target's __builtin_va_list is */
+    VaListForm va_list_form() const;
+    /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
+    bool has_float128() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the

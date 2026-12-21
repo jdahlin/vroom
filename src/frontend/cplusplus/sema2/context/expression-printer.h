@@ -32,6 +32,7 @@ class ExpressionPrinter
 
   private:
     void literal(Expression e);
+    void string_literal(Expression e);
     void floating(double d, bool written);
     void character(uint64_t v);
     Context &context;

@@ -946,6 +946,12 @@ templated_member_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [ext:gnu_extension_keyword]: what follows __extension__ */
+inline SyntaxElement extended(SyntaxElement written)
+{
+    return written[1];
+}
+
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
    the extern keyword" */
 inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
@@ -1329,6 +1335,13 @@ inline SyntaxElement class_key(ElaboratedClassSpecifier written)
 inline SyntaxElements member_specification_items(MemberSpecification written)
 {
     return written.elements();
+}
+
+/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
+inline SyntaxElement
+declarator_before_trailing_return(TrailingReturnDeclarator d)
+{
+    return SyntaxElement(d)[0];
 }
 
 /*

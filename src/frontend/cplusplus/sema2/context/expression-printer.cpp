@@ -143,6 +143,63 @@ void ExpressionPrinter::character(uint64_t v)
     out.append(text.data());
 }
 
+/* [lex.string]: a string-literal as clang prints it, its pieces one */
+void ExpressionPrinter::string_literal(Expression e)
+{
+    switch (e.type().as_array()->element().representation()) {
+    case FundamentalType::WcharT:
+        out.append("L");
+        break;
+    case FundamentalType::Char8T:
+        out.append("u8");
+        break;
+    case FundamentalType::Char16T:
+        out.append("u");
+        break;
+    case FundamentalType::Char32T:
+        out.append("U");
+        break;
+    default:
+        break;
+    }
+    /* [lex.ccon]/8: the simple-escape-sequences */
+    struct Escape {
+        uint32_t unit;
+        const char *text;
+    };
+    constexpr auto escapes = std::to_array<Escape>({
+        {.unit = '\n', .text = "\\n"},
+        {.unit = '\t', .text = "\\t"},
+        {.unit = '\v', .text = "\\v"},
+        {.unit = '\b', .text = "\\b"},
+        {.unit = '\r', .text = "\\r"},
+        {.unit = '\f', .text = "\\f"},
+        {.unit = '\a', .text = "\\a"},
+        {.unit = '\\', .text = "\\\\"},
+        {.unit = '"', .text = "\\\""},
+    });
+    out.append("\"");
+    StringUnits units = e.string_units();
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = context.code_unit(units, i);
+        std::array<char, 16> text{};
+        const char *simple = "";
+        for (Escape escape : escapes)
+            if (escape.unit == unit)
+                simple = escape.text;
+        if (*simple)
+            snprintf(text.data(), text.size(), "%s", simple);
+        else if (unit >= 0x20 && unit < 0x7f)
+            snprintf(text.data(), text.size(), "%c", static_cast<char>(unit));
+        else if (unit < 0x100)
+            snprintf(text.data(), text.size(), "\\%03o", unit);
+        else
+            snprintf(text.data(), text.size(), "\\x%x", unit);
+        out.append(text.data());
+    }
+    out.append("\"");
+}
+
 void ExpressionPrinter::literal(Expression e)
 {
     Type type = e.type();
@@ -187,6 +244,9 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     switch (e.kind()) {
     case ExpressionKind::Literal:
         literal(e);
+        return;
+    case ExpressionKind::StringLiteral:
+        string_literal(e);
         return;
     case ExpressionKind::Name: {
         size_t length = 0;
