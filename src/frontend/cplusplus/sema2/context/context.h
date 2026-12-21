@@ -228,10 +228,6 @@ class Context : public Diagnostics
     FunctionParameters parameters_of(FunctionType type, Location at);
     /* [dcl.inline]/2: the function is inline */
     void make_inline(Function function);
-    /* [temp.expl.spec]/14: an explicit specialization of a function
-       template is inline only when declared so */
-    void make_not_inline(Function function);
-    void make_constexpr(Function function, ConstexprKind kind);
     /* [class.static.mfct]: the function is a static member */
     void make_static_member(Function function);
     /* [class.virtual]/1: `function`, a member of `of`, is virtual, in

@@ -79,6 +79,23 @@ DeclarationRules::explicit_class_specialization(syntax::ClassSpecifier written,
     if (!of || of->templated() != DeclarationKind::Class)
         return context.ill_formed(name_written, "temp.names",
                                   "'{}' is not a class template", name);
+    /* /3: "in any scope in which the corresponding primary template may
+       be defined": a namespace enclosing its template's ([namespace.memdef]
+       /2), checked before anything is published */
+    bool enclosed = false;
+    for (Optional<Scope> region = of->scope(); region && !enclosed;
+         region = region->enclosing())
+        enclosed = *region == context.scope();
+    if (!enclosed && !of->scope().enclosing())
+        return context.ill_formed(name_written, "temp.expl.spec",
+                                  "class template specialization of '{}' "
+                                  "must occur at global scope",
+                                  name);
+    if (!enclosed)
+        return context.ill_formed(name_written, "temp.expl.spec",
+                                  "class template specialization of '{}' "
+                                  "not in a namespace enclosing '{}'",
+                                  name, *of->scope().owner());
     auto key = class_key(syntax::class_key(written.class_head()));
     if (!key)
         return context.not_yet(written, "class.pre", "this class-head");
@@ -152,44 +169,17 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
         return context.not_yet(meaning->id, "temp.expl.spec",
                                "an explicit specialization of a variable "
                                "template");
-    Optional<SyntaxElement> specified;
-    SyntaxElement id = meaning->id;
-    if (!id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId) {
-        specified = id;
-        id = SimpleTemplateId(id).template_id().name();
-    }
-    ParameterList declared = context.parameter_list(meaning->parameters);
-    Name name = context.name(id);
-    auto found = NameLookup(context).unqualified(name, id);
-    if (!found)
-        return found.failure();
-    ScratchFrame<SyntaxElement> items(context.scratch);
-    if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
-            template_argument_items(list, &items);
-    TemplateRules templates(context);
-    Optional<Function> chosen;
-    uint32_t matches = 0;
-    for (Declaration d : *found) {
-        auto t = d.as_template();
-        if (!t)
-            continue;
-        ScratchFrame<TemplateArgument> given(context.scratch);
-        if (specified)
-            if (Checked checked =
-                    template_arguments(*t, items, *specified, &given, true);
-                !checked)
-                return checked.failure();
-        auto made = templates.declared_specialization(*t, meaning->type,
-                                                      declared, given.span());
-        if (!made)
-            return made.failure();
-        if (*made) {
-            chosen = *made;
-            matches++;
-        }
-    }
+    /* /3, [namespace.memdef]/2: declared by an unqualified name, of a
+       template of the namespace it is declared in or of one of its inline
+       namespace set (clang matches no other) */
+    auto named = named_specialization(*meaning, SpecializationDeclared{},
+                                      context.scope());
+    if (!named)
+        return named.failure();
+    SyntaxElement id = named->id;
+    Optional<Function> chosen = named->chosen;
+    uint32_t matches = named->matches;
+    Name name = named->name;
     /* (clang: "no function template matches function template
        specialization 'f'") */
     if (matches != 1)
@@ -199,29 +189,91 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
                                   name);
     /* [basic.def.odr]/1: two explicit specializations defined (clang:
        "redefinition of 'f<int>'") */
-    if (chosen->explicitly() == Explicitly::Specialized)
+    if (chosen->explicitly() == Explicitly::Specialized && chosen->body())
         return context.ill_formed(id, "basic.def.odr", "redefinition of '{}'",
                                   Declaration(*chosen));
     /* /7: declared before its first use that would instantiate it, and
        before an explicit instantiation of it (clang: "explicit
        specialization of 'f<int>' after instantiation") */
-    if (chosen->body() || chosen->instantiation() != Instantiation::NotBegun ||
-        chosen->explicitly() != Explicitly::No)
+    if (chosen->explicitly() != Explicitly::Specialized &&
+        (chosen->body() || chosen->instantiation() != Instantiation::NotBegun ||
+         chosen->explicitly() != Explicitly::No))
         return context.ill_formed(id, "temp.expl.spec",
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*chosen));
-    /* /14: inline and constexpr as declared (neither is accepted above),
-       not as the template; recorded before the body, where a recursive
-       use names this specialization and instantiates nothing */
-    context.make_not_inline(*chosen);
-    context.make_constexpr(*chosen, ConstexprKind::None);
-    Specializations(context).explicitly(*chosen, Explicitly::Specialized);
+    /* one declared before (by a call's overload resolution) has its
+       template's properties, made before this declaration's (/14) */
+    if (chosen->explicitly() != Explicitly::Specialized)
+        return context.not_yet(id, "temp.expl.spec",
+                               "an explicit specialization of a "
+                               "specialization declared before");
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *chosen);
     if (!body)
         return body.failure();
     return done;
+}
+
+/* whether `f`, declared by an unqualified name in `here`, is a member of
+   `here`: of its namespace or of an inline namespace of it
+   ([namespace.def]/7) */
+bool DeclarationRules::in_namespace_of(Scope here, Declaration d)
+{
+    for (Optional<Scope> region = d.scope(); region;
+         region = region->enclosing()) {
+        if (*region == here)
+            return true;
+        Optional<Declaration> owner = region->owner();
+        if (!owner || !owner->as_namespace() ||
+            !owner->as_namespace()->is_inline())
+            return false;
+    }
+    return false;
+}
+
+Analysed<DeclarationRules::NamedSpecialization>
+DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
+                                       Optional<SpecializationDeclared> own,
+                                       Optional<Scope> here)
+{
+    Optional<SyntaxElement> specified;
+    SyntaxElement id = meaning.id;
+    if (!id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId) {
+        specified = id;
+        id = SimpleTemplateId(id).template_id().name();
+    }
+    NamedSpecialization named{.id = id, .name = context.name(id)};
+    ParameterList declared = context.parameter_list(meaning.parameters);
+    auto found = NameLookup(context).unqualified(named.name, named.id);
+    if (!found)
+        return found.failure();
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (specified)
+        if (SyntaxElement list =
+                SimpleTemplateId(*specified).template_id().arguments())
+            template_argument_items(list, &items);
+    TemplateRules templates(context);
+    for (Declaration d : *found) {
+        auto t = d.as_template();
+        if (!t || (here && !in_namespace_of(*here, *t)))
+            continue;
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (specified)
+            if (Checked checked =
+                    template_arguments(*t, items, *specified, &given, true);
+                !checked)
+                return checked.failure();
+        auto made = templates.declared_specialization(
+            *t, meaning.type, declared, given.span(), own);
+        if (!made)
+            return made.failure();
+        if (*made) {
+            named.chosen = *made;
+            named.matches++;
+        }
+    }
+    return named;
 }
 
 } // namespace cplusplus::sema2

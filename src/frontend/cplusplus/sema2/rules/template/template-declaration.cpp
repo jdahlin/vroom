@@ -274,46 +274,15 @@ Checked DeclarationRules::explicitly_instantiated_function(
         return context.not_yet(meaning->id, "temp.explicit",
                                "an explicit instantiation of a variable");
     }
-    Optional<SyntaxElement> specified;
-    SyntaxElement id = meaning->id;
-    if (!id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId) {
-        specified = id;
-        id = SimpleTemplateId(id).template_id().name();
-    }
-    ParameterList declared = context.parameter_list(meaning->parameters);
-    Name name = context.name(id);
-    auto found = NameLookup(context).unqualified(name, id);
-    if (!found) {
+    auto named = named_specialization(*meaning, none_value, none_value);
+    if (!named) {
         context.drop_parameters(meaning->parameters);
-        return found.failure();
+        return named.failure();
     }
-    ScratchFrame<SyntaxElement> items(context.scratch);
-    if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
-            template_argument_items(list, &items);
-    TemplateRules templates(context);
-    Optional<Function> chosen;
-    uint32_t matches = 0;
-    for (Declaration d : *found) {
-        auto t = d.as_template();
-        if (!t)
-            continue;
-        ScratchFrame<TemplateArgument> given(context.scratch);
-        if (specified)
-            if (Checked checked =
-                    template_arguments(*t, items, *specified, &given, true);
-                !checked)
-                return checked.failure();
-        auto made = templates.declared_specialization(*t, meaning->type,
-                                                      declared, given.span());
-        if (!made)
-            return made.failure();
-        if (*made) {
-            chosen = *made;
-            matches++;
-        }
-    }
+    SyntaxElement id = named->id;
+    Optional<Function> chosen = named->chosen;
+    uint32_t matches = named->matches;
+    Name name = named->name;
     /* (clang: "explicit instantiation of 'f' does not refer to a function
        template, variable template, member function, member class, or
        static data member") */
@@ -324,6 +293,17 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                   "template, member function, member class, "
                                   "or static data member",
                                   name);
+    /* /4: "If the name declared in the explicit instantiation is an
+       unqualified name, the explicit instantiation shall appear in the
+       namespace where its template is declared or, if that namespace is
+       inline ([namespace.def]), any namespace from its enclosing
+       namespace set" */
+    if (!in_namespace_of(context.scope(), *chosen))
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation of '{}' must "
+                                  "occur in its template's namespace",
+                                  Declaration(*chosen));
+    TemplateRules templates(context);
     Specializations published(context);
     if (!definition) {
         /* /11: of one not instantiated here before */

@@ -72,7 +72,8 @@ TemplateRules::call_candidate(Template of,
 
 Analysed<Optional<Function>>
 TemplateRules::deduced_specialization(Template of,
-                                      const ScratchFrame<Deduced> &deduced)
+                                      const ScratchFrame<Deduced> &deduced,
+                                      Optional<SpecializationDeclared> own)
 {
     ScratchFrame<TemplateArgument> found(context.scratch);
     for (uint32_t k = 0; k < deduced.size(); k++) {
@@ -88,7 +89,7 @@ TemplateRules::deduced_specialization(Template of,
             return Optional<Function>();
         found.append(**given);
     }
-    auto made = function_specialization(of, found.span());
+    auto made = function_specialization(of, found.span(), own);
     if (!made)
         return made.failure();
     return *made;
@@ -96,7 +97,8 @@ TemplateRules::deduced_specialization(Template of,
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
     Template of, Type returns, ParameterList declared,
-    CheckedSpan<const TemplateArgument> specified)
+    CheckedSpan<const TemplateArgument> specified,
+    Optional<SpecializationDeclared> own)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
@@ -132,7 +134,7 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     }
     if (!deduce_type(function.return_type(), returns, deduced))
         return Optional<Function>();
-    auto made = deduced_specialization(of, deduced);
+    auto made = deduced_specialization(of, deduced, own);
     if (!made || !*made)
         return made;
     /* [temp.explicit]/6: the two declarations of one entity, of one type
@@ -323,7 +325,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
    with the arguments in place; [temp.deduct]/8: a type invalid with them
    is a deduction failure, not an error */
 Analysed<Optional<Function>> TemplateRules::function_specialization(
-    Template of, CheckedSpan<const TemplateArgument> arguments)
+    Template of, CheckedSpan<const TemplateArgument> arguments,
+    Optional<SpecializationDeclared> own)
 {
     Specializations published(context);
     if (auto made = published.find(of, arguments))
@@ -344,14 +347,20 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         return Optional<Function>();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
-       inline and constexpr as its template ([temp.expl.spec]/14: an
-       explicit specialization's own are its declaration's) */
+       inline and constexpr as its template, an explicit specialization's
+       as its own declaration ([temp.expl.spec]/14) */
+    SpecializationDeclared declared{.constexpr_kind = pattern.constexpr_kind(),
+                                    .inline_ = pattern.is_inline()};
+    if (own)
+        declared = *own;
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
-        pattern.constexpr_kind());
-    if (pattern.is_inline())
+        declared.constexpr_kind);
+    if (declared.inline_)
         context.make_inline(made);
     published.add(of, arguments, made);
+    if (own)
+        published.explicitly(made, Explicitly::Specialized);
     return Optional<Function>(made);
 }
 

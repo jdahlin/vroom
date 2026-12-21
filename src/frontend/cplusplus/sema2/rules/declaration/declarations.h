@@ -364,6 +364,25 @@ class DeclarationRules
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,
                                              Type returns, bool definition);
+    /* [temp.expl.spec], [temp.explicit]/4: the function template
+       specialization a declaration of `meaning` names (its declarator-id a
+       template-name or template-id), its arguments deduced from the
+       declared type ([temp.deduct.decl]); made with `own`'s properties
+       when new, and only of a template whose namespace `here` is (when
+       given: the templates elsewhere are not matched, nothing is made of
+       them).  `matches` counts the templates it matches: the caller
+       judges none or several */
+    struct NamedSpecialization {
+        SyntaxElement id;
+        Name name;
+        Optional<Function> chosen;
+        uint32_t matches = 0;
+    };
+    Analysed<NamedSpecialization>
+    named_specialization(const DeclaratorMeaning &meaning,
+                         Optional<SpecializationDeclared> own,
+                         Optional<Scope> here);
+    static bool in_namespace_of(Scope here, Declaration d);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters);
