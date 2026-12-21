@@ -206,14 +206,49 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
-    ParameterList la = fa.parameters();
-    ParameterList lb = fb.parameters();
-    if (la.size() != lb.size() || la.variadic() != lb.variadic() ||
-        !(fa.object_qualifiers() == fb.object_qualifiers()))
+    return equivalent(FunctionSignature{.returns = fa.return_type(),
+                                        .parameters = fa.parameters(),
+                                        .object = fa.object_qualifiers(),
+                                        .constraints = a.constraints()},
+                      FunctionSignature{.returns = fb.return_type(),
+                                        .parameters = fb.parameters(),
+                                        .object = fb.object_qualifiers(),
+                                        .constraints = b.constraints()});
+}
+
+/* [temp.over.link]/6: "if either template-head has a requires-clause,
+   they both have requires-clauses and the corresponding
+   constraint-expressions are equivalent" (the joined constraints, then
+   the trailing requires-clause apart, /7) */
+Equivalence TemplateRules::equivalent(const TemplateConstraints &a,
+                                      const TemplateConstraints &b)
+{
+    Equivalence result = equivalent(a.joined, b.joined);
+    result = both(result, equivalent(a.requires_clause, b.requires_clause));
+    return both(result, equivalent(a.trailing, b.trailing));
+}
+
+Equivalence TemplateRules::equivalent(Optional<Expression> a,
+                                      Optional<Expression> b)
+{
+    if (a.has_value() != b.has_value())
         return Equivalence::Different;
-    Equivalence result = equivalent(fa.return_type(), fb.return_type());
-    auto other = lb.begin();
-    for (Parameter parameter : la) {
+    if (!a)
+        return Equivalence::Same;
+    return equivalent(*a, *b);
+}
+
+Equivalence TemplateRules::equivalent(const FunctionSignature &a,
+                                      const FunctionSignature &b)
+{
+    if (a.parameters.size() != b.parameters.size() ||
+        a.parameters.variadic() != b.parameters.variadic() ||
+        !(a.object == b.object))
+        return Equivalence::Different;
+    Equivalence result = equivalent(a.returns, b.returns);
+    result = both(result, equivalent(a.constraints, b.constraints));
+    auto other = b.parameters.begin();
+    for (Parameter parameter : a.parameters) {
         result = both(result, equivalent(parameter.type, (*other).type));
         ++other;
     }

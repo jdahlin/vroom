@@ -308,7 +308,28 @@ struct EachAttribute {
     }
 };
 
+struct FindNoreturn {
+    Context &context;
+    bool found = false;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        if (a.other)
+            return;
+        SourceReader::AttributeToken token = context.attribute_token(a);
+        found = found ||
+                (token.scope == Namespace::None && token.names("noreturn"));
+    }
+};
+
 } // namespace
+
+bool has_noreturn(Context &context, SyntaxElement seq)
+{
+    FindNoreturn find{.context = context};
+    syntax::each_attribute(seq, find);
+    return find.found;
+}
 
 Optional<const AttributeRule &> attribute_rule(Context &context,
                                                const syntax::SyntaxAttribute &a)

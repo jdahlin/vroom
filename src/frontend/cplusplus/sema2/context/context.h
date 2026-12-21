@@ -211,14 +211,10 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
-    /* [temp.constr.decl]/3: the associated constraints of the template a
-       template-declaration being analysed declares, taken by the first
-       template it declares (redeclare_template); its requires-clause and
-       trailing requires-clause as written */
-    struct HeadConstraints {
-        Optional<Expression> joined, requires_clause, trailing;
-    };
-    HeadConstraints head_constraint;
+    /* [temp.constr.decl]/3: the constraints of the template-head being
+       analysed (HeadConstraint), which the template it declares takes
+       (Template::constrain) or compares (a redeclaration) */
+    TemplateConstraints head_constraint;
     /* [basic.scope.param]/1: a later parameter-declaration of a
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */
@@ -276,6 +272,8 @@ class Context : public Diagnostics
                                           Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
+    /* a variable's record, for either declaration below */
+    VariableRecordIndex variable_record(Type type, VariableSpecifics specifics);
     /* [temp.spec]/4: a variable template's specialization, of `target`,
        which no lookup finds by its name */
     Variable declare_hidden_variable(Scope target, Location at, Name name,
@@ -316,13 +314,6 @@ class Context : public Diagnostics
     Template declare_partial_specialization(
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.pre]: the declaration `declared`'s specializations are made
-       from */
-    void set_pattern(Template declared, Declaration pattern);
-    /* [temp.concept]/1: `declared` is a concept */
-    void mark_concept(Template declared);
-    /* [temp.constr.decl]/3: `declared`'s associated constraints */
-    void constrain(Template declared, Expression constraint);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const
     {
@@ -395,11 +386,8 @@ class Context : public Diagnostics
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
     bool lays_out_bit_fields() const;
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
-       scope */
-    void declare_type_alias(Location at, Name name, Type type);
-    /* [temp.alias]/1: an alias template's pattern, the type-id's type, a
-       member of the current scope (its parameters') */
-    Declaration declare_alias_pattern(Location at, Name name, Type type);
+       scope (an alias template's pattern: its parameters') */
+    Declaration declare_type_alias(Location at, Name name, Type type);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
@@ -407,9 +395,6 @@ class Context : public Diagnostics
        `derived`, of `access` ([class.access.base]/1) */
     void add_base(Class derived, Class base, MemberAccess access,
                   Location where);
-    /* [temp.dep.type]: a pattern's dependent bases, one run */
-    void add_dependent_bases(Class derived,
-                             const ScratchFrame<DependentBaseRecord> &bases);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);
@@ -507,6 +492,7 @@ class Context : public Diagnostics
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
+    friend class Template;
     friend class EnteredScope;
     friend class LinkageSpecified;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
@@ -518,6 +504,11 @@ class Context : public Diagnostics
     {
         return storage
             .functions[get_declaration(function).detail.function_record()];
+    }
+    Storage::TemplateRecord &get_record(Template declared)
+    {
+        return storage
+            .templates[get_declaration(declared).detail.template_record()];
     }
     Storage::ClassRecord &get_record(Class type)
     {

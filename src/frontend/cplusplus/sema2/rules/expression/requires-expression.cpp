@@ -14,7 +14,7 @@
  * declaration until the closing brace of the requirement-body").  One that
  * depends on a template parameter makes the requires-expression a
  * Requires node, decided when the arguments are substituted
- * (TemplateRules::requirements_satisfied); with none, it is decided here.
+ * (Substitution::requirements); with none, it is decided here.
  */
 #include "expressions.h"
 #include "../declaration/declarations.h"
@@ -57,13 +57,14 @@ ExpressionRules::requires_expression(RequiresExpression written)
        parameter-declaration-clause of a requirement-parameter-list shall
        not terminate with an ellipsis." */
     BlockScope block(context);
-    Optional<Scope> parameters;
+    FunctionParameters parameters = context.parameters_start();
     bool dependent = false;
     if (RequirementParameterList list = written.requirement_parameter_list()) {
         auto declared = DeclarationRules(context).parameter_clause(
-            SyntaxRef(list), context.parameters_start());
+            SyntaxRef(list), parameters);
         if (!declared)
             return declared.failure();
+        parameters = *declared;
         if (declared->variadic)
             return context.not_yet(list, "expr.prim.req",
                                    "a requirement-parameter-list ending in "
@@ -79,7 +80,6 @@ ExpressionRules::requires_expression(RequiresExpression written)
                      .defined = true,
                      .inline_ = false});
         }
-        parameters = context.scope();
     }
     ScratchFrame<Expression> requirements(context.scratch);
     for (cplusplus::Requirement r :
@@ -90,14 +90,14 @@ ExpressionRules::requires_expression(RequiresExpression written)
         requirements.append(*made);
         dependent = dependent || dependent_requirement(context, *made);
     }
-    Expression made =
-        new (context) RequiresNode(written, requirements.span(), parameters);
+    Expression made = new (context)
+        RequiresNode(written, requirements.span(), parameters, context.scope());
     if (dependent)
         return made;
     /* [expr.prim.req]/6: with no template argument in it, its value now */
     Substitution none(context, context.location(written), 0,
                       CheckedSpan<const TemplateArgument>());
-    auto satisfied = TemplateRules(context).requirements_satisfied(made, none);
+    auto satisfied = none.requirements(made);
     if (!satisfied)
         return satisfied.failure();
     return new (context)

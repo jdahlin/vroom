@@ -20,6 +20,7 @@
  */
 
 #include "templates.h"
+#include "../expression/decltype-type.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -59,7 +60,7 @@ static bool connective(Expression e, bool &and_, Expression &left,
 /* [temp.constr.atomic]/3: "E shall be a constant expression of type
    bool": of each atomic constraint whose type no argument decides, checked
    at the concept's definition (as clang does) */
-static Checked atomic_constraints_bool(Context &context, Expression e)
+Checked atomic_constraints_bool(Context &context, Expression e)
 {
     bool and_ = false;
     Expression left = e;
@@ -80,45 +81,6 @@ static Checked atomic_constraints_bool(Context &context, Expression e)
                               type);
 }
 
-/* [temp.concept]/2: its pattern a bool variable */
-void DeclarationRules::concept_definition(
-    ConceptDefinition written,
-    const ScratchFrame<TemplateParameter> &parameters)
-{
-    SyntaxElement name = syntax::concept_name(written);
-    /* [temp.concept]/4: "A concept shall not have associated constraints." */
-    if (context.head_constraint.joined) {
-        context.ill_formed(name, "temp.concept",
-                           "concept cannot have associated constraints");
-        return;
-    }
-    /* [temp.concept]/2: "A concept-definition declares a concept." */
-    auto constraint = ExpressionRules(context).expression(
-        syntax::concept_constraint(written));
-    if (!constraint)
-        return;
-    /* (an invalid one is still a concept, of no pattern: each concept-id
-       of it fails without another error) */
-    Checked valid = atomic_constraints_bool(context, *constraint);
-    auto declared =
-        template_named(name, DeclarationKind::Variable, parameters, true);
-    if (!declared)
-        return;
-    context.mark_concept(*declared);
-    if (!valid)
-        return;
-    Variable pattern = context.declare_hidden_variable(
-        context.scope(), context.location(name), context.name(name),
-        Type::fundamental(FundamentalType::Bool),
-        {.duration = StorageDuration::Static,
-         .constexpr_ = true,
-         .internal = false,
-         .defined = true,
-         .inline_ = true});
-    context.initialize_variable(pattern, *constraint);
-    context.set_pattern(*declared, pattern);
-}
-
 /* [temp.names]/8: "A concept-id evaluates to true if the concept's
    normalized constraint-expression ([temp.constr.decl]) is satisfied
    ([temp.constr.constr]) by the specified template arguments and false
@@ -133,12 +95,10 @@ TemplateRules::concept_satisfied(Template concept_,
     if (!pattern || !pattern->as_variable() ||
         !pattern->as_variable()->initializer())
         return Failed{Failure::Diagnosed};
-    OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : arguments)
-        copied.append(argument);
+    /* (the substitution copies `arguments` before it evaluates anything,
+       so a scratch frame's span is read while it is valid) */
     return constraint_satisfied(*pattern->as_variable()->initializer(),
-                                concept_.depth(),
-                                {copied.data(), copied.size()}, at);
+                                concept_.depth(), arguments, at);
 }
 
 /* [temp.constr.constr]: whether `constraint`, of a template of `depth`, is
@@ -221,26 +181,27 @@ Analysed<bool> Substitution::requirements(Expression pattern)
 {
     /* [expr.prim.req]/4: its parameters, of the substituted types */
     BlockScope block(context);
-    if (Optional<Scope> parameters = pattern.requirement_parameters())
-        for (Declaration d : *parameters) {
-            auto variable = d.as_variable();
-            if (!variable)
-                continue;
-            auto substituted = type(variable->type());
-            if (!substituted)
-                return substituted.failure();
-            if (!*substituted)
-                return false;
-            Variable made = context.declare_variable(
-                variable->where(), variable->name(),
-                context.adjusted_parameter(**substituted),
-                {.duration = StorageDuration::Automatic,
-                 .constexpr_ = false,
-                 .internal = false,
-                 .defined = true,
-                 .inline_ = false});
-            rename(d, made);
-        }
+    Scope written = pattern.requirement_scope();
+    for (Parameter parameter :
+         context.parameter_list(pattern.requirement_parameters())) {
+        /* (named or not: each parameter's type is valid, /6) */
+        auto substituted = parameter_type(parameter.type);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return false;
+        if (!parameter.name)
+            continue;
+        Variable made = context.declare_variable(
+            parameter.where, *parameter.name, **substituted,
+            {.duration = StorageDuration::Automatic,
+             .constexpr_ = false,
+             .internal = false,
+             .defined = true,
+             .inline_ = false});
+        if (Optional<Declaration> local = written.find(*parameter.name))
+            rename(*local, made);
+    }
     /* "The substitution and semantic constraint checking proceeds in
        lexical order and stops when a condition that determines the result
        of the requires-expression is encountered." */
@@ -291,13 +252,8 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     if (!constraint)
         return true;
     /* /1: the type-constraint's immediately-declared constraint for
-       decltype((E)) ([dcl.type.decltype]/1.5: an lvalue's T&, an xvalue's
-       T&&) */
-    Type decltype_ = e.type();
-    if (e.category() == ValueCategory::Lvalue)
-        decltype_ = context.reference_to(decltype_, true);
-    if (e.category() == ValueCategory::Xvalue)
-        decltype_ = context.reference_to(decltype_, false);
+       decltype((E)) */
+    Type decltype_ = decltype_of_expression(context, e);
     ScratchFrame<TemplateArgument> made(context.scratch);
     made.append(TemplateArgument::of_type(decltype_));
     auto valid = substituted_arguments(constraint->written_variable(), made, 1);
@@ -307,19 +263,8 @@ Analysed<bool> Substitution::requirement(Expression pattern)
         return false;
     Template concept_ =
         context.specialization(constraint->written_variable()).of();
-    OwnedArray<TemplateArgument> kept;
-    for (TemplateArgument argument : made)
-        kept.append(argument);
-    return TemplateRules(context).concept_satisfied(
-        concept_, {kept.data(), kept.size()}, point);
-}
-
-/* [expr.prim.req]/6, of a requires-expression with no dependent
-   requirement */
-Analysed<bool> TemplateRules::requirements_satisfied(Expression made,
-                                                     Substitution &none)
-{
-    return none.requirements(made);
+    return TemplateRules(context).concept_satisfied(concept_, made.span(),
+                                                    point);
 }
 
 Checked TemplateRules::constraints_hold(
@@ -328,11 +273,8 @@ Checked TemplateRules::constraints_hold(
     Optional<Expression> constraint = of.constraint();
     if (!constraint)
         return done;
-    OwnedArray<TemplateArgument> kept;
-    for (TemplateArgument argument : arguments)
-        kept.append(argument);
-    auto satisfied = constraint_satisfied(*constraint, of.depth(),
-                                          {kept.data(), kept.size()}, at);
+    auto satisfied =
+        constraint_satisfied(*constraint, of.depth(), arguments, at);
     if (!satisfied)
         return satisfied.failure();
     if (*satisfied)
@@ -340,9 +282,11 @@ Checked TemplateRules::constraints_hold(
     const char *what = "class";
     if (of.templated() == DeclarationKind::Variable)
         what = "variable";
+    if (of.templated() == DeclarationKind::TypeAlias)
+        what = "alias";
     Specialization written =
         context.specialization(*Specializations(context)
-                                    .written(of, {kept.data(), kept.size()})
+                                    .written(of, arguments)
                                     .as_dependent_specialization());
     return context.ill_formed(at, "temp.names",
                               "constraints not satisfied for {} template "
@@ -518,59 +462,6 @@ Checked HeadConstraint::encodable(Context &context, SyntaxElement at)
                                "a function template whose constraint has "
                                "this expression");
     return done;
-}
-
-/* [temp.param]/4: "If Q is of the form C<A_1, ..., A_n>, then let E' be
-   C<T, A_1, ..., A_n>.  Otherwise, let E' be C<T>." */
-Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
-                                                       Type constrained)
-{
-    TypeConstraintNamed named = written.named();
-    SyntaxElement id = named.concept_name();
-    Name name = context.name(id);
-    /* [basic.lookup.qual]: of a nested-name-specifier, in what it
-       nominates */
-    Optional<LookupResult> found;
-    if (SyntaxElement nested = named.nested_name_specifier()) {
-        auto region = qualifier(context, NestedNameSpecifier(nested));
-        if (!region)
-            return region.failure();
-        if (region->dependent)
-            return context.not_yet(written, "temp.param",
-                                   "a type-constraint of a dependent "
-                                   "nested-name-specifier");
-        auto looked_up =
-            QualifiedNameRules(context).lookup(*region->region, name, id);
-        if (!looked_up)
-            return looked_up.failure();
-        if (looked_up->empty())
-            return not_found_in(context, id, *region->region, "member");
-        found = *looked_up;
-    } else {
-        auto looked_up = NameLookup(context).unqualified(name, id);
-        if (!looked_up)
-            return looked_up.failure();
-        found = *looked_up;
-    }
-    Optional<Template> concept_;
-    if (auto first = found->first())
-        concept_ = first->as_template();
-    if (!concept_ || !concept_->is_concept())
-        return context.ill_formed(id, "temp.param",
-                                  "'{}' does not name a concept", name);
-    ScratchFrame<SyntaxElement> items(context.scratch);
-    if (SyntaxElement list = named.arguments())
-        template_argument_items(list, &items);
-    ScratchFrame<TemplateArgument> given(context.scratch);
-    given.append(TemplateArgument::of_type(constrained));
-    if (Checked checked =
-            template_arguments(*concept_, items, written, &given, false, 1);
-        !checked)
-        return checked.failure();
-    return new (context) VariableTemplateIdNode(
-        written, Type::fundamental(FundamentalType::Bool),
-        Specializations(context).written(*concept_, given.span()),
-        ValueCategory::Prvalue, false);
 }
 
 } // namespace cplusplus::sema2

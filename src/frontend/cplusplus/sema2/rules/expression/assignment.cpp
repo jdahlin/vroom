@@ -185,10 +185,11 @@ ExpressionRules::assignment_values(Location at,
     auto operand = InitializationRules(context).pointer_value(right);
     if (!operand)
         return operand.failure();
+    /* (simple and compound alike: a conversion that fails is reported
+       as the assignment's, at its operator) */
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Assignment, .place = at});
     if (!compound) {
-        InitializationRules initialization(
-            context,
-            {.kind = InitializedEntity::Kind::Assignment, .place = at});
         auto value = initialization.copy_initialize(target, *operand);
         if (!value)
             return value.failure();
@@ -202,7 +203,6 @@ ExpressionRules::assignment_values(Location at,
     auto computed = binary_values(at, *compound, old, *operand);
     if (!computed)
         return computed.failure();
-    InitializationRules initialization(context);
     auto value = initialization.copy_initialize(target, *computed);
     if (!value)
         return value.failure();

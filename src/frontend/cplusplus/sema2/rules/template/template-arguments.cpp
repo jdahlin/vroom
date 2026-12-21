@@ -237,6 +237,23 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
             return context.not_yet(written, "temp.alias",
                                    "an alias template used in its own "
                                    "declaration");
+        /* [temp.names]/7: its constraints hold, checked before the alias
+           is replaced (a dependent one's obligation is not kept yet) */
+        if (of.constraint()) {
+            for (TemplateArgument argument : analysed)
+                if (context.is_dependent(argument))
+                    return context.not_yet(written, "temp.names",
+                                           "a constrained alias template "
+                                           "with dependent arguments");
+            OwnedArray<TemplateArgument> stable;
+            for (TemplateArgument argument : analysed)
+                stable.append(argument);
+            if (Checked checked = TemplateRules(context).constraints_hold(
+                    of, {stable.data(), stable.size()},
+                    context.location(written));
+                !checked)
+                return checked.failure();
+        }
         Substitution substitution(context, context.location(written),
                                   of.depth(), analysed.span());
         auto aliased = substitution.type(*pattern->as_type_alias());

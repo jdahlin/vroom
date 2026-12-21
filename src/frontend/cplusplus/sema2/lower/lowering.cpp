@@ -1228,19 +1228,8 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
        member, or the one whose default member initializer it is */
     bool union_ = c.key() == ClassKey::Union;
     Optional<DataMember> chosen;
-    if (union_ && !elements.empty()) {
-        for (Declaration d : c.members()) {
-            auto member = d.as_data_member();
-            if (!member)
-                continue;
-            if (!chosen)
-                chosen = *member;
-            if (Optional<Expression> initializer =
-                    member->default_initializer();
-                initializer && *initializer == elements[0])
-                chosen = *member;
-        }
-    }
+    if (union_ && !elements.empty())
+        chosen = aggregate.declaration()->as_data_member();
     uint32_t i = 0;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -2374,6 +2363,11 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         return *slot;
     if (auto symbol = variable_symbol(v))
         return b.symbol_address(symbol->reference());
+    if (v.instantiated_from() && !v.as_data_member()) {
+        refuse(at, "temp.inst",
+               "the object of a variable template's specialization");
+        return b.integer(vir::Type::Ptr, 0);
+    }
     /* (a constexpr variable gets no object: its reads are its value) */
     if (v.is_constexpr()) {
         refuse(at, "dcl.constexpr", "the address of a constexpr variable");

@@ -179,7 +179,7 @@ class ExpressionRules
     Analysed<Expression> requirement(cplusplus::Requirement written);
     Analysed<Expression> variable_template_id(SimpleTemplateId written,
                                               LookupResult found,
-                                              bool qualified);
+                                              WrittenQualifier qualifier);
     Analysed<Expression> trait_value(Location at, TypeTraitKind which,
                                      CheckedSpan<const Type> types);
     /* [expr.unary.noexcept] */

@@ -446,38 +446,36 @@ void Context::make_final(Class c)
         .final_ = true;
 }
 
+VariableRecordIndex Context::variable_record(Type type,
+                                             VariableSpecifics specifics)
+{
+    return storage.variables.append({.type = type.stored(),
+                                     .initializer = none_value,
+                                     .constexpr_ = specifics.constexpr_,
+                                     .inline_ = specifics.inline_,
+                                     .duration = specifics.duration});
+}
+
 Variable Context::declare_variable(Location at, Name name, Type type,
                                    VariableSpecifics specifics)
 {
-    VariableRecordIndex record =
-        storage.variables.append({.type = type.stored(),
-                                  .initializer = none_value,
-                                  .constexpr_ = specifics.constexpr_,
-                                  .inline_ = specifics.inline_,
-                                  .duration = specifics.duration});
-    return Variable(storage,
-                    declare(name, at,
-                            {.detail = DeclarationDetail::variable(record),
-                             .defined = specifics.defined,
-                             .internal = specifics.internal}));
+    return Variable(storage, declare(name, at,
+                                     {.detail = DeclarationDetail::variable(
+                                          variable_record(type, specifics)),
+                                      .defined = specifics.defined,
+                                      .internal = specifics.internal}));
 }
 
 Variable Context::declare_hidden_variable(Scope target, Location at, Name name,
                                           Type type,
                                           VariableSpecifics specifics)
 {
-    VariableRecordIndex record =
-        storage.variables.append({.type = type.stored(),
-                                  .initializer = none_value,
-                                  .constexpr_ = specifics.constexpr_,
-                                  .inline_ = specifics.inline_,
-                                  .duration = specifics.duration});
-    DeclarationIndex made =
-        create(name, at,
-               {.detail = DeclarationDetail::variable(record),
-                .defined = specifics.defined,
-                .internal = specifics.internal},
-               target);
+    DeclarationIndex made = create(name, at,
+                                   {.detail = DeclarationDetail::variable(
+                                        variable_record(type, specifics)),
+                                    .defined = specifics.defined,
+                                    .internal = specifics.internal},
+                                   target);
     hide(made);
     return {storage, made};
 }
@@ -622,30 +620,6 @@ Template Context::declare_partial_specialization(
     return {storage, declared};
 }
 
-void Context::set_pattern(Template declared, Declaration pattern)
-{
-    storage
-        .templates[storage.declarations[declared.index()]
-                       .detail.template_record()]
-        .pattern = pattern.index();
-}
-
-void Context::mark_concept(Template declared)
-{
-    storage
-        .templates[storage.declarations[declared.index()]
-                       .detail.template_record()]
-        .concept_ = true;
-}
-
-void Context::constrain(Template declared, Expression constraint)
-{
-    storage
-        .templates[storage.declarations[declared.index()]
-                       .detail.template_record()]
-        .constraint = constraint.index();
-}
-
 void Context::instantiated_from(Declaration made, Declaration pattern)
 {
     const DeclarationDetail &detail = storage.declarations[made.index()].detail;
@@ -716,22 +690,9 @@ void Context::redeclare_template(
         }
     if (definition)
         d.defined = true;
-    /* [temp.constr.decl]/3: the template-declaration's constraints (a
-       redeclaration's are its first's, [temp.over.link]/6) */
-    if (head_constraint.joined) {
-        Storage::TemplateRecord &record =
-            storage.templates[d.detail.template_record()];
-        if (!record.constraint) {
-            record.constraint = head_constraint.joined->index();
-            if (head_constraint.requires_clause)
-                record.requires_clause =
-                    head_constraint.requires_clause->index();
-            if (head_constraint.trailing)
-                record.trailing_requires_clause =
-                    head_constraint.trailing->index();
-        }
-        head_constraint = {};
-    }
+    /* (taken, or compared equal: no template declared after it in the
+       template-declaration takes them) */
+    head_constraint = {};
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,
@@ -850,17 +811,7 @@ void Context::name_for_linkage(Declaration unnamed, Name name)
     storage.declarations[unnamed.index()].name = name;
 }
 
-void Context::declare_type_alias(Location at, Name name, Type type)
-{
-    VariableRecordIndex record = storage.variables.append(
-        {.type = type.stored(), .initializer = none_value});
-    declare(name, at,
-            {.detail = DeclarationDetail::type_alias(record),
-             .defined = true,
-             .internal = false});
-}
-
-Declaration Context::declare_alias_pattern(Location at, Name name, Type type)
+Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
@@ -957,18 +908,6 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     storage.bases.append(
         {.base = base.index(), .where = where, .access = access, .offset = 0});
     record.base_count++;
-}
-
-void Context::add_dependent_bases(
-    Class derived, const ScratchFrame<DependentBaseRecord> &bases)
-{
-    Storage::ClassRecord &record =
-        storage.classes[storage.declarations[derived.index()]
-                            .detail.class_record()];
-    record.first_dependent_base = storage.dependent_bases.next();
-    record.dependent_base_count = bases.size();
-    for (DependentBaseRecord base : bases)
-        storage.dependent_bases.append(base);
 }
 
 void Context::define_class(Class defined)
@@ -1098,6 +1037,12 @@ void Context::name_refused_in(SyntaxElement e)
     }
     if (e.is_token())
         return;
+    /* (an attribute's names declare nothing) */
+    if (AttributeSpecifierSeq::accepts(e.kind()) ||
+        AttributeSpecifier::accepts(e.kind()) ||
+        StandardAttributeSpecifier::accepts(e.kind()) ||
+        GnuAttributeSpecifier::accepts(e.kind()))
+        return;
     /* (a class's members and a namespace's are recorded in their own
        scopes, each a recovery point) */
     if (FunctionBody::accepts(e.kind()) || Initializer::accepts(e.kind()) ||
@@ -1118,14 +1063,19 @@ bool Context::refused(Scope region, Name name) const
     for (RefusedName r : refused_names)
         if (r.name == name && r.scope == region.index())
             return true;
-    /* (a specialization's members are made from its pattern's) */
-    if (auto owner = region.owner())
-        if (auto class_ = owner->as_class())
-            if (auto s = class_->specialization())
-                if (auto pattern = s->of().pattern())
-                    if (auto patterned = pattern->as_class())
-                        return refused(patterned->members(), name);
-    return false;
+    /* (an instantiation's members are made from those of the pattern it
+       was instantiated from, the primary's or a partial
+       specialization's) */
+    auto owner = region.owner();
+    if (!owner)
+        return false;
+    auto class_ = owner->as_class();
+    if (!class_)
+        return false;
+    auto pattern = class_->instantiation_pattern();
+    if (!pattern)
+        return false;
+    return refused(pattern->members(), name);
 }
 
 } // namespace cplusplus::sema2

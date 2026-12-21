@@ -14,6 +14,8 @@ namespace cplusplus::sema2
 
 class OverloadResolution
 {
+    friend struct ViableOrder;
+
   public:
     /* a resolution of a call of `name` written at `at` with these
        arguments */

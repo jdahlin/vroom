@@ -173,13 +173,12 @@ Analysed<Expression> ExpressionRules::template_id(SimpleTemplateId written)
     auto looked_up = NameLookup(context).unqualified(name, id);
     if (!looked_up)
         return looked_up.failure();
-    return variable_template_id(written, *looked_up, false);
+    return variable_template_id(written, *looked_up, WrittenQualifier());
 }
 
 /* ... of the templates `found` names */
-Analysed<Expression>
-ExpressionRules::variable_template_id(SimpleTemplateId written,
-                                      LookupResult found, bool qualified)
+Analysed<Expression> ExpressionRules::variable_template_id(
+    SimpleTemplateId written, LookupResult found, WrittenQualifier qualifier)
 {
     Optional<Template> of;
     if (auto first = found.first())
@@ -204,7 +203,7 @@ ExpressionRules::variable_template_id(SimpleTemplateId written,
             return new (context) VariableTemplateIdNode(
                 written, bool_,
                 Specializations(context).written(*of, given.span()),
-                ValueCategory::Prvalue, qualified);
+                ValueCategory::Prvalue, qualifier);
         auto satisfied = TemplateRules(context).concept_satisfied(
             *of, given.span(), context.location(written));
         if (!satisfied)
@@ -220,7 +219,7 @@ ExpressionRules::variable_template_id(SimpleTemplateId written,
                 type = variable->type();
         return new (context) VariableTemplateIdNode(
             written, type, Specializations(context).written(*of, given.span()),
-            ValueCategory::Lvalue, qualified);
+            ValueCategory::Lvalue, qualifier);
     }
     auto variable = TemplateRules(context).variable_specialization(
         *of, given.span(), context.location(written));
@@ -369,7 +368,13 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         if (found->empty())
             return not_found_in(context, template_name, *named->region,
                                 "member");
-        return variable_template_id(id, *found, true);
+        ScratchFrame<SyntaxElement> names(context.scratch);
+        syntax::NestedNameParts parts = syntax::nested_name_components(
+            SyntaxRef(written.nested_name_specifier()), &names);
+        return variable_template_id(
+            id, *found,
+            {.levels = static_cast<uint8_t>(names.size()),
+             .global = parts.global});
     }
     if (!identifier)
         return context.not_yet(written, "expr.prim.id.qual",

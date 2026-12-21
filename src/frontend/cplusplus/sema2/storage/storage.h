@@ -304,14 +304,17 @@ struct Storage {
         struct ScopedName {
             Name name;
             StoredType qualifier;
-            /* VariableTemplateId: written with a nested-name-specifier */
-            bool qualified = false;
+            /* VariableTemplateId: its nested-name-specifier as written */
+            WrittenQualifier written;
         };
         /* Requires: its requirements and its parameters' scope */
         struct Requirements {
             Run<ExpressionIndex> list;
-            ScopeIndex parameters;
-            bool has_parameters;
+            /* its local parameters, in order (named ones are variables
+               of `scope` too) */
+            ParameterIndex parameters;
+            uint32_t parameter_count;
+            ScopeIndex scope;
         };
         /* Requirement: what one requires */
         struct Required {
@@ -467,6 +470,8 @@ struct Storage {
         ScopeIndex members;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/1: the class its definition was instantiated from */
+        Optional<DeclarationIndex> instantiation_pattern;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -615,6 +620,8 @@ struct Storage {
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted = false;
+        /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
+        bool noreturn_ = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;

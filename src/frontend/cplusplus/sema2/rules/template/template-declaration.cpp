@@ -76,10 +76,10 @@ void DeclarationRules::alias_template(
         written.identifier(), DeclarationKind::TypeAlias, parameters, true);
     if (!declared)
         return;
-    context.set_pattern(*declared,
-                        context.declare_alias_pattern(
-                            context.location(written.identifier()),
-                            context.name(written.identifier()), *aliased));
+    declared->set_pattern(context,
+                          context.declare_type_alias(
+                              context.location(written.identifier()),
+                              context.name(written.identifier()), *aliased));
 }
 
 /* [temp.mem]/1: "A template can be declared within a class or class
@@ -659,14 +659,16 @@ void DeclarationRules::templated_simple_declaration(
     }
     if (!defaults_in_order(parameters))
         return;
-    if (Checked made = TemplateRules(context).complete(*type); !made)
+    /* (the declarator's type: an array's bound, a pointer) */
+    Type declared_type = meaning->type;
+    if (Checked made = TemplateRules(context).complete(declared_type); !made)
         return;
-    if (!type->is_complete()) {
+    if (!declared_type.is_complete()) {
         context.ill_formed(meaning->id, "basic.def",
-                           "variable has incomplete type '{}'", *type);
+                           "variable has incomplete type '{}'", declared_type);
         return;
     }
-    if (!constexpr_variable(meaning->id, *type, specifiers.constexpr_,
+    if (!constexpr_variable(meaning->id, declared_type, specifiers.constexpr_,
                             static_cast<bool>(parts.initializer)))
         return;
     /* [temp.pre]/3: a variable template; its initializer analysed as far
@@ -677,7 +679,7 @@ void DeclarationRules::templated_simple_declaration(
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .written = meaning->id});
-        auto made = initialization.initialize(*type, parts.initializer);
+        auto made = initialization.initialize(declared_type, parts.initializer);
         if (!made)
             return;
         initial = *made;
@@ -688,7 +690,7 @@ void DeclarationRules::templated_simple_declaration(
         return;
     Variable pattern = context.declare_hidden_variable(
         context.scope(), context.location(meaning->id),
-        context.name(meaning->id), *type,
+        context.name(meaning->id), declared_type,
         {.duration = StorageDuration::Static,
          .constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None,
          .internal = false,
@@ -697,7 +699,7 @@ void DeclarationRules::templated_simple_declaration(
                     specifiers.constexpr_.kind != ConstexprKind::None});
     if (initial)
         context.initialize_variable(pattern, *initial);
-    context.set_pattern(*declared, pattern);
+    declared->set_pattern(context, pattern);
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable
@@ -767,7 +769,7 @@ void DeclarationRules::class_template(
                 return;
             /* [temp.class]: the class specializations are made from */
             if (auto pattern = class_specifier(s))
-                context.set_pattern(*declared, *pattern);
+                declared->set_pattern(context, *pattern);
         },
         [&](ElaboratedClassSpecifier s) {
             if (!s.identifier()) {
@@ -857,7 +859,7 @@ Function DeclarationRules::function_pattern(Template declared,
     Function pattern = context.declare_hidden_function(
         context.scope(), context.location(meaning.id), context.name(meaning.id),
         meaning.type, meaning.parameters, constexpr_kind);
-    context.set_pattern(declared, pattern);
+    declared.set_pattern(context, pattern);
     return pattern;
 }
 
@@ -944,6 +946,7 @@ Analysed<Template> DeclarationRules::template_named(
     if (!previous) {
         Template declared = context.declare_template(context.location(id), name,
                                                      templated, parameters);
+        declared.constrain(context, context.head_constraint);
         context.redeclare_template(declared, parameters, definition);
         return declared;
     }
@@ -956,6 +959,18 @@ Analysed<Template> DeclarationRules::template_named(
     if (!same_template_head(*earlier, parameters))
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration with another template-head");
+    /* [temp.over.link]/6: its constraints too (the first declaration's
+       having none is part of it) */
+    Equivalence constraints = TemplateRules(context).equivalent(
+        earlier->constraints(), context.head_constraint);
+    if (constraints == Equivalence::Unknown)
+        return context.not_yet(id, "temp.over.link",
+                               "a redeclaration whose requires-clause has "
+                               "this dependent expression");
+    if (constraints == Equivalence::Different)
+        return context.ill_formed(id, "temp.over.link",
+                                  "requires clause differs in template "
+                                  "redeclaration");
     /* [basic.def.odr]/1 */
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
@@ -1028,6 +1043,7 @@ Analysed<Template> DeclarationRules::function_template_named(
     if (!earlier) {
         Template declared = context.declare_template(
             context.location(id), name, DeclarationKind::Function, parameters);
+        declared.constrain(context, context.head_constraint);
         context.redeclare_template(declared, parameters, definition);
         return declared;
     }
@@ -1066,41 +1082,16 @@ Equivalence DeclarationRules::equivalent_function_template(
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
     Function f = *pattern->as_function();
-    ParameterList mine = context.parameter_list(meaning.parameters);
-    ParameterList theirs = f.parameters();
-    if (mine.size() != theirs.size() || mine.variadic() != theirs.variadic() ||
-        !(f.object_qualifiers() == meaning.parameters.object_cv))
-        return Equivalence::Different;
-    TemplateRules templates(context);
-    Equivalence result = templates.equivalent(f.return_type(), meaning.type);
-    /* [temp.over.link]/6: "corresponding template-parameters are
-       equivalent and are both declared with type-constraints that are
-       equivalent if either template-parameter is declared with a
-       type-constraint, and if either template-head has a requires-clause,
-       they both have requires-clauses and the corresponding
-       constraint-expressions are equivalent" (compared joined, as
-       associated constraints) */
-    Optional<Expression> constraint = earlier.constraint();
-    Optional<Expression> declared = context.head_constraint.joined;
-    if (constraint.has_value() != declared.has_value())
-        return Equivalence::Different;
-    if (constraint) {
-        Equivalence same = templates.equivalent(*constraint, *declared);
-        if (same == Equivalence::Different)
-            return same;
-        if (same == Equivalence::Unknown)
-            result = same;
-    }
-    auto other = theirs.begin();
-    for (Parameter parameter : mine) {
-        Equivalence one = templates.equivalent((*other).type, parameter.type);
-        ++other;
-        if (one == Equivalence::Different)
-            return one;
-        if (one == Equivalence::Unknown)
-            result = one;
-    }
-    return result;
+    return TemplateRules(context).equivalent(
+        FunctionSignature{.returns = f.return_type(),
+                          .parameters = f.parameters(),
+                          .object = f.object_qualifiers(),
+                          .constraints = earlier.constraints()},
+        FunctionSignature{.returns = meaning.type,
+                          .parameters =
+                              context.parameter_list(meaning.parameters),
+                          .object = meaning.parameters.object_cv,
+                          .constraints = context.head_constraint});
 }
 
 /* [temp.over.link]/6: "corresponding template-parameters are equivalent"

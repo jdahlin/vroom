@@ -15,6 +15,8 @@
 namespace cplusplus::sema2
 {
 
+class Context;
+
 /* [temp.param]/1: the three kinds of template-parameter */
 enum class TemplateParameterKind : uint8_t {
     Type,     /* type-parameter */
@@ -101,6 +103,13 @@ struct TemplateArgument {
                            const TemplateArgument &) = default;
 };
 
+/* [temp.constr.decl]/3: a template-head's constraints: its associated
+   constraints (the type-constraints and both requires-clauses joined),
+   its requires-clause and a function template's trailing one as written */
+struct TemplateConstraints {
+    Optional<Expression> joined, requires_clause, trailing;
+};
+
 class Template : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Template)
@@ -140,10 +149,30 @@ class Template : public Declaration
        specialization, and the one after this one */
     Optional<Template> first_partial() const;
     Optional<Template> next_partial() const;
+    /* constraint(), requires_clause(), trailing_requires_clause() */
+    TemplateConstraints constraints() const
+    {
+        return {.joined = constraint(),
+                .requires_clause = requires_clause(),
+                .trailing = trailing_requires_clause()};
+    }
     /* [temp.class.spec]/1: a partial specialization's template-id, its
        arguments dependent on its own parameters (none: a primary
        template) */
     Optional<Type> partial_of() const;
+
+    /* its mutations (context/template.cpp) */
+    /* [temp.pre]: the declaration its specializations are made from */
+    void set_pattern(Context &context, Declaration pattern) const;
+    /* [temp.concept]/1: it is a concept */
+    void mark_concept(Context &context) const;
+    /* [temp.constr.decl]/3: the constraints of its first declaration's
+       template-head, primary or partial ([temp.over.link]/6: a
+       redeclaration's are the same) */
+    void constrain(Context &context, const TemplateConstraints &head) const;
+
+  private:
+    auto &mutable_record(Context &context) const;
 };
 
 /* [temp.spec]/4: a specialization of a template: the template, its

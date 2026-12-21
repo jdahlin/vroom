@@ -66,7 +66,7 @@ class Mangler
                        uint32_t from = 0);
     /* [impl.clang]: a type-constraint's concept: Tk <name> [<template-args>] */
     void type_constraint(Expression constraint);
-    void qualifier_levels(Scope region);
+    void qualifier_levels(Scope region, uint8_t levels);
     void expr_primary(Type of, uint64_t value);
     void expression(Expression e);
     /* [abi:mangle.name] */

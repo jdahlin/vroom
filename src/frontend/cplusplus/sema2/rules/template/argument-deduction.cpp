@@ -213,6 +213,36 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
     return deduce_type(p, a, deduced);
 }
 
+/* [temp.deduct.type]/8, TT<T> and TT<i>: one template argument P of a
+   template-id matched against A's: a type by deduce_type, a value equal,
+   a non-type parameter alone deduced (each time the same, any other
+   expression a non-deduced context, /5.3) */
+bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
+                                    ScratchFrame<Deduced> &deduced)
+{
+    if (p.kind == TemplateArgumentKind::Type)
+        return a.kind == TemplateArgumentKind::Type &&
+               deduce_type(context.bound_type(p.type),
+                           context.bound_type(a.type), deduced);
+    if (p.kind == TemplateArgumentKind::Value)
+        return p == a;
+    if (p.kind != TemplateArgumentKind::Expression)
+        return true;
+    Expression e = context.expression(*p.dependent);
+    if (e.kind() != ExpressionKind::TemplateParameterValue)
+        return true;
+    TemplateParameterPosition position = e.template_parameter();
+    if (position.depth != depth)
+        return true;
+    Deduced earlier = deduced[position.index];
+    if (earlier.explicit_)
+        return true;
+    if (earlier.found)
+        return earlier.argument == a;
+    deduced.set(position.index, {.argument = a, .found = true});
+    return true;
+}
+
 /* [temp.deduct.type]/8: the forms of P a template argument is deduced
    from, matched against A; /5: a non-deduced context (P that does not
    depend, or of a form not deduced from) deduces nothing and fails
@@ -293,37 +323,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         Specialization ps = context.specialization(*written);
         if (!as || !(Declaration(as->of()) == Declaration(ps.of())))
             return false;
-        for (uint32_t i = 0; i < ps.argument_count(); i++) {
-            TemplateArgument p = ps.argument(i);
-            if (p.kind == TemplateArgumentKind::Type) {
-                if (!deduce_type(context.bound_type(p.type),
-                                 context.bound_type(as->argument(i).type),
-                                 deduced))
-                    return false;
-                continue;
-            }
-            if (p.kind == TemplateArgumentKind::Value) {
-                if (!(p == as->argument(i)))
-                    return false;
-                continue;
-            }
-            Expression e = context.expression(*p.dependent);
-            if (e.kind() != ExpressionKind::TemplateParameterValue)
-                continue;
-            TemplateParameterPosition position = e.template_parameter();
-            if (position.depth != depth)
-                continue;
-            Deduced earlier = deduced[position.index];
-            if (earlier.explicit_)
-                continue;
-            if (earlier.found) {
-                if (!(earlier.argument == as->argument(i)))
-                    return false;
-                continue;
-            }
-            deduced.set(position.index,
-                        {.argument = as->argument(i), .found = true});
-        }
+        for (uint32_t i = 0; i < ps.argument_count(); i++)
+            if (!deduce_argument(ps.argument(i), as->argument(i), deduced))
+                return false;
         return true;
     }
     /* /8: T*, T&, T&&, T[i] */

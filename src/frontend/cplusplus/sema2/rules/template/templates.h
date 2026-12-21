@@ -77,8 +77,23 @@ struct Deduced {
     bool explicit_ = false;
 };
 
+/* [temp.constr.atomic]/3: each atomic constraint of `e` whose type no
+   argument decides is bool (constraints.cpp) */
+Checked atomic_constraints_bool(Context &context, Expression e);
+
+/* [temp.over.link]/7: what two function templates of one name compare,
+   besides their heads' parameters */
+struct FunctionSignature {
+    Type returns;
+    ParameterList parameters;
+    CvQualifiers object;
+    TemplateConstraints constraints;
+};
+
 class TemplateRules
 {
+    friend struct PartialOrder;
+
   public:
     explicit TemplateRules(Context &context) : context(context)
     {
@@ -113,12 +128,11 @@ class TemplateRules
     concept_satisfied(Template concept_,
                       CheckedSpan<const TemplateArgument> arguments,
                       Location at);
-    /* [expr.prim.req]/6: a requires-expression's value now */
-    Analysed<bool> requirements_satisfied(Expression made, Substitution &none);
     /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
        of the constrained template shall be satisfied
        ([temp.constr.constr])", of a non-function template's
-       simple-template-id with non-dependent arguments */
+       simple-template-id with non-dependent arguments (`arguments` in
+       storage the evaluation cannot move: not a scratch frame) */
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
@@ -151,6 +165,10 @@ class TemplateRules
        parameters in order, else a dependent type */
     Type dependent_class(Template of,
                          CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.dep.type]/1, [temp.class.spec]/8.3: `arguments` are the
+       `count` parameters of `depth` themselves, in order */
+    bool own_arguments(uint16_t of_depth, uint32_t count,
+                       CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
        of `count` arguments */
     bool at_least_as_specialized(Template a, Template b, uint32_t count);
@@ -159,6 +177,13 @@ class TemplateRules
     Equivalence equivalent(Expression a, Expression b);
     /* [temp.over.link]/7: two function templates */
     Equivalence equivalent(Template a, Template b);
+    /* [temp.over.link]/6-/7, of a function template's signature, a
+       declaration's or one being declared */
+    Equivalence equivalent(const FunctionSignature &a,
+                           const FunctionSignature &b);
+    Equivalence equivalent(const TemplateConstraints &a,
+                           const TemplateConstraints &b);
+    Equivalence equivalent(Optional<Expression> a, Optional<Expression> b);
 
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
@@ -189,7 +214,7 @@ class TemplateRules
     /* [temp.class.spec.match]/2: whether `partial` matches `actual`,
        substituted to `target`; its deduced arguments in `deduced` */
     Analysed<bool> partial_matches(Template partial,
-                                   CheckedSpan<const TemplateArgument> given,
+                                   CheckedSpan<const TemplateArgument> actual,
                                    Type target,
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
@@ -204,6 +229,8 @@ class TemplateRules
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
+    bool deduce_argument(TemplateArgument p, TemplateArgument a,
+                         ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
     /* [temp.spec]/4: the specialization for `arguments`, declared (none:
@@ -243,6 +270,9 @@ class Substitution
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
     Substituted<FunctionParameters> parameters(Function pattern);
+    /* [temp.deduct]/11: a parameter's type substituted and adjusted
+       ([dcl.fct]/5); invalid when it is void */
+    Substituted<Type> parameter_type(Type pattern);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these

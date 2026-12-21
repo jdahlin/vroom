@@ -103,6 +103,11 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     context.define_class(defined);
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
+    /* [class.union]/1: at most one of a union's variant members has a
+       default member initializer (clang's words) */
+    if (defined.key() == ClassKey::Union && initializers.size() > 1)
+        return context.ill_formed(initializers[1].initializer, "class.union",
+                                  "initializing multiple members of union");
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
     /* [class.mem]/6: a function body is a complete-class context: analysed
@@ -337,7 +342,7 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         ScratchFrame<DependentBaseRecord> made(context.scratch);
         for (DependentBaseRecord base : dependent)
             made.append(base);
-        context.add_dependent_bases(derived, made);
+        derived.add_dependent_bases(context, made);
     }
     return done;
 }

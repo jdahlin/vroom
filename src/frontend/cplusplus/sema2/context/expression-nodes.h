@@ -462,6 +462,15 @@ struct AggregateInitialization : ExpressionNode {
     {
         record.payload.call.arguments = made_in().listed(elements.span());
     }
+    /* [dcl.init.aggr]/5: a union's, of the one member it initializes
+       (declaration(), in place of the class) */
+    template <class At>
+    AggregateInitialization(At at, Class of, DataMember member,
+                            const ScratchFrame<Expression> &elements)
+        : AggregateInitialization(at, of, elements)
+    {
+        record.payload.call.function = member.index();
+    }
 };
 
 /* [class.derived]/2: the base class subobject of class `base` of the
@@ -586,11 +595,11 @@ struct DependentScopeNameNode : ExpressionNode {
 struct VariableTemplateIdNode : ExpressionNode {
     template <class At>
     VariableTemplateIdNode(At at, Type type, Type written,
-                           ValueCategory category, bool qualified)
+                           ValueCategory category, WrittenQualifier qualifier)
         : ExpressionNode(at, type, category, ExpressionKind::VariableTemplateId,
                          {.scoped = {.name = Name(0),
                                      .qualifier = written.stored(),
-                                     .qualified = qualified}})
+                                     .written = qualifier}})
     {
     }
 };
@@ -600,18 +609,15 @@ struct VariableTemplateIdNode : ExpressionNode {
 struct RequiresNode : ExpressionNode {
     template <class At>
     RequiresNode(At at, CheckedSpan<const Expression> requirements,
-                 Optional<Scope> parameters)
+                 FunctionParameters parameters, Scope scope)
         : ExpressionNode(at, Type::fundamental(FundamentalType::Bool),
                          ValueCategory::Prvalue, ExpressionKind::Requires,
                          {.requires_ = {.list = {},
-                                        .parameters = {},
-                                        .has_parameters = false}})
+                                        .parameters = parameters.first,
+                                        .parameter_count = parameters.count,
+                                        .scope = scope.index()}})
     {
         record.payload.requires_.list = made_in().listed(requirements);
-        if (parameters) {
-            record.payload.requires_.parameters = parameters->index();
-            record.payload.requires_.has_parameters = true;
-        }
     }
 };
 

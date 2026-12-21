@@ -185,7 +185,10 @@ Analysed<Expression> InitializationRules::union_initialize(
         if (!element)
             return element.failure();
         listed.append(*element);
-    } else if (!items.empty()) {
+        return new (context)
+            AggregateInitialization(at, c, *initialized, listed);
+    }
+    if (!items.empty()) {
         return context.ill_formed(items[0], "dcl.init.aggr",
                                   "excess elements in union initializer");
     }

@@ -73,6 +73,9 @@ attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 [[nodiscard]] Checked attributes(Context &context, SyntaxElement seq,
                                  AttributeSubject subject);
 
+/* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
+bool has_noreturn(Context &context, SyntaxElement seq);
+
 } // namespace cplusplus::sema2
 
 #endif

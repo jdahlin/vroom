@@ -251,6 +251,35 @@ TemplateRules::default_argument(Template of, uint32_t i,
         TemplateArgument::of_value(*type, **constant));
 }
 
+bool TemplateRules::own_arguments(
+    uint16_t of_depth, uint32_t count,
+    CheckedSpan<const TemplateArgument> arguments) const
+{
+    if (arguments.size() != count)
+        return false;
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        const TemplateArgument &argument = arguments[i];
+        TemplateParameterPosition position{.depth = of_depth,
+                                           .index = static_cast<uint16_t>(i)};
+        if (argument.kind == TemplateArgumentKind::Type) {
+            /* (the parameter itself: `const T` is another type) */
+            Type type = context.bound_type(argument.type);
+            auto named = type.as_template_parameter();
+            if (!named || !(*named == position) ||
+                !(type.qualifiers() == CvQualifiers{}))
+                return false;
+            continue;
+        }
+        if (argument.kind != TemplateArgumentKind::Expression)
+            return false;
+        Expression e = context.expression(*argument.dependent);
+        if (e.kind() != ExpressionKind::TemplateParameterValue ||
+            !(e.template_parameter() == position))
+            return false;
+    }
+    return true;
+}
+
 Type TemplateRules::dependent_class(
     Template of, CheckedSpan<const TemplateArgument> arguments)
 {
@@ -258,23 +287,7 @@ Type TemplateRules::dependent_class(
        ..., the name of the class template followed by the template
        argument list of the primary template ... enclosed in <>" names
        the current instantiation */
-    bool own = arguments.size() == of.parameter_count();
-    for (uint32_t i = 0; i < arguments.size() && own; i++) {
-        const TemplateArgument &argument = arguments[i];
-        TemplateParameterPosition position{.depth = of.depth(),
-                                           .index = static_cast<uint16_t>(i)};
-        if (argument.kind == TemplateArgumentKind::Type) {
-            auto named =
-                context.bound_type(argument.type).as_template_parameter();
-            own = named && *named == position;
-        } else if (argument.kind == TemplateArgumentKind::Expression) {
-            Expression e = context.expression(*argument.dependent);
-            own = e.kind() == ExpressionKind::TemplateParameterValue &&
-                  e.template_parameter() == position;
-        } else {
-            own = false;
-        }
-    }
+    bool own = own_arguments(of.depth(), of.parameter_count(), arguments);
     /* (the parameters by position: the name is used within the
        template's definition, the region of its class) */
     Optional<Declaration> pattern = of.pattern();
@@ -332,6 +345,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                          .defined = true,
                                          .inline_ = pattern.is_inline()});
     published.add(of, kept, made);
+    context.instantiated_from(made, pattern);
     Optional<Expression> initializer = pattern.initializer();
     if (!initializer)
         return made;
@@ -373,6 +387,15 @@ Analysed<Class> TemplateRules::class_specialization(
         if (c.instantiation() == Instantiation::Unsupported)
             return Failed{Failure::Unsupported};
         return c;
+    }
+    /* (a constrained template's arguments kept apart from the caller's
+       scratch frame: the evaluation may grow it, and they are published
+       after) */
+    OwnedArray<TemplateArgument> stable;
+    if (of.constraint()) {
+        for (TemplateArgument argument : arguments)
+            stable.append(argument);
+        arguments = {stable.data(), stable.size()};
     }
     if (Checked checked = constraints_hold(of, arguments, at); !checked)
         return checked.failure();
@@ -454,6 +477,7 @@ Checked TemplateRules::complete(Class c)
     Class pattern = *defined->as_class();
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
+    Class(c).instantiate_from(context, pattern);
     if (Checked checked = instantiate_class(from, pattern, c, given);
         !checked) {
         Instantiation state = Instantiation::Unsupported;

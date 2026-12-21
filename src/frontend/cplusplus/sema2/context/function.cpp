@@ -26,6 +26,12 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_noreturn(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.noreturn_ = true;
+}
+
 void Function::mark_static_member(Context &context)
 {
     auto &record = mutable_record(context);

@@ -4,6 +4,7 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "best-choice.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -368,6 +369,20 @@ Function OverloadResolution::viable(uint32_t row) const
     VBUG("a row past the viable functions");
 }
 
+/* [over.match.best]/2's order over the rows of viable functions */
+struct ViableOrder {
+    OverloadResolution &resolution;
+    const ScratchFrame<ConversionSequence> &sequences;
+    bool candidate(uint32_t f) const
+    {
+        return resolution.has_sequences(sequences, f);
+    }
+    Analysed<bool> better(uint32_t f1, uint32_t f2)
+    {
+        return resolution.better(sequences, f1, f2);
+    }
+};
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
@@ -458,20 +473,15 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is
-       ill-formed": the one left after each is compared with the best so
-       far is the only candidate it can be */
-    Optional<uint32_t> best;
-    for (uint32_t f = 0; f < viable_count; f++)
-        if (has_sequences(sequences, f) &&
-            (!best || better(sequences, f, *best)))
-            best = f;
+       ill-formed" */
+    ViableOrder order{.resolution = *this, .sequences = sequences};
+    auto choice = best_choice(order, viable_count);
+    if (!choice)
+        return choice.failure();
+    Optional<uint32_t> best = choice->best;
     if (!best)
         return this->none_viable(none_viable, sequences);
-    bool unique = true;
-    for (uint32_t f = 0; f < viable_count; f++)
-        if (f != *best && has_sequences(sequences, f) &&
-            !better(sequences, *best, f))
-            unique = false;
+    bool unique = choice->unique;
     if (unique && viable(*best).is_deleted())
         return deleted_chosen(viable(*best), sequences);
     if (unique) {

@@ -257,14 +257,14 @@ void Mangler::type_constraint(Expression constraint)
 }
 
 /* [impl.clang]: a concept-id written with a nested-name-specifier,
-   sr <unresolved-qualifier-level>+ E: each namespace around the concept,
-   outermost first */
-void Mangler::qualifier_levels(Scope region)
+   [gs] sr <unresolved-qualifier-level>+ E: the `levels` namespaces around
+   the concept that were written, outermost first */
+void Mangler::qualifier_levels(Scope region, uint8_t levels)
 {
-    if (region.is_global())
+    if (levels == 0 || region.is_global())
         return;
     Declaration owner = *region.owner();
-    qualifier_levels(owner.scope());
+    qualifier_levels(owner.scope(), static_cast<uint8_t>(levels - 1));
     source_name(owner.name());
 }
 
@@ -303,9 +303,12 @@ void Mangler::expression(Expression e)
     switch (e.kind()) {
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());
-        if (e.written_qualified()) {
+        WrittenQualifier qualifier = e.written_qualifier();
+        if (qualifier.global)
+            writer.write(itanium::Terminal::GsGlobalScope);
+        if (qualifier.levels != 0) {
             writer.write(itanium::Terminal::SrUnresolvedScope);
-            qualifier_levels(written.of().scope());
+            qualifier_levels(written.of().scope(), qualifier.levels);
             writer.write(itanium::Terminal::EEnd);
         }
         source_name(written.of().name());

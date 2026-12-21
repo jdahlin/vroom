@@ -12,6 +12,7 @@
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "../overload/best-choice.h"
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
@@ -30,10 +31,14 @@ arguments_of(const OwnedArray<TemplateArgument> &a)
    deduced context, marked in `used` (a DependentName's qualifier is a
    non-deduced context, /5.1) */
 static void deducible(const Context &context, Type type, uint16_t depth,
-                      OwnedArray<bool> &used)
+                      OwnedArray<bool> &used, bool &unsupported)
 {
+    if (type.as_function_type()) {
+        unsupported = unsupported || type.is_dependent();
+        return;
+    }
     if (auto array = type.as_array()) {
-        deducible(context, array->element(), depth, used);
+        deducible(context, array->element(), depth, used, unsupported);
         if (!array->has_dependent_bound())
             return;
         Expression bound = context.expression(array->dependent_bound());
@@ -49,11 +54,11 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         return;
     }
     if (auto pointer = type.as_pointer()) {
-        deducible(context, pointer->pointee(), depth, used);
+        deducible(context, pointer->pointee(), depth, used, unsupported);
         return;
     }
     if (auto reference = type.as_reference()) {
-        deducible(context, reference->referred(), depth, used);
+        deducible(context, reference->referred(), depth, used, unsupported);
         return;
     }
     if (auto written = type.as_dependent_specialization()) {
@@ -62,7 +67,7 @@ static void deducible(const Context &context, Type type, uint16_t depth,
             TemplateArgument argument = s.argument(i);
             if (argument.kind == TemplateArgumentKind::Type) {
                 deducible(context, context.bound_type(argument.type), depth,
-                          used);
+                          used, unsupported);
                 continue;
             }
             if (argument.kind != TemplateArgumentKind::Expression)
@@ -127,23 +132,11 @@ Checked DeclarationRules::partial_class_specialization(
         return checked.failure();
     /* [temp.class.spec]/8.3 (C++20's /9 bullet 3 as clang words it): the
        primary template's own arguments in order specialize nothing */
-    bool own = arguments.size() == parameters.size();
-    for (uint32_t i = 0; i < arguments.size() && own; i++) {
-        TemplateArgument argument = arguments[i];
-        TemplateParameterPosition position = parameters[i].position;
-        if (argument.kind == TemplateArgumentKind::Type) {
-            auto named =
-                context.bound_type(argument.type).as_template_parameter();
-            own = named && *named == position;
-        } else if (argument.kind == TemplateArgumentKind::Expression) {
-            Expression e = context.expression(*argument.dependent);
-            own = e.kind() == ExpressionKind::TemplateParameterValue &&
-                  e.template_parameter() == position;
-        } else {
-            own = false;
-        }
-    }
-    if (own)
+    uint16_t depth = 0;
+    if (!parameters.empty())
+        depth = parameters[0].position.depth;
+    if (TemplateRules(context).own_arguments(depth, parameters.size(),
+                                             arguments.span()))
         return context.ill_formed(id, "temp.class.spec",
                                   "class template partial specialization "
                                   "does not specialize any template "
@@ -158,10 +151,12 @@ Checked DeclarationRules::partial_class_specialization(
     OwnedArray<bool> used;
     for (uint32_t i = 0; i < parameters.size(); i++)
         used.append(false);
-    uint16_t depth = 0;
-    if (!parameters.empty())
-        depth = parameters[0].position.depth;
-    deducible(context, specialized, depth, used);
+    bool unsupported = false;
+    deducible(context, specialized, depth, used, unsupported);
+    if (unsupported)
+        return context.not_yet(name_written, "temp.class.spec",
+                               "a partial specialization of a dependent "
+                               "function type");
     bool any = false;
     for (bool named : used)
         any = any || named;
@@ -196,11 +191,15 @@ Checked DeclarationRules::partial_class_specialization(
         }
     Template partial = context.declare_partial_specialization(
         *of, context.location(id), specialized, parameters);
+    /* [temp.constr.decl]/3: its own template-head's constraints, which a
+       match satisfies ([temp.class.spec.match]/2) */
+    partial.constrain(context, context.head_constraint);
+    context.head_constraint = {};
     /* [temp.class.spec]/2: a distinct template, defined by the
        class-specifier, in the parameters' region */
     Class pattern = context.declare_hidden_class(
         context.scope(), context.location(id), name, *key);
-    context.set_pattern(partial, pattern);
+    partial.set_pattern(context, pattern);
     auto defined = class_body(written, pattern);
     if (!defined)
         return defined.failure();
@@ -216,13 +215,9 @@ Checked DeclarationRules::partial_class_specialization(
  * deduced arguments in `deduced` (false: no match).
  */
 Analysed<bool> TemplateRules::partial_matches(
-    Template partial, CheckedSpan<const TemplateArgument> given, Type target,
+    Template partial, CheckedSpan<const TemplateArgument> actual, Type target,
     OwnedArray<TemplateArgument> &deduced)
 {
-    /* (`given` may lie in a scratch frame below this one: copied first) */
-    OwnedArray<TemplateArgument> actual;
-    for (TemplateArgument argument : given)
-        actual.append(argument);
     Type written = *partial.partial_of();
     Specialization pattern =
         context.specialization(*written.as_dependent_specialization());
@@ -230,32 +225,9 @@ Analysed<bool> TemplateRules::partial_matches(
     ScratchFrame<Deduced> found(context.scratch);
     for (uint32_t i = 0; i < partial.parameter_count(); i++)
         found.append({});
-    for (uint32_t i = 0; i < pattern.argument_count(); i++) {
-        TemplateArgument p = pattern.argument(i);
-        TemplateArgument a = actual[i];
-        if (p.kind == TemplateArgumentKind::Type) {
-            if (a.kind != TemplateArgumentKind::Type ||
-                !deduce_type(context.bound_type(p.type),
-                             context.bound_type(a.type), found))
-                return false;
-            continue;
-        }
-        if (p.kind != TemplateArgumentKind::Expression)
-            continue;
-        /* [temp.deduct.type]/8: i, a non-type parameter alone (any other
-           expression is a non-deduced context, /5.3) */
-        Expression e = context.expression(*p.dependent);
-        if (e.kind() != ExpressionKind::TemplateParameterValue ||
-            e.template_parameter().depth != depth)
-            continue;
-        uint16_t index = e.template_parameter().index;
-        if (found[index].found) {
-            if (!(found[index].argument == a))
-                return false;
-            continue;
-        }
-        found.set(index, {.argument = a, .found = true});
-    }
+    for (uint32_t i = 0; i < pattern.argument_count(); i++)
+        if (!deduce_argument(pattern.argument(i), actual[i], found))
+            return false;
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
     for (Deduced parameter : found) {
@@ -268,8 +240,39 @@ Analysed<bool> TemplateRules::partial_matches(
     auto substituted = substitution.type(written);
     if (!substituted)
         return substituted.failure();
-    return *substituted && **substituted == target;
+    if (!*substituted || !(**substituted == target))
+        return false;
+    /* [temp.class.spec.match]/2: "and the deduced template arguments
+       satisfy the associated constraints of the partial specialization,
+       if any" */
+    Optional<Expression> constraint = partial.constraint();
+    if (!constraint)
+        return true;
+    return constraint_satisfied(*constraint, partial.depth(),
+                                arguments_of(deduced), partial.where());
 }
+
+/* [temp.class.order]/1's order over the matching partial
+   specializations: one is better when it is more specialized and the
+   other is not */
+struct PartialOrder {
+    TemplateRules &rules;
+    const OwnedArray<Template> &matched;
+    bool candidate(uint32_t) const
+    {
+        return true;
+    }
+    Analysed<bool> better(uint32_t a, uint32_t b)
+    {
+        auto more = rules.more_specialized(matched[a], matched[b]);
+        if (!more || !*more)
+            return more;
+        auto less = rules.more_specialized(matched[b], matched[a]);
+        if (!less)
+            return less;
+        return !*less;
+    }
+};
 
 /*
  * [temp.class.spec.match]/1: which template `made`, `of`'s specialization
@@ -283,39 +286,43 @@ TemplateRules::instantiated_from(Template of, Class made,
                                  CheckedSpan<const TemplateArgument> arguments,
                                  OwnedArray<TemplateArgument> &deduced)
 {
-    Optional<Template> chosen;
+    /* (the matches' deduced arguments, one after another) */
+    OwnedArray<Template> matched;
+    OwnedArray<TemplateArgument> all;
     for (Optional<Template> partial = of.first_partial(); partial;
          partial = partial->next_partial()) {
         OwnedArray<TemplateArgument> mine;
-        auto matched =
+        auto matches =
             partial_matches(*partial, arguments, Type::of_class(made), mine);
-        if (!matched)
-            return matched.failure();
-        if (!*matched)
+        if (!matches)
+            return matches.failure();
+        if (!*matches)
             continue;
-        if (chosen) {
-            auto more = more_specialized(*partial, *chosen);
-            if (!more)
-                return more.failure();
-            auto less = more_specialized(*chosen, *partial);
-            if (!less)
-                return less.failure();
-            /* [temp.class.spec.match]/1: "If none of the specializations
-               is more specialized than all of the other matching
-               specializations, then the use of the class template is
-               ambiguous and the program is ill-formed" */
-            if (*more == *less)
-                return context.ill_formed(made.where(), "temp.class.spec.match",
-                                          "ambiguous partial specializations "
-                                          "of '{}'",
-                                          Type::of_class(made));
-            if (!*more)
-                continue;
-        }
-        chosen = partial;
-        deduced = static_cast<OwnedArray<TemplateArgument> &&>(mine);
+        matched.append(*partial);
+        for (TemplateArgument argument : mine)
+            all.append(argument);
     }
-    return chosen;
+    PartialOrder order{.rules = *this, .matched = matched};
+    auto choice = best_choice(order, matched.size());
+    if (!choice)
+        return choice.failure();
+    if (!choice->best)
+        return Optional<Template>();
+    /* [temp.class.spec.match]/1: "If none of the specializations is more
+       specialized than all of the other matching specializations, then
+       the use of the class template is ambiguous and the program is
+       ill-formed" */
+    if (!choice->unique)
+        return context.ill_formed(made.where(), "temp.class.spec.match",
+                                  "ambiguous partial specializations of '{}'",
+                                  Type::of_class(made));
+    uint32_t first = 0;
+    for (uint32_t i = 0; i < *choice->best; i++)
+        first += matched[i].parameter_count();
+    Template chosen = matched[*choice->best];
+    for (uint32_t i = 0; i < chosen.parameter_count(); i++)
+        deduced.append(all[first + i]);
+    return Optional<Template>(chosen);
 }
 
 /*

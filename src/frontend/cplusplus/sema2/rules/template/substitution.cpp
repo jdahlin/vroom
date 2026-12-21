@@ -17,6 +17,7 @@
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -172,6 +173,18 @@ Substituted<Type> Substitution::member_type(Type qualifier, Name name)
     Optional<Declaration> first = found->first();
     if (!first)
         return invalid();
+    /* [temp.deduct]/8: "Access checking is done as part of the
+       substitution process.": a member the substitution's context may not
+       name makes the type invalid (reported by none of this; the trap
+       keeps the access rule's message out) */
+    {
+        Diagnostics::Trap trap(context);
+        Checked checked = AccessRules(context).accessible(point, *first, *c);
+        if (!checked && trap.sprung())
+            return invalid();
+        if (!checked)
+            return checked.failure();
+    }
     if (auto member = first->as_class())
         return made(Type::of_class(*member));
     if (auto enumeration = first->as_enumeration())
@@ -256,20 +269,31 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
     made.non_throwing = declared.non_throwing;
     made.object_cv = declared.object_cv;
     for (Parameter parameter : pattern.parameters()) {
-        auto substituted = type(parameter.type);
+        auto substituted = parameter_type(parameter.type);
         if (!substituted || !*substituted) {
             context.drop_parameters(made);
             if (!substituted)
                 return substituted.failure();
             return Optional<FunctionParameters>();
         }
-        /* [dcl.fct]/5: an argument's array or function type, adjusted */
-        context.add_parameter(
-            made, {.type = context.adjusted_parameter(**substituted),
-                   .where = parameter.where,
-                   .name = parameter.name});
+        context.add_parameter(made, {.type = **substituted,
+                                     .where = parameter.where,
+                                     .name = parameter.name});
     }
     return Optional<FunctionParameters>(made);
+}
+
+Substituted<Type> Substitution::parameter_type(Type pattern)
+{
+    auto substituted = type(pattern);
+    if (!substituted || !*substituted)
+        return substituted;
+    /* [temp.deduct]/11: "Attempting to create a function type in which a
+       parameter has a type of void" */
+    if ((*substituted)->is_void())
+        return invalid();
+    /* [dcl.fct]/5: an argument's array or function type, adjusted */
+    return made(context.adjusted_parameter(**substituted));
 }
 
 Analysed<Expression> Substitution::expression(Expression pattern)
@@ -325,7 +349,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
             return new (context) VariableTemplateIdNode(
                 at, pattern.type(),
                 Specializations(context).written(of, made.span()),
-                pattern.category(), pattern.written_qualified());
+                pattern.category(), pattern.written_qualifier());
         if (of.is_concept()) {
             auto satisfied =
                 TemplateRules(context).concept_satisfied(of, made.span(), at);

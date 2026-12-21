@@ -17,6 +17,15 @@ class Function;
 class DataMember;
 class ExpressionNode;
 class Scope;
+struct FunctionParameters;
+
+/* [expr.prim.id.qual]/1: a nested-name-specifier as written: how many
+   names it has, and whether it begins with the global :: (the mangling of
+   an unresolved name keeps them, [impl.clang]) */
+struct WrittenQualifier {
+    uint8_t levels = 0;
+    bool global = false;
+};
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
    fundamental classifications in this taxonomy: lvalue, xvalue, or
@@ -356,10 +365,11 @@ class Expression : public Handle<ExpressionIndex>
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
     /* ... written with a nested-name-specifier */
-    bool written_qualified() const;
-    /* Requires: the scope of its requirement-parameter-list (none: it
-       has none) */
-    Optional<Scope> requirement_parameters() const;
+    WrittenQualifier written_qualifier() const;
+    /* Requires: its local parameters in order, and the scope that
+       declares the named ones as variables */
+    FunctionParameters requirement_parameters() const;
+    Scope requirement_scope() const;
     /* Requirement: its kind; a type requirement's type; a simple,
        compound or nested one's expression; a compound one's noexcept and
        return-type-requirement (a concept-id whose first argument stands

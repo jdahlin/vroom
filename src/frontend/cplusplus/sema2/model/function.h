@@ -223,6 +223,9 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* [dcl.attr.noreturn]/1 */
+    void mark_noreturn(Context &context);
+    bool is_noreturn() const;
     /* [class.static.mfct]: a static member */
     void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of

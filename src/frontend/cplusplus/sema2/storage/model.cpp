@@ -242,19 +242,25 @@ Type Expression::written_variable_type() const
                                   .scoped.qualifier);
 }
 
-bool Expression::written_qualified() const
+WrittenQualifier Expression::written_qualifier() const
 {
     return home->expressions[slot]
         .of(ExpressionKind::VariableTemplateId)
-        .scoped.qualified;
+        .scoped.written;
 }
 
-Optional<Scope> Expression::requirement_parameters() const
+FunctionParameters Expression::requirement_parameters() const
 {
     const auto &r = home->expressions[slot].of(ExpressionKind::Requires);
-    if (!r.requires_.has_parameters)
-        return none_value;
-    return Scope(*home, r.requires_.parameters);
+    return {.first = r.requires_.parameters,
+            .count = r.requires_.parameter_count};
+}
+
+Scope Expression::requirement_scope() const
+{
+    return {
+        *home,
+        home->expressions[slot].of(ExpressionKind::Requires).requires_.scope};
 }
 
 RequirementKind Expression::requirement_kind() const
@@ -672,6 +678,11 @@ Optional<Class> Function::member_of() const
 CvQualifiers Function::object_qualifiers() const
 {
     return record().parameters.object_cv;
+}
+
+bool Function::is_noreturn() const
+{
+    return record().noreturn_;
 }
 
 bool Function::is_inline() const
@@ -1173,6 +1184,14 @@ bool Class::is_friend(Declaration d) const
         if (home->friends[*f].friend_ == d.index())
             return true;
     return false;
+}
+
+Optional<Class> Class::instantiation_pattern() const
+{
+    Optional<DeclarationIndex> pattern = record().instantiation_pattern;
+    if (!pattern)
+        return none_value;
+    return Declaration(*home, *pattern).as_class();
 }
 
 Optional<Specialization> Class::specialization() const

@@ -626,7 +626,7 @@ class HeadConstraint
   private:
     static Checked conjoin(Context &context, Expression constraint);
     Context &context;
-    Context::HeadConstraints outer;
+    TemplateConstraints outer;
 };
 
 } // namespace cplusplus::sema2

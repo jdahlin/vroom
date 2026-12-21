@@ -30,6 +30,22 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.holds_empty = laid_out.holds_empty;
 }
 
+void Class::instantiate_from(Context &context, Class pattern)
+{
+    auto &record = mutable_record(context);
+    record.instantiation_pattern = pattern.index();
+}
+
+void Class::add_dependent_bases(
+    Context &context, const ScratchFrame<DependentBaseRecord> &bases) const
+{
+    auto &record = context.get_record(*this);
+    record.first_dependent_base = context.storage.dependent_bases.next();
+    record.dependent_base_count = bases.size();
+    for (DependentBaseRecord base : bases)
+        context.storage.dependent_bases.append(base);
+}
+
 void BaseClass::place(Context &context, uint64_t at) const
 {
     check_element(base.stored_in(context.storage));

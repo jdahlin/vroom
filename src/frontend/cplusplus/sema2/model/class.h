@@ -27,6 +27,7 @@ class Class;
 /* [class.derived]/2: a direct base class of a class, its access
    ([class.access.base]) and its offset ([abi:class-types]) */
 struct BaseClass;
+struct DependentBaseRecord;
 
 /* [abi:class-types]: what laying a class out establishes: sizeof(C),
    align(C), dsize(C) (the bytes another subobject may not reuse) and
@@ -110,6 +111,10 @@ class Class : public Declaration
     Scope members() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
+    /* [temp.inst]/1: a specialization's: the class its definition was
+       instantiated from, the primary's or a partial specialization's
+       (none: not instantiated) */
+    Optional<Class> instantiation_pattern() const;
     /* [temp.inst]/2: its instantiated definition's state */
     Instantiation instantiation() const;
     Explicitly explicitly() const;
@@ -220,6 +225,11 @@ class Class : public Declaration
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
+    void instantiate_from(Context &context, Class pattern);
+    /* [temp.dep.type]: a pattern's dependent bases, one run */
+    void
+    add_dependent_bases(Context &context,
+                        const ScratchFrame<DependentBaseRecord> &bases) const;
 
   private:
     /* its record, to change in place (context/class.cpp) */
