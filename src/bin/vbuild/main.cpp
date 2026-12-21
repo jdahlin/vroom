@@ -196,12 +196,11 @@ static int tool(State &state, const std::string &name,
     return 1;
 }
 
-static /* The members of a shared prefix compile as threads of this process, so a
+/* The members of a shared prefix compile as threads of this process, so a
    mapping or unmapping by one holds up the page faults of all (the kernel's
    one lock per address space).  malloc is told to keep what it has: freed
    memory is not handed back and taken again by the next compile. */
-    void
-    keep_heap_mapped()
+static void keep_heap_mapped()
 {
 #if defined(__GLIBC__)
     mallopt(M_TOP_PAD, 128 << 20);
