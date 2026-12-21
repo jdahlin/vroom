@@ -317,6 +317,12 @@ class DeclarationRules
     [[gnu::cold, gnu::noinline]] Failed
     not_constant(SyntaxElement id, InitializationRules &initialization,
                  Expression value, Type declared);
+    /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
+       `function`, among `leading` and its declarator's, is its first
+       declaration's too */
+    Checked noreturn_declared(const DeclaratorMeaning &meaning,
+                              SyntaxElement leading, Function function,
+                              bool first);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

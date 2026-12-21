@@ -186,8 +186,12 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
         function_template_named(*meaning, parameters, constraints, true);
     if (!declared)
         return none_value;
+    bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
+    if (!noreturn_declared(*meaning, d.attribute_specifier_seq(), pattern,
+                           first))
+        return none_value;
     pattern.mark_inline(context);
     if (static_)
         pattern.mark_static_member(context);
@@ -658,9 +662,12 @@ void DeclarationRules::templated_simple_declaration(
            declaration()'s: a failure is reported, the next one analysed) */
         auto declared =
             function_template_named(*meaning, parameters, constraints, false);
-        if (declared)
-            (void)function_pattern(*declared, *meaning,
-                                   specifiers.constexpr_.kind, false);
+        if (!declared)
+            return;
+        bool first = !declared->pattern();
+        Function pattern = function_pattern(*declared, *meaning,
+                                            specifiers.constexpr_.kind, false);
+        (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
     if (!defaults_in_order(parameters))
@@ -841,8 +848,12 @@ void DeclarationRules::templated_function_definition(
         function_template_named(*meaning, parameters, constraints, true);
     if (!declared)
         return;
+    bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
+    if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
+                           first))
+        return;
     /* [temp.res]/8: the definition is analysed once, into the pattern's
        body of dependent nodes ([temp.dep]) that each specialization's
        definition is instantiated from ([temp.inst]) */

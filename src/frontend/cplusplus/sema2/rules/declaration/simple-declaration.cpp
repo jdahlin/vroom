@@ -304,18 +304,27 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         return declared.failure();
     if (qualified_declarator && !(context.scope().last() == last))
         return no_previous_declaration(meaning.id, true, false);
+    return noreturn_declared(meaning, specifiers.attributes,
+                             Function(*declared),
+                             !(context.scope().last() == last));
+}
+
+Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
+                                            SyntaxElement leading,
+                                            Function function, bool first)
+{
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
-    if (has_noreturn(context, specifiers.attributes) ||
-        has_noreturn(context, meaning.attributes)) {
-        if (!(context.scope().last() == last))
-            Function(*declared).mark_noreturn(context);
-        else if (!declared->is_noreturn())
-            return context.ill_formed(meaning.id, "dcl.attr.noreturn",
-                                      "function declared '[[noreturn]]' after "
-                                      "its first declaration");
-    }
+    if (!has_noreturn(context, leading) &&
+        !has_noreturn(context, meaning.attributes))
+        return done;
+    if (first)
+        function.mark_noreturn(context);
+    else if (!function.is_noreturn())
+        return context.ill_formed(meaning.id, "dcl.attr.noreturn",
+                                  "function declared '[[noreturn]]' after "
+                                  "its first declaration");
     return done;
 }
 

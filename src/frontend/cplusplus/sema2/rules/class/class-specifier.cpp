@@ -641,6 +641,9 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     if (meaning->function) {
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
+        if (declared &&
+            !noreturn_declared(*meaning, flags.attributes, *declared, true))
+            return;
         if (declared && flags.inline_)
             Function(*declared).mark_inline(context);
         return;
@@ -873,7 +876,9 @@ void DeclarationRules::member_function_definition(
     auto declared = member_function(
         *meaning, meaning->type, specifiers.constexpr_,
         specifiers.storage.kind == StorageClass::Static, virtuals);
-    if (!declared)
+    if (!declared ||
+        !noreturn_declared(*meaning, written.attribute_specifier_seq(),
+                           *declared, true))
         return;
     /* [dcl.fct.def.delete]/1: a member deleted in its class (its first
        declaration: [class.mem]/5 declares a member once) has no body to

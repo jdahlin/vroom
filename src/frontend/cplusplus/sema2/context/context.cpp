@@ -8,6 +8,7 @@
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
 #include "statement-nodes.h"
+#include "../syntax/syntax.h"
 
 #include <algorithm>
 #include <ranges>
@@ -1023,36 +1024,138 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 namespace cplusplus::sema2
 {
 
-/* (the identifiers of a declaration but its function bodies and
-   initializers: those it would declare, an over-approximation: the
-   names it uses besides) */
-void Context::name_refused_in(SyntaxElement e)
+/* the declarator-id of `d`: its first identifier but an attribute's or a
+   nested-name-specifier's, ahead of its parameters, bound and trailing
+   return type (false: none, an operator's) */
+bool Context::name_refused(SyntaxElement d)
 {
-    if (e.is_identifier()) {
-        refused_names.append({.scope = current.index(), .name = name(e)});
-        return;
+    if (!d)
+        return false;
+    if (d.is_identifier()) {
+        refused_names.append({.scope = current.index(), .name = name(d)});
+        return true;
     }
-    if (e.is_token())
+    if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
+        NestedNameSpecifier::accepts(d.kind()) ||
+        Initializer::accepts(d.kind()))
+        return false;
+    for (SyntaxElement child : d.elements()) {
+        /* (an unnamed bit-field's width follows) */
+        if (child.is(PreprocessingOpOrPunc::Colon))
+            return false;
+        if (name_refused(child))
+            return true;
+    }
+    return false;
+}
+
+/*
+ * The names `e`, a refused declaration, would declare: its declarators'
+ * and those of the classes, enumerations, enumerators, aliases, concepts,
+ * namespaces and using-declarators it introduces; not the names it only
+ * uses, whose errors stand.
+ */
+void Context::names_refused(SyntaxElement e)
+{
+    if (!e || e.is_token())
         return;
-    /* (an attribute's names declare nothing) */
+    /* (an attribute's arguments declare nothing; a class's members and a
+       namespace's are recorded in their own scopes, each a recovery
+       point) */
     if (AttributeSpecifierSeq::accepts(e.kind()) ||
-        AttributeSpecifier::accepts(e.kind()) ||
-        StandardAttributeSpecifier::accepts(e.kind()) ||
-        GnuAttributeSpecifier::accepts(e.kind()))
-        return;
-    /* (a class's members and a namespace's are recorded in their own
-       scopes, each a recovery point) */
-    if (FunctionBody::accepts(e.kind()) || Initializer::accepts(e.kind()) ||
+        FunctionBody::accepts(e.kind()) || Initializer::accepts(e.kind()) ||
         e.kind() == SyntaxKind::MemberSpecification ||
         e.kind() == SyntaxKind::DeclarationSeq)
         return;
+    if (SimpleDeclaration::accepts(e.kind()) ||
+        MemberSimpleDeclaration::accepts(e.kind())) {
+        /* (its declarators are its other children, one of any kind or a
+           list; a structured binding's identifiers) */
+        for (SyntaxElement child : e.elements()) {
+            if (!child.is_token() && DeclSpecifierSeq::accepts(child.kind())) {
+                names_refused(child);
+            } else if (!child.is_token() &&
+                       (InitDeclarators::accepts(child.kind()) ||
+                        MemberDeclarators::accepts(child.kind()) ||
+                        IdentifierList::accepts(child.kind()))) {
+                for (SyntaxElement one : child.elements())
+                    name_refused(one);
+            } else {
+                name_refused(child);
+            }
+        }
+        return;
+    }
+    if (FunctionDefinition::accepts(e.kind())) {
+        FunctionDefinition d(e);
+        names_refused(d.decl_specifier_seq());
+        name_refused(syntax::function_declarator(d));
+        return;
+    }
+    if (AliasDeclaration::accepts(e.kind())) {
+        name_refused(AliasDeclaration(e).identifier());
+        return;
+    }
+    if (ClassSpecifier::accepts(e.kind())) {
+        name_refused(ClassSpecifier(e).class_head().identifier());
+        return;
+    }
+    if (ElaboratedClassSpecifier::accepts(e.kind())) {
+        name_refused(ElaboratedClassSpecifier(e).identifier());
+        return;
+    }
+    if (EnumSpecifier::accepts(e.kind())) {
+        EnumSpecifier written(e);
+        if (EnumHead head = written.enum_head())
+            name_refused(head.identifier());
+        else
+            name_refused(written.identifier());
+        ScratchFrame<SyntaxElement> definitions(scratch);
+        syntax::enumerator_definitions(written, &definitions);
+        for (SyntaxElement definition : definitions) {
+            /* (an enumerator-definition's identifier is among its
+               children; its value is an initializer of it) */
+            if (definition.is_token()) {
+                name_refused(definition);
+                continue;
+            }
+            name_refused(*definition.elements().begin());
+        }
+        return;
+    }
+    if (OpaqueEnumDeclaration::accepts(e.kind())) {
+        name_refused(OpaqueEnumDeclaration(e).identifier());
+        return;
+    }
+    if (ConceptDefinition::accepts(e.kind())) {
+        name_refused(syntax::concept_name(ConceptDefinition(e)));
+        return;
+    }
+    if (NamedNamespaceDefinition::accepts(e.kind())) {
+        name_refused(NamedNamespaceDefinition(e).identifier());
+        return;
+    }
+    if (NamespaceAliasDefinition::accepts(e.kind())) {
+        /* (the alias, before the namespace it names) */
+        name_refused(e);
+        return;
+    }
+    if (UsingDeclaration::accepts(e.kind())) {
+        ScratchFrame<SyntaxElement> declarators(scratch);
+        syntax::using_declarators(SyntaxRef(e), &declarators);
+        for (SyntaxElement one : declarators) {
+            /* (its unqualified-id, last) */
+            if (one.is_token())
+                continue;
+            SyntaxElement last;
+            for (SyntaxElement child : one.elements())
+                last = child;
+            name_refused(last);
+        }
+        return;
+    }
     for (SyntaxElement child : e.elements())
-        name_refused_in(child);
-}
-
-void Context::names_refused(SyntaxElement declaration)
-{
-    name_refused_in(declaration);
+        names_refused(child);
 }
 
 bool Context::refused(Scope region, Name name) const
