@@ -14,6 +14,7 @@
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
+#include "../expression/constant-expression.h"
 
 namespace cplusplus::sema2
 {
@@ -333,8 +334,18 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         syntax::CompoundStatement(written.compound_statement()));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
-    if (body && defined)
-        Function(*defined).define(context, *body, parameters, parameter_scope);
+    if (body && defined) {
+        Function f(*defined);
+        f.define(context, *body, parameters, parameter_scope);
+        if (f.constexpr_kind() == ConstexprKind::Constexpr &&
+            !f.object_class() && !f.specialization() &&
+            f.definition_parameters().begin() ==
+                f.definition_parameters().end())
+            if (Checked checked =
+                    ConstantExpressionRules(context).definition(f, *body);
+                !checked)
+                return checked.failure();
+    }
     return body;
 }
 

@@ -685,6 +685,11 @@ bool Function::is_noreturn() const
     return record().noreturn_;
 }
 
+bool Function::is_nonnull() const
+{
+    return record().nonnull_;
+}
+
 bool Function::is_inline() const
 {
     return record().inline_;

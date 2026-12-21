@@ -27,7 +27,7 @@ nothing.
 | EC1 | Scalar evaluation extracted; notes from structured failures; lowering's second walker removed | done |
 | EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | scalars done |
 | EC3 | Statements, loops, mutation, control flow | scalars done |
-| EC4 | References, pointers, subobjects, lifetimes | |
+| EC4 | References, pointers, subobjects, lifetimes | scalars done |
 | EC5 | Constructors, aggregates, member functions, destruction | |
 | EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | |
 | EC7 | Transient allocation and library exceptions | |
@@ -79,6 +79,18 @@ only at a call.
   ([expr.const]/5.16).  A block's objects end with it; a `switch` enters its
   body at the label, passing declarations over with no value.
 - `vtest sema2`: 76 to 77 agree, 11005 to 11001 refusals.
+
+## EC4: references and pointers
+
+- A pointer or a reference holds a designator: the object's slot and serial
+  number, so that one that outlives its object is found ([basic.life]).
+- `&`, `*`, `==`, `!=`, reference parameters, variables and results; a null
+  or dangling one read is not constant.  A call of a `nonnull` function with
+  a null argument is not constant.
+- [dcl.constexpr]/6: a parameterless function that always modifies an
+  object outside it is diagnosed at its definition.
+- Refused: arrays and pointer arithmetic, class members, addresses of static
+  objects as results, temporaries bound to references.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

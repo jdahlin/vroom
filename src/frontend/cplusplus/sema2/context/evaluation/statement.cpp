@@ -184,6 +184,8 @@ Evaluator::Flow Evaluator::execute(Statement s)
            expression */
         if (operand->type().is_void())
             return failed_flow(discard(*operand));
+        if (returns_reference)
+            return failed_flow(address(*operand));
         return failed_flow(evaluate(*operand));
     }
     case StatementKind::Declaration:

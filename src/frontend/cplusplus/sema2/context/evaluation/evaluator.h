@@ -8,6 +8,7 @@
 #pragma once
 
 #include "../context.h"
+#include "../restore.h"
 
 namespace cplusplus::sema2
 {
@@ -47,6 +48,9 @@ enum class Violation : uint8_t {
     NoReturn,               /* [stmt.return]/2, of a call */
     DepthExceeded,          /* [implimits] */
     StepsExceeded,          /* [implimits] */
+    NullDereference,        /* [expr.unary.op]/1 */
+    Expired,                /* [basic.life]: through a pointer or reference */
+    NullArgument,           /* a nonnull function's */
 };
 
 struct EvaluationResult {
@@ -69,6 +73,16 @@ struct EvaluationResult {
     const char *what = "";
 };
 
+/* the types of the objects whose values an EvaluationResult holds: a
+   scalar, or a reference to one */
+inline bool holds_value(Type type)
+{
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    return type.is_integral() || type.is_enumeration() ||
+           type.is_floating_point() || type.as_pointer();
+}
+
 class Evaluator
 {
   public:
@@ -78,6 +92,9 @@ class Evaluator
     }
     /* a prvalue's value */
     EvaluationResult evaluate(Expression prvalue);
+    /* [dcl.constexpr]/6: the one evaluation of a function without
+       parameters, at its definition */
+    EvaluationResult definition(Function f, Statement body);
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {
@@ -85,11 +102,28 @@ class Evaluator
     }
 
   private:
+    /* `run` with the objects of the evaluation, made for the outermost */
+    template <class Run> auto with_objects(Run run)
+    {
+        if (bindings)
+            return run();
+        ScratchFrame<Binding> objects(context.scratch);
+        Restore<ScratchFrame<Binding> *> active(bindings);
+        bindings = &objects;
+        Restore<uint32_t> base(frame_base, 0);
+        steps = 0;
+        return run();
+    }
     EvaluationResult evaluate_node(Expression prvalue);
     /* an object of automatic storage duration of an active call */
     struct Binding {
         DeclarationIndex variable;
         bool initialized = false;
+        /* a reference, whose value designates its object */
+        bool reference = false;
+        /* which object of the slot: a designator of an earlier one is of
+           an object that has ended */
+        uint32_t serial = 0;
         uint64_t value = 0;
     };
     /* how a statement ended: on to the next, by a jump, or with the
@@ -102,7 +136,6 @@ class Evaluator
     /* the object a glvalue designates, or why it has none */
     struct Located {
         Optional<uint32_t> slot;
-        Optional<Variable> variable;
         /* an assigned object's value before */
         uint64_t before = 0;
         EvaluationResult failure;
@@ -113,7 +146,6 @@ class Evaluator
         Expression operand;
         uint64_t right;
         Expression object;
-        Variable variable;
         uint32_t slot;
     };
     EvaluationResult call(Expression call);
@@ -128,9 +160,18 @@ class Evaluator
     Flow declare(Variable variable, Location at, bool initialize);
     EvaluationResult discard(Expression e);
     EvaluationResult read(Expression prvalue);
-    Optional<uint32_t> object_of(Variable variable) const;
-    EvaluationResult load(Expression glvalue, Variable variable, uint32_t slot);
+    uint32_t push(Binding binding);
+    /* a pointer's or a reference's value: the slot and which object of it
+       (0: the null pointer) */
+    uint64_t designator(uint32_t slot) const;
+    Located designated(uint64_t value, Expression at) const;
+    /* the current call's object of `variable`, if it has one */
+    Optional<Located> local(Expression glvalue, Variable variable) const;
+    EvaluationResult load(Expression glvalue, uint32_t slot);
+    EvaluationResult read_designated(Expression glvalue);
     Located locate(Expression glvalue);
+    /* the designator of a glvalue's object, to bind or to point to */
+    EvaluationResult address(Expression glvalue);
     Located assign(Expression assignment);
     EvaluationResult conversion(Expression prvalue);
     EvaluationResult within_enumeration(Expression conversion, uint64_t operand,
@@ -158,6 +199,9 @@ class Evaluator
     Optional<Statement> seeking;
     Optional<Expression> calling;
     Optional<Assignment> assigning;
+    /* the innermost call returns a reference */
+    bool returns_reference = false;
+    uint32_t serials = 0;
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;
 };

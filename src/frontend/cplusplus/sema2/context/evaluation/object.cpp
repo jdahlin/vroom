@@ -16,36 +16,90 @@ static EvaluationResult unsupported_object(Location at, const char *what)
             .what = what};
 }
 
-static EvaluationResult violation_of(Violation violation, Expression at,
-                                     Variable variable)
+static EvaluationResult violation_of(Violation violation, Expression at)
 {
     return {.status = EvaluationStatus::NotConstant,
             .violation = violation,
-            .at = at,
-            .variable = variable};
+            .at = at};
 }
 
-/* the current call's object of `variable`, if it has one */
-Optional<uint32_t> Evaluator::object_of(Variable variable) const
+uint32_t Evaluator::push(Binding binding)
+{
+    binding.serial = ++serials;
+    uint32_t slot = bindings->size();
+    bindings->append(binding);
+    return slot;
+}
+
+uint64_t Evaluator::designator(uint32_t slot) const
+{
+    return (uint64_t{(*bindings)[slot].serial} << 32) | (slot + 1);
+}
+
+Evaluator::Located Evaluator::designated(uint64_t value, Expression at) const
+{
+    if (!value)
+        return {.failure = violation_of(Violation::NullDereference, at)};
+    uint32_t slot = static_cast<uint32_t>(value) - 1;
+    if (!bindings || slot >= bindings->size() ||
+        (*bindings)[slot].serial != value >> 32)
+        return {.failure = violation_of(Violation::Expired, at)};
+    return {.slot = slot};
+}
+
+Optional<Evaluator::Located> Evaluator::local(Expression glvalue,
+                                              Variable variable) const
 {
     if (!bindings)
         return none_value;
-    for (uint32_t i = frame_base; i < bindings->size(); i++)
-        if ((*bindings)[i].variable == variable.index())
-            return i;
+    for (uint32_t i = frame_base; i < bindings->size(); i++) {
+        Binding binding = (*bindings)[i];
+        if (binding.variable != variable.index())
+            continue;
+        if (binding.reference)
+            return designated(binding.value, glvalue);
+        return Located{.slot = i};
+    }
     return none_value;
 }
 
 /* the value of the object in `slot`, read by `glvalue` */
-EvaluationResult Evaluator::load(Expression glvalue, Variable variable,
-                                 uint32_t slot)
+EvaluationResult Evaluator::load(Expression glvalue, uint32_t slot)
 {
     Binding binding = (*bindings)[slot];
-    if (variable.type().is_volatile())
-        return violation_of(Violation::NonConstantVariable, glvalue, variable);
-    if (!binding.initialized)
-        return violation_of(Violation::OutsideLifetime, glvalue, variable);
+    if (glvalue.type().is_volatile())
+        return violation_of(Violation::None, glvalue);
+    if (!binding.initialized) {
+        EvaluationResult result =
+            violation_of(Violation::OutsideLifetime, glvalue);
+        if (glvalue.kind() == ExpressionKind::Name)
+            result.variable = glvalue.named().as_variable();
+        return result;
+    }
     return {.value = binding.value};
+}
+
+/* a read through a pointer, a reference-returning call or an operation
+   that designates an object */
+EvaluationResult Evaluator::read_designated(Expression glvalue)
+{
+    return with_objects([&] {
+        Located object = locate(glvalue);
+        if (!object.slot)
+            return object.failure;
+        return load(glvalue, *object.slot);
+    });
+}
+
+EvaluationResult Evaluator::address(Expression glvalue)
+{
+    Located object = locate(glvalue);
+    if (object.slot)
+        return {.value = designator(*object.slot)};
+    /* (an object outside the evaluation: its address is not modelled) */
+    if (object.failure.violation == Violation::Modification)
+        return unsupported_object(glvalue.where(), "an address constant");
+    return object.failure;
 }
 
 /* the object a glvalue designates, within a call: [expr.const]/5.16 lets it
@@ -57,12 +111,27 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
         auto variable = glvalue.named().as_variable();
         if (!variable)
             break;
-        if (auto slot = object_of(*variable))
-            return {.slot = slot, .variable = variable};
-        return {.failure = {.status = EvaluationStatus::NotConstant,
-                            .violation = Violation::Modification,
-                            .at = glvalue}};
+        if (auto object = local(glvalue, *variable))
+            return *object;
+        return {.failure = violation_of(Violation::Modification, glvalue)};
     }
+    case ExpressionKind::Indirection: {
+        EvaluationResult pointer = evaluate(glvalue.operand());
+        if (pointer.status != EvaluationStatus::Value)
+            return {.failure = pointer};
+        return designated(pointer.value, glvalue);
+    }
+    case ExpressionKind::Call: {
+        EvaluationResult reference = evaluate(glvalue);
+        if (reference.status != EvaluationStatus::Value)
+            return {.failure = reference};
+        return designated(reference.value, glvalue);
+    }
+    case ExpressionKind::Conversion:
+        if (glvalue.conversion() == ConversionKind::Qualification ||
+            glvalue.conversion() == ConversionKind::Identity)
+            return locate(glvalue.operand());
+        break;
     case ExpressionKind::Assignment:
         return assign(glvalue);
     case ExpressionKind::Comma: {
@@ -98,11 +167,9 @@ Evaluator::Located Evaluator::assign(Expression assignment)
     Located object = locate(assignment.assigned_object());
     if (!object.slot)
         return object;
-    Variable variable = *object.variable;
-    if (variable.type().is_volatile())
-        return {.failure =
-                    violation_of(Violation::NonConstantVariable,
-                                 assignment.assigned_object(), variable)};
+    if (assignment.assigned_object().type().is_volatile())
+        return {.failure = violation_of(Violation::None,
+                                        assignment.assigned_object())};
     EvaluationResult value;
     {
         Binding old = (*bindings)[*object.slot];
@@ -110,16 +177,16 @@ Evaluator::Located Evaluator::assign(Expression assignment)
         assigning = Assignment{.operand = operand,
                                .right = right.value,
                                .object = assignment.assigned_object(),
-                               .variable = variable,
                                .slot = *object.slot};
         object.before = old.value;
         value = evaluate(assignment.assigned_value());
     }
     if (value.status != EvaluationStatus::Value)
         return {.failure = value};
-    bindings->set(*object.slot, {.variable = variable.index(),
-                                 .initialized = true,
-                                 .value = value.value});
+    Binding binding = (*bindings)[*object.slot];
+    binding.initialized = true;
+    binding.value = value.value;
+    bindings->set(*object.slot, binding);
     return object;
 }
 
@@ -130,22 +197,27 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
 {
     Type type = variable.type();
     if (variable.storage_duration() != StorageDuration::Automatic ||
-        !(type.is_integral() || type.is_enumeration() ||
-          type.is_floating_point()))
+        !holds_value(type))
         return {.jump = Jump::Done,
                 .result = unsupported_object(at, "a variable of this kind in a "
                                                  "constexpr function")};
-    uint32_t slot = bindings->size();
-    bindings->append({.variable = variable.index()});
+    bool reference = static_cast<bool>(type.as_reference());
+    uint32_t slot =
+        push({.variable = variable.index(), .reference = reference});
     auto initializer = variable.initializer();
     if (!initializer || !initialize)
         return {};
-    EvaluationResult value = evaluate(*initializer);
+    EvaluationResult value;
+    if (reference)
+        value = address(*initializer);
+    else
+        value = evaluate(*initializer);
     if (value.status != EvaluationStatus::Value)
         return {.jump = Jump::Done, .result = value};
-    bindings->set(slot, {.variable = variable.index(),
-                         .initialized = true,
-                         .value = value.value});
+    Binding binding = (*bindings)[slot];
+    binding.initialized = true;
+    binding.value = value.value;
+    bindings->set(slot, binding);
     return {};
 }
 

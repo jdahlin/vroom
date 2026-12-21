@@ -26,6 +26,9 @@ class ConstantExpressionRules
     /* clang's notes of why `prvalue`, initializing a `declared`, is no
        constant expression (no `declared`: not a variable's initializer) */
     void explain(Expression prvalue, Optional<Type> declared);
+    /* [dcl.constexpr]/6: a function without parameters whose one
+       evaluation is never constant */
+    Checked definition(Function f, Statement body);
     /* a refusal was left unreported (Report::Nothing or Notes) since it was
        last forgotten: "not constant" was then not the whole answer */
     bool refused_quietly() const

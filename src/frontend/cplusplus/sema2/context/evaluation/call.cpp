@@ -23,13 +23,6 @@ static EvaluationResult unsupported_call(Expression call, const char *what)
             .what = what};
 }
 
-/* the types whose values an EvaluationResult holds */
-static bool has_scalar_value(Type type)
-{
-    return type.is_integral() || type.is_enumeration() ||
-           type.is_floating_point();
-}
-
 EvaluationResult Evaluator::call(Expression call)
 {
     /* (lowering calls what the program calls; only a constant
@@ -45,10 +38,9 @@ EvaluationResult Evaluator::call(Expression call)
     if (f.object_class() || f.parameters().variadic())
         return unsupported_call(call, "the constant evaluation of a call of "
                                       "a member or variadic function");
-    bool scalars =
-        f.return_type().is_void() || has_scalar_value(f.return_type());
+    bool scalars = f.return_type().is_void() || holds_value(f.return_type());
     for (Parameter parameter : f.definition_parameters())
-        scalars = scalars && has_scalar_value(parameter.type);
+        scalars = scalars && holds_value(parameter.type);
     if (!scalars)
         return unsupported_call(call, "the constant evaluation of a call "
                                       "with these types");
@@ -66,46 +58,84 @@ EvaluationResult Evaluator::call(Expression call)
     /* (a step is a call or a statement) */
     if (bindings && ++steps > step_limit)
         return out_of_steps();
-    if (bindings)
-        return invoke(call, f, *body);
-    ScratchFrame<Binding> objects(context.scratch);
-    Restore<ScratchFrame<Binding> *> active(bindings);
-    bindings = &objects;
-    Restore<uint32_t> base(frame_base, 0);
-    steps = 0;
-    return invoke(call, f, *body);
+    bool outermost = !bindings;
+    EvaluationResult result =
+        with_objects([&] { return invoke(call, f, *body); });
+    /* [expr.const]/11: a pointer that outlives the evaluation (to an object
+       of static storage duration, not modelled yet) */
+    if (outermost && result.status == EvaluationStatus::Value &&
+        (f.return_type().as_pointer() || f.return_type().as_reference()) &&
+        result.value)
+        return unsupported_call(call, "an address constant");
+    return result;
 }
 
 /* [implimits]: of the innermost call */
 EvaluationResult Evaluator::out_of_steps() const
 {
+    if (!calling)
+        return {.status = EvaluationStatus::Unsupported,
+                .subclause = "expr.const",
+                .what = "so long an evaluation"};
     return failed_call(Violation::StepsExceeded, *calling);
+}
+
+EvaluationResult Evaluator::definition(Function f, Statement body)
+{
+    return with_objects([&] {
+        Restore<uint32_t> deeper(depth, depth + 1);
+        Restore<bool> referring(
+            returns_reference,
+            static_cast<bool>(f.return_type().as_reference()));
+        return execute(body).result;
+    });
 }
 
 EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
 {
     uint32_t base = bindings->size();
     /* [expr.call]/7: the arguments, converted, in the caller's objects (a
-       nested call's are gone before the next is appended) */
+       nested call's are gone before the next is appended); a reference is
+       bound to its argument's object */
+    ParameterList parameters = f.definition_parameters();
+    auto parameter = parameters.begin();
     for (Expression argument : call.arguments()) {
-        EvaluationResult value = evaluate(argument);
+        if (parameter == parameters.end()) {
+            bindings->truncate(base);
+            return unsupported_call(call, "the constant evaluation of a call "
+                                          "with these arguments");
+        }
+        bool reference = static_cast<bool>((*parameter).type.as_reference());
+        EvaluationResult value;
+        if (reference)
+            value = address(argument);
+        else
+            value = evaluate(argument);
         if (value.status != EvaluationStatus::Value) {
             bindings->truncate(base);
             return value;
         }
-        bindings->append({.initialized = true, .value = value.value});
+        /* (a call of a nonnull function) */
+        if (f.is_nonnull() && (*parameter).type.as_pointer() && !value.value) {
+            bindings->truncate(base);
+            return failed_call(Violation::NullArgument, call);
+        }
+        push({.initialized = true,
+              .reference = reference,
+              .value = value.value});
+        ++parameter;
     }
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope, in order */
     uint32_t at = base;
     Scope::Members variable = f.parameter_scope()->begin();
-    for (Parameter parameter : f.definition_parameters()) {
+    for (Parameter declared : parameters) {
         if (at == bindings->size()) {
             bindings->truncate(base);
             return unsupported_call(call, "the constant evaluation of a call "
                                           "with these arguments");
         }
-        if (parameter.name) {
+        if (declared.name) {
             Binding binding = (*bindings)[at];
             binding.variable = (*variable).index();
             bindings->set(at, binding);
@@ -118,6 +148,9 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body)
         Restore<uint32_t> frame(frame_base, base);
         Restore<uint32_t> deeper(depth, depth + 1);
         Restore<bool> initializer(in_initializer, false);
+        Restore<bool> referring(
+            returns_reference,
+            static_cast<bool>(f.return_type().as_reference()));
         Restore<Optional<Statement>> label(seeking, none_value);
         Restore<Optional<Expression>> innermost(calling, call);
         Restore<Optional<Assignment>> assignment(assigning, none_value);

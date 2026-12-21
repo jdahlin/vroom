@@ -83,26 +83,17 @@ EvaluationResult Evaluator::read(Expression prvalue)
 {
     Expression glvalue = prvalue.operand();
     if (!folding()) {
-        /* a call's glvalue (of a function returning a reference): the
-           call's own rule, /5.2 */
-        if (glvalue.is_call())
-            return evaluate(glvalue);
-        /* within a call, the object an operation designates */
-        if (depth && (glvalue.kind() == ExpressionKind::Assignment ||
-                      glvalue.kind() == ExpressionKind::Comma ||
-                      glvalue.kind() == ExpressionKind::Conditional)) {
-            Located object = locate(glvalue);
-            if (!object.slot)
-                return object.failure;
-            return load(glvalue, *object.variable, *object.slot);
-        }
+        /* an object a pointer, a call's reference or an operation
+           designates (at the top, an assignment is a modification:
+           /5.16) */
+        if (glvalue.is_call() ||
+            glvalue.kind() == ExpressionKind::Indirection ||
+            (depth && (glvalue.kind() == ExpressionKind::Assignment ||
+                       glvalue.kind() == ExpressionKind::Comma ||
+                       glvalue.kind() == ExpressionKind::Conditional)))
+            return read_designated(glvalue);
         if (glvalue.kind() == ExpressionKind::Assignment)
             return evaluate(glvalue);
-        /* /5.8: through a pointer, the object it points to (addresses are
-           not modelled yet) */
-        if (glvalue.kind() == ExpressionKind::Indirection)
-            return unsupported(prvalue, "expr.const",
-                               "a read through a pointer");
         /* a member of a constant object waits for the objects' values
            (aggregate initialization) */
         if (glvalue.kind() == ExpressionKind::Member)
@@ -114,8 +105,11 @@ EvaluationResult Evaluator::read(Expression prvalue)
     auto variable = glvalue.named().as_variable();
     if (!variable)
         return not_constant();
-    if (auto slot = object_of(*variable))
-        return load(glvalue, *variable, *slot);
+    if (auto object = local(glvalue, *variable)) {
+        if (!object->slot)
+            return object->failure;
+        return load(glvalue, *object->slot);
+    }
     if (!variable->is_potentially_constant())
         return violated(Violation::NonConstantVariable, glvalue, *variable);
     /* (none in its own initializer, `constexpr int b = b;`, nor before
@@ -327,7 +321,9 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     /* /11: an address of an object of static storage duration or of a
        function is a constant (addresses are not modelled yet) */
     case ExpressionKind::AddressOf:
-        return unsupported(prvalue, "expr.const", "an address constant");
+        if (!bindings || folding())
+            return unsupported(prvalue, "expr.const", "an address constant");
+        return address(prvalue.operand());
     /* (a glvalue, never a prvalue) */
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
@@ -346,8 +342,9 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
        in [intro] through [cpp]" is not a core constant expression */
     case ExpressionKind::Binary: {
         /* (an address is not a constant the lowering folds) */
-        if (folding() && (prvalue.left().type().as_pointer() ||
-                          prvalue.right().type().as_pointer()))
+        bool pointers = prvalue.left().type().as_pointer() ||
+                        prvalue.right().type().as_pointer();
+        if (folding() && pointers)
             return not_constant();
         EvaluationResult left = evaluate(prvalue.left());
         if (!has_value(left))
@@ -355,6 +352,16 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         EvaluationResult right = evaluate(prvalue.right());
         if (!has_value(right))
             return right;
+        /* [expr.eq]: two pointers are equal when they designate the same
+           object (other operations wait for arrays) */
+        if (pointers) {
+            if (prvalue.binary_operator() == BinaryOperator::Equal)
+                return value_of(left.value == right.value);
+            if (prvalue.binary_operator() == BinaryOperator::NotEqual)
+                return value_of(left.value != right.value);
+            return unsupported(prvalue, "expr.const",
+                               "this operation on pointers");
+        }
         return operated(
             prvalue,
             context.binary_value(
@@ -418,7 +425,7 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     }
     /* [expr.ass]/6: E1's value in E1 op= E2 */
     if (assigning && prvalue.kind() == ExpressionKind::Assigned)
-        return load(assigning->object, assigning->variable, assigning->slot);
+        return load(assigning->object, assigning->slot);
     /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
        [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
        literal type that refers to a non-volatile object whose lifetime

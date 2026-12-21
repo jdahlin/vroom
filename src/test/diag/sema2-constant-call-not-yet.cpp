@@ -3,7 +3,7 @@
    refused, never taken as not constant */
 constexpr int narrow(int n)
 {
-    int &r = n;
-    return r;
+    __int128 wide = n;
+    return n;
 }
 constexpr int s = narrow(3);

@@ -64,11 +64,25 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_read(result, "initializer of '{}' is unknown");
         return;
     case Violation::OutsideLifetime:
+    case Violation::Expired:
         context.note(result.at->where(),
                      "read of object outside its lifetime is not "
                      "allowed in a {}",
                      "constant expression");
-        context.note(result.variable->where(), "declared here");
+        if (result.variable)
+            context.note(result.variable->where(), "declared here");
+        return;
+    case Violation::NullArgument:
+        context.note(result.at->where(),
+                     "null passed to a callee that requires a non-null "
+                     "{}",
+                     "argument");
+        return;
+    case Violation::NullDereference:
+        context.note(result.at->where(),
+                     "read of dereferenced null pointer is not allowed in a "
+                     "{}",
+                     "constant expression");
         return;
     case Violation::InitializerNotConstant:
         note_read(result, "initializer of '{}' is not a constant expression");
@@ -213,6 +227,21 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
     }
     note_read(result, "read of non-const variable '{}' is not allowed in a "
                       "constant expression");
+}
+
+Checked ConstantExpressionRules::definition(Function f, Statement body)
+{
+    Evaluator once(context, EvaluationPurpose::Language);
+    EvaluationResult result = once.definition(f, body);
+    /* (only what no later declaration can make constant) */
+    if (result.violation != Violation::Modification)
+        return done;
+    Failed never =
+        context.ill_formed(f.where(), "dcl.constexpr",
+                           "constexpr function never produces a constant "
+                           "expression");
+    note(result, none_value);
+    return never;
 }
 
 } // namespace cplusplus::sema2

@@ -316,6 +316,9 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
+    if (has_nonnull(context, leading) ||
+        has_nonnull(context, meaning.attributes))
+        function.mark_nonnull(context);
     if (!has_noreturn(context, leading) &&
         !has_noreturn(context, meaning.attributes))
         return done;

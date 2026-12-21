@@ -829,7 +829,7 @@ src/test/cxx/sema/gram/expr.const-inactive-union-member.ill-formed.cpp	not-yet	e
 src/test/cxx/sema/gram/expr.const-indeterminate-read.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-indirection-no-object.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	not-yet	expr.prim.lambda
-src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-lifetime-extended-dtor.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-member-access-after-destroy.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	not-yet	lex.string
@@ -837,7 +837,7 @@ src/test/cxx/sema/gram/expr.const-modify-outside-member.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-narrowing-to-float.cpp	agree
 src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	agree
-src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	agree
 src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	dcl.fct.spec
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	over.oper
 src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	not-yet	expr.pre

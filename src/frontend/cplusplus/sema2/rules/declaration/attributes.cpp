@@ -322,7 +322,26 @@ struct FindNoreturn {
     }
 };
 
+struct FindNonnull {
+    Context &context;
+    bool found = false;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        if (a.other)
+            return;
+        found = found || context.attribute_token(a).names("nonnull");
+    }
+};
+
 } // namespace
+
+bool has_nonnull(Context &context, SyntaxElement seq)
+{
+    FindNonnull find{.context = context};
+    syntax::each_attribute(seq, find);
+    return find.found;
+}
 
 bool has_noreturn(Context &context, SyntaxElement seq)
 {

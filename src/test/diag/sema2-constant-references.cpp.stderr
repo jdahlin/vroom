@@ -1,0 +1,6 @@
+sema2-constant-references.cpp:29:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-references.cpp:7:12: note: read of dereferenced null pointer is not allowed in a constant expression
+sema2-constant-references.cpp:30:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-references.cpp:17:12: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-constant-references.cpp:31:15: error: constexpr variable 'c' must be initialized by a constant expression [dcl.constexpr]
+sema2-constant-references.cpp:26:14: note: read of object outside its lifetime is not allowed in a constant expression
