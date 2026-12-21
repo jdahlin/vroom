@@ -1,0 +1,191 @@
+/*
+ * friends.cpp: [class.friend] Friends: a class's friend declarations of
+ * classes and functions, and [namespace.memdef]/3's functions a friend
+ * declaration first declares.
+ */
+#include "../declaration/declarations.h"
+#include "../basic/name-lookup.h"
+
+namespace cplusplus::sema2
+{
+
+/* [namespace.memdef]/3: "the innermost enclosing namespace" of the class
+   being defined */
+static Scope enclosing_namespace(Scope region)
+{
+    while (region.kind() != ScopeKind::Namespace)
+        region = *region.enclosing();
+    return region;
+}
+
+static const char *storage_class_spelling(StorageClass kind)
+{
+    switch (kind) {
+    case StorageClass::Static:
+        return "static";
+    case StorageClass::Extern:
+        return "extern";
+    case StorageClass::Mutable:
+        return "mutable";
+    case StorageClass::None:
+        break;
+    }
+    return "";
+}
+
+/* [class.friend]/3: "If the type specifier in a friend declaration
+   designates a (possibly cv-qualified) class type, that class is declared
+   as a friend; otherwise, the friend declaration is ignored"; /8: "No
+   storage-class-specifier shall appear in the decl-specifier-seq of a
+   friend declaration" (clang: of a function, virtual neither) */
+void DeclarationRules::friend_declaration(
+    syntax::MemberSimpleDeclaration written, Type type,
+    const DeclSpecifiers &flags, const ScratchFrame<SyntaxElement> &declarators)
+{
+    Class befriending = *context.scope().owner()->as_class();
+    if (flags.storage.kind != StorageClass::None) {
+        context.ill_formed(flags.storage.at, "class.friend",
+                           "'{}' is invalid in friend declarations",
+                           storage_class_spelling(flags.storage.kind));
+        return;
+    }
+    if (flags.virtual_) {
+        context.ill_formed(flags.virtual_, "class.friend",
+                           "'virtual' is invalid in friend declarations");
+        return;
+    }
+    if (declarators.empty()) {
+        if (auto friend_class = type.as_class())
+            context.befriend(befriending, *friend_class, false);
+        return;
+    }
+    for (SyntaxElement member : declarators) {
+        if (!member.is_token() &&
+            MemberDeclaratorWithParts::accepts(member.kind())) {
+            context.not_yet(member, "class.friend",
+                            "a friend declarator with an initializer, "
+                            "virt-specifier or attribute");
+            continue;
+        }
+        auto meaning = declarator(member, type);
+        if (!meaning)
+            continue;
+        /* [class.friend]/1: "A friend of a class is a function or class" */
+        if (!meaning->function) {
+            context.ill_formed(meaning->id, "class.friend",
+                               "friends can only be classes or functions");
+            continue;
+        }
+        (void)friend_function(*meaning, befriending, flags);
+    }
+}
+
+/* [class.friend]/5: "When a friend declaration refers to an overloaded
+   name or operator, only the function specified by the parameter types
+   becomes a friend"; [namespace.memdef]/3: a function not declared before
+   in the innermost enclosing namespace is first declared there, its name
+   not introduced ([basic.lookup.argdep]/4.3 finds it); /4: with "the
+   linkage of the namespace of which it is a member" */
+Analysed<Function>
+DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
+                                  Class befriending,
+                                  const DeclSpecifiers &flags)
+{
+    SyntaxElement id = meaning.id;
+    if (meaning.parameters.object_cv.any())
+        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
+                                  "non-member function cannot have '{}' "
+                                  "qualifier",
+                                  cv_spelling(meaning.parameters.object_cv));
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    if (Checked named = named_types(id, meaning.type, parameters); !named)
+        return named.failure();
+    Name name = declared_name(id);
+    if (name.is_operator())
+        if (Checked checked =
+                operator_function(id, name, parameters, false, false);
+            !checked)
+            return checked.failure();
+    Scope target = enclosing_namespace(context.scope());
+    Optional<Function> earlier;
+    for (Declaration previous : context.lookup_in(target, name))
+        if (auto function = previous.as_function();
+            function && function->parameters() == parameters)
+            earlier = function;
+    if (!earlier)
+        earlier = context.hidden_friend(target, name, parameters);
+    if (earlier) {
+        /* [over.load]/2.1: "Function declarations that differ only in the
+           return type ... cannot be overloaded" */
+        if (!(earlier->return_type() == meaning.type)) {
+            Failed failed = context.ill_formed(
+                id, "over.load",
+                "functions that differ only in their return type cannot be "
+                "overloaded");
+            context.note(earlier->where(), "previous declaration is here");
+            return failed;
+        }
+        if (earlier->constexpr_kind() != flags.constexpr_.kind)
+            return context.ill_formed(id, "dcl.constexpr",
+                                      "a redeclaration that differs in "
+                                      "constexpr or consteval");
+        context.befriend(befriending, *earlier, false);
+        return *earlier;
+    }
+    Function declared = context.declare_hidden_function(
+        target, context.location(id), name, meaning.type, meaning.parameters,
+        flags.constexpr_.kind);
+    context.befriend(befriending, declared, true);
+    return declared;
+}
+
+/* [class.friend]/3: a friend elaborated-type-specifier: the class it
+   names; [namespace.memdef]/3: one it would first declare is a member of
+   the innermost enclosing namespace (refused) */
+Analysed<Class>
+DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
+{
+    if (written.attribute_specifier_seq() || written.nested_name_specifier() ||
+        written.simple_template_id() || !written.identifier())
+        return context.not_yet(written, "dcl.type.elab",
+                               "this elaborated-type-specifier");
+    Name name = context.name(written.identifier());
+    auto looked_up =
+        NameLookup(context).unqualified(name, written.identifier());
+    if (!looked_up)
+        return looked_up.failure();
+    /* [namespace.memdef]/3: "the lookup to determine whether the entity
+       has been previously declared shall not consider any scopes outside
+       the innermost enclosing namespace" */
+    Scope target = enclosing_namespace(context.scope());
+    auto found_in = looked_up->scope();
+    bool outside = found_in && found_in->kind() == ScopeKind::Namespace &&
+                   !(*found_in == target);
+    if (auto found = looked_up->first(); found && !outside)
+        if (auto named = found->as_class()) {
+            /* [dcl.type.elab]/3: the class-key agrees with the class's
+               (refused: a union named by struct or class) */
+            if ((syntax::class_key(written).keyword() ==
+                 StandardKeyword::Union) != (named->key() == ClassKey::Union))
+                return context.not_yet(written, "dcl.type.elab",
+                                       "a friend whose class-key does not "
+                                       "agree with the class's");
+            return *named;
+        }
+    /* [namespace.memdef]/3: first declared, a member of the namespace
+       (one declared before, hidden, again) */
+    Class befriending = *context.scope().owner()->as_class();
+    auto key = ClassKey::Struct;
+    if (syntax::class_key(written).keyword() == StandardKeyword::Class)
+        key = ClassKey::Class;
+    else if (syntax::class_key(written).keyword() == StandardKeyword::Union)
+        key = ClassKey::Union;
+    Optional<Class> declared = context.hidden_class(target, name);
+    if (!declared)
+        declared = context.declare_hidden_class(
+            target, context.location(written.identifier()), name, key);
+    context.befriend(befriending, *declared, true);
+    return *declared;
+}
+
+} // namespace cplusplus::sema2

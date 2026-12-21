@@ -1,0 +1,9 @@
+_Z4peekRK5Other global
+_ZN3geo10Inspector24x_ofERKNS_5PointE weak comdat
+_ZN3geo4makeEii global
+_ZN3geo5PointC2Ev weak comdat
+_ZN3geo5norm1ERKNS_5PointE weak comdat
+_ZN3geoplERKNS_5PointES2_ weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZNK3geo5Point3sumEv weak comdat
+main global

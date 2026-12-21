@@ -34,6 +34,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
+    /* [class.friend]/3: a friend's elaborated-type-specifier names a class
+       (friend before or after it) */
+    bool befriends = false;
+    for (SyntaxElement specifier : syntax::decl_specifiers(written))
+        befriends =
+            befriends || (specifier.is_token() &&
+                          specifier.keyword() == StandardKeyword::Friend);
     for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
@@ -48,6 +55,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                     return Type::of_class(*c);
                 },
                 [&](ElaboratedClassSpecifier s) -> Analysed<Type> {
+                    if (befriends) {
+                        auto befriended = friend_class(s);
+                        if (!befriended)
+                            return befriended.failure();
+                        return Type::of_class(*befriended);
+                    }
                     auto c = elaborated_class(s, !declarators);
                     if (!c)
                         return c.failure();
@@ -105,8 +118,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         case StandardKeyword::Explicit:
             return context.not_yet(specifier, "dcl.fct.spec",
                                    "a function-specifier");
+        /* [class.friend] (a member-declaration's: of another declaration,
+           its rules say) */
         case StandardKeyword::Friend:
-            return context.not_yet(specifier, "class.friend", "friend");
+            if (!specifiers)
+                return context.not_yet(specifier, "class.friend", "friend");
+            specifiers->friend_ = specifier;
+            continue;
         /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq
            of a parameter-declaration nor in the decl-specifier-seq of a
            function-definition"; [temp.pre]/2: nor of a template's

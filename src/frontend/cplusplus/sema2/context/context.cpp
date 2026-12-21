@@ -410,6 +410,128 @@ void Context::make_inline(Function function)
         .inline_ = true;
 }
 
+Function Context::declare_hidden_function(Scope target, Location at, Name name,
+                                          Type returns,
+                                          FunctionParameters parameters,
+                                          ConstexprKind constexpr_kind)
+{
+    FunctionRecordIndex record =
+        storage.functions.append({.return_type = returns.stored(),
+                                  .parameters = parameters,
+                                  .definition_parameters = parameters,
+                                  .parameter_scope = none_value,
+                                  .constexpr_kind = constexpr_kind,
+                                  .body = none_value,
+                                  .main = false});
+    DeclarationIndex made = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = false,
+         .internal = false,
+         .c_language = false,
+         .detail = DeclarationDetail::function(record),
+         .scope = target.index(),
+         .next = none_value,
+         .same_name = none_value});
+    return {storage, made};
+}
+
+void Context::befriend(Class of, Declaration friend_, bool hidden)
+{
+    if (is_friend(of, friend_))
+        return;
+    storage.friends.append(
+        {.of = of.index(), .friend_ = friend_.index(), .hidden = hidden});
+}
+
+bool Context::is_friend(Class of, Declaration d) const
+{
+    uint32_t found = 0;
+    for (const FriendRecord &f : storage.friends)
+        found +=
+            static_cast<uint32_t>(f.of == of.index() && f.friend_ == d.index());
+    return found != 0;
+}
+
+Optional<Function> Context::hidden_friend(Scope target, Name name,
+                                          ParameterList parameters) const
+{
+    for (const FriendRecord &f : storage.friends) {
+        if (!f.hidden)
+            continue;
+        Declaration d(storage, f.friend_);
+        auto function = d.as_function();
+        if (function && d.scope() == target && d.name() == name &&
+            function->parameters() == parameters)
+            return function;
+    }
+    return none_value;
+}
+
+Class Context::declare_hidden_class(Scope target, Location at, Name name,
+                                    ClassKey key)
+{
+    DeclarationIndex declared = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = false,
+         .internal = false,
+         .c_language = false,
+         .detail = DeclarationDetail::class_type(storage.classes.next()),
+         .scope = target.index(),
+         .next = none_value,
+         .same_name = none_value});
+    /* (its region is enclosed by the namespace's) */
+    Scope outer = current;
+    current = target;
+    storage.classes.append({.members = region(declared, ScopeKind::Class),
+                            .key = key,
+                            .first_base = storage.bases.next()});
+    current = outer;
+    return {storage, declared};
+}
+
+Optional<Class> Context::hidden_class(Scope target, Name name) const
+{
+    for (const FriendRecord &f : storage.friends) {
+        Declaration d(storage, f.friend_);
+        if (f.hidden && d.scope() == target && d.name() == name)
+            if (auto c = d.as_class())
+                return c;
+    }
+    return none_value;
+}
+
+void Context::reveal(Declaration hidden)
+{
+    DeclarationIndex made = hidden.index();
+    chain_name(hidden.name(), made);
+    Storage::ScopeRecord &here = storage.scopes[current.index()];
+    if (here.last)
+        storage.declarations[*here.last].next = made;
+    else
+        here.first = made;
+    here.last = made;
+    for (FriendRecord &f : storage.friends)
+        if (f.friend_ == made)
+            f.hidden = false;
+}
+
+Optional<Function> Context::next_hidden_friend(Class of, Name name,
+                                               uint32_t &cursor) const
+{
+    uint32_t at = 0;
+    for (const FriendRecord &f : storage.friends) {
+        if (at++ < cursor)
+            continue;
+        cursor = at;
+        Declaration d(storage, f.friend_);
+        if (f.hidden && f.of == of.index() && d.name() == name)
+            return d.as_function();
+    }
+    return none_value;
+}
+
 void Context::make_final(Class c)
 {
     storage.classes[storage.declarations[c.index()].detail.class_record()]

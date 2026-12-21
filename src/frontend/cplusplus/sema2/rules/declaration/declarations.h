@@ -82,6 +82,8 @@ struct DeclSpecifiers {
     StorageClassSpecifier storage;
     /* [dcl.fct.spec]/2: virtual, where it is written */
     SyntaxElement virtual_;
+    /* [class.friend]: friend, where it is written */
+    SyntaxElement friend_;
     /* no type-specifier, only function-specifiers: a constructor's or
        destructor's ([class.ctor]/1, [class.dtor]/1) */
     bool typeless = false;
@@ -311,6 +313,17 @@ class DeclarationRules
     /* [class.mem]/1: a virt-specifier-seq's override and final */
     void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
+    /* [class.friend] (friends.cpp) */
+    void friend_declaration(syntax::MemberSimpleDeclaration written, Type type,
+                            const DeclSpecifiers &flags,
+                            const ScratchFrame<SyntaxElement> &declarators);
+    Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
+                                       Class befriending,
+                                       const DeclSpecifiers &flags);
+    Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    /* [class.dtor]/15: the destructors a destructor of `c` invokes are
+       accessible */
+    Checked subobject_destructors(Class c);
     Checked base_clause(Class derived, BaseClause written);
     Analysed<Class> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,

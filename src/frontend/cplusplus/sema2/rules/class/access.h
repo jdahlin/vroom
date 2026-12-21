@@ -30,8 +30,22 @@ class AccessRules
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
     Checked accessible_found(SyntaxElement at, const LookupResult &found);
+    /* [class.dtor]/15: "A program is ill-formed if a destructor that is
+       potentially invoked is deleted or not accessible from the context
+       of the invocation": of a variable, a member subobject or a base
+       class subobject (whose protected destructor a derived class's may
+       call, [class.protected]) of class `c`, at `at` */
+    enum class Destroyed : uint8_t { Variable, Field, Base };
+    Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
+    Checked destructor_accessible(Location at, Class c, Destroyed what);
 
   private:
+    /* [class.access]/1: `member` may be named here (a member or friend of
+       its class; `derived`: or of a class derived from it) */
+    bool is_accessible(Declaration member, bool derived);
+    template <typename At>
+    Checked destructor_access(At at, Class c, Destroyed what);
+    void declared_here(Declaration member, MemberAccess access);
     Context &context;
 };
 

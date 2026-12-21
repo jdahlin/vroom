@@ -152,6 +152,13 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
         return context.not_yet(id, "class.local", "a local class");
     Name name = context.name(id);
     auto previous = context.scope().find(name);
+    /* [namespace.memdef]/3: a class a friend declaration first declared,
+       declared here */
+    if (!previous)
+        if (auto hidden = context.hidden_class(context.scope(), name)) {
+            context.reveal(*hidden);
+            previous = *hidden;
+        }
     if (!previous)
         return context.declare_class(context.location(id), name, key);
     auto earlier = previous->as_class();
@@ -424,6 +431,10 @@ void DeclarationRules::member_declaration(
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
+    if (flags.friend_) {
+        friend_declaration(written, *type, flags, declarators);
+        return;
+    }
     /* [class.mem]/1: a member-declaration of a class and no declarator
        declares the class alone */
     if (declarators.empty() && (type->as_class() || type->is_enumeration()))
@@ -679,6 +690,36 @@ void DeclarationRules::member_function_definition(
                         "dcl.fct.def.general",
                         "a function definition whose declarator declares "
                         "no function");
+        return;
+    }
+    /* [class.friend]/6: "A function can be defined in a friend declaration
+       of a class if and only if the class is a non-local class
+       ([class.local]), the function name is unqualified, and the function
+       has namespace scope"; /7: "Such a function is implicitly an inline
+       ([dcl.inline]) function if it is attached to the global module", its
+       body "in the (lexical) scope of the class in which it is defined"
+       (analysed with the members') */
+    if (specifiers.friend_) {
+        if (specifiers.storage.kind != StorageClass::None ||
+            specifiers.virtual_) {
+            context.not_yet(written, "class.friend",
+                            "a friend function definition with a "
+                            "storage-class-specifier or virtual");
+            return;
+        }
+        auto befriended = friend_function(
+            *meaning, *context.scope().owner()->as_class(), specifiers);
+        if (!befriended)
+            return;
+        if (befriended->is_defined()) {
+            context.ill_formed(meaning->id, "basic.def.odr",
+                               "redefinition of a function");
+            return;
+        }
+        context.make_inline(*befriended);
+        bodies->append({.function = *befriended,
+                        .parameters = meaning->parameters,
+                        .body = written.function_body()});
         return;
     }
     if (!member_storage(specifiers.storage, true))

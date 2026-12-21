@@ -2,7 +2,7 @@
 CXX/basic/basic.def.odr/p2-typeid.cpp	not-yet	temp.dep.type
 CXX/basic/basic.def.odr/p2.cpp	not-yet	dcl.init.aggr
 CXX/basic/basic.link/p8.cpp	not-yet	class.pre
-CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	class.friend
+CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	class.conv.fct
 CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	dcl.spec.auto
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
 CXX/class/class.bit/p1.cpp	not-parsed
@@ -15,8 +15,8 @@ CXX/class/class.compare/class.compare.secondary/p2.cpp	not-yet	dcl.fct.def.defau
 CXX/class/class.compare/class.eq/p1.cpp	not-yet	dcl.fct.def.default
 CXX/class/class.compare/class.eq/p2.cpp	not-yet	dcl.fct.def.delete
 CXX/class/class.compare/class.eq/p3.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.rel/p1.cpp	not-yet	class.friend
-CXX/class/class.compare/class.rel/p2.cpp	not-yet	class.friend
+CXX/class/class.compare/class.rel/p1.cpp	not-yet	dcl.fct.def.default
+CXX/class/class.compare/class.rel/p2.cpp	not-yet	dcl.fct.def.default
 CXX/class/class.compare/class.spaceship/p1.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	dcl.spec.auto
 CXX/class/class.compare/class.spaceship/p3.cpp	not-yet	dcl.spec.auto
@@ -96,7 +96,7 @@ CXX/drs/cwg2xx.cpp	not-yet	dcl.type.decltype
 CXX/drs/cwg3088.cpp	not-parsed
 CXX/drs/cwg30xx.cpp	not-yet	class.pre
 CXX/drs/cwg31xx.cpp	not-yet	lex.string
-CXX/drs/cwg329.cpp	not-yet	class.friend
+CXX/drs/cwg329.cpp	not-yet	temp.dep.type
 CXX/drs/cwg390.cpp	not-yet	class.mem
 CXX/drs/cwg392.cpp	not-yet	class.conv.fct
 CXX/drs/cwg3xx.cpp	not-parsed
@@ -508,7 +508,7 @@ SemaCXX/void-lambda-return-init.cpp	not-parsed
 SemaCXX/vtable_pointer_authentication_attribute.cpp	not-parsed
 SemaCXX/warn-array-comparion.cpp	not-yet	class.pre
 SemaCXX/warn-array-comparion.cpp#2	not-yet	class.pre
-SemaCXX/warn-assignment-condition.cpp	not-yet	class.friend
+SemaCXX/warn-assignment-condition.cpp	not-yet	class.conv.fct
 SemaCXX/warn-constant-evaluated-constexpr.cpp	not-yet	lex.name
 SemaCXX/warn-exit-time-destructors.cpp	not-yet	expr.post
 SemaCXX/warn-global-constructors.cpp	not-yet	dcl.init
@@ -718,8 +718,8 @@ src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	not-yet	dcl.type.sim
 src/test/cxx/sema/gram/class.default.ctor-nsdmi-error.cpp	not-yet	class.default.ctor
 src/test/cxx/sema/gram/class.dtor-deleted-dynamic-class.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/class.dtor-deleted-uses.cpp	not-yet	dcl.fct.def.delete
-src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	not-yet	class.friend
-src/test/cxx/sema/gram/class.dtor-variable-private-destructor.cpp	not-yet	class.friend
+src/test/cxx/sema/gram/class.dtor-subobject-destructor-inaccessible.cpp	agree
+src/test/cxx/sema/gram/class.dtor-variable-private-destructor.cpp	agree
 src/test/cxx/sema/gram/class.friend-template-head-access.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/class.friend.cpp	not-parsed
 src/test/cxx/sema/gram/class.mem.body-error-keeps-class.cpp	not-yet	expr.post
@@ -767,7 +767,7 @@ src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	not-yet	temp.
 src/test/cxx/sema/gram/dcl.stc.register.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	temp.concept
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	not-yet	dcl.spec.auto
-src/test/cxx/sema/gram/defaulted-constructor-access.cpp	not-yet	class.friend
+src/test/cxx/sema/gram/defaulted-constructor-access.cpp	not-yet	dcl.fct.def.default
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	dcl.inline
 src/test/cxx/sema/gram/deleted-move.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
@@ -895,8 +895,8 @@ src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	not-yet	dcl.attr.gramm
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	not-yet	ext.gnu
 src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-yet	dcl.pre
-src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	not-yet	class.friend
-src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	class.friend
+src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	not-yet	over.match.oper
+src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/friend-template-hidden.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/held-class-template-base.cpp	not-yet	temp.class
 src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	temp.class

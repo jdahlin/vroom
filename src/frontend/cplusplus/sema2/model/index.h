@@ -74,6 +74,7 @@ struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;
 using BaseIndex = Index<BaseTag>;
+using FriendIndex = Index<struct FriendTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;

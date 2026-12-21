@@ -12,6 +12,7 @@
  */
 #include "declarations.h"
 #include "../statement/statements.h"
+#include "../class/access.h"
 
 namespace cplusplus::sema2
 {
@@ -46,6 +47,10 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" (clang: of a
        member's definition outside its class, its own message) */
+    /* [class.friend]/1 (clang: a definition out of a class) */
+    if (specifiers.friend_)
+        return context.ill_formed(specifiers.friend_, "class.friend",
+                                  "'friend' used outside of class");
     if (specifiers.virtual_ && qualified_id)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only be specified inside "
@@ -138,6 +143,32 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
                               "outermost block");
 }
 
+/* (a class type, or an array of one: its class) */
+static Optional<Class> destroyed_class(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    return type.as_class();
+}
+
+Checked DeclarationRules::subobject_destructors(Class c)
+{
+    AccessRules access(context);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = destroyed_class(member->type()))
+                if (Checked checked = access.destructor_accessible(
+                        member->where(), *inner, AccessRules::Destroyed::Field);
+                    !checked)
+                    return checked;
+    for (BaseClass base : c.bases())
+        if (Checked checked = access.destructor_accessible(
+                base.where, base.base, AccessRules::Destroyed::Base);
+            !checked)
+            return checked;
+    return done;
+}
+
 Analysed<Statement>
 DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                 FunctionParameters parameters,
@@ -152,6 +183,12 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (written.unparsed())
         return context.not_yet(written, "class.mem",
                                "a member function's body");
+    /* [class.dtor]/14, /15: a destructor invokes its members' and bases'
+       destructors, which are accessible from it */
+    if (defined && defined->name().is_destructor())
+        if (Checked checked = subobject_destructors(*defined->object_class());
+            !checked)
+            return checked.failure();
     if (written.try_handlers())
         return context.not_yet(written, "except.pre", "a function-try-block");
     bool constructor = defined && defined->is_constructor();

@@ -186,6 +186,31 @@ class Context : public Diagnostics
     /* [class.virtual]/1: `function`, a member of `of`, is virtual, in
        slot `slot` of its virtual table (a new one past the last when
        none: [abi:vtable-components]); /4: final */
+    /* [namespace.memdef]/3: a function a friend declaration first
+       declares, a member of `target` its name is not introduced in */
+    Function declare_hidden_function(Scope target, Location at, Name name,
+                                     Type returns,
+                                     FunctionParameters parameters,
+                                     ConstexprKind constexpr_kind);
+    /* [class.friend]/1: `friend_` (a function or class) made a friend of
+       `of`; `hidden`: a function declare_hidden_function made */
+    void befriend(Class of, Declaration friend_, bool hidden);
+    bool is_friend(Class of, Declaration d) const;
+    /* [namespace.memdef]/3: the hidden function of `target` named `name`
+       of these parameters, if a friend declaration declared one */
+    Optional<Function> hidden_friend(Scope target, Name name,
+                                     ParameterList parameters) const;
+    /* ... a class a friend declaration first declared */
+    Class declare_hidden_class(Scope target, Location at, Name name,
+                               ClassKey key);
+    Optional<Class> hidden_class(Scope target, Name name) const;
+    /* ... declared in its namespace (the current scope): ordinary lookup
+       finds it from here on */
+    void reveal(Declaration hidden);
+    /* [basic.lookup.argdep]/4.3: the hidden friend functions of `of` named
+       `name`, from friend number `cursor` on: the next, `cursor` past it */
+    Optional<Function> next_hidden_friend(Class of, Name name,
+                                          uint32_t &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
     void make_virtual(Function function, Class of, Optional<uint32_t> slot,

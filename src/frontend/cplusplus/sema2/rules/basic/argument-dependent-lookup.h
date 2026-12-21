@@ -33,6 +33,10 @@ class ArgumentDependentLookup
   private:
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
     void associate(Type type);
+    /* /2.2: a class, its direct and indirect base classes (each by its
+       class scope among the namespaces: its hidden friends are searched,
+       /4.3); not yet the class of which it is a member */
+    void associate_class(Class c);
 
     Context &context;
     Name name;
@@ -41,6 +45,9 @@ class ArgumentDependentLookup
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;
+    /* of an associated class searched now, the next friend to look at */
+    Optional<Class> befriending;
+    uint32_t friend_at = 0;
 };
 
 } // namespace cplusplus::sema2

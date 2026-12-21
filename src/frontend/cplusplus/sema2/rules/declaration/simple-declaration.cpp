@@ -10,6 +10,7 @@
 #include "declarations.h"
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
+#include "../class/access.h"
 
 namespace cplusplus::sema2
 {
@@ -33,6 +34,11 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                    static_cast<bool>(list), specifiers);
     if (!type)
         return type.failure();
+    /* [class.friend]/1: "A class specifies its friends, if any, by way of
+       friend declarations" (clang: of a declaration out of a class) */
+    if (specifiers.friend_)
+        return context.ill_formed(specifiers.friend_, "class.friend",
+                                  "'friend' used outside of class");
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" */
     if (specifiers.virtual_)
@@ -381,6 +387,25 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
            are kept: a definition's names are its own) */
         return *function;
     }
+    /* [namespace.memdef]/3: a function a friend declaration first
+       declared: this declaration introduces its name */
+    if (auto hidden =
+            context.hidden_friend(context.scope(), name, parameters)) {
+        if (!(hidden->return_type() == returns))
+            return context.ill_formed(id, "over.load",
+                                      "functions that differ only in their "
+                                      "return type cannot be overloaded");
+        if (hidden->constexpr_kind() != constexpr_.kind)
+            return context.ill_formed(id, "dcl.constexpr",
+                                      "a redeclaration that differs in "
+                                      "constexpr or consteval");
+        if (static_)
+            return context.ill_formed(id, "dcl.stc",
+                                      "a static declaration after a "
+                                      "non-static one");
+        context.reveal(*hidden);
+        return *hidden;
+    }
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
                                     constexpr_.kind, static_);
@@ -619,6 +644,18 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
              .internal = (static_ || const_internal) && !block && !class_member,
              .defined = defines});
+    }
+    /* [class.dtor]/15: a variable's definition potentially invokes its
+       destructor */
+    if (defines && !extern_) {
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        if (auto destroyed = element.as_class())
+            if (Checked checked = AccessRules(context).destructor_accessible(
+                    id, *destroyed, AccessRules::Destroyed::Variable);
+                !checked)
+                return checked.failure();
     }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
        object is default-initialized." (/7: an object of class type by its

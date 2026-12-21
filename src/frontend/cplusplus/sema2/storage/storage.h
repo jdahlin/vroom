@@ -159,6 +159,17 @@ struct BaseRecord {
     uint64_t offset = 0;
 };
 
+/* [class.friend]/1: a friend of a class, a function or a class */
+struct FriendRecord {
+    DeclarationIndex of;
+    DeclarationIndex friend_;
+    /* [namespace.memdef]/3: a function the friend declaration first
+       declared, a member of the innermost enclosing namespace that no
+       lookup of that namespace finds (argument-dependent lookup does,
+       [basic.lookup.argdep]/4.3) until it is declared there */
+    bool hidden = false;
+};
+
 struct Storage {
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
@@ -483,6 +494,7 @@ struct Storage {
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<BaseIndex, BaseRecord> bases;
+    Table<FriendIndex, FriendRecord> friends;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */
