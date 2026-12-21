@@ -936,6 +936,34 @@ a condition that declares a variable, `if constexpr`, `switch`.  Tests:
 `src/test/diag/sema2-logical-operators-ill-formed.cpp`.  vtest sema2:
 15,878 -> 15,611 refusals; 28 -> 31 runs agree with clang.
 
+### Loops, switch, break, continue, ++ and --
+
+`while`, `do` and `for` ([stmt.iter]) are `While`, `Do` and `For`
+statements of a bool condition (none of a `for` without one), a body
+that is its own block scope and of a `for` its init-statement and
+expression; `switch` ([stmt.switch]) is a `Switch` of the promoted
+condition (a scoped enumeration's stays) and a body whose `Case`
+statements (`each_case`) carry their values converted to that type;
+`Break` and `Continue` are checked against `Context::nesting`.  Lowering
+keeps a stack of jump targets (each with the live objects' mark it
+destroys back to) and lowers a switch to VIR's `switch`.  `++` and `--`
+([expr.pre.incr]) are `x += 1` and `x -= 1`; the postfix forms
+([expr.post.incr]) a `PostIncrement` of the old value.  clang's messages
+for a break or continue outside a loop, a case outside a switch,
+duplicate case values and default labels, and a condition of other than
+integer type.  Not yet: a range-based for, a condition that declares a
+variable, a case label in a nested if or loop (Duff's device), GNU case
+ranges, attributes on statements (`[[fallthrough]]`), a case value of
+another enumeration, ++ of a bool, a pointer or a class.  Found on the
+way: an unqualified name of a member was not access checked (now as a
+qualified one, protected through the implicit object), and clang's note
+for a private member named through a derived class is the member's own
+access.  Tests: `src/test/cxx/run/sema2-loops.cpp`,
+`src/test/cxx/run/sema2-switch.cpp`,
+`src/test/diag/sema2-loops-ill-formed.cpp`,
+`src/test/diag/sema2-access-unqualified.cpp`.  vtest sema2: 15,611 ->
+15,496 refusals; 31 -> 32 runs agree with clang.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

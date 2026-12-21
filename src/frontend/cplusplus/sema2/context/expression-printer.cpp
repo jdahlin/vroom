@@ -416,6 +416,17 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    /* [expr.post.incr]: E++ or E-- */
+    case ExpressionKind::PostIncrement: {
+        Expression assignment = e.operand();
+        print(assignment.assigned_object(), 2);
+        if (written_expression(assignment.assigned_value()).binary_operator() ==
+            BinaryOperator::Add)
+            out.append("++");
+        else
+            out.append("--");
+        return;
+    }
     /* [expr.comma] */
     case ExpressionKind::Comma: {
         bool parenthesized = 16 > allowed;

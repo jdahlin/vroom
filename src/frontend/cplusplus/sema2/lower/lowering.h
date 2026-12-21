@@ -145,6 +145,8 @@ class Lowering
         Optional<codegen::gen::Value> old_left;
     };
     Optional<AssignmentState> assignment;
+    /* the value the last compound assignment lowered read (E++'s) */
+    Optional<codegen::gen::Value> last_old_left;
     bool evaluating_initializer = false;
     bool statistics;
     uint64_t constant_visit_count = 0;
@@ -177,6 +179,26 @@ class Lowering
         codegen::gen::Value at;
     };
     OwnedArray<LiveObject> live;
+    /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
+       innermost last: where each jumps, and the live objects' mark it
+       destroys back to */
+    struct JumpTarget {
+        codegen::gen::Label break_to, continue_to;
+        bool continues;
+        uint32_t mark;
+    };
+    OwnedArray<JumpTarget> jump_targets;
+    /* [stmt.switch]: the case labels of the switches being lowered, the
+       innermost's from case_base on */
+    struct CaseLabel {
+        Statement label;
+        codegen::gen::Label at;
+    };
+    OwnedArray<CaseLabel> case_labels;
+    uint32_t case_base = 0;
+    void loop(Statement s, codegen::gen::FunctionBuilder &b);
+    void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
     void destroy(Class c, codegen::gen::Value at,
                  codegen::gen::FunctionBuilder &b);
     void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);

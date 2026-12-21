@@ -52,6 +52,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
         return type_conversion(written, conversion.type(),
                                conversion.arguments());
     }
+    if (auto incremented = written.increment())
+        return increment(incremented.op(), incremented.operand(), true);
     return context.not_yet(written, "expr.post", "a postfix-expression");
 }
 

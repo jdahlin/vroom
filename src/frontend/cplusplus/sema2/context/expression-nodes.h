@@ -124,6 +124,18 @@ struct CommaResult : ExpressionNode {
     }
 };
 
+/* [expr.post.incr]/1: "The value of a postfix ++ expression is the value
+   of its operand", whose object `assignment` then modifies */
+struct PostIncrementExpression : ExpressionNode {
+    template <class At>
+    PostIncrementExpression(At at, Expression assignment)
+        : ExpressionNode(at, assignment.type().unqualified(),
+                         ValueCategory::Prvalue, ExpressionKind::PostIncrement,
+                         {.unary = {.glvalue = assignment.index()}})
+    {
+    }
+};
+
 /* [expr.cond]: `condition` ? `if_true` : `if_false`, the operands already
    of the result's type and value category */
 struct ConditionalChoice : ExpressionNode {

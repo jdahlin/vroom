@@ -232,7 +232,10 @@ Checked AccessRules::accessible(SyntaxElement at, Declaration member,
     Failed failed = context.ill_formed(
         at, "class.access", "'{}' is a {} member of '{}'", member.name(),
         spelled(effective), Declaration(owner));
-    if (Declaration(naming) == Declaration(owner)) {
+    /* (clang's note: the member's own access when it is private in its
+       class, else the inheritance that constrains it) */
+    if (Declaration(naming) == Declaration(owner) ||
+        declared == MemberAccess::Private) {
         declared_here(member, declared);
         return failed;
     }

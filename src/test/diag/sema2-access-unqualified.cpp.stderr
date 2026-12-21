@@ -1,0 +1,4 @@
+sema2-access-unqualified.cpp:7:17: error: 'priv' is a private member of 'Base' [class.access]
+sema2-access-unqualified.cpp:5:18: note: implicitly declared private here
+sema2-access-unqualified.cpp:10:25: error: 'priv' is a private member of 'Base' [class.access]
+sema2-access-unqualified.cpp:5:18: note: implicitly declared private here

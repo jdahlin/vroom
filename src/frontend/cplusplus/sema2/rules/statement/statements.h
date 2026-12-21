@@ -28,6 +28,15 @@ class StatementRules
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
     Analysed<Statement> substatement(SyntaxElement written);
+    Analysed<Statement> switch_statement(SelectionStatement written,
+                                         syntax::SelectionParts parts);
+    Checked distinct_cases(Statement body, Type type);
+    Analysed<Statement> labeled_statement(LabeledStatement written);
+    /* [stmt.iter] */
+    Analysed<Statement> iteration_statement(IterationStatement written);
+    Analysed<Statement> loop_body(SyntaxElement written);
+    Analysed<Expression> bool_condition(SyntaxElement written);
+    Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
     void unused_result(Expression discarded);

@@ -1227,6 +1227,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
        the expressions evaluated here: a constexpr function's body is not
        yet) */
     case ExpressionKind::Assignment:
+    case ExpressionKind::PostIncrement:
         if (report == Report::Notes)
             context.note(prvalue.where(),
                          "a constant expression cannot modify an object "
@@ -1559,6 +1560,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Assignment:
         (void)warn_operations(e.assigned_object());
         (void)warn_operations(e.assigned_value());
+        return none_value;
+    case ExpressionKind::PostIncrement:
+        (void)warn_operations(e.operand());
         return none_value;
     case ExpressionKind::Unary: {
         auto operand = warn_operations(e.operand());

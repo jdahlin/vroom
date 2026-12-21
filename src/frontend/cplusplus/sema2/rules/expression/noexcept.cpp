@@ -122,6 +122,8 @@ static OperandEffects effects(Expression e)
         found.add(effects(e.if_true()));
         found.add(effects(e.if_false()));
         return found;
+    case ExpressionKind::PostIncrement:
+        return effects(e.operand());
     case ExpressionKind::Assignment:
         found.side_effects = true;
         found.add(effects(e.assigned_object()));

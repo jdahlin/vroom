@@ -24,6 +24,20 @@ enum class StatementKind : uint8_t {
     /* [stmt.if]: an init-statement, a condition contextually converted to
        bool, the substatement, and the one after else */
     If,
+    /* [stmt.while], [stmt.do], [stmt.for]: a condition (none: a for
+       without one), the body, and of a for its init-statement and
+       increment expression */
+    While,
+    Do,
+    For,
+    /* [stmt.switch]: an init-statement, the promoted condition and the
+       body, which holds its Case statements */
+    Switch,
+    /* [stmt.label]: case constant-expression : statement, or default :
+       statement */
+    Case,
+    Break,    /* [stmt.break] */
+    Continue, /* [stmt.cont] */
 };
 
 class Statement : public Handle<StatementIndex>
@@ -47,8 +61,18 @@ class Statement : public Handle<StatementIndex>
     Variables variables() const;
     /* [stmt.if]: its init-statement, condition (a bool prvalue), first
        substatement and the else one */
+    /* (also a For's or a Switch's init-statement) */
     Optional<Statement> init_statement() const;
     Expression condition() const;
+    /* a While's, Do's, For's or Switch's condition (none: a for without
+       one), body and a For's increment */
+    Optional<Expression> loop_condition() const;
+    Statement body() const;
+    Optional<Expression> increment() const;
+    /* a Case's value (the switch condition's type's, as its bits), none
+       of default, and the statement it labels */
+    Optional<uint64_t> case_value() const;
+    Statement labeled() const;
     Statement then_statement() const;
     Optional<Statement> else_statement() const;
 
@@ -186,6 +210,26 @@ inline Statement::Statements Statement::statements() const
 inline Statement::Variables Statement::variables() const
 {
     return Variables(*this);
+}
+
+/* [stmt.switch]/2: the case and default labels of a switch's body, in
+   order, to `visit` (each in the body or in a block of it: one in a
+   nested statement other than a block is not analysed yet, and a nested
+   switch has its own) */
+template <class Visit> void each_case(Statement s, Visit &visit)
+{
+    switch (s.kind()) {
+    case StatementKind::Case:
+        visit(s);
+        each_case(s.labeled(), visit);
+        return;
+    case StatementKind::Compound:
+        for (Statement inner : s.statements())
+            each_case(inner, visit);
+        return;
+    default:
+        return;
+    }
 }
 
 } // namespace cplusplus::sema2

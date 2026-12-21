@@ -154,6 +154,28 @@ class Context : public Diagnostics
     /* [stmt.block] */
     Statement compound_statement(Location at,
                                  const ScratchFrame<Statement> &statements);
+    /* [stmt.iter], [stmt.switch]: kind While, Do, For or Switch */
+    Statement loop_statement(StatementKind kind, Location at,
+                             Optional<Statement> init,
+                             Optional<Expression> condition,
+                             Optional<Expression> increment, Statement body);
+    /* [stmt.label]: a case label of `value` (none: default) */
+    Statement case_statement(Location at, Optional<uint64_t> value,
+                             Statement labeled);
+    /* [stmt.break], [stmt.cont] */
+    Statement jump(StatementKind kind, Location at);
+    /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
+       being analysed a break, a continue or a case label is in */
+    struct Nesting {
+        uint32_t loops = 0;
+        uint32_t breakable = 0;
+        /* a case label here belongs to the innermost switch, directly
+           (in its body, not in a nested if or loop) */
+        bool case_here = false;
+        /* the innermost switch's promoted condition's type */
+        Optional<Type> switch_type;
+    };
+    Nesting nesting;
     /* [stmt.if] */
     Statement if_statement(Location at, Optional<Statement> init,
                            Expression condition, Statement then,
@@ -477,7 +499,7 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function)
         : returns(context.return_type), function_(context.function_),
-          current(context.current)
+          current(context.current), nesting(context.nesting, {})
     {
         context.enter_function(return_type, parameters);
         context.function_ = function;
@@ -487,6 +509,8 @@ class FunctionScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
+    /* (a function's body is in no loop nor switch) */
+    Restore<Context::Nesting> nesting;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

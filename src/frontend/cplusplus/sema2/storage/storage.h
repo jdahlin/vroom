@@ -327,6 +327,18 @@ struct Storage {
                 StatementIndex then;
                 Optional<StatementIndex> otherwise;
             } selection;
+            /* While, Do, For, Switch */
+            struct Loop {
+                Optional<StatementIndex> init;
+                Optional<ExpressionIndex> condition, increment;
+                StatementIndex body;
+            } loop;
+            /* Case: its value in two halves, unless it is default */
+            struct Labeled {
+                uint32_t low, high;
+                bool is_default;
+                StatementIndex statement;
+            } labeled;
         } payload;
         const Payload &of(StatementKind expected) const
         {

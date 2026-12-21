@@ -1,0 +1,12 @@
+sema2-loops-ill-formed.cpp:6:5: error: 'break' statement not in loop or switch statement [stmt.break]
+sema2-loops-ill-formed.cpp:12:9: error: 'continue' statement not in loop statement [stmt.cont]
+sema2-loops-ill-formed.cpp:23:5: error: multiple default labels in one switch [stmt.switch]
+sema2-loops-ill-formed.cpp:22:5: note: previous case defined here
+sema2-loops-ill-formed.cpp:20:10: error: duplicate case value '1' [stmt.switch]
+sema2-loops-ill-formed.cpp:18:10: note: previous case defined here
+sema2-loops-ill-formed.cpp:31:10: error: duplicate case value '-1' [stmt.switch]
+sema2-loops-ill-formed.cpp:30:10: note: previous case defined here
+sema2-loops-ill-formed.cpp:37:5: error: statement requires expression of integer type ('double' invalid) [stmt.switch]
+sema2-loops-ill-formed.cpp:43:6: error: cannot assign to variable 'k' with const-qualified type 'const int' [expr.ass]
+sema2-loops-ill-formed.cpp:42:15: note: variable 'k' declared const here
+sema2-loops-ill-formed.cpp:47:5: error: 'case' statement not in switch statement [stmt.label]

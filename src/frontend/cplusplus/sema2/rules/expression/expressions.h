@@ -47,8 +47,11 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
+    /* (unqualified: its access is checked here, a qualified-id's by
+       qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
-                                      LookupResult found);
+                                      LookupResult found,
+                                      bool unqualified = false);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
     /* [expr.sizeof], [expr.alignof] */
@@ -111,6 +114,9 @@ class ExpressionRules
     [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,
                                      uint32_t given);
     [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
+    /* [expr.pre.incr], [expr.post.incr]: ++ or -- (op) of the operand */
+    Analysed<Expression> increment(SyntaxElement op, SyntaxElement operand,
+                                   bool postfix);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */

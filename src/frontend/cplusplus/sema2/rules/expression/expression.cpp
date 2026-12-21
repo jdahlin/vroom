@@ -179,23 +179,36 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
                                "a builtin of the implementation");
     if (!found)
         return undeclared(identifier, name);
-    return named_entity(identifier, *looked_up);
+    return named_entity(identifier, *looked_up, true);
 }
 
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
    found for the name `identifier` */
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
-                                                   LookupResult found)
+                                                   LookupResult found,
+                                                   bool unqualified)
 {
     /* [class.mfct.non-static]/3: a non-static data member's name is
-       (*this).name */
+       (*this).name, named in the object's class ([class.access.base]/5,
+       [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
         auto object = implicit_object(identifier, *data_member);
         if (!object)
             return object.failure();
+        if (auto naming = object->type().as_class(); unqualified && naming)
+            if (Checked checked = AccessRules(context).accessible(
+                    identifier, *data_member, *naming);
+                !checked)
+                return checked.failure();
         return data_member_access(context.location(identifier), *object,
                                   *data_member, false);
     }
+    /* [class.access]/4: the other members by the lookup's entry */
+    if (unqualified)
+        if (Checked checked =
+                AccessRules(context).accessible_found(identifier, found);
+            !checked)
+            return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable)
         return new (context) VariableName(identifier, *variable);
@@ -296,6 +309,9 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return arithmetic_unary(written, UnaryOperator::Not);
     if (op.is(PreprocessingOpOrPunc::Tilde))
         return arithmetic_unary(written, UnaryOperator::Complement);
+    if (op.is(PreprocessingOpOrPunc::PlusPlus,
+              PreprocessingOpOrPunc::MinusMinus))
+        return increment(op, syntax::unary_operand(written), false);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
     auto operand = expression(syntax::unary_operand(written));

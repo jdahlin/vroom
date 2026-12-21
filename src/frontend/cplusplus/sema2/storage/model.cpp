@@ -43,6 +43,7 @@ Expression Expression::operand() const
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
+        record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
@@ -237,10 +238,56 @@ Optional<Expression> Statement::operand() const
                    .operand);
 }
 
+/* (a loop's or a switch's: the record is one of those kinds) */
+static const Storage::StatementRecord::Payload::Loop &
+loop_of(const Storage::StatementRecord &s)
+{
+    switch (s.kind) {
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::Switch:
+        return s.payload.loop;
+    default:
+        VBUG("a statement's loop read of another kind");
+    }
+}
+
 Optional<Statement> Statement::init_statement() const
 {
-    return handle<Statement>(
-        *home, home->statements[slot].of(StatementKind::If).selection.init);
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind != StatementKind::If)
+        return handle<Statement>(*home, loop_of(s).init);
+    return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+}
+
+Optional<Expression> Statement::loop_condition() const
+{
+    return handle<Expression>(*home, loop_of(home->statements[slot]).condition);
+}
+
+Statement Statement::body() const
+{
+    return {*home, loop_of(home->statements[slot]).body};
+}
+
+Optional<Expression> Statement::increment() const
+{
+    return handle<Expression>(*home, loop_of(home->statements[slot]).increment);
+}
+
+Optional<uint64_t> Statement::case_value() const
+{
+    const auto &l = home->statements[slot].of(StatementKind::Case).labeled;
+    if (l.is_default)
+        return none_value;
+    return (static_cast<uint64_t>(l.high) << 32) | l.low;
+}
+
+Statement Statement::labeled() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::Case).labeled.statement};
 }
 
 Expression Statement::condition() const

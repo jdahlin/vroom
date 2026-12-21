@@ -282,6 +282,48 @@ Statement Context::return_statement(Location at, Optional<Expression> operand)
                                    .payload = {.operand = index_of(operand)}}));
 }
 
+Statement Context::loop_statement(StatementKind kind, Location at,
+                                  Optional<Statement> init,
+                                  Optional<Expression> condition,
+                                  Optional<Expression> increment,
+                                  Statement body)
+{
+    Optional<StatementIndex> init_index;
+    if (init)
+        init_index = init->index();
+    return Statement(storage,
+                     storage.statements.append(
+                         {.kind = kind,
+                          .where = at,
+                          .payload = {.loop = {.init = init_index,
+                                               .condition = index_of(condition),
+                                               .increment = index_of(increment),
+                                               .body = body.index()}}}));
+}
+
+Statement Context::case_statement(Location at, Optional<uint64_t> value,
+                                  Statement labeled)
+{
+    uint64_t bits = value.value_or(0);
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = StatementKind::Case,
+             .where = at,
+             .payload = {.labeled = {.low = static_cast<uint32_t>(bits),
+                                     .high = static_cast<uint32_t>(bits >> 32),
+                                     .is_default = !value,
+                                     .statement = labeled.index()}}}));
+}
+
+Statement Context::jump(StatementKind kind, Location at)
+{
+    return Statement(
+        storage,
+        storage.statements.append(
+            {.kind = kind, .where = at, .payload = {.operand = none_value}}));
+}
+
 Statement Context::if_statement(Location at, Optional<Statement> init,
                                 Expression condition, Statement then,
                                 Optional<Statement> otherwise)

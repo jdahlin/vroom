@@ -81,6 +81,9 @@ enum class ExpressionKind : uint8_t {
                         it has */
     Conditional,     /* [expr.cond]: one of two operands of one type and
                         category, chosen by a bool prvalue */
+    PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's
+                        value before the Assignment (the operand()) that
+                        adds or subtracts 1 */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an

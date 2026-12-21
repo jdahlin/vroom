@@ -187,6 +187,71 @@ inline SelectionParts selection_parts(SelectionStatement s)
         parts.otherwise = s[at + 1];
     return parts;
 }
+/* [stmt.iter]/1:
+ *     iteration-statement:
+ *         while ( condition ) statement
+ *         do statement while ( expression ) ;
+ *         for ( init-statement condition_opt ; expression_opt ) statement
+ *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
+ * its parts ({} for those it has not; a range-based for's only `range`
+ * and `body`) */
+struct IterationParts {
+    StandardKeyword keyword = StandardKeyword::While;
+    bool range = false;
+    SyntaxElement init, condition, increment, body;
+};
+inline IterationParts iteration_parts(IterationStatement s)
+{
+    IterationParts parts;
+    parts.keyword = s[0].keyword();
+    uint32_t n = s.size();
+    if (parts.keyword == StandardKeyword::Do) {
+        parts.body = s[1];
+        parts.condition = s[4];
+        return parts;
+    }
+    parts.body = s[n - 1];
+    if (parts.keyword == StandardKeyword::While) {
+        parts.condition = s[2];
+        return parts;
+    }
+    for (uint32_t i = 2; i < n; i++)
+        if (s[i].is(PreprocessingOpOrPunc::Colon))
+            parts.range = true;
+    if (parts.range)
+        return parts;
+    parts.init = s[2];
+    uint32_t at = 3;
+    if (!s[at].is(PreprocessingOpOrPunc::Semicolon))
+        parts.condition = s[at++];
+    at++;
+    if (!s[at].is(PreprocessingOpOrPunc::RightParenthesis))
+        parts.increment = s[at];
+    return parts;
+}
+/* [stmt.label]/1: which label a labeled-statement has: `case`,
+   `default`, or an identifier (Goto stands for it), after its
+   attribute-specifier-seq; a GNU case range `case low ... high :` */
+struct LabelKind {
+    StandardKeyword keyword = StandardKeyword::Goto;
+    bool range = false;
+    /* a case label's constant-expression */
+    SyntaxElement value;
+};
+inline LabelKind label_kind(LabeledStatement s)
+{
+    LabelKind kind;
+    for (uint32_t i = 0; i < s.size(); i++) {
+        if (s[i].is(StandardKeyword::Case, StandardKeyword::Default) &&
+            kind.keyword == StandardKeyword::Goto) {
+            kind.keyword = s[i].keyword();
+            if (kind.keyword == StandardKeyword::Case)
+                kind.value = s[i + 1];
+        }
+        kind.range |= s[i].is(PreprocessingOpOrPunc::Ellipsis);
+    }
+    return kind;
+}
 /* [expr.cond]: the `?` of `condition ? then : otherwise` */
 inline SyntaxElement conditional_question(ConditionalOperation e)
 {

@@ -7,6 +7,7 @@
  *         switch ( init-statement_opt condition ) statement
  */
 #include "statements.h"
+#include "../../context/restore.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -32,13 +33,10 @@ StatementRules::selection_statement(SelectionStatement written)
 {
     syntax::SelectionParts parts = syntax::selection_parts(written);
     if (parts.is_switch)
-        return context.not_yet(written, "stmt.switch", "a switch statement");
+        return switch_statement(written, parts);
     if (parts.qualifier)
         return context.not_yet(parts.qualifier, "stmt.if",
                                "if constexpr or if consteval");
-    if (parts.condition.is(SyntaxKind::Condition))
-        return context.not_yet(parts.condition, "stmt.pre",
-                               "a condition that declares a variable");
     BlockScope block(context);
     Optional<Statement> init;
     if (parts.init) {
@@ -47,23 +45,13 @@ StatementRules::selection_statement(SelectionStatement written)
             return analysed.failure();
         init = *analysed;
     }
-    /* [stmt.pre]/6: "The value of a condition that is an expression is the
-       value of the expression, contextually converted to bool for
-       statements other than switch; if that conversion is ill-formed, the
-       program is ill-formed." */
-    ExpressionRules expressions(context);
-    uint32_t binaries = context.binary_count();
-    auto condition = expressions.expression(parts.condition);
+    auto condition = bool_condition(parts.condition);
     if (!condition)
         return condition.failure();
-    auto converted =
-        expressions.contextually_converted(parts.condition, *condition);
-    if (!converted)
-        return converted.failure();
-    if (!*converted)
-        return expressions.not_contextually_bool(parts.condition, *condition);
-    if (context.binary_count() != binaries)
-        InitializationRules(context).check_full_expression(**converted);
+    /* (a case label in a substatement is not analysed yet) */
+    Context::Nesting inner = context.nesting;
+    inner.case_here = false;
+    Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then);
     if (!then)
         return then.failure();
@@ -74,7 +62,7 @@ StatementRules::selection_statement(SelectionStatement written)
             return analysed.failure();
         otherwise = *analysed;
     }
-    return context.if_statement(context.location(written), init, **converted,
+    return context.if_statement(context.location(written), init, *condition,
                                 *then, otherwise);
 }
 
