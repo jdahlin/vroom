@@ -268,7 +268,7 @@ enum class CompoundKind : uint8_t {
     DependentTemplateId,
     /* [dcl.type.elab]: one of those written with a class-key or enum
        (`element`), `bound` the ElaboratedKeyword, which the
-       instantiation checks and [abi:mangle.class-enum-type] keeps */
+       instantiation checks and [abi:mangling.named] keeps */
     DependentElaborated,
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type." (one of a signature whose

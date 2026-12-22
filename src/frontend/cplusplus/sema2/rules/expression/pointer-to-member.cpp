@@ -6,6 +6,7 @@
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
+#include "../class/special-members.h"
 #include "../overload/enable-if.h"
 #include "expressions.h"
 #include "constant-expression.h"
@@ -156,10 +157,14 @@ Expression ExpressionRules::pointer_to(Location at, Declaration member)
 {
     Class c = member.scope().owner()->as_class()->enclosing_named();
     Optional<Type> type;
-    if (auto data = member.as_data_member())
+    if (auto data = member.as_data_member()) {
         type = data->type();
-    else
+    } else {
         type = context.type_of(*member.as_function());
+        /* (of a trivial assignment, which fails at nothing) */
+        (void)SpecialMemberRules(context).define_addressed(
+            *member.as_function());
+    }
     return new (context) MemberAddress(
         at, member, context.member_pointer_to(Type::of_class(c), *type));
 }

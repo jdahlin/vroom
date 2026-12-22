@@ -132,6 +132,7 @@ class SpecialMemberRules
     /* [class.copy.ctor]/14, [class.copy.assign]/12: the implicit
        definition of `f`, a defaulted copy or move member that is used */
     Checked define_defaulted(Function f);
+    Checked define_addressed(Function f);
     static bool is_copy_member(Function f);
     /* [class.inhctor.init]: the constructors `c`, just completed, inherits
        through its using-declarations declared (those of a constructor

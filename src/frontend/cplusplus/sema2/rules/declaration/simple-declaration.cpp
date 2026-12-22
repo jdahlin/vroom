@@ -927,7 +927,7 @@ Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
     return failed;
 }
 
-/* [dcl.init.general]/7: "If a program calls for the default-initialization
+/* [dcl.init]/7: "If a program calls for the default-initialization
    of an object of a const-qualified type T, T shall be a const-default-
    constructible class type or array thereof" */
 Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,

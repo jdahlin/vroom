@@ -250,10 +250,10 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
 void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
 {
     /* the innermost type, then the names of its members */
-    OwnedArray<Name> members;
+    OwnedArray<Type> members;
     Type innermost = qualifier.unqualified();
     while (auto name = innermost.as_dependent_name()) {
-        members.append(name->name);
+        members.append(innermost);
         innermost = name->qualifier.unqualified();
     }
     if (before.global)
@@ -277,7 +277,7 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
         type(innermost);
     }
     for (uint32_t i = members.size(); i > 0; i--)
-        source_name(members[i - 1]);
+        dependent_unqualified(*members[i - 1].as_dependent_name());
     if (levels)
         writer.write(itanium::Terminal::EEnd);
 }

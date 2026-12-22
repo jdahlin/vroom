@@ -817,6 +817,20 @@ Checked SpecialMemberRules::define_defaulted(Function f)
     return define_memberwise(f, *kind);
 }
 
+/* (a call of a trivial assignment copies the bytes; a pointer to it needs
+   the function) */
+Checked SpecialMemberRules::define_addressed(Function f)
+{
+    auto of = f.object_class();
+    if (!of || f.body() || !f.is_defaulted() || !f.is_trivial() ||
+        context.unevaluated)
+        return done;
+    auto kind = copy_member(f, *of);
+    if (!kind || is_constructor(*kind))
+        return done;
+    return define_memberwise(f, *kind);
+}
+
 Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
     Class of = *f.object_class();

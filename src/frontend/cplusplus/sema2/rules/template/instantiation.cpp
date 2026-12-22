@@ -1850,6 +1850,188 @@ Checked TemplateRules::not_declared_twice(Location at, Name name, Type returns,
     return done;
 }
 
+/* (instantiate_member's of a member function; apart, its locals out of
+   the frame the instantiations recurse through) */
+[[gnu::noinline]] Checked
+TemplateRules::instantiate_member_function(Substitution &substitution,
+                                           Class made, Declaration member)
+{
+    Location at = member.where();
+    auto function = member.as_function();
+    DeclaratorScope in(context, context.scope(),
+                       object_of_declaration(made, *function));
+    /* [class.dtor]/4: the destructor is the one of the prospective
+       destructors overload resolution selects */
+    auto eligible = eligible_member(substitution, *function);
+    if (!eligible)
+        return eligible.failure();
+    if (!*eligible && member.name().is_destructor())
+        return done;
+    if (member.name().is_destructor() && made.destructor())
+        return done;
+    auto returns_substituted =
+        substitution.type(function->declared_return_type());
+    if (!returns_substituted)
+        return returns_substituted.failure();
+    Optional<Type> returns = *returns_substituted;
+    Optional<FunctionParameters> parameters;
+    if (returns) {
+        auto substituted = substitution.parameters(*function);
+        if (!substituted)
+            return substituted.failure();
+        parameters = *substituted;
+    }
+    if (!parameters)
+        return context.ill_formed(at, "temp.inst",
+                                  "a member function's type invalid "
+                                  "with the template's arguments");
+    /* [dcl.fct]/11: "Functions shall not have a return type of type
+       array or function" */
+    if (returns->as_array() || returns->as_function_type())
+        return context.ill_formed(
+            at, "dcl.fct", "function cannot return the type '{}'", *returns);
+    if (!function->trailing_requires_clause() && !member.name().is_destructor())
+        if (Checked once =
+                not_declared_twice(at, member.name(), *returns, *parameters);
+            !once)
+            return once;
+    Function declared =
+        context.declare_function(at, member.name(), *returns, *parameters,
+                                 false, function->constexpr_kind(), false);
+    if (function->is_static_member())
+        declared.mark_static_member(context);
+    if (function->trailing_requires_clause())
+        context.instantiated_from(declared, member);
+    if (member.name().is_destructor())
+        declared.mark_destructor_of(context, made);
+    else if (function->is_constructor())
+        declared.mark_constructor_of(context, made, *eligible);
+    if (!*eligible)
+        declared.mark_ineligible(context);
+    if (declared.object_class() && !declared.is_constructor())
+        if (Checked checked = DeclarationRules::instantiated_virtual_function(
+                context, declared, made, *function);
+            !checked)
+            return checked.failure();
+    if (function->is_explicit())
+        declared.mark_explicit(context);
+    if (function->is_defaulted() &&
+        ComparisonRules::is_comparison(function->name()))
+        (void)ComparisonRules(context, made).declared(declared, made);
+    else if (function->is_defaulted())
+        declared.mark_defaulted_in(context, made);
+    if (function->is_deleted())
+        declared.mark_deleted(context, function->deleted_message());
+    if (Checked explicit_ =
+            instantiate_explicit(substitution, *function, declared);
+        !explicit_)
+        return explicit_.failure();
+    /* [temp.inst]/4: defined where it is used, as an inline function
+       is */
+    declared.mark_inline(context);
+    context.member_accessed(declared, member.member_access(),
+                            member.access_written());
+    context.instantiated_from(declared, member);
+    return done;
+}
+
+/* [temp.inst]/3: a member template's declaration, with the class's
+   arguments: a template of the specialization, its own parameters left
+   ([temp.mem]/1) */
+[[gnu::noinline]] Checked
+TemplateRules::instantiate_member_template(Substitution &substitution,
+                                           Class made, Declaration member)
+{
+    Location at = member.where();
+    auto t = member.as_template();
+    /* a member class template: its specializations made with the
+       class's arguments too (enclose) */
+    if (t->templated() != DeclarationKind::Function) {
+        Template made_template = context.declare_member_template(
+            at, member.name(), *t, t->pattern());
+        context.member_accessed(made_template, member.member_access(),
+                                member.access_written());
+        context.instantiated_from(made_template, member);
+        if (Checked own = member_parameters(substitution, made_template); !own)
+            return own;
+        Optional<Type> written;
+        if (auto pattern = t->pattern()) {
+            if (auto alias = pattern->as_type_alias())
+                written = *alias;
+            else if (auto variable = pattern->as_variable();
+                     variable && !variable->declared_type().has_placeholder())
+                written = variable->type();
+        }
+        if (written && written->is_dependent())
+            if (auto valid = member_template_type(substitution, *written, at,
+                                                  "a member template's type");
+                !valid)
+                return valid.failure();
+        return done;
+    }
+    if (!t->pattern())
+        return context.not_yet(at, "temp.mem",
+                               "a member function template declared "
+                               "alone, instantiated");
+    Function pattern = *t->pattern()->as_function();
+    DeclaratorScope in(context, context.scope(),
+                       object_of_declaration(made, pattern));
+    auto returns_substituted =
+        substitution.type(pattern.declared_return_type());
+    if (!returns_substituted)
+        return returns_substituted.failure();
+    Optional<Type> returns = *returns_substituted;
+    Optional<FunctionParameters> parameters;
+    if (returns) {
+        auto substituted = substitution.parameters(pattern);
+        if (!substituted)
+            return substituted.failure();
+        parameters = *substituted;
+    }
+    if (!parameters)
+        return context.ill_formed(at, "temp.inst",
+                                  "a member function template's type "
+                                  "invalid with the template's "
+                                  "arguments");
+    Function declared = context.declare_hidden_function(
+        made.members(), at, member.name(), *returns, *parameters,
+        pattern.constexpr_kind());
+    if (pattern.is_static_member())
+        declared.mark_static_member(context);
+    if (pattern.is_constructor())
+        declared.mark_constructor_template_of(context, made);
+    if (pattern.is_deleted())
+        declared.mark_deleted(context, pattern.deleted_message());
+    if (Checked explicit_ =
+            instantiate_explicit(substitution, pattern, declared);
+        !explicit_)
+        return explicit_.failure();
+    declared.mark_inline(context);
+    context.instantiated_from(declared, pattern);
+    Template made_template =
+        context.declare_member_template(at, member.name(), *t, declared);
+    if (Checked own = member_parameters(substitution, made_template); !own)
+        return own.failure();
+    context.member_accessed(made_template, member.member_access(),
+                            member.access_written());
+    context.instantiated_from(made_template, member);
+    /* [class.mem]/5: nor a member template twice */
+    LookupResult here = context.declarations_here(member.name());
+    for (auto it = here.begin(); it != here.end(); ++it) {
+        auto other = (*it).as_template();
+        if (other && !it.entry().is_using() && !(*other == made_template) &&
+            other->templated() == DeclarationKind::Function &&
+            equivalent(*other, made_template) == Equivalence::Same)
+            return context.ill_formed(at, "class.mem",
+                                      "the template's arguments make two "
+                                      "member function templates '{}' of "
+                                      "one signature",
+                                      member.name());
+    }
+    return DeclarationRules(context).hide_equivalent_templates(at,
+                                                               made_template);
+}
+
 Checked TemplateRules::instantiate_member(Substitution &substitution,
                                           Class made, Declaration member)
 {
@@ -1901,179 +2083,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         }
         return instantiate_alignment(substitution, member, declared, *type);
     }
-    if (auto function = member.as_function()) {
-        DeclaratorScope in(context, context.scope(),
-                           object_of_declaration(made, *function));
-        /* [class.dtor]/4: the destructor is the one of the prospective
-           destructors overload resolution selects */
-        auto eligible = eligible_member(substitution, *function);
-        if (!eligible)
-            return eligible.failure();
-        if (!*eligible && member.name().is_destructor())
-            return done;
-        if (member.name().is_destructor() && made.destructor())
-            return done;
-        auto returns_substituted =
-            substitution.type(function->declared_return_type());
-        if (!returns_substituted)
-            return returns_substituted.failure();
-        Optional<Type> returns = *returns_substituted;
-        Optional<FunctionParameters> parameters;
-        if (returns) {
-            auto substituted = substitution.parameters(*function);
-            if (!substituted)
-                return substituted.failure();
-            parameters = *substituted;
-        }
-        if (!parameters)
-            return context.ill_formed(at, "temp.inst",
-                                      "a member function's type invalid "
-                                      "with the template's arguments");
-        /* [dcl.fct]/11: "Functions shall not have a return type of type
-           array or function" */
-        if (returns->as_array() || returns->as_function_type())
-            return context.ill_formed(at, "dcl.fct",
-                                      "function cannot return the type '{}'",
-                                      *returns);
-        if (!function->trailing_requires_clause() &&
-            !member.name().is_destructor())
-            if (Checked once = not_declared_twice(at, member.name(), *returns,
-                                                  *parameters);
-                !once)
-                return once;
-        Function declared =
-            context.declare_function(at, member.name(), *returns, *parameters,
-                                     false, function->constexpr_kind(), false);
-        if (function->is_static_member())
-            declared.mark_static_member(context);
-        if (function->trailing_requires_clause())
-            context.instantiated_from(declared, member);
-        if (member.name().is_destructor())
-            declared.mark_destructor_of(context, made);
-        else if (function->is_constructor())
-            declared.mark_constructor_of(context, made, *eligible);
-        if (!*eligible)
-            declared.mark_ineligible(context);
-        if (declared.object_class() && !declared.is_constructor())
-            if (Checked checked =
-                    DeclarationRules::instantiated_virtual_function(
-                        context, declared, made, *function);
-                !checked)
-                return checked.failure();
-        if (function->is_explicit())
-            declared.mark_explicit(context);
-        if (function->is_defaulted() &&
-            ComparisonRules::is_comparison(function->name()))
-            (void)ComparisonRules(context, made).declared(declared, made);
-        else if (function->is_defaulted())
-            declared.mark_defaulted_in(context, made);
-        if (function->is_deleted())
-            declared.mark_deleted(context, function->deleted_message());
-        if (Checked explicit_ =
-                instantiate_explicit(substitution, *function, declared);
-            !explicit_)
-            return explicit_.failure();
-        /* [temp.inst]/4: defined where it is used, as an inline function
-           is */
-        declared.mark_inline(context);
-        context.member_accessed(declared, member.member_access(),
-                                member.access_written());
-        context.instantiated_from(declared, member);
-        return done;
-    }
-    /* [temp.inst]/3: a member template's declaration, with the class's
-       arguments: a template of the specialization, its own parameters
-       left ([temp.mem]/1) */
-    if (auto t = member.as_template()) {
-        /* a member class template: its specializations made with the
-           class's arguments too (enclose) */
-        if (t->templated() != DeclarationKind::Function) {
-            Template made_template = context.declare_member_template(
-                at, member.name(), *t, t->pattern());
-            context.member_accessed(made_template, member.member_access(),
-                                    member.access_written());
-            context.instantiated_from(made_template, member);
-            if (Checked own = member_parameters(substitution, made_template);
-                !own)
-                return own;
-            Optional<Type> written;
-            if (auto pattern = t->pattern()) {
-                if (auto alias = pattern->as_type_alias())
-                    written = *alias;
-                else if (auto variable = pattern->as_variable();
-                         variable &&
-                         !variable->declared_type().has_placeholder())
-                    written = variable->type();
-            }
-            if (written && written->is_dependent())
-                if (auto valid = member_template_type(
-                        substitution, *written, at, "a member template's type");
-                    !valid)
-                    return valid.failure();
-            return done;
-        }
-        if (!t->pattern())
-            return context.not_yet(at, "temp.mem",
-                                   "a member function template declared "
-                                   "alone, instantiated");
-        Function pattern = *t->pattern()->as_function();
-        DeclaratorScope in(context, context.scope(),
-                           object_of_declaration(made, pattern));
-        auto returns_substituted =
-            substitution.type(pattern.declared_return_type());
-        if (!returns_substituted)
-            return returns_substituted.failure();
-        Optional<Type> returns = *returns_substituted;
-        Optional<FunctionParameters> parameters;
-        if (returns) {
-            auto substituted = substitution.parameters(pattern);
-            if (!substituted)
-                return substituted.failure();
-            parameters = *substituted;
-        }
-        if (!parameters)
-            return context.ill_formed(at, "temp.inst",
-                                      "a member function template's type "
-                                      "invalid with the template's "
-                                      "arguments");
-        Function declared = context.declare_hidden_function(
-            made.members(), at, member.name(), *returns, *parameters,
-            pattern.constexpr_kind());
-        if (pattern.is_static_member())
-            declared.mark_static_member(context);
-        if (pattern.is_constructor())
-            declared.mark_constructor_template_of(context, made);
-        if (pattern.is_deleted())
-            declared.mark_deleted(context, pattern.deleted_message());
-        if (Checked explicit_ =
-                instantiate_explicit(substitution, pattern, declared);
-            !explicit_)
-            return explicit_.failure();
-        declared.mark_inline(context);
-        context.instantiated_from(declared, pattern);
-        Template made_template =
-            context.declare_member_template(at, member.name(), *t, declared);
-        if (Checked own = member_parameters(substitution, made_template); !own)
-            return own.failure();
-        context.member_accessed(made_template, member.member_access(),
-                                member.access_written());
-        context.instantiated_from(made_template, member);
-        /* [class.mem]/5: nor a member template twice */
-        LookupResult here = context.declarations_here(member.name());
-        for (auto it = here.begin(); it != here.end(); ++it) {
-            auto other = (*it).as_template();
-            if (other && !it.entry().is_using() && !(*other == made_template) &&
-                other->templated() == DeclarationKind::Function &&
-                equivalent(*other, made_template) == Equivalence::Same)
-                return context.ill_formed(at, "class.mem",
-                                          "the template's arguments make two "
-                                          "member function templates '{}' of "
-                                          "one signature",
-                                          member.name());
-        }
-        return DeclarationRules(context).hide_equivalent_templates(
-            at, made_template);
-    }
+    if (member.as_function())
+        return instantiate_member_function(substitution, made, member);
+    if (member.as_template())
+        return instantiate_member_template(substitution, made, member);
     if (auto using_ = member.as_base_using()) {
         OwnedArray<Type> qualifiers;
         /* (a conversion function's: DeclarationRules::converting_qualifier)

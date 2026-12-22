@@ -469,7 +469,7 @@ class.default.ctor-implicit-with-base	compiles
 class.default.ctor-none-beside-defaulted-move	compiles
 class.default.ctor-trivial-beside-template	compiles
 class.default.ctor.union-default-arg	compiles
-class.derived-decltype-base	not-yet	class.derived
+class.derived-decltype-base	compiles
 class.derived-qualified-argument-base	compiles
 class.derived.base-naming-derived-class	compiles
 class.derived.template-base-pack	compiles
@@ -2382,6 +2382,10 @@ sema2-dependent-array-bound	compiles
 sema2-dependent-call-lookup	compiles
 sema2-dependent-call	compiles
 sema2-dependent-default	compiles
+sema2-dependent-names-declarations	compiles
+sema2-dependent-names-expressions	compiles
+sema2-dependent-names-members	compiles
+sema2-dependent-names-types	compiles
 sema2-dependent-sizeof	compiles
 sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles

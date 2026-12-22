@@ -478,6 +478,10 @@ class TemplateRules
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    Checked instantiate_member_function(Substitution &substitution, Class made,
+                                        Declaration member);
+    Checked instantiate_member_template(Substitution &substitution, Class made,
+                                        Declaration member);
     /* what of a specialization is needed, from its pattern */
     enum class Needed : uint8_t {
         Definition,

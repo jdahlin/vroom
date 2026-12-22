@@ -28,9 +28,12 @@ ITANIUM_TERMINAL(Underscore, "_")
  */
 ITANIUM_TERMINAL(NNestedName, "N")
 /*
- * [abi:mangle.class-enum-type]:
+ * [abi:mangling.named]:
  *
- *     <class-enum-type> ::= <name> | Ts <name> | Tu <name> | Te <name>
+ *     <class-enum-type> ::= <name>
+ *     <class-enum-type> ::= Ts <name>
+ *     <class-enum-type> ::= Tu <name>
+ *     <class-enum-type> ::= Te <name>
  *
  * a dependent elaborated-type-specifier's class-key or enum
  */
