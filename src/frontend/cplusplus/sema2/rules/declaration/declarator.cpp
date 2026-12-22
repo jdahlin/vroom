@@ -1183,6 +1183,9 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     uint32_t left = declarations.size();
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
+    /* (each is analysed, after a failure too: a later one naming a refused_one
+       one finds it refused) */
+    Optional<Failed> refused_one;
     for (syntax::ParameterDeclaration declaration : declarations) {
         /* [dcl.fct]/22: an ellipsis at the end without a comma "is parsed
            as part of the abstract-declarator if the type of the parameter
@@ -1193,11 +1196,22 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             pack = static_cast<bool>(adjoining);
         auto declared = parameter_declaration(declaration, list, names, pack);
         if (!declared) {
-            context.drop_parameters(list);
-            return declared.failure();
+            if (!refused_one || declared.unsupported())
+                refused_one = declared.failure();
+            syntax::ParameterDeclarationParts parts =
+                syntax::parameter_declaration_parts(declaration);
+            SyntaxElement named = parts.identifier;
+            if (parts.declarator)
+                named = parts.declarator;
+            context.declarator_refused(named);
+            continue;
         }
         if (pack && *declared)
             list.variadic = false;
+    }
+    if (refused_one) {
+        context.drop_parameters(list);
+        return *refused_one;
     }
     /* (the function's own clause alone invents template parameters) */
     invented = none_value;

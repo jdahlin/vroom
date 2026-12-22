@@ -147,3 +147,42 @@ void heads(int (&a)[2])
     for (auto [y, z] : (REFUSED, a))
         y++;
 }
+
+typedef float Matrix __attribute__((matrix_type(2, 2)));
+#define REFUSE(n) typedef float n __attribute__((matrix_type(2, 2)))
+
+/* a function-try-block's handlers after its refused body */
+void function_try()
+try {
+    REFUSE(A);
+} catch (int) {
+    REFUSE(B);
+} catch (...) {
+    REFUSE(C);
+}
+
+/* every mem-initializer, and the body after them */
+struct Initialized {
+    int a, b;
+    Initialized() : a(REFUSED), b(REFUSED)
+    {
+        REFUSE(A);
+    }
+};
+
+/* every parameter, and every attribute */
+void parameters(int a __attribute__((matrix_type(2, 2))),
+                int b __attribute__((matrix_type(2, 2))));
+__attribute__((matrix_type(2, 2), diagnose_if(true, "", "error"))) int both;
+
+/* every member of a specialization, and no error for using one */
+template <class T> struct Members {
+    typename T::nope a;
+    typename T::neither b;
+    T c;
+};
+int use_members()
+{
+    Members<int> m;
+    return m.c + m.a;
+}
