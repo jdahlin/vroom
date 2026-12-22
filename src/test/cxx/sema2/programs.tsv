@@ -280,7 +280,7 @@ builtin-assume-constant	compiles
 builtin-atomics-and-lists	compiles
 builtin-bit-cast	compiles
 builtin-bits-and-classes	compiles
-builtin-body-calls	not-yet	basic.fundamental
+builtin-body-calls	compiles
 builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
 builtin-common-type	not-yet	lex.name
@@ -650,7 +650,7 @@ constexpr-implicit-destructor-anonymous-struct	compiles
 constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
-constexpr-long-double-wide-arith	not-yet	lex.fcon
+constexpr-long-double-wide-arith	not-yet	expr.const
 constexpr-long-double-wide-literal	compiles
 constexpr-long-double	compiles
 constexpr-member-address-compare-in-array	compiles
@@ -1649,7 +1649,7 @@ mangle-type-productions	compiles
 mangle-typename-member-template	compiles
 mangle-unnamed-member-class	compiles
 mangle-unresolved-specialization-call	compiles
-math-builtins	not-yet	basic.fundamental
+math-builtins	compiles
 mem-init-braced-argument	compiles
 mem-initializer-base-alias	compiles
 mem-initializer-template-base	compiles
@@ -1879,7 +1879,7 @@ old-braced-template-arguments	compiles
 old-builtin-bit-count	not-yet	expr.call
 old-builtin-bit-generic	not-yet	expr.call
 old-builtin-common-type	not-yet	lex.name
-old-builtins-table	not-yet	basic.fundamental
+old-builtins-table	not-yet	expr.call
 old-builtins	not-yet	lex.name
 old-builtins2	not-yet	ext:clang_source_location
 old-cast-to-reference	compiles
@@ -2444,6 +2444,7 @@ sema2-local-class	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
 sema2-long-double-static	compiles
+sema2-long-double	compiles
 sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles
@@ -3260,7 +3261,7 @@ vir-direct-fallbacks-types	not-yet	dcl.type.simple
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
-vir-direct-float-builtins	not-yet	basic.fundamental
+vir-direct-float-builtins	compiles
 vir-direct-folded-condition-effects	compiles
 vir-direct-frame-builtins	not-yet	ext.clang
 vir-direct-function-pointers	compiles
