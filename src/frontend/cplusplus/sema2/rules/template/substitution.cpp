@@ -774,6 +774,8 @@ Substitution::dependent(Expression pattern,
             kind = InitializedEntity::Kind::Return;
         InitializationRules initialization(context,
                                            {.kind = kind, .place = at});
+        if (kind == InitializedEntity::Kind::Return)
+            return initialization.returned_value(*destination, operands[0]);
         return initialization.copy_initialize(*destination, operands[0]);
     }
     case DependentForm::Call: {

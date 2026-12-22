@@ -90,7 +90,15 @@ TemplateRules::deduced_specialization(Template of,
             found.append(d.argument);
             continue;
         }
+        /* [temp.deduct]/8: invalid with the arguments before it, a
+           failure of the deduction */
+        Diagnostics::Trap trap(context);
         auto given = default_argument(of, k, found.span());
+        if (!given && given.failure().why == Failure::Diagnosed &&
+            trap.sprung()) {
+            trap.answered();
+            return Optional<Function>();
+        }
         if (!given)
             return given.failure();
         if (!*given)

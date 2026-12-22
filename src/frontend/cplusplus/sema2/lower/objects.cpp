@@ -57,14 +57,26 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!type.as_class())
         return false;
-    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
-       is passed and returned through memory, not lowered yet */
-    if (type.as_class()->is_nontrivial_for_calls())
+    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
+       calls is passed by the address of the caller's temporary, returned in
+       an object the caller provides (known: the analysis asked of each
+       function's and call's types) */
+    auto nontrivial = type.as_class()->is_nontrivial_for_calls();
+    if (!nontrivial)
         return false;
     auto layout = context.layout(type);
     if (!layout)
         return false;
     out.aggregate = true;
+    if (*nontrivial) {
+        out.by_address = !result;
+        out.passing = {.kind = Passing::Kind::Memory,
+                       .size = layout->size,
+                       .align = layout->alignment};
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
     /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
        integer register, any other by the address of a copy (a result
        through a pointer in rcx), whatever its members (ported from
@@ -132,7 +144,9 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     if (!out.parameters_passed)
         return;
     for (const Passed &p : out.parameters) {
-        if (p.aggregate)
+        if (p.by_address)
+            out.signature.parameter(Scalar::Ptr);
+        else if (p.aggregate)
             out.signature.parameter(p.passing);
         else
             out.signature.parameter(p.scalar);
@@ -188,11 +202,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
     }
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
-        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
-        /* [class.copy.ctor]/14: the subobjects are copied; the virtual
-           table pointer is the new object's class's (a base subobject's
-           copy, [class.cdtor]/4) */
-        store_vtable_pointers(c, at, none_value, b);
+        /* (an empty one's byte may be another subobject's) */
+        if (!c.is_empty())
+            b.copy(at, layout.alignment, from, layout.alignment, layout.size);
         return;
     }
     default:

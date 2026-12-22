@@ -356,6 +356,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
         if (key && *key == f)
             define_tables(*of);
     }
+    if (result_object) {
+        OwnedArray<ReturnSlot> open;
+        choose_returned(*body, 0, open);
+    }
     statement(*body, b);
     if (failed)
         return;
@@ -406,6 +410,92 @@ void Lowering::function(Function f, Optional<Symbol> as)
     for (const VtableComponent &entry : layout.components)
         if (entry.thunk.any() && entry.function && *entry.function == f)
             (void)thunk_symbol(entry);
+}
+
+/* [class.copy.elision]/1.1: the local variable a return statement's operand
+   copies or moves to the result object, of the same type */
+static Optional<Variable> returned_variable(Expression operand)
+{
+    Type type = operand.type();
+    if (operand.kind() == ExpressionKind::Construct &&
+        !operand.arguments().empty())
+        operand = *operand.arguments().begin();
+    else if (operand.kind() == ExpressionKind::LvalueToRvalue)
+        operand = operand.operand();
+    else
+        return none_value;
+    if (operand.kind() == ExpressionKind::Conversion &&
+        operand.conversion() == ConversionKind::Identity)
+        operand = operand.operand();
+    if (operand.kind() != ExpressionKind::Name)
+        return none_value;
+    auto v = operand.declaration()->as_variable();
+    if (!v || !(v->type().unqualified() == type.unqualified()) ||
+        v->type().is_volatile())
+        return none_value;
+    return v;
+}
+
+/* [class.copy.elision]/1.1, as clang does it ([impl.clang]): a variable is
+   made in the result object when each return statement after its
+   declaration, in its scope, returns it.  `open`: the variables that still
+   may be, a stack by the depth of their blocks; the choice is the
+   variable's place, set before its declaration is lowered */
+void Lowering::choose_returned(Statement s, uint32_t depth,
+                               OwnedArray<ReturnSlot> &open)
+{
+    switch (s.kind()) {
+    case StatementKind::Compound:
+        for (Statement inner : s.statements())
+            choose_returned(inner, depth + 1, open);
+        break;
+    case StatementKind::If:
+        if (auto init = s.init_statement())
+            choose_returned(*init, depth + 1, open);
+        choose_returned(s.then_statement(), depth + 1, open);
+        if (auto second = s.else_statement())
+            choose_returned(*second, depth + 1, open);
+        break;
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::Switch:
+        if (auto init = s.init_statement())
+            choose_returned(*init, depth + 1, open);
+        choose_returned(s.body(), depth + 1, open);
+        break;
+    case StatementKind::Case:
+        choose_returned(s.labeled(), depth, open);
+        return;
+    case StatementKind::Declaration:
+        for (Variable v : s.variables())
+            if (v.type().unqualified() ==
+                    lowered->return_type().unqualified() &&
+                v.storage_duration() == StorageDuration::Automatic)
+                open.append({.variable = v, .depth = depth});
+        return;
+    case StatementKind::Return: {
+        Optional<Variable> v;
+        if (auto operand = s.operand())
+            v = returned_variable(*operand);
+        Optional<ReturnSlot> kept;
+        for (const ReturnSlot &slot : open) {
+            locals[slot.variable.index()] = none_value;
+            if (v && slot.variable == *v)
+                kept = slot;
+        }
+        open.resize(0);
+        if (kept) {
+            open.append(*kept);
+            locals[v->index()] = *result_object;
+        }
+        return;
+    }
+    default:
+        return;
+    }
+    while (!open.empty() && open[open.size() - 1].depth > depth)
+        open.resize(open.size() - 1);
 }
 
 /* [basic.scope.param]/1: each named parameter is a variable of the
@@ -778,7 +868,13 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             Value at = result_object.value_or(Value{});
             if (!result_object)
                 at = temporary(lowered->return_type(), b);
-            initialize_object(*operand, at, b);
+            auto elided = returned_variable(*operand);
+            bool made = result_object && elided && locals[elided->index()] &&
+                        locals[elided->index()]->id == at.id;
+            uint32_t mark = live.size();
+            if (!made)
+                initialize_object(*operand, at, b);
+            end_full_expression(mark, b);
             std::array<Value, 4> pieces{};
             if (p.kind == Passing::Kind::Registers)
                 b.load_pieces(p, at, p.align, pieces.data());
@@ -970,8 +1066,10 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
             refuse(v.where(), "class.mem", "the layout of this class");
             return;
         }
-        Value object = temporary(v.type(), b);
-        locals[v.index()] = object;
+        /* (made in the result object: choose_returned) */
+        if (!locals[v.index()])
+            locals[v.index()] = temporary(v.type(), b);
+        Value object = *locals[v.index()];
         uint32_t mark = live.size();
         if (auto initializer = v.initializer())
             initialize_object(*initializer, object, b);
@@ -1031,17 +1129,17 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
             call_constructor(implicit_member(c, false, !base), at, b, base);
         return;
     }
+    /* [dcl.fct.default]/9: "A default argument is evaluated each time the
+       function is called with no argument for the corresponding parameter" */
+    if (auto construction = c.default_construction()) {
+        (void)call(*construction, b, at, base);
+        return;
+    }
     /* [class.default.ctor]/1 (the analysis found it exists, /2) */
     auto constructor = c.default_constructor();
     if (!constructor) {
         refuse(c.where(), "class.default.ctor",
                "lowering a class without a default constructor");
-        return;
-    }
-    /* [dcl.fct.default]/9: "A default argument is evaluated each time the
-       function is called with no argument for the corresponding parameter" */
-    if (auto construction = c.default_construction()) {
-        (void)call(*construction, b, at, base);
         return;
     }
     if (!constructor->parameters().empty()) {
@@ -1080,7 +1178,10 @@ void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
 
 void Lowering::leave(FunctionBuilder &b)
 {
-    destroy_live(0, b);
+    /* (the variable made in the result object is the caller's) */
+    for (const LiveObject &l : std::views::reverse(live))
+        if (!result_object || l.at.id != result_object->id)
+            destroy(l.of, l.at, b);
     if (lowered && lowered->name().is_destructor())
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
@@ -1286,6 +1387,13 @@ void Lowering::initialize_subobjects(Class c, Value at,
         } else if (initializer) {
             if (type.as_class()) {
                 initialize_object(*initializer, place, b);
+            } else if (type.as_array() &&
+                       initializer->kind() == ExpressionKind::LvalueToRvalue) {
+                /* [class.copy.ctor]/14: an array copied as its bytes */
+                ObjectLayout layout = *context.layout(type);
+                Value from = address(initializer->operand(), b);
+                b.copy(place, layout.alignment, from, layout.alignment,
+                       layout.size);
             } else if (auto scalar = scalar_of(type)) {
                 b.store({.address = place,
                          .scalar = *scalar,
@@ -1448,9 +1556,18 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     switch (e.kind()) {
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
-    case ExpressionKind::IndirectCall:
-        call(e, b);
+    case ExpressionKind::IndirectCall: {
+        /* [class.temporary]/2: a class prvalue's result object */
+        auto c = e.type().as_class();
+        if (!e.is_prvalue() || !c || !c->has_nontrivial_destructor()) {
+            call(e, b);
+            return;
+        }
+        Value object = temporary(e.type(), b);
+        initialize_object(e, object, b);
+        live.append({.of = *c, .at = object});
         return;
+    }
     /* (a volatile object is read: the analysis converted it for that,
        [expr.context]/2) */
     case ExpressionKind::LvalueToRvalue:
@@ -1725,6 +1842,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         }
         Value object = temporary(type, b);
         initialize_object(argument, object, b);
+        /* [expr.call]/8: [impl.clang] destroyed with the full-expression's
+           temporaries */
+        if (type.as_class()->has_nontrivial_destructor())
+            live.append({.of = *type.as_class(), .at = object});
+        if (p.by_address)
+            object = b.to_piece(object, Scalar::Ptr);
         if (p.passing.kind != Passing::Kind::Registers) {
             arguments.append(object);
             continue;
@@ -2436,6 +2559,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             return base_address(object, *e.operand().type().as_class(),
                                 *e.type().as_class(), b);
         }
+        /* [expr.static.cast]/3: the same object as an xvalue */
+        if (e.conversion() == ConversionKind::Identity)
+            return address(e.operand(), b);
         break;
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize: {
@@ -2507,13 +2633,22 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
            a materialized temporary of a prvalue among them) */
         Value right = address(e.assigned_value(), b);
         Value left = address(object, b);
-        /* [class.copy.assign]/12: the subobjects, not the virtual table
-           pointer: the left object's dynamic type stays */
-        if (object.type().as_class()->is_polymorphic()) {
-            b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8,
-                   layout.size - 8);
-            return left;
-        }
+        /* (a base class subobject's tail padding may hold what comes after
+           it, [abi:class-types]) */
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase)
+            layout.size = object.type().as_class()->nonvirtual_size();
+        if (!object.type().as_class()->is_empty())
+            b.copy(left, layout.alignment, right, layout.alignment,
+                   layout.size);
+        return left;
+    }
+    /* [class.copy.assign]/12: an array member whose elements are assigned as
+       their bytes */
+    if (object.type().as_array()) {
+        ObjectLayout layout = *context.layout(object.type());
+        Value right = address(e.assigned_value(), b);
+        Value left = address(object, b);
         b.copy(left, layout.alignment, right, layout.alignment, layout.size);
         return left;
     }

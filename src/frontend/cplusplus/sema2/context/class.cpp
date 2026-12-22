@@ -14,6 +14,24 @@ void Context::member_refused(Class c)
     get_record(c).member_refused = true;
 }
 
+bool Context::mark_copies_declared(Class c)
+{
+    bool known = get_record(c).copies_declared;
+    get_record(c).copies_declared = true;
+    return !known;
+}
+
+void Context::set_nontrivial_for_calls(Class c, bool nontrivial)
+{
+    get_record(c).nontrivial_calls = nontrivial;
+}
+
+void Context::set_plain(Class c, bool plain)
+{
+    get_record(c).plain_known = true;
+    get_record(c).plain = plain;
+}
+
 void Context::mark_constructed(Class c, Location at)
 {
     if (get_record(c).constructed || !c.is_defined())

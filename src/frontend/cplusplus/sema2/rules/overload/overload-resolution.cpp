@@ -4,6 +4,8 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../class/access.h"
+#include "../class/special-members.h"
 #include "best-choice.h"
 #include "../template/templates.h"
 #include <ranges>
@@ -41,7 +43,11 @@ Optional<Expression> OverloadResolution::object_of(Function f) const
 
 void OverloadResolution::consider(Function candidate)
 {
-    candidates.append(candidate);
+    /* [over.match.funcs]/8: "A defaulted move special member function that
+       is defined as deleted is excluded from the set of candidate functions
+       in all contexts." */
+    if (!candidate.is_ignored())
+        candidates.append(candidate);
 }
 
 Checked
@@ -364,6 +370,17 @@ Failed OverloadResolution::object_not_bound(Function f)
 Failed OverloadResolution::deleted_chosen(
     Function chosen, const ScratchFrame<ConversionSequence> &sequences)
 {
+    /* (a defaulted copy or move member: clang says which) */
+    if (chosen.is_defaulted() && !chosen.parameters().empty())
+        return SpecialMemberRules(context).deleted_used(at, chosen);
+    if (chosen.is_constructor()) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'",
+            Declaration(*chosen.object_class()));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
     const char *message = "call to deleted function '{}'";
     if (object)
         message = "call to deleted member function '{}'";
@@ -420,6 +437,35 @@ Analysed<Function> OverloadResolution::best_viable_function(
 {
     auto chosen = choose(sequences);
     if (!chosen)
+        return chosen;
+    /* [impl.sema2]: what a defaulted member is was refused */
+    if (chosen->is_refused())
+        return context.refused_quietly();
+    if (chosen->is_defaulted())
+        if (Checked defined =
+                SpecialMemberRules(context).define_defaulted(*chosen);
+            !defined)
+            return defined.failure();
+    SpecialMemberRules(context).prepare_calls(*chosen);
+    /* [class.dtor]/15: the result object, a temporary, and the parameters
+       are destroyed */
+    if (!context.unevaluated) {
+        AccessRules access(context);
+        if (auto c = chosen->return_type().as_class())
+            if (Checked checked = access.destructor_accessible(
+                    at, *c, AccessRules::Destroyed::Temporary);
+                !checked)
+                return checked.failure();
+        for (Parameter parameter : chosen->parameters())
+            if (auto c = parameter.type.as_class())
+                if (Checked checked = access.destructor_accessible(
+                        at, *c, AccessRules::Destroyed::Variable);
+                    !checked)
+                    return checked.failure();
+    }
+    /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
+       the one constant evaluation runs) */
+    if (context.unevaluated && chosen->constexpr_kind() == ConstexprKind::None)
         return chosen;
     /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
        virtual call (one of a qualified-id defines it itself) */

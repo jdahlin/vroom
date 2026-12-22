@@ -97,6 +97,7 @@ class ExpressionRules
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class SpecialMemberRules;
     friend class Substitution;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
@@ -339,8 +340,13 @@ class ExpressionRules
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
+    Analysed<Expression> trivial_assignment(Location at, Expression left,
+                                            Expression right, Type parameter);
+    /* (`qualified`: "as if by explicit qualification", a subobject's of a
+       defaulted operator, [class.copy.assign]/12) */
     Analysed<Expression> class_assignment(Location at, Expression left,
-                                          Expression right);
+                                          Expression right,
+                                          bool qualified = false);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,

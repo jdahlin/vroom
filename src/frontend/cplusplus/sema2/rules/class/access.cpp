@@ -3,6 +3,8 @@
  * checked no access), with the friends of [class.friend].
  */
 #include "access.h"
+#include "../expression/expressions.h"
+#include "special-members.h"
 
 #include <algorithm>
 
@@ -302,6 +304,14 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
+    if (!c.has_restricted_destructor())
+        return done;
+    if (destruction(c).subobject_deleted) {
+        Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
+                                           "attempt to use a deleted function");
+        SpecialMemberRules(context).deleted_destructor_because(c);
+        return failed;
+    }
     auto destructor = c.destructor();
     /* [class.protected]/1 does not apply to destructors of base class
        subobjects: no object expression names them */
@@ -318,6 +328,11 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     case Destroyed::Variable:
         failed = context.ill_formed(at, "class.dtor",
                                     "variable of type '{}' has {} destructor",
+                                    Declaration(c), spelled_access);
+        break;
+    case Destroyed::Temporary:
+        failed = context.ill_formed(at, "class.temporary",
+                                    "temporary of type '{}' has {} destructor",
                                     Declaration(c), spelled_access);
         break;
     case Destroyed::Field:

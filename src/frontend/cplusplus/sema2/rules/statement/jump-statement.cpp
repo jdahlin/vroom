@@ -82,7 +82,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
                                   "function that returns void");
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Return, .written = {}});
-    auto result = initialization.copy_initialize(returns, *value);
+    auto result = initialization.returned_value(returns, *value);
     if (!result)
         return result.failure();
     if (context.binary_count() != binaries)

@@ -510,10 +510,6 @@ struct Storage {
            or member's is not) */
         bool copy_constructor_declared : 1 = false;
         bool nontrivial_copy : 1 = false;
-        /* /2: a move constructor it declares; /6: with no copy constructor
-           declared the implicit one is deleted */
-        bool lvalue_copy_constructor : 1 = false;
-        Optional<DeclarationIndex> move_constructor;
         /* [class.dtor]: its declared destructor; /8: its destructor is
            not trivial (declared, or a base's or member's is not) */
         Optional<DeclarationIndex> destructor;
@@ -552,6 +548,20 @@ struct Storage {
         bool holds_empty : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
+        /* [over.ass]/1: it declares an operator= (or a template of one) */
+        bool assignment_declared : 1 = false;
+        /* [special]/1: its implicit copy and move members are declared,
+           and its defaulted ones known; [abi:non-trivial-parameters]:
+           then, it is non-trivial for the purposes of calls */
+        bool copies_declared : 1 = false;
+        bool nontrivial_calls : 1 = false;
+        /* its copies and assignments are its bytes' and call nothing the
+           program declared (known: found once) */
+        bool plain_known : 1 = false;
+        bool plain : 1 = false;
+        /* [class.dtor]/7, /15: its destructor, or one that it calls, is
+           deleted or not public: its uses are checked */
+        bool restricted_destructor : 1 = false;
         /* an object of it is made, or its virtual tables are emitted: its
            virtual functions are needed ([temp.inst]/11) */
         bool constructed : 1 = false;
@@ -643,37 +653,46 @@ struct Storage {
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
-        bool main = false;
+        bool main : 1 = false;
         BuiltinId builtin{};
-        bool inline_ = false;
-        bool static_member = false;
+        bool inline_ : 1 = false;
+        bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
-        bool explicit_ = false;
+        bool explicit_ : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
-        bool constructor = false;
+        bool constructor : 1 = false;
         /* [class.virtual]/1: a virtual function, and its function slot in
            its class's virtual table ([abi:vtable-components]: a
            destructor's two from it); /4: marked final */
-        bool virtual_ = false;
-        bool final_ = false;
+        bool virtual_ : 1 = false;
+        bool final_ : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
-        bool pure = false;
+        bool pure : 1 = false;
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
-        bool deleted = false;
+        bool deleted : 1 = false;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
-        bool noreturn_ = false;
-        bool nonnull_ = false;
+        bool noreturn_ : 1 = false;
+        bool nonnull_ : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
-        bool defaulted = false;
+        bool defaulted : 1 = false;
+        /* [special]/1: implicitly declared (and defaulted); what the
+           defaulted copy or move member is, once its class's subobjects
+           were looked at ([class.copy.ctor], [class.copy.assign]):
+           trivial; a deleted move, which overload resolution ignores;
+           one whose analysis was refused */
+        bool implicit_ : 1 = false;
+        bool trivial : 1 = false;
+        bool ignored : 1 = false;
+        bool refused : 1 = false;
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
-        bool befriended_pattern = false;
+        bool befriended_pattern : 1 = false;
         /* [temp.inst]/1: of a friend definition of a class template, the
            specialization it was made with */
         Optional<DeclarationIndex> friend_of_instance;

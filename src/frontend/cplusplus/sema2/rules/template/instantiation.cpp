@@ -15,6 +15,7 @@
  * user's.
  */
 #include "templates.h"
+#include "../class/special-members.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
@@ -275,6 +276,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
                                       .where = written.where,
                                       .name = written.name});
     }
+    SpecialMemberRules(context).prepare_calls(used);
     used.define(context, *made, named, parameter_scope);
     return done;
 }
@@ -818,6 +820,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                         context, declared, made, *function);
                 !checked)
                 return checked.failure();
+        if (function->is_explicit())
+            declared.mark_explicit(context);
         if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())

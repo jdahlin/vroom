@@ -89,7 +89,7 @@ aggregate-prvalue-member-more	not-yet	dcl.init.aggr
 aggregate-reference-members	not-yet	namespace.unnamed
 aggregate-value-init-default-init	compiles
 aggregate-vector-member	not-yet	dcl.attr.grammar
-aggregate-with-movable-member	not-yet	dcl.fct.def.delete
+aggregate-with-movable-member	compiles
 alias-attributes	compiles
 alias-concept-argument-member-definition	not-yet	temp.names
 alias-declaration-vector-size	not-yet	dcl.attr.grammar
@@ -148,17 +148,17 @@ asm-labels	not-yet	dcl.decl
 asm-symbol-address-constexpr-pointer	not-yet	ext:gnu_asm
 asm-symbolic-address-constraint	not-yet	ext:gnu_asm
 asm-tied-narrower-input	not-yet	ext:gnu_asm
-assign-base-nonconst-operator	not-yet	dcl.fct.def.default
+assign-base-nonconst-operator	not-yet	ext:clang_type_traits
 assign-braced-beside-template	not-yet	dcl.init
-assign-braced-empty-defaulted-move	not-yet	dcl.fct.def.default
-assign-braced-empty-template	not-yet	temp.over
+assign-braced-empty-defaulted-move	not-yet	expr.pre
+assign-braced-empty-template	not-yet	expr.static.cast
 assign-braced-move	not-yet	expr.pre
 assign-derived-right-declared-base-operator	compiles
-assign-derived-right-template	not-yet	over.match.oper
-assign-implicit-not-viable	not-yet	dcl.fct.def.default
-assign-nonclass-to-class-with-move-assign	not-yet	dcl.fct.def.delete
+assign-derived-right-template	compiles
+assign-implicit-not-viable	not-yet	dcl.init.ref
+assign-nonclass-to-class-with-move-assign	compiles
 assign.implicit-copy-over-conversion	not-yet	dcl.fct
-assignable-trait-no-viable	not-yet	dcl.fct.def.delete
+assignable-trait-no-viable	not-yet	over.ics.user
 assignment-as-object	not-yet	dcl.init.aggr
 assignment-declared-beats-implicit	not-yet	namespace.udecl
 atomic-argument-overloads	not-yet	dcl.type.simple
@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2203: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2258: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -320,8 +320,8 @@ clang-unary-type-traits	not-yet	dcl.mptr
 class-alignas	not-yet	dcl.align
 class-argument-empty-bases	not-yet	dcl.init.aggr
 class-arrays	not-yet	dcl.init.aggr
-class-assign-converted	not-yet	over.match.oper
-class-assign-traits	not-yet	over.match.oper
+class-assign-converted	not-yet	over.ics.user
+class-assign-traits	not-yet	expr.static.cast
 class-beside-function-template	not-yet	expr.prim.id.unqual
 class-deduct-pack-and-braced-list	not-yet	dcl.decl
 class-deduct-pack-bases	not-yet	class.derived
@@ -369,16 +369,16 @@ class.base.init-anonymous-struct-members	not-yet	class.union.anon
 class.base.init-array-member-of-calls	not-yet	dcl.init.aggr
 class.base.init-braced-argument-after-default-constructor	not-yet	stmt.ranged
 class.base.init-braced-prvalue	not-yet	expr.static.cast
-class.base.init-copy-from-derived	not-yet	dcl.init
-class.base.init-default-initializer-prvalue	not-yet	abi:calls
+class.base.init-copy-from-derived	not-yet	dcl.init.aggr
+class.base.init-default-initializer-prvalue	compiles
 class.base.init-default-member-initializer-constructor-this	not-yet	expr.new
 class.base.init-delegating-virtual-base	compiles
-class.base.init-direct-and-virtual-base	not-yet	class.copy.ctor
-class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
+class.base.init-direct-and-virtual-base	compiles
+class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.align
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2203: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2258: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	expr.new
 class.base.init.delegating-trivial-copy	compiles
@@ -404,53 +404,56 @@ class.conv.fct-template-hides-base-template	not-yet	dcl.fct
 class.conv.fct-virtual	not-yet	dcl.fct
 class.copy.assign-converting-constructor-beside-move	not-yet	over.ics.user
 class.copy.assign-defaulted-copy-beside-user-move	not-yet	expr.static.cast
-class.copy.assign-defaulted-move-beside-deleted-copy	not-yet	dcl.fct.def.delete
-class.copy.assign-deleted-against-template	not-yet	over.match.oper
-class.copy.assign-deleted-beside-other-operators	not-yet	over.match.oper
-class.copy.assign-deleted-by-move-assignment	not-yet	dcl.fct.def.default
+class.copy.assign-defaulted-move-beside-deleted-copy	not-yet	expr.static.cast
+class.copy.assign-deleted-against-template	not-yet	expr.static.cast
+class.copy.assign-deleted-beside-other-operators	compiles
+class.copy.assign-deleted-by-move-assignment	not-yet	dcl.init.ref
 class.copy.assign-hides-base	not-yet	class.union.anon
 class.copy.assign-implicit-beats-template	not-yet	dcl.init
-class.copy.assign-member-by-value-operator	not-yet	class.copy.assign
+class.copy.assign-member-by-value-operator	not-yet	expr.static.cast
 class.copy.assign-named-trivial	not-yet	expr.prim.id.qual
-class.copy.assign-nonconst-member-operator-unevaluated	not-yet	class.copy.assign
-class.copy.assign-prvalue-left-operand	not-yet	over.match.oper
+class.copy.assign-nonconst-member-operator-unevaluated	compiles
+class.copy.assign-prvalue-left-operand	not-yet	over.ics.user
 class.copy.assign-template-members-braced	not-yet	expr.static.cast
 class.copy.assign-template-not-viable-for-move	not-yet	dcl.fct.def.delete
-class.copy.assign-through-using	not-yet	dcl.fct.def.delete
-class.copy.assign-trivial-beside-templates	not-yet	dcl.fct.def.delete
-class.copy.assign.defaulted-with-templates	not-yet	dcl.fct.def.default
+class.copy.assign-through-using	not-yet	namespace.udecl
+class.copy.assign-trivial-beside-templates	not-yet	expr.static.cast
+class.copy.assign.defaulted-with-templates	compiles
 class.copy.assign.implicit-hides-base-operator	not-yet	class.union.anon
-class.copy.assign.move-only-traits	not-yet	dcl.fct.def.delete
-class.copy.assign.unevaluated	not-yet	class.copy.assign
-class.copy.ctor-base-deleted-copy-forwarding	not-yet	dcl.fct.def.delete
+class.copy.assign.move-only-traits	compiles
+class.copy.assign.unevaluated	compiles
+class.copy.ctor-base-deleted-copy-forwarding	not-yet	dcl.decl
 class.copy.ctor-base-tail-padding	not-yet	over.oper
+class.copy.ctor-by-value-and-templates	compiles
 class.copy.ctor-constrained-out-is-declared	not-yet	class.mfct
 class.copy.ctor-default-arguments	not-yet	expr.static.cast
-class.copy.ctor-defaulted-after-move	not-yet	dcl.fct.def.delete
+class.copy.ctor-defaulted-after-move	not-yet	expr.static.cast
 class.copy.ctor-defaulted-move-trivial-member	not-yet	expr.static.cast
 class.copy.ctor-empty-class-constant-copy	not-yet	dcl.constexpr
 class.copy.ctor-empty-overlapping-member	not-yet	dcl.attr.nouniqueaddr
+class.copy.ctor-implicit-memberwise	compiles
 class.copy.ctor-implicit-move-beside-forwarding-template	not-yet	dcl.decl
-class.copy.ctor-implicit-move-trivial-base	not-yet	dcl.fct.def.delete
-class.copy.ctor-move-with-default-argument	not-yet	class.copy.ctor
-class.copy.ctor-moved-by-template	not-yet	dcl.fct.def.delete
+class.copy.ctor-implicit-move-trivial-base	not-yet	expr.static.cast
+class.copy.ctor-implicit-traits	compiles
+class.copy.ctor-move-with-default-argument	not-yet	expr.static.cast
+class.copy.ctor-moved-by-template	not-yet	dcl.init.aggr
 class.copy.ctor-multidimensional-array-member	not-yet	expr.static.cast
-class.copy.ctor-protected-base	not-yet	class.copy.ctor
+class.copy.ctor-protected-base	compiles
 class.copy.ctor-union-member-default-initializer	compiles
 class.copy.ctor-union-variant-defaulted-copy-beside-move	not-yet	class.union.anon
-class.copy.ctor.defaulted-deleted-base	not-yet	dcl.fct.def.delete
-class.copy.ctor.deleted-array-arg	not-yet	dcl.fct.def.delete
-class.copy.ctor.deleted-nonconst-ref	not-yet	dcl.fct.def.delete
+class.copy.ctor.defaulted-deleted-base	not-yet	namespace.udecl
+class.copy.ctor.deleted-array-arg	compiles
+class.copy.ctor.deleted-nonconst-ref	not-yet	expr.static.cast
 class.copy.ctor.union-defaulted-move	compiles
-class.copy.ctor.unused-implicit-deferred	not-yet	dcl.fct.def.delete
+class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	not-yet	dcl.fct
 class.copy.elision-conditional-result	not-yet	expr.cond
 class.copy.elision-implicit-move-converts-to-non-class	not-yet	dcl.fct
 class.copy.elision-member-prvalue-in-place	not-yet	dcl.init.aggr
 class.copy.elision-retarget-declared-temporary	not-yet	expr.static.cast
-class.copy.elision-template-constructor	not-yet	dcl.fct.def.delete
-class.copy.elision.object-keeps-its-address	not-yet	dcl.fct.def.default
-class.default.ctor-base-constructor-template-no-copy	not-yet	dcl.fct.def.delete
+class.copy.elision-template-constructor	compiles
+class.copy.elision.object-keeps-its-address	compiles
+class.default.ctor-base-constructor-template-no-copy	not-yet	dcl.decl
 class.default.ctor-deleted-new-and-copy-only	not-yet	expr.new
 class.default.ctor-implicit-with-base	not-yet	basic.start.dynamic
 class.default.ctor-none-beside-defaulted-move	not-yet	namespace.udecl
@@ -470,7 +473,7 @@ class.dtor-union-variant-members	compiles
 class.dtor-virtual-defaulted-not-trivial	not-yet	over.oper
 class.dtor.virtual-declared-placement-delete	not-yet	over.oper
 class.eq-no-subobjects	not-yet	dcl.inline
-class.friend-aggregate-private-copy-constructor	not-yet	dcl.fct.def.delete
+class.friend-aggregate-private-copy-constructor	compiles
 class.friend-class-named-through-using-directive	not-yet	namespace.udir
 class.friend-declared-after-template	compiles
 class.friend-default-argument-constrained	not-yet	class.mfct
@@ -480,7 +483,7 @@ class.friend.hidden-friend-enclosing-access	not-yet	dcl.inline
 class.friend.internal-parameter-type	not-yet	namespace.unnamed
 class.friend.later-class-from-base	not-yet	temp.dep.type
 class.inhctor.default-args	not-yet	namespace.udecl
-class.inhctor.init-deleted-unused	not-yet	dcl.fct.def.delete
+class.inhctor.init-deleted-unused	not-yet	namespace.udecl
 class.inhctor.init-template-constructor	not-yet	namespace.udecl
 class.inhctor.init-virtual-base	not-yet	namespace.udecl
 class.local-decltype-member	not-yet	class.local
@@ -558,7 +561,7 @@ conditional-void-operands	compiles
 conditional-xvalue-operands	not-yet	dcl.fct
 const-array-dynamic-initialization	not-yet	dcl.init.aggr
 const-default-constructor-template	not-yet	expr.unary
-const-member-move-deleted	not-yet	dcl.fct.def.delete
+const-member-move-deleted	compiles
 const-type-functional-cast	not-yet	dcl.init
 constant-bit-cast-padding	not-yet	ext:clang_bit_cast
 constant-data-addresses-and-union	not-yet	dcl.init.ref
@@ -603,9 +606,9 @@ constexpr-classes	not-yet	dcl.init.aggr
 constexpr-complex-part-reference	not-yet	dcl.type.simple
 constexpr-constant-p-inactive-member	not-yet	expr.const
 constexpr-construction-dispatch	not-yet	expr.static.cast
-constexpr-copy-of-runtime-empty-object	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/constexpr-copy-of-runtime-empty-object.cpp:24:19: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
+constexpr-copy-of-runtime-empty-object	not-yet	expr.const
 constexpr-declaration-paths	not-yet	basic.link
-constexpr-defaulted-copy	not-yet	dcl.fct.def.default
+constexpr-defaulted-copy	compiles
 constexpr-defaulted-default-constructor	not-yet	dcl.constexpr
 constexpr-defaulted-friend-comparison	not-yet	dcl.fct.def.default
 constexpr-destroyed-after-argument-temporaries	not-yet	dcl.init.ref
@@ -616,7 +619,7 @@ constexpr-downcast-array-element	not-yet	dcl.init.aggr
 constexpr-downcast-static-variable	not-yet	expr.const
 constexpr-element-reference-address	not-yet	dcl.init.aggr
 constexpr-empty-bases-of-members	not-yet	dcl.constexpr
-constexpr-empty-copy-reference	not-yet	over.match.oper
+constexpr-empty-copy-reference	not-yet	expr.const
 constexpr-empty-default	not-yet	dcl.constexpr
 constexpr-empty-union	not-yet	dcl.init.aggr
 constexpr-evaluation-order	not-yet	dcl.init.aggr
@@ -692,7 +695,7 @@ constrained-default-constructor-subobject	not-yet	class.mfct
 constrained-default-over-noexcept-ctor	not-yet	class.mfct
 constrained-defaulted-copy-signatures	not-yet	class.mfct
 constrained-defaulted-copy	not-yet	class.mfct
-constrained-defaulted-move-deleted-fallback	not-yet	dcl.fct.def.delete
+constrained-defaulted-move-deleted-fallback	not-yet	class.mfct
 constrained-destructor-unsatisfied	not-yet	class.mfct
 constrained-explicit-constructor	not-yet	class.mfct
 constrained-member-function	not-yet	class.mfct
@@ -713,7 +716,7 @@ constructor-braced-argument-copy-list	not-yet	expr.pre
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	not-yet	temp.names
 constructor-definition-requires-clause	not-yet	temp.pre
-constructor-template-only-deleted-copy	not-yet	dcl.fct.def.delete
+constructor-template-only-deleted-copy	compiles
 constructor-template-passed-by-value	not-yet	expr.static.cast
 constructor-template	not-yet	ext:gnu_attributes
 constructors	not-yet	dcl.init
@@ -766,7 +769,7 @@ ctad-default-ctor	not-yet	temp.names
 ctad-guide-sfinae-too-few-args	not-yet	temp.deduct.guide
 ctad-injected-class-name-in-constructor	not-yet	expr.pre
 ctad-lambda-argument	not-yet	temp.deduct.guide
-ctor-beats-conversion-function	not-yet	dcl.fct.def.delete
+ctor-beats-conversion-function	not-yet	dcl.fct
 ctor-braced-array-member	not-yet	dcl.init.aggr
 ctor-template-conditional-explicit	not-yet	dcl.fct.spec
 ctor-template-explicit-condition	not-yet	dcl.fct.spec
@@ -799,7 +802,7 @@ dcl.fct-abbreviated-template-parameter-pack	not-yet	dcl.spec.auto
 dcl.fct.abbreviated-nested	not-yet	dcl.spec.auto
 dcl.fct.def.default-out-of-class-member-template-subobject	not-yet	dcl.fct.def.default
 dcl.fct.def.default-ref-qualified-assignment	not-yet	class.mfct.non-static
-dcl.fct.def.default-restricted-assignment	not-yet	over.match.oper
+dcl.fct.def.default-restricted-assignment	not-yet	namespace.udecl
 dcl.fct.def.default.constexpr-dtor	compiles
 dcl.fct.def.default.nonpublic-move-ctor	not-yet	expr.static.cast
 dcl.fct.def.delete-called-in-requires	not-yet	dcl.fct.def.delete
@@ -841,14 +844,14 @@ dcl.init.aggr.array-constructible	not-yet	dcl.init
 dcl.init.aggr.member-default-construct	compiles
 dcl.init.aggr.omitted-array	not-yet	dcl.init.aggr
 dcl.init.aggr.paren-braced-dmi	not-yet	expr.pre
-dcl.init.class-from-scalar-sfinae	not-yet	over.match.oper
+dcl.init.class-from-scalar-sfinae	compiles
 dcl.init.direct-explicit-conv	not-yet	expr.prim.lambda
 dcl.init.list-backing-array-elements	not-yet	expr.new
 dcl.init.list-backing-array-tail-call	not-yet	stmt.ranged
 dcl.init.list-static-destroyed	not-yet	stmt.ranged
 dcl.init.list.enum-fixed-underlying	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/dcl.init.list.enum-fixed-underlying.cpp:13:7: error: cannot initialize a variable of type 'E' with an rvalue of type 'int' [dcl.init]
 dcl.init.list.explicit-conv-op	not-yet	dcl.fct
-dcl.init.list.prvalue-same-class	not-yet	dcl.fct.def.delete
+dcl.init.list.prvalue-same-class	compiles
 dcl.init.ref-class-conversions-yield-classes-to-array-reference	not-yet	dcl.fct
 dcl.init.ref-const-array-from-xvalue	not-yet	dcl.init.aggr
 dcl.init.ref-constexpr-bound-to-call-result	not-yet	dcl.init.aggr
@@ -935,27 +938,27 @@ default-argument-class-template-constructor	not-yet	dcl.init
 default-argument-partial-specialization	not-yet	dcl.init
 default-argument-renamed-member-template	not-yet	temp.expl.spec
 default-arguments	not-yet	expr.pre
-default-constructor-template-member	not-yet	dcl.fct.def.delete
+default-constructor-template-member	compiles
 default-constructor-with-default-arguments	not-yet	expr.pre
 default-member-initializer-constructed	not-yet	dcl.init
 default-member-initializers	compiles
 default-template-argument-after-definition	compiles
-defaulted-assign-beside-overload	not-yet	dcl.fct.def.default
+defaulted-assign-beside-overload	compiles
 defaulted-assignment-outside	not-yet	dcl.init.aggr
-defaulted-assignment-pair	not-yet	dcl.fct.def.default
-defaulted-assignment-protected	not-yet	dcl.fct.def.default
+defaulted-assignment-pair	not-yet	expr.static.cast
+defaulted-assignment-protected	not-yet	expr.pre
 defaulted-assignment-virtual-base	not-yet	dcl.meaning
 defaulted-comparison-out-of-class	not-yet	dcl.meaning
-defaulted-copy-assign-template	not-yet	dcl.fct.def.default
-defaulted-deleted	not-yet	dcl.fct.def.delete
+defaulted-copy-assign-template	not-yet	dcl.init.ref
+defaulted-deleted	compiles
 defaulted-equality-member	not-yet	dcl.fct.def.default
 defaulted-equality	not-yet	ext:gnu_attributes
 defaulted-inequality	not-yet	dcl.fct.def.default
 defaulted-members-beside-user-move	not-yet	class.union.anon
-defaulted-move-assignment-beside-template	not-yet	dcl.fct.def.default
+defaulted-move-assignment-beside-template	not-yet	expr.static.cast
 defaulted-move-beside-constructor-template	compiles
-defaulted-move	not-yet	dcl.fct.def.default
-defaulted-nonconst-copy-constructor	not-yet	dcl.fct.def.delete
+defaulted-move	not-yet	expr.static.cast
+defaulted-nonconst-copy-constructor	compiles
 defaulted-private-constructor	compiles
 defaulted-special-members	not-yet	over.oper
 defaulted-three-way	not-yet	dcl.inline
@@ -972,12 +975,12 @@ delete-atomic-pointer-conversion	not-yet	dcl.fct
 delete-complete-class	not-yet	over.oper
 delete-incomplete	not-yet	expr.delete
 delete-void-pointer	not-yet	over.oper
-deleted-assignment-trait	not-yet	over.match.oper
+deleted-assignment-trait	not-yet	except.spec
 deleted-copy-braced-argument	not-yet	over.match.list
-deleted-copy-converting-ctor	not-yet	dcl.fct.def.delete
-deleted-copy-function-argument	not-yet	dcl.fct.def.delete
+deleted-copy-converting-ctor	compiles
+deleted-copy-function-argument	not-yet	basic.start.dynamic
 deleted-default-constructor-in-friend	compiles
-deleted-special-members	not-yet	dcl.fct.def.delete
+deleted-special-members	not-yet	temp.inst
 dependent-allocation-size-body	not-yet	expr.prim.id.qual
 dependent-call-declared-after-template	compiles
 dependent-decltype	not-yet	temp.inst
@@ -1005,7 +1008,7 @@ elaborated-type-visibility	not-yet	dcl.attr.grammar
 elementwise-fma-vector	not-yet	dcl.attr.grammar
 elementwise-scalar-saturation	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/elementwise-scalar-saturation.cpp:4:26: error: no matching function for call to '__builtin_elementwise_add_sat' [over.match.viable]
 elementwise-sqrt-vector	not-yet	dcl.attr.grammar
-empty-base-copy-mem-initializer	not-yet	dcl.init
+empty-base-copy-mem-initializer	not-yet	expr.static.cast
 empty-base-of-xvalue	not-yet	expr.static.cast
 empty-member-value-init	not-yet	dcl.attr.nouniqueaddr
 empty-pack-base-initializer	not-yet	dcl.decl
@@ -1045,9 +1048,9 @@ except.spec-complete-class-context	rejects	/source/vroom/.claude/worktrees/sema2
 except.spec-constructor-noexcept-later-member	not-yet	dcl.init
 except.spec-defaulted-scalar-comparison	not-yet	dcl.fct.def.default
 except.spec-inheriting-constructor	not-yet	namespace.udecl
-except.spec-nested-copy-nsdmi	not-yet	class.copy.ctor
+except.spec-nested-copy-nsdmi	compiles
 except.spec-noexcept-nested-function-type-keeps-parameters	not-yet	over.call.object
-except.spec.implicit-move-ctor	not-yet	dcl.fct.def.delete
+except.spec.implicit-move-ctor	compiles
 except.throw-catchable-rules	not-yet	dcl.align
 except.throw-pointer-and-dynamic	not-yet	except.pre
 except.throw-unwind	not-yet	expr.throw
@@ -1062,7 +1065,7 @@ explicit-condition-class-template-call	not-yet	dcl.fct.spec
 explicit-constructors	not-yet	dcl.init
 explicit-conversion-reference-copy	not-yet	dcl.fct
 explicit-defaulted-copy-constructor	not-yet	expr.static.cast
-explicit-deleted-constructor	not-yet	dcl.fct.def.delete
+explicit-deleted-constructor	not-yet	dcl.init
 explicit-destructor-calls	not-yet	over.oper
 explicit-inline-constructor	not-yet	abi:mangle.abi-tag
 explicit-instantiation-enclosing-namespace	not-yet	dcl.meaning
@@ -1070,7 +1073,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2203: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2258: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	dcl.attr.grammar
 explicit-list-init	not-yet	over.call.object
@@ -1096,7 +1099,7 @@ expr.ass-empty-member-through-reference	not-yet	dcl.attr.nouniqueaddr
 expr.ass-overloaded-right-operand-first	not-yet	over.sub
 expr.call-ellipsis-class-argument-unevaluated	not-yet	basic.lookup.qual
 expr.call-ellipsis-class	not-yet	basic.link
-expr.comma-class-prvalue	not-yet	abi:calls
+expr.comma-class-prvalue	not-yet	dcl.init
 expr.comma-unevaluated-temporary	not-yet	basic.scope.param
 expr.compound-temporaries-of-inlined-arguments	not-yet	namespace.unnamed
 expr.cond-array-and-pointer-lvalue	not-yet	expr.cond
@@ -1155,7 +1158,7 @@ expr.new-class-template-deduction	not-yet	over.oper
 expr.prim.fold-class-operands	not-yet	dcl.fct
 expr.prim.fold-comma-class	not-yet	dcl.decl
 expr.prim.id-lambda-static-unevaluated	not-yet	expr.prim.lambda
-expr.prim.id.qual-operator-assign-beside-template	not-yet	dcl.fct.def.default
+expr.prim.id.qual-operator-assign-beside-template	not-yet	expr.prim.id.qual
 expr.prim.lambda-default-argument-member	not-yet	expr.prim.lambda
 expr.prim.lambda.attributes	not-yet	expr.prim.lambda
 expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	not-yet	dcl.decl
@@ -1208,7 +1211,7 @@ ext.clang-atomic-class	not-yet	ext.clang
 ext.clang-builtin-invoke-reference-wrapper	not-yet	dcl.fct
 ext.clang-builtin-invoke-smart-pointer	not-yet	expr.prim.id.qual
 ext.clang-class-nullable	compiles
-ext.clang-cpp-relocatable-defaulted	not-yet	dcl.fct.def.default
+ext.clang-cpp-relocatable-defaulted	not-yet	ext:clang_type_traits
 ext.clang-enable-if-parameters	not-yet	dcl.attr.grammar
 ext.clang-enable-if-template-parameter	not-yet	dcl.attr.grammar
 ext.clang-ext-vector-swizzle-several-elements	not-yet	dcl.attr.grammar
@@ -1356,7 +1359,7 @@ gnu-builtin-complex	not-yet	dcl.type.simple
 gnu-builtin-constexpr-integers	not-yet	lex.name
 gnu-builtin-constexpr-strings	not-yet	lex.name
 gnu-builtin-coroutine	not-yet	lex.name
-gnu-builtin-destructible	not-yet	dcl.fct.def.delete
+gnu-builtin-destructible	compiles
 gnu-builtin-eh-return-data-regno	not-yet	lex.name
 gnu-builtin-fp-classify	not-yet	lex.name
 gnu-builtin-invoke	not-yet	lex.name
@@ -1415,17 +1418,17 @@ horizon-first-template	not-yet	basic.scope.param
 if-constexpr	compiles
 implicit-assign-member-template	compiles
 implicit-assignment-base-with-templates	not-yet	class.mfct
-implicit-assignment-memberwise	not-yet	dcl.fct.def.delete
-implicit-copy-assign-hiding-and-list	not-yet	over.match.oper
+implicit-assignment-memberwise	not-yet	expr.static.cast
+implicit-copy-assign-hiding-and-list	not-yet	over.ics.user
 implicit-copy-assignment-beside-declared	compiles
-implicit-copy-assignment-nonconst	not-yet	class.copy.assign
+implicit-copy-assignment-nonconst	compiles
 implicit-destructor-defined-when-used	not-yet	expr.delete
 implicit-destructors-many	not-yet	over.oper
 implicit-guide-specialized-arguments	not-yet	over.match.class.deduct
-implicit-members	not-yet	class.copy.ctor
-implicit-move-constructor	not-yet	dcl.fct.def.delete
+implicit-members	compiles
+implicit-move-constructor	not-yet	expr.static.cast
 implicit-move-converting	not-yet	expr.static.cast
-implicit-move-return-implicit-move-ctor	not-yet	class.copy.ctor
+implicit-move-return-implicit-move-ctor	compiles
 implied-this-static-first-overload	compiles
 incomplete-argument-pointer-and-reference	compiles
 incr-pointer-uninstantiated-class	not-yet	dcl.init.aggr
@@ -1433,8 +1436,8 @@ increment-requirement-non-object-pointer	not-yet	expr.add
 increment-sink-behind-call-projections	not-yet	expr.reinterpret.cast
 indirection-of-class-with-conversion-template	not-yet	dcl.fct
 inherit-constructor-template	not-yet	namespace.udecl
-inherited-class-parameter	not-yet	dcl.fct.def.delete
-inherited-ctor-reference-related	not-yet	dcl.fct.def.delete
+inherited-class-parameter	not-yet	namespace.udecl
+inherited-ctor-reference-related	not-yet	namespace.udecl
 inherited-default-constructor-beside-move	not-yet	namespace.udecl
 inheriting-constructors-namespace	not-yet	namespace.udecl
 inheriting-constructors	not-yet	namespace.udecl
@@ -1468,7 +1471,7 @@ is-constant-evaluated-const-initializer	not-yet	basic.start.dynamic
 is-convertible-constructor-template	not-yet	dcl.fct.def.delete
 is-pod-constructor-template	compiles
 is-trivial-template-ctor	not-yet	lex.name
-is-trivially-copyable-special-members	not-yet	dcl.fct.def.delete
+is-trivially-copyable-special-members	compiles
 isfpclass	not-yet	basic.link
 kept-tokens-declarations	not-yet	class.local
 labels-as-values	not-yet	dcl.init.aggr
@@ -1480,7 +1483,7 @@ lambda-capture-default	not-yet	expr.prim.lambda
 lambda-capture-generic-conversion	not-yet	expr.prim.lambda
 lambda-capture-generic-members	not-yet	expr.prim.lambda
 lambda-capture-generic	not-yet	expr.prim.lambda
-lambda-capture-init	not-yet	dcl.fct.def.delete
+lambda-capture-init	not-yet	expr.prim.lambda
 lambda-capture-lambda-template-argument	not-yet	expr.prim.lambda
 lambda-capture-member-default-argument	not-yet	expr.prim.lambda
 lambda-capture-nested	not-yet	expr.prim.lambda
@@ -1529,10 +1532,10 @@ list-to-array-ranking	not-yet	expr.pre
 literal-operator-auto-return	not-yet	over.literal
 literal-operator-keyword-suffix	not-yet	over.literal
 literal-operator-standard-suffixes	not-yet	over.literal
-literal-type-constructor-template	not-yet	dcl.fct.def.delete
+literal-type-constructor-template	not-yet	stmt.dcl
 llvm-2003-05-14-array-init	not-yet	dcl.init.aggr
 llvm-2003-06-08-BaseType	compiles
-llvm-2003-09-29-NonPODsByValue	not-yet	abi:calls
+llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	not-yet	basic.start.dynamic
 local-class-decltype-member	not-yet	class.local
 local-class-members	not-yet	class.local
@@ -1637,7 +1640,7 @@ member-function-templates	not-yet	ext:gnu_attributes
 member-function-through-qualified-typedef	not-yet	class.mfct.non-static
 member-init-braced-aggregate	compiles
 member-init-implicit-copy	compiles
-member-init-prvalue-nontrivial	not-yet	abi:calls
+member-init-prvalue-nontrivial	compiles
 member-init-prvalue-trivial-class	compiles
 member-less-than-chain	compiles
 member-less-than	not-yet	temp.names
@@ -1685,20 +1688,20 @@ member_pointer_on_aggregate_temporary	not-yet	dcl.mptr
 member_template_call_on_temporary_destructor	not-yet	basic.start.dynamic
 member_template_call_on_temporary_namespace_scope	not-yet	basic.start.dynamic
 meta.rel-base-of-specialization-named-before-definition	compiles
-meta.rel-convertible-defaulted-copy-beside-move	not-yet	class.copy.ctor
-meta.rel-convertible-to-base-uncopyable-or-protected-destructor	not-yet	dcl.fct.def.delete
-meta.rel-is-convertible-defaulted-move-only	not-yet	dcl.fct.def.default
+meta.rel-convertible-defaulted-copy-beside-move	not-yet	expr.static.cast
+meta.rel-convertible-to-base-uncopyable-or-protected-destructor	compiles
+meta.rel-is-convertible-defaulted-move-only	not-yet	dcl.init
 meta.trans.cv-remove-const-of-const-array	not-yet	ext.clang
 meta.unary-trait-does-not-instantiate	compiles
 meta.unary.prop-aggregate-rest	not-yet	dcl.init
-meta.unary.prop-constructible-only-by-template	not-yet	dcl.fct.def.delete
+meta.unary.prop-constructible-only-by-template	not-yet	temp.dep.expr
 meta.unary.prop-nothrow-convertible-in-alias	not-yet	dcl.init
-meta.unary.prop-trivially-assignable-through-constructor	not-yet	dcl.init.ref
-meta.unary.prop-trivially-constructible-move-default	not-yet	class.copy.ctor
+meta.unary.prop-trivially-assignable-through-constructor	not-yet	over.ics.user
+meta.unary.prop-trivially-constructible-move-default	compiles
 meta.unary.prop-unrelated-access	not-yet	dcl.init
-move-assignment-deletes-copy-constructor	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/move-assignment-deletes-copy-constructor.cpp:22:15: error: static assertion failed due to requirement '!__is_constructible(Q, Q)' [dcl.pre]
+move-assignment-deletes-copy-constructor	compiles
 move-constructors	not-yet	expr.static.cast
-move-only-union-storage	not-yet	dcl.fct.def.delete
+move-only-union-storage	not-yet	namespace.udecl
 ms-alignas-member-layout	not-yet	conv
 ms-calling-convention-abstract-declarator	not-yet	dcl.type.simple
 ms-direct-thread-local	not-yet	basic.stc.thread
@@ -1798,7 +1801,7 @@ noexcept-specifier	not-yet	over.oper
 noinline-constexpr-member	not-yet	basic.start.main
 non-deduced-pack-pattern-member-alias	not-yet	class.mfct.non-static
 non-type-packs	not-yet	dcl.decl
-noncopyable-base	not-yet	dcl.fct.def.delete
+noncopyable-base	compiles
 nontype-dependent-parameter-type	not-yet	temp.dep.constexpr
 nontype-member-pointer-overload	not-yet	dcl.decl
 nontype-member-pointer-template	not-yet	dcl.decl
@@ -1844,13 +1847,13 @@ old-casts-returns	not-yet	expr.const.cast
 old-class-pack-params	not-yet	dcl.decl
 old-class-scalar-operand	not-yet	dcl.fct
 old-class-templates	compiles
-old-class-values	not-yet	abi:calls
+old-class-values	compiles
 old-comma-class-operand	not-yet	dcl.init.aggr
 old-condition-declaration-loop	not-yet	stmt.pre
 old-conditional-class-argument	not-yet	basic.start.main
 old-conditional-class-convert	not-yet	expr.cond
 old-conditional-string-literals	not-yet	expr.cond
-old-conditional-temporaries	not-yet	abi:calls
+old-conditional-temporaries	not-yet	class.temporary
 old-conditions	not-yet	dcl.fct
 old-const-linkage	not-yet	dcl.init.aggr
 old-const-member-default	not-yet	dcl.init.ref
@@ -1868,9 +1871,9 @@ old-ctors	compiles
 old-decltype-returns	not-yet	dcl.init
 old-deduce-const-array	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/old-deduce-const-array.cpp:3:32: error: an array initialized by an expression [dcl.init]
 old-default-args	compiles
-old-defaulted-assignment	not-yet	dcl.fct.def.default
-old-defaulted-ctor-out-of-class	not-yet	dcl.fct.def.default
-old-defaulted-key-dtor	not-yet	dcl.fct.def.delete
+old-defaulted-assignment	not-yet	dcl.init.aggr
+old-defaulted-ctor-out-of-class	not-yet	expr.static.cast
+old-defaulted-key-dtor	not-yet	expr.prim.lambda
 old-dependent-member-params	not-yet	dcl.init.ref
 old-empty-base-assign	not-yet	expr.static.cast
 old-empty-inline-variable	not-yet	dcl.decl
@@ -1892,7 +1895,7 @@ old-gnu-conditional-omitted	not-yet	expr.pre
 old-goto-labels	not-yet	stmt.label
 old-ilist-ctor-not-viable	not-yet	dcl.init.aggr
 old-implicit-assignment-parts	not-yet	expr.cond
-old-implicit-assignment-requires	not-yet	over.match.oper
+old-implicit-assignment-requires	not-yet	expr.static.cast
 old-implicit-virtual-dtor	not-yet	expr.new
 old-inherited-defaults	not-yet	dcl.decl
 old-initializer-list-local	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/old-initializer-list-local.cpp:16:62: error: no matching constructor for initialization of 'initializer_list' [over.match.viable]
@@ -1917,7 +1920,7 @@ old-multiple-polymorphic-bases	not-yet	expr.new
 old-namespace-vars	not-yet	dcl.init.ref
 old-nested-destructors	not-yet	temp.inst
 old-nested-lists	not-yet	stmt.ranged
-old-nothrow-traits	not-yet	class.copy.ctor
+old-nothrow-traits	compiles
 old-null-casts	not-yet	expr.reinterpret.cast
 old-null-macro	not-yet	expr.prim
 old-nullptr-args	not-yet	dcl.init.list
@@ -1947,7 +1950,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2203: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2258: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	expr.prim.fold
 old-spaceship	not-yet	dcl.init.list
@@ -1971,7 +1974,7 @@ old-tn-dependent-values	not-yet	dcl.decl
 old-tn-member-templates	compiles
 old-ttp-patterns-vdtor	not-yet	over.oper
 old-typedef-unnamed-linkage	compiles
-old-union-converting-assign	not-yet	over.match.oper
+old-union-converting-assign	not-yet	over.ics.user
 old-using-operator	not-yet	over.literal
 old-value-init-braces	not-yet	expr.static.cast
 old-value-init-scalars	not-yet	expr.type.conv
@@ -2034,7 +2037,7 @@ over.ics.list-initializer-list-no-brace-elision	not-yet	expr.pre
 over.ics.list-narrowing-reference-candidate	not-yet	basic.start.main
 over.ics.list-new-argument	not-yet	expr.new
 over.ics.list-string-to-char-list	not-yet	expr.pre
-over.ics.list-unchosen-constructor-not-used	not-yet	dcl.fct.def.delete
+over.ics.list-unchosen-constructor-not-used	not-yet	expr.pre
 over.ics.list.template-call	not-yet	expr.pre
 over.ics.rank-array-reference-cv	not-yet	temp.deduct.guide
 over.ics.rank-different-conversions-ambiguous	not-yet	class.derived
@@ -2098,7 +2101,7 @@ over.match.ref-explicit-conversion-template-not-deduced	not-yet	temp.res
 over.match.ref-explicit-conversions	not-yet	dcl.fct
 over.match.ref-one-lvalue-conversion-of-several	not-yet	class.conv.fct
 over.match.ref-rvalue-reference-one-candidate	not-yet	dcl.fct
-over.match.ref-rvalue-reference-rejects-const-lvalue-conversion	not-yet	dcl.fct.def.delete
+over.match.ref-rvalue-reference-rejects-const-lvalue-conversion	not-yet	dcl.fct
 over.match.viable-failed-default-argument	compiles
 over.match.viable-static-member-default-argument-via-object	not-yet	expr.ref
 over.oper-identifier-with-operator-prefix	compiles
@@ -2133,7 +2136,7 @@ overloaded-member-defined-when-used	compiles
 overloaded-template-pack-args	not-yet	temp.variadic
 overloaded-visitor	not-yet	class.derived
 overloading	not-yet	dcl.init.ref
-override-adds-noexcept	not-yet	abi:calls
+override-adds-noexcept	compiles
 pack-before-parameters	not-yet	temp.expl.spec
 pack-element-mismatch-and-base	not-yet	expr.unary
 pack-expansion-pattern-sfinae	not-yet	temp.variadic
@@ -2153,7 +2156,7 @@ parenthesized-aggregate-init	not-yet	over.oper
 parenthesized-overload-set-call	not-yet	dcl.fct
 parenthesized-overloaded-member-call	compiles
 parenthesized-qualified-callee	not-yet	dcl.init.ref
-parenthesized-special-members	not-yet	abi:calls
+parenthesized-special-members	compiles
 parenthesized-template-id-call	compiles
 parse-late-names-and-throw	compiles
 partial-order-default-argument-expression	not-yet	temp.dep.constexpr
@@ -2207,7 +2210,7 @@ qualified-member-template-dependent-base	rejects	/source/vroom/.claude/worktrees
 qualified-names	not-yet	namespace.unnamed
 qualified-nonstatic-only-set-in-sfinae	not-yet	dcl.init.list
 qualified-operator-id	not-yet	over.oper
-qualified-overload-set-nested-inline	not-yet	over.match.oper
+qualified-overload-set-nested-inline	not-yet	dcl.init.aggr
 qualified-protected-member-template-call	not-yet	expr.static.cast
 qualified-specialization-pointer-lazy	not-yet	temp.res
 qualified-template-base	not-yet	class.derived
@@ -2239,13 +2242,13 @@ requires-type-requirement	compiles
 restrict-pointers	not-yet	dcl.init.aggr
 restrict-reference	not-yet	dcl.init.ref
 return-braced-list-temporaries	not-yet	dcl.init.list
-return-defaulted-copy-no-move	not-yet	class.copy.ctor
+return-defaulted-copy-no-move	compiles
 return-int-ambiguous-rvalue-constructor	not-yet	dcl.init
-return-local-int-as-rvalue	not-yet	dcl.fct.def.delete
+return-local-int-as-rvalue	not-yet	dcl.init
 return-local-with-conversion-function	not-yet	dcl.fct
 return-same-type-with-conversion	not-yet	dcl.fct
 return-type-enumerator-using-directive	not-yet	namespace.udir
-returns	not-yet	abi:calls
+returns	compiles
 reversed-member-ambiguity	not-yet	temp.inst
 review-overload-cases	not-yet	expr.pre
 rtti-class-info	not-yet	dcl.init.aggr
@@ -2432,7 +2435,7 @@ slot-mixed-width-fields	not-yet	dcl.init.aggr
 source-location-allocation-function	not-yet	over.oper
 source-location-stored	not-yet	ext:clang_source_location
 special-member-entities	not-yet	expr.throw
-special-members-matrix	not-yet	dcl.fct.def.default
+special-members-matrix	not-yet	class.mfct
 special-members-out-of-class	not-yet	expr.static.cast
 special.member-requires-clause	not-yet	class.mfct
 specialization-base-vtable-unneeded	compiles
@@ -2493,17 +2496,17 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.static
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2203: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2258: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
 stmt.ambig-call-statement-base-through-alias-and-mixin	not-yet	expr.prim.lambda
 stmt.ambig-member-of-dependent-base-specialization	compiles
 stmt.block-storage-reuse-retargeted-copy	not-yet	dcl.decl
-stmt.block-storage-reuse	not-yet	dcl.fct.def.delete
+stmt.block-storage-reuse	not-yet	stmt.ranged
 stmt.if-constexpr-declaration	not-yet	dcl.fct
 stmt.if-discarded-return	not-yet	dcl.spec.auto
-stmt.label-declaration-of-several-declarators	not-yet	abi:calls
+stmt.label-declaration-of-several-declarators	compiles
 stmt.label-in-unselected-branch	not-yet	stmt.switch
 stmt.label-long-case-run	compiles
 stmt.label.case-declaration-in-block	not-yet	basic.stc.auto
@@ -2633,7 +2636,7 @@ temp.alias-opaque-target-member-template	not-yet	temp.names
 temp.alias-template-all-defaults-without-arguments	not-yet	temp.names
 temp.alias-value-parameter-in-call	not-yet	temp.dep.expr
 temp.alias.value-parameter-mangling	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/temp.alias.value-parameter-mangling.cpp:33:12: error: no matching function for call to 'convert' [over.match.viable]
-temp.arg.default-sfinae	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/temp.arg.default-sfinae.cpp:15:30: error: a default template argument invalid with the template's arguments [temp.arg]
+temp.arg.default-sfinae	compiles
 temp.arg.explicit-in-function-type-argument	not-yet	expr.prim.lambda
 temp.arg.explicit-member-template-id-uncalled	not-yet	temp.arg.explicit
 temp.arg.explicit-pack-not-last	not-yet	dcl.decl
@@ -2790,12 +2793,12 @@ temp.inst-named-with-later-member-class	compiles
 temp.inst-nested-class-member-bodies	not-yet	temp.inst
 temp.inst-noexcept-after-nested-template-declaration	not-yet	except.spec
 temp.inst-operator-on-temporary-destructor	not-yet	over.match.oper
-temp.inst-out-of-class-operator-unused	not-yet	dcl.fct.def.delete
-temp.inst-out-of-class-overload-by-arity	not-yet	dcl.fct.def.delete
+temp.inst-out-of-class-operator-unused	not-yet	dcl.meaning
+temp.inst-out-of-class-overload-by-arity	not-yet	expr.static.cast
 temp.inst-overload-not-chosen-not-instantiated	compiles
 temp.inst-pointer-to-specialization-lazy	not-yet	temp.res
 temp.inst-postponed-virtual-bodies	not-yet	namespace.unnamed
-temp.inst-recursive-unused-member	not-yet	dcl.fct.def.delete
+temp.inst-recursive-unused-member	not-yet	over.oper
 temp.inst-static-member-array-of-member-class-crtp	not-yet	class.bit
 temp.inst-unchosen-overload-not-instantiated	not-yet	expr.static.cast
 temp.inst-unused-friend-body	not-yet	over.match.oper
@@ -2806,7 +2809,7 @@ temp.inst.friend-simple-template-id	not-yet	temp.expl.spec
 temp.inst.member-class-of-crtp-base	not-yet	temp.inst
 temp.inst.nested-member-class-argument	not-yet	temp.inst
 temp.inst.nested-same-template	not-yet	dcl.spec.auto
-temp.inst.unused-ill-formed-default-argument	not-yet	dcl.fct.def.delete
+temp.inst.unused-ill-formed-default-argument	compiles
 temp.local.renamed-class-parameters	not-yet	dcl.init
 temp.mem-definition-renames-parameter-after-use	not-yet	dcl.decl
 temp.mem-definition-renames-parameter-before-use	not-yet	dcl.decl
@@ -2887,7 +2890,7 @@ template-explicit	not-yet	temp.expl.spec
 template-function-attribute-list	not-yet	expr.unary
 template-id-bases	not-yet	class.derived
 template-incomplete-unused-members	compiles
-template-member-overload-lazy	not-yet	dcl.fct.def.delete
+template-member-overload-lazy	not-yet	expr.static.cast
 template-members-out-of-class	not-yet	temp.dep.type
 template-names	not-yet	temp.inst
 template-no-instrument	compiles
@@ -2895,7 +2898,7 @@ template-overloads	not-yet	dcl.decl
 template-parameter-dependent-array-bound	not-yet	dcl.decl
 template-parameters	not-yet	dcl.init.aggr
 template-redeclared-without-defaults	compiles
-template-sfinae	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/template-sfinae.cpp:26:30: error: a default template argument invalid with the template's arguments [temp.arg]
+template-sfinae	compiles
 template-specializations	compiles
 template-static-member-attribute	not-yet	dcl.meaning
 template-template-alias-argument	not-yet	temp.param
@@ -2909,13 +2912,13 @@ template-template-parameters	not-yet	temp.param
 template-template-qualified-member	not-yet	temp.param
 template-template-shift-close	not-yet	temp.param
 template-template-variadic-pack-deduction	not-yet	expr.unary
-temporaries-anywhere	not-yet	abi:calls
+temporaries-anywhere	compiles
 temporaries-conditional	not-yet	expr.cond
-temporary-member-lifetime	not-yet	abi:calls
+temporary-member-lifetime	compiles
 thread-local-address-stack-argument	not-yet	basic.stc.thread
 thread-safety-attributes	compiles
 three-way	not-yet	over.match.oper
-thunk-class-result	not-yet	abi:calls
+thunk-class-result	compiles
 trailing-requires-clause	not-yet	dcl.spec.auto
 trailing-return-out-of-line-scope	not-yet	dcl.meaning
 trait-deferred-member-class	not-yet	temp.dep.constexpr
@@ -2923,14 +2926,14 @@ trait-final-standard-layout	compiles
 trait-of-specialization-naming-its-class	compiles
 transparent-union-ignored	compiles
 trivial-abi	not-yet	dcl.attr.grammar
-trivial-base-nonconst-copy	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/trivial-base-nonconst-copy.cpp:11:15: error: static assertion failed due to requirement '!__is_trivially_copyable(A)' [dcl.pre]
+trivial-base-nonconst-copy	compiles
 trivial-default-beside-template	compiles
-trivial-defaulted-copy-beside-move	not-yet	class.copy.ctor
-trivial-defaulted-with-constructor-template	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/trivial-defaulted-with-constructor-template.cpp:24:15: error: static assertion failed due to requirement '!__is_trivial(C) && !__is_trivially_copyable(C)' [dcl.pre]
+trivial-defaulted-copy-beside-move	not-yet	expr.static.cast
+trivial-defaulted-with-constructor-template	compiles
 trivially-constructible-constructor-template	not-yet	dcl.decl
-trivially-copyable-constructor-template	not-yet	dcl.fct.def.delete
-trivially-copyable-mutable-member	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/trivially-copyable-mutable-member.cpp:20:15: error: static assertion failed due to requirement '!__is_trivially_copyable(Mutable)': mutable member [dcl.pre]
-trivially-copyable-template-assignment	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/trivially-copyable-template-assignment.cpp:15:15: error: static assertion failed due to requirement '!__is_trivially_copyable(user)' [dcl.pre]
+trivially-copyable-constructor-template	compiles
+trivially-copyable-mutable-member	compiles
+trivially-copyable-template-assignment	compiles
 trivially-equality-comparable-user-operator	not-yet	expr.prim.lambda
 two-function-parameter-packs	not-yet	dcl.decl
 type-constraint-trailing-pack	not-yet	temp.variadic
@@ -2963,7 +2966,7 @@ unnamed-class-default-member-initializer	not-yet	class.union.anon
 unrestricted-union-member	not-yet	class.union.anon
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	not-yet	dcl.init.aggr
-unused-member-needs	not-yet	dcl.fct.def.delete
+unused-member-needs	not-yet	expr.delete
 user-defined-literals	not-yet	over.literal
 user-sqrt-not-folded	not-yet	conv.double
 using-access-friend-of-intervening-base	not-yet	namespace.udecl
@@ -3134,7 +3137,7 @@ vir-direct-member-pointer-bases	not-yet	dcl.mptr
 vir-direct-member-pointers	not-yet	dcl.mptr
 vir-direct-mixed-overflow	not-yet	dcl.init.aggr
 vir-direct-musttail	not-yet	dcl.attr.grammar
-vir-direct-named-return-destructor	not-yet	abi:calls
+vir-direct-named-return-destructor	compiles
 vir-direct-named-return-inner	not-yet	dcl.init.aggr
 vir-direct-named-return-throwing-scope	not-yet	expr.throw
 vir-direct-nested-extended	not-yet	expr.prim.paren
@@ -3196,7 +3199,7 @@ vir-direct-x86-header-calls	compiles
 vir-direct-x86-operators	not-yet	dcl.attr.grammar
 vir-direct-x87-class-argument	not-yet	dcl.init.list
 virtual-base-conversions	compiles
-virtual-base-copy-assignable	not-yet	class.copy.assign
+virtual-base-copy-assignable	compiles
 virtual-bases-shapes	not-yet	over.oper
 virtual-bases	compiles
 virtual-call-effects	not-yet	dcl.init.aggr
@@ -3207,7 +3210,7 @@ virtual-dataless-bases	not-yet	dcl.init.aggr
 virtual-destructor-class-delete	not-yet	dcl.decl
 virtual-destructors	not-yet	over.oper
 virtual-equality	not-yet	over.match.oper
-virtual-functions	not-yet	class.copy.ctor
+virtual-functions	compiles
 virtual-implicit-callee	not-yet	dcl.init.aggr
 virtual-operator	not-yet	over.call.object
 virtual-override-less-cv-qualified-return	compiles

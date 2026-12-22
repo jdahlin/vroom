@@ -519,6 +519,13 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     if (kb == ConversionKind::DerivedToBase &&
         ka == ConversionKind::PointerToVoid && tb.as_pointer())
         return 1;
+    /* /4.4: "binding of an expression of type C to a reference to type B is
+       better than binding an expression of type C to a reference to type A",
+       "conversion of C to B is better than conversion of C to A" (B derived
+       from A) */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_class() && tb.as_class())
+        return prefer(derived_to_base(ta, tb), derived_to_base(tb, ta));
     /* /4.4.1: "conversion of C* to B* is better than conversion of C* to
        A*" (B derived from A) */
     if (ka == ConversionKind::DerivedToBase &&

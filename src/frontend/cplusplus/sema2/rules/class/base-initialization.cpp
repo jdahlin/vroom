@@ -67,7 +67,8 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
             CheckedSpan<const Declaration>(initialized.data(),
                                            initialized.size()),
             false))
-        return special.must_initialize(constructor, of, *missing);
+        return special.must_initialize(
+            definition_at.value_or(constructor.where()), of, *missing);
     if (Checked used =
             InitializationRules(context).default_initialize_subobjects(
                 of,

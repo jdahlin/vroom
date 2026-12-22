@@ -291,6 +291,18 @@ struct LvalueToRvalue : ExpressionNode {
     explicit LvalueToRvalue(Expression glvalue);
 };
 
+/* [class.copy.ctor]/14.1: "if the member is an array, each element is
+   direct-initialized with the corresponding subobject of x": of one whose
+   elements are copied as their bytes, the array's */
+struct ArrayValue : ExpressionNode {
+    explicit ArrayValue(Expression array)
+        : ExpressionNode(array.where(), array.type(), ValueCategory::Prvalue,
+                         ExpressionKind::LvalueToRvalue,
+                         {.lvalue_to_rvalue = {.glvalue = array.index()}})
+    {
+    }
+};
+
 /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue; a cast's
    conversion is written at the cast only for a reinterpret_cast
    ([expr.const]/5.15's note points there; another's faults are its
@@ -312,6 +324,21 @@ struct ConversionExpression : ExpressionNode {
     {
         if (written == WrittenCast::Reinterpret)
             record.where = made_in().location(at);
+    }
+};
+
+/* [expr.static.cast]/2-/4, [expr.const.cast]/4, [expr.reinterpret.cast]/11:
+   a cast to a reference type of a glvalue: what `conversion` makes of its
+   address, as a glvalue of type `to` */
+struct GlvalueCast : ExpressionNode {
+    GlvalueCast(Location at, Expression glvalue, Type to,
+                ValueCategory category, ConversionKind conversion,
+                WrittenCast written)
+        : ExpressionNode(at, to, category, ExpressionKind::Conversion,
+                         {.conversion = {.prvalue = glvalue.index(),
+                                         .conversion = conversion,
+                                         .written = written}})
+    {
     }
 };
 

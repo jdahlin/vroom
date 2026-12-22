@@ -1,0 +1,91 @@
+vtest-expect exit=0
+S(1)
+S(2)
+copy 1
+copy 2
+1 2 2 x c
+S(20)
+S(21)
+move 20
+move 21
+~S -1
+~S -1
+copy= 20
+copy= 21
+S(20)
+S(21)
+move= 20
+move= 21
+~S -2
+~S -2
+S(4)
+S(5)
+move= 4
+move= 5
+~S -2
+~S -2
+4 8
+S(5)
+take 5
+~S 5
+S(6)
+copy 6
+take 6
+~S 6
+S(7)
+take 7
+~S 7
+S(8)
+S(1)
+S(2)
+move 1
+~S 2
+~S -1
+S(30)
+S(31)
+~S 31
+S(31)
+move 31
+~S -1
+~S 30
+S(30)
+S(31)
+~S 31
+move 30
+~S -1
+S(9)
+move 9
+~S -1
+copy 4
+copy 5
+copy 4
+copy 5
+~S 5
+~S 4
+~S 5
+~S 4
+S(10)
+move= 10
+~S -2
+S(3)
+copy 3
+copy 3
+4 3
+copy= 3
+copy= 3
+4 3
+~S 3
+~S 3
+~S 3
+~S 10
+~S 30
+~S 31
+~S 1
+~S 8
+~S 6
+~S 21
+~S 20
+~S 5
+~S 4
+~S 2
+~S 1

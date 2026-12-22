@@ -94,8 +94,7 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
         return false;
-    for (bool wrapped :
-         {bool(cv.const_), bool(cv.volatile_), bool(cv.restrict_)})
+    for (bool wrapped : {cv.const_, cv.volatile_, cv.restrict_})
         if (wrapped)
             print(out, ">");
     return true;
@@ -129,11 +128,12 @@ bool is_instantiated(Declaration d)
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
-        return bool(function->specialization());
+        return function->is_implicit() ||
+               function->specialization().has_value();
     if (auto variable = d.as_variable())
-        return bool(variable->specialization());
+        return variable->specialization().has_value();
     if (auto class_ = d.as_class())
-        return bool(class_->specialization());
+        return class_->specialization().has_value();
     return false;
 }
 

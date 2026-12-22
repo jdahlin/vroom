@@ -863,6 +863,26 @@ bool Function::is_deleted() const
     return record().deleted;
 }
 
+bool Function::is_implicit() const
+{
+    return record().implicit_;
+}
+
+bool Function::is_trivial() const
+{
+    return record().trivial;
+}
+
+bool Function::is_ignored() const
+{
+    return record().ignored;
+}
+
+bool Function::is_refused() const
+{
+    return record().refused;
+}
+
 bool Function::is_defaulted() const
 {
     return record().defaulted;
@@ -1708,12 +1728,47 @@ bool Class::is_aggregate() const
     return aggregate;
 }
 
-Optional<Function> Class::deleting_move_constructor() const
+Optional<bool> Class::is_nontrivial_for_calls() const
 {
     const auto &stored = record();
-    if (stored.lvalue_copy_constructor)
+    if (stored.nontrivial_destructor)
+        return true;
+    if (stored.copies_declared)
+        return stored.nontrivial_calls;
+    if (stored.copy_constructor_declared || stored.nontrivial_copy ||
+        stored.assignment_declared)
         return none_value;
-    return handle<Function>(*home, stored.move_constructor);
+    return false;
+}
+
+bool Class::is_pattern() const
+{
+    bool pattern = false;
+    for (Optional<Scope> s = scope(); s && !pattern; s = s->enclosing())
+        pattern = s->is_template_parameters();
+    return pattern;
+}
+
+bool Class::declares_assignment() const
+{
+    return record().assignment_declared;
+}
+
+Optional<bool> Class::is_plain() const
+{
+    if (!record().plain_known)
+        return none_value;
+    return record().plain;
+}
+
+bool Class::has_restricted_destructor() const
+{
+    return record().restricted_destructor;
+}
+
+bool Class::copies_declared() const
+{
+    return record().copies_declared;
 }
 
 bool Class::has_nontrivial_copy() const

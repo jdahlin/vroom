@@ -1188,7 +1188,10 @@ void Context::define_class(Class defined)
         record.nontrivial_default_constructor = true;
         record.nontrivial_copy = true;
     }
+    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
     for (Declaration d : defined.members()) {
+        if (d.name() == assign)
+            record.assignment_declared = true;
         auto member = d.as_data_member();
         if (!member)
             continue;
@@ -1206,9 +1209,20 @@ void Context::define_class(Class defined)
         record.nontrivial_destructor =
             record.nontrivial_destructor ||
             (inner && inner->has_nontrivial_destructor());
+        record.restricted_destructor =
+            record.restricted_destructor ||
+            (inner && (inner->has_restricted_destructor() ||
+                       (defined.key() == ClassKey::Union &&
+                        inner->has_nontrivial_destructor())));
     }
     /* [class.copy.ctor]/11.2, [class.dtor]/8.2: a base's */
+    if (auto destructor = defined.destructor())
+        record.restricted_destructor =
+            record.restricted_destructor || destructor->is_deleted() ||
+            destructor->member_access() != MemberAccess::Public;
     for (BaseClass base : defined.bases()) {
+        record.restricted_destructor = record.restricted_destructor ||
+                                       base.base.has_restricted_destructor();
         record.nontrivial_copy =
             record.nontrivial_copy || base.base.has_nontrivial_copy();
         record.nontrivial_destructor = record.nontrivial_destructor ||

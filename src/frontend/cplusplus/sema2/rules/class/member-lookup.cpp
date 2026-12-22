@@ -3,6 +3,7 @@
  * member-lookup.h.
  */
 #include "member-lookup.h"
+#include "special-members.h"
 
 namespace cplusplus::sema2
 {
@@ -52,6 +53,9 @@ static bool hides(const ClassLookup &over, const ClassLookup &hidden)
    another is "ambiguous", unless a later base hides both */
 Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
+    /* [class.copy.assign]/8: the implicit ones hide a base's */
+    if (name == Name::operator_of(PreprocessingOpOrPunc::Equal))
+        SpecialMemberRules(context).declare_copies(c);
     LookupResult here = context.lookup_in(c.members(), name);
     if (!here.empty())
         return ClassLookup{.found = here, .in = c, .shared = none_value};

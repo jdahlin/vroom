@@ -15,6 +15,7 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
@@ -62,6 +63,15 @@ enum class Completeness : uint8_t {
     Itself,
 };
 static bool is_literal(Type type);
+
+/* [class.prop]/2: a trivial class "has one or more eligible default
+   constructors ..., all of which are trivial" ([ext:clang_type_traits] a
+   deleted one too) */
+static bool has_trivial_default(Class c)
+{
+    return c.has_trivial_default_constructor() &&
+           (c.default_constructor() || c.default_constructor_is_implicit());
+}
 
 /* [dcl.constexpr]/3, [class.dtor]/9: a constexpr destructor, or an implicit
    one whose subobjects' are */
@@ -384,16 +394,20 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        which are trivial" */
     case TypeTraitKind::IsTrivial:
         if (c)
-            return object && c->has_trivial_default_constructor();
+            return object && has_trivial_default(*c) &&
+                   SpecialMemberRules(context).is_trivially_copyable(*c);
         return object;
     case TypeTraitKind::IsTriviallyCopyable:
-        return object;
+        return object &&
+               (!c || SpecialMemberRules(context).is_trivially_copyable(*c));
     case TypeTraitKind::IsStandardLayout:
         if (c)
             return c->is_standard_layout();
         return object;
     case TypeTraitKind::IsPod:
-        return object && (!c || c->is_standard_layout());
+        return object &&
+               (!c || (c->is_standard_layout() && has_trivial_default(*c) &&
+                       SpecialMemberRules(context).is_trivially_copyable(*c)));
     case TypeTraitKind::IsLiteral:
         return is_literal(t);
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or

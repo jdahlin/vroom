@@ -84,6 +84,16 @@ void Function::mark_deleted(Context &context)
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.deleted = true;
+    /* [dcl.fct.def.default]/5: a function deleted on its first declaration
+       is not user-provided; [class.default.ctor]/3, [class.dtor]/8: trivial
+       then, but for what its subobjects' and virtual functions say */
+    if (auto of = object_class()) {
+        auto &owner = context.get_record(*of);
+        if (name().is_destructor())
+            owner.nontrivial_destructor = is_virtual();
+        if (is_constructor() && parameters().empty())
+            owner.nontrivial_default_constructor = false;
+    }
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
     mark_inline(context);
@@ -144,10 +154,6 @@ void Function::mark_constructor_of(Context &context, Class of)
         return;
     owner.copy_constructor_declared = true;
     owner.nontrivial_copy = true;
-    if (reference->is_lvalue())
-        owner.lvalue_copy_constructor = true;
-    else
-        owner.move_constructor = index();
 }
 
 void Function::mark_destructor_of(Context &context, Class of)
@@ -173,27 +179,37 @@ void Function::mark_defaulted_in(Context &context, Class of)
     }
     if (!is_constructor())
         return;
-    if (parameters().empty()) {
+    if (parameters().empty())
         context.get_record(of).nontrivial_default_constructor = false;
-        return;
+}
+
+void Function::mark_implicit(Context &context, bool constructor)
+{
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.implicit_ = true;
+    record.defaulted = true;
+    record.constructor = constructor;
+    mark_inline(context);
+}
+
+void Function::settle_defaulted(Context &context, const Defaulted &found)
+{
+    auto &record = mutable_record(context);
+    record.deleted = found.defined_deleted;
+    record.trivial = found.trivial;
+    record.ignored = found.ignored;
+    record.refused = found.refused;
+    /* [except.spec]/11: without a noexcept-specifier, as the functions the
+       implicit one calls */
+    if (!record.parameters.noexcept_written) {
+        record.parameters.non_throwing = !found.throwing;
+        record.definition_parameters.non_throwing = !found.throwing;
     }
-    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
-       is not user-provided" (and its subobjects' are, decided at the
-       class's closing brace): not trivial while another is user-provided */
-    bool provided = false;
-    for (Declaration member : of.members()) {
-        auto other = member.as_function();
-        if (!other || !other->is_constructor() || other->is_defaulted())
-            continue;
-        ParameterList parameters = other->parameters();
-        if (parameters.size() != 1 || parameters.variadic())
-            continue;
-        auto reference = (*parameters.begin()).type.as_reference();
-        provided = provided ||
-                   (reference &&
-                    reference->referred().unqualified() == Type::of_class(of));
-    }
-    context.get_record(of).nontrivial_copy = provided;
+    /* [dcl.fct.def.default]/3: "implicitly considered to be constexpr if
+       the implicit declaration would be" */
+    if (found.constexpr_ && record.constexpr_kind == ConstexprKind::None)
+        record.constexpr_kind = ConstexprKind::Constexpr;
 }
 
 /* (the lists are appended first: the record is acquired after) */

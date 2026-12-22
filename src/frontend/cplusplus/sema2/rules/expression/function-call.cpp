@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "../template/templates.h"
+#include "../class/special-members.h"
 #include "../../context/specializations.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
@@ -799,6 +800,10 @@ ExpressionRules::call_through(PostfixOperationCall call,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
+    SpecialMemberRules special(context);
+    special.prepare_calls(function->return_type());
+    for (Type parameter : parameters)
+        special.prepare_calls(parameter);
     return new (context) IndirectCall(callee, *pointer, converted);
 }
 
@@ -877,7 +882,8 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             context.pointer_to(Type::fundamental(FundamentalType::Void)),
             argument);
     if (auto c = type.as_class()) {
-        if (c->is_nontrivial_for_calls() || c->has_nontrivial_destructor())
+        SpecialMemberRules(context).prepare_calls(type);
+        if (c->is_nontrivial_for_calls().value_or(true))
             return context.not_yet(place, "expr.call",
                                    "passing an object of a non-trivial class "
                                    "through an ellipsis");

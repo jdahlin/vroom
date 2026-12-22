@@ -202,12 +202,20 @@ class Class : public Declaration
     /* [dcl.init.aggr]/1: an aggregate class (no virtual function is
        analysed yet) */
     bool is_aggregate() const;
-    /* [class.copy.ctor]/6: "If the class definition declares a move
-       constructor ..., the implicitly declared copy constructor is defined
-       as deleted": that move constructor, when it declares no copy
-       constructor */
-    Optional<Function> deleting_move_constructor() const;
-    /* [class.copy.ctor]/11: its copy constructor is not trivial */
+    /* [temp.dep.type]/1: it is, or is in, a class template's definition:
+       what its members are is known in an instantiation alone */
+    bool is_pattern() const;
+    /* [over.ass]/1: it declares an operator= or a template of one */
+    bool declares_assignment() const;
+    /* its destructor or one it calls is deleted or not public */
+    bool has_restricted_destructor() const;
+    /* SpecialMemberRules::is_plain's answer, once asked */
+    Optional<bool> is_plain() const;
+    /* [special]/1: its implicit copy and move members are declared
+       (SpecialMemberRules::declare_copies) */
+    bool copies_declared() const;
+    /* [class.copy.ctor]/11: its copy constructor may be other than
+       trivial: it declares one, or a base's or member's may be */
     bool has_nontrivial_copy() const;
     /* [class.dtor]: its declared destructor */
     Optional<Function> destructor() const;
@@ -240,11 +248,9 @@ class Class : public Declaration
     /* ... the virtual base class its chain of primary bases ends in */
     Optional<Class> primary_virtual_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
-       purposes of calls: passed and returned through memory */
-    bool is_nontrivial_for_calls() const
-    {
-        return has_nontrivial_copy() || has_nontrivial_destructor();
-    }
+       purposes of calls: passed and returned through memory; none: its
+       copy and move members were not looked at */
+    Optional<bool> is_nontrivial_for_calls() const;
     /* [abi:class-types]: its data size (dsize: its size less tail padding
        another class may reuse; its size when a POD for layout) */
     uint64_t data_size() const;

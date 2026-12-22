@@ -54,7 +54,7 @@ class AccessRules
        of the invocation": of a variable, a member subobject or a base
        class subobject (whose protected destructor a derived class's may
        call, [class.protected]) of class `c`, at `at` */
-    enum class Destroyed : uint8_t { Variable, Field, Base };
+    enum class Destroyed : uint8_t { Variable, Temporary, Field, Base };
     Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
     Checked destructor_accessible(Location at, Class c, Destroyed what);
     /* [class.default.ctor]/2.8, [class.base.init]/9: a subobject's special

@@ -373,6 +373,7 @@ class DeclarationRules
        initialized, never consteval */
     Checked constexpr_variable(SyntaxElement id, Type type,
                                ConstexprSpecifier constexpr_, bool initialized);
+    Analysed<Variable> destroyed(SyntaxElement id, Variable defined);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
@@ -656,6 +657,9 @@ class DeclarationRules
     /* [class.ctor]/1: the declarator being analysed declares a
        constructor: its declarator-id names the constructors */
     bool constructor_declarator = false;
+    /* where the function being defined outside its class is (none: where it
+       is declared) */
+    Optional<Location> definition_at;
     /* [temp.explicit]/4: an explicit instantiation's declaration, whose
        elaborated-type-specifier or declarator-id may be a
        simple-template-id */
@@ -670,6 +674,9 @@ class DeclarationRules
        qualified-id whose last name is): the declarator `meaning` declared
        in the current scope declares a constructor */
     bool names_constructor(const DeclaratorMeaning &meaning);
+    Analysed<Function>
+    defaulted_after_declaration(syntax::FunctionBody written, Function function,
+                                FunctionParameters parameters);
     /* [class.base.init]: a constructor's ctor-initializer, if written */
     Checked ctor_initializer(Function constructor, CtorInitializer written);
     Analysed<Type>

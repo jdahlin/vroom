@@ -37,6 +37,9 @@ class Lowering
        scalar, or an object of class type as the target classifies it */
     struct Passed {
         bool aggregate = false;
+        /* a parameter that is the address of the caller's object
+           ([abi:non-trivial-parameters]) */
+        bool by_address = false;
         codegen::gen::Scalar scalar = codegen::gen::Scalar::I32;
         codegen::gen::Passing passing;
     };
@@ -236,6 +239,13 @@ class Lowering
         codegen::gen::Value at;
     };
     OwnedArray<LiveObject> live;
+    /* a variable every return statement seen so far in its scope returns */
+    struct ReturnSlot {
+        Variable variable;
+        uint32_t depth = 0;
+    };
+    void choose_returned(Statement s, uint32_t depth,
+                         OwnedArray<ReturnSlot> &open);
     /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
        innermost last: where each jumps, and the live objects' mark it
        destroys back to */

@@ -9,6 +9,7 @@
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../../context/well-formed.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -40,22 +41,6 @@ Expression declared_value(Context &context, Location at, Type t)
         category = ValueCategory::Lvalue;
     }
     return {new (context) DeclaredValue(at, t, category)};
-}
-
-/* [meta.unary.prop]/9: "the expression is well-formed": none, when the
-   analysis of it reports an error; a refusal is no answer, and stays one */
-template <typename Analyse>
-Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
-{
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
-    Diagnostics::Trap trap(context);
-    uint32_t refused = context.refusals();
-    Analysed<Expression> made = analyse();
-    if (trap.sprung() && context.refusals() == refused)
-        return Optional<Expression>(none_value);
-    if (!made)
-        return made.failure();
-    return Optional<Expression>(*made);
 }
 
 /* a stand-in's initialization: a diagnostic of it (trapped) names no
@@ -102,17 +87,23 @@ Destruction destruction(Class c)
                       (base && declared &&
                        declared->member_access() == MemberAccess::Protected);
         found.subobject_deleted =
-            found.subobject_deleted || of.subobject_deleted || !usable;
+            found.subobject_deleted || of.subobject_deleted || !usable ||
+            (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
         found.nothrow = found.nothrow && of.nothrow;
     };
-    for (BaseClass base : c.bases())
-        subobject(base.base, true);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = member->element_type().as_class())
-                subobject(*inner, false);
+    /* (a provided one is not deleted by them) */
+    if (!c.provided_destructor()) {
+        for (BaseClass base : c.bases())
+            subobject(base.base, true);
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member())
+                if (auto inner = member->element_type().as_class())
+                    subobject(*inner, false);
+    }
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
+        found.subobject_deleted =
+            found.subobject_deleted || declared->is_deleted();
         ParameterList list = declared->parameters();
         if (list.noexcept_written())
             found.nothrow = list.non_throwing();
@@ -181,16 +172,6 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
-        DeclaredAssignments declared =
-            SpecialMemberRules::declared_assignments(*c);
-        if (declared.any != 0 || declared.defaulted != 0)
-            return context.not_yet(at, "over.match.oper",
-                                   "a trait of a declared assignment "
-                                   "operator");
-        if (!left.is_lvalue() || type.is_const())
-            return context.not_yet(at, "over.match.oper",
-                                   "an assignment to a const object or an "
-                                   "rvalue of class type");
         return well_formed(context,
                            [&] { return class_assignment(at, left, right); });
     }

@@ -76,6 +76,12 @@ Optional<Evaluator::Located> Evaluator::constant_object(Expression glvalue,
     auto initializer = variable.initializer();
     if (!count)
         return none_value;
+    /* (its copy reads nothing, [class.copy.ctor]/14, so naming it may
+       be constant) */
+    if (!variable.is_constexpr() && c->is_empty())
+        return Located{.failure = unsupported_object(
+                           glvalue.where(), "a run-time object of an empty "
+                                            "class")};
     if (!variable.is_constexpr() || !initializer)
         return Located{.failure = {.status = EvaluationStatus::NotConstant,
                                    .violation = Violation::NonConstantVariable,

@@ -1,0 +1,782 @@
+/*
+ * implicit-members.cpp: [class.copy.ctor], [class.copy.assign] the copy
+ * and move constructors and assignment operators a class does not write
+ * itself: implicitly declared as functions of the class, what its
+ * defaulted ones are (deleted, trivial, constexpr, non-throwing), found by
+ * overload resolution of each subobject's, and their definitions.  They
+ * are declared when a class that is_plain() does not describe is first
+ * copied, assigned or asked about; a plain one's copies are its bytes and
+ * need none of it.
+ */
+#include "../../context/expression-nodes.h"
+#include "../../context/statement-nodes.h"
+#include "../../context/well-formed.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "access.h"
+#include "special-members.h"
+
+namespace cplusplus::sema2
+{
+
+static Type element_type(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    return type;
+}
+
+static bool is_constructor(CopyMember kind)
+{
+    return kind == CopyMember::CopyConstructor ||
+           kind == CopyMember::MoveConstructor;
+}
+
+static bool is_move(CopyMember kind)
+{
+    return kind == CopyMember::MoveConstructor ||
+           kind == CopyMember::MoveAssignment;
+}
+
+static const char *spelled(CopyMember kind)
+{
+    switch (kind) {
+    case CopyMember::CopyConstructor:
+        return "copy constructor";
+    case CopyMember::MoveConstructor:
+        return "move constructor";
+    case CopyMember::CopyAssignment:
+        return "copy assignment operator";
+    case CopyMember::MoveAssignment:
+        return "move assignment operator";
+    }
+    return "";
+}
+
+static Name assignment_name()
+{
+    return Name::operator_of(PreprocessingOpOrPunc::Equal);
+}
+
+/* [class.copy.ctor]/1, /2: a non-template constructor whose first parameter
+   is a reference to its class, the rest with default arguments: a copy
+   constructor of an lvalue reference, a move constructor of an rvalue
+   reference; [class.copy.assign]/1, /3: an operator= of one parameter, the
+   class or a reference to it */
+static Optional<CopyMember> copy_member(Function f, Class c)
+{
+    bool constructor = f.is_constructor();
+    ParameterList parameters = f.parameters();
+    if (f.specialization() || parameters.empty() || parameters.variadic() ||
+        (!constructor && (!(f.name() == assignment_name()) ||
+                          parameters.size() != 1 || f.is_static_member())) ||
+        parameters.required() > 1)
+        return none_value;
+    Type type = (*parameters.begin()).type;
+    auto reference = type.as_reference();
+    if (reference)
+        type = reference->referred();
+    auto named = type.as_class();
+    if (!named || !(*named == c) || (constructor && !reference))
+        return none_value;
+    bool move = reference && !reference->is_lvalue();
+    if (constructor && move)
+        return CopyMember::MoveConstructor;
+    if (constructor)
+        return CopyMember::CopyConstructor;
+    if (move)
+        return CopyMember::MoveAssignment;
+    return CopyMember::CopyAssignment;
+}
+
+/* the qualification of the object its reference parameter refers to */
+static CvQualifiers source_qualifiers(Function f)
+{
+    Type type = (*f.parameters().begin()).type;
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    return type.qualifiers();
+}
+
+bool SpecialMemberRules::has_constructor_template(Context &context, Class c)
+{
+    bool found = false;
+    Name name = Name::constructor_of(Declaration(c).name());
+    for (Declaration d : context.lookup_in(c.members(), name))
+        found = found || d.as_template();
+    return found;
+}
+
+bool SpecialMemberRules::is_plain(Class c)
+{
+    if (auto known = c.is_plain())
+        return *known;
+    bool plain = !c.declares_copy_constructor() && !c.declares_assignment() &&
+                 !c.has_nontrivial_copy() && !c.destructor() &&
+                 !c.is_dynamic() && !has_constructor_template(context, c);
+    for (BaseClass base : c.bases())
+        plain = plain && is_plain(base.base);
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || !plain)
+            continue;
+        Type element = element_type(member->type());
+        auto inner = element.as_class();
+        plain = !element.as_reference() && !element.is_const() &&
+                (!inner || is_plain(*inner));
+    }
+    /* (its members' classes may be completed later in a class template's
+       instantiation) */
+    if (c.is_defined())
+        context.set_plain(c, plain);
+    return plain;
+}
+
+SpecialMemberRules::Selected
+SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
+                             CvQualifiers cv, CvQualifiers from, bool base)
+{
+    if (is_plain(inner) && !cv.volatile_ && !from.volatile_ &&
+        (is_constructor(kind) || !cv.const_))
+        return {.usable = true, .trivial = true, .constexpr_ = true};
+    /* (overload resolution and access from a member of `of`) */
+    EnteredScope member_of(context, of.members());
+    Location at = Declaration(of).where();
+    ValueCategory category = ValueCategory::Lvalue;
+    if (is_move(kind))
+        category = ValueCategory::Xvalue;
+    Expression argument = new (context)
+        DeclaredValue(at, Type::of_class(inner).qualified(from), category);
+    auto made = well_formed(context, [&]() -> Analysed<Expression> {
+        if (!is_constructor(kind))
+            return ExpressionRules(context).class_assignment(
+                at,
+                new (context)
+                    DeclaredValue(at, Type::of_class(inner).qualified(cv),
+                                  ValueCategory::Lvalue),
+                argument);
+        InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
+                                 .written = {},
+                                 .place = at};
+        if (base)
+            entity.kind = InitializedEntity::Kind::Base;
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(argument);
+        return InitializationRules(context, entity)
+            .construct(SyntaxElement(), at, inner, arguments);
+    });
+    if (!made)
+        return {.refused = true};
+    if (!*made)
+        return {};
+    Expression call = **made;
+    bool trivial = call.kind() != ExpressionKind::Construct &&
+                   call.kind() != ExpressionKind::MemberCall;
+    return {.usable = true,
+            .trivial = trivial,
+            .throwing = ExpressionRules::potentially_throwing(call),
+            .constexpr_ = trivial || call.called().constexpr_kind() !=
+                                         ConstexprKind::None};
+}
+
+/* the base classes whose subobjects a constructor ("potentially
+   constructed", [special]/7) or an assignment operator of `of` copies, in
+   the order it does */
+static void copied_bases(Class of, bool constructor,
+                         ScratchFrame<BaseClass> &bases)
+{
+    if (constructor && !of.is_abstract())
+        for (BaseClass base : of.virtual_bases())
+            bases.append(base);
+    for (BaseClass base : of.bases())
+        if (!base.virtual_ || !constructor)
+            bases.append(base);
+}
+
+/* [class.copy.ctor]/10: "A defaulted copy/move constructor for a class X
+   is defined as deleted ([dcl.fct.def.delete]) if X has" a potentially
+   constructed subobject that has no usable corresponding constructor or
+   destructor, a variant member with a non-trivial one or, copied, a member
+   of rvalue reference type; [class.copy.assign]/7 asks the same of the
+   assignment operators, and no const or reference member.  /11 and /9:
+   trivial when each subobject's is, in a class with no virtual function
+   and no virtual base */
+struct CopiedSubobject {
+    Subobject subobject;
+    Class class_;
+    CvQualifiers cv{};
+    CvQualifiers from{};
+};
+
+Function::Defaulted
+SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
+                                   Optional<DeletedBecause> *because)
+{
+    using Reason = DeletedBecause::Reason;
+    Function::Defaulted found;
+    bool constructor = is_constructor(kind);
+    bool union_ = of.key() == ClassKey::Union;
+    Optional<DeletedBecause> first;
+    ScratchFrame<BaseClass> bases(context.scratch);
+    copied_bases(of, constructor, bases);
+    ScratchFrame<CopiedSubobject> copied(context.scratch);
+    for (BaseClass base : bases)
+        copied.append(
+            {.subobject = {.base = base}, .class_ = base.base, .from = from});
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || first)
+            continue;
+        Subobject s{.member = member};
+        if (auto reference = member->type().as_reference()) {
+            if (!constructor)
+                first =
+                    DeletedBecause{.reason = Reason::Reference, .subobject = s};
+            else if (!reference->is_lvalue() && !is_move(kind))
+                first = DeletedBecause{.reason = Reason::RvalueReference,
+                                       .subobject = s};
+            continue;
+        }
+        Type element = element_type(member->type());
+        CvQualifiers cv = element.qualifiers();
+        CvQualifiers source = from;
+        source.const_ = cv.const_ || (from.const_ && !member->is_mutable());
+        source.volatile_ = from.volatile_ || cv.volatile_;
+        if (auto inner = element.as_class())
+            copied.append(
+                {.subobject = s, .class_ = *inner, .cv = cv, .from = source});
+        else if (cv.const_ && !constructor)
+            first = DeletedBecause{.reason = Reason::Const, .subobject = s};
+    }
+    for (CopiedSubobject each : copied) {
+        bool base = each.subobject.base.has_value();
+        Selected one =
+            selected(of, each.class_, kind, each.cv, each.from, base);
+        found.refused = found.refused || one.refused;
+        if (one.refused || first)
+            continue;
+        DeletedBecause why{.reason = Reason::Member,
+                           .subobject = each.subobject,
+                           .class_ = each.class_};
+        if (union_ && one.usable && !one.trivial)
+            why.reason = Reason::Variant;
+        else if (one.usable)
+            why.reason = Reason::Destructor;
+        if (!one.usable || (union_ && !one.trivial) ||
+            (constructor && !is_destructible(of, each.class_, base)))
+            first = why;
+        found.trivial = found.trivial && one.trivial;
+        found.throwing = found.throwing || one.throwing;
+        found.constexpr_ = found.constexpr_ && one.constexpr_;
+    }
+    found.defined_deleted = first.has_value();
+    if (of.is_dynamic())
+        found.trivial = false;
+    if (of.has_virtual_bases())
+        found.constexpr_ = false;
+    if (because)
+        *because = first;
+    return found;
+}
+
+/* [class.copy.ctor]/7: the form X::X(const X&) "if each potentially
+   constructed subobject of a class type M (or array thereof) has a copy
+   constructor whose first parameter is of type const M& or const volatile
+   M&", else X::X(X&); [class.copy.assign]/2 says the same of its operator,
+   or M's takes an M */
+bool SpecialMemberRules::copies_from_const(Class of, CopyMember kind)
+{
+    ScratchFrame<Class> classes(context.scratch);
+    for (BaseClass base : of.bases())
+        classes.append(base.base);
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = element_type(member->type()).as_class())
+                classes.append(*inner);
+    bool all = true;
+    for (Class inner : classes) {
+        if (is_plain(inner))
+            continue;
+        declare_copies(inner);
+        uint32_t taking_const = 0;
+        uint32_t copies = 0;
+        for (Declaration d : inner.members()) {
+            auto f = d.as_function();
+            if (!f || copy_member(*f, inner) != Optional<CopyMember>(kind))
+                continue;
+            copies++;
+            auto reference = (*f->parameters().begin()).type.as_reference();
+            taking_const += static_cast<uint32_t>(!reference ||
+                                                  source_qualifiers(*f).const_);
+        }
+        all = all && (taking_const || !copies);
+    }
+    return all;
+}
+
+void SpecialMemberRules::declare_copy(Class of, CopyMember kind, bool deleted)
+{
+    CvQualifiers from;
+    if (!is_move(kind))
+        from.const_ = copies_from_const(of, kind);
+    Function::Defaulted found = defaulted_copy(of, kind, from);
+    found.defined_deleted = found.defined_deleted || deleted;
+    /* [class.copy.ctor]/8.5 (Note 3), [over.match.funcs]/8: a deleted move
+       member is not one overload resolution considers */
+    if (is_move(kind) && found.defined_deleted && !found.refused)
+        return;
+    Location at = Declaration(of).where();
+    Type object = Type::of_class(of);
+    FunctionParameters parameters = context.parameters_start();
+    context.add_parameter(
+        parameters,
+        {.type = context.reference_to(object.qualified(from), !is_move(kind)),
+         .where = at,
+         .name = none_value});
+    Name name = assignment_name();
+    Type returns = context.reference_to(object, true);
+    if (is_constructor(kind)) {
+        name = Name::constructor_of(Declaration(of).name());
+        returns = Type::fundamental(FundamentalType::Void);
+    }
+    EnteredScope members(context, of.members());
+    Function declared = context.declare_function(
+        at, name, returns, parameters, false, ConstexprKind::None, false);
+    declared.mark_implicit(context, is_constructor(kind));
+    context.member_accessed(declared, MemberAccess::Public, false);
+    declared.settle_defaulted(context, found);
+}
+
+/* [class.copy.ctor]/6: "If the class definition does not explicitly declare
+   a copy constructor, a non-explicit one is declared implicitly.  If the
+   class definition declares a move constructor or move assignment operator,
+   the implicitly declared copy constructor is defined as deleted"; /8: a
+   move constructor is, "as defaulted if and only if" no copy member, move
+   assignment operator or destructor is user-declared; [class.copy.assign]/2,
+   /4 of the operators */
+void SpecialMemberRules::declare_copies(Class c)
+{
+    if (!c.is_defined() || Type::of_class(c).is_dependent() ||
+        !context.mark_copies_declared(c))
+        return;
+    std::array<bool, 4> declared{};
+    OwnedArray<Function> defaulted;
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (!f)
+            continue;
+        auto kind = copy_member(*f, c);
+        if (!kind)
+            continue;
+        declared[static_cast<size_t>(*kind)] = true;
+        if (f->is_defaulted())
+            defaulted.append(*f);
+    }
+    for (Function f : defaulted) {
+        CopyMember kind = *copy_member(f, c);
+        Function::Defaulted found =
+            defaulted_copy(c, kind, source_qualifiers(f));
+        found.ignored = is_move(kind) && found.defined_deleted;
+        f.settle_defaulted(context, found);
+    }
+    bool moves = declared[static_cast<size_t>(CopyMember::MoveConstructor)] ||
+                 declared[static_cast<size_t>(CopyMember::MoveAssignment)];
+    bool any = moves ||
+               declared[static_cast<size_t>(CopyMember::CopyConstructor)] ||
+               declared[static_cast<size_t>(CopyMember::CopyAssignment)] ||
+               c.destructor();
+    for (CopyMember kind :
+         {CopyMember::CopyConstructor, CopyMember::MoveConstructor,
+          CopyMember::CopyAssignment, CopyMember::MoveAssignment}) {
+        if (declared[static_cast<size_t>(kind)] || (is_move(kind) && any))
+            continue;
+        declare_copy(c, kind, moves);
+    }
+    /* [abi:non-trivial-parameters]: a non-trivial copy or move constructor
+       or destructor, or no copy or move constructor that is not deleted */
+    uint32_t usable = 0;
+    bool nontrivial = c.has_nontrivial_destructor();
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        auto kind = Optional<CopyMember>();
+        if (f && f->is_constructor() && !f->is_deleted())
+            kind = copy_member(*f, c);
+        if (!kind)
+            continue;
+        usable++;
+        nontrivial = nontrivial || !f->is_defaulted() || !f->is_trivial();
+    }
+    context.set_nontrivial_for_calls(c, nontrivial || !usable);
+}
+
+void SpecialMemberRules::prepare_calls(Type type)
+{
+    if (auto c = type.as_class())
+        if (!c->is_nontrivial_for_calls())
+            declare_copies(*c);
+}
+
+void SpecialMemberRules::prepare_calls(Function f)
+{
+    prepare_calls(f.return_type());
+    for (Parameter parameter : f.parameters())
+        prepare_calls(parameter.type);
+}
+
+/* [class.prop]/1: "each eligible copy constructor, move constructor, copy
+   assignment operator, and move assignment operator is trivial", and the
+   destructor; [ext:clang_type_traits] a deleted one is trivial too, and
+   none has to be left */
+bool SpecialMemberRules::is_trivially_copyable(Class c)
+{
+    if (c.has_nontrivial_destructor())
+        return false;
+    if (is_plain(c))
+        return true;
+    declare_copies(c);
+    bool trivial = !c.is_dynamic();
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (f && !f->is_deleted() && copy_member(*f, c))
+            trivial = trivial && f->is_defaulted() && f->is_trivial();
+    }
+    return trivial;
+}
+
+/* the glvalue `object` as an xvalue: what "static_cast<T&&>(x.m)" is
+   ([class.copy.ctor]/14) */
+static Expression moved(Context &context, Location at, Expression object)
+{
+    return new (context)
+        GlvalueCast(at, object, object.type(), ValueCategory::Xvalue,
+                    ConversionKind::Identity, WrittenCast::Implicit);
+}
+
+/* [class.copy.ctor]/14: "The implicitly-defined copy/move constructor for a
+   non-union class X performs a memberwise copy/move of its bases and
+   members": the mem-initializers it stands for */
+Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
+                                              Location at, Expression from)
+{
+    Class c = *f.object_class();
+    OwnedArray<Declaration> initialized;
+    OwnedArray<Expression> values;
+    ScratchFrame<BaseClass> bases(context.scratch);
+    copied_bases(c, true, bases);
+    for (BaseClass base : bases) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Base,
+                      .written = {},
+                      .place = at});
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(new (context) BaseSubobject(from, base.base));
+        auto value =
+            initialization.construct(SyntaxElement(), at, base.base, arguments);
+        if (!value)
+            return value.failure();
+        initialized.append(base.base);
+        values.append(*value);
+    }
+    ExpressionRules expressions(context);
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        Expression source =
+            expressions.data_member_access(at, from, *member, false);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Return,
+                      .written = {},
+                      .place = at});
+        if (type.as_array()) {
+            Type element = element_type(type);
+            auto inner = element.as_class();
+            if (inner && !selected(c, *inner, kind, element.qualifiers(),
+                                   source.type().qualifiers(), false)
+                              .trivial)
+                return context.not_yet(at, "class.copy.ctor",
+                                       "copying an array of a class with a "
+                                       "non-trivial copy constructor");
+            initialized.append(d);
+            values.append(new (context) ArrayValue(source));
+            continue;
+        }
+        if (auto reference = type.as_reference();
+            reference && !reference->is_lvalue())
+            source = moved(context, at, source);
+        if (!type.as_reference())
+            type = type.unqualified();
+        auto value = initialization.copy_initialize(type, source);
+        if (!value)
+            return value.failure();
+        initialized.append(d);
+        values.append(*value);
+    }
+    f.set_member_initializers(
+        context,
+        CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
+        CheckedSpan<const Expression>(values.data(), values.size()));
+    return done;
+}
+
+/* [class.copy.assign]/12: "The implicitly-defined copy/move assignment
+   operator for a non-union class X performs memberwise copy/move
+   assignment of its subobjects.  The direct base classes of X are assigned
+   first, in the order of their declaration in the base-specifier-list, and
+   then the immediate non-static data members of X are assigned, in the
+   order in which they were declared in the class definition." */
+Checked
+SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
+                                        Expression from,
+                                        ScratchFrame<Statement> &statements)
+{
+    ExpressionRules expressions(context);
+    auto this_ = expressions.this_expression(at);
+    if (!this_)
+        return this_.failure();
+    Class c = *from.type().as_class();
+    Expression object =
+        new (context) Indirection(at, *this_, Type::of_class(c));
+    for (BaseClass base : c.bases()) {
+        auto assigned = expressions.class_assignment(
+            at, new (context) BaseSubobject(object, base.base),
+            new (context) BaseSubobject(from, base.base), true);
+        if (!assigned)
+            return assigned.failure();
+        statements.append(new (context) ExpressionStatementNode(at, *assigned));
+    }
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Expression left =
+            expressions.data_member_access(at, object, *member, false);
+        Expression right =
+            expressions.data_member_access(at, from, *member, false);
+        Analysed<Expression> assigned = left;
+        if (member->type().as_array()) {
+            Type element = element_type(member->type());
+            auto inner = element.as_class();
+            if (inner && !selected(c, *inner, kind, element.qualifiers(),
+                                   right.type().qualifiers(), false)
+                              .trivial)
+                return context.not_yet(at, "class.copy.assign",
+                                       "assigning an array of a class with a "
+                                       "non-trivial assignment operator");
+            assigned = Expression(new (context) AssignmentExpression(
+                at, left, right, right, none_value));
+        } else if (left.type().as_class()) {
+            assigned = expressions.class_assignment(at, left, right, true);
+        } else {
+            assigned =
+                expressions.assignment_values(at, none_value, left, right);
+        }
+        if (!assigned)
+            return assigned.failure();
+        statements.append(new (context) ExpressionStatementNode(at, *assigned));
+    }
+    statements.append(new (context) ReturnNode(at, object));
+    return done;
+}
+
+bool SpecialMemberRules::is_copy_member(Function f)
+{
+    auto of = f.object_class();
+    return of && copy_member(f, *of);
+}
+
+Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
+{
+    Class of = *f.object_class();
+    CopyMember kind = *copy_member(f, of);
+    CvQualifiers from = source_qualifiers(f);
+    Function::Defaulted found = defaulted_copy(of, kind, from);
+    if (found.refused)
+        return context.refused_quietly();
+    if (found.defined_deleted) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.default",
+            "defaulting this {} would delete it after its first declaration",
+            spelled(kind));
+        deleted_copy_because(of, kind, from);
+        return failed;
+    }
+    if (of.key() == ClassKey::Union)
+        return context.not_yet(at, "class.copy.ctor",
+                               "the definition of a union's copy member");
+    return define_memberwise(f, kind);
+}
+
+Checked SpecialMemberRules::define_defaulted(Function f)
+{
+    auto of = f.object_class();
+    if (!of || f.body() || f.is_trivial() || context.unevaluated)
+        return done;
+    auto kind = copy_member(f, *of);
+    if (!kind)
+        return done;
+    return define_memberwise(f, *kind);
+}
+
+Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
+{
+    Class of = *f.object_class();
+    Location at = f.where();
+    Parameter parameter = *f.parameters().begin();
+    FunctionParameters declared = f.declared_parameters();
+    FunctionParameters named = context.parameters_start();
+    named.non_throwing = declared.non_throwing;
+    named.noexcept_written = declared.noexcept_written;
+    named.object_cv = declared.object_cv;
+    context.add_parameter(
+        named,
+        {.type = parameter.type, .where = at, .name = context.name_of("")});
+    EnteredScope members(context, of.members());
+    FunctionScope scope(context, f.return_type(), context.parameter_list(named),
+                        f);
+    Scope parameter_scope = context.scope();
+    Expression from = new (context)
+        VariableName(at, *(*parameter_scope.begin()).as_variable());
+    if (is_move(kind))
+        from = moved(context, at, from);
+    ScratchFrame<Statement> statements(context.scratch);
+    Checked made = done;
+    if (is_constructor(kind))
+        made = copied_subobjects(f, kind, at, from);
+    else
+        made = assigned_subobjects(kind, at, from, statements);
+    if (!made)
+        return made;
+    f.define(context, new (context) CompoundNode(at, statements), named,
+             parameter_scope);
+    return done;
+}
+
+Failed SpecialMemberRules::deleted_used(Location at, Function f)
+{
+    Class c = *f.object_class();
+    CopyMember kind = *copy_member(f, c);
+    Failed failed{};
+    if (is_constructor(kind))
+        failed = context.ill_formed(at, "class.copy.ctor",
+                                    "call to implicitly-deleted {} of '{}'",
+                                    spelled(kind), Declaration(c));
+    else
+        failed = context.ill_formed(
+            at, "class.copy.assign",
+            "object of type '{}' cannot be assigned because its {} is "
+            "implicitly deleted",
+            Declaration(c), spelled(kind));
+    deleted_copy_because(f);
+    return failed;
+}
+
+void SpecialMemberRules::deleted_copy_because(Function f)
+{
+    Class c = *f.object_class();
+    Declaration of(c);
+    CopyMember kind = *copy_member(f, c);
+    if (!f.is_implicit())
+        context.note(f.where(), "explicitly defaulted function was implicitly "
+                                "deleted here");
+    /* (of an implicit one, a declared move member first) */
+    if (f.is_implicit())
+        for (Declaration d : c.members()) {
+            auto other = d.as_function();
+            auto declared = Optional<CopyMember>();
+            if (other && !other->is_implicit())
+                declared = copy_member(*other, c);
+            if (!declared || !is_move(*declared))
+                continue;
+            context.note(other->where(),
+                         "{} is implicitly deleted because '{}' has a "
+                         "user-declared {}",
+                         spelled(kind), of, spelled(*declared));
+            return;
+        }
+    deleted_copy_because(c, kind, source_qualifiers(f));
+}
+
+/* the first subobject that deletes the copy member `kind` of `c` */
+void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
+                                              CvQualifiers from)
+{
+    using Reason = DeletedBecause::Reason;
+    Declaration of(c);
+    Optional<DeletedBecause> because;
+    (void)defaulted_copy(c, kind, from, &because);
+    if (!because)
+        return;
+    const Subobject &s = because->subobject;
+    if (because->reason == Reason::Reference ||
+        because->reason == Reason::Const) {
+        const char *is = "reference type";
+        if (because->reason == Reason::Const)
+            is = "const-qualified type";
+        context.note(s.member->where(),
+                     "{} of '{}' is implicitly deleted because field '{}' is "
+                     "of {} '{}'",
+                     spelled(kind), of, s.member->name(), is, s.member->type());
+        return;
+    }
+    if (because->reason == Reason::RvalueReference) {
+        context.note(s.member->where(),
+                     "copy constructor of '{}' is implicitly deleted because "
+                     "field '{}' is of rvalue reference type '{}'",
+                     of, s.member->name(), s.member->type());
+        return;
+    }
+    /* (which of the subobject's is meant: the first of its kind) */
+    Class inner = *because->class_;
+    Optional<Function> chosen;
+    const char *what = spelled(kind);
+    if (because->reason == Reason::Destructor) {
+        chosen = inner.destructor();
+        what = "destructor";
+    } else {
+        for (Declaration d : inner.members())
+            if (auto g = d.as_function();
+                g && !chosen &&
+                copy_member(*g, inner) == Optional<CopyMember>(kind))
+                chosen = g;
+        /* (a move member it does not have: the copy one) */
+        for (Declaration d : inner.members())
+            if (auto g = d.as_function(); g && !chosen && is_move(kind))
+                if (auto other = copy_member(*g, inner);
+                    other && is_constructor(*other) == is_constructor(kind))
+                    chosen = g;
+    }
+    const char *has = "no";
+    if (because->reason == Reason::Variant)
+        has = "a non-trivial";
+    else if (chosen && chosen->is_deleted())
+        has = "a deleted";
+    else if (chosen || because->reason == Reason::Destructor)
+        has = "an inaccessible";
+    if (s.base)
+        context.note(s.base->where,
+                     "{} of '{}' is implicitly deleted because base class "
+                     "'{}' has {} {}",
+                     spelled(kind), of, Declaration(inner), has, what);
+    else if (because->reason == Reason::Variant)
+        context.note(s.member->where(),
+                     "{} of '{}' is implicitly deleted because variant field "
+                     "'{}' has {} {}",
+                     spelled(kind), of, s.member->name(), has, what);
+    else
+        context.note(s.member->where(),
+                     "{} of '{}' is implicitly deleted because field '{}' has "
+                     "{} {}",
+                     spelled(kind), of, s.member->name(), has, what);
+    if (!chosen || !chosen->is_deleted())
+        return;
+    if (chosen->is_defaulted() && copy_member(*chosen, inner))
+        deleted_copy_because(*chosen);
+    else
+        context.note(chosen->where(),
+                     "'{}' has been explicitly marked deleted here",
+                     chosen->name());
+}
+
+} // namespace cplusplus::sema2

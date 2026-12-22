@@ -988,6 +988,9 @@ void DeclarationRules::member_function_definition(
         !noreturn_declared(*meaning, written.attribute_specifier_seq(),
                            *declared, true))
         return;
+    Function(*declared).mark_inline(context);
+    if (specifiers.explicit_)
+        Function(*declared).mark_explicit(context);
     /* [dcl.fct.def.delete]/1: a member deleted in its class (its first
        declaration: [class.mem]/5 declares a member once) has no body to
        analyse once the class is complete */
@@ -1001,9 +1004,6 @@ void DeclarationRules::member_function_definition(
                                    *context.scope().owner()->as_class());
         return;
     }
-    Function(*declared).mark_inline(context);
-    if (specifiers.explicit_)
-        Function(*declared).mark_explicit(context);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});

@@ -402,6 +402,11 @@ class Context : public Diagnostics
        instantiated": those of the classes a program makes objects of are,
        at its end ([impl.clang]).  `c` is one, and so are its bases and its
        members' classes; they are listed in the order marked */
+    /* [special]/1: `c`'s implicit copy and move members are declared from
+       here on; false: they were */
+    bool mark_copies_declared(Class c);
+    void set_nontrivial_for_calls(Class c, bool nontrivial);
+    void set_plain(Class c, bool plain);
     void mark_constructed(Class c, Location at);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */

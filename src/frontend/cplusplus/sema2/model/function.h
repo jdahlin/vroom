@@ -207,6 +207,15 @@ class Function : public Declaration
        declaration": a special member function defaulted there, defined
        as the implicit one would be */
     bool is_defaulted() const;
+    /* [special]/1: implicitly declared, as defaulted */
+    bool is_implicit() const;
+    /* of a defaulted copy or move member whose class's are declared
+       (SpecialMemberRules::declare_copies): [class.copy.ctor]/11,
+       [class.copy.assign]/9: trivial; [over.match.funcs]/8: a defaulted
+       move member "defined as deleted", ignored; its analysis refused */
+    bool is_trivial() const;
+    bool is_ignored() const;
+    bool is_refused() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
@@ -292,6 +301,19 @@ class Function : public Declaration
     void set_member_initializers(Context &context,
                                  CheckedSpan<const Declaration> initialized,
                                  CheckedSpan<const Expression> initializers);
+
+    /* [special]/1: implicitly declared: defaulted, inline */
+    void mark_implicit(Context &context, bool constructor);
+    /* what a defaulted copy or move member was found to be */
+    struct Defaulted {
+        bool defined_deleted = false;
+        bool trivial = true;
+        bool throwing = false;
+        bool constexpr_ = true;
+        bool ignored = false;
+        bool refused = false;
+    };
+    void settle_defaulted(Context &context, const Defaulted &found);
 
   private:
     /* its record, to change in place (context/function.cpp: the context
