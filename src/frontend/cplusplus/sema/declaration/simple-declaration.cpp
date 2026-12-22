@@ -2349,6 +2349,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
              x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
+        thread_locals_declared = true;
         x.cxx_thread_local |= s.cxx_thread_local;
     }
     if (r == AnalysisResult::WellFormed && !s.c11_thread_local && variable &&

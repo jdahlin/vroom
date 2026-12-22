@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -220,9 +221,12 @@ struct PrefixCompile {
 
 // A group of compiles that differ only in their files, and the headers enough
 // of their sources include.
+class Scanner;
+
 struct PrefixGroup {
-    std::vector<std::string> common; // argv without the per-file words
-    std::string header;              // the prefix file, written and checked
+    std::shared_ptr<Scanner> scanner; // for these options
+    std::vector<std::string> common;  // argv without the per-file words
+    std::string header;               // the prefix file, written and checked
     struct Member {
         Edge *edge;
         std::string source, object, depfile, target;

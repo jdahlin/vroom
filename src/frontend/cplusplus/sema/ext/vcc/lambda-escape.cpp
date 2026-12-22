@@ -87,14 +87,16 @@ void SemanticAnalysis::lambda_escapes(TokenIndex at, const char *how)
    found when the unit is analysed (instantiations included) */
 void SemanticAnalysis::report_lambda_escapes()
 {
+    /* read as const: a shared prefix's entity read through the table itself
+       is copied to this unit first, and this reads every entity */
+    const Entities &entities = entity_table;
     for (sema::Declared entity : declared_from(1)) {
-        const Entity &x = entity_table[entity];
+        const Entity &x = entities[entity];
         if (!x.first_declaration)
             continue;
         const char *how = "";
         if (x.kind == Entity::Kind::Variable && x.nonstatic_member) {
-            if (!x.base_subobject &&
-                !entity_table[x.enclosing].details().lambda &&
+            if (!x.base_subobject && !entities[x.enclosing].details().lambda &&
                 is_reference_closure_type(x.type))
                 how = "field";
         } else if (x.kind == Entity::Kind::Variable && !x.automatic &&
@@ -102,7 +104,7 @@ void SemanticAnalysis::report_lambda_escapes()
                    is_reference_closure_type(x.type)) {
             how = "static";
         } else if (x.kind == Entity::Kind::Function && !x.implicit &&
-                   !entity_table[x.enclosing].details().lambda &&
+                   !entities[x.enclosing].details().lambda &&
                    type_table[x.type.unqualified()].kind ==
                        Type::Kind::Function &&
                    is_reference_closure_type(
@@ -111,7 +113,7 @@ void SemanticAnalysis::report_lambda_escapes()
         }
         if (!*how)
             continue;
-        SyntaxElement n = entity_table.declaration(x.first_declaration).node;
+        SyntaxElement n = entities.declaration(x.first_declaration).node;
         /* (a deduction guide returns a type that is no object's) */
         bool guide = n.is(SyntaxKind::DeductionGuide);
         if (n.is(SyntaxKind::TemplateDeclaration))

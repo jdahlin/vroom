@@ -5,6 +5,7 @@
  * Split from declared-templates.cpp, which has [temp.pre]'s declarations of
  * templates and what the kinds share.
  */
+#include <utility>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -1190,7 +1191,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (!parameters.empty())
         equivalent_partial_specializations(function_templates.size());
     if (function_templates.back().entity.index() < prefix_entities)
-        later_partial_specialization = true;
+        later_class_specializations.append(function_templates.size() - 1);
     return AnalysisResult::WellFormed;
 }
 
@@ -1584,6 +1585,76 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
         ordering->ignored_expansion = true;
     }
     return true;
+}
+
+bool SemanticAnalysis::type_could_match(QualifiedType p, QualifiedType a) const
+{
+    if (!depends_on_template_parameter(p))
+        return p == a;
+    const Entities &entities = entity_table;
+    const struct Type &pr = type_table[p.unqualified()];
+    const struct Type &ar = type_table[a.unqualified()];
+    if (pr.kind == Type::Kind::Pointer ||
+        pr.kind == Type::Kind::LvalueReference ||
+        pr.kind == Type::Kind::RvalueReference)
+        return ar.kind == pr.kind && p.cv() == a.cv() &&
+               type_could_match(pr.operand, ar.operand);
+    /* [temp.deduct.type]/8's TT<T>: a specialization of the same class
+       template, as deduce_type asks */
+    if (pr.kind != Type::Kind::Dependent || !entities[pr.entity].instantiation)
+        return true;
+    Optional<sema::Declared> pt = specialized_template(pr.entity);
+    if (!pt || template_template_parameter(pt.value()))
+        return true;
+    TemplateRef named = entities[pt].template_record;
+    if (!named || function_templates[named].is_alias)
+        return true;
+    if (ar.kind != Type::Kind::ClassType || !entities[ar.entity].instantiation)
+        return false;
+    Optional<sema::Declared> at = specialized_template(ar.entity);
+    return !at || at.value() == pt.value();
+}
+
+bool SemanticAnalysis::argument_could_match(const TemplateArgument &p,
+                                            const TemplateArgument &a) const
+{
+    if (p.kind != a.kind)
+        return false;
+    if (p.kind == TemplateArgument::KindT::Type)
+        return type_could_match(p.type, a.type);
+    /* (a pack's elements are not compared; a value or template that names a
+       parameter is deduced) */
+    if (p.kind == TemplateArgument::KindT::Pack || p.template_entity)
+        return true;
+    return p.value == a.value;
+}
+
+bool SemanticAnalysis::later_specialization_could_match(uint32_t partial) const
+{
+    const FunctionTemplate &s = function_templates.at_index(partial);
+    EntityIndex primary = function_templates[s.primary].entity;
+    const Entity &x = std::as_const(entity_table)[primary];
+    /* a member template's specializations are recorded under each enclosing
+       specialization's own member: not told apart here */
+    if (!x.enclosing.is_global() &&
+        std::as_const(entity_table)[x.enclosing].kind !=
+            Entity::Kind::NamespaceEntity)
+        return true;
+    for (uint32_t i = 0; i < prefix_instantiations; i++) {
+        const InstantiationRecord &r = instantiations.at_index(i);
+        if (r.unmatched || !r.template_entity ||
+            index_of(r.template_entity) != primary ||
+            r.argument_count != s.pattern_count)
+            continue;
+        bool could = true;
+        for (uint32_t k = 0; could && k < s.pattern_count; k++)
+            could =
+                argument_could_match(template_arguments[s.first_pattern + k],
+                                     template_arguments[r.first_argument + k]);
+        if (could)
+            return true;
+    }
+    return false;
 }
 
 /* -fcxx-prefix-checked: a partial specialization chosen is one the file

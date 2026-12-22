@@ -1096,10 +1096,11 @@ AnalysisResult SemanticAnalysis::rematch_class_pattern(SyntaxRef at,
 
 void SemanticAnalysis::complete_instantiation(sema::Class c)
 {
-    if (!c.index() || entity_table[c].kind != Entity::Kind::ClassType)
+    const Entities &entities = entity_table;
+    if (!c.index() || entities[c].kind != Entity::Kind::ClassType)
         return;
-    const Entity &x = entity_table[c];
-    if (x.defined || entity_table[c].details().size)
+    const Entity &x = entities[c];
+    if (x.defined || entities[c].details().size)
         return;
     if (!x.instantiation) {
         complete_member_class(c);
@@ -1131,7 +1132,7 @@ void SemanticAnalysis::complete_instantiation(sema::Class c)
            names it again, where the template defines it now */
         const InstantiationRecord record = instantiations.at_index(index);
         const TemplateRef class_template =
-            entity_table[record.template_entity].template_record;
+            entities[record.template_entity].template_record;
         /* [temp.class.spec.match]: a partial or explicit specialization
            declared since it was named may define it, the primary
            template being declared only (LLVM's
@@ -1964,34 +1965,33 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
        its class's explicit instantiation leaves implicit */
     bool excluded = false;
-    if (name && lookup_id != entity_table[scope].name) {
+    if (name && lookup_id != entities[scope].name) {
         Optional<sema::Declared> named = find_declared(scope, lookup_id);
         excluded = named && entities[named].gnu_flags.has(
                                 GnuFlag::ExcludeFromExplicitInstantiation);
     }
-    if (entity_table[scope].details().explicitly_instantiated ==
+    if (entities[scope].details().explicitly_instantiated ==
             EntityDetails::InstantiationKind::Definition &&
         explicit_definition && !excluded)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not
        needed by one [impl.clang] */
-    bool vtable_elsewhere =
-        entity_table[scope].details().explicitly_instantiated ==
-        EntityDetails::InstantiationKind::Declaration;
-    if (name && lookup_id == entity_table[scope].name) {
+    bool vtable_elsewhere = entities[scope].details().explicitly_instantiated ==
+                            EntityDetails::InstantiationKind::Declaration;
+    if (name && lookup_id == entities[scope].name) {
         if (Optional<sema::Declared> found =
-                declared_or_none(entity_table[scope].details().destructor)) {
+                declared_or_none(entities[scope].details().destructor)) {
             sema::Declared d = found.value();
-            if (entity_table[d].member_definition_needed ||
-                (entity_table[d].virtual_ && !vtable_elsewhere) ||
+            if (entities[d].member_definition_needed ||
+                (entities[d].virtual_ && !vtable_elsewhere) ||
                 (explicit_definition &&
                  explicitly_instantiated(d) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
         }
         for (sema::Function constructor : constructors_of(scope.to_class()))
-            if (entity_table[constructor].member_definition_needed ||
+            if (entities[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(declared_of(constructor)) ==
                      EntityDetails::InstantiationKind::Definition))
@@ -2015,8 +2015,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             signature(overload).parameter_count() !=
                 static_cast<uint32_t>(written))
             continue;
-        if (entity_table[overload].member_definition_needed ||
-            (entity_table[overload].virtual_ && !entity_table[overload].pure &&
+        if (entities[overload].member_definition_needed ||
+            (entities[overload].virtual_ && !entities[overload].pure &&
              !vtable_elsewhere) ||
             (explicit_definition &&
              explicitly_instantiated(declared_of(overload)) ==
@@ -2197,7 +2197,7 @@ bool SemanticAnalysis::emitted_functions_needed()
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
             !x.nonstatic_member && !x.automatic && !x.enclosing.is_global() &&
-            entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
+            entities[x.enclosing].kind == Entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
             continue;
         }
@@ -2264,12 +2264,16 @@ void SemanticAnalysis::instantiate_so_far(bool all)
     record_searches = false;
     for (uint64_t key : early_searched)
         early_found.append(bound_signature(key));
+    prefix_instantiations = instantiations.size();
 }
 
 bool SemanticAnalysis::early_instantiation_changed() const
 {
     if (later_partial_specialization)
         return true;
+    for (uint32_t partial : later_class_specializations)
+        if (later_specialization_could_match(partial))
+            return true;
     for (size_t i = 0; i < early_found.size(); i++)
         if (bound_signature(early_searched[i]) != early_found[i])
             return true;
@@ -2357,13 +2361,13 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
-                         !entity_table[b.function].member_definition_needed &&
+            if (!b.c || (b.function && !entities[b.function].virtual_ &&
+                         !entities[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
             postponed_bodies[i].c = {};
-            if (b.function)
+            if (b.function && entities[b.function].member_body_deferred)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
             enter_instantiation(context, b.scope.value(), b.declaration);

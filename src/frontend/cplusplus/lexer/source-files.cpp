@@ -308,6 +308,8 @@ void SourceFiles::share_from(const SourceFiles &base)
     scratch_space = 0;
     scratch_capacity = 0;
     conversion.lex.share_from(base.conversion.lex);
+    /* a name keeps the number the prefix's tree and tables hold */
+    identifiers.clone_from(base.identifiers);
 }
 
 void SourceFiles::place(Entry &e)

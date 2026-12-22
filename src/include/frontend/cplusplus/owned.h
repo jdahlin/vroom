@@ -737,10 +737,11 @@ template <typename T> class ScratchFrame
     /* the T this frame appended i-th */
     T *at(size_t i) const
     {
-        /* reinterpret_cast: the bytes are a T's, memcpy'd there by append
+        /* the bytes are a T's, memcpy'd there by append
            at T's alignment (T is trivially copyable, an implicit-lifetime
            type) */
-        return reinterpret_cast<T *>(&scratch.bytes[first + i * sizeof(T)]);
+        return static_cast<T *>(
+            static_cast<void *>(&scratch.bytes[first + i * sizeof(T)]));
     }
 
     Scratch &scratch;

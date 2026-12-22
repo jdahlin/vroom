@@ -238,6 +238,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
        detail_texts (the prefix keeps them alive), and member_name_counts
        and function_state, which are of a class or function being analysed */
     prefix_entities = base.prefix_entities;
+    prefix_instantiations = base.prefix_instantiations;
     prefix_tokens = base.prefix_tokens;
     prefix_declared_names = base.prefix_declared_names;
     prefix_lazy = base.prefix_lazy;
@@ -259,6 +260,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     declaration_refusals = base.declaration_refusals;
     unknown_scopes_pending.clone_from(base.unknown_scopes_pending);
     body_failures.clone_from(base.body_failures);
+    thread_locals_declared = base.thread_locals_declared;
     target_strings.clear();
     if (base.target_strings.size())
         common::buffer_append(target_strings.get(), base.target_strings.data(),

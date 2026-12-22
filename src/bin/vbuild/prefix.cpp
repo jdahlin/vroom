@@ -318,7 +318,9 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
         if (g.members.size() < 2 * kShared)
             continue;
         // per header: in how many sources, and the sum of its places
-        Scanner scan(g.common);
+        // (kept: run_prefix_group asks about the same files)
+        g.scanner = std::make_shared<Scanner>(g.common);
+        Scanner &scan = *g.scanner;
         std::unordered_map<std::string, std::pair<size_t, size_t>> seen;
         for (const PrefixGroup::Member &m : g.members) {
             size_t place = 0;
@@ -445,7 +447,7 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     // are reported at once, so that they compile beside the batch.
     // (a compile that failed with the prefix is not tried again while its
     // fingerprint stands)
-    Scanner scan(g.common);
+    Scanner &scan = *g.scanner;
     std::vector<size_t> may;
     for (size_t i = 0; i < g.members.size(); i++) {
         uint64_t now = scan.fingerprint(g.members[i].source);
@@ -459,64 +461,121 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     if (may.empty())
         return;
     name_thread("pfx", "build");
-    if (!make_prefix(g, jobs)) {
-        for (size_t i : may)
+    // A prefix not yet checked is analysed while its check compiles, and
+    // thrown away if that fails: nearly every list of headers passes
+    std::vector<char> told(g.members.size(), 0);
+    auto reject = [&](size_t i) {
+        if (!told[i])
             done(context, i, false, std::string());
-        return;
-    }
-    // what the prefix holds, and which compiles may use it
-    std::set<std::string> prefix;
-    scan.closure(g.header, &prefix);
-    for (size_t i : may) {
-        std::set<std::string> reached;
-        scan.closure(g.members[i].source, &reached);
-    }
-    std::vector<std::string> system =
-        cached_system_headers(g, scan.system_names(), jobs);
-    if (system.empty() && !scan.system_names().empty()) {
-        for (size_t i : may)
-            done(context, i, false, std::string());
-        return;
-    }
-    scan.read_system(system, g.header + ".compiler-words");
-    prefix.erase(absolute_path(g.header));
-    std::unordered_set<std::string> names = scan.identifiers(prefix);
+        told[i] = 1;
+    };
+    auto reject_all = [&](const std::vector<size_t> &members) {
+        for (size_t i : members)
+            reject(i);
+    };
+    std::string found = g.header + ".found";
     std::vector<size_t> use; // the members compiled with it, by job
-    for (size_t i : may)
-        if (!scan.redefines_before(g.members[i].source, prefix, names))
-            use.push_back(i);
-        else
-            done(context, i, false, std::string());
-    if (use.empty())
-        return;
-    const PrefixGroup::Member &first = g.members[use[0]];
-    std::vector<std::string> build_args(g.common.begin(), g.common.end());
-    build_args.push_back("-fcxx-prefix-early");
-    build_args.push_back("-fcxx-prefix-checked");
-    build_args.push_back("-fcxx-prefix=" + g.header);
-    build_args.push_back("-fsyntax-only");
-    build_args.push_back(first.source);
-    std::vector<char *> build_argv;
-    build_argv.reserve(build_args.size());
-    for (std::string &s : build_args)
-        build_argv.push_back(s.data());
     CplusplusPrefix *built = nullptr;
-    driver::Environment build_env = {};
-    build_env.outfd = 1;
-    build_env.errfd = 2;
-    build_env.cxx_prefix_out = &built;
-    int build_status = 1;
-    {
-        JobSlot slot;
-        build_status = driver::job_run(static_cast<int>(build_argv.size()),
-                                       build_argv.data(), &build_env);
-    }
-    if (build_status || !built) {
-        if (built)
-            cplusplus_prefix_destroy(built);
-        for (size_t i : use)
-            done(context, i, false, std::string());
-        return;
+    for (bool speculate = !unchanged_since(g.header, found);;
+         speculate = false) {
+        bool passed = true;
+        std::jthread check;
+        if (speculate) {
+            // (make_prefix must not take the list for a checked one)
+            std::remove(found.c_str());
+            write_prefix(g.header, g.headers, g.headers.size());
+            check = std::jthread([&g, &passed] {
+                std::string errors;
+                passed = compiles(g, absolute(g.header), g.header, &errors);
+            });
+        } else if (!make_prefix(g, jobs)) {
+            reject_all(may);
+            return;
+        }
+        // what the prefix holds, and which compiles may use it
+        std::set<std::string> prefix;
+        scan.closure(g.header, &prefix);
+        for (size_t i : may) {
+            std::set<std::string> reached;
+            scan.closure(g.members[i].source, &reached);
+        }
+        std::vector<std::string> system =
+            cached_system_headers(g, scan.system_names(), jobs);
+        if (system.empty() && !scan.system_names().empty()) {
+            reject_all(may);
+            return;
+        }
+        scan.read_system(system, g.header + ".compiler-words");
+        prefix.erase(absolute_path(g.header));
+        std::unordered_set<std::string> names = scan.identifiers(prefix);
+        use.clear();
+        for (size_t i : may)
+            if (!scan.redefines_before(g.members[i].source, prefix, names))
+                use.push_back(i);
+            else if (!speculate)
+                reject(i);
+        if (use.empty() && !speculate)
+            return;
+        int build_status = 1;
+        built = nullptr;
+        if (!use.empty()) {
+            const PrefixGroup::Member &first = g.members[use[0]];
+            std::vector<std::string> build_args(g.common.begin(),
+                                                g.common.end());
+            build_args.push_back("-fcxx-prefix-early");
+            build_args.push_back("-fcxx-prefix-checked");
+            build_args.push_back("-fcxx-prefix=" + g.header);
+            build_args.push_back("-fsyntax-only");
+            build_args.push_back(first.source);
+            std::vector<char *> build_argv;
+            build_argv.reserve(build_args.size());
+            for (std::string &s : build_args)
+                build_argv.push_back(s.data());
+            // (a list the check may still refuse says nothing)
+            std::string log = g.header + ".build.log";
+            int errfd = -1;
+            if (speculate)
+                errfd = port::file_create(log.c_str(), 0666);
+            driver::Environment build_env = {};
+            build_env.outfd = 1;
+            build_env.errfd = errfd >= 0 ? errfd : 2;
+            build_env.cxx_prefix_out = &built;
+            {
+                JobSlot slot;
+                build_status =
+                    driver::job_run(static_cast<int>(build_argv.size()),
+                                    build_argv.data(), &build_env);
+            }
+            if (errfd >= 0) {
+                port::file_close(errfd);
+                std::remove(log.c_str());
+            }
+        }
+        if (speculate) {
+            check.join();
+            if (!passed) {
+                if (built)
+                    cplusplus_prefix_destroy(built);
+                continue;
+            }
+            std::ofstream(found, std::ios::binary) << g.headers.size() << "\n";
+            // the ones that compile alone, now that the list stands
+            size_t u = 0;
+            for (size_t i : may)
+                if (u < use.size() && use[u] == i)
+                    u++;
+                else
+                    reject(i);
+            if (use.empty())
+                return;
+        }
+        if (build_status || !built) {
+            if (built)
+                cplusplus_prefix_destroy(built);
+            reject_all(use);
+            return;
+        }
+        break;
     }
     std::atomic<size_t> next{0};
     std::mutex report_mu;

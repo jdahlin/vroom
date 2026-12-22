@@ -19,6 +19,7 @@
  * not pure ones; no virtual operator functions, no virtual functions in
  * unions.
  */
+#include <utility>
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -1218,8 +1219,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         const EntityMark after_class = entity_mark_after(c);
         for (uint32_t created = 0;
              created < entities_created_since(after_class); created++) {
-            const Entity &m =
-                entity_table[entity_created_since(after_class, created)];
+            const Entity &m = std::as_const(
+                entity_table)[entity_created_since(after_class, created)];
             if (m.enclosing != c)
                 continue;
             const struct Type &t = type_table[m.type.unqualified()];
