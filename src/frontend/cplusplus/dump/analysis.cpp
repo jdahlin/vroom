@@ -266,7 +266,8 @@ static void dump_declaration_claims(const SyntaxTree &tree, TokenStream &tokens,
             !write_type_claim(analysis.type_table, d.type, claim.get()))
             continue;
         const Type &record = analysis.type_table[d.type.unqualified()];
-        if (record.kind == Type::Kind::Array && !record.bound_known &&
+        if (d.kind != Entity::Kind::TypedefName &&
+            record.kind == Type::Kind::Array && !record.bound_known &&
             initialized_array(tokens, d.id, node.end_token))
             continue;
         SourcePosition end = tokens.position(node.end_token - 1);

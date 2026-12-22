@@ -95,6 +95,22 @@ void handlers()
     }
 }
 
+/* every handler after a refused one, the increment after a refused
+   condition, and the names of an __extension__ declaration */
+void later()
+{
+    try {
+    } catch (int) {
+        typedef float A __attribute__((matrix_type(2, 2)));
+    } catch (...) {
+        typedef float B __attribute__((matrix_type(2, 2)));
+    }
+    for (; REFUSED; (void)REFUSED) {
+    }
+    __extension__ typedef float C __attribute__((matrix_type(2, 2)));
+    C c;
+}
+
 /* a diagnosed statement of any kind after a refused one, and more after */
 void mixed()
 {

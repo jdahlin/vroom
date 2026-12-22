@@ -41,11 +41,14 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
         } else {
             /* (the handlers of a failed one are read for their errors and
                refusals) */
-            (void)guarded(context.location(written),
-                          new (context) CompoundNode(
-                              context.location(written),
-                              ScratchFrame<Statement>(context.scratch)),
-                          written.handler_seq());
+            auto rest = guarded(context.location(written),
+                                new (context) CompoundNode(
+                                    context.location(written),
+                                    ScratchFrame<Statement>(context.scratch)),
+                                written.handler_seq());
+            /* (a refusal is never hidden behind a diagnosed error) */
+            if (!rest && rest.unsupported())
+                return rest.failure();
             return analysed.failure();
         }
     }
@@ -59,12 +62,21 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     syntax::handlers(handler_seq, &written);
     ScratchFrame<Statement> handlers(context.scratch);
     uint32_t i = 0;
+    Optional<Failed> failed;
     for (SyntaxElement one : written) {
         auto analysed = handler(syntax::Handler(one), ++i == written.size());
-        if (!analysed)
-            return analysed.failure();
+        if (!analysed) {
+            /* (after a refused handler the others, for their refusals) */
+            if (!failed || analysed.unsupported())
+                failed = analysed.failure();
+            if (failed->why == Failure::Diagnosed)
+                break;
+            continue;
+        }
         handlers.append(*analysed);
     }
+    if (failed)
+        return *failed;
     /* (the function's body: its handlers' jumps too) */
     if (context.scope().kind() == ScopeKind::FunctionParameters)
         if (Checked checked = check_jumps(true); !checked)

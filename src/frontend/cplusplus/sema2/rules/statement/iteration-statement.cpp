@@ -181,9 +181,13 @@ StatementRules::iteration_statement(IterationStatement written)
     if (parts.condition) {
         auto analysed = condition(parts.condition);
         if (!analysed) {
+            /* (the increment and the body for their own refusals) */
             if (analysed.unsupported() &&
-                !parts.condition.is(SyntaxKind::Condition))
+                !parts.condition.is(SyntaxKind::Condition)) {
+                if (parts.increment)
+                    (void)ExpressionRules(context).expression(parts.increment);
                 (void)loop_body(parts.body);
+            }
             return analysed.failure();
         }
         tested = (*analysed).value;

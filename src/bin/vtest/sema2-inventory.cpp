@@ -42,6 +42,10 @@ char *path_normal(const char *path)
 {
     Array<char *> parts;
     char *copy = text_dup(path);
+    /* (Windows writes either separator) */
+    for (char *p = copy; *p; p++)
+        if (*p == '\\')
+            *p = '/';
     bool absolute = copy[0] == '/';
     for (char *rest = copy, *part = nullptr; (part = strsep(&rest, "/"));) {
         if (!*part || !strcmp(part, "."))
@@ -68,7 +72,9 @@ char *path_normal(const char *path)
 char *source_name(const char *path, const char *directory, const char *root)
 {
     char *full = text_dup(path);
-    if (path[0] != '/') {
+    /* (Windows: a drive's name is absolute too) */
+    bool absolute = path[0] == '/' || (path[0] && path[1] == ':');
+    if (!absolute) {
         free(full);
         full = text_format("%s/%s", directory, path);
         if (!file_exists(full)) {

@@ -31,6 +31,8 @@ static bool keeps_going(syntax::Statement s)
    using-enum-declaration brings in are not recorded) */
 static bool declares_names(syntax::Statement s)
 {
+    while (GnuExtensionDeclaration::accepts(s.kind()))
+        s = syntax::Statement(syntax::extended(GnuExtensionDeclaration(s)));
     return SimpleDeclaration::accepts(s.kind()) ||
            AliasDeclaration::accepts(s.kind()) ||
            OpaqueEnumDeclaration::accepts(s.kind()) ||
