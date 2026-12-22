@@ -364,7 +364,7 @@ class Context : public Diagnostics
     {
         return argument.kind == TemplateArgumentKind::Expression ||
                (argument.kind == TemplateArgumentKind::Type &&
-                bound_type(argument.type).is_dependent());
+                bound_type(argument.type).is_instantiation_dependent());
     }
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
@@ -402,6 +402,8 @@ class Context : public Diagnostics
        instantiated": those of the classes a program makes objects of are,
        at its end ([impl.clang]).  `c` is one, and so are its bases and its
        members' classes; they are listed in the order marked */
+    /* [class.mem]/10: a member of it has a default member initializer */
+    void mark_member_initialized(Class c);
     /* [special]/1: `c`'s implicit copy and move members are declared from
        here on; false: they were */
     bool mark_copies_declared(Class c);
@@ -439,6 +441,12 @@ class Context : public Diagnostics
     Declaration declare_using(Location at, Declaration target);
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
+    /* ... of a template's definition: what gave it its value, and whether
+       that depends on the template's arguments (its enumeration's
+       underlying type, not `fixed`, does then too: [temp.dep.type]/9.2) */
+    void pattern_enumerator(Enumerator declared,
+                            Optional<Expression> initializer, bool dependent,
+                            bool fixed);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
     void define_enumeration(Enumeration defined,

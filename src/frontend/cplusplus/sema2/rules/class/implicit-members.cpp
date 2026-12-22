@@ -193,6 +193,17 @@ static void copied_bases(Class of, bool constructor,
             bases.append(base);
 }
 
+/* ([class.mi]/7: a class with a direct base it also has as a virtual one:
+   a subobject is named by its class here, which is not enough) */
+static bool has_base_twice(Class of)
+{
+    for (BaseClass direct : of.bases())
+        for (BaseClass shared : of.virtual_bases())
+            if (!direct.virtual_ && direct.base == shared.base)
+                return true;
+    return false;
+}
+
 /* [class.copy.ctor]/10: "A defaulted copy/move constructor for a class X
    is defined as deleted ([dcl.fct.def.delete]) if X has" a potentially
    constructed subobject that has no usable corresponding constructor or
@@ -623,6 +634,10 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
 {
     Class of = *f.object_class();
     Location at = f.where();
+    if (has_base_twice(of))
+        return context.not_yet(at, "class.copy.ctor",
+                               "copying a class with a direct base that is a "
+                               "virtual base too");
     Parameter parameter = *f.parameters().begin();
     FunctionParameters declared = f.declared_parameters();
     FunctionParameters named = context.parameters_start();

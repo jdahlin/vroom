@@ -173,6 +173,8 @@ struct DeferredDefault {
     SyntaxElement initializer;
 };
 
+class Substitution;
+
 class DeclarationRules
 {
   public:
@@ -180,6 +182,9 @@ class DeclarationRules
        as `pattern` is declared */
     static Checked instantiated_virtual_function(Context &context, Function f,
                                                  Class of, Function pattern);
+    /* [temp.inst]/3: a class template's member enumeration, instantiated */
+    Checked instantiated_enumeration(Substitution &substitution,
+                                     Enumeration pattern);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }

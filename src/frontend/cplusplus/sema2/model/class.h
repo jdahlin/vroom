@@ -133,6 +133,9 @@ class Class : public Declaration
     uint8_t data_member_access() const;
     /* [class.prop]/3: a standard-layout class (once it is complete) */
     bool is_standard_layout() const;
+    /* [class.mem]/10: a non-static data member of it has a default member
+       initializer (analysed or not) */
+    bool has_default_member_initializer() const;
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
@@ -202,9 +205,6 @@ class Class : public Declaration
     /* [dcl.init.aggr]/1: an aggregate class (no virtual function is
        analysed yet) */
     bool is_aggregate() const;
-    /* [temp.dep.type]/1: it is, or is in, a class template's definition:
-       what its members are is known in an instantiation alone */
-    bool is_pattern() const;
     /* [over.ass]/1: it declares an operator= or a template of one */
     bool declares_assignment() const;
     /* its destructor or one it calls is deleted or not public */

@@ -188,7 +188,7 @@ CXX/temp/temp.constr/temp.constr.decl/p3.cpp	not-yet	dcl.init
 CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	not-yet	dcl.pre
 CXX/temp/temp.constr/temp.constr.normal/p1.cpp	not-yet	expr.prim.fold
-CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	not-yet	temp.inst
+CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	not-yet	temp.class.order
 CXX/temp/temp.constr/temp.constr.order/function-templates.cpp	not-yet	temp.variadic
 CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp	not-yet	basic.link
 CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	not-yet	temp.names
@@ -461,7 +461,7 @@ SemaCXX/new-delete.cpp	not-parsed
 SemaCXX/new-delete.cpp#2	not-parsed
 SemaCXX/no-exceptions.cpp	not-yet	over.oper
 SemaCXX/noexcept-destroying-delete.cpp	not-yet	over.oper
-SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	temp.inst
+SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	dcl.init
 SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	not-yet	expr.pre
 SemaCXX/overload-bitint.cpp	not-yet	dcl.mptr
@@ -610,12 +610,12 @@ SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	temp.names
 SemaTemplate/alias-template-nondependent.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-GH53354.cpp	not-yet	temp.param
 SemaTemplate/concepts-GH86757.cpp	not-parsed
-SemaTemplate/concepts-PR54629.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/concepts-PR54629.cpp	not-yet	temp.class.order
 SemaTemplate/concepts-friends.cpp	not-yet	class.mfct
 SemaTemplate/concepts-inherited-ctor.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	over.call.object
-SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.mem.func
+SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.class.order
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	abi:mangle.template-arg
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-using-decl.cpp	not-yet	dcl.spec.auto

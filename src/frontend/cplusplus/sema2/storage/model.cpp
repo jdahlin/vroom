@@ -383,13 +383,18 @@ bool Expression::is_value_dependent() const
        type-id )", "alignof ( type-id )" of a type-dependent expression or
        dependent type */
     case ExpressionKind::SizeOf:
-        return measured_type().is_dependent();
+        return measured_type().is_instantiation_dependent();
+    /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
+       (its enumeration is another in each instantiation) */
+    case ExpressionKind::Enumerator:
+        return named().is_pattern();
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {
         bool dependent = false;
         for (uint32_t i = 0; i < trait_arity(); i++)
-            dependent = dependent || trait_argument(i).is_dependent();
+            dependent =
+                dependent || trait_argument(i).is_instantiation_dependent();
         return dependent;
     }
     default:
@@ -1421,9 +1426,36 @@ Optional<Declaration> Declaration::instantiated_from() const
         pattern = home->variables[detail.variable_record()].instantiated_from;
     else if (as_template())
         pattern = home->templates[detail.template_record()].instantiated_from;
+    else if (auto c = as_class()) {
+        /* (a specialization is instantiated from its template) */
+        if (!c->specialization())
+            pattern =
+                home->classes[detail.class_record()].instantiation_pattern;
+    } else if (as_enumeration())
+        pattern =
+            home->enumerations[detail.enumeration_record()].instantiated_from;
+    else if (as_enumerator())
+        pattern =
+            home->enumerators[detail.enumerator_record()].instantiated_from;
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern);
+}
+
+bool Declaration::is_pattern() const
+{
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->is_template_parameters())
+            return true;
+        /* (the body of an instantiation is in the template's scope) */
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto f = owner->as_function();
+            f && (f->specialization() || f->instantiated_from()))
+            return false;
+    }
+    return false;
 }
 
 Optional<Declaration> Expression::declaration() const
@@ -1741,14 +1773,6 @@ Optional<bool> Class::is_nontrivial_for_calls() const
     return false;
 }
 
-bool Class::is_pattern() const
-{
-    bool pattern = false;
-    for (Optional<Scope> s = scope(); s && !pattern; s = s->enclosing())
-        pattern = s->is_template_parameters();
-    return pattern;
-}
-
 bool Class::declares_assignment() const
 {
     return record().assignment_declared;
@@ -1842,6 +1866,11 @@ uint32_t Class::nonvirtual_alignment() const
     return record().nonvirtual_alignment;
 }
 
+bool Class::has_default_member_initializer() const
+{
+    return record().member_initialized;
+}
+
 bool Class::has_trivial_default_constructor() const
 {
     return !record().nontrivial_default_constructor;
@@ -1888,7 +1917,10 @@ Type DataMember::element_type() const
 bool DataMember::is_pod_for_layout() const
 {
     auto inner = element_type().as_class();
-    return !inner || inner->is_pod_for_layout();
+    /* C++03's POD-struct has no "non-static data members of type ...
+       reference" */
+    return !element_type().as_reference() &&
+           (!inner || inner->is_pod_for_layout());
 }
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
@@ -1952,8 +1984,36 @@ Type Type::dependent(Storage &storage)
 
 bool Type::is_dependent() const
 {
-    auto record = stored_.compound_record();
-    return record && home->compound_types[*record].dependent;
+    if (auto record = stored_.compound_record())
+        return home->compound_types[*record].dependent;
+    auto enumeration = as_enumeration();
+    return enumeration && enumeration->is_dependent();
+}
+
+bool Type::is_instantiation_dependent() const
+{
+    if (is_dependent())
+        return true;
+    Type t = *this;
+    for (;;) {
+        if (auto function = t.as_function_type()) {
+            for (Type parameter : function->parameter_types())
+                if (parameter.is_instantiation_dependent())
+                    return true;
+            t = function->return_type();
+        } else if (auto array = t.as_array())
+            t = array->element();
+        else if (auto pointer = t.unqualified().as_pointer())
+            t = pointer->pointee();
+        else if (auto reference = t.as_reference())
+            t = reference->referred();
+        else
+            break;
+    }
+    if (auto c = t.as_class())
+        return c->is_pattern();
+    auto enumeration = t.as_enumeration();
+    return enumeration && enumeration->is_pattern();
 }
 
 Type Type::dependent_specialization(Storage &storage,
@@ -2483,10 +2543,30 @@ Enumeration Enumerator::enumeration() const
     return {*home, enumerator_record(*home, slot).enumeration};
 }
 
+bool Enumerator::is_dependent() const
+{
+    return enumerator_record(*home, slot).dependent;
+}
+
+Optional<Expression> Enumerator::initializer() const
+{
+    auto index = enumerator_record(*home, slot).initializer;
+    if (!index)
+        return none_value;
+    return Expression(*home, *index);
+}
+
+bool Enumeration::is_dependent() const
+{
+    return home
+        ->enumerations[home->declarations[slot].detail.enumeration_record()]
+        .dependent;
+}
+
 Type Enumerator::type() const
 {
     Enumeration e = enumeration();
-    if (e.is_defined())
+    if (e.is_defined() || e.is_dependent())
         return Type::of_enumeration(e);
     return Type::fundamental(enumerator_record(*home, slot).initial);
 }
@@ -2498,7 +2578,8 @@ uint64_t Enumerator::value() const
 
 Type Type::of_enumeration(Enumeration declared)
 {
-    VCHECK(declared.underlying_type() != FundamentalType::None);
+    VCHECK(declared.is_dependent() ||
+           declared.underlying_type() != FundamentalType::None);
     return bound(*declared.home,
                  StoredType::of_enumeration(declared.index(),
                                             declared.underlying_type()));

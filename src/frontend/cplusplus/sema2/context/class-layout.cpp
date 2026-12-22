@@ -33,19 +33,59 @@ static Optional<ClassElements> class_elements(Type type)
     return ClassElements{.type = *inner, .count = count};
 }
 
+/* [dcl.fct.def.default]/5: "A function is user-provided if it is
+   user-declared and not explicitly defaulted or deleted on its first
+   declaration" (the declaration in the class, before any outside it) */
+static bool user_provided(Function f)
+{
+    return !f.is_implicit() && !f.is_deleted() && !f.is_defaulted();
+}
+
+/* [class.copy.assign]/1: "a non-template non-static member function of class
+   X with exactly one parameter of type X, X&, const X&, volatile X&, or
+   const volatile X&" */
+static bool is_copy_assignment(Function f, Class c)
+{
+    if (f.parameters().size() != 1)
+        return false;
+    Type type = (*f.parameters().begin()).type;
+    if (auto reference = type.as_reference()) {
+        if (!reference->is_lvalue())
+            return false;
+        type = reference->referred();
+    }
+    auto of = type.as_class();
+    return of && *of == c;
+}
+
 /*
  * [abi:class-types] "POD for the purpose of layout": C++03's POD, an
  * aggregate of no base class, no virtual function, no private or
- * protected non-static data member, no default member initializer, its
- * members' classes PODs (the members' part comes as they are placed)
+ * protected non-static data member, no user-declared constructor, copy
+ * assignment or destructor ([impl.clang]: one user-provided), no default
+ * member initializer (the members' part comes as they are placed)
  */
 ClassLayout::ClassLayout(Context &context, Class c)
     : context(context), c(c), union_(c.key() == ClassKey::Union),
       pod(c.bases().empty() && !c.is_dynamic() &&
+          !c.has_default_member_initializer() &&
           (c.data_member_access() &
-           ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
-          c.has_trivial_default_constructor())
+           ~static_cast<uint8_t>(MemberAccess::Public)) == 0)
 {
+    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (Declaration d : c.members()) {
+        /* (a constructor template: any, a copy assignment is none) */
+        if (auto t = d.as_template();
+            t && t->pattern() && t->pattern()->as_function() &&
+            t->pattern()->as_function()->is_constructor())
+            pod = pod && t->pattern()->as_function()->is_deleted();
+        auto f = d.as_function();
+        if (!f || !user_provided(*f))
+            continue;
+        if (f->is_constructor() || f->name().is_destructor() ||
+            (f->name() == assign && is_copy_assignment(*f, c)))
+            pod = false;
+    }
 }
 
 /*

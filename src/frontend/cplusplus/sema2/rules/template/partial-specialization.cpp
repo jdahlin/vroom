@@ -194,6 +194,10 @@ Checked DeclarationRules::partial_class_specialization(
     for (Optional<Template> earlier = of->first_partial(); earlier;
          earlier = earlier->next_partial())
         if (*earlier->partial_of() == specialized) {
+            if (constraints.joined || earlier->constraint())
+                return context.not_yet(id, "temp.class.order",
+                                       "partial specializations told apart by "
+                                       "their constraints");
             Failed failed = context.ill_formed(
                 id, "basic.def.odr", "redefinition of '{}'", specialized);
             context.note(earlier->where(), "previous definition is here");
@@ -224,11 +228,27 @@ Checked DeclarationRules::partial_class_specialization(
  * `target` ([temp.deduct.type]/1: "make P ... compatible with A").  The
  * deduced arguments in `deduced` (false: no match).
  */
-Analysed<bool> TemplateRules::partial_matches(
-    Template partial, CheckedSpan<const TemplateArgument> actual, Type target,
-    OwnedArray<TemplateArgument> &deduced)
+Analysed<bool>
+TemplateRules::partial_matches(Template partial, Optional<Template> of,
+                               CheckedSpan<const TemplateArgument> actual,
+                               Type target,
+                               OwnedArray<TemplateArgument> &deduced)
 {
     Type written = *partial.partial_of();
+    /* [temp.mem]/1: its class's arguments replaced first */
+    if (of) {
+        Substitution around(context, partial.where());
+        if (enclose(*of, around)) {
+            auto within = around.type(written);
+            if (!within)
+                return within.failure();
+            /* (one that depends on none of its own parameters is ill-formed:
+               [temp.class.spec]/9.2) */
+            if (!*within || !(*within)->as_dependent_specialization())
+                return false;
+            written = **within;
+        }
+    }
     Specialization pattern =
         context.specialization(*written.as_dependent_specialization());
     Restore<uint16_t> of_partial(depth, partial.depth());
@@ -254,6 +274,8 @@ Analysed<bool> TemplateRules::partial_matches(
     }
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
+    if (of)
+        (void)enclose(*of, substitution);
     auto substituted = substitution.type(written);
     if (!substituted)
         return substituted.failure();
@@ -272,8 +294,7 @@ Analysed<bool> TemplateRules::partial_matches(
     Optional<Expression> constraint = partial.constraint();
     if (!constraint)
         return true;
-    return constraint_satisfied(*constraint, partial.depth(),
-                                arguments_of(deduced), partial.where());
+    return substitution.satisfied(*constraint);
 }
 
 /* [temp.class.order]/1's order over the matching partial
@@ -314,11 +335,19 @@ TemplateRules::instantiated_from(Template of, Class made,
     OwnedArray<Template> matched;
     OwnedArray<TemplateArgument> all;
     OwnedArray<uint32_t> counts;
-    for (Optional<Template> partial = of.first_partial(); partial;
+    /* [temp.mem]/1: of a class template specialization's member template,
+       those of the class template's */
+    Template primary = of;
+    while (auto origin = primary.instantiated_from())
+        primary = *origin->as_template();
+    Optional<Template> member;
+    if (Declaration(primary) != Declaration(of))
+        member = of;
+    for (Optional<Template> partial = primary.first_partial(); partial;
          partial = partial->next_partial()) {
         OwnedArray<TemplateArgument> mine;
-        auto matches =
-            partial_matches(*partial, arguments, Type::of_class(made), mine);
+        auto matches = partial_matches(*partial, member, arguments,
+                                       Type::of_class(made), mine);
         if (!matches)
             return matches.failure();
         if (!*matches)
@@ -375,7 +404,7 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
         mine.append(argument);
     }
     OwnedArray<TemplateArgument> deduced;
-    return partial_matches(b, arguments_of(mine), written, deduced);
+    return partial_matches(b, none_value, arguments_of(mine), written, deduced);
 }
 
 } // namespace cplusplus::sema2

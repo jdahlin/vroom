@@ -16,6 +16,7 @@
 #include "templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
+#include "../conversion/standard-conversions.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
@@ -46,20 +47,25 @@ static Substituted<Type> invalid()
    failure, reported, of what substituting it instantiated */
 Substituted<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent() && currents == 0)
+    if (!pattern.is_dependent() && currents.empty() && bindings.empty())
         return made(pattern);
-    if (pattern.form() == TypeForm::Fundamental ||
-        pattern.form() == TypeForm::Enumeration)
+    if (pattern.form() == TypeForm::Fundamental)
         return made(pattern);
+    if (auto enumeration = pattern.as_enumeration()) {
+        if (auto instance = instance_of(*enumeration))
+            return made(Type::of_enumeration(*instance->as_enumeration())
+                            .qualified(pattern.qualifiers()));
+        return made(pattern);
+    }
     if (pattern.form() == TypeForm::Class) {
         /* [temp.dep.type]/1: the current instantiation */
         if (auto instance = instance_of(*pattern.as_class()))
-            return made(
-                Type::of_class(*instance).qualified(pattern.qualifiers()));
+            return made(Type::of_class(*instance->as_class())
+                            .qualified(pattern.qualifiers()));
         return made(pattern);
     }
     if (auto function = pattern.as_function_type()) {
-        if (!pattern.is_dependent())
+        if (!pattern.is_instantiation_dependent())
             return made(pattern);
         if (pattern.qualifiers() != CvQualifiers{})
             return context.not_yet(point, "temp.inst",
@@ -79,7 +85,8 @@ Substituted<Type> Substitution::type(Type pattern)
                 expression(context.expression(array->dependent_bound()));
             if (!bound)
                 return bound.failure();
-            auto value = InitializationRules(context).constant_value(*bound);
+            auto value = InitializationRules(context).constant_value(
+                ConversionRules(context).promote_enumeration(*bound));
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
@@ -437,7 +444,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
            or operand */
-        if (!pattern.measured_type().is_dependent())
+        if (!pattern.is_value_dependent())
             return pattern;
         Optional<Expression> measured;
         Optional<Type> operand;
@@ -476,9 +483,17 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto bound = renamed(named))
             if (auto variable = bound->as_variable())
                 return new (context) VariableName(at, *variable);
-        if (currents == 0)
+        if (currents.empty())
             return pattern;
         break;
+    }
+    /* (its type is the instantiation's enumeration, or its value's before
+       that is complete) */
+    case ExpressionKind::Enumerator: {
+        auto instance = declaration(pattern.named());
+        if (*instance == pattern.named())
+            return pattern;
+        return new (context) EnumeratorName(at, *instance->as_enumerator());
     }
     case ExpressionKind::UnresolvedName:
         return context.not_yet(at, "temp.dep.candidate",
@@ -641,11 +656,23 @@ Optional<Declaration> Substitution::renamed(Declaration from) const
     return none_value;
 }
 
-Optional<Class> Substitution::instance_of(Declaration pattern) const
+Optional<Declaration> Substitution::instance_of(Declaration pattern) const
 {
-    for (uint32_t i = 0; i < currents; i++)
-        if (pattern == Declaration(*from_classes[i]))
-            return to_classes[i];
+    for (Current current : currents)
+        if (pattern == Declaration(current.from))
+            return Declaration(current.to);
+    if (auto local = renamed(pattern))
+        return local;
+    auto owner = pattern.scope().owner();
+    if (!owner || !owner->as_class())
+        return none_value;
+    auto around = instance_of(*owner);
+    if (!around)
+        return none_value;
+    for (Declaration member : around->as_class()->members())
+        if (auto origin = member.instantiated_from())
+            if (*origin == pattern)
+                return member;
     return none_value;
 }
 
@@ -656,10 +683,17 @@ Optional<Declaration> Substitution::declaration(Declaration from)
     auto owner = from.scope().owner();
     if (!owner)
         return from;
-    Optional<Class> instance = instance_of(*owner);
+    /* (an unscoped enumeration's enumerator is a member of the class, a
+       scoped one's of the enumeration) */
+    auto instance = instance_of(*owner);
     if (!instance)
         return from;
-    for (Declaration member : instance->members())
+    Scope members = from.scope();
+    if (auto c = instance->as_class())
+        members = c->members();
+    else if (auto enumeration = instance->as_enumeration())
+        members = enumeration->members();
+    for (Declaration member : members)
         if (auto origin = member.instantiated_from())
             if (*origin == from)
                 return member;
@@ -833,9 +867,10 @@ Substitution::dependent(Expression pattern,
            specialization's */
         if (auto first = found.first())
             if (auto owner = first->scope().owner())
-                if (auto instance = instance_of(*owner)) {
-                    auto members =
-                        MemberLookupRules(context).lookup(*instance, name, at);
+                if (auto instance = instance_of(*owner);
+                    instance && instance->as_class()) {
+                    auto members = MemberLookupRules(context).lookup(
+                        *instance->as_class(), name, at);
                     if (!members)
                         return members.failure();
                     found = members->found;

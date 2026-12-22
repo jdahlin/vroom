@@ -498,6 +498,8 @@ struct Storage {
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
         bool nontrivial_default_constructor : 1 = false;
+        /* [class.mem]/10: a member has a default member initializer */
+        bool member_initialized : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -595,12 +597,22 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [temp.dep.type]/9.2: an enumerator's value depends on the
+           template's arguments, and so does the underlying type */
+        bool dependent = false;
+        /* [temp.inst]/3: the template's member it is instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
     };
     struct EnumeratorRecord {
         DeclarationIndex enumeration;
         /* [dcl.enum]/5: its type before the closing brace */
         FundamentalType initial{};
+        /* its value depends on the template's arguments */
+        bool dependent = false;
         uint64_t value = 0;
+        /* of a template's definition: its initializer */
+        Optional<ExpressionIndex> initializer;
+        Optional<DeclarationIndex> instantiated_from;
     };
     struct TemplateRecord {
         DeclarationKind templated{};

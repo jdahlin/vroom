@@ -527,7 +527,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         result = Type::fundamental(context.size_type());
     bool dependent = false;
     for (Type type : types)
-        dependent = dependent || type.is_dependent();
+        dependent = dependent || type.is_instantiation_dependent();
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
     if (which == TypeTraitKind::IsSame)

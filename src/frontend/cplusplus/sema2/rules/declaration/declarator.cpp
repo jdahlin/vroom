@@ -461,12 +461,14 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
-       an enumeration's or a class's conversion is not in the model yet */
-    if (!value->type().is_integral())
+       a class's conversion is not in the model yet */
+    if (!value->type().is_integral() &&
+        !value->type().is_unscoped_enumeration())
         return context.not_yet(bound, "conv", "an array bound of this type");
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
+    prvalue = ConversionRules(context).promote_enumeration(prvalue);
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)

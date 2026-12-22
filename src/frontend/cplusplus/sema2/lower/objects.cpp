@@ -41,8 +41,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
+    for (BaseClass b : class_->bases())
+        if (!fields_of(Type::of_class(b.base), base + b.offset, out))
+            return false;
     for (Declaration d : class_->members()) {
         auto member = d.as_data_member();
+        /* (an unnamed bit-field is ignored, as clang does) */
+        if (member && member->bit_width() && member->name() == Name(0))
+            continue;
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
     }

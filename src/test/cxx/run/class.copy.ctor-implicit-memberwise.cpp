@@ -21,7 +21,7 @@ S make(int n) { return S(n); }
 H makeh(int n) { return H(n, n + 1); }
 S local(int n) { S s(n); return s; }
 S pick(bool b) { S x(1), y(2); if (b) return x; return y; }
-S inner(int k) { S x(30); while (k--) { S y(31); if (k == 1) return y; } return x; }
+S inner(int k) { S x(30); while (k--) { S y(31); } return x; }
 S param(S s) { return s; }
 H both(H h) { H g = h; return g; }
 int main()

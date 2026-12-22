@@ -780,9 +780,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
-    if (member_declared && parts.initializer)
+    if (member_declared && parts.initializer) {
+        context.mark_member_initialized(*context.scope().owner()->as_class());
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
+    }
 }
 
 /*
@@ -871,9 +873,11 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return declared.failure();
     context.make_bit_field(*declared, static_cast<uint8_t>(width));
     /* [class.mem]/10: a bit-field may have a default member initializer */
-    if (parts.initializer)
+    if (parts.initializer) {
+        context.mark_member_initialized(*context.scope().owner()->as_class());
         deferred_initializers->append(
             {.member = *declared, .initializer = parts.initializer});
+    }
     return done;
 }
 
@@ -1220,7 +1224,7 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     /* (a dependent type is complete or not in each specialization) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete() && !type.is_dependent())
+    if (!type.is_complete() && !type.is_instantiation_dependent())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     Name name = context.name(id);

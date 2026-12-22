@@ -14,6 +14,11 @@ void Context::member_refused(Class c)
     get_record(c).member_refused = true;
 }
 
+void Context::mark_member_initialized(Class c)
+{
+    get_record(c).member_initialized = true;
+}
+
 bool Context::mark_copies_declared(Class c)
 {
     bool known = get_record(c).copies_declared;
@@ -101,6 +106,9 @@ void Class::instantiate_from(Context &context, Class pattern)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    /* (a member the template lacks, every instantiation lacks) */
+    record.member_refused = context.get_record(pattern).member_refused;
+    record.member_initialized = context.get_record(pattern).member_initialized;
 }
 
 void Class::add_dependent_bases(

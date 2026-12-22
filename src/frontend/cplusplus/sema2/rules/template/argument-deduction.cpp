@@ -110,8 +110,8 @@ TemplateRules::deduced_specialization(Template of,
        satisfaction ([temp.constr.constr]). If the constraints are not
        satisfied, type deduction fails." */
     if (Optional<Expression> constraint = of.constraint()) {
-        auto satisfied = constraint_satisfied(*constraint, of.depth(),
-                                              found.span(), of.where());
+        auto satisfied =
+            constraint_satisfied(*constraint, of, found.span(), of.where());
         if (!satisfied)
             return satisfied.failure();
         if (!*satisfied)

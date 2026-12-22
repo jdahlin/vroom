@@ -102,7 +102,12 @@ void Function::mark_deleted(Context &context)
 void Function::mark_constructor_template_of(Context &context, Class of)
 {
     mutable_record(context).constructor = true;
-    context.get_record(of).constructors++;
+    auto &owner = context.get_record(of);
+    owner.constructors++;
+    /* [class.default.ctor]/1: a specialization of it may be a default
+       constructor, a user-provided one */
+    if (parameters().required() == 0)
+        owner.nontrivial_default_constructor = true;
 }
 
 void Function::mark_constructor_specialization(Context &context)

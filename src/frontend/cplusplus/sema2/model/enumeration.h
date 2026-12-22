@@ -36,6 +36,9 @@ class Enumeration : public Declaration
        such that all enumerators can be represented": M, and whether that
        type is signed */
     unsigned value_bits() const;
+    /* [temp.dep.type]/9.2: of a template's definition, its underlying type
+       depends on a value known in an instantiation alone */
+    bool is_dependent() const;
     bool has_signed_values() const;
     /* [conv.prom]/3, /4: the type a prvalue of it promotes to */
     FundamentalType promotion_type() const;
@@ -64,6 +67,10 @@ class Enumerator : public Declaration
     Type type() const;
     /* [dcl.enum]/2: its value, in its type's representation */
     uint64_t value() const;
+    /* in a template's definition: the value it was given, if one, and
+       whether its value depends on the template's arguments */
+    Optional<Expression> initializer() const;
+    bool is_dependent() const;
 };
 
 /* an enumeration's enumerators: consecutive declarations, each the next

@@ -99,6 +99,14 @@ qualifier_lookup(Context &context, Name name, SyntaxElement at)
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
         Optional<Declaration> found = region->find(name);
+        /* [class.member.lookup]: a class's bases' too */
+        if (!found && region->owner() && region->owner()->as_class()) {
+            auto in = NameLookup(context).in_scope(*region, name,
+                                                   context.location(at));
+            if (!in)
+                return in.failure();
+            found = in->first();
+        }
         /* [namespace.def]/7: a namespace's inline namespace set's members
            are found as its own */
         if (!found && region->has_inline_namespaces() &&

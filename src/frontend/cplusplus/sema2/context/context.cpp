@@ -740,6 +740,15 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
     else if (made.as_template())
         storage.templates[detail.template_record()].instantiated_from =
             pattern.index();
+    else if (made.as_class())
+        storage.classes[detail.class_record()].instantiation_pattern =
+            pattern.index();
+    else if (made.as_enumeration())
+        storage.enumerations[detail.enumeration_record()].instantiated_from =
+            pattern.index();
+    else if (made.as_enumerator())
+        storage.enumerators[detail.enumerator_record()].instantiated_from =
+            pattern.index();
 }
 
 /* (the children's places in a record of each kind, in their order) */
@@ -870,6 +879,26 @@ Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
         e.first = made;
     e.count++;
     return {storage, made};
+}
+
+void Context::pattern_enumerator(Enumerator declared,
+                                 Optional<Expression> initializer,
+                                 bool dependent, bool fixed)
+{
+    Storage::EnumeratorRecord &e =
+        storage.enumerators[storage.declarations[declared.index()]
+                                .detail.enumerator_record()];
+    if (initializer)
+        e.initializer = initializer->index();
+    e.dependent = dependent;
+    Enumeration of = declared.enumeration();
+    if (!dependent || fixed || of.is_dependent())
+        return;
+    storage
+        .enumerations[storage.declarations[of.index()]
+                          .detail.enumeration_record()]
+        .dependent = true;
+    storage.compound_types.depend_on(of.index());
 }
 
 void Context::define_enumeration(Enumeration defined,
@@ -1251,6 +1280,9 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
+    /* [dcl.enum]/7: "its underlying type"'s */
+    if (type.is_enumeration())
+        return fundamental_layout(type.representation());
     return fundamental_layout(type.fundamental_type());
 }
 

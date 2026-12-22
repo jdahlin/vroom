@@ -88,6 +88,10 @@ class Declaration : public Handle<DeclarationIndex>
        function, variable or member template), the template's member it is
        instantiated from */
     Optional<Declaration> instantiated_from() const;
+    /* [temp.dep.type]/1: declared in a template's definition: what it is
+       is known in an instantiation alone (not of the declarations an
+       instantiated body makes) */
+    bool is_pattern() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
     /* [basic.link]/2.2: of a function or variable, "the entity it denotes

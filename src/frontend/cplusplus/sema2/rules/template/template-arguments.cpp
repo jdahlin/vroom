@@ -126,11 +126,10 @@ Checked DeclarationRules::template_arguments(
             Type type = context.bound_type(parameter.type);
             /* [temp.arg.nontype]/1: the parameter's type with the
                arguments before it substituted (template <class T, T v>) */
-            bool earlier_dependent = false;
+            bool expanded = false;
             for (TemplateArgument earlier : *out)
-                earlier_dependent =
-                    earlier_dependent || context.is_dependent(earlier);
-            if (type.is_dependent() && !earlier_dependent) {
+                expanded = expanded || earlier.expansion;
+            if (type.is_dependent() && !expanded) {
                 Substitution substitution(context, context.location(argument),
                                           of.depth(), out->span());
                 auto substituted = substitution.type(type);
@@ -144,7 +143,8 @@ Checked DeclarationRules::template_arguments(
                 type = **substituted;
                 /* (a value of integral or enumeration type alone is an
                    argument sema2 keeps) */
-                if (!type.is_integral() && !type.is_enumeration())
+                if (!type.is_dependent() && !type.is_integral() &&
+                    !type.is_enumeration())
                     return context.not_yet(argument, "temp.arg.nontype",
                                            "a non-type template argument "
                                            "of other than integral or "
