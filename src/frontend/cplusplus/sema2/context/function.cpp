@@ -26,6 +26,12 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_immediate(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.constexpr_kind = ConstexprKind::Consteval;
+}
+
 void Function::mark_explicit(Context &context)
 {
     auto &record = mutable_record(context);
@@ -84,14 +90,6 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
-}
-
-void Function::deduce_return_type(Context &context, Type deduced)
-{
-    auto &record = mutable_record(context);
-    if (!record.placeholder_return)
-        record.placeholder_return = record.return_type;
-    record.return_type = deduced.stored();
 }
 
 void Function::mark_deleted(Context &context)

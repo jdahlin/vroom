@@ -15,7 +15,7 @@ namespace cplusplus::sema2
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Passing;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
@@ -172,7 +172,7 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
         Value value;
         if (type.as_class()) {
             value = temporary(type, b);
-            initialize_object(argument, value, b);
+            initialize_object(argument, value, false, b);
         } else {
             value = initial_value(type, argument, b);
         }
@@ -192,8 +192,8 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
         return count;
     Place size = word_at(b.slot(8, 8));
     b.store(size, word(UINT64_MAX, b));
-    Label fits = b.label();
-    Label done_ = b.label();
+    BlockLabel fits = b.label();
+    BlockLabel done_ = b.label();
     b.branch_if(b.compare(Compare::Gt, count,
                           word((UINT64_MAX - cookie) / element, b), false),
                 done_, fits);
@@ -216,42 +216,32 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
     if (!initializer && (!c || c->has_trivial_default_constructor()))
         return;
     uint64_t size = context.layout(element)->size;
-    auto scalar = scalar_of(element);
-    if (!c && !scalar) {
-        refuse(e.where(), "expr.new", "a new array's elements of this type");
-        return;
-    }
     Value bytes = b.binary(Binary::Mul, count, word(size, b), false, false);
     Value end = b.offset(first, bytes);
     Value cursor = b.slot(8, 8);
     b.store(pointer_at(cursor), first);
     uint32_t mark = live.size();
-    if (c && c->has_nontrivial_destructor()) {
-        LiveObject made{.of = c,
+    if (!trivially_destructible(element)) {
+        LiveObject made{.of = element,
                         .at = first,
                         .kind = LiveObject::Kind::Elements,
                         .unwinding_only = true};
         made.extent = cursor;
         live.append(made);
     }
-    Label test = b.label();
-    Label body = b.label();
-    Label done_ = b.label();
+    BlockLabel test = b.label();
+    BlockLabel body = b.label();
+    BlockLabel done_ = b.label();
     b.branch(test);
     b.place(test);
     Value current = b.load(pointer_at(cursor));
     b.branch_if(b.compare(Compare::Ne, current, end, false), body, done_);
     b.place(body);
     uint32_t inner = live.size();
-    if (!c)
-        b.store({.address = current,
-                 .scalar = *scalar,
-                 .align = codegen::gen::scalar_size(*scalar)},
-                initial_value(element, *initializer, b));
-    else if (initializer)
-        initialize_object(*initializer, current, b);
+    if (initializer)
+        initialize(element, *initializer, current, false, b);
     else
-        default_initialize(*c, current, b);
+        default_initialize(element, current, b);
     end_full_expression(inner, b);
     b.store(pointer_at(cursor), b.offset(current, static_cast<int64_t>(size)));
     b.branch(test);
@@ -298,12 +288,12 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     b.store(result, storage);
     /* [expr.new]/23: a null result of a non-throwing allocation function
        is the new-expression's */
-    Label done_ = b.label();
-    Value null;
+    BlockLabel done_ = b.label();
+    BlockLabel none_made = done_;
     if (form.may_be_null) {
-        Label made = b.label();
-        null = is_null(storage, b);
-        b.branch_if(null, done_, made);
+        none_made = b.label();
+        BlockLabel made = b.label();
+        b.branch_if(is_null(storage, b), none_made, made);
         b.place(made);
     }
     uint32_t mark = live.size();
@@ -332,29 +322,24 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
         b.store(result, first);
     }
     auto initializer = e.object_initializer();
-    auto c = allocated.as_class();
     if (count) {
         initialize_new_array(e, first, *count, elements.of, b);
-    } else if (c) {
-        if (initializer)
-            initialize_object(*initializer, first, b);
-        else
-            default_initialize(*c, first, b);
     } else if (initializer) {
-        auto scalar = scalar_of(allocated);
-        if (scalar)
-            b.store({.address = first,
-                     .scalar = *scalar,
-                     .align = codegen::gen::scalar_size(*scalar),
-                     .is_volatile = allocated.is_volatile()},
-                    initial_value(allocated, *initializer, b));
-        else
-            refuse(e.where(), "expr.new", "an object of this type");
+        initialize(allocated, *initializer, first, false, b);
+    } else {
+        default_initialize(allocated, first, b);
     }
     if (freed)
         retire(mark);
-    if (form.may_be_null)
-        conditional_since(mark, null, false, b);
+    if (form.may_be_null) {
+        /* (the temporaries of the initializer: none made where the storage
+           is null) */
+        (void)flag_conditional_temporaries(mark, b);
+        if (!b.is_terminated())
+            b.branch(done_);
+        b.place(none_made);
+        clear_conditional_flags(mark, live.size(), b);
+    }
     if (!b.is_terminated())
         b.branch(done_);
     b.place(done_);
@@ -433,8 +418,8 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         return;
     }
     ObjectLayout layout = *complete;
-    Label work = b.label();
-    Label done_ = b.label();
+    BlockLabel work = b.label();
+    BlockLabel done_ = b.label();
     b.branch_if(is_null(object, b), done_, work);
     b.place(work);
     uint32_t mark = live.size();

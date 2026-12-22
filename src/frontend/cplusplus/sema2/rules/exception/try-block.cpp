@@ -35,13 +35,22 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
     Optional<Statement> body;
     {
         Context::Nesting inner = context.nesting;
-        inner.guarded = true;
         inner.try_declarations = context.next_declaration();
         Restore<Context::Nesting> nesting(context.nesting, inner);
-        auto analysed = compound_statement(written.compound_statement());
-        if (!analysed)
+        auto analysed = compound_statement(written.compound_statement(), false,
+                                           ScopeEntry::Try);
+        if (analysed) {
+            body = *analysed;
+        } else {
+            /* (the handlers of an ill-formed one are read for their errors) */
+            if (analysed.failure().why == Failure::Diagnosed)
+                (void)guarded(context.location(written),
+                              new (context) CompoundNode(
+                                  context.location(written),
+                                  ScratchFrame<Statement>(context.scratch)),
+                              written.handler_seq());
             return analysed.failure();
-        body = *analysed;
+        }
     }
     return guarded(context.location(written), *body, written.handler_seq());
 }
@@ -51,9 +60,6 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
 {
     ScratchFrame<SyntaxElement> written(context.scratch);
     syntax::handlers(handler_seq, &written);
-    Context::Nesting inner = context.nesting;
-    inner.guarded = true;
-    Restore<Context::Nesting> nesting(context.nesting, inner);
     ScratchFrame<Statement> handlers(context.scratch);
     uint32_t i = 0;
     for (SyntaxElement one : written) {
@@ -62,6 +68,10 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
             return analysed.failure();
         handlers.append(*analysed);
     }
+    /* (the function's body: its handlers' jumps too) */
+    if (context.scope().kind() == ScopeKind::FunctionParameters)
+        if (Checked checked = check_jumps(true); !checked)
+            return checked.failure();
     return new (context) TryNode(at, body, handlers);
 }
 
@@ -202,6 +212,7 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
     Location at = context.location(SyntaxElement(written));
     bool function = context.scope().kind() != ScopeKind::Block;
     BlockScope block(context);
+    context.restrict_entry(ScopeEntry::Handler);
     syntax::ExceptionDeclaration declaration = written.exception_declaration();
     Caught what;
     if (syntax::catches_all(declaration)) {

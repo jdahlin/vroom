@@ -187,6 +187,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (defined.key() == ClassKey::Union && initializers.size() > 1)
         return context.ill_formed(initializers[1].initializer, "class.union",
                                   "initializing multiple members of union");
+    /* (before the initializers and bodies, whose calls use them) */
+    if (!nested)
+        deferred_default_arguments(defined, defaults);
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
     if (nested) {
@@ -194,7 +197,6 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             deferred_bodies->append(deferred);
         return defined;
     }
-    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     for (MemberFunctionBody deferred : nested_bodies)
@@ -263,6 +265,13 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                 return *named;
             }
     }
+    /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
+       namespace or block scope that contains the declaration" */
+    Scope region = context.scope();
+    while (!declaration_alone && region.kind() != ScopeKind::Namespace &&
+           !region.is_block())
+        region = *region.enclosing();
+    EnteredScope declared_in(context, region);
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -297,12 +306,13 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
                                       "typedef-name of another type");
         earlier = aliased_class;
     }
-    /* [class.name]/2: a class name may be hidden by a variable or function
-       of its name in its scope */
-    if (!earlier && (previous->as_function() || previous->as_variable()))
+    /* [class.name]/2: a class name may be hidden by a variable, function or
+       enumerator of its name in its scope */
+    if (!earlier && (previous->as_function() || previous->as_variable() ||
+                     previous->as_enumerator()))
         return context.not_yet(id, "class.name",
-                               "a class and a variable or function of one "
-                               "name");
+                               "a class and a variable, function or "
+                               "enumerator of one name");
     if (!earlier)
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
@@ -610,8 +620,10 @@ void DeclarationRules::member_declaration(
                          .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
-    if (!type)
+    if (!type) {
+        context.lose_member(*context.scope().owner()->as_class());
         return;
+    }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
        member-declaration appertains to each of the entities declared by
        the member-declarators" (none: checked here) */
@@ -732,7 +744,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "declarator");
         return;
     }
+    /* [dcl.constinit]/1: nor a non-static data member */
+    if (!static_ || meaning->function)
+        if (!not_constinit(flags))
+            return;
     if (meaning->function) {
+        if (!placeholder_of_virtual(flags, *meaning))
+            return;
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
         if (declared &&
@@ -762,6 +780,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         context.ill_formed(flags.inline_, "dcl.inline",
                            "'inline' can only appear on functions and "
                            "non-local variables");
+        return;
+    }
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
+       explicitly allowed in this subclause is ill-formed." */
+    if (type.has_placeholder()) {
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static class member");
         return;
     }
     auto member_declared = data_member(
@@ -967,6 +992,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     if (!member_storage(specifiers.storage, true) ||
+        !not_constinit(specifiers) ||
         !constructor_specifiers(specifiers, *meaning))
         return;
     VirtualSpecifiers virtuals{
@@ -1121,6 +1147,16 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)
             return checked.failure();
+    /* (one no overload resolution finds: called implicitly, or overriding) */
+    bool found_by_lookup =
+        !name.is_destructor() && !declared.is_virtual() &&
+        (!constructor_declarator || parameters.required() != 0);
+    if (auto operand = parameters.noexcept_operand();
+        operand && !found_by_lookup)
+        return context.not_yet(operand->where(), "except.spec",
+                               "a value-dependent noexcept-specifier of a "
+                               "destructor, default constructor or virtual "
+                               "function");
     return declared;
 }
 
@@ -1277,6 +1313,13 @@ void DeclarationRules::deferred_default_arguments(
                 members.append(*pattern->as_function());
         }
     }
+    /* (a friend definition's are in the class's complete-class context,
+       too) */
+    Optional<FriendIndex> cursor = of.first_friend();
+    while (auto befriended = of.next_friend(cursor))
+        if (auto function = befriended->as_function();
+            function && !function->member_of())
+            members.append(*function);
     for (Function function : members) {
         uint32_t i = 0;
         for (Parameter parameter : function.parameters()) {
@@ -1293,6 +1336,12 @@ void DeclarationRules::deferred_default_arguments(
                     around = function.scope();
                 EnteredScope in(context, around);
                 ClosureIndex closures = context.next_closure();
+                ParameterNames in_scope(context);
+                /* (the ones before it and its own, [basic.scope.pdecl]/1) */
+                uint32_t before = 0;
+                for (Parameter earlier : function.parameters())
+                    if (before++ <= at && earlier.name)
+                        in_scope.append(*earlier.name);
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))

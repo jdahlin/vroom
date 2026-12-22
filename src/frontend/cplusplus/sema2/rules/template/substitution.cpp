@@ -20,8 +20,10 @@
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../statement/range-for.h"
 #include "../statement/statements.h"
 
 namespace cplusplus::sema2
@@ -79,7 +81,11 @@ Substituted<Type> Substitution::type(Type pattern)
                 expression(context.expression(array->dependent_bound()));
             if (!bound)
                 return bound.failure();
-            auto value = InitializationRules(context).constant_value(*bound);
+            InitializationRules initialization(context);
+            auto read = initialization.pointer_value(*bound);
+            if (!read)
+                return read.failure();
+            auto value = initialization.constant_value(*read);
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
@@ -116,6 +122,8 @@ Substituted<Type> Substitution::type(Type pattern)
         /* (of an array, its elements', [basic.type.qualifier]/3) */
         return made(context.qualified(argument_type, cv));
     }
+    if (unqualified.is_decltype_auto())
+        return made(pattern);
     if (auto pointer = unqualified.as_pointer()) {
         auto pointee = type(pointer->pointee());
         if (!pointee)
@@ -292,6 +300,8 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
     FunctionParameters made = context.parameters_start();
     made.variadic = declared.variadic;
     made.non_throwing = declared.non_throwing;
+    made.noexcept_written = declared.noexcept_written;
+    made.noexcept_operand = declared.noexcept_operand;
     made.object_cv = declared.object_cv;
     for (Parameter parameter : pattern.parameters()) {
         auto substituted = parameter_type(parameter.type);
@@ -481,9 +491,77 @@ Analysed<Expression> Substitution::expression(Expression pattern)
             return made.failure();
         return new (context)
             NoexceptResult(at, pattern.type(), *made,
-
                            !ExpressionRules::potentially_throwing(*made));
     }
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
+    case ExpressionKind::BitCast: {
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        auto to = type(pattern.type());
+        if (!to)
+            return to.failure();
+        if (!*to)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        if (*made == pattern.operand() && **to == pattern.type())
+            return pattern;
+        return ExpressionRules(context).bit_cast(at, **to, *made);
+    }
+    case ExpressionKind::OffsetOf: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).offset_of(at, *made);
+    }
+    case ExpressionKind::Assigned: {
+        if (!pattern.type().is_dependent())
+            return pattern;
+        auto declared = type(pattern.type());
+        if (!declared)
+            return declared.failure();
+        if (!*declared)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return new (context) DeclaredValue(at, **declared, pattern.category());
+    }
+    case ExpressionKind::StatementExpression: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        StatementRules statements(context);
+        BlockScope whole(context);
+        context.restrict_entry(ScopeEntry::StatementExpression);
+        BlockScope block(context);
+        ScratchFrame<Statement> made(context.scratch);
+        Optional<Statement> last;
+        for (Statement s : pattern.body().statements()) {
+            if (last)
+                made.append(*last);
+            auto one = statement(s);
+            if (!one)
+                return one.failure();
+            last = *one;
+        }
+        if (last && last->kind() == StatementKind::Expression &&
+            last->operand()) {
+            auto value = statements.block_value(*last->operand());
+            if (!value)
+                return value.failure();
+            last = Statement(
+                new (context) ExpressionStatementNode(last->where(), *value));
+        }
+        if (last)
+            made.append(*last);
+        return statements.block_expression(
+            at, new (context) CompoundNode(pattern.body().where(), made));
+    }
+    case ExpressionKind::LabelAddress:
+        return StatementRules(context).address_of_label(at,
+                                                        pattern.label().name());
     /* [impl.clang]: probed again of the substituted operand */
     case ExpressionKind::ConstantProbe: {
         auto made = expression(pattern.operand());
@@ -606,6 +684,17 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     if (pattern.kind() == ExpressionKind::Dependent ||
         pattern.kind() == ExpressionKind::DependentMember)
         return dependent(pattern, substituted);
+    /* [dcl.init.list]: a braced-init-list has no type, a designated clause
+       its initializer's */
+    if (pattern.kind() == ExpressionKind::BracedList ||
+        pattern.kind() == ExpressionKind::Designated) {
+        if (!changed)
+            return pattern;
+        Type none = Type::fundamental(FundamentalType::Void);
+        if (pattern.kind() == ExpressionKind::Designated)
+            none = substituted[0].type();
+        return context.rebuilt(pattern, substituted.span(), none, none_value);
+    }
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
@@ -630,7 +719,16 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return defined.failure();
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
-    return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    Expression made =
+        context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    /* [expr.const]/13: an immediate invocation no longer value-dependent */
+    if (made.kind() == ExpressionKind::Call ||
+        made.kind() == ExpressionKind::MemberCall ||
+        made.kind() == ExpressionKind::Construct)
+        if (Function called = made.called();
+            called.constexpr_kind() == ConstexprKind::Consteval)
+            return ConstantExpressionRules(context).immediate(at, made, called);
+    return made;
 }
 
 /* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
@@ -665,6 +763,8 @@ Substitution::scoped_call(Expression callee, Location at,
                                   Declaration(*c));
     for (Declaration d : *found) {
         auto f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
         if (!f || f->object_class())
             return context.not_yet(at, "class.qual",
                                    "a qualified call of a non-static "
@@ -788,6 +888,9 @@ Substitution::dependent(Expression pattern,
     case DependentForm::Logical:
         return expressions.logical_values(at, op != 0, operands[0],
                                           operands[1]);
+    case DependentForm::Conditional:
+        return expressions.conditional_values(at, at, operands[0], operands[1],
+                                              operands[2]);
     case DependentForm::Subscript:
         return expressions.subscript_values(at, operands[0], operands[1]);
     case DependentForm::AddressOf:
@@ -812,8 +915,6 @@ Substitution::dependent(Expression pattern,
     }
     case DependentForm::Construct: {
         /* [dcl.init]/17.6.2, /16.3: T(args) direct-initialized */
-        if (pattern.dependent_operator() != 0)
-            return context.not_yet(at, "temp.inst", "T{args} instantiated");
         auto destination_substituted = type(pattern.type());
         if (!destination_substituted)
             return destination_substituted.failure();
@@ -824,18 +925,17 @@ Substitution::dependent(Expression pattern,
                                       "arguments");
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+        /* [dcl.init.list]/3: T{args} */
+        if (pattern.dependent_operator() != 0)
+            return initialization.of_type(initialization.list_initialize(
+                                              *destination, operands[0], false),
+                                          *destination);
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);
-        if (auto c = destination->as_class())
-            return initialization.construct(SyntaxElement(), at, *c, given);
-        if (given.empty())
-            return initialization.value_initialize(*destination, at);
-        if (given.size() != 1)
-            return context.ill_formed(at, "dcl.init",
-                                      "excess elements in scalar "
-                                      "initializer");
-        return initialization.copy_initialize(*destination, given[0]);
+        return initialization.of_type(
+            initialization.direct_initialize(*destination, at, given),
+            *destination);
     }
     case DependentForm::Initialize: {
         auto destination_substituted = type(pattern.type());
@@ -895,9 +995,19 @@ Substitution::dependent(Expression pattern,
         }
         Name name = callee.unresolved_name();
         LookupResult found;
+        bool qualified = pattern.dependent_operator() == 1;
         {
-            EnteredScope definition(context, callee.unresolved_scope());
-            auto looked_up = NameLookup(context).unqualified(name, at);
+            Scope in = callee.unresolved_scope();
+            EnteredScope definition(context, in);
+            QualifiedRegion region = QualifiedRegion::global(in);
+            if (auto owner = in.owner(); owner && owner->as_namespace())
+                region = QualifiedRegion::of_namespace(*owner->as_namespace());
+            Analysed<LookupResult> looked_up = LookupResult();
+            if (qualified)
+                looked_up = QualifiedNameRules(context).lookup(region, name,
+                                                               SyntaxElement());
+            else
+                looked_up = NameLookup(context).unqualified(name, at);
             if (!looked_up)
                 return looked_up.failure();
             /* [temp.dep.candidate]/1: "the candidate functions are found
@@ -915,22 +1025,16 @@ Substitution::dependent(Expression pattern,
                                        "nearer scope");
         }
         /* [temp.dep.type]/1: a member of the current instantiation is the
-           specialization's */
-        if (auto first = found.first())
-            if (auto owner = first->scope().owner(); owner)
-                if (auto instance = instance_of(*owner)) {
-                    auto members = QualifiedNameRules(context).lookup(
-                        QualifiedRegion::of_class(*instance), name,
-                        SyntaxElement());
-                    if (!members)
-                        return members.failure();
-                    found = *members;
-                }
+           instance's */
+        if (auto in = found.scope())
+            if (auto owner = in->owner())
+                if (auto instance = instance_of(*owner))
+                    found = context.lookup_in(instance->members(), name);
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
-        if (found.empty()) {
+        if (found.empty() && !qualified) {
             ScratchFrame<Expression> builtin_arguments(context.scratch);
             for (uint32_t i = 1; i < operands.size(); i++)
                 builtin_arguments.append(operands[i]);
@@ -960,12 +1064,12 @@ Substitution::dependent(Expression pattern,
         for (uint32_t i = 1; i < operands.size(); i++)
             call_arguments.append(operands[i]);
         ScratchFrame<SyntaxElement> written(context.scratch);
-        if (!found.empty() && ExpressionRules::names_non_static_member(found)) {
+        /* [over.call.func]/3: "the implied object argument is (*this)" */
+        if (found.has_non_static_member_function()) {
             if (explicit_)
                 return context.not_yet(at, "temp.arg.explicit",
-                                       "a member function template called "
-                                       "with explicit arguments in an "
-                                       "instantiation");
+                                       "a member function template's "
+                                       "explicit arguments instantiated");
             auto object = expressions.implicit_object(at, *found.first());
             if (!object)
                 return object.failure();
@@ -977,8 +1081,8 @@ Substitution::dependent(Expression pattern,
         if (explicit_)
             given = CheckedSpan<const TemplateArgument>(specified.span());
         return expressions.named_call(SyntaxElement(), at, name, found,
-                                      !explicit_, call_arguments, written,
-                                      none_value, given);
+                                      !explicit_ && !qualified, call_arguments,
+                                      written, none_value, given);
     }
     default:
         return context.not_yet(at, "temp.inst",
@@ -1093,6 +1197,46 @@ Analysed<Expression> Substitution::dependent_new(Expression pattern)
     return ExpressionRules(context).new_values(parts, placement, clauses);
 }
 
+/* [dcl.spec.auto]/12: the return type of the function instantiated is
+   deduced from the return statements made */
+bool Substitution::deduces_return() const
+{
+    auto f = context.enclosing_function();
+    return f && f->declared_return_type().has_placeholder();
+}
+
+/* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
+   deduces: its type, and its initializer converted to it */
+Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
+{
+    Location at = pattern.where();
+    auto written = type(pattern.declared_type());
+    if (!written)
+        return written.failure();
+    if (!*written)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    auto value = expression(*pattern.initializer());
+    if (!value)
+        return value.failure();
+    auto found = DeclarationRules(context).deduced_type(at, pattern.name(),
+                                                        **written, *value);
+    if (!found)
+        return found.failure();
+    /* ([temp.mem]: within an enclosing template still) */
+    if (found->completed.is_dependent())
+        return context.not_yet(at, "temp.inst",
+                               "a placeholder type still dependent once "
+                               "instantiated");
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto converted = initialization.copy_initialize(found->completed, *value);
+    if (!converted)
+        return converted.failure();
+    return Deduced{.type = found->completed, .initializer = *converted};
+}
+
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
     Location at = pattern.where();
@@ -1107,22 +1251,22 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return one.failure();
             made.append(*one);
         }
-        return new (context) CompoundNode(at, made);
+        Statement compound = new (context) CompoundNode(at, made);
+        /* ([stmt.goto], [stmt.dcl]/3: the function's body) */
+        if (context.scope().enclosing()->kind() ==
+            ScopeKind::FunctionParameters)
+            if (Checked checked = StatementRules(context).check_jumps(true);
+                !checked)
+                return checked.failure();
+        return compound;
     }
     case StatementKind::Return:
     case StatementKind::Expression: {
         auto operand = optional(pattern.operand());
         if (!operand)
             return operand.failure();
-        /* [dcl.spec.auto]/13: the specialization's return type is deduced */
-        if (pattern.kind() == StatementKind::Return &&
-            context.placeholder_return_type()) {
-            StatementRules statements(context);
-            if (*operand)
-                return statements.return_value(at, **operand);
-            if (Checked checked = statements.deduce_void_return(at); !checked)
-                return checked.failure();
-        }
+        if (pattern.kind() == StatementKind::Return && deduces_return())
+            return StatementRules(context).returned(at, *operand, false);
         if (pattern.kind() == StatementKind::Return)
             return new (context) ReturnNode(at, *operand);
         return new (context) ExpressionStatementNode(at, *operand);
@@ -1131,6 +1275,9 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         return declaration_statement(pattern);
     case StatementKind::If: {
         BlockScope block(context);
+        ScopeEntry entry = ScopeEntry::Free;
+        if (pattern.is_constexpr_if())
+            entry = ScopeEntry::ConstexprIf;
         auto init = optional(pattern.init_statement());
         if (!init)
             return init.failure();
@@ -1148,18 +1295,18 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             Optional<Statement> written = pattern.else_statement();
             if (*held)
                 written = pattern.then_statement();
-            auto taken = optional(written);
+            auto taken = substatement(written, entry);
             if (!taken)
                 return taken.failure();
             return statements.constexpr_if_taken(at, *init, *taken);
         }
-        auto then = statement(pattern.then_statement());
+        auto then = substatement(pattern.then_statement(), entry);
         if (!then)
             return then.failure();
-        auto otherwise = optional(pattern.else_statement());
+        auto otherwise = substatement(pattern.else_statement(), entry);
         if (!otherwise)
             return otherwise.failure();
-        return new (context) IfNode(at, *init, *condition_made, *then,
+        return new (context) IfNode(at, *init, *condition_made, **then,
                                     *otherwise, pattern.is_constexpr_if());
     }
     case StatementKind::While:
@@ -1169,6 +1316,9 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto init = optional(pattern.init_statement());
         if (!init)
             return init.failure();
+        auto declared = optional(pattern.condition_declaration());
+        if (!declared)
+            return declared.failure();
         Optional<Expression> loop_condition;
         if (auto written = pattern.loop_condition()) {
             auto made = condition(*written);
@@ -1179,38 +1329,62 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto increment = optional(pattern.increment());
         if (!increment)
             return increment.failure();
-        auto body = statement(pattern.body());
+        auto body = substatement(pattern.body(), ScopeEntry::Free);
         if (!body)
             return body.failure();
+        if (*declared)
+            return new (context)
+                ConditionLoopNode(pattern.kind(), at, **declared,
+                                  *loop_condition, *increment, **body);
         return new (context) LoopNode(pattern.kind(), at, *init, loop_condition,
-                                      *increment, *body);
+                                      *increment, **body);
     }
     case StatementKind::Switch: {
-        if (pattern.loop_condition()->is_type_dependent())
-            return context.not_yet(at, "temp.inst",
-                                   "a switch on a dependent condition");
         BlockScope block(context);
         auto init = optional(pattern.init_statement());
         if (!init)
             return init.failure();
-        auto switched = expression(*pattern.loop_condition());
-        if (!switched)
-            return switched.failure();
-        auto body = statement(pattern.body());
+        auto given = expression(*pattern.loop_condition());
+        if (!given)
+            return given.failure();
+        StatementRules statements(context);
+        Expression switched = *given;
+        if (pattern.loop_condition()->is_type_dependent()) {
+            auto promoted = statements.switch_condition(at, switched);
+            if (!promoted)
+                return promoted.failure();
+            switched = *promoted;
+        }
+        Type switch_type = switched.type().unqualified();
+        Restore<Context::Nesting> nesting(
+            context.nesting, statements.switch_nesting(switch_type));
+        auto body = substatement(pattern.body(), ScopeEntry::Free);
         if (!body)
             return body.failure();
+        if (Checked distinct = statements.distinct_cases(**body, switch_type);
+            !distinct)
+            return distinct.failure();
         return new (context) LoopNode(StatementKind::Switch, at, *init,
-                                      *switched, none_value, *body);
+                                      switched, none_value, **body);
     }
     case StatementKind::Case: {
+        StatementRules statements(context);
+        if (Checked checked = statements.jump_into_scope(at); !checked)
+            return checked.failure();
+        auto value = case_constant(pattern.case_expression());
+        if (!value)
+            return value.failure();
+        auto last = case_constant(pattern.case_last_expression());
+        if (!last)
+            return last.failure();
         auto labeled = statement(pattern.labeled());
         if (!labeled)
             return labeled.failure();
-        return new (context) CaseNode(at, pattern.case_value(), *labeled);
+        return new (context) CaseNode(at, *value, *last, *labeled);
     }
     /* [except.pre] */
     case StatementKind::Try: {
-        auto body = statement(pattern.body());
+        auto body = substatement(pattern.body(), ScopeEntry::Try);
         if (!body)
             return body.failure();
         ScratchFrame<Statement> handlers(context.scratch);
@@ -1220,10 +1394,15 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return made.failure();
             handlers.append(*made);
         }
-        return new (context) TryNode(at, *body, handlers);
+        if (context.scope().kind() == ScopeKind::FunctionParameters)
+            if (Checked checked = StatementRules(context).check_jumps(true);
+                !checked)
+                return checked.failure();
+        return new (context) TryNode(at, **body, handlers);
     }
     case StatementKind::Handler: {
         BlockScope block(context);
+        context.restrict_entry(ScopeEntry::Handler);
         Optional<Variable> variable;
         /* (its type as written, decided now) */
         if (auto written = pattern.caught_type();
@@ -1272,6 +1451,63 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         return new (context)
             HandlerNode(at, pattern.caught_type(), variable, *body);
     }
+    /* [stmt.label]: the instantiation's own labels, of the same names */
+    case StatementKind::Label: {
+        auto placed =
+            StatementRules(context).placed_label(pattern.label().name(), at);
+        if (!placed)
+            return placed.failure();
+        auto labeled = statement(pattern.labeled());
+        if (!labeled)
+            return labeled.failure();
+        return new (context)
+            LabelNode(StatementKind::Label, at, *placed, *labeled);
+    }
+    case StatementKind::LocalLabel: {
+        Label made = context.make_label(pattern.label().name(), at, true);
+        auto labeled = statement(pattern.labeled());
+        if (!labeled)
+            return labeled.failure();
+        return new (context)
+            LabelNode(StatementKind::LocalLabel, at, made, *labeled);
+    }
+    case StatementKind::Goto: {
+        StatementRules statements(context);
+        return statements.jump_to(
+            at, statements.label_named(pattern.label().name(), at, false));
+    }
+    case StatementKind::Assume: {
+        auto operand = expression(*pattern.operand());
+        if (!operand)
+            return operand.failure();
+        return StatementRules(context).assume(at, *operand, false);
+    }
+    case StatementKind::Assembly: {
+        StatementRules statements(context);
+        Assembly assembly = pattern.assembly();
+        ScratchFrame<AssemblyPart> parts(context.scratch);
+        for (AssemblyPart part : assembly.parts()) {
+            if (part.operand) {
+                auto operand = expression(*part.operand);
+                if (!operand)
+                    return operand.failure();
+                part.operand = *operand;
+            }
+            if (part.label)
+                part.label =
+                    statements.label_named(part.label->name(), at, false);
+            parts.append(part);
+        }
+        return statements.assembly(at, assembly.form(), parts);
+    }
+    case StatementKind::ComputedGoto: {
+        auto target = expression(*pattern.operand());
+        if (!target)
+            return target.failure();
+        return StatementRules(context).jump_through(at, *target);
+    }
+    case StatementKind::RangeFor:
+        return range_for(pattern);
     case StatementKind::Fallthrough:
     case StatementKind::Break:
     case StatementKind::Continue:
@@ -1293,58 +1529,194 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     return context.not_yet(at, "temp.inst", "this statement instantiated");
 }
 
-/* [dcl.type.auto.deduct]: a variable whose placeholder the pattern's
-   type-dependent initializer left undeduced: deduced from the substituted
-   one, which then initializes it */
-Analysed<Variable> Substitution::deduced_variable(Variable pattern)
+/* [stmt.select]/2, [stmt.iter]/2: a substatement, a block scope */
+Analysed<Optional<Statement>>
+Substitution::substatement(Optional<Statement> pattern, ScopeEntry entry)
+{
+    BlockScope block(context);
+    context.restrict_entry(entry);
+    return optional(pattern);
+}
+
+/* [stmt.switch]/2: a case's constant of the instantiation's switch */
+Analysed<Optional<Expression>>
+Substitution::case_constant(Optional<Expression> pattern)
+{
+    if (!pattern)
+        return Optional<Expression>();
+    auto made = expression(*pattern);
+    if (!made)
+        return made.failure();
+    auto constant = StatementRules(context).case_constant(
+        *made, *context.nesting.switch_type);
+    if (!constant)
+        return constant.failure();
+    return Optional<Expression>(*constant);
+}
+
+/* [dcl.spec.auto]/1: of the types a placeholder is deduced for */
+static bool has_placeholder(Type type)
+{
+    if (auto reference = type.as_reference())
+        return has_placeholder(reference->referred());
+    if (auto pointer = type.as_pointer())
+        return has_placeholder(pointer->pointee());
+    return type.is_placeholder();
+}
+
+/* [stmt.ranged]: what the statement is equivalent to, of the range the
+   arguments make */
+Analysed<Statement> Substitution::range_for(Statement pattern)
 {
     Location at = pattern.where();
-    auto initial = expression(*pattern.initializer());
-    if (!initial)
-        return initial.failure();
-    auto type = DeclarationRules(context).deduced_again(
-        at, pattern.name(), pattern.type(), *initial);
-    if (!type)
-        return type.failure();
-    if (Checked complete = TemplateRules(context).complete(*type); !complete)
-        return complete.failure();
-    Variable instance =
-        context.declare_variable(at, pattern.name(), *type,
-                                 {.duration = pattern.storage_duration(),
-                                  .constexpr_ = pattern.is_constexpr(),
-                                  .internal = false,
-                                  .defined = true});
-    rename(pattern, instance);
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto value = initialization.copy_initialize(*type, *initial);
-    if (!value)
-        return value.failure();
-    if (pattern.is_constexpr()) {
-        auto constant = initialization.is_constant(*value);
-        if (!constant)
-            return constant.failure();
-        if (!*constant)
-            return context.ill_formed(at, "dcl.constexpr",
-                                      "constexpr variable '{}' must be "
-                                      "initialized by a constant expression",
-                                      pattern.name());
+    BlockScope block(context);
+    auto range = expression(pattern.range());
+    if (!range)
+        return range.failure();
+    Variable variable = pattern.range_variable();
+    auto declared = type(pattern.range_declared_type());
+    if (!declared)
+        return declared.failure();
+    if (!*declared)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    NamedDeclaration again{.at = variable.where(),
+                           .id = {},
+                           .name = variable.name(),
+                           .type = **declared,
+                           .placeholder = has_placeholder(**declared),
+                           .constexpr_ = variable.is_constexpr()};
+    if (range->is_type_dependent())
+        return context.not_yet(at, "temp.inst",
+                               "a range-based for instantiated with a "
+                               "dependent range");
+    RangeForRules loop(context, range->where());
+    if (Checked begun = loop.begin(*range); !begun)
+        return begun.failure();
+    BlockScope iteration(context);
+    /* [dcl.struct.bind]: the bindings follow their variable */
+    ScratchFrame<Variable> bound(context.scratch);
+    bool following = true;
+    for (Declaration d : variable.scope().members_after(variable)) {
+        auto binding = d.as_variable();
+        following = following && binding && binding->binding();
+        if (following)
+            bound.append(*binding);
     }
-    context.initialize_variable(instance, *value);
-    return instance;
+    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    for (Variable binding : bound)
+        names.append({.name = binding.name(), .where = binding.where()});
+    if (names.empty()) {
+        auto element = loop.element(again);
+        if (!element)
+            return element.failure();
+        rename(variable, *element);
+    } else {
+        if (Checked made = loop.bindings(variable.where(), **declared, names);
+            !made)
+            return made.failure();
+        uint32_t next = 0;
+        for (Declaration d : context.scope().members_after(none_value))
+            if (auto instance = d.as_variable();
+                instance && instance->binding())
+                rename(bound[next++], *instance);
+    }
+    auto body = substatement(pattern.body(), ScopeEntry::Free);
+    if (!body)
+        return body.failure();
+    return loop.statement(at, none_value, **body);
 }
 
 /* [stmt.dcl]: the pattern's variables declared again, of their
    substituted types, with their substituted initializers */
+/* `e` is the variable of a structured binding declaration: its bindings
+   follow it */
+bool Substitution::is_bound(Statement pattern, Variable e) const
+{
+    bool after = false;
+    for (Variable variable : pattern.variables()) {
+        if (after)
+            return static_cast<bool>(variable.binding());
+        after = variable == e;
+    }
+    return false;
+}
+
+/* [dcl.struct.bind]: the declaration of `e` and its bindings instantiated */
+Checked Substitution::bind(Statement pattern, Variable e)
+{
+    auto declared = type(e.declared_type());
+    if (!declared)
+        return declared.failure();
+    auto initial = expression(*e.initializer());
+    if (!initial)
+        return initial.failure();
+    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    bool after = false;
+    for (Variable variable : pattern.variables()) {
+        if (after && !variable.binding())
+            break;
+        if (after)
+            names.append({.name = variable.name(), .where = variable.where()});
+        after = after || variable == e;
+    }
+    Scope block = context.scope();
+    Optional<Declaration> before = block.last();
+    if (Checked bound =
+            DeclarationRules(context).bind(e.where(), **declared, *initial,
+                                           {.duration = e.storage_duration(),
+                                            .constexpr_ = false,
+                                            .internal = false,
+                                            .defined = true},
+                                           names);
+        !bound)
+        return bound.failure();
+    /* (the pattern's binding of each new one, by its name) */
+    after = false;
+    ScratchFrame<Variable> instances(context.scratch);
+    for (Declaration d : block.members_after(before))
+        if (auto variable = d.as_variable())
+            instances.append(*variable);
+    uint32_t next = 0;
+    for (Variable variable : pattern.variables()) {
+        if (after && !variable.binding())
+            break;
+        if (after) {
+            while (!instances[next].binding())
+                next++;
+            rename(variable, instances[next++]);
+        }
+        after = after || variable == e;
+    }
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
-    ScratchFrame<Variable> made(context.scratch);
+    Scope block = context.scope();
+    Optional<Declaration> before = block.last();
     for (Variable variable : pattern.variables()) {
-        if (variable.type().contains_undeduced()) {
-            auto instance = deduced_variable(variable);
-            if (!instance)
-                return instance.failure();
-            made.append(*instance);
+        /* [dcl.struct.bind]: made with the variable they are of */
+        if (variable.binding())
+            continue;
+        if (is_bound(pattern, variable)) {
+            if (Checked bound = bind(pattern, variable); !bound)
+                return bound.failure();
+            continue;
+        }
+        if (variable.declared_type().has_placeholder()) {
+            auto found = deduced(variable);
+            if (!found)
+                return found.failure();
+            Variable instance = context.declare_variable(
+                variable.where(), variable.name(), found->type,
+                {.duration = variable.storage_duration(),
+                 .constexpr_ = variable.is_constexpr(),
+                 .internal = false,
+                 .defined = true});
+            rename(variable, instance);
+            context.initialize_variable(instance, found->initializer);
             continue;
         }
         auto declared_substituted = type(variable.type());
@@ -1360,28 +1732,54 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             {.duration = variable.storage_duration(),
              .constexpr_ = variable.is_constexpr(),
              .internal = false,
-             .defined = true});
+             .defined = true,
+             .constinit_ = variable.is_constinit()});
         rename(variable, instance);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable,
+                      .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
             if (!value)
                 return value.failure();
+            /* [dcl.init.aggr]/6: an array of unknown bound has as many
+               elements as its initializer */
+            if (auto array = declared->as_array();
+                array && !array->has_bound() && value->type().as_array())
+                context.complete_variable_type(instance, value->type());
+            if (Checked checked = initialization.check_constexpr(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
+            if (Checked checked = initialization.check_constinit(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
             context.initialize_variable(instance, *value);
-        } else if (declared->as_class() && variable.type().is_dependent()) {
+        } else if (variable.type().is_dependent()) {
             /* [dcl.init]/7: default-initialized by its class's default
                constructor, chosen now */
-            InitializationRules initialization(
-                context, {.kind = InitializedEntity::Kind::Variable,
-                          .place = variable.where()});
             auto constructed = initialization.default_initialize(
-                SyntaxElement(), variable.where(), *declared->as_class());
+                SyntaxElement(), variable.where(), *declared);
             if (!constructed)
                 return constructed.failure();
-            if (*constructed)
-                context.initialize_variable(instance, **constructed);
+            Optional<Expression> value = *constructed;
+            if (!value && instance.is_constexpr())
+                value = Expression(new (context) ValueInitialized(
+                    variable.where(), *declared));
+            if (value) {
+                if (Checked checked = initialization.check_constexpr(
+                        variable.where(), instance, *value);
+                    !checked)
+                    return checked.failure();
+                context.initialize_variable(instance, *value);
+            }
         }
-        made.append(instance);
     }
+    ScratchFrame<Variable> made(context.scratch);
+    for (Declaration d : block.members_after(before))
+        if (auto variable = d.as_variable())
+            made.append(*variable);
     return new (context) DeclarationNode(pattern.where(), made);
 }
 

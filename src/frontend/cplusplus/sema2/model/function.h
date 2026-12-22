@@ -60,6 +60,9 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* [temp.inst]/15: its value-dependent operand, of a template's function;
+       of one instantiated, until its value is needed */
+    Optional<ExpressionIndex> noexcept_operand;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
        its implicit object parameter's ([over.match.funcs]/4) and `this`'s
        pointee's cv ([class.this]/1) */
@@ -129,6 +132,7 @@ class ParameterList
     {
         return list.noexcept_written;
     }
+    [[nodiscard]] Optional<Expression> noexcept_operand() const;
     /* [over.match.viable]/2.3: the arguments a call must give: those
        before the trailing default arguments */
     [[nodiscard]] uint32_t required() const;
@@ -166,9 +170,14 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
-    /* [dcl.spec.auto]/3: ... as declared, with the placeholder a deduced
-       return type replaced */
+    /* [dcl.spec.auto]/3, /13: the declared return type, with the
+       placeholder return_type() was deduced for; and whether it still is
+       to be deduced */
     Type declared_return_type() const;
+    bool has_undeduced_return() const;
+    /* [temp.res]/8: a template's pattern, or a member of one's: made again
+       by each instantiation */
+    bool is_templated() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/4: its instantiated definition's state (of a
@@ -244,6 +253,8 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* P2564R3: an immediate-escalating function found to be immediate */
+    void mark_immediate(Context &context);
     /* [dcl.fct.spec]/3 */
     void mark_explicit(Context &context);
     bool is_explicit() const;
@@ -264,9 +275,6 @@ class Function : public Declaration
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);
-    /* [dcl.spec.auto]/10: its return type deduced from its return
-       statements */
-    void deduce_return_type(Context &context, Type deduced);
     /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
     void mark_deleted(Context &context);
     /* [class.ctor]: a constructor of `of` */

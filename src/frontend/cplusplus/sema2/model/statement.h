@@ -3,7 +3,9 @@
  */
 #pragma once
 
+#include "assembly.h"
 #include "expression.h"
+#include "label.h"
 #include "variable.h"
 #include "frontend/cplusplus/optional.h"
 #include "iterator.h"
@@ -33,9 +35,22 @@ enum class StatementKind : uint8_t {
     /* [stmt.switch]: an init-statement, the promoted condition and the
        body, which holds its Case statements */
     Switch,
-    /* [stmt.label]: case constant-expression : statement, or default :
-       statement */
+    /* [stmt.label]: case constant-expression : statement (GNU: a range of
+       them), or default : statement */
     Case,
+    /* [stmt.label]: identifier : statement */
+    Label,
+    /* [ext:gnu_local_labels] __label__ of one label, before the next's or
+       a null statement */
+    LocalLabel,
+    /* [stmt.goto]; [ext:gnu_labels_as_values]: goto * expression */
+    Goto,
+    ComputedGoto,
+    /* [ext:clang_later_edition_features]: [[assume(E)]]; its operand() E, converted to bool and
+       without side effects */
+    Assume,
+    /* [ext:gnu_asm_statements]: asm ( ... ) ; its assembly() */
+    Assembly,
     /* [dcl.attr.fallthrough]: a null statement of the attribute
        fallthrough, which directly precedes a case label */
     Fallthrough,
@@ -49,6 +64,9 @@ enum class StatementKind : uint8_t {
        every exception */
     Try,
     Handler,
+    /* [stmt.ranged]: a template's, whose for-range-initializer is
+       type-dependent; another is the For it "is equivalent to" */
+    RangeFor,
 };
 
 class StatementNode;
@@ -67,7 +85,7 @@ class Statement : public Handle<StatementIndex>
     /* where it was written */
     Location where() const;
     /* [stmt.return]/2: a return statement's operand, if it has one; an
-       expression statement's expression */
+       expression statement's expression; a computed goto's */
     Optional<Expression> operand() const;
     /* [stmt.if]: its init-statement, condition (a bool prvalue), first
        substatement and the else one */
@@ -78,15 +96,32 @@ class Statement : public Handle<StatementIndex>
     Expression assertion() const;
     uint32_t assertion_written() const;
     /* a While's, Do's, For's or Switch's condition (none: a for without
-       one), body and a For's increment (the body also of a Try and a
-       Handler) */
+       one), body (a RangeFor's, Try's and Handler's too) and a For's
+       increment */
     Optional<Expression> loop_condition() const;
     Statement body() const;
     Optional<Expression> increment() const;
+    /* [stmt.while]/2: the declaration of a While's or For's condition,
+       made and destroyed by each iteration */
+    Optional<Statement> condition_declaration() const;
     /* a Case's value (the switch condition's type's, as its bits), none
-       of default, and the statement it labels */
+       of default (or of a dependent one), the last value of a GNU case
+       range, the two as expressions, and the statement it labels (a
+       Label's or LocalLabel's too) */
+    bool is_default() const;
     Optional<uint64_t> case_value() const;
+    Optional<uint64_t> case_last() const;
+    Optional<Expression> case_expression() const;
+    Optional<Expression> case_last_expression() const;
     Statement labeled() const;
+    /* the label of a Label, a LocalLabel or a Goto */
+    sema2::Label label() const;
+    sema2::Assembly assembly() const;
+    /* a RangeFor's for-range-initializer, the variable its
+       for-range-declaration declares and the type it declares it with */
+    Expression range() const;
+    Variable range_variable() const;
+    Type range_declared_type() const;
     Statement then_statement() const;
     Optional<Statement> else_statement() const;
     bool is_constexpr_if() const;
@@ -128,24 +163,71 @@ class Statement : public Handle<StatementIndex>
     }
 };
 
-/* [stmt.switch]/2: the case and default labels of a switch's body, in
-   order, to `visit` (each in the body or in a block of it: one in a
-   nested statement other than a block is not analysed yet, and a nested
-   switch has its own) */
-template <class Visit> void each_case(Statement s, Visit &visit)
+/* the statements directly in `s`, in the order their code is made in, to
+   `visit` (none of an expression's) */
+template <class Visit> void each_substatement(Statement s, Visit &visit)
 {
     switch (s.kind()) {
-    case StatementKind::Case:
-        visit(s);
-        each_case(s.labeled(), visit);
-        return;
     case StatementKind::Compound:
         for (Statement inner : s.statements())
-            each_case(inner, visit);
+            visit(inner);
+        return;
+    case StatementKind::Case:
+    case StatementKind::Label:
+    case StatementKind::LocalLabel:
+        visit(s.labeled());
+        return;
+    case StatementKind::If:
+        visit(s.then_statement());
+        if (auto otherwise = s.else_statement())
+            visit(*otherwise);
+        return;
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::Switch:
+    case StatementKind::RangeFor:
+        visit(s.body());
         return;
     default:
         return;
     }
+}
+
+/* [stmt.switch]/2: the case and default labels of a switch's body, in
+   order, to `visit` (a nested switch has its own) */
+template <class Visit> void each_case(Statement s, Visit &visit)
+{
+    struct Inner {
+        Visit &visit;
+        void operator()(Statement inner)
+        {
+            each_case(inner, visit);
+        }
+    };
+    if (s.kind() == StatementKind::Switch)
+        return;
+    if (s.kind() == StatementKind::Case)
+        visit(s);
+    Inner inner{visit};
+    each_substatement(s, inner);
+}
+
+/* whether a jump may lead into `s`: a label is in it */
+inline bool holds_label(Statement s)
+{
+    struct Inner {
+        bool found = false;
+        void operator()(Statement inner)
+        {
+            found = found || holds_label(inner);
+        }
+    };
+    if (s.kind() == StatementKind::Case || s.kind() == StatementKind::Label)
+        return true;
+    Inner inner;
+    each_substatement(s, inner);
+    return inner.found;
 }
 
 } // namespace cplusplus::sema2

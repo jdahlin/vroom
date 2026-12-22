@@ -9,6 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/declaration/declarations.h"
+#include "rules/template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -33,15 +34,24 @@ struct Analysis::State {
     DeclarationRules declarations;
 };
 
+/* Context::define_function */
+static Checked define_function(Context &context, Function function)
+{
+    return TemplateRules(context).define(function);
+}
+
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
-                   const Parser &parser, int errfd, bool statistics)
+                   const Parser &parser, DiagnosticConsumer &diagnostics,
+                   int errfd, bool statistics)
     : state(tree, tokens, parser, errfd, statistics)
 {
+    (*state).context.define_function = define_function;
+    (*state).context.severities_from(diagnostics);
 }
 
 Analysis::~Analysis() = default;
 
-uint32_t Analysis::finish(Optional<cc::Context &> unit)
+uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
 {
     State &s = *state;
     SyntaxScope views(s.syntax);
@@ -60,7 +70,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit)
         return s.context.errors();
     BackEnd back_end(*unit);
     Lowering lowering(s.context, back_end);
-    lowering.translation_unit();
+    lowering.translation_unit(main_path);
     if (s.statistics)
         dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));

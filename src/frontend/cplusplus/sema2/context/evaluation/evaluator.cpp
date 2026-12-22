@@ -1,0 +1,299 @@
+/*
+ * evaluator.cpp: an evaluation as its caller asks for one, and its
+ * failures (evaluator.h).
+ */
+#include "evaluator.h"
+
+namespace cplusplus::sema2
+{
+
+/* ---- failures ---- */
+
+Evaluated Evaluator::violated(Violation violation, Expression at)
+{
+    failure = {.status = EvaluationStatus::NotConstant,
+               .violation = violation,
+               .at = at};
+    return {};
+}
+
+Evaluated Evaluator::violated(Violation violation, Expression at,
+                              Variable variable)
+{
+    (void)violated(violation, at);
+    failure.variable = variable;
+    return {};
+}
+
+Evaluated Evaluator::violated(Violation violation, Expression at,
+                              Function function)
+{
+    (void)violated(violation, at);
+    failure.function = function;
+    return {};
+}
+
+Evaluated Evaluator::stated(Expression at, const char *note)
+{
+    (void)violated(Violation::Stated, at);
+    failure.what = note;
+    return {};
+}
+
+Evaluated Evaluator::unsupported(Location at, const char *subclause,
+                                 const char *what)
+{
+    failure = {.status = EvaluationStatus::Unsupported,
+               .unsupported_at = at,
+               .subclause = subclause,
+               .what = what};
+    return {};
+}
+
+Evaluated Evaluator::operated(Expression at, const OperationValue &result,
+                              uint64_t operand)
+{
+    if (result.fault == OperationFault::None) [[likely]]
+        return value(result.value);
+    /* (128-bit integers: wide.cpp) */
+    if (result.fault == OperationFault::NotModelled)
+        return unsupported(at, "an operation in a rounding mode a pragma may "
+                               "have set");
+    (void)violated(Violation::Operation, at);
+    failure.operation = result;
+    failure.operand = operand;
+    return {};
+}
+
+/* [implimits]: of the innermost call */
+Evaluated Evaluator::out_of_steps()
+{
+    if (frame.call)
+        return violated(Violation::StepsExceeded, *frame.call);
+    failure = {.status = EvaluationStatus::Unsupported,
+               .subclause = "expr.const",
+               .what = "so long an evaluation"};
+    return {};
+}
+
+/* the call of `f`, its parameters the objects from `first` on, as clang's
+   "in call to" note shows them */
+void Evaluator::failed_in(Expression call, Function f, uint32_t first,
+                          uint32_t given)
+{
+    TracedCall traced{.call = call,
+                      .function = f,
+                      .first = trace_values.size(),
+                      .count = given,
+                      .spelled = !f.object_class() && !f.specialization()};
+    for (uint32_t i = first; traced.spelled && i < first + given; i++) {
+        ConstantView held = memory.view(i);
+        Type type = context.bound_type(held.type);
+        FundamentalType which = type.fundamental_type();
+        /* (a character's is written as its literal, not here yet) */
+        traced.spelled = which == FundamentalType::Bool ||
+                         (type.is_integral() && held.size >= 2 &&
+                          held.size <= 8 && which != FundamentalType::WcharT &&
+                          which != FundamentalType::Char16T &&
+                          which != FundamentalType::Char32T);
+        uint64_t bits = 0;
+        memcpy(&bits, held.bytes, std::min(held.size, 8U));
+        if (traced.spelled)
+            trace_values.append(context.integral_value(bits, which));
+    }
+    trace.append(traced);
+}
+
+/* ---- an evaluation ---- */
+
+/* `run` as an evaluation of its own: its objects end with it, and the
+   steps are counted from the outermost */
+template <class Run> EvaluationResult Evaluator::outermost(Run run)
+{
+    uint32_t mark = memory.top();
+    if (!memory.evaluations++)
+        memory.restart();
+    trace.clear();
+    trace_values.clear();
+    Evaluated result;
+    {
+        Restore<Frame> outer(frame, {.base = mark});
+        steps = 0;
+        result = run();
+    }
+    memory.truncate(mark);
+    memory.evaluations--;
+    if (result)
+        return {.value = result.value};
+    return failure;
+}
+
+EvaluationResult Evaluator::evaluate(Expression e)
+{
+    if (folding() && e.lowering_nonconstant()) {
+        ++visit_count;
+        return {.status = EvaluationStatus::NotConstant};
+    }
+    return outermost([&] {
+        uint32_t mark = memory.top();
+        /* (a class's object or void: only whether it has a value) */
+        if (e.is_prvalue() && !is_scalar_value(e.type())) {
+            Evaluated object = discard(e);
+            if (!object || !end_full_expression(mark, e))
+                return Evaluated{};
+            return object;
+        }
+        bool pointer = e.type().as_pointer() || !e.is_prvalue();
+        Evaluated result;
+        if (e.is_prvalue())
+            result = prvalue(e);
+        else
+            result = locate(e);
+        if (!result)
+            return result;
+        /* (what a pointer to a temporary designates, asked before it
+           ends) */
+        if (pointer && result.value && !folding())
+            result = constant_address(result.value, e, none_value, {},
+                                      !e.is_prvalue());
+        if (!result || !end_full_expression(mark, e))
+            return Evaluated{};
+        if (e.is_prvalue() && !fits(result.value, e.type())) {
+            if (folding())
+                context.mark_lowering_nonconstant(e);
+            return unsupported(e, "a value of more than 64 bits");
+        }
+        /* (an address is a relocation, which lowering's code makes) */
+        if (folding() && pointer && result.value) {
+            context.mark_lowering_nonconstant(e);
+            return violated(Violation::None, e);
+        }
+        return result;
+    });
+}
+
+EvaluationResult Evaluator::probe_operand(Expression prvalue)
+{
+    Restore<bool> reads(reads_floating, true);
+    return evaluate(prvalue);
+}
+
+EvaluationResult Evaluator::definition(Function f, Statement body)
+{
+    return outermost([&] {
+        frame.returns_reference =
+            static_cast<bool>(f.return_type().as_reference());
+        frame.function = f;
+        Restore<uint32_t> deeper(depth, depth + 1);
+        Flow flow = execute(body);
+        if (flow.jump == Jump::Failed)
+            return Evaluated{};
+        return value(0);
+    });
+}
+
+EvaluationResult Evaluator::evaluate_result(Expression call)
+{
+    if (!call.is_prvalue() || !call.type().as_class())
+        return evaluate(call);
+    return outermost([&] {
+        Type type = call.type();
+        Evaluated object = make(call.where(), type);
+        uint32_t mark = memory.top();
+        if (!object || !initialize(object.address(), type, call) ||
+            !end_full_expression(mark, call))
+            return Evaluated{};
+        return kept_value(object.address(), type, call, none_value);
+    });
+}
+
+/* [expr.const]/2: "A variable or temporary object o is
+   constant-initialized if ... the full-expression of its initialization is
+   a constant expression when interpreted as a constant-expression, except
+   that if o is an object, that full-expression may also invoke constexpr
+   constructors for o and its subobjects even if those objects are of
+   non-literal class types" */
+EvaluationResult Evaluator::initialize_variable(Variable variable,
+                                                Expression init,
+                                                bool by_default)
+{
+    if (!context.begin_constant(variable))
+        return {.status = EvaluationStatus::NotConstant,
+                .violation = Violation::OutsideLifetime,
+                .at = init,
+                .variable = variable};
+    Type type = variable.type();
+    EvaluationResult result;
+    {
+        Restore<bool> evaluating(in_initializer, true);
+        Restore<Optional<Assignment>> assignment(assigning, none_value);
+        Restore<Optional<Initializing>> outer(initializing, none_value);
+        uint32_t counted = steps;
+        result = outermost([&] {
+            if (is_scalar_value(type) && !is_wide(type)) {
+                Evaluated scalar = prvalue(init);
+                if (!scalar || !type.as_pointer() || !scalar.value)
+                    return scalar;
+                return constant_address(scalar.value, init, none_value, {},
+                                        false);
+            }
+            Evaluated made = make(variable.where(), type, variable.index());
+            if (!made)
+                return made;
+            ConstantAddress object = made.address();
+            initializing =
+                Initializing{.variable = variable.index(), .object = object};
+            uint32_t at = *memory.find(object.number());
+            bool whole = false;
+            if (by_default)
+                whole = default_initialize(object, type, init);
+            else
+                whole = initialize(object, type, init, true);
+            if (!whole || !end_full_expression(at + 1, init))
+                return Evaluated{};
+            if (type.as_reference()) {
+                uint64_t bound = 0;
+                memcpy(&bound, memory.view(at).bytes, sizeof bound);
+                return constant_address(bound, init, none_value, {}, true);
+            }
+            Evaluated kept = kept_value(object, type, init, variable.index());
+            /* /11, [dcl.constexpr]/10: "constant destruction" */
+            if (!kept || !variable.is_constexpr())
+                return kept;
+            initializing = none_value;
+            if (type.as_class() &&
+                type.as_class()->has_nontrivial_destructor()) {
+                auto unread = [](const ValuePlace &place) {
+                    return !place.is_mutable &&
+                           place.kind != ValuePlace::Kind::Reference;
+                };
+                uint32_t unions = 0;
+                if (!each_value(context, type, 0, memory.view(at), unions,
+                                false, unread))
+                    return unsupported(init.where(), "expr.const",
+                                       "the constant destruction of an object "
+                                       "with a mutable or reference member");
+            }
+            memory[at].read_only = false;
+            if (!destroy(object, type, init))
+                return Evaluated{};
+            return kept;
+        });
+        steps = counted;
+    }
+    /* a value is final, and so is "not constant"; an unsupported one, a
+       limit, and lowering's fold leave the question open */
+    bool limited = result.violation == Violation::DepthExceeded ||
+                   result.violation == Violation::StepsExceeded;
+    Optional<Optional<uint64_t>> found;
+    if (result.status == EvaluationStatus::Value)
+        found = Optional<uint64_t>(result.value);
+    else if (result.status == EvaluationStatus::NotConstant && !limited)
+        found = Optional<uint64_t>();
+    if (folding() && !variable.is_constexpr())
+        found = none_value;
+    context.end_constant(variable, found);
+    return result;
+}
+
+} // namespace cplusplus::sema2

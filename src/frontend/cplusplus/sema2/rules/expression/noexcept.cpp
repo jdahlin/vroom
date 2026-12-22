@@ -16,7 +16,14 @@ namespace cplusplus::sema2
 
 bool ExpressionRules::potentially_throwing(Expression e)
 {
-    return sema2::potentially_throwing(e);
+    /* (a prvalue operand is a temporary object: noexcept(T{})) */
+    return temporary_effects(e).throwing;
+}
+
+bool ExpressionRules::may_have_side_effects(Expression e)
+{
+    OperandEffects found = operand_effects(e);
+    return found.side_effects || found.calls;
 }
 
 /* [expr.unary.noexcept]/1: "The noexcept operator determines whether the
@@ -38,7 +45,7 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
         return operand.failure();
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
        operand does not have */
-    OperandEffects found = operand_effects(*operand);
+    OperandEffects found = temporary_effects(*operand);
     if (found.side_effects)
         context.warning(operand->where(), "unevaluated-expression",
                         "expression with side effects has no effect in an "

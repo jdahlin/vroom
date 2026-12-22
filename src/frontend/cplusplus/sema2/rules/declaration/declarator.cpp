@@ -414,8 +414,10 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                                            "a function type with a "
                                            "cv-qualifier-seq");
                 }
-                Type function = context.function_type(specified, *parameters);
-                context.drop_parameters(*parameters);
+                auto made = type_of_function(specified, *parameters);
+                if (!made)
+                    return made.failure();
+                Type function = *made;
                 /* `int (*)(int)`: the inner one's type made of it */
                 if (inner)
                     return abstract_declarator(inner, function, true);
@@ -448,7 +450,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (auto inner = element.as_array(); inner && !inner->has_bound())
+    if (auto inner = element.as_array();
+        inner && !inner->has_bound() && !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
     if (!bound)
@@ -466,12 +469,24 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
-       an enumeration's or a class's conversion is not in the model yet */
-    if (!value->type().is_integral())
-        return context.not_yet(bound, "conv", "an array bound of this type");
+       of a class, a conversion function's, not in the model yet */
+    if (value->type().as_class())
+        return context.not_yet(bound, "conv", "an array bound of class type");
+    if (!value->type().is_integral() &&
+        (!value->type().is_enumeration() ||
+         value->type().is_scoped_enumeration())) {
+        if (!declared)
+            return context.ill_formed(bound, "dcl.array",
+                                      "array size is not an integral constant "
+                                      "expression");
+        return context.ill_formed(bound, "dcl.array",
+                                  "size of array has non-integer type '{}'",
+                                  value->type());
+    }
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
+    prvalue = ConversionRules(context).promote_enumeration(prvalue);
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
@@ -621,9 +636,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
                                    "a function type with a "
                                    "cv-qualifier-seq");
         }
-        Type function = context.function_type(specified, parameters);
-        context.drop_parameters(parameters);
-        return declarator(d1, function, true);
+        auto function = type_of_function(specified, parameters);
+        if (!function)
+            return function.failure();
+        return declarator(d1, *function, true);
     }
     return DeclaratorMeaning{.id = id,
                              .type = specified,
@@ -670,13 +686,9 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         parameters_and_qualifiers(function.parameters_and_qualifiers());
     if (!parameters)
         return parameters.failure();
-    /* [basic.scope.param]/1: the type may name a parameter, which this
-       analysis does not declare before the body */
-    bool named = false;
-    for (Parameter parameter : context.parameter_list(*parameters))
-        named = named || parameter.name;
-    Restore<bool> later(context.after_first_parameter, named);
-    auto returns = type_id(written.trailing_return_type().type_id());
+    ParameterNames in_scope(context);
+    in_scope.append(context.parameter_list(*parameters));
+    auto returns = type_id(written.trailing_return_type().type_id(), true);
     if (!returns) {
         context.drop_parameters(*parameters);
         return returns.failure();
@@ -696,32 +708,36 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
-   a function's placeholder return type is deduced from its return
-   statements (return-type-deduction.cpp); a placeholder of anything else
-   here is not analysed yet */
+   a function's placeholder return type, deduced from its return
+   statements */
 Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
                                              const DeclaratorMeaning &meaning)
 {
-    if (meaning.trailing_return == static_cast<bool>(specifiers.placeholder))
+    if (!specifiers.placeholder && !meaning.trailing_return)
         return done;
-    if (meaning.function && !meaning.trailing_return &&
-        meaning.type.contains_placeholder()) {
-        /* [dcl.spec.auto]/15: "A function declared with a return type that
-           uses a placeholder type shall not be virtual" */
-        if (specifiers.virtual_)
-            return context.ill_formed(meaning.id, "dcl.spec.auto",
-                                      "function with deduced return type "
-                                      "cannot be virtual");
+    if (specifiers.placeholder && !specifiers.type_constraint)
         return done;
-    }
     if (meaning.function)
         context.drop_parameters(meaning.parameters);
     if (meaning.trailing_return)
         return context.ill_formed(meaning.id, "dcl.fct",
                                   "a function with a trailing-return-type "
                                   "whose decl-specifier-seq is not auto");
-    return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
-                           "a placeholder type");
+    return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
+                           "a constrained placeholder type here");
+}
+
+/* [dcl.spec.auto]/14: "A function declared with a return type that uses a
+   placeholder type shall not be virtual ([class.virtual])." */
+Checked
+DeclarationRules::placeholder_of_virtual(const DeclSpecifiers &specifiers,
+                                         const DeclaratorMeaning &meaning)
+{
+    if (!specifiers.virtual_ || !meaning.type.has_placeholder())
+        return done;
+    return context.ill_formed(specifiers.placeholder, "dcl.spec.auto",
+                              "function with deduced return type cannot be "
+                              "virtual");
 }
 
 /*
@@ -757,26 +773,6 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                        "than const and volatile");
         }
     }
-    if (SyntaxElement listed = syntax::dynamic_exception_specification(written))
-        return context.not_yet(listed, "except.spec",
-                               "a dynamic-exception-specification");
-    bool non_throwing = false;
-    if (written.noexcept_specifier()) {
-        /* [basic.scope.param]/1: it may name a parameter, which this
-           analysis does not declare before the body */
-        bool named = false;
-        {
-            ScratchFrame<syntax::ParameterDeclaration> declarations(
-                context.scratch);
-            syntax::parameter_declarations(SyntaxRef(written), &declarations);
-            named = !declarations.empty();
-        }
-        Restore<bool> later(context.after_first_parameter, named);
-        auto specified = noexcept_specifier(written.noexcept_specifier());
-        if (!specified)
-            return specified.failure();
-        non_throwing = *specified;
-    }
     if (SyntaxElement ref = syntax::ref_qualifier(written))
         return context.not_yet(ref, "class.mfct.non-static", "a ref-qualifier");
     /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
@@ -786,10 +782,21 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         !checked)
         return checked.failure();
     FunctionParameters list = context.parameters_start();
-    list.non_throwing = non_throwing;
     list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
     list.object_cv = object_cv;
-    return parameter_clause(SyntaxRef(written), list);
+    auto parameters = parameter_clause(SyntaxRef(written), list);
+    if (!parameters || !written.noexcept_specifier())
+        return parameters;
+    ParameterNames in_scope(context);
+    in_scope.append(context.parameter_list(*parameters));
+    list = *parameters;
+    if (Checked specified =
+            noexcept_specifier(written.noexcept_specifier(), list);
+        !specified) {
+        context.drop_parameters(list);
+        return specified.failure();
+    }
+    return list;
 }
 
 /* [dcl.fct]/3: the parameter-declaration-clause of `written` (a
@@ -803,14 +810,14 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
-    Restore<bool> later(context.after_first_parameter, false);
+    ParameterNames in_scope(context);
     for (syntax::ParameterDeclaration declaration : declarations) {
-        if (Checked checked = parameter_declaration(declaration, list, names);
+        if (Checked checked =
+                parameter_declaration(declaration, list, names, in_scope);
             !checked) {
             context.drop_parameters(list);
             return checked.failure();
         }
-        context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
@@ -846,6 +853,33 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
  *
  * one parameter, added to `list`; its name, if it has one, to `names`
  */
+/* the type of a function declarator that declares no function, a typedef's
+   or a part of another declarator, its parameters' names gone with it.
+   [dcl.fct.default]/3: "A default argument shall be specified only in the
+   parameter-declaration-clause of a function declaration" (clang's words) */
+Analysed<Type>
+DeclarationRules::type_of_function(Type returns,
+                                   const FunctionParameters &parameters)
+{
+    if (auto operand = context.parameter_list(parameters).noexcept_operand()) {
+        context.drop_parameters(parameters);
+        return context.not_yet(operand->where(), "temp.dep.constexpr",
+                               "a function type's value-dependent "
+                               "noexcept-specifier");
+    }
+    Optional<Location> defaulted;
+    for (Parameter parameter : context.parameter_list(parameters))
+        if (parameter.has_default && !defaulted)
+            defaulted = parameter.where;
+    Type made = context.function_type(returns, parameters);
+    context.drop_parameters(parameters);
+    if (defaulted)
+        return context.ill_formed(*defaulted, "dcl.fct.default",
+                                  "default arguments can only be specified "
+                                  "for parameters in a function declaration");
+    return made;
+}
+
 /* [dcl.fct.default]/5: "The default argument has the semantic constraints
    of the initializer in a declaration of a variable of the parameter type":
    analysed where it is written, checked here and converted by each call
@@ -853,6 +887,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
+    Restore<bool> analysing(context.in_default_argument, true);
     auto value = ExpressionRules(context).expression(written);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;
@@ -866,10 +901,9 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
-Checked
-DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
-                                        FunctionParameters &list,
-                                        ScratchFrame<Name> &names)
+Checked DeclarationRules::parameter_declaration(
+    syntax::ParameterDeclaration written, FunctionParameters &list,
+    ScratchFrame<Name> &names, ParameterNames &in_scope)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
@@ -940,18 +974,20 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                    "a function type with a cv-qualifier-seq");
         }
         if (meaning->function) {
-            parameter.type =
-                context.function_type(meaning->type, meaning->parameters);
-            context.drop_parameters(meaning->parameters);
+            auto function =
+                type_of_function(meaning->type, meaning->parameters);
+            if (!function)
+                return function.failure();
+            parameter.type = *function;
         }
         id = meaning->id;
     }
     if (generic) {
-        if (!parameter.type.contains_placeholder())
+        if (!parameter.type.has_placeholder())
             return context.not_yet(generic, "dcl.spec.auto",
                                    "this declared type with auto");
         parameter.type =
-            with_placeholder(context, parameter.type,
+            with_placeholder(context, parameter.where, parameter.type,
                              context.template_parameter_type(*invented));
         TemplateParameterPosition next = *invented;
         next.index++;
@@ -973,6 +1009,7 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                           "two parameters of one name");
             }
         names.append(name);
+        in_scope.append(name);
         parameter.where = context.location(id);
         parameter.name = name;
     }

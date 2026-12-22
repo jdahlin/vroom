@@ -10,6 +10,7 @@
  */
 #include "../../context/statement-nodes.h"
 #include "statements.h"
+#include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 
@@ -26,64 +27,98 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     case StandardKeyword::Continue:
         return break_or_continue(written, false);
     case StandardKeyword::Goto:
-        return context.not_yet(written, "stmt.goto", "goto");
+        return goto_statement(written);
     default:
         return context.not_yet(written, "stmt.jump", "this jump statement");
     }
 }
 
 /* [stmt.return]/2: "The expr-or-braced-init-list of a return statement is
-   called its operand. ... the return statement initializes the returned
-   object by copy-initialization ([dcl.init]) from the operand." */
+   called its operand." */
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 {
-    Location at = context.location(written);
-    Type returns = *context.enclosing_return_type();
     SyntaxElement operand = syntax::return_operand(written);
     /* [except.handle]/13 */
     if (context.nesting.constructor_handler)
-        return context.ill_formed(at, "except.handle",
+        return context.ill_formed(written, "except.handle",
                                   "return in the catch of a function try "
                                   "block of a constructor is illegal");
+    uint32_t binaries = context.binary_count();
+    Optional<Expression> value;
+    if (operand) {
+        auto analysed = InitializationRules(context).clause(operand);
+        if (!analysed)
+            return analysed.failure();
+        value = *analysed;
+    }
+    return returned(context.location(written), value,
+                    context.binary_count() != binaries);
+}
 
+/* the return statement of `value`, its operand analysed: written, or
+   instantiated from a template's (whose return type was a placeholder) */
+Analysed<Statement>
+StatementRules::returned(Location at, Optional<Expression> value, bool checked)
+{
+    Type returns = *context.enclosing_return_type();
+    auto f = context.enclosing_function();
+    if (f && f->declared_return_type().has_placeholder()) {
+        /* [dcl.spec.auto]/12: "Return type deduction for a templated entity
+           that is a function or function template with a placeholder in its
+           declared type occurs when the definition is instantiated even if
+           the function body contains a return statement with a
+           non-type-dependent operand." */
+        if (f->is_templated() || context.nesting.discarded) {
+            if (value && value->kind() == ExpressionKind::BracedList)
+                return context.ill_formed(value->where(),
+                                          "dcl.type.auto.deduct",
+                                          "cannot deduce return type from "
+                                          "initializer list");
+            return new (context) ReturnNode(at, value);
+        }
+        auto deduced = DeclarationRules(context).deduce_return(*f, at, value);
+        if (!deduced)
+            return deduced.failure();
+        returns = *deduced;
+    }
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */
-    if (!operand) {
-        if (Checked checked = deduce_void_return(at); !checked)
-            return checked.failure();
-        returns = *context.enclosing_return_type();
-        if (returns.contains_placeholder())
-            return new (context) ReturnNode(at, none_value);
-    }
-    if (!operand && returns.is_void())
+    if (!value && returns.is_void())
         return new (context) ReturnNode(at, none_value);
-    if (!operand)
+    if (!value)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
                                   "in a function that does not return void");
-    bool braced = false;
-    if (!operand.is_token())
-        InitializerClause(operand).visit(Overloaded{
-            [&](InitializerClause) {},
-            [&](BracedInitList) { braced = true; },
-        });
-    if (braced)
-        return context.not_yet(operand, "dcl.init.list",
-                               "a braced-init-list operand");
-
-    ExpressionRules expressions(context);
-    uint32_t binaries = context.binary_count();
-    auto value = expressions.expression(operand);
-    if (!value)
-        return value.failure();
-    auto returned = return_value(at, *value);
-    if (!returned)
-        return returned.failure();
-    if (context.binary_count() != binaries && !value->is_type_dependent())
-        InitializationRules(
-            context, {.kind = InitializedEntity::Kind::Return, .written = {}})
-            .check_full_expression(*returned->operand());
-    return returned;
+    if (value->kind() == ExpressionKind::BracedList && returns.is_void())
+        return context.ill_formed(at, "stmt.return",
+                                  "void function must not return a value");
+    /* "A return statement with an operand of type void shall be used only
+       in a function whose return type is cv void." */
+    if (value->type().is_void() &&
+        value->kind() != ExpressionKind::BracedList) {
+        if (returns.is_void())
+            return new (context) ReturnNode(at, *value);
+        return context.ill_formed(value->where(), "stmt.return",
+                                  "a return statement with an operand of "
+                                  "type void in a function that does not "
+                                  "return void");
+    }
+    /* "A return statement with any other operand shall be used only in a
+       function whose return type is not cv void" */
+    if (returns.is_void())
+        return context.ill_formed(at, "stmt.return",
+                                  "a return statement with an operand in a "
+                                  "function that returns void");
+    /* "the return statement initializes the returned object by
+       copy-initialization ([dcl.init]) from the operand." */
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Return, .written = {}});
+    auto result = initialization.copy_initialize(returns, *value);
+    if (!result)
+        return result.failure();
+    if (checked)
+        initialization.check_full_expression(*result);
+    return new (context) ReturnNode(at, *result);
 }
 
 } // namespace cplusplus::sema2

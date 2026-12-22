@@ -20,13 +20,19 @@ namespace cplusplus::sema2
 struct OperandEffects {
     bool throwing = false;
     bool side_effects = false;
+    /* a function called, or a statement expression run */
+    bool calls = false;
     void add(OperandEffects inner)
     {
         throwing = throwing || inner.throwing;
         side_effects = side_effects || inner.side_effects;
+        calls = calls || inner.calls;
     }
 };
 OperandEffects operand_effects(Expression e);
+/* ... of one whose value, if of class type, is a temporary object, destroyed
+   at the end of the full-expression ([except.spec]/6.2) */
+OperandEffects temporary_effects(Expression e);
 
 /* [except.spec]/6 */
 bool potentially_throwing(Expression e);

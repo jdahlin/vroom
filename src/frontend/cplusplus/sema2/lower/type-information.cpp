@@ -12,7 +12,7 @@ namespace cplusplus::sema2
 
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -173,8 +173,8 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
         return b.symbol_address(type_info(e.identified_type()).reference());
     Value at = address(*object, b);
     if (object->kind() == ExpressionKind::Indirection) {
-        Label null = b.label();
-        Label made = b.label();
+        BlockLabel null = b.label();
+        BlockLabel made = b.label();
         b.branch_if(
             b.compare(Compare::Eq, at, b.integer(vir::Type::Ptr, 0), false),
             null, made);
@@ -208,10 +208,10 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
         object = expression(operand, b);
     }
     Place result = {.address = b.slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
-    Label done_ = b.label();
+    BlockLabel done_ = b.label();
     Value null = b.integer(vir::Type::Ptr, 0);
     if (!reference) {
-        Label given = b.label();
+        BlockLabel given = b.label();
         b.store(result, null);
         b.branch_if(b.compare(Compare::Ne, object, null, false), given, done_);
         b.place(given);
@@ -234,7 +234,7 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
                          Scalar::Ptr, false, b);
         b.store(result, found);
         if (reference) {
-            Label missing = b.label();
+            BlockLabel missing = b.label();
             b.branch_if(b.compare(Compare::Ne, found, null, false), done_,
                         missing);
             b.place(missing);

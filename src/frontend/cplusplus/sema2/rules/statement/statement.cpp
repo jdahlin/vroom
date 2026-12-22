@@ -91,22 +91,19 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             return new (context) DeclarationNode(context.location(s), none);
         },
         [&](AsmDeclaration s) -> Result {
-            return context.not_yet(s, "dcl.asm", "an asm-declaration");
+            ScratchFrame<AssemblyPart> none(context.scratch);
+            return assembly(
+                context.location(s),
+                {.text = context.string_literal_units(s.string_literal())},
+                none);
         },
         /* extensions */
         [&](GnuExtensionDeclaration s) -> Result {
             return statement(syntax::Statement(syntax::extended(s)));
         },
-        [&](GnuAsmStatement s) -> Result {
-            return context.not_yet(s, "ext:gnu_asm", "an asm statement");
-        },
-        [&](GnuLocalLabelDeclaration s) -> Result {
-            return context.not_yet(s, "ext:gnu_local_labels", "__label__");
-        },
-        [&](GnuComputedGoto s) -> Result {
-            return context.not_yet(s, "ext:gnu_computed_goto",
-                                   "a computed goto");
-        },
+        [&](GnuAsmStatement s) -> Result { return assembly_statement(s); },
+        [&](GnuLocalLabelDeclaration s) -> Result { return local_labels(s); },
+        [&](GnuComputedGoto s) -> Result { return computed_goto(s); },
         [&](MicrosoftSehTryStatement s) -> Result {
             return context.not_yet(s, "ext:microsoft_seh", "__try");
         },

@@ -13,6 +13,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
+#include "../statement/statements.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
 
@@ -39,8 +40,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                     context.parenthesized(*analysed);
                 return analysed;
             }
-            return context.not_yet(e, "expr.prim.paren",
-                                   "a statement expression");
+            return StatementRules(context).statement_expression(e);
         },
         [&](QualifiedId e) -> Result { return qualified_id(e); },
         [&](DestructorTypeId e) -> Result {
@@ -124,19 +124,14 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                                    "a compound literal");
         },
         [&](GnuLabelAddress e) -> Result {
-            return context.not_yet(e, "ext:gnu_label_address", "&&label");
+            return StatementRules(context).label_address(e);
         },
-        [&](GnuOffsetofExpression e) -> Result {
-            return context.not_yet(e, "ext:gnu_offsetof", "__builtin_offsetof");
-        },
+        [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
         [&](GnuVaArgExpression e) -> Result {
             return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
         },
         [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
-        [&](ClangBitCastExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_bit_cast",
-                                   "__builtin_bit_cast");
-        },
+        [&](ClangBitCastExpression e) -> Result { return bit_cast(e); },
         [&](ClangConvertvectorExpression e) -> Result {
             return context.not_yet(e, "ext:clang_convertvector",
                                    "__builtin_convertvector");
@@ -335,10 +330,14 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "function");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
-    if (Checked checked =
-            return_type_known(context, context.location(identifier), *function);
-        !checked)
-        return checked.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(
+            context.location(identifier), *function);
+        !deduced)
+        return deduced.failure();
+    if (Checked known =
+            DeclarationRules(context).exception_specification_needed(*function);
+        !known)
+        return known.failure();
     return new (context) FunctionName(identifier, *function);
 }
 
@@ -417,11 +416,6 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    /* [basic.scope.param]/1: it may name an earlier parameter, whose
-       names this analysis does not declare before the body */
-    if (context.after_first_parameter)
-        return context.not_yet(identifier, "basic.scope.param",
-                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }
@@ -483,7 +477,7 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
        functions, then the operator is assumed to be the built-in
        operator" (sema2 declares no operator function yet: none is
        viable) */
-    if (operand->type().as_class()) {
+    if (operand->type().as_class() || operand->type().is_enumeration()) {
         auto called =
             overloaded_operator(op, unary_token(op), *operand, none_value);
         if (!called)
@@ -570,7 +564,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        function, or none: with no conversion function, no built-in
        candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
-    if (operand->type().as_class()) {
+    if (operand->type().as_class() || operand->type().is_enumeration()) {
         SyntaxElement token = syntax::unary_operator(written);
         auto called = overloaded_operator(token, unary_token(token), *operand,
                                           none_value);

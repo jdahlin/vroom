@@ -14,6 +14,19 @@ namespace cplusplus::sema2
    there), each with its inline namespace set */
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
+    /* [basic.scope.param]/1: it hides what the scopes around declare */
+    bool parameter = false;
+    bool outside = false;
+    uint32_t position = 0;
+    for (Name declared : context.parameter_names) {
+        if (position++ < context.outside_parameter_names)
+            outside = outside || declared == name;
+        else
+            parameter = parameter || declared == name;
+    }
+    if (parameter)
+        return context.not_yet(at, "basic.scope.param",
+                               "a parameter's name before the body");
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
         auto found = in_scope(*region, name, at);
@@ -21,6 +34,12 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             return found.failure();
         if (!found->empty())
             return found;
+        /* (the parameter is around the lambda-expression) */
+        auto owner = region->owner();
+        if (outside && owner && owner->as_class() &&
+            owner->as_class()->is_closure())
+            return context.not_yet(at, "basic.scope.param",
+                                   "a parameter's name before the body");
     }
     /* [impl.sema2]: a name whose declaration was refused */
     for (Optional<Scope> region = context.scope(); region;

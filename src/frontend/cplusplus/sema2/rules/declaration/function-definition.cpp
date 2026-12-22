@@ -21,9 +21,9 @@
 namespace cplusplus::sema2
 {
 
-Analysed<Function>
-DeclarationRules::function_definition(syntax::FunctionDefinition written,
-                                      CheckedSpan<const TemplateParameter> head)
+Analysed<Function> DeclarationRules::function_definition(
+    syntax::FunctionDefinition written,
+    Optional<const ScratchFrame<TemplateParameter> &> head)
 {
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function" */
@@ -44,7 +44,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    if (!head.empty()) {
+    if (head) {
         auto named =
             qualifier(context, qualified_id.nested_name_specifier(), true);
         if (!named)
@@ -97,9 +97,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
        which may differ from the class's; [temp.local]/7: a member of the
        class hides one */
     Scope named = target;
-    if (!head.empty()) {
+    if (head) {
         ScratchFrame<TemplateParameter> visible(context.scratch);
-        for (TemplateParameter parameter : head) {
+        for (TemplateParameter parameter : *head) {
             if (parameter.name && target.find(*parameter.name))
                 parameter.name = none_value;
             visible.append(parameter);
@@ -121,6 +121,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                "a function definition without "
                                "decl-specifiers that declares no "
                                "constructor");
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)
@@ -154,7 +156,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
     /* (a pattern's parameters are dependent: its specializations') */
-    if (head.empty())
+    if (!head)
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
@@ -368,13 +370,12 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
             !initialized)
             return initialized.failure();
     StatementRules statements(context);
+    ScopeEntry entry = ScopeEntry::Free;
+    if (written.try_handlers())
+        entry = ScopeEntry::Try;
     auto body = statements.compound_statement(
-        syntax::CompoundStatement(written.any_compound_statement()));
-    if (body && context.enclosing_return_type()->contains_placeholder())
-        if (Checked checked =
-                statements.deduce_void_return(context.location(written));
-            !checked)
-            return checked.failure();
+        syntax::CompoundStatement(written.any_compound_statement()), false,
+        entry);
     /* [except.pre]/4: the handlers of a function-try-block, in the scope of
        the parameters ([except.handle]/11) */
     if (SyntaxElement handlers = written.try_handlers(); handlers && body) {
@@ -386,6 +387,8 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
+        if (Checked deduced = finish_return_deduction(f); !deduced)
+            return deduced.failure();
         f.define(context, *body, parameters, parameter_scope);
         if (f.constexpr_kind() == ConstexprKind::Constexpr &&
             !f.object_class() && !f.specialization() &&

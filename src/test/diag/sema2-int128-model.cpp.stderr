@@ -1,3 +1,2 @@
-sema2-int128-model.cpp:11:34: error: -fsema2 does not analyse a conversion to a type of more than 64 bits yet [expr.const]
-sema2-int128-model.cpp:12:20: error: constexpr variable 'z' must be initialized by a constant expression [dcl.constexpr]
-sema2-int128-model.cpp:12:34: note: value 1.0E+40 is outside the range of representable values of type '__int128'
+sema2-int128-model.cpp:11:20: error: constexpr variable 'z' must be initialized by a constant expression [dcl.constexpr]
+sema2-int128-model.cpp:11:34: note: value 1.0E+40 is outside the range of representable values of type '__int128'

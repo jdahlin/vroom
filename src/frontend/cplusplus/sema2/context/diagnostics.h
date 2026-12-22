@@ -57,7 +57,7 @@ class Diagnostics : public SourceReader
     /* the program violates [rule]: `message` */
     Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
     Failed ill_formed(Location at, const char *rule, const char *message);
-    /* a warning of clang's group -W`group` at `at`: `message` (no
+    /* a warning of clang's group -W`group` ("": of none) at `at`: `message` (no
        failure: analysis goes on) */
     void warning(Location at, const char *group, const char *message);
     /* a note to the diagnostic before it, at `at` */
@@ -117,6 +117,11 @@ class Diagnostics : public SourceReader
     {
         refusal_count++;
         return {Failure::Unsupported};
+    }
+    /* an error now is a Trap's */
+    bool errors_trapped() const
+    {
+        return trapping > 0;
     }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const

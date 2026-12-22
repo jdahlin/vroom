@@ -48,6 +48,23 @@ ExpressionRules::consider_operator(OverloadResolution &resolution,
     return done;
 }
 
+/* whether the unqualified lookup of operator@ of the operands finds a
+   function */
+Analysed<bool>
+ExpressionRules::has_operator_function(SyntaxElement at,
+                                       PreprocessingOpOrPunc op,
+                                       const ScratchFrame<Expression> &operands)
+{
+    Name name = Name::operator_of(op);
+    auto found = NameLookup(context).unqualified(name, at);
+    if (!found)
+        return found.failure();
+    if (found->first())
+        return true;
+    ArgumentDependentLookup dependent(context, name, *found, operands, true);
+    return static_cast<bool>(dependent.next());
+}
+
 /* [over.match.oper]/3: "If T1 is a complete class type or a class
    currently being defined, the set of member candidates is the result of
    the qualified lookup of T1::operator@ ([over.call.func]); otherwise,
@@ -68,24 +85,45 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
                                      Optional<Expression> right)
 {
     PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
-    switch (primary) {
-    case PreprocessingOpOrPunc::EqualEqual:
-    case PreprocessingOpOrPunc::ExclamationEqual:
-    case PreprocessingOpOrPunc::Less:
-    case PreprocessingOpOrPunc::Greater:
-    case PreprocessingOpOrPunc::LessEqual:
-    case PreprocessingOpOrPunc::GreaterEqual:
-    case PreprocessingOpOrPunc::Spaceship:
-        return context.not_yet(at, "over.match.oper",
-                               "a comparison of an operand of class type");
-    default:
-        break;
-    }
-    Name name = Name::operator_of(primary);
     ScratchFrame<Expression> operands(context.scratch);
     operands.append(left);
     if (right)
         operands.append(*right);
+    /* (the rewritten candidates of a comparison: of enumerations, whether
+       there are any is known) */
+    Optional<PreprocessingOpOrPunc> rewritten;
+    switch (primary) {
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        rewritten = PreprocessingOpOrPunc::EqualEqual;
+        break;
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+        rewritten = PreprocessingOpOrPunc::Spaceship;
+        break;
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::Spaceship:
+        rewritten = primary;
+        break;
+    default:
+        break;
+    }
+    if (rewritten) {
+        bool of_class = left.type().as_class() || right->type().as_class();
+        Analysed<bool> any(of_class);
+        if (!of_class)
+            any = has_operator_function(at, primary, operands);
+        if (any && !*any)
+            any = has_operator_function(at, *rewritten, operands);
+        if (!any)
+            return any.failure();
+        if (*any)
+            return context.not_yet(at, "over.match.oper",
+                                   "a comparison of an operand of class type");
+        return Optional<Expression>();
+    }
+    Name name = Name::operator_of(primary);
     LookupResult members;
     if (auto c = left.type().as_class()) {
         auto found = MemberLookupRules(context).lookup(*c, name, at);
@@ -144,12 +182,23 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
     if (!resolution.has_candidates())
         return Optional<Expression>();
     ScratchFrame<ConversionSequence> sequences(context.scratch);
+    /* /9: the built-in operator, when no function is viable and it takes
+       the operands: a unary & of any, another of no class operand */
+    bool built_in = true;
+    for (Expression operand : operands)
+        built_in = built_in && !operand.type().as_class();
+    built_in =
+        built_in || (primary == PreprocessingOpOrPunc::Ampersand && !right);
+    if (built_in) {
+        auto viable = resolution.any_viable();
+        if (!viable)
+            return viable.failure();
+        if (!*viable)
+            return Optional<Expression>();
+    }
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
-    if (Checked known = return_type_known(context, context.location(at), *best);
-        !known)
-        return known.failure();
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(at, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);

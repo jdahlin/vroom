@@ -17,6 +17,18 @@
 namespace cplusplus::sema2
 {
 
+bool SourceReader::is_error(DiagnosticId id, Location at) const
+{
+    if (!severities)
+        return true;
+    if (severities->system_header_suppressed(id, tokens.location(at.token)))
+        return false;
+    DiagnosticSeverity severity =
+        severities->severity_at_token(id, at.token.index());
+    return severity == DiagnosticSeverity::Error ||
+           severity == DiagnosticSeverity::Fatal;
+}
+
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
@@ -224,6 +236,14 @@ StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
     return {.first = value.string_offset, .count = value.string_length};
 }
 
+void SourceReader::characters(StringUnits units, common::Buffer *out) const
+{
+    for (uint32_t i = 0; i < units.count; i++) {
+        char c = static_cast<char>(code_unit(units, i));
+        common::buffer_append(out, &c, 1);
+    }
+}
+
 uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
 {
     return tokens.files.phase7().string_code_units()[units.first + i];
@@ -414,7 +434,7 @@ static common::Int128 wide(uint64_t value, bool is_signed)
     return value;
 }
 
-static common::IntegerOperation integer_operation(BinaryOperator op)
+common::IntegerOperation integer_operation(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Multiply:
@@ -441,8 +461,7 @@ static common::IntegerOperation integer_operation(BinaryOperator op)
     }
 }
 
-/* the comparison of a relational or equality operator, or none */
-static Optional<common::Comparison> comparison(BinaryOperator op)
+Optional<common::Comparison> comparison(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Less:

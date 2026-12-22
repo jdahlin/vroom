@@ -18,6 +18,8 @@ class Declaration;
 class Function;
 class DataMember;
 class ExpressionNode;
+class Label;
+class Statement;
 class Scope;
 struct FunctionParameters;
 
@@ -67,6 +69,16 @@ enum class ExpressionKind : uint8_t {
     ConstantProbe,   /* [impl.clang]: __builtin_constant_p, an int prvalue
                         that is no literal ([conv.ptr]/1), of an operand
                         probed again where it is constant-evaluated */
+    BitCast,         /* [ext:clang_bit_cast]: a prvalue whose object
+                        representation is the operand()'s, a prvalue or the
+                        glvalue of a class or an array */
+    OffsetOf,        /* [ext:gnu_offsetof]: a std::size_t constant, a prvalue,
+                        of the unevaluated operand(), the subobject
+                        designated in a DeclaredValue */
+    Constant,        /* [expr.const]/13: what an immediate invocation came
+                        to, in its place, of its type and category
+                        (constant(): ConstantMemory's; the call is its
+                        operand(), which nothing evaluates again) */
     Noexcept,        /* [expr.unary.noexcept]: a bool constant, a prvalue,
                        of an unevaluated operand */
     Enumerator,      /* [expr.prim.id.unqual]/2: an id-expression naming an
@@ -79,19 +91,28 @@ enum class ExpressionKind : uint8_t {
     Construct,       /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
                        for the object the prvalue initializes, a prvalue
                        of class type (called(), arguments()) */
-    Aggregate,       /* [dcl.init.aggr]: an aggregate class's object
+    Aggregate,       /* [dcl.init.aggr]: an aggregate's object
                        initialized from a braced-init-list, a prvalue of
-                       the class: each of its non-static data members'
-                       initializer, in order (arguments(); the omitted
-                       ones' default member initializer or empty
-                       initializer list's) */
-    Materialize,     /* [conv.rval]: a prvalue of class type made into a
-                       temporary object, which it initializes, an xvalue
-                       (the operand() is the prvalue) */
+                       its type: each element's initializer, in order
+                       (arguments(); the omitted ones' default member
+                       initializer or empty initializer list's): a
+                       class's direct bases, then its non-static data
+                       members; of an array, the last one initializes
+                       every element from its place on */
+    Materialize,     /* [conv.rval]: a prvalue made into a temporary
+                       object, which it initializes, an xvalue (the
+                       operand() is the prvalue) */
     ValueInitialize, /* [dcl.init]/8.2: an object of a class without a
                         user-provided default constructor zero-initialized
                         and then default-initialized, a prvalue of the
-                        class */
+                        class; an array of scalars zero-initialized */
+    BracedList,      /* [dcl.init]/1: a braced-init-list not yet given to
+                        an object: its clauses, each an expression, a
+                        BracedList or a Designated (arguments()); of type
+                        void, or the dependent type when a clause is
+                        type-dependent */
+    Designated,      /* [dcl.init.aggr]/3.1: a BracedList's clause with a
+                        designator (designator(), operand()) */
     Logical,         /* [expr.log.and], [expr.log.or]: && or || of two bool
                         prvalues, the right evaluated only when the left
                         does not decide, a bool prvalue */
@@ -103,6 +124,12 @@ enum class ExpressionKind : uint8_t {
     PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's
                         value before the Assignment (the operand()) that
                         adds or subtracts 1 */
+    StatementExpression, /* [ext:gnu_statement_expressions]: body(), a block
+                            whose last statement, an expression-statement
+                            of a prvalue, is its value (of another last
+                            statement: none, of type void) */
+    LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
+                     prvalue of type void * */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
        cannot decide, kept for its instantiation to make again
        ([temp.inst]) */
@@ -287,17 +314,23 @@ enum class WrittenCast : uint8_t {
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
 enum class ConversionKind : uint8_t {
-    NullPointer,        /* [conv.ptr]/1: a null pointer constant to a pointer */
-    PointerToVoid,      /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
+    NullPointer,     /* [conv.ptr]/1: a null pointer constant to a pointer */
+    PointerToVoid,   /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
                       void", with [conv.qual] after it */
-    Qualification,      /* [conv.qual]: cv-qualifiers added below the top */
-    Identity,           /* [expr.static.cast]/4, [expr.reinterpret.cast]/2:
+    Qualification,   /* [conv.qual]: cv-qualifiers added below the top */
+    Identity,        /* [expr.static.cast]/4, [expr.reinterpret.cast]/2:
                            a cast to the operand's own type, its value (an
                            expression of the cast, never a literal) */
-    FunctionPointer,    /* [conv.fctptr]: "pointer to noexcept function" to
+    FunctionPointer, /* [conv.fctptr]: "pointer to noexcept function" to
                            "pointer to function" */
-    ArrayToPointer,     /* [conv.array]: an array glvalue to a pointer to its
+    ArrayToPointer,  /* [conv.array]: an array glvalue to a pointer to its
                        first element */
+    /* [dcl.init.list]/6: a std::initializer_list's pointer to its array,
+       which "has the same lifetime as any other temporary object, except
+       that initializing an initializer_list object from the array extends
+       the lifetime of the array exactly like binding a reference to a
+       temporary" */
+    BackingArray,
     FunctionToPointer,  /* [conv.func]: a function lvalue to a pointer to
                           it */
     IntegralPromotion,  /* [conv.prom]: an integer type of lower rank to the
@@ -317,6 +350,16 @@ enum class ConversionKind : uint8_t {
                            null); [expr.ref]/6.2, [dcl.init.ref]/5: a
                            glvalue of a derived class as its base class
                            subobject, a glvalue of the same category */
+};
+
+/* [dcl.init.aggr]/3.1: what a designator names: a member, or
+   ([ext:gnu_designated_initializers]) an array's elements `first` to
+   `last` */
+struct DesignatedElement {
+    Name member;
+    uint32_t first = 0;
+    uint32_t last = 0;
+    bool array = false;
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -386,6 +429,9 @@ class Expression : public Handle<ExpressionIndex>
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
     uint64_t value() const;
+    /* a Constant's value: a scalar's, a ConstantAddress of a pointer or a
+       glvalue, of a class the block that keeps its object */
+    uint64_t constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
@@ -401,6 +447,9 @@ class Expression : public Handle<ExpressionIndex>
        (none of a type-id's); the type measured */
     bool measures_alignment() const;
     Optional<Expression> measured_operand() const;
+    /* a StatementExpression's block; a LabelAddress's label */
+    Statement body() const;
+    Label label() const;
     Type measured_type() const;
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t" */
@@ -446,7 +495,9 @@ class Expression : public Handle<ExpressionIndex>
     Class lambda_type() const;
     bool is_type_dependent() const
     {
-        return type().is_dependent();
+        /* (a cast to a reference whose operand's type decides what it is:
+           no other expression has a reference type, [expr.type]/1) */
+        return type().is_dependent() || type().as_reference();
     }
     /* [temp.dep.constexpr]: a value-dependent expression: a template
        parameter's value, or an expression made of one or of a
@@ -487,6 +538,8 @@ class Expression : public Handle<ExpressionIndex>
     bool requirement_noexcept() const;
     Optional<Expression> requirement_constraint() const;
     bool is_dependent_arrow() const;
+    /* a Designated's designator */
+    DesignatedElement designator() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;
     Expression right() const;
@@ -518,12 +571,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.call]/7: a call's arguments (of a MemberCall, after its
        object), each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
-
-  private:
     uint32_t argument_count() const;
     Expression argument(uint32_t i) const;
-
-  public:
     using Arguments = Positions<Expression, Expression, &Expression::argument,
                                 &Expression::argument_count>;
     Arguments arguments() const

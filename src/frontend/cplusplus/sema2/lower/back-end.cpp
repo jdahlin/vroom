@@ -138,6 +138,57 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+uint32_t BackEnd::label(const char *name, size_t length)
+{
+    return cc::ast_builder_label(&unit, name, length);
+}
+
+Symbol BackEnd::label_address(uint32_t label)
+{
+    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+}
+
+static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
+{
+    cc::AstBuilderAsmText made;
+    made.text = text.data();
+    made.length = text.size();
+    return made;
+}
+
+static cc::AstQualifiedType object_type(cc::Context &unit,
+                                        codegen::gen::Scalar scalar);
+
+uint32_t BackEnd::assembly(const AssemblyText &text,
+                           const OwnedArray<AssemblyOperand> &operands,
+                           const OwnedArray<CheckedSpan<const char>> &clobbers,
+                           const OwnedArray<uint32_t> &labels)
+{
+    OwnedArray<cc::AstBuilderAsmOperand> operand_texts;
+    for (const AssemblyOperand &operand : operands) {
+        cc::AstBuilderAsmOperand made;
+        if (!operand.name.empty())
+            made.name = assembly_text(operand.name);
+        made.constraint = assembly_text(operand.constraint);
+        made.type = object_type(unit, operand.scalar);
+        operand_texts.append(made);
+    }
+    OwnedArray<cc::AstBuilderAsmText> clobber_texts;
+    for (CheckedSpan<const char> clobber : clobbers)
+        clobber_texts.append(assembly_text(clobber));
+    uint32_t node = cc::ast_builder_asm(
+        &unit, assembly_text(text.text), text.volatile_, text.inline_,
+        text.extended, operand_texts.data(), text.outputs, operand_texts.size(),
+        clobber_texts.data(), clobber_texts.size(), labels.data(),
+        labels.size());
+    return cc::ast_builder_ast(&unit)->nodes[node].a;
+}
+
+void BackEnd::file_assembly(CheckedSpan<const char> text)
+{
+    cc::ast_builder_file_asm(&unit, assembly_text(text));
+}
+
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
@@ -246,18 +297,33 @@ static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
 }
 
-Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
-                              uint32_t alignment, ObjectLinkage linkage)
+Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
+                       uint32_t alignment, bool constant, ObjectLinkage linkage)
 {
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               bytes_type(unit, size), storage, flags, 0);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                       CheckedSpan<const cc::RawRelocation> relocations)
+{
+    /* (zeros need no bytes: .bss) */
+    bool zero = relocations.empty();
+    for (uint32_t i = 0; zero && i < size; i++)
+        zero = bytes[i] == 0;
+    if (!zero)
+        cc::ast_builder_symbol_raw_data(&unit, object.reference(), bytes, size,
+                                        relocations.data(), relocations.size());
 }
 
 Symbol BackEnd::defined_data(const char *name, size_t length,
@@ -295,30 +361,6 @@ Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
         cc::ast_builder_string_data(&unit, bytes, count, size, kind)));
 }
 
-Symbol BackEnd::defined_pointer(const char *name, size_t length, Symbol target,
-                                bool constant, ObjectLinkage linkage)
-{
-    int storage = 0;
-    uint32_t flags = 0;
-    object_linkage(linkage, storage, flags);
-    cc::AstQualifiedType type = object_type(unit, codegen::gen::Scalar::Ptr);
-    if (constant)
-        type =
-            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
-    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
-                                        length, type, storage, flags, 0);
-    std::array<uint8_t, 8> bytes{};
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target.reference(),
-                                 .addend = 0,
-                                 .size = 8,
-                                 .image_relative = false};
-    cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), bytes.size(),
-                                    &relocation, 1);
-    cc::ast_builder_toplevel(&unit, s);
-    return Symbol(s);
-}
-
 Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
                                uint32_t alignment)
 {
@@ -329,6 +371,13 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+Symbol BackEnd::start_function(const char *name, size_t length)
+{
+    Symbol made = defined_function(name, length, true);
+    cc::ast_builder_symbol_constructor(&unit, made.reference());
+    return made;
 }
 
 } // namespace cplusplus::sema2

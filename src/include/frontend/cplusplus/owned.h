@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <type_traits>
 
 #include "common/asan.h"
@@ -609,16 +610,33 @@ class Scratch
     unsigned char *push(size_t n)
     {
         if (bytes.size() + n > bytes.room())
-            grown++;
+            grow(bytes.size() + n);
         return bytes.extend(n);
     }
+    /* room for n bytes, at least twice the room there was; the outgrown
+       block stays, so that a frame's span() can still be read: all of them
+       together are smaller than the stack */
+    void grow(size_t n)
+    {
+        OwnedArray<unsigned char> larger;
+        larger.reserve(
+            std::max({n, size_t{bytes.room()} * 2, size_t{first_room}}));
+        if (bytes.size())
+            memcpy(larger.extend(bytes.size()), bytes.data(), bytes.size());
+        outgrown[grown++] = std::move(bytes);
+        bytes = std::move(larger);
+    }
+    static constexpr size_t first_room = 4096;
     OwnedArray<unsigned char> bytes;
+    /* (a growth doubles 32 bits of room: no more than these) */
+    std::array<OwnedArray<unsigned char>, 32> outgrown;
     uint32_t grown = 0;
 };
 
 /* the Ts a frame appended to the scratch, released when it ends.  A frame
    appends only while it is the top one (any inner frame ended); its
-   elements are read by value, since an inner frame may move the stack */
+   elements are read by value, since an inner frame may move the stack
+   (what span() gave stays readable until the frame ends) */
 template <typename T> class ScratchFrame
 {
     static_assert(relocatable_record<T> && std::is_trivially_destructible_v<T>,
@@ -685,7 +703,8 @@ template <typename T> class ScratchFrame
                 return true;
         return false;
     }
-    /* the elements in place, for a copy made before the stack grows */
+    /* the elements as they are now, readable until the frame ends (a later
+       set() may not show in it) */
     CheckedSpan<const T> span() const VLIFETIMEBOUND
     {
         if (!count)

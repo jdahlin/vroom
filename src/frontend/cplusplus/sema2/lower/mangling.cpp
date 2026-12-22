@@ -2,6 +2,7 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
+#include "../context/restore.h"
 #include "../context/encodable.h"
 #include "../model/type-trait.h"
 
@@ -32,6 +33,15 @@ bool Mangler::is_exempt(Declaration entity) const
     if (auto variable = entity.as_variable();
         variable && variable->specialization())
         return false;
+    /* (a structured binding declaration's variable has no name) */
+    if (auto variable = entity.as_variable();
+        variable && !variable->binding()) {
+        auto after = entity.scope().members_after(entity);
+        if (!(after.begin() == after.end()))
+            if (auto next = (*after.begin()).as_variable();
+                next && next->binding())
+                return false;
+    }
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
@@ -96,7 +106,7 @@ void Mangler::local_symbol(Function function, Declaration entity,
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     function_scope(function);
-    source_name(entity.name());
+    unqualified_name(entity);
     if (earlier)
         writer.discriminator(earlier - 1);
 }
@@ -107,6 +117,9 @@ void Mangler::function_scope(Function function)
     writer.write(itanium::Terminal::ZLocalName);
     /* [impl.clang] (and GCC): main's encoding is its name alone, as its
        symbol is ([abi:mangling-structure] exempts it): _ZZ4mainE1k */
+    /* [impl.clang]: a constructor's or destructor's is the complete object
+       one's, whichever it is in */
+    Restore<bool> complete(complete_constructor, true);
     if (function.is_main())
         name(function);
     else
@@ -126,10 +139,6 @@ static bool written_alike(Type a, Type b)
     if (!(a.qualifiers() == b.qualifiers()) || !a.is_dependent() ||
         !b.is_dependent())
         return false;
-    auto p = a.unqualified().as_template_parameter();
-    auto q = b.unqualified().as_template_parameter();
-    if (p && q)
-        return p->index == q->index;
     if (auto x = a.as_reference()) {
         auto y = b.as_reference();
         return y && x->is_lvalue() == y->is_lvalue() &&
@@ -145,7 +154,12 @@ static bool written_alike(Type a, Type b)
                x->bound() == y->bound() &&
                written_alike(x->element(), y->element());
     }
-    return false;
+    /* (an array's cv-qualifiers are its elements') */
+    if (b.as_array())
+        return false;
+    auto p = a.unqualified().as_template_parameter();
+    auto q = b.unqualified().as_template_parameter();
+    return p && q && p->index == q->index;
 }
 
 Optional<Closure> Mangler::local_closure(Declaration entity)
@@ -170,7 +184,10 @@ Optional<Closure> Mangler::local_closure(Declaration entity)
  * [abi:mangling-scope]:
  *
  *     <local-name> ::= Z <function encoding> E <entity name> [<discriminator>]
- *                  ::= Z <function encoding> Ed [ <parameter number> ] _ <entity name>
+ *
+ * [abi:closure-types]:
+ *
+ *     <local-name> ::= Z <function encoding> Ed [ <parameter number> ] _ <entity name>
  *
  * of a closure type of the function, or a member of one
  */
@@ -553,9 +570,11 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     }
-    if (!encodable_expression(e) && !encodable_constraint(context, e))
-        VBUG("an expression the analysis lets into a signature has no "
-             "production");
+    if (!encodable_expression(e) && !encodable_constraint(context, e)) {
+        context.not_yet(e.where(), "abi:mangle.expression",
+                        "this expression in a mangled name");
+        return;
+    }
     static constexpr auto binary = std::to_array<itanium::OperatorName>({
         itanium::OperatorName::MlMultiply,
         itanium::OperatorName::DvDivide,
@@ -720,6 +739,11 @@ void Mangler::nested_name(Declaration entity,
             writer.write(itanium::Terminal::KConstQualifier);
     }
     Scope region = enclosing_region(entity);
+    if (!region.is_global() && !region.owner()) {
+        context.not_yet(entity.where(), "abi:mangling-scope",
+                        "a local class or enumeration in a mangled name");
+        return;
+    }
     if (!region.is_global())
         prefix(*region.owner());
     entity_name(entity, dependent);
@@ -752,6 +776,11 @@ void Mangler::prefix(Declaration enclosing)
     if (auto c = enclosing.as_class(); c && c->is_closure()) {
         auto within = c->closure()->context();
         local = within && within->as_function();
+    }
+    if (!region.is_global() && !local && !region.owner()) {
+        context.not_yet(enclosing.where(), "abi:mangling-scope",
+                        "a local class in a mangled name");
+        return;
     }
     if (!region.is_global() && !local)
         prefix(*region.owner());
@@ -877,6 +906,30 @@ void Mangler::unqualified_name(Declaration entity)
     }
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
+        return;
+    }
+    /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
+       variable of a structured binding declaration: its bindings' names,
+       declared after it */
+    if (entity.as_variable() && !entity.as_variable()->binding()) {
+        bool bindings = false;
+        for (Declaration next : entity.scope().members_after(entity)) {
+            auto variable = next.as_variable();
+            if (!variable || !variable->binding())
+                break;
+            if (!bindings)
+                writer.write(itanium::Terminal::DCStructuredBinding);
+            bindings = true;
+            source_name(next.name());
+        }
+        if (bindings) {
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    }
+    if (entity.name() == Name(0)) {
+        context.not_yet(entity.where(), "abi:mangling-unnamed",
+                        "an unnamed class or enumeration in a mangled name");
         return;
     }
     source_name(entity.name());
@@ -1059,10 +1112,13 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
-    /* [abi:mangling-builtin]: "Da # auto", a function template's declared
-       return type */
+    /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
     if (written.is_placeholder() && !qualified) {
         writer.write(itanium::Terminal::DaAutoType);
+        return;
+    }
+    if (written.is_decltype_auto() && !qualified) {
+        writer.write(itanium::Terminal::DcDecltypeAutoType);
         return;
     }
     if (written.form() == TypeForm::Fundamental && !qualified) {

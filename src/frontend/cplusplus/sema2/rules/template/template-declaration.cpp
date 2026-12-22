@@ -161,7 +161,9 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     }
     /* [temp.constr.decl]/3: its trailing requires-clause too */
     TemplateConstraints all = constraints;
-    if (d.requires_clause() && !trailing_constraint(d.requires_clause(), all))
+    if (d.requires_clause() &&
+        !trailing_constraint(d.requires_clause(),
+                             syntax::function_declarator(d), all))
         return none_value;
     auto declared = member_function_template_declared(
         d.attribute_specifier_seq(), d.decl_specifier_seq(),
@@ -734,7 +736,7 @@ void DeclarationRules::templated_simple_declaration(
             syntax::simple_declaration_requires_clause(written);
     if (parts.requires_clause &&
         !trailing_constraint(RequiresClause(parts.requires_clause),
-                             constraints))
+                             parts.declarator, constraints))
         return;
     auto meaning = declarator(parts.declarator, *type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
@@ -780,7 +782,32 @@ void DeclarationRules::templated_simple_declaration(
        as it depends on no parameter, the pattern's, which each
        specialization's is substituted from ([temp.inst]/7) */
     Optional<Expression> initial;
-    if (parts.initializer) {
+    Optional<Type> deduced_later;
+    if (declared_type.has_placeholder()) {
+        /* [dcl.type.auto.deduct]/2.2: deduced here, or by each
+           specialization when the initializer is type-dependent */
+        auto analysed = placeholder_initializer(
+            meaning->id, specifiers.placeholder, parts.initializer);
+        if (!analysed)
+            return;
+        auto deduced = deduced_type(meaning->id, declared_type, *analysed);
+        if (!deduced)
+            return;
+        initial = *analysed;
+        if (deduced->completed.is_dependent())
+            deduced_later = declared_type;
+        declared_type = deduced->completed;
+        if (!deduced_later) {
+            InitializationRules initialization(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .written = meaning->id});
+            auto made =
+                initialization.copy_initialize(declared_type, *analysed);
+            if (!made)
+                return;
+            initial = *made;
+        }
+    } else if (parts.initializer) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .written = meaning->id});
@@ -801,7 +828,10 @@ void DeclarationRules::templated_simple_declaration(
          .internal = false,
          .defined = true,
          .inline_ = specifiers.inline_ ||
-                    specifiers.constexpr_.kind != ConstexprKind::None});
+                    specifiers.constexpr_.kind != ConstexprKind::None,
+         .constinit_ = static_cast<bool>(specifiers.constinit_)});
+    if (deduced_later)
+        context.deduced_when_instantiated(pattern, *deduced_later);
     if (initial)
         context.initialize_variable(pattern, *initial);
     declared->set_pattern(context, pattern);
@@ -929,7 +959,7 @@ void DeclarationRules::templated_function_definition(
                                    "template");
                 return;
             }
-        (void)function_definition(written, parameters.span());
+        (void)function_definition(written, parameters);
         return;
     }
     if (written.virt_specifier_seq() || !written.decl_specifier_seq()) {
@@ -938,7 +968,8 @@ void DeclarationRules::templated_function_definition(
         return;
     }
     if (written.requires_clause() &&
-        !trailing_constraint(written.requires_clause(), constraints))
+        !trailing_constraint(written.requires_clause(),
+                             syntax::function_declarator(written), constraints))
         return;
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function": to each
@@ -1120,7 +1151,7 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
-    if (!same_template_head(*earlier, parameters))
+    if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration with another template-head");
     /* [temp.over.link]/6: its constraints too (the first declaration's
@@ -1245,13 +1276,14 @@ Equivalence DeclarationRules::equivalent_function_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    if (!same_template_head(earlier, parameters))
-        return Equivalence::Different;
+    Equivalence heads = same_template_head(earlier, parameters);
+    if (heads == Equivalence::Different)
+        return heads;
     Optional<Declaration> pattern = earlier.pattern();
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
     Function f = *pattern->as_function();
-    return TemplateRules(context).equivalent(
+    Equivalence signatures = TemplateRules(context).equivalent(
         FunctionSignature{.returns = f.declared_return_type(),
                           .parameters = f.parameters(),
                           .object = f.object_qualifiers(),
@@ -1261,23 +1293,36 @@ Equivalence DeclarationRules::equivalent_function_template(
                               context.parameter_list(meaning.parameters),
                           .object = meaning.parameters.object_cv,
                           .constraints = constraints});
-}
-
-/* [temp.over.link]/6: "corresponding template-parameters are equivalent"
-   (kind and pack alone so far: a non-type parameter's type is int) */
-static bool equivalent_parameters(TemplateParameter a, TemplateParameter b)
-{
-    return a.kind == b.kind && a.pack == b.pack;
+    if (signatures == Equivalence::Same)
+        return heads;
+    return signatures;
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their
    template-parameter-lists have the same length, corresponding
-   template-parameters are equivalent" */
-bool DeclarationRules::same_template_head(
+   template-parameters are equivalent" (of one kind, both packs or none,
+   a non-type one's types equivalent) */
+Equivalence DeclarationRules::same_template_head(
     Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
-    return std::ranges::equal(parameters, earlier.parameters(),
-                              equivalent_parameters);
+    if (earlier.parameter_count() != parameters.size())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    uint32_t i = 0;
+    for (TemplateParameter b : parameters) {
+        TemplateParameter a = earlier.parameter(i++);
+        if (a.kind != b.kind || a.pack != b.pack)
+            return Equivalence::Different;
+        if (a.kind != TemplateParameterKind::NonType)
+            continue;
+        Equivalence types = TemplateRules(context).equivalent(
+            context.bound_type(a.type), context.bound_type(b.type));
+        if (types == Equivalence::Different)
+            return types;
+        if (types == Equivalence::Unknown)
+            result = types;
+    }
+    return result;
 }
 
 } // namespace cplusplus::sema2

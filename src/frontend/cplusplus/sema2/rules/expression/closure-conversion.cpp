@@ -96,7 +96,7 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
         at, call,
         new (context) AddressOf(at, new (context) Materialize(object)),
         arguments);
-    auto returned = StatementRules(context).return_value(at, called);
+    auto returned = StatementRules(context).returned(at, called, false);
     if (!returned)
         return returned.failure();
     ScratchFrame<Statement> body(context.scratch);
@@ -147,8 +147,6 @@ LambdaRules::function_pointer(Expression e, Optional<Type> target)
     if (call->parameters().variadic())
         return context.not_yet(at, "expr.prim.lambda.closure",
                                "a variadic lambda converted to a pointer");
-    if (Checked known = return_type_known(context, at, *call); !known)
-        return known.failure();
     auto function = invoker(closure, *call);
     if (!function)
         return function.failure();

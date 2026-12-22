@@ -742,6 +742,14 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
         context.note(named->where(), "declared here");
         return failed;
     }
+    /* (an instantiation declares no introduction again) */
+    if (member)
+        for (Optional<Scope> around = context.scope(); around;
+             around = around->enclosing())
+            if (around->is_template_parameters())
+                return context.not_yet(id, "enum.udecl",
+                                       "a using-enum-declaration in a class "
+                                       "template");
     for (Enumerator e : named->enumerators()) {
         /* [namespace.udecl]/12: a using-declarator's target conflicts with
            another declaration of its name in the scope (clang's words; the

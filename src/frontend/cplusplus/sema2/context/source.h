@@ -13,6 +13,7 @@
 #include <array>
 
 #include "../model/expression.h"
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -54,6 +55,11 @@ struct OperationValue {
     common::Int128 exact;
 };
 
+/* constant-arithmetic.h's name of an operator (one that is no comparison) */
+common::IntegerOperation integer_operation(BinaryOperator op);
+/* the comparison of a relational or equality operator, or none */
+Optional<common::Comparison> comparison(BinaryOperator op);
+
 /* [impl.clang]: __builtin_va_list by target: struct __va_list_tag[1]
    (x86-64 System V), struct std::__va_list (AAPCS64) or char *
    (Windows) */
@@ -66,6 +72,13 @@ class SourceReader
     {
     }
     /* where the syntax was written (a node: its first token) */
+    /* clang's extension `id` is an error at `at`: no -W option, pragma or
+       system header makes it less */
+    bool is_error(DiagnosticId id, Location at) const;
+    void severities_from(DiagnosticConsumer &consumer)
+    {
+        severities = consumer;
+    }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
     /* (a place already found: an instantiation's, from its pattern) */
@@ -77,6 +90,11 @@ class SourceReader
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
     Location last_location(SyntaxRef written) const;
+    /* `a` is written before `b` in the translation unit */
+    static bool precedes(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
@@ -124,6 +142,9 @@ class SourceReader
        i-th of those units */
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
+    /* the characters of an ordinary string-literal, escape sequences
+       decoded, appended to `out` */
+    void characters(StringUnits units, common::Buffer *out) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
@@ -183,6 +204,7 @@ class SourceReader
 
   private:
     TokenStream &tokens;
+    Optional<DiagnosticConsumer &> severities;
 };
 
 } // namespace cplusplus::sema2

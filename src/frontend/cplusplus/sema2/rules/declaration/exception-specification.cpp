@@ -13,6 +13,7 @@
 #include "declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -24,21 +25,41 @@ namespace cplusplus::sema2
    appears. ... The noexcept-specifier noexcept without a
    constant-expression is equivalent to the noexcept-specifier
    noexcept(true)." */
-Analysed<bool> DeclarationRules::noexcept_specifier(SyntaxElement written)
+Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
+                                             FunctionParameters &list)
 {
+    list.noexcept_written = true;
     if (!syntax::is_noexcept_specifier(written))
         return context.not_yet(written, "except.spec",
                                "a dynamic-exception-specification");
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
        takes as noexcept(true) [impl.clang]) */
     SyntaxElement argument = syntax::noexcept_argument(written);
-    if (!argument)
-        return true;
+    if (!argument) {
+        list.non_throwing = true;
+        return done;
+    }
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();
+    /* [temp.dep.constexpr]: known when instantiated */
+    if (analysed->is_type_dependent() || analysed->is_value_dependent()) {
+        list.noexcept_operand = analysed->index();
+        return done;
+    }
+    auto value = exception_specification(context.location(argument), *analysed);
+    if (!value)
+        return value.failure();
+    list.non_throwing = *value;
+    return done;
+}
+
+/* ... the value of its constant-expression, written at `argument` */
+Analysed<bool> DeclarationRules::exception_specification(Location argument,
+                                                         Expression operand)
+{
     InitializationRules initialization(context);
-    auto prvalue = initialization.pointer_value(*analysed);
+    auto prvalue = initialization.pointer_value(operand);
     if (!prvalue)
         return prvalue.failure();
     Type type = prvalue->type();
@@ -71,6 +92,27 @@ Analysed<bool> DeclarationRules::noexcept_specifier(SyntaxElement written)
                                   Type::fundamental(FundamentalType::Bool));
     }
     return v != 0;
+}
+
+/* [temp.inst]/15: "The noexcept-specifier of a function template
+   specialization is not instantiated along with the function declaration; it
+   is instantiated when needed": when `used` is called or named */
+Checked DeclarationRules::exception_specification_needed(Function used)
+{
+    auto pattern = used.parameters().noexcept_operand();
+    if (!pattern || used.scope().is_templated())
+        return done;
+    /* (its value needed for itself: none yet) */
+    context.set_exception_specification(used, false);
+    auto operand =
+        TemplateRules(context).function_default_argument(used, *pattern);
+    if (!operand)
+        return operand.failure();
+    auto value = exception_specification(used.where(), *operand);
+    if (!value)
+        return value.failure();
+    context.set_exception_specification(used, *value);
+    return done;
 }
 
 } // namespace cplusplus::sema2

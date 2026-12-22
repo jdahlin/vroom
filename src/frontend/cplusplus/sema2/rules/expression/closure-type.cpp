@@ -56,13 +56,15 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
             kind.entity = substitution.declaration(*kind.entity);
         Analysed<Captured> held = Failed{Failure::Diagnosed};
         if (kind.declared) {
-            Type declared = capture.member.type();
+            Type declared = Type::placeholder();
+            if (!kind.by_copy)
+                declared = context.reference_to(declared, true);
             Name name = Declaration(capture.member).name();
-            auto type = DeclarationRules(context).deduced_again(
+            auto type = DeclarationRules(context).deduced_type(
                 where, name, declared, *value);
             if (!type)
                 return type.failure();
-            held = initialized(where, *type, *value);
+            held = initialized(where, type->completed, *value);
         } else if (kind.object && !kind.by_copy) {
             held = Captured{.type = value->type(), .value = *value};
         } else if (kind.object) {

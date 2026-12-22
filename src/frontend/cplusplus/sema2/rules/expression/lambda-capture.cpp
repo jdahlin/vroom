@@ -239,8 +239,8 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         (variable &&
          (variable->storage_duration() != StorageDuration::Automatic ||
           Declaration(lambda->closure).index().precedes(entity.index())));
-    /* [expr.prim.id.unqual]/3: "within an unevaluated operand" the name is
-       the entity's */
+    /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
+       operand" alone captures the entity */
     if (variable && (own || context.unevaluated > 0))
         return new (context) VariableName(at, *variable);
     /* (an init-capture outside its lambda-expression's body: in its
@@ -445,10 +445,17 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   "list",
                                   name);
     DeclarationRules declarations(context);
+    uint32_t immediate = context.pending_invocations.size();
     auto initial = declarations.placeholder_initializer(
         parts.identifier, parts.identifier, parts.initializer);
     if (!initial)
         return initial.failure();
+    /* (clang 23 accepts one that is no constant expression, later editions
+       do not) */
+    if (context.pending_invocations.size() != immediate)
+        return context.not_yet(at, "expr.const",
+                               "an immediate invocation without a value in an "
+                               "init-capture of a default member initializer");
     Type declared = Type::placeholder();
     if (parts.reference)
         declared = context.reference_to(declared, true);

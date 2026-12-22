@@ -41,7 +41,6 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
                           Type returns, FunctionParameters parameters)
 {
     Restore<uint32_t> evaluated(context.unevaluated, 0);
-    Restore<bool> after(context.after_first_parameter, false);
     Restore<bool> no_condition(context.constant_condition, false);
     Restore<Optional<LambdaBody &>> within(context.lambda_body, lambda);
     auto member_defined = context.nesting.member_defined;
@@ -55,11 +54,10 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     auto analysed = statements.compound_statement(written.compound_statement());
     if (!analysed)
         return analysed.failure();
-    if (context.enclosing_return_type()->contains_placeholder())
-        if (Checked checked = statements.deduce_void_return(
-                context.location(SyntaxElement(written.compound_statement())));
-            !checked)
-            return checked.failure();
+    if (Checked deduced =
+            DeclarationRules(context).finish_return_deduction(*lambda.call);
+        !deduced)
+        return deduced.failure();
     if (Checked checked = constant_names_captured(lambda, start); !checked)
         return checked.failure();
     Function call = *lambda.call;
@@ -140,7 +138,8 @@ LambdaRules::operator_constraints(LambdaExpression written,
                                    "a requires-clause of a lambda that is not "
                                    "generic");
         if (Checked checked = declarations.trailing_constraint(
-                declared.requires_clause(), constraints);
+                declared.requires_clause(), SyntaxElement(declared),
+                constraints);
             !checked)
             return checked.failure();
     }
@@ -235,9 +234,10 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             !checked)
             return checked.failure();
         if (declared.trailing_return_type()) {
-            Restore<bool> later(context.after_first_parameter, list.count > 0);
-            auto type =
-                declarations.type_id(declared.trailing_return_type().type_id());
+            ParameterNames in_scope(context);
+            in_scope.append(context.parameter_list(list));
+            auto type = declarations.type_id(
+                declared.trailing_return_type().type_id(), true);
             if (!type)
                 return type.failure();
             returns = *type;
@@ -330,16 +330,19 @@ DeclarationRules::lambda_parameters(LambdaDeclarator written,
                                     FunctionParameters list)
 {
     list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
-    if (written.noexcept_specifier()) {
-        Restore<bool> later(
-            context.after_first_parameter,
-            static_cast<bool>(written.parameter_declaration_clause()));
-        auto specified = noexcept_specifier(written.noexcept_specifier());
-        if (!specified)
-            return specified.failure();
-        list.non_throwing = *specified;
+    auto parameters = parameter_clause(SyntaxRef(written), list);
+    if (!parameters || !written.noexcept_specifier())
+        return parameters;
+    ParameterNames in_scope(context);
+    in_scope.append(context.parameter_list(*parameters));
+    list = *parameters;
+    if (Checked specified =
+            noexcept_specifier(written.noexcept_specifier(), list);
+        !specified) {
+        context.drop_parameters(list);
+        return specified.failure();
     }
-    return parameter_clause(SyntaxRef(written), list);
+    return list;
 }
 
 } // namespace cplusplus::sema2

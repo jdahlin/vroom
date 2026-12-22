@@ -93,7 +93,7 @@ SyntaxElement lambda_captures(SyntaxRef written, Out *out)
 }
 
 /*
- * [expr.prim.lambda.general]/3: the decl-specifiers of a lambda-declarator:
+ * [expr.prim.lambda]/3: the decl-specifiers of a lambda-declarator:
  * mutable, constexpr, consteval, and C++23's static
  */
 struct LambdaSpecifiers {

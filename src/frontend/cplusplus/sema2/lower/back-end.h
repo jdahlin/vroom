@@ -61,7 +61,7 @@ class BackEnd
        tables point to ([abi:rtti]) */
     bool rtti() const;
     /* [except]: exceptions unwind through this unit's functions (the
-       Itanium C++ ABI's; [ext:microsoft]'s are not lowered) */
+       Itanium C++ ABI's; Microsoft's are not lowered) */
     bool exceptions() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
@@ -83,6 +83,29 @@ class BackEnd
        weak and in a COMDAT group as an inline one, but emitted whether
        used or not (clang's weak_odr, [abi:vague]) */
     Symbol explicitly_instantiated_function(const char *name, size_t length);
+    /* [ext:gnu_labels_as_values], [ext:gnu_asm_statements]: a label of the function
+       built next, `name`, and its address's symbol */
+    uint32_t label(const char *name, size_t length);
+    Symbol label_address(uint32_t label);
+    /* [ext:gnu_asm_statements]: an asm statement as the code generator prints it: its
+       template, its operands (the outputs first), what it clobbers and the
+       labels it may go to; its number, which VIR's instruction names */
+    struct AssemblyOperand {
+        CheckedSpan<const char> name, constraint;
+        /* what a register or memory operand is named by: its size */
+        codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
+    };
+    struct AssemblyText {
+        CheckedSpan<const char> text;
+        bool volatile_ = false, inline_ = false, extended = false;
+        uint32_t outputs = 0;
+    };
+    uint32_t assembly(const AssemblyText &text,
+                      const OwnedArray<AssemblyOperand> &operands,
+                      const OwnedArray<CheckedSpan<const char>> &clobbers,
+                      const OwnedArray<uint32_t> &labels);
+    /* [dcl.asm]: assembled with the translation unit */
+    void file_assembly(CheckedSpan<const char> text);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
@@ -97,13 +120,17 @@ class BackEnd
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
-    /* [basic.start.static]/2: a variable of `size` bytes and alignment
-       `alignment` (an object of class type), zero-initialized */
-    Symbol defined_bytes(const char *name, size_t length, uint64_t size,
-                         uint32_t alignment, ObjectLinkage linkage);
-    /* the same defined in another translation unit */
+    /* a variable of `size` bytes and `alignment` defined in another
+       translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
                           uint32_t alignment);
+    /* a variable of `size` bytes and `alignment`, in read-only memory when
+       `constant`: zeros, until contents() gives it its bytes and the
+       addresses stored in it (after its symbol: they may be its own) */
+    Symbol object(const char *name, size_t length, uint64_t size,
+                  uint32_t alignment, bool constant, ObjectLinkage linkage);
+    void contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                  CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
        needs it, one kept ([abi:vague]); `internal`: local to the object */
@@ -115,9 +142,9 @@ class BackEnd
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
-    /* a pointer variable holding the address of `target` */
-    Symbol defined_pointer(const char *name, size_t length, Symbol target,
-                           bool constant, ObjectLinkage linkage);
+    /* a function `void name()` local to the object file, that the
+       program's start runs ([basic.start.dynamic]/5) */
+    Symbol start_function(const char *name, size_t length);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

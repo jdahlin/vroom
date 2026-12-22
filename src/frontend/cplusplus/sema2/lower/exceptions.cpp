@@ -18,7 +18,7 @@ namespace cplusplus::sema2
 {
 
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -40,7 +40,8 @@ void Lowering::begin_function(bool terminates)
     unwind_nodes.resize(0);
     try_handlers.resize(0);
     try_regions.resize(0);
-    conditions.resize(0);
+    pending_gotos.resize(0);
+    function_serial++;
     deallocations.resize(0);
     deallocation_arguments.resize(0);
     exception_slot = none_value;
@@ -107,7 +108,7 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
         LiveObject &entry = live[i];
         if (entry.kind == LiveObject::Kind::Done ||
             (entry.kind == LiveObject::Kind::Object &&
-             !entry.of->has_nontrivial_destructor()))
+             (!entry.of || trivially_destructible(*entry.of))))
             continue;
         unwind_nodes.append({.entry = entry,
                              .outer = outer,
@@ -119,7 +120,7 @@ uint32_t Lowering::unwind_node(uint32_t depth, FunctionBuilder &b)
     return outer;
 }
 
-Optional<Label> Lowering::unwind_pad(FunctionBuilder &b)
+Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
 {
     if (!back_end.exceptions())
         return none_value;
@@ -193,7 +194,7 @@ void Lowering::go_on_unwinding(uint32_t outer, FunctionBuilder &b)
         b.branch(unwind_nodes[outer - 1].block);
         return;
     }
-    Optional<Label> *last = &resume_block;
+    Optional<BlockLabel> *last = &resume_block;
     if (function_terminates)
         last = &terminate_block;
     if (!*last)
@@ -218,7 +219,7 @@ void Lowering::unwind_block(uint32_t node, FunctionBuilder &b)
                 b.branch(one.at);
                 return;
             }
-            Label next = b.label();
+            BlockLabel next = b.label();
             b.branch_if(b.selects(selector, one.type->reference()), one.at,
                         next);
             b.place(next);
@@ -277,28 +278,26 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
     if (entry.kind == LiveObject::Kind::Done ||
         entry.kind == LiveObject::Kind::Try)
         return;
-    Optional<Label> skip;
-    if (entry.condition)
+    Optional<BlockLabel> skip;
+    if (entry.flag) {
         skip = b.label();
-    for (uint32_t c = entry.condition; c;) {
-        Condition condition = conditions[c - 1];
-        Value value = condition.value;
-        if (condition.in_slot)
-            value = b.load(selector_at(value));
-        Label held = b.label();
-        if (condition.when)
-            b.branch_if(value, held, *skip);
-        else
-            b.branch_if(value, *skip, held);
-        b.place(held);
-        c = condition.inner;
+        BlockLabel made = b.label();
+        b.branch_if(
+            b.load(
+                {.address = *entry.flag, .scalar = Scalar::Bool, .align = 1}),
+            made, *skip);
+        b.place(made);
     }
     switch (entry.kind) {
     case LiveObject::Kind::Object:
-        destroy(*entry.of, entry.at, b);
+        /* [ext:clang_vla]: the stack as it was before the array */
+        if (entry.of)
+            destroy(*entry.of, entry.at, b);
+        else
+            b.stack_restore(entry.at);
         break;
     case LiveObject::Kind::Elements:
-        destroy_elements(*entry.of, entry.at, *entry.extent, b);
+        destroy_elements(*entry.of->as_class(), entry.at, *entry.extent, b);
         break;
     case LiveObject::Kind::Storage:
         deallocate(deallocations[entry.action], b);
@@ -309,6 +308,9 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
         break;
     case LiveObject::Kind::Handled:
         runtime_call("__cxa_end_catch", {}, none_value, entry.throws, b);
+        break;
+    case LiveObject::Kind::Guard:
+        runtime_call("__cxa_guard_abort", {&entry.at, 1}, none_value, false, b);
         break;
     case LiveObject::Kind::Try:
     case LiveObject::Kind::Done:
@@ -326,39 +328,10 @@ void Lowering::retire(uint32_t index)
         live[i].node = 0;
 }
 
-void Lowering::conditional_since(uint32_t mark, Value condition, bool when,
-                                 FunctionBuilder &b)
+void Lowering::constructed(Type type, Value at)
 {
-    for (uint32_t i = mark; i < live.size(); i++) {
-        LiveObject &entry = live[i];
-        entry.node = 0;
-        if (entry.kind == LiveObject::Kind::Done)
-            continue;
-        /* (the operand's own condition is no value after it: kept in a
-           slot, which is read only when this one held) */
-        uint32_t inner = entry.condition;
-        if (inner && !conditions[inner - 1].in_slot) {
-            Condition kept = conditions[inner - 1];
-            Value slot = b.slot(4, 4);
-            if (!b.is_terminated())
-                b.store(selector_at(slot), kept.value);
-            kept.value = slot;
-            kept.in_slot = true;
-            conditions.append(kept);
-            inner = conditions.size();
-        }
-        conditions.append({.value = condition,
-                           .in_slot = false,
-                           .when = when,
-                           .inner = inner});
-        entry.condition = conditions.size();
-    }
-}
-
-void Lowering::constructed(Class c, Value at)
-{
-    if (back_end.exceptions() && c.has_nontrivial_destructor())
-        live.append({.of = c, .at = at, .unwinding_only = true});
+    if (back_end.exceptions() && !trivially_destructible(type))
+        live.append({.of = type, .at = at, .unwinding_only = true});
 }
 
 /* the number of entries guard_subobjects() makes */
@@ -371,9 +344,8 @@ uint32_t Lowering::guarded_subobjects(Class c)
         count += static_cast<uint32_t>(base.base.has_nontrivial_destructor());
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
-            if (auto inner = member->type().as_class())
-                count +=
-                    static_cast<uint32_t>(inner->has_nontrivial_destructor());
+            count +=
+                static_cast<uint32_t>(!trivially_destructible(member->type()));
     return count;
 }
 
@@ -388,19 +360,16 @@ void Lowering::guard_subobjects(Class c, Value at, FunctionBuilder &b)
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
-        constructed(base.base, place);
+        constructed(Type::of_class(base.base), place);
     }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto inner = member->type().as_class();
-        if (!inner || !inner->has_nontrivial_destructor())
+        if (!member || trivially_destructible(member->type()))
             continue;
         Value place = at;
         if (member->offset())
             place = b.offset(at, static_cast<int64_t>(member->offset()));
-        constructed(*inner, place);
+        constructed(member->type(), place);
     }
 }
 
@@ -408,9 +377,9 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
                                 FunctionBuilder &b)
 {
     auto size = static_cast<int64_t>(context.layout(Type::of_class(c))->size);
-    Label test = b.label();
-    Label body = b.label();
-    Label done_ = b.label();
+    BlockLabel test = b.label();
+    BlockLabel body = b.label();
+    BlockLabel done_ = b.label();
     b.place(test);
     Value current = b.load(pointer_at(extent));
     b.branch_if(b.compare(codegen::gen::Compare::Ne, current, begin, false),
@@ -424,7 +393,7 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
     if (!cleaning_up && back_end.exceptions() && destruction_throws(c)) {
         /* (inside the entries around what is destroyed, not all of `live`) */
         uint32_t outer = unwind_node(unwinding_depth.value_or(mark), b);
-        LiveObject rest{.of = c,
+        LiveObject rest{.of = Type::of_class(c),
                         .at = begin,
                         .kind = LiveObject::Kind::Elements,
                         .unwinding_only = true};
@@ -479,7 +448,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
                        .unwinding_only = true};
     live.append(storage);
     if (c)
-        initialize_object(*operand, object, b);
+        initialize_object(*operand, object, false, b);
     else
         b.store({.address = object,
                  .scalar = *scalar,
@@ -528,7 +497,7 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     statement(s.body(), b);
     if (failed)
         return;
-    Label done_ = b.label();
+    BlockLabel done_ = b.label();
     if (!b.is_terminated()) {
         if (destructor)
             leave(b);
@@ -555,7 +524,7 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
    pointer type, the pointer itself, converted), the variable is
    initialized from it, and __cxa_end_catch ends the handler however it is
    left ([abi:eh-2.5.3]) */
-void Lowering::handler(Statement s, bool rethrows, Label done_,
+void Lowering::handler(Statement s, bool rethrows, BlockLabel done_,
                        FunctionBuilder &b)
 {
     uint32_t mark = live.size();
@@ -612,7 +581,7 @@ void Lowering::handler(Statement s, bool rethrows, Label done_,
             runtime_call("__cxa_rethrow", {}, none_value, true, b);
             b.trap();
         } else {
-            destroy_live(mark, b);
+            destroy_live(mark, live.size(), b);
             b.branch(done_);
         }
     }

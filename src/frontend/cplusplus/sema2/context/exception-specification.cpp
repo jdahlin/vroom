@@ -1,5 +1,6 @@
 /* exception-specification.cpp: [except.spec] (exception-specification.h) */
 #include "exception-specification.h"
+#include "../model/statement.h"
 
 namespace cplusplus::sema2
 {
@@ -82,6 +83,76 @@ bool non_throwing(Function f)
     return false;
 }
 
+/* of a statement expression's statements, those of its expressions (a
+   variable without an initializer: its implicit constructor does not
+   throw) and its variables' destructors */
+static bool object_destruction_throws(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return c && destruction_throws(*c);
+}
+
+/* [class.temporary]/4: destroyed at the end of the full-expression */
+OperandEffects temporary_effects(Expression e)
+{
+    OperandEffects found = operand_effects(e);
+    if (e.is_prvalue())
+        found.throwing = found.throwing || object_destruction_throws(e.type());
+    return found;
+}
+
+struct StatementEffects {
+    OperandEffects found;
+    void add(Optional<Expression> e)
+    {
+        if (e)
+            found.add(operand_effects(*e));
+    }
+    void operator()(Statement s)
+    {
+        switch (s.kind()) {
+        case StatementKind::Return:
+        case StatementKind::Expression:
+        case StatementKind::ComputedGoto:
+            add(s.operand());
+            break;
+        case StatementKind::Declaration:
+            for (Variable v : s.variables()) {
+                add(v.initializer());
+                if (v.storage_duration() == StorageDuration::Automatic)
+                    found.throwing =
+                        found.throwing || object_destruction_throws(v.type());
+            }
+            break;
+        case StatementKind::If:
+            add(s.condition());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            break;
+        case StatementKind::While:
+        case StatementKind::Do:
+        case StatementKind::For:
+        case StatementKind::Switch:
+            add(s.loop_condition());
+            add(s.increment());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            if (auto declared = s.condition_declaration())
+                (*this)(*declared);
+            break;
+        case StatementKind::Assembly:
+            for (AssemblyPart part : s.assembly().parts())
+                add(part.operand);
+            break;
+        default:
+            break;
+        }
+        each_substatement(s, *this);
+    }
+};
+
 OperandEffects operand_effects(Expression e)
 {
     OperandEffects found;
@@ -96,6 +167,8 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
+    case ExpressionKind::LabelAddress:
     /* (a dependent operand is decided at instantiation: the
        noexcept-expression is value-dependent then) */
     case ExpressionKind::TemplateParameterValue:
@@ -109,23 +182,34 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Requirement:
         return found;
     /* (clang's: the probed operand's, though it is not run) */
+    case ExpressionKind::Constant:
     case ExpressionKind::ConstantProbe:
         return operand_effects(e.operand());
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
         found.throwing = !non_throwing(e.called());
+        found.calls = true;
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(operand_effects(e.object_pointer()));
         for (Expression argument : e.arguments())
-            found.add(operand_effects(argument));
+            found.add(temporary_effects(argument));
         return found;
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
-        found.throwing = default_construction_throws(*e.type().as_class());
+        if (auto c = e.type().as_class())
+            found.throwing = default_construction_throws(*c);
+        found.calls = true;
         return found;
+    case ExpressionKind::StatementExpression: {
+        StatementEffects statements;
+        statements(e.body());
+        statements.found.calls = true;
+        return statements.found;
+    }
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
+    case ExpressionKind::BracedList:
         for (Expression element : e.arguments())
             found.add(operand_effects(element));
         return found;
@@ -134,22 +218,27 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::IndirectCall:
         found = operand_effects(e.callee());
         found.throwing = !e.callee_type().is_noexcept();
+        found.calls = true;
         for (Expression argument : e.arguments())
-            found.add(operand_effects(argument));
+            found.add(temporary_effects(argument));
         return found;
-    case ExpressionKind::LvalueToRvalue:
+    /* (static_cast<void> of a class prvalue makes a temporary too) */
     case ExpressionKind::Conversion:
+    case ExpressionKind::Materialize:
+        return temporary_effects(e.operand());
+    case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
-    case ExpressionKind::Materialize:
+    case ExpressionKind::Designated:
+    case ExpressionKind::BitCast:
         return operand_effects(e.operand());
     case ExpressionKind::Member:
         return operand_effects(e.object());
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
-        found = operand_effects(e.left());
+        found = temporary_effects(e.left());
         found.add(operand_effects(e.right()));
         return found;
     case ExpressionKind::Conditional:
@@ -164,6 +253,7 @@ OperandEffects operand_effects(Expression e)
         NewForm form = e.new_form();
         if (form.dependent)
             return found;
+        found.calls = true;
         found.throwing =
             !form.reserved && !non_throwing(e.allocation_function());
         for (Expression operand : e.operands())
@@ -174,6 +264,7 @@ OperandEffects operand_effects(Expression e)
        does not throw */
     case ExpressionKind::Delete: {
         found = operand_effects(e.operand());
+        found.calls = true;
         auto pointer = e.operand().type().as_pointer();
         if (e.delete_form().dependent || !pointer)
             return found;
@@ -193,12 +284,14 @@ OperandEffects operand_effects(Expression e)
     }
     case ExpressionKind::Destroy:
         found = operand_effects(e.operand());
+        found.calls = true;
         if (auto c = e.destroyed_type().as_class())
             found.throwing = found.throwing || destruction_throws(*c);
         return found;
     /* [except.spec]/6.2 */
     case ExpressionKind::Throw:
         found.throwing = true;
+        found.calls = true;
         return found;
     /* [except.spec]/6.4: "a typeid expression applied to a (possibly
        parenthesized) built-in unary * operator applied to a pointer to a
@@ -219,7 +312,9 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Caught:
         return found;
     case ExpressionKind::PostIncrement:
-        return operand_effects(e.operand());
+        found = operand_effects(e.operand());
+        found.side_effects = true;
+        return found;
     case ExpressionKind::Assignment:
         found.side_effects = true;
         found.add(operand_effects(e.assigned_object()));

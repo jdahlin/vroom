@@ -32,6 +32,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
     CvQualifiers cv;
     SyntaxElement restrict_written;
+    bool decltype_auto = false;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
@@ -65,10 +66,30 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 return checked.failure();
             continue;
         }
+        /* [dcl.spec.auto]: type-constraint_opt auto, or
+           type-constraint_opt decltype ( auto ) */
+        if (specifier.is_node() &&
+            PlaceholderTypeSpecifier::accepts(specifier.kind())) {
+            if (!specifiers || !specifiers->placeholder_allowed)
+                return context.not_yet(specifier, "dcl.spec.auto",
+                                       "a placeholder type");
+            PlaceholderTypeSpecifier placeholder(specifier);
+            specifiers->placeholder = specifier;
+            specifiers->type_constraint = placeholder.type_constraint();
+            decltype_auto = syntax::is_decltype_auto(placeholder);
+            continue;
+        }
         /* [temp.names]/1: a class template's template-id names a class */
         if (specifier.is_node() &&
             SimpleTemplateId::accepts(specifier.kind())) {
             auto specified = template_id_type(SimpleTemplateId(specifier));
+            if (!specified)
+                return specified.failure();
+            named = *specified;
+            continue;
+        }
+        if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
+            auto specified = typeof_specifier(specifier);
             if (!specified)
                 return specified.failure();
             named = *specified;
@@ -201,7 +222,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 specifiers->constexpr_.kind = ConstexprKind::Consteval;
             continue;
         case StandardKeyword::Constinit:
-            return context.not_yet(specifier, "dcl.constinit", "constinit");
+            /* [dcl.constinit]/1: "applied only to a declaration of a
+               variable with static or thread storage duration" */
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.constinit",
+                                          "function parameter cannot be "
+                                          "constinit");
+            if (specifiers->constinit_)
+                context.warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "constinit");
+            specifiers->constinit_ = specifier;
+            continue;
         /* [dcl.inline]/4: "The inline specifier shall not appear on ...
            the declaration of a function parameter"; /1: where else it is
            applied each declaration's rule checks */
@@ -234,9 +266,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
-           deduced from an initializer: of a variable's declaration only
-           so far (a function's, a parameter's and decltype(auto) are
-           refused) */
+           deduced from an initializer or from return statements (a
+           parameter's is refused: an invented template parameter,
+           [dcl.fct]/18) */
         if (specifier.is(StandardKeyword::Auto)) {
             if (!specifiers || !specifiers->placeholder_allowed)
                 return context.not_yet(specifier, "dcl.spec.auto",
@@ -272,6 +304,16 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
+    if (specifiers && specifiers->typedef_ && specifiers->constinit_)
+        return context.ill_formed(specifiers->constinit_, "dcl.constinit",
+                                  "typedef cannot be constinit");
+    /* [dcl.spec]/2: "At most one of the constexpr, consteval, and constinit
+       keywords shall appear in a decl-specifier-seq." */
+    if (specifiers && specifiers->constinit_ &&
+        specifiers->constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(specifiers->constexpr_.at, "dcl.spec",
+                                  "cannot combine with previous 'constinit' "
+                                  "declaration specifier");
     /* (the parser gives no keyword beside a class: [dcl.type]/2);
        [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
        specifiers name, those of a typedef-name kept
@@ -299,6 +341,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             return context.ill_formed(specifiers->placeholder, "dcl.type",
                                       "'auto' cannot be combined with a "
                                       "type-specifier");
+        if (decltype_auto)
+            return context.decltype_auto().qualified(cv);
         return Type::placeholder().qualified(cv);
     }
     if (named)
@@ -321,10 +365,15 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
 
 /* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
    variable or function of that type that omits the name" */
-Analysed<Type> DeclarationRules::type_id(SyntaxElement written)
+Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
+                                         bool placeholder)
 {
     cplusplus::TypeId view(written);
-    auto type = decl_specifier_seq(view.type_specifier_seq(), false);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    Optional<DeclSpecifiers &> allowed;
+    if (placeholder)
+        allowed = specifiers;
+    auto type = decl_specifier_seq(view.type_specifier_seq(), true, allowed);
     if (!type)
         return type;
     SyntaxElement abstract = view.abstract_declarator();
@@ -344,6 +393,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is(SyntaxKind::GnuTypeofSpecifier))
+        return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
     if (written.is_node())

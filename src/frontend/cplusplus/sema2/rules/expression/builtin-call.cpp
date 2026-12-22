@@ -64,23 +64,6 @@ static Type builtin_type(Context &context, BuiltinType type)
     VBUG("a custom-checked builtin's type");
 }
 
-/* [impl.clang]: clang folds some reads of a const variable that no
-   constant expression may read ([expr.const]/4), so an operand with one
-   that has no value here is not decided */
-static bool reads_const_variable(Expression e)
-{
-    uint32_t reads = 0;
-    if (e.kind() == ExpressionKind::Name) {
-        auto variable = e.named().as_variable();
-        if (variable && variable->type().is_const())
-            reads++;
-    }
-    for (Expression operand : e.operands())
-        if (reads_const_variable(operand))
-            reads++;
-    return reads != 0;
-}
-
 Analysed<Expression> ExpressionRules::constant_probe(Location place,
                                                      Expression operand)
 {
@@ -92,18 +75,10 @@ Analysed<Expression> ExpressionRules::constant_probe(Location place,
     bool constant = operand.kind() == ExpressionKind::StringLiteral;
     if (scalar && !operand.is_value_dependent()) {
         ConstantExpressionRules rules(context);
-        auto value =
-            rules.evaluate(operand, ConstantExpressionRules::Report::Nothing);
-        if (!value)
-            return value.failure();
-        constant = static_cast<bool>(*value);
+        constant = rules.probe(operand);
         if (!constant && rules.refused_quietly())
             return context.not_yet(place, "expr.const",
                                    "__builtin_constant_p of this operand");
-        if (!constant && reads_const_variable(operand))
-            return context.not_yet(place, "expr.const",
-                                   "__builtin_constant_p of a const "
-                                   "variable's value");
     }
     return Expression(new (context) ConstantProbeNode(
         place, Type::fundamental(FundamentalType::Int), operand, constant));
@@ -228,8 +203,6 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
-    if (Checked known = return_type_known(context, place, *best); !known)
-        return known.failure();
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  sequences, 0, &converted);
     if (!passed)

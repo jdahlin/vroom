@@ -45,6 +45,7 @@ Expression Expression::operand() const
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
+        record.kind == ExpressionKind::BitCast ||
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection)
@@ -58,6 +59,11 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
+    if (record.kind == ExpressionKind::Designated)
+        return {*home, record.payload.designated.clause};
+    if (record.kind == ExpressionKind::Constant ||
+        record.kind == ExpressionKind::OffsetOf)
+        return {*home, record.payload.evaluated.invocation};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }
@@ -188,7 +194,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
         return record.payload.call_through.arguments;
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
-        record.kind == ExpressionKind::Aggregate)
+        record.kind == ExpressionKind::Aggregate ||
+        record.kind == ExpressionKind::BracedList)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -214,6 +221,13 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+DesignatedElement Expression::designator() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Designated)
+        .designated.element;
 }
 
 DependentForm Expression::dependent_form() const
@@ -466,28 +480,57 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::VariableTemplateId:
     case ExpressionKind::Requires:
         return true;
+    /* (one of a template is made again by each instantiation, which has
+       its variables) */
+    case ExpressionKind::StatementExpression:
+        return home->expressions[slot].payload.block.templated;
     default:
         break;
     }
     if (is_type_dependent())
         return true;
+    /* [temp.dep.constexpr]/2: what the expression names */
+    if (auto named = declaration()) {
+        /* "it names a static member function that is a dependent member of
+           the current instantiation" ([impl.clang]: any member function,
+           its body being the pattern's) */
+        if (auto function = named->as_function();
+            function && function->member_of() &&
+            function->scope().is_templated())
+            return true;
+        if (auto variable = named->as_variable()) {
+            if (variable->constant_state() == ConstantState::Dependent)
+                return true;
+            /* "it names a static data member that is a dependent member of
+               the current instantiation and is not initialized in a
+               member-declarator" */
+            if (variable->scope().kind() == ScopeKind::Class &&
+                !variable->initializer() && variable->scope().is_templated())
+                return true;
+        }
+    }
     switch (kind()) {
-    case ExpressionKind::Binary:
-    case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
-        return left().is_value_dependent() || right().is_value_dependent();
-    case ExpressionKind::Unary:
-    case ExpressionKind::Conversion:
-    case ExpressionKind::LvalueToRvalue:
-        return operand().is_value_dependent();
-    case ExpressionKind::Conditional:
-        return condition().is_value_dependent() ||
-               if_true().is_value_dependent() ||
-               if_false().is_value_dependent();
+    /* "sizeof unary-expression", "sizeof ( type-id )", "alignof (
+       type-id )" of a type-dependent expression or dependent type */
+    case ExpressionKind::SizeOf:
+        return measured_type().is_dependent();
+    /* ([impl.clang]) a type trait of a dependent type */
+    case ExpressionKind::TypeTrait: {
+        bool dependent = false;
+        for (uint32_t i = 0; i < trait_arity(); i++)
+            dependent = dependent || trait_argument(i).is_dependent();
+        return dependent;
+    }
+    /* ([impl.clang], [ext:gnu_offsetof]) an unevaluated operand */
     case ExpressionKind::ConstantProbe:
+    case ExpressionKind::OffsetOf:
     /* [temp.dep.constexpr]/3: noexcept ( expression ) */
     case ExpressionKind::Noexcept:
         return operand().is_value_dependent();
+    /* (its third operand, the value stored, has the other two in it) */
+    case ExpressionKind::Assignment:
+        return assigned_object().is_value_dependent() ||
+               assigned_operand().is_value_dependent();
     case ExpressionKind::New:
         if (new_form().dependent)
             return true;
@@ -496,37 +539,14 @@ bool Expression::is_value_dependent() const
         return delete_form().dependent;
     case ExpressionKind::Destroy:
         return destroys_dependent();
-    case ExpressionKind::Throw:
-        if (auto operand = thrown())
-            return operand->is_value_dependent();
-        return false;
     case ExpressionKind::TypeId:
         if (auto operand = identified_object())
             return operand->is_type_dependent();
         return identified_type().is_dependent();
-    case ExpressionKind::DynamicCast:
-        return operand().is_value_dependent();
-    case ExpressionKind::Call:
-        for (Expression argument : arguments())
-            if (argument.is_value_dependent())
-                return true;
-        return false;
-    /* [temp.dep.constexpr]/3: "sizeof unary-expression", "sizeof (
-       type-id )", "alignof ( type-id )" of a type-dependent expression or
-       dependent type */
-    case ExpressionKind::SizeOf:
-        return measured_type().is_dependent();
-    /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
-       type */
-    case ExpressionKind::TypeTrait: {
-        bool dependent = false;
-        for (uint32_t i = 0; i < trait_arity(); i++)
-            dependent = dependent || trait_argument(i).is_dependent();
-        return dependent;
-    }
     default:
-        return false;
+        break;
     }
+    /* /1: "if any subexpression is value-dependent" */
     bool dependent = false;
     for (Expression operand : operands())
         dependent = dependent || operand.is_value_dependent();
@@ -559,7 +579,8 @@ Optional<Expression> Statement::operand() const
 {
     return handle<Expression>(
         *home, home->statements[slot]
-                   .of(StatementKind::Return, StatementKind::Expression)
+                   .of(StatementKind::Return, StatementKind::Expression,
+                       StatementKind::ComputedGoto, StatementKind::Assume)
                    .operand);
 }
 
@@ -581,9 +602,19 @@ loop_of(const Storage::StatementRecord &s)
 Optional<Statement> Statement::init_statement() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
+    if (s.condition_declared)
+        return none_value;
     if (s.kind != StatementKind::If)
         return handle<Statement>(*home, loop_of(s).init);
     return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+}
+
+Optional<Statement> Statement::condition_declaration() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (!s.condition_declared)
+        return none_value;
+    return handle<Statement>(*home, loop_of(s).init);
 }
 
 Optional<Expression> Statement::loop_condition() const
@@ -594,6 +625,8 @@ Optional<Expression> Statement::loop_condition() const
 Statement Statement::body() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::RangeFor)
+        return {*home, s.payload.ranged.body};
     if (s.kind == StatementKind::Try)
         return {*home, s.payload.guarded.body};
     if (s.kind == StatementKind::Handler)
@@ -635,18 +668,130 @@ Optional<Expression> Statement::increment() const
     return handle<Expression>(*home, loop_of(home->statements[slot]).increment);
 }
 
+bool Statement::is_default() const
+{
+    return !home->statements[slot].of(StatementKind::Case).labeled.value;
+}
+
+Optional<Expression> Statement::case_expression() const
+{
+    return handle<Expression>(
+        *home, home->statements[slot].of(StatementKind::Case).labeled.value);
+}
+
+Optional<Expression> Statement::case_last_expression() const
+{
+    return handle<Expression>(
+        *home, home->statements[slot].of(StatementKind::Case).labeled.last);
+}
+
+/* (a dependent one has no value yet) */
+static Optional<uint64_t> literal_value(Optional<Expression> e)
+{
+    if (!e || e->kind() != ExpressionKind::Literal)
+        return none_value;
+    return e->value();
+}
+
 Optional<uint64_t> Statement::case_value() const
 {
-    const auto &l = home->statements[slot].of(StatementKind::Case).labeled;
-    if (l.is_default)
-        return none_value;
-    return (static_cast<uint64_t>(l.high) << 32) | l.low;
+    return literal_value(case_expression());
+}
+
+Optional<uint64_t> Statement::case_last() const
+{
+    return literal_value(case_last_expression());
 }
 
 Statement Statement::labeled() const
 {
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::Case)
+        return {*home, s.payload.labeled.statement};
+    return {*home, *s.of(StatementKind::Label, StatementKind::LocalLabel,
+                         StatementKind::Label)
+                        .marked.statement};
+}
+
+Assembly Statement::assembly() const
+{
+    return {*home, home->statements[slot].of(StatementKind::Assembly).assembly};
+}
+
+AssemblyForm Assembly::form() const
+{
+    return home->assemblies[slot].form;
+}
+
+uint32_t Assembly::part_count() const
+{
+    return home->assemblies[slot].count;
+}
+
+AssemblyPart Assembly::part(uint32_t i) const
+{
+    const Storage::AssemblyRecord &whole = home->assemblies[slot];
+    check_element(i < whole.count);
+    const Storage::AssemblyPartRecord &part =
+        home->assembly_parts[whole.first.after(i)];
+    return {.kind = part.kind,
+            .name = part.name,
+            .constraint = part.constraint,
+            .operand = handle<Expression>(*home, part.operand),
+            .label = handle<Label>(*home, part.label)};
+}
+
+Label Statement::label() const
+{
+    return {*home, home->statements[slot]
+                       .of(StatementKind::Label, StatementKind::LocalLabel,
+                           StatementKind::Goto)
+                       .marked.label};
+}
+
+Expression Statement::range() const
+{
     return {*home,
-            home->statements[slot].of(StatementKind::Case).labeled.statement};
+            home->statements[slot].of(StatementKind::RangeFor).ranged.range};
+}
+
+Variable Statement::range_variable() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::RangeFor).ranged.variable};
+}
+
+Type Statement::range_declared_type() const
+{
+    return Expression(*home, home->statements[slot]
+                                 .of(StatementKind::RangeFor)
+                                 .ranged.declared)
+        .type();
+}
+
+Name Label::name() const
+{
+    return home->labels[slot].name;
+}
+
+Location Label::where() const
+{
+    return home->labels[slot].where;
+}
+
+Optional<Scope> Label::scope() const
+{
+    return handle<Scope>(*home, home->labels[slot].scope);
+}
+
+DeclarationIndex Label::declared_before() const
+{
+    return *home->labels[slot].before;
+}
+
+bool Label::address_taken() const
+{
+    return home->labels[slot].address_taken;
 }
 
 Expression Statement::condition() const
@@ -795,9 +940,38 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
 
 Type Function::declared_return_type() const
 {
-    if (record().placeholder_return)
-        return Type::bound(*home, *record().placeholder_return);
+    if (auto declared = record().declared_return)
+        return Type::bound(*home, *declared);
     return return_type();
+}
+
+bool Function::has_undeduced_return() const
+{
+    return !record().declared_return && return_type().has_placeholder();
+}
+
+bool Function::is_templated() const
+{
+    if (specialization() || instantiated_from())
+        return false;
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->kind() == ScopeKind::TemplateParameters)
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto c = owner->as_class();
+            c && (c->specialization() || Declaration(*c).instantiated_from()))
+            return false;
+    }
+    return false;
+}
+
+Type Variable::declared_type() const
+{
+    if (auto written = record().placeholder)
+        return Type::bound(*home, *written);
+    return type();
 }
 
 Type Function::return_type() const
@@ -831,6 +1005,13 @@ Parameter ParameterList::Iterator::operator*() const
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
     return parameter;
+}
+
+Optional<Expression> ParameterList::noexcept_operand() const
+{
+    if (!list.noexcept_operand)
+        return none_value;
+    return Expression(*home, *list.noexcept_operand);
 }
 
 uint32_t ParameterList::required() const
@@ -929,6 +1110,8 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const auto &stored = record();
+    if (stored.initialized.count == 0)
+        return none_value;
     for (auto [variable, initializer] :
          std::views::zip(home->variable_lists.run(stored.initialized.first,
                                                   stored.initialized.count),
@@ -964,6 +1147,11 @@ bool Variable::is_constexpr() const
     return record().constexpr_;
 }
 
+bool Variable::is_constinit() const
+{
+    return record().constinit_;
+}
+
 bool Variable::is_inline() const
 {
     return variable_record(*home, slot).inline_;
@@ -979,10 +1167,15 @@ uint64_t Variable::constant_value() const
     return record().value;
 }
 
+Optional<Expression> Variable::binding() const
+{
+    return handle<Expression>(*home, record().binding);
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();
-    if (t.as_reference())
+    if (t.as_reference() || record().binding)
         return false;
     if (is_constexpr())
         return true;
@@ -1042,6 +1235,13 @@ bool Function::is_main() const
     return record().main;
 }
 
+Location Variable::definition_where() const
+{
+    if (auto at = record().defined_at)
+        return *at;
+    return where();
+}
+
 Type Variable::type() const
 {
     return Type::bound(*home, record().type);
@@ -1066,9 +1266,19 @@ uint64_t Expression::value() const
             ->value();
     if (record.kind == ExpressionKind::SizeOf)
         return record.payload.measured.value;
+    if (record.kind == ExpressionKind::OffsetOf)
+        return uint64_t{record.payload.evaluated.high} << 32 |
+               record.payload.evaluated.low;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+uint64_t Expression::constant() const
+{
+    Storage::ExpressionRecord::Evaluated kept =
+        home->expressions[slot].of(ExpressionKind::Constant).evaluated;
+    return uint64_t{kept.high} << 32 | kept.low;
 }
 
 Expression Expression::object() const
@@ -1100,6 +1310,19 @@ Optional<Expression> Expression::measured_operand() const
     if (!measured.of_expression)
         return none_value;
     return Expression(*home, measured.of.operand);
+}
+
+Statement Expression::body() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::StatementExpression)
+                       .block.body};
+}
+
+Label Expression::label() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::LabelAddress).label};
 }
 
 Type Expression::measured_type() const
@@ -1170,6 +1393,14 @@ bool Scope::is_template_parameters() const
     return kind() == ScopeKind::TemplateParameters;
 }
 
+bool Scope::is_templated() const
+{
+    for (Optional<Scope> region = *this; region; region = region->enclosing())
+        if (region->is_template_parameters())
+            return true;
+    return false;
+}
+
 bool Scope::is_block() const
 {
     return kind() == ScopeKind::Block ||
@@ -1179,6 +1410,11 @@ bool Scope::is_block() const
 ScopeKind Scope::kind() const
 {
     return home->scopes[slot].kind;
+}
+
+ScopeEntry Scope::entry() const
+{
+    return home->scopes[slot].entry;
 }
 
 Optional<Scope> Scope::enclosing() const
@@ -1268,6 +1504,20 @@ LookupResult::Iterator &LookupResult::Iterator::operator++()
     if (at && bound && !(*at).precedes(*bound))
         at = none_value;
     return *this;
+}
+
+bool LookupResult::has_non_static_member_function() const
+{
+    for (Declaration d : *this) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            return true;
+    }
+    return false;
 }
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
@@ -1455,6 +1705,16 @@ bool Class::is_friend(Declaration d) const
             return true;
     }
     return false;
+}
+
+Optional<Declaration> Class::next_friend(Optional<FriendIndex> &cursor) const
+{
+    if (!cursor)
+        return none_value;
+    const FriendRecord &record = home->friends[*cursor];
+    Declaration befriended(*home, record.friend_);
+    cursor = record.next;
+    return befriended;
 }
 
 bool Declaration::is_hidden() const
@@ -1667,6 +1927,11 @@ Scope Class::members() const
     return {*home, record().members};
 }
 
+bool Class::has_lost_members() const
+{
+    return record().lost_members;
+}
+
 ClassKey Class::key() const
 {
     return record().key;
@@ -1732,6 +1997,28 @@ Class::BaseSubobjects Class::find_base(Class base) const
 uint64_t Class::data_size() const
 {
     return record().data_size;
+}
+
+Optional<Function> Class::overrider(uint32_t wanted) const
+{
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual())
+            continue;
+        uint32_t width = 1;
+        if (f->name().is_destructor())
+            width = 2;
+        if (wanted >= f->vtable_slot() && wanted < f->vtable_slot() + width)
+            return f;
+    }
+    if (auto base = primary_base())
+        return base->overrider(wanted);
+    return {};
+}
+
+uint32_t Class::union_objects() const
+{
+    return record().union_objects;
 }
 
 bool Class::holds_empty() const
@@ -1996,6 +2283,34 @@ Type Type::dependent(Storage &storage)
     return bound(storage, StoredType::compound(made));
 }
 
+Type Type::decltype_auto(Storage &storage)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_decltype_auto() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::DecltypeAuto;
+}
+
+bool Type::has_placeholder() const
+{
+    if (is_placeholder() || is_decltype_auto())
+        return true;
+    if (auto pointer = as_pointer())
+        return pointer->pointee().has_placeholder();
+    if (auto reference = as_reference())
+        return reference->referred().has_placeholder();
+    if (auto array = as_array())
+        return array->element().has_placeholder();
+    auto function = as_function_type();
+    return function && function->return_type().has_placeholder();
+}
+
 bool Type::is_dependent() const
 {
     auto record = stored_.compound_record();
@@ -2218,37 +2533,11 @@ Optional<FunctionType> Type::compound_as_function_type() const
     return FunctionType(*this);
 }
 
-bool Type::contains_placeholder() const
-{
-    Type t = *this;
-    for (;;) {
-        if (auto pointer = t.as_pointer())
-            t = pointer->pointee();
-        else if (auto reference = t.as_reference())
-            t = reference->referred();
-        else
-            return t.is_placeholder();
-    }
-}
-
 bool Type::is_undeduced() const
 {
     auto record = stored_.compound_record();
     return record &&
            home->compound_types[*record].kind == CompoundKind::Dependent;
-}
-
-bool Type::contains_undeduced() const
-{
-    Type t = *this;
-    for (;;) {
-        if (auto pointer = t.as_pointer())
-            t = pointer->pointee();
-        else if (auto reference = t.as_reference())
-            t = reference->referred();
-        else
-            return t.is_undeduced();
-    }
 }
 
 Type FunctionType::return_type() const

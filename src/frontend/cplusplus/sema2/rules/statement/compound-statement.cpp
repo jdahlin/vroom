@@ -10,38 +10,69 @@
 namespace cplusplus::sema2
 {
 
+/* (after an ill-formed statement of these the ones after it are analysed
+   for their errors: a name a declaration did not declare is refused) */
+static bool keeps_going(syntax::Statement s)
+{
+    return ExpressionStatement::accepts(s.kind()) ||
+           SimpleDeclaration::accepts(s.kind()) ||
+           LabeledStatement::accepts(s.kind()) || TryBlock::accepts(s.kind());
+}
+
 /* [stmt.block]/1: "A compound statement (also known as a block) groups a
    sequence of statements"; [basic.scope.block]/1: it is a block scope */
 Analysed<Statement>
-StatementRules::compound_statement(syntax::CompoundStatement written)
+StatementRules::compound_statement(syntax::CompoundStatement written,
+                                   bool value, ScopeEntry entry)
 {
     BlockScope block(context);
+    context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
-    /* (after an ill-formed statement the ones after it are analysed too,
-       for their errors: the block is ill-formed; a name an ill-formed
-       declaration would have declared is refused where it is used) */
     Optional<Failed> failed;
+    Optional<ExpressionStatement> last;
+    if (value)
+        last = syntax::last_expression_statement(written);
     for (syntax::Statement s : written.statement_seq().statements()) {
+        if (last && s == *last)
+            break;
         auto analysed = statement(s);
-        if (!analysed && analysed.failure().why == Failure::Diagnosed &&
-            (ExpressionStatement::accepts(s.kind()) ||
-             SimpleDeclaration::accepts(s.kind()))) {
+        if (!analysed && analysed.failure().why == Failure::Diagnosed) {
             failed = analysed.failure();
+            if (!keeps_going(s))
+                break;
+            if (SimpleDeclaration::accepts(s.kind()))
+                context.names_refused(s);
             continue;
         }
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
     }
-    if (failed)
+    bool of_function =
+        context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
+    if (failed) {
+        /* (for the errors of the jumps to the labels it has) */
+        if (of_function)
+            (void)check_jumps(false);
         return *failed;
+    }
     if (context.binary_count() != operators)
         unused_values(statements);
+    if (last) {
+        auto analysed = value_statement(*last);
+        if (!analysed)
+            return analysed.failure();
+        statements.append(*analysed);
+    }
     Statement compound =
         new (context) CompoundNode(context.location(written), statements);
     if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
         return checked.failure();
+    /* (the function's body, directly in its parameters' scope) */
+    if (of_function)
+        if (Checked checked = check_jumps(true); !checked)
+            return checked.failure();
     return compound;
 }
 

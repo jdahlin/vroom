@@ -107,9 +107,14 @@ bool Parser::at_ignored_attribute_specifier()
             if (after <= i + 1)
                 return false;
             /* [impl.clang]: annotate's arguments after its string are
-               constant expressions; unsafe_buffer_usage takes none */
+               constant expressions (a literal is one); unsafe_buffer_usage
+               takes none */
+            bool literals = true;
+            for (unsigned k = i + 1; k + 1 < after; k++)
+                literals = literals && (at(PreprocessingOpOrPunc::Comma, k) ||
+                                        peek(k).kind == TokenKind::Literal);
             unread = unread || name_is(name, length, "unsafe_buffer_usage") ||
-                     (name_is(name, length, "annotate") && after > i + 3);
+                     (name_is(name, length, "annotate") && !literals);
             i = after;
         }
         if (!at(PreprocessingOpOrPunc::Comma, i))
