@@ -2292,7 +2292,7 @@ sema/expression/constant-evaluation.cpp:undefined_value	7	constant-evaluation	po
 sema/expression/constant-evaluation.cpp:unusable_object_read	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:usable_referent	9	constant-evaluation	ported	context/evaluation/object.cpp
 sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/arithmetic.cpp
-sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	ported	context/arithmetic.cpp	every long double format
 sema/expression/constant-expression.cpp:SemanticAnalysis::bool_constant_expression	14	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::constant_expression	33	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, ExpressionMeaning &, FundamentalType, bool &)	18	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
@@ -2310,7 +2310,7 @@ sema/expression/constant-expression.cpp:floating_value	4	constant-evaluation	por
 sema/expression/constant-expression.cpp:floating_value_bits	8	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:fundamental_type_is_floating	9	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:fundamental_type_is_integral	32	constant-evaluation	ported	context/source.cpp
-sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	missing		Float16 and bfloat16 values are refused
+sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	ported	context/arithmetic.cpp	rounded in the format
 sema/expression/constant-expression.cpp:integer_holds	13	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:integer_kept_exactly	10	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:integer_value	7	constant-evaluation	ported	context/source.cpp
@@ -2547,8 +2547,8 @@ sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	port
 sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
 sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	missing		Float16 values are refused
-sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	missing		Float16 values are refused
-sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	missing		Float16 values are refused
+sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	replaced	context/arithmetic.cpp	a half value is kept in binary128, which the format conversions read and write
+sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	replaced	context/arithmetic.cpp	a half value is kept in binary128, which the format conversions read and write
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	missing		__builtin_invoke is refused [lex.name]
@@ -2752,7 +2752,7 @@ sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_classify_type_builtin	4
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_floating_classification	191	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_integer_builtin	45	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	partial	context/evaluation/builtin.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	ported	context/evaluation/builtin.cpp	__int128 too
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_string_builtin	196	extensions	partial	context/evaluation/builtin.cpp	strlen, strcmp, memcmp; refused: memchr, strchr and the wide ones
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::reads_a_value	36	extensions	unclassified
 sema/ext/gnu/builtin-fold.cpp:classify_floating_bits	13	extensions	unclassified
@@ -2802,7 +2802,7 @@ sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_builtin	55	extension
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_function_builtin	70	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_type	105	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::nontemporal_access	31	extensions	missing		a builtin of the implementation refused [lex.name]
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	ported	rules/expression/builtin-signatures.cpp	__int128 too
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::query_builtin_result	55	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
