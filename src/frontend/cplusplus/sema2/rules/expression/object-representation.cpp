@@ -3,6 +3,7 @@
  * ([ext:clang_bit_cast], [bit.cast]) and offsetof ([ext:gnu_offsetof],
  * [support.types.layout]).
  */
+#include "../class/special-members.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
@@ -27,12 +28,12 @@ Analysed<Expression> ExpressionRules::bit_cast(ClangBitCastExpression written)
 
 /* [basic.types]/9: a scalar, a trivially copyable class, an array of
    them */
-static bool trivially_copyable(Type type)
+static bool trivially_copyable(Context &context, Type type)
 {
     while (auto array = type.as_array())
         type = array->element();
     if (auto c = type.as_class())
-        return !c->is_nontrivial_for_calls();
+        return SpecialMemberRules(context).is_trivially_copyable(*c);
     return type.is_scalar();
 }
 
@@ -73,11 +74,11 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
                                   "'{}' does not match destination type '{}' "
                                   "({} vs {} bytes)",
                                   from, to, from_layout->size, to_layout->size);
-    if (!trivially_copyable(to))
+    if (!trivially_copyable(context, to))
         return context.ill_formed(at, "bit.cast",
                                   "'__builtin_bit_cast' destination type must "
                                   "be trivially copyable");
-    if (!trivially_copyable(from))
+    if (!trivially_copyable(context, from))
         return context.ill_formed(at, "bit.cast",
                                   "'__builtin_bit_cast' source type must be "
                                   "trivially copyable");

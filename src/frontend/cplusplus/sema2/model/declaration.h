@@ -9,11 +9,16 @@
 #include "name.h"
 #include "location.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
 class Class;
+class Context;
 class DataMember;
+struct MemberAssertion;
+struct BaseUsing;
 class Enumeration;
 class Enumerator;
 class Function;
@@ -63,6 +68,13 @@ enum class DeclarationKind : uint8_t {
        declaration; lookup finds that declaration, and it is no member of
        the scope's list */
     Using,
+    /* [dcl.pre]/6: a class template's static_assert whose condition
+       depends on its parameters: declares nothing, and is checked in each
+       specialization */
+    StaticAssert,
+    /* [namespace.udecl]: a class template's using-declarator of a base
+       class, looked up again in each specialization */
+    BaseUsing,
 };
 
 /* [class.access]/1: a member's access */
@@ -70,6 +82,99 @@ enum class MemberAccess : uint8_t {
     Public = 1,
     Protected = 2,
     Private = 4,
+};
+
+/* [ext:gnu_attributes]: a symbol's ELF visibility */
+enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
+
+/* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
+   variable's declarations ask of its symbol beyond the standard */
+struct SymbolAttributes {
+    /* __asm__("name"): the symbol's name in place of the mangled one */
+    Optional<Name> asm_label;
+    /* section("name"): the section it is placed in */
+    Optional<Name> section;
+    /* target("features"): the instructions a function's code may use */
+    Optional<Name> target;
+    /* constructor(N), destructor(N): run before main, after it (0: the
+       default priority) */
+    uint16_t priority = 0;
+    bool before_main = false;
+    bool after_main = false;
+    /* a definition elsewhere may replace it, or there may be none */
+    bool weak = false;
+    /* emitted though nothing refers to it */
+    bool used = false;
+    /* its body is for inlining alone, its symbol another unit's */
+    bool gnu_inline = false;
+    /* its calls are inlined whatever the optimization */
+    bool always_inline = false;
+    /* overloadable: its name is mangled though its linkage is C's */
+    bool overloadable = false;
+    /* a call of it throws nothing (its type does not say so) */
+    bool nothrow = false;
+    SymbolVisibility visibility = SymbolVisibility::Unsaid;
+    /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
+       (0: none; also a class's or data member's), and whether alignas
+       asked */
+    bool alignas_ = false;
+    uint32_t alignment = 0;
+    /* ... of a templated entity, the value-dependent one: its value is
+       each instantiation's */
+    Optional<ExpressionIndex> dependent_alignment;
+    /* packed: a class's or data member's, no padding before the member
+       (or members) */
+    bool packed = false;
+    /* #pragma pack(N) where a class is defined: the most a member is
+       aligned to in bytes (0: no limit) */
+    uint8_t alignment_limit = 0;
+
+    /* the attributes of another declaration of the entity added */
+    void merge(const SymbolAttributes &other)
+    {
+        if (other.asm_label)
+            asm_label = other.asm_label;
+        if (other.section)
+            section = other.section;
+        if (other.target)
+            target = other.target;
+        if (other.priority)
+            priority = other.priority;
+        before_main = before_main || other.before_main;
+        after_main = after_main || other.after_main;
+        weak = weak || other.weak;
+        used = used || other.used;
+        gnu_inline = gnu_inline || other.gnu_inline;
+        always_inline = always_inline || other.always_inline;
+        overloadable = overloadable || other.overloadable;
+        nothrow = nothrow || other.nothrow;
+        if (other.visibility != SymbolVisibility::Unsaid)
+            visibility = other.visibility;
+        alignas_ = alignas_ || other.alignas_;
+        alignment = std::max(alignment, other.alignment);
+        if (other.dependent_alignment)
+            dependent_alignment = other.dependent_alignment;
+        packed = packed || other.packed;
+        if (other.alignment_limit)
+            alignment_limit = other.alignment_limit;
+    }
+    /* what it asks besides an alignment */
+    SymbolAttributes without_alignment() const
+    {
+        SymbolAttributes rest = *this;
+        rest.alignas_ = false;
+        rest.alignment = 0;
+        rest.dependent_alignment = none_value;
+        rest.packed = false;
+        rest.alignment_limit = 0;
+        return rest;
+    }
+    bool asks_alignment() const
+    {
+        return alignment || dependent_alignment || packed || alignment_limit;
+    }
+    friend bool operator==(const SymbolAttributes &,
+                           const SymbolAttributes &) = default;
 };
 
 class Declaration : public Handle<DeclarationIndex>
@@ -88,6 +193,10 @@ class Declaration : public Handle<DeclarationIndex>
        function, variable or member template), the template's member it is
        instantiated from */
     Optional<Declaration> instantiated_from() const;
+    /* [temp.dep.type]/1: declared in a template's definition: what it is
+       is known in an instantiation alone (not of the declarations an
+       instantiated body makes) */
+    bool is_pattern() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
     /* [basic.link]/2.2: of a function or variable, "the entity it denotes
@@ -97,6 +206,12 @@ class Declaration : public Handle<DeclarationIndex>
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;
+    /* [ext:gnu_attributes]: what is asked of a function's or variable's
+       symbol */
+    SymbolAttributes symbol_attributes() const;
+    /* ... `added` to it (context/function.cpp) */
+    void add_symbol_attributes(Context &context,
+                               const SymbolAttributes &added) const;
     /* [class.access]/1: a class member's access (a member of no class:
        public), and whether an access-specifier gave it ([class.access]/2:
        else the class-key's default) */
@@ -112,6 +227,8 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    Optional<MemberAssertion> as_static_assert() const;
+    Optional<BaseUsing> as_base_using() const;
     Optional<Enumeration> as_enumeration() const;
     Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */

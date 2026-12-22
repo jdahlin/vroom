@@ -27,34 +27,19 @@ Analysed<Expression> ExpressionRules::throw_expression(ThrowExpression written)
     return throw_value(at, *value);
 }
 
-/* [class.copy.elision]/3: an implicitly movable entity whose scope does not
-   extend beyond the innermost enclosing try-block's compound-statement */
-static bool implicitly_movable(const Context &context, Expression operand)
+/* [class.copy.elision]/3.2: moved from is "an implicitly movable entity whose
+   scope does not extend beyond the compound-statement of the innermost
+   try-block or function-try-block (if any)" */
+static bool moved_when_thrown(const Context &context, Expression operand)
 {
-    if (operand.kind() != ExpressionKind::Name)
+    if (!InitializationRules::is_implicitly_movable(operand))
         return false;
-    auto variable = operand.named().as_variable();
-    return variable &&
-           variable->storage_duration() != StorageDuration::Static &&
-           !variable->type().as_reference() &&
-           !variable->type().is_volatile() &&
-           !variable->index().precedes(context.nesting.try_declarations);
-}
-
-static bool declares_move_constructor(Class c)
-{
-    bool found = false;
-    for (Declaration d : c.members()) {
-        auto f = d.as_function();
-        if (!f || !f->is_constructor() || f->parameters().size() != 1)
-            continue;
-        auto reference = (*f->parameters().begin()).type.as_reference();
-        if (!reference || reference->is_lvalue())
-            continue;
-        if (auto of = reference->referred().as_class(); of && *of == c)
-            found = true;
-    }
-    return found;
+    Scope declared = operand.named().scope();
+    for (Optional<Scope> s = context.scope(); s && !(*s == declared);
+         s = s->enclosing())
+        if (s->entry() == ScopeEntry::Try)
+            return false;
+    return true;
 }
 
 /* [expr.throw]/2: "the type of the exception object is determined by
@@ -107,10 +92,6 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
                                       "cannot throw an object of abstract "
                                       "type '{}'",
                                       object);
-        if (implicitly_movable(context, operand) &&
-            declares_move_constructor(*c))
-            return context.not_yet(at, "class.copy.elision",
-                                   "a thrown variable moved from");
         /* [except.throw]/5: "The destructor is potentially invoked" */
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, *c, AccessRules::Destroyed::Variable);
@@ -121,7 +102,11 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
         context, {.kind = InitializedEntity::Kind::Temporary,
                   .written = {},
                   .place = at});
-    auto made = initialization.copy_initialize(object, operand);
+    auto made = Analysed<Expression>(operand);
+    if (moved_when_thrown(context, operand))
+        made = initialization.returned_value(object, operand);
+    else
+        made = initialization.copy_initialize(object, operand);
     if (!made)
         return made.failure();
     return new (context) ThrowNode(at, *made);

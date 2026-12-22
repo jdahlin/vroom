@@ -15,20 +15,6 @@
 namespace cplusplus::sema2
 {
 
-/* [class.copy.elision]/3: an implicitly movable entity, an xvalue here
-   without a second resolution as an lvalue ([impl.clang]: P2266R3's) */
-static bool implicitly_movable(Expression operand)
-{
-    if (operand.kind() != ExpressionKind::Name)
-        return false;
-    auto variable = operand.named().as_variable();
-    if (!variable || variable->storage_duration() == StorageDuration::Static)
-        return false;
-    auto reference = variable->type().as_reference();
-    return !operand.type().is_volatile() &&
-           !(reference && reference->is_lvalue());
-}
-
 /* /2: "Let p be an lvalue naming the coroutine promise object
    ([dcl.fct.def.coroutine]).  A co_return statement is equivalent to: { S;
    goto final-suspend; }"; S is p.return_value(expr-or-braced-init-list) for
@@ -49,7 +35,9 @@ Analysed<Statement> CoroutineRules::returned(CoroutineReturnStatement statement)
         if (value->type().is_void() &&
             value->kind() != ExpressionKind::BracedList)
             discarded = *value;
-        else if (implicitly_movable(*value))
+        /* (an xvalue without a second resolution as an lvalue,
+           [impl.clang]: P2266R3's) */
+        else if (InitializationRules::is_implicitly_movable(*value))
             arguments.append(new (context) XvalueOf(*value));
         else
             arguments.append(*value);

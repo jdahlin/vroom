@@ -365,17 +365,17 @@ void function_identity(OneClass &x)
     CheckedSpan<const Type> two(two_types.data(), two_types.size());
     std::array<Type, 2> swapped_types = {int_, pointer};
     CheckedSpan<const Type> swapped(swapped_types.data(), swapped_types.size());
-    Type f = Type::function_of(x.storage, int_, two, false);
-    VCHECK(f == Type::function_of(x.storage, int_, two, false));
-    VCHECK(!(f == Type::function_of(x.storage, void_, two, false)));
-    VCHECK(!(f == Type::function_of(x.storage, int_, two, true)));
-    VCHECK(!(f == Type::function_of(x.storage, int_, swapped, false)));
-    VCHECK(!(f == Type::function_of(x.storage, int_, one, false)));
-    VCHECK(!(Type::function_of(x.storage, int_, none, false) ==
-             Type::function_of(x.storage, int_, none, true)));
+    Type f = Type::function_of(x.storage, int_, two);
+    VCHECK(f == Type::function_of(x.storage, int_, two));
+    VCHECK(!(f == Type::function_of(x.storage, void_, two)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, two, FunctionQualifiers{.variadic = true})));
+    VCHECK(!(f == Type::function_of(x.storage, int_, swapped)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, one)));
+    VCHECK(!(Type::function_of(x.storage, int_, none) ==
+             Type::function_of(x.storage, int_, none, FunctionQualifiers{.variadic = true})));
     /* (int*, int) ends in the (int) of `one`: the same last link */
     uint32_t before = x.storage.compound_types.size();
-    (void)Type::function_of(x.storage, void_, one, false);
+    (void)Type::function_of(x.storage, void_, one);
     VCHECK(x.storage.compound_types.size() == before + 1);
     auto view = f.as_function_type();
     VCHECK(view && view->return_type() == int_ && !view->is_variadic());

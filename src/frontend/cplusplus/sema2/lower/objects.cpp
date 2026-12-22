@@ -9,6 +9,8 @@
 #include "lowering.h"
 #include "../model/class.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -26,6 +28,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
+        return true;
+    }
+    /* [abi:member-pointers]: {ptr, adj} */
+    if (points_to_member_function(type) && held_in_memory(type)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
     if (auto array = type.as_array()) {
@@ -61,16 +69,23 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out = {.aggregate = false, .scalar = *scalar, .passing = {}};
         return true;
     }
-    if (!type.as_class())
+    if (!held_in_memory(type))
         return false;
-    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
-       is passed by the address of an object of the caller's, its result
-       made where a hidden pointer says (Microsoft's rules not yet) */
+    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
+       calls is passed by the address of the caller's temporary, returned in
+       an object the caller provides (known: the analysis asked of each
+       function's and call's types) */
+    Optional<bool> nontrivial = false;
+    if (auto c = type.as_class())
+        nontrivial = c->is_nontrivial_for_calls();
+    if (!nontrivial)
+        return false;
     auto layout = context.layout(type);
     if (!layout)
         return false;
     out.aggregate = true;
-    if (type.as_class()->is_nontrivial_for_calls()) {
+    if (*nontrivial) {
+        /* (Microsoft's rules not yet) */
         if (back_end.windows())
             return false;
         out.by_address = !result;
@@ -136,7 +151,9 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
         out.signature.result(out.result.scalar);
     if (member)
         out.signature.parameter(Scalar::Ptr);
-    out.parameters_passed = !variadic;
+    if (variadic)
+        out.signature.variadic();
+    out.parameters_passed = true;
     for (Type parameter : parameters) {
         Passed p;
         out.parameters_passed =
@@ -155,6 +172,13 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     }
 }
 
+Value Lowering::object_slot(Variable v, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(v.type());
+    return b.slot(layout.size,
+                  std::max(layout.alignment, v.symbol_attributes().alignment));
+}
+
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
@@ -167,12 +191,33 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    the destination object" (a call's result is made there, [stmt.return]);
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
-                                 bool extended, FunctionBuilder &b)
+                                 bool extended, FunctionBuilder &b,
+                                 Optional<BaseSubobject> base)
 {
+    if (points_to_member_function(initializer.type())) {
+        member_function_pointer(initializer, at, b);
+        return;
+    }
     Type type = initializer.type();
     ObjectLayout layout = *context.layout(type);
-    if (initializer.is_call() ||
-        initializer.kind() == ExpressionKind::Construct) {
+    if (initializer.kind() == ExpressionKind::Construct) {
+        (void)call(initializer, b, at, base);
+        return;
+    }
+    auto c = type.as_class();
+    /* [class.mi]/4: any other expression makes a complete object, whose
+       virtual bases are not where the most derived object's are */
+    if (base && c->has_virtual_bases()) {
+        refuse(initializer.where(), "class.base.init",
+               "lowering this initializer of a base class with virtual bases");
+        return;
+    }
+    /* a base's tail padding may hold what comes after it
+       ([abi:class-types], its nvsize) */
+    if (base)
+        layout.size = c->nonvirtual_size();
+    if (initializer.is_call()) {
+
         (void)call(initializer, b, at);
         return;
     }
@@ -186,7 +231,13 @@ void Lowering::initialize_object(Expression initializer, Value at,
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
     case ExpressionKind::ValueInitialize:
-        b.fill(at, layout.alignment, 0, layout.size);
+        /* (a base's tail padding is not its own: [abi:class-types]) */
+        if (base) {
+            b.fill(at, layout.alignment, 0, layout.size);
+            default_initialize(*c, at, b, base);
+            return;
+        }
+        zero_initialize(type, at, b);
         default_initialize(type, at, b);
         return;
     case ExpressionKind::BitCast:
@@ -206,12 +257,15 @@ void Lowering::initialize_object(Expression initializer, Value at,
             return;
         }
         Value from = address(initializer.operand(), b);
-        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        /* (an empty one's byte may be another subobject's) */
+        if (!c || !c->is_empty())
+            b.copy(at, layout.alignment, from,
+                   alignment_of(initializer.operand(), layout.alignment),
+                   layout.size);
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
-           table pointer is the new object's class's (a base subobject's
-           copy, [class.cdtor]/4) */
-        if (auto c = type.as_class(); c && c->is_polymorphic())
-            store_vtable_pointer(*c, at, b);
+           table pointer is the new object's class's */
+        if (c && !base && c->is_polymorphic())
+            store_vtable_pointers(*c, at, none_value, b);
         return;
     }
     /* [expr.comma]/1: "The type and value of the result are the type and

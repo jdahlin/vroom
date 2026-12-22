@@ -45,6 +45,15 @@ bool write_function(FunctionType function, common::Buffer *out)
     if (function.is_variadic())
         print(out, separator, "...");
     print(out, ")");
+    FunctionQualifiers of = function.qualifiers();
+    if (of.cv.const_)
+        print(out, " const");
+    if (of.cv.volatile_)
+        print(out, " volatile");
+    if (of.ref == RefQualifier::Lvalue)
+        print(out, " &");
+    if (of.ref == RefQualifier::Rvalue)
+        print(out, " &&");
     if (function.is_noexcept())
         print(out, " noexcept");
     print(out, ">");
@@ -131,17 +140,21 @@ bool is_instantiated(Declaration d)
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
-        return static_cast<bool>(function->specialization());
+        return function->is_implicit() || function->inherited_from() ||
+               function->specialization().has_value();
     if (auto variable = d.as_variable())
-        return static_cast<bool>(variable->specialization());
+        return variable->specialization().has_value();
     if (auto class_ = d.as_class())
-        return static_cast<bool>(class_->specialization());
+        return class_->specialization().has_value();
     return false;
 }
 
-/* [dcl.struct.bind]: a variable the implementation declares ("[]") */
+/* a variable the implementation declares: [dcl.struct.bind]/1's ("[]") or one
+   without a name at all */
 bool is_unnamed_variable(const SourceReader &source, Variable v)
 {
+    if (v.name() == Name(0))
+        return true;
     size_t length = 0;
     const char *text = source.spelling(v.name(), &length);
     return length && text[0] == '[';
@@ -167,6 +180,8 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::DataMember:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
+    case DeclarationKind::StaticAssert:
+    case DeclarationKind::BaseUsing:
         break;
     }
     return "other";
@@ -216,8 +231,9 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            /* (a member function's qualifiers are not in the type yet) */
-            if (function->object_qualifiers().any() || function->is_noreturn())
+            if (function->is_noreturn() ||
+                function->parameters().exception_state() !=
+                    ExceptionState::Known)
                 continue;
             type = function_type(function->return_type(),
                                  function->declared_parameters());

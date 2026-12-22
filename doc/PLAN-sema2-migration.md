@@ -89,7 +89,9 @@ fields that every compare, print and mangle must read.
    `context/context.h`) first, as one small commit.
 3. Translate whole algorithms onto sema2's views, handles and results.
    Cite the clause; what is left refuses with `not_yet`.
-4. `vtest sema2 sema2-programs sema2-run sema2-claims sema2-model`; fix the
+4. `vtest sema2 sema2-programs sema2-run sema2-claims sema2-model diag`,
+   `--check spec-refs` (not part of `--check all`), and before a push the
+   asan build, `g++-14 -fsyntax-only` and `cxx-run --msvc-root`; fix the
    differences in batches; `--bless` what was gained.
 5. `sema2-port.py set` for each function read.  `vtest --check all`.
 
@@ -105,6 +107,8 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | 2026-12-22, start (`c96e85c7ed`) | 0% | 300 of 3,204 | 116 | 108 of 978 | 9,493 |
 | with #1522 | 0% | 390 of 3,228 | 126 | | |
 | M10 on M4's base (443 of 3,231) | statements and coroutines all, 40% of the statements ported | 467 of 3,235 | 90 | 152 of 978 | 8,394 |
+| with M2 | | 719 of 3,241 | 50 | 189 of 978 | 7,492 |
+| with M1 | | 871 of 3,254 | 26 | 210 of 978 | 7,199 |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -112,6 +116,16 @@ a coroutine in a template refuses.  M10 left out: conditions and range iterators
 functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
 type, `clang::musttail`, `clang::code_align`, register variables.
+
+## Known silent differences
+
+Each is to be implemented or refused; none may stay when sema2 becomes the
+default.
+
+- For the Microsoft ABI target sema2 names its symbols as Itanium does, so
+  its objects only link with each other (the `sema2-*` programs of
+  `cxx/run` run there for that reason).
+- `-ftrivial-auto-var-init` and `-finstrument-functions` do nothing.
 
 ## Switching
 

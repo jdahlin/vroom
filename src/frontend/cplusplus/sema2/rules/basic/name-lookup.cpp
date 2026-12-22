@@ -26,9 +26,20 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     }
     if (parameter)
         return context.not_yet(at, "basic.scope.param",
-                               "a parameter's name before the body");
+                               "a function parameter named in a trailing "
+                               "requires-clause");
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
+        /* /10: "a name used in the function declarator and not part
+           of a template-argument in the declarator-id is first looked up in the
+           scope of the member function's class" (clang: of a namespace's
+           function, in the namespace) */
+        if (context.friend_declarator &&
+            context.friend_declarator->granting == *region) {
+            auto first = in_scope(context.friend_declarator->region, name, at);
+            if (!first || !first->empty())
+                return first;
+        }
         auto found = in_scope(*region, name, at);
         if (!found)
             return found.failure();

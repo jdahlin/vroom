@@ -86,13 +86,13 @@ TemplateRules::concept_satisfied(Template concept_,
     /* (the substitution copies `arguments` before it evaluates anything,
        so a scratch frame's span is read while it is valid) */
     return constraint_satisfied(*pattern->as_variable()->initializer(),
-                                concept_.depth(), arguments, at);
+                                concept_, arguments, at);
 }
 
-/* [temp.constr.constr]: whether `constraint`, of a template of `depth`, is
+/* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
-    Expression constraint, uint16_t of_depth,
+    Expression constraint, Template of,
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
     /* (a constraint whose check asks for itself; each level is a deep
@@ -102,7 +102,8 @@ Analysed<bool> TemplateRules::constraint_satisfied(
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
-    Substitution substitution(context, at, of_depth, arguments);
+    Substitution substitution(context, at, of.depth(), arguments);
+    (void)enclose(of, substitution);
     return substitution.satisfied(constraint);
 }
 
@@ -237,9 +238,13 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     Expression e = **substituted;
     /* [expr.prim.req.compound]/1: "If the noexcept specifier is present,
        E shall not be a potentially-throwing expression ([except.spec])." */
-    if (pattern.requirement_noexcept() &&
-        ExpressionRules::potentially_throwing(e))
-        return false;
+    if (pattern.requirement_noexcept()) {
+        auto throwing = ExpressionRules(context).potentially_throwing(e);
+        if (!throwing)
+            return throwing.failure();
+        if (*throwing)
+            return false;
+    }
     Optional<Expression> constraint = pattern.requirement_constraint();
     if (!constraint)
         return true;
@@ -271,8 +276,7 @@ Checked TemplateRules::constraints_hold(
     for (TemplateArgument argument : arguments)
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
-    auto satisfied =
-        constraint_satisfied(*constraint, of.depth(), arguments, at);
+    auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
     if (!satisfied)
         return satisfied.failure();
     if (*satisfied)

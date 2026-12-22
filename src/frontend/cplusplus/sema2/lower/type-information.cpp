@@ -46,18 +46,6 @@ static bool names_incomplete_class(Type type)
     return type.as_class() && !type.is_complete();
 }
 
-/* a type of internal linkage ([basic.link]/8), a class's or enumeration's */
-static bool names_internal(Type type)
-{
-    while (auto pointer = type.as_pointer())
-        type = pointer->pointee();
-    if (auto c = type.as_class())
-        return Declaration(*c).has_internal_linkage();
-    if (auto e = type.as_enumeration())
-        return Declaration(*e).has_internal_linkage();
-    return false;
-}
-
 Symbol Lowering::type_info(Type type)
 {
     type = without_qualifiers(type);
@@ -124,9 +112,11 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t size,
                                   uint32_t flags, Optional<Symbol> pointee,
                                   bool internal)
 {
-    internal = internal || names_internal(type);
     OwnedBuffer text;
-    Mangler(context, text.get()).type_name(type);
+    Mangler spelling(context, text.get());
+    spelling.type_name(type);
+    /* [basic.link]/8: a type of this unit's own */
+    internal = internal || spelling.unit_local();
     OwnedArray<uint8_t> characters;
     for (size_t i = 0; i < text.size(); i++)
         characters.append(static_cast<uint8_t>(text.data()[i]));

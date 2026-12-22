@@ -5,6 +5,8 @@
  * ([abi:vtable-components]).
  */
 #include "../declaration/declarations.h"
+#include "../../context/overriders.h"
+#include "access.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -29,51 +31,200 @@ void DeclarationRules::virt_specifiers(SyntaxElement seq,
    Base, a member function vf with the same name, parameter-type-list,
    cv-qualification, and ref-qualifier (or absence of same) as Base::vf is
    declared, then Derived::vf overrides Base::vf"; [class.dtor]/13: a
-   destructor overrides a base's virtual destructor.  Searched along the
-   primary bases, where every virtual function of a base is (sema2
-   refuses a polymorphic base after the first) */
-static Optional<Function> overridden_function(Context &context, Function f,
-                                              Class of)
+   destructor overrides a base's virtual destructor: the nearest one of
+   each path into the bases of `of`, added to `out` */
+static void overridden_functions(Function f, Class of,
+                                 OwnedArray<Function> &out)
 {
-    for (Optional<Class> base = of.primary_base(); base;
-         base = base->primary_base()) {
-        if (f.name().is_destructor()) {
-            Optional<Function> destructor = base->destructor();
-            if (destructor && destructor->is_virtual())
-                return destructor;
+    for (BaseClass base : of.bases()) {
+        if (!base.base.is_polymorphic())
+            continue;
+        Optional<Function> found;
+        for (Declaration d : base.base.members()) {
+            auto candidate = d.as_function();
+            if (candidate && candidate->is_virtual() &&
+                same_virtual_signature(*candidate, f))
+                found = candidate;
+        }
+        if (!found) {
+            overridden_functions(f, base.base, out);
             continue;
         }
-        for (Declaration d : context.lookup_in(base->members(), f.name())) {
-            auto candidate = d.as_function();
-            if (!candidate || !candidate->is_virtual() ||
-                !(candidate->parameters() == f.parameters()))
-                continue;
-            CvQualifiers a = candidate->object_qualifiers();
-            CvQualifiers b = f.object_qualifiers();
-            if (a.const_ == b.const_ && a.volatile_ == b.volatile_)
-                return candidate;
-        }
+        bool known = false;
+        for (const Function &earlier : out)
+            known = known || earlier == *found;
+        if (!known)
+            out.append(*found);
     }
-    return none_value;
+}
+
+/* [class.virtual]/8: a pointer or reference to a class, as a covariant
+   return type is */
+struct ClassIndirection {
+    Type to;
+    Class class_;
+    CvQualifiers own;
+};
+static Optional<ClassIndirection> class_indirection(Type type)
+{
+    Optional<Type> to;
+    if (auto pointer = type.as_pointer())
+        to = pointer->pointee();
+    else if (auto reference = type.as_reference())
+        to = reference->referred();
+    if (!to || !to->as_class())
+        return none_value;
+    return ClassIndirection{
+        .to = *to, .class_ = *to->as_class(), .own = type.qualifiers()};
+}
+
+static bool same_indirection(Type a, Type b)
+{
+    if (a.as_pointer() || b.as_pointer())
+        return a.as_pointer() && b.as_pointer();
+    return a.as_reference()->is_lvalue() == b.as_reference()->is_lvalue();
+}
+
+static void overridden_here(Context &context, Function overridden)
+{
+    context.note(overridden.where(), "overridden virtual function is here");
+}
+
+/* [class.virtual]/8: "The return type of an overriding function shall be
+   either identical to the return type of the overridden function or
+   covariant with the classes of the functions": clang's messages */
+static Checked return_type_overrides(Context &context, Function f, Class of,
+                                     Function overridden)
+{
+    Type mine = f.return_type();
+    Type theirs = overridden.return_type();
+    if (mine == theirs || mine.is_dependent() || theirs.is_dependent())
+        return done;
+    auto from = class_indirection(mine);
+    auto to = class_indirection(theirs);
+    Failed failed{};
+    if (!from || !to || !same_indirection(mine, theirs)) {
+        failed = context.ill_formed(
+            f.where(), "class.virtual",
+            "virtual function '{}' has a different return type ('{}') than "
+            "the function it overrides (which has return type '{}')",
+            f.name(), mine, theirs);
+        overridden_here(context, overridden);
+        return failed;
+    }
+    /* /8.2, /9: "the class in the return type of D::f is the same as the
+       class in the return type of B::f, or is an unambiguous and
+       accessible direct or indirect base class"; the class type of D::f
+       "shall be complete at the point of declaration of D::f or shall be
+       the class type D" */
+    if (Declaration(from->class_) != Declaration(to->class_)) {
+        if (!(from->class_ == of) && !from->class_.is_defined()) {
+            failed = context.ill_formed(
+                f.where(), "class.virtual",
+                "return type of virtual function '{}' is not covariant with "
+                "the return type of the function it overrides ('{}' is "
+                "incomplete)",
+                f.name(), from->to);
+            overridden_here(context, overridden);
+            return failed;
+        }
+        uint32_t count = from->class_.find_base(to->class_).count;
+        if (!count) {
+            failed = context.ill_formed(
+                f.where(), "class.virtual",
+                "return type of virtual function '{}' is not covariant with "
+                "the return type of the function it overrides ('{}' is not "
+                "derived from '{}')",
+                f.name(), mine, theirs);
+            overridden_here(context, overridden);
+            return failed;
+        }
+        if (count > 1)
+            return context.not_yet(f.where(), "class.virtual",
+                                   "a covariant return type of an ambiguous "
+                                   "base class");
+        if (Checked checked = AccessRules(context).base_accessible(
+                f.where(), from->class_, to->class_);
+            !checked)
+            return checked;
+    }
+    /* /8.3: "both pointers or references have the same cv-qualification
+       and the class type in the return type of D::f has the same
+       cv-qualification as or less cv-qualification than the class type in
+       the return type of B::f" */
+    CvQualifiers less = from->to.qualifiers();
+    CvQualifiers more = to->to.qualifiers();
+    if ((less.const_ && !more.const_) || (less.volatile_ && !more.volatile_)) {
+        failed = context.ill_formed(
+            f.where(), "class.virtual",
+            "return type of virtual function '{}' is not covariant with the "
+            "return type of the function it overrides (class type '{}' is "
+            "more qualified than class type '{}')",
+            f.name(), from->to, to->to);
+        overridden_here(context, overridden);
+        return failed;
+    }
+    if (from->own.const_ != to->own.const_ ||
+        from->own.volatile_ != to->own.volatile_) {
+        failed = context.ill_formed(
+            f.where(), "class.virtual",
+            "return type of virtual function '{}' is not covariant with the "
+            "return type of the function it overrides ('{}' has different "
+            "qualifiers than '{}')",
+            f.name(), mine, theirs);
+        overridden_here(context, overridden);
+        return failed;
+    }
+    return done;
+}
+
+Checked DeclarationRules::overrides(Context &context, Function f, Class of)
+{
+    OwnedArray<Function> overridden;
+    overridden_functions(f, of, overridden);
+    for (const Function &each : overridden) {
+        /* [class.virtual]/4: "If a virtual function f in some class B is
+           marked with the virt-specifier final and in a class D derived
+           from B a function D::f overrides B::f, the program is
+           ill-formed" */
+        if (each.is_final()) {
+            Failed failed = context.ill_formed(
+                f.where(), "class.virtual",
+                "declaration of '{}' overrides a 'final' function", f.name());
+            overridden_here(context, each);
+            return failed;
+        }
+        if (Checked same = return_type_overrides(context, f, of, each); !same)
+            return same;
+    }
+    return done;
+}
+
+Checked DeclarationRules::instantiated_virtual_function(Context &context,
+                                                        Function f, Class of,
+                                                        Function pattern)
+{
+    OwnedArray<Function> overridden;
+    overridden_functions(f, of, overridden);
+    if (!pattern.is_virtual() && overridden.empty())
+        return done;
+    if (Checked checked = overrides(context, f, of); !checked)
+        return checked;
+    f.mark_virtual(context, of, pattern.is_final(), pattern.is_pure());
+    return done;
 }
 
 Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                                            Class of, VirtualSpecifiers virtuals)
 {
-    /* (a polymorphic base after the first needs a virtual table of its
-       own in the class's: [abi:vtable-components], secondary tables) */
-    bool first = true;
-    for (BaseClass base : of.bases()) {
-        if (!first && base.base.is_polymorphic())
-            return context.not_yet(id, "class.virtual",
-                                   "a polymorphic base class after the "
-                                   "first");
-        first = false;
-    }
-    Optional<Function> overridden = overridden_function(context, f, of);
+    OwnedArray<Function> overridden;
+    overridden_functions(f, of, overridden);
     /* [class.virtual]/2: "then Derived::vf overrides Base::vf" and is
-       virtual whether or not it is so declared */
-    bool virtual_ = virtuals.virtual_ || overridden;
+       virtual whether or not it is so declared ([temp.dep]/3: a function
+       of a dependent base is found where the class is instantiated) */
+    bool dependent = of.dependent_base_count() != 0;
+    bool virtual_ = virtuals.virtual_ || !overridden.empty() ||
+                    (dependent && (virtuals.override_ || virtuals.final_));
     /* [class.virtual]/5: "If a virtual function is marked with the
        virt-specifier override and does not override a member function of
        a base class, the program is ill-formed"; clang's messages (of a
@@ -86,56 +237,29 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
         return context.ill_formed(virtuals.final_, "class.virtual",
                                   "only virtual member functions can be "
                                   "marked 'final'");
-    if (virtuals.override_ && !overridden)
+    if (virtuals.override_ && overridden.empty() && !dependent)
         return context.ill_formed(id, "class.virtual",
                                   "'{}' marked 'override' but does not "
                                   "override any member functions",
                                   f.name());
+    /* [class.abstract]/2: "A virtual function is specified as a pure
+       virtual function by using a pure-specifier in the function
+       declaration in the class definition" */
+    if (virtuals.pure && !virtual_)
+        return context.ill_formed(id, "class.abstract",
+                                  "'{}' is not virtual and cannot be "
+                                  "declared pure",
+                                  f.name());
     if (!virtual_)
         return done;
-    if (overridden) {
-        /* [class.virtual]/4: "If a virtual function f in some class B is
-           marked with the virt-specifier final and in a class D derived
-           from B a function D::f overrides B::f, the program is
-           ill-formed" */
-        if (overridden->is_final()) {
-            Failed failed = context.ill_formed(
-                id, "class.virtual",
-                "declaration of '{}' overrides a 'final' function", f.name());
-            context.note(overridden->where(),
-                         "overridden virtual function is here");
-            return failed;
-        }
-        /* [class.virtual]/8: "The return type of an overriding function
-           shall be either identical to the return type of the overridden
-           function or covariant with the classes of the functions" */
-        if (f.declared_return_type().has_placeholder())
-            return context.ill_formed(id, "dcl.spec.auto",
-                                      "function with deduced return type "
-                                      "cannot be virtual");
-        Type mine = f.return_type();
-        Type theirs = overridden->return_type();
-        if (!(mine == theirs)) {
-            bool indirect = (mine.as_pointer() && theirs.as_pointer()) ||
-                            (mine.as_reference() && theirs.as_reference());
-            if (indirect)
-                return context.not_yet(id, "class.virtual",
-                                       "a covariant return type");
-            Failed failed = context.ill_formed(
-                id, "class.virtual",
-                "virtual function '{}' has a different return type ('{}') "
-                "than the function it overrides (which has return type "
-                "'{}')",
-                f.name(), mine, theirs);
-            context.note(overridden->where(),
-                         "overridden virtual function is here");
-            return failed;
-        }
-        f.mark_virtual(context, of, overridden->vtable_slot(),
-                       static_cast<bool>(virtuals.final_));
-        return done;
-    }
-    f.mark_virtual(context, of, none_value, static_cast<bool>(virtuals.final_));
+    if (f.declared_return_type().has_placeholder())
+        return context.ill_formed(id, "dcl.spec.auto",
+                                  "function with deduced return type cannot "
+                                  "be virtual");
+    if (Checked checked = overrides(context, f, of); !checked)
+        return checked;
+    f.mark_virtual(context, of, static_cast<bool>(virtuals.final_),
+                   static_cast<bool>(virtuals.pure));
     return done;
 }
 

@@ -25,7 +25,8 @@ namespace cplusplus::sema2
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage())
+    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
+        !entity.symbol_attributes().overloadable)
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
@@ -45,17 +46,14 @@ bool Mangler::is_exempt(Declaration entity) const
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
-void Mangler::implicit_member_symbol(Class c, bool destructor)
-{
-    if (destructor)
-        implicit_member_symbol(c, itanium::Terminal::D2BaseDestructor);
-    else
-        implicit_member_symbol(c, itanium::Terminal::C2BaseConstructor);
-}
-
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
+    implicit_member_encoding(c, variant);
+}
+
+void Mangler::implicit_member_encoding(Class c, itanium::Terminal variant)
+{
     if (auto closure = local_closure(c))
         function_scope(*closure->context()->as_function());
     writer.write(itanium::Terminal::NNestedName);
@@ -63,6 +61,50 @@ void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
     writer.write(variant);
     writer.write(itanium::Terminal::EEnd);
     writer.write(itanium::Builtin::Void);
+}
+
+void Mangler::call_offset(int64_t constant, int64_t entry)
+{
+    if (entry)
+        writer.write(itanium::Terminal::VVirtualOffset);
+    else
+        writer.write(itanium::Terminal::HNonVirtualOffset);
+    writer.signed_number(constant);
+    writer.write(itanium::Terminal::Underscore);
+    if (!entry)
+        return;
+    writer.signed_number(entry);
+    writer.write(itanium::Terminal::Underscore);
+}
+
+/* a covariant thunk's adjustments of `this`, then of the result */
+void Mangler::thunk_symbol(Optional<Function> function, Class of,
+                           itanium::Terminal variant, const Thunk &thunk)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TThunk);
+    if (thunk.adjusts_result())
+        writer.write(itanium::Terminal::CCovariant);
+    call_offset(thunk.this_constant, thunk.this_entry);
+    if (thunk.adjusts_result())
+        call_offset(thunk.result_constant, thunk.result_entry);
+    if (!function) {
+        implicit_member_encoding(of, variant);
+        return;
+    }
+    deleting_destructor = variant == itanium::Terminal::D0DeletingDestructor;
+    complete_constructor = variant == itanium::Terminal::D1CompleteDestructor;
+    encoding(*function);
+}
+
+void Mangler::construction_vtable_symbol(Class c, uint64_t offset, Class base)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TCConstructionVirtualTable);
+    type(Type::of_class(c));
+    writer.number(offset);
+    writer.write(itanium::Terminal::Underscore);
+    type(Type::of_class(base));
 }
 
 /* [abi:mangling-special-vtables]: the <special-name> of a virtual table
@@ -82,6 +124,13 @@ void Mangler::type_name(Type of)
 
 void Mangler::symbol(Declaration entity)
 {
+    /* [ext:gnu_asm_labels]: the name given, as it is */
+    if (auto label = entity.symbol_attributes().asm_label) {
+        size_t length = 0;
+        const char *given = context.spelling(*label, &length);
+        common::buffer_append(out, given, length);
+        return;
+    }
     if (is_exempt(entity)) {
         size_t length = 0;
         const char *identifier = context.spelling(entity.name(), &length);
@@ -349,11 +398,8 @@ void Mangler::specialization_encoding(Specialization specialization,
         /* [abi:mangle.name]: a member function template's
            <CV-qualifiers> */
         if (named.object_class()) {
-            CvQualifiers cv = named.object_qualifiers();
-            if (cv.volatile_)
-                writer.write(itanium::Terminal::VVolatileQualifier);
-            if (cv.const_)
-                writer.write(itanium::Terminal::KConstQualifier);
+            cv_qualifiers(named.object_qualifiers());
+            ref_qualifier(named.ref_qualifier());
         }
         prefix(*region.owner());
     } else if (is_std(region)) {
@@ -715,10 +761,16 @@ void Mangler::entity_name(Declaration entity,
    (<closure-prefix>) */
 static Scope enclosing_region(Declaration entity)
 {
-    if (auto c = entity.as_class(); c && c->is_closure())
-        if (auto within = c->closure()->context();
-            within && !within->as_function())
-            return within->scope();
+    auto c = entity.as_class();
+    if (!c || !c->is_closure())
+        return entity.scope();
+    auto within = c->closure()->context();
+    if (within && !within->as_function())
+        return within->scope();
+    /* (in a default argument outside a class: no context of its own, so the
+       namespace the function's parameters are in) */
+    if (entity.scope().kind() == ScopeKind::FunctionParameters)
+        return entity.scope().namespace_or_block();
     return entity.scope();
 }
 
@@ -727,8 +779,7 @@ static Scope enclosing_region(Declaration entity)
  *
  *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
  *
- * the <CV-qualifiers> of a non-static member function ("<CV-qualifiers> ::=
- * [r] [V] [K]"), no ref-qualifier yet
+ * the <CV-qualifiers> and <ref-qualifier> of a non-static member function
  */
 void Mangler::nested_name(Declaration entity,
                           Optional<Specialization> dependent)
@@ -736,11 +787,8 @@ void Mangler::nested_name(Declaration entity,
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
         function && function->object_class()) {
-        CvQualifiers cv = function->object_qualifiers();
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(function->object_qualifiers());
+        ref_qualifier(function->ref_qualifier());
     }
     Scope region = enclosing_region(entity);
     if (!region.is_global() && !region.owner()) {
@@ -869,6 +917,20 @@ void Mangler::unqualified_name(Declaration entity)
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */
     if (entity.name().is_constructor()) {
+        Function inherited = *entity.as_function();
+        while (auto from = inherited.inherited_from())
+            inherited = *from;
+        /* "::= CI1 <base class type>", "::= CI2 <base class type>": the
+           class that declares the inherited one */
+        if (Declaration(inherited) != entity) {
+            if (complete_constructor)
+                writer.write(
+                    itanium::Terminal::CI1CompleteInheritingConstructor);
+            else
+                writer.write(itanium::Terminal::CI2BaseInheritingConstructor);
+            type(Type::of_class(*inherited.object_class()));
+            return;
+        }
         if (complete_constructor)
             writer.write(itanium::Terminal::C1CompleteConstructor);
         else
@@ -953,8 +1015,11 @@ Type Mangler::converted_type(Function f)
     if (!specialization)
         return f.return_type();
     Function pattern = *specialization->of().pattern()->as_function();
-    return context.pointer_to(context.function_type(
-        pattern.declared_return_type(), pattern.declared_parameters()));
+    /* (a pointer to the function alone: no const of the operator()) */
+    FunctionParameters parameters = pattern.declared_parameters();
+    parameters.object_cv = {};
+    return context.pointer_to(
+        context.function_type(pattern.declared_return_type(), parameters));
 }
 
 /* the <operator-name> of the operator function `f`: the row of
@@ -1164,13 +1229,7 @@ void Mangler::type(Type written)
     if (substitution(written))
         return;
     if (qualified) {
-        /* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
-        if (cv.restrict_)
-            writer.write(itanium::Terminal::RRestrictQualifier);
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(cv);
         type(written.unqualified());
     } else {
         compound_type(written);
@@ -1184,6 +1243,30 @@ void Mangler::compound_type(Type written)
     if (auto pointer = written.as_pointer()) {
         writer.write(itanium::Terminal::PPointer);
         type(pointer->pointee());
+        return;
+    }
+    /* [abi:mangle.pointer-to-member-type]:
+     *
+     *     <pointer-to-member-type> ::= M <class type> <member type>
+     */
+    if (auto member = written.as_member_pointer()) {
+        writer.write(itanium::Terminal::MPointerToMember);
+        type(member->class_type());
+        /* [abi:mangling-compression]: a non-static member function's type
+           is another component than a function's that looks the same: it is
+           numbered, and never written as a substitution ([impl.clang]) */
+        if (member->member_type().as_function_type()) {
+            compound_type(member->member_type());
+            candidates.append({});
+            return;
+        }
+        type(member->member_type());
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= C <type>  # complex pair (C99)" */
+    if (auto complex = written.as_complex()) {
+        writer.write(itanium::Terminal::CComplexPair);
+        type(complex->part());
         return;
     }
     if (auto reference = written.as_reference()) {
@@ -1259,7 +1342,11 @@ void Mangler::compound_type(Type written)
  */
 void Mangler::function_type(FunctionType function)
 {
-    if (function.is_noexcept())
+    /* [abi:mangle.function-type]: "<CV-qualifiers>, if present, are ...
+       of the implicit object parameter's", and the ref-qualifier last */
+    FunctionQualifiers of = function.qualifiers();
+    cv_qualifiers(of.cv);
+    if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     type(function.return_type());
@@ -1268,9 +1355,31 @@ void Mangler::function_type(FunctionType function)
         writer.write(itanium::Builtin::Void);
     for (Type parameter : parameters)
         type(parameter);
-    if (function.is_variadic())
+    if (of.variadic)
         writer.write(itanium::Terminal::ZEllipsis);
+    ref_qualifier(of.ref);
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
+void Mangler::cv_qualifiers(CvQualifiers cv)
+{
+    if (cv.restrict_)
+        writer.write(itanium::Terminal::RRestrictQualifier);
+    if (cv.volatile_)
+        writer.write(itanium::Terminal::VVolatileQualifier);
+    if (cv.const_)
+        writer.write(itanium::Terminal::KConstQualifier);
+}
+
+/* [abi:mangle.name]: "<ref-qualifier> ::= R # & ref-qualifier ::= O #
+   && ref-qualifier" */
+void Mangler::ref_qualifier(RefQualifier ref)
+{
+    if (ref == RefQualifier::Lvalue)
+        writer.write(itanium::Terminal::RLvalueReference);
+    if (ref == RefQualifier::Rvalue)
+        writer.write(itanium::Terminal::ORvalueReference);
 }
 
 } // namespace cplusplus::sema2

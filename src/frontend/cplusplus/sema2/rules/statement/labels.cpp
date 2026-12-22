@@ -12,6 +12,7 @@
 #include "statements.h"
 #include "../declaration/attributes.h"
 #include "../expression/expressions.h"
+#include "../expression/lambda.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -89,9 +90,14 @@ Statement StatementRules::jump_to(Location at, Label to)
    const void * ([impl.clang]) */
 Analysed<Statement> StatementRules::computed_goto(GnuComputedGoto written)
 {
-    /* [impl.clang]: no statement of a constexpr function */
-    if (auto function = context.enclosing_function();
-        function && function->constexpr_kind() != ConstexprKind::None)
+    /* [impl.clang]: no statement of a constexpr function (a
+       lambda-expression's only when it is written constexpr: else it is none,
+       [expr.prim.lambda.closure]/4) */
+    auto function = context.enclosing_function();
+    auto lambda = context.active_lambda();
+    bool implied = lambda && lambda->call == function && !lambda->constexpr_;
+    if (function && !implied &&
+        function->constexpr_kind() != ConstexprKind::None)
         return context.ill_formed(written, "dcl.constexpr",
                                   "statement not allowed in constexpr "
                                   "function");

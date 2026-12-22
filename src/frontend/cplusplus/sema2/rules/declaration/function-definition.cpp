@@ -12,6 +12,8 @@
  */
 #include "coroutine-definition.h"
 #include "declarations.h"
+#include "../../context/statement-nodes.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
@@ -26,12 +28,6 @@ Analysed<Function> DeclarationRules::function_definition(
     syntax::FunctionDefinition written,
     Optional<const ScratchFrame<TemplateParameter> &> head)
 {
-    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
-       function-definition appertains to the function" */
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Function);
-        !checked)
-        return checked.failure();
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");
@@ -46,8 +42,7 @@ Analysed<Function> DeclarationRules::function_definition(
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
     if (head) {
-        auto named =
-            qualifier(context, qualified_id.nested_name_specifier(), true);
+        auto named = declarator_region(qualified_id);
         if (!named)
             return named.failure();
         Optional<Specialization> of;
@@ -56,6 +51,7 @@ Analysed<Function> DeclarationRules::function_definition(
         if (of)
             context.nesting.member_defined = of->of().pattern();
     }
+    DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -90,33 +86,34 @@ Analysed<Function> DeclarationRules::function_definition(
         if (!nominated)
             return nominated.failure();
         target = *nominated;
+        context.access_from = target;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    /* [temp.mem.func]/1: the template-head's names are the definition's,
-       which may differ from the class's; [temp.local]/7: a member of the
-       class hides one */
+    /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
-    if (head) {
-        ScratchFrame<TemplateParameter> visible(context.scratch);
-        for (TemplateParameter parameter : *head) {
-            if (parameter.name && target.find(*parameter.name))
-                parameter.name = none_value;
-            visible.append(parameter);
-        }
-        named = context.template_parameter_scope(visible);
-    }
+    if (head)
+        named = head_scope(target, head->span());
     Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         return declarator(syntax::function_declarator(written), *return_type);
     }();
+    access.collected();
     if (!meaning)
         return meaning.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
+    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
+       function-definition appertains to the function" */
+    meaning = entity_attributes(context, written.attribute_specifier_seq(),
+                                specifiers.effects, {}, *meaning,
+                                AttributeSubject::Function);
+    if (!meaning)
+        return meaning.failure();
     if (constructor_declarator && !names_constructor(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
@@ -140,8 +137,10 @@ Analysed<Function> DeclarationRules::function_definition(
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
+    context.access_as = *function;
     bool redeclared = context.scope().last() == last;
-    if (qualified_id && !redeclared)
+    /* (a hidden friend it defines was declared before too) */
+    if (qualified_id && function->where() == context.location(meaning->id))
         return no_previous_declaration(meaning->id, true, true);
     if (Checked checked =
             noreturn_declared(*meaning, written.attribute_specifier_seq(),
@@ -161,6 +160,12 @@ Analysed<Function> DeclarationRules::function_definition(
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
+    Restore<Optional<Location>> defining(definition_at,
+                                         context.location(meaning->id));
+    if (written.function_body().defaulted() && redeclared &&
+        function->object_class() && !head)
+        return defaulted_after_declaration(written.function_body(), *function,
+                                           meaning->parameters);
 
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);
@@ -261,13 +266,6 @@ Analysed<Function>
 DeclarationRules::deleted_definition(syntax::FunctionBody written,
                                      Function function, bool redeclared)
 {
-    /* [class.dtor]/6, [class.default.ctor]/2: a special member function
-       is also used implicitly (by a variable's destruction, a
-       subobject's construction); those uses are not checked yet */
-    if (function.is_constructor() || function.name().is_destructor())
-        return context.not_yet(syntax::deleted_keyword(written),
-                               "dcl.fct.def.delete",
-                               "a deleted constructor or destructor");
     if (SyntaxElement message = syntax::deleted_message(written))
         return context.not_yet(message, "ext:clang_deleted_function_message",
                                "a deleted function's message");
@@ -300,7 +298,7 @@ static Optional<ReferenceType> reference_to_class(Type type, Class of)
    of the form = default ; is called an explicitly-defaulted definition";
    /2.1: it shall "be a special member function or a comparison operator
    function".  Of them, a default constructor, a copy or move constructor,
-   a copy assignment operator and a destructor defaulted in their class,
+   a copy or move assignment operator and a destructor defaulted in their class,
    defined as the implicit ones ([class.default.ctor]/4,
    [class.copy.ctor]/14, [class.copy.assign]/12, [class.dtor]/10) */
 Analysed<Function>
@@ -315,19 +313,59 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
     bool constructor =
         function.is_constructor() &&
         ((parameters.empty() && !parameters.variadic()) || parameter);
-    /* [class.copy.assign]/1: X& X::operator=(const X&) (or X&); a move
-       assignment operator, which deletes the implicit copy, is not
-       modelled yet */
+    /* [class.copy.assign]/1, /3: X& X::operator=(const X&), X& or X&& */
     auto returned = reference_to_class(function.return_type(), of);
-    bool copy_assignment =
+    bool assignment =
         function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal) &&
-        parameter && parameter->is_lvalue() && returned &&
-        returned->is_lvalue() && !returned->referred().qualifiers().any();
-    if (!constructor && !copy_assignment && !function.name().is_destructor())
+        parameter && returned && returned->is_lvalue() &&
+        !returned->referred().qualifiers().any();
+    if (!constructor && !assignment && !function.name().is_destructor())
         return context.not_yet(written, "dcl.fct.def.default",
-                               "a defaulted move assignment or comparison "
-                               "function");
+                               "a defaulted comparison function");
     function.mark_defaulted_in(context, of);
+    return function;
+}
+
+/* [dcl.fct.def.default]/5: "A user-provided explicitly-defaulted function
+   (i.e., explicitly defaulted after its first declaration) is defined at
+   the point where it is explicitly defaulted; if such a function is
+   implicitly defined as deleted, the program is ill-formed." */
+Analysed<Function>
+DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
+                                              Function function,
+                                              FunctionParameters parameters)
+{
+    Class of = *function.object_class();
+    if (Type::of_class(of).is_dependent())
+        return context.not_yet(written, "dcl.fct.def.default",
+                               "a member of a class template defaulted after "
+                               "its first declaration");
+    SpecialMemberRules special(context);
+    if (special.is_copy_member(function)) {
+        if (Checked defined =
+                special.define_after_declaration(function, *definition_at);
+            !defined)
+            return defined.failure();
+        return function;
+    }
+    bool destructor = function.name().is_destructor();
+    if (!destructor &&
+        !(function.is_constructor() && function.parameters().empty()))
+        return context.not_yet(written, "dcl.fct.def.default",
+                               "a defaulted comparison function");
+    if (destructor)
+        if (Checked checked = subobject_destructors(of); !checked)
+            return checked.failure();
+    FunctionScope scope(context, function.return_type(),
+                        context.parameter_list(parameters), function);
+    Scope parameter_scope = context.scope();
+    if (!destructor)
+        if (Checked initialized = ctor_initializer(function, {}); !initialized)
+            return initialized.failure();
+    ScratchFrame<Statement> none(context.scratch);
+    function.define(context,
+                    new (context) CompoundNode(context.location(written), none),
+                    parameters, parameter_scope);
     return function;
 }
 
@@ -397,6 +435,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
             return deduced.failure();
         if (Checked checked = CoroutineRules::finish(context, f); !checked)
             return checked.failure();
+        SpecialMemberRules(context).prepare_calls(f);
         f.define(context, *body, parameters, parameter_scope);
         if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
             !f.object_class() && !f.specialization() &&

@@ -4,6 +4,7 @@
  * body.
  */
 #include "evaluator.h"
+#include "../overriders.h"
 
 namespace cplusplus::sema2
 {
@@ -32,30 +33,97 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         return none_value;
     }
     Class dynamic = *context.declaration(table.declaration()).as_class();
-    /* (a class in `object`'s place has its slots first in its derived
-       class's table: [abi:vtable-components], a primary base) */
-    if (table.offset()) {
-        (void)unsupported(call, "a virtual call through this base class");
+    /* ([abi:vtable-general]: the table is the one of the subobject at
+       `offset`, that of the class that declares `f`) */
+    uint64_t offset = table.offset();
+    VirtualMember called{
+        .function = f,
+        .destructor = f.name().is_destructor(),
+        .slot = f.vtable_slot(),
+        .at = {.of = *f.object_class(), .in = none_value, .within = offset}};
+    VirtualMember last = final_overrider(dynamic, called);
+    Optional<Function> found = last.function;
+    if (!found || last.at.in || return_adjustment(*found, f).needed) {
+        (void)unsupported(call, "a virtual call of this function");
         return none_value;
     }
-    auto found = dynamic.overrider(f.vtable_slot());
-    if (!found) {
-        (void)unsupported(call, "a virtual call without a final overrider");
-        return none_value;
-    }
-    Class owner = *found->object_class();
-    if (!(owner == dynamic))
-        object = object.moved(
-            static_cast<uint32_t>(dynamic.find_base(owner).first_offset));
+    object = object.moved(static_cast<uint32_t>(last.at.within - offset));
     return found;
+}
+
+/* [expr.mptr.oper]/6: the member function (object.*pointer)() calls, and
+   the object it is called for */
+Optional<Function> Evaluator::member_pointer_callee(Expression call,
+                                                    ConstantAddress &object)
+{
+    Expression access = call.callee();
+    Evaluated designated = locate(access.left());
+    if (!designated)
+        return none_value;
+    Evaluated pointer = prvalue(access.right());
+    if (!pointer)
+        return none_value;
+    if (!pointer.value) {
+        (void)stated(call, "'nullptr' evaluates to a null member pointer");
+        return none_value;
+    }
+    Function f = *context.member_of_value(pointer.value).as_function();
+    designated = member_object(access, designated.address(),
+                               *f.scope().owner()->as_class());
+    if (!designated)
+        return none_value;
+    object = designated.address();
+    return f;
+}
+
+/* (the call's order is left to right here) */
+static bool order_free(Expression e)
+{
+    Expression left = e;
+    if (e.kind() == ExpressionKind::MemberCall)
+        left = e.object_pointer();
+    else if (e.kind() == ExpressionKind::Call && !e.arguments().empty())
+        left = *e.arguments().begin();
+    else
+        return false;
+    for (;;) {
+        switch (left.kind()) {
+        case ExpressionKind::Name:
+        case ExpressionKind::This:
+            return true;
+        case ExpressionKind::Member:
+            left = left.object();
+            break;
+        case ExpressionKind::AddressOf:
+        case ExpressionKind::Indirection:
+        case ExpressionKind::LvalueToRvalue:
+            left = left.operand();
+            break;
+        default:
+            return false;
+        }
+    }
 }
 
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
-    if (e.kind() == ExpressionKind::IndirectCall) {
-        if (folding())
-            return violated(Violation::None, e);
+    ConstantAddress object;
+    if (e.kind() == ExpressionKind::IndirectCall && folding())
+        return violated(Violation::None, e);
+    if (e.kind() == ExpressionKind::IndirectCall &&
+        e.callee().kind() == ExpressionKind::MemberPointerAccess) {
+        f = member_pointer_callee(e, object);
+        if (!f)
+            return {};
+        if (f->is_virtual())
+            f = dynamic_overrider(e, *f, object);
+        if (!f)
+            return {};
+    } else if (e.right_first() && !order_free(e)) {
+        return unsupported(e, "an assignment operator's operands with side "
+                              "effects");
+    } else if (e.kind() == ExpressionKind::IndirectCall) {
         Evaluated callee = prvalue(e.callee());
         if (!callee)
             return callee;
@@ -73,7 +141,6 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
        initialization asks a call's value) */
     if (folding())
         return violated(Violation::None, e);
-    ConstantAddress object;
     if (e.kind() == ExpressionKind::MemberCall) {
         Evaluated pointer = prvalue(e.object_pointer());
         if (!pointer)

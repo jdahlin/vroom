@@ -18,20 +18,19 @@
 namespace cplusplus::sema2
 {
 
-/* [except.spec]/2: "In a noexcept-specifier, the constant-expression, if
-   supplied, shall be a contextually converted constant expression of type
-   bool ([expr.const]); that constant expression is the exception
-   specification of the function type in which the noexcept-specifier
-   appears. ... The noexcept-specifier noexcept without a
+/* [except.spec]/2: "The noexcept-specifier noexcept without a
    constant-expression is equivalent to the noexcept-specifier
-   noexcept(true)." */
+   noexcept(true)."  [class.mem]/6: of a member function, a complete-class
+   context */
 Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
-                                             FunctionParameters &list)
+                                             FunctionParameters &list,
+                                             bool declares)
 {
     list.noexcept_written = true;
     if (!syntax::is_noexcept_specifier(written))
         return context.not_yet(written, "except.spec",
                                "a dynamic-exception-specification");
+    list.noexcept_written = true;
     /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
        takes as noexcept(true) [impl.clang]) */
     SyntaxElement argument = syntax::noexcept_argument(written);
@@ -39,41 +38,129 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
         list.non_throwing = true;
         return done;
     }
-    auto analysed = ExpressionRules(context).expression(argument);
-    if (!analysed)
-        return analysed.failure();
-    /* [temp.dep.constexpr]: known when instantiated */
-    if (analysed->is_type_dependent() || analysed->is_value_dependent()) {
-        list.noexcept_operand = analysed->index();
+    Scope region = *context.parameter_list(list).declarator_scope();
+    Optional<Type> object;
+    if (declares)
+        object = declarator_object(list);
+    if (declares && declarator_of != DeclaratorOf::Other &&
+        pending_exceptions) {
+        list.exception = context.exception_specification({});
+        pending_exceptions->append({.specification = *list.exception,
+                                    .argument = argument,
+                                    .parameters = region,
+                                    .object = object});
         return done;
     }
-    auto value = exception_specification(context.location(argument), *analysed);
-    if (!value)
-        return value.failure();
-    list.non_throwing = *value;
+    DeclaratorScope in(context, region, object);
+    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+    /* [temp.deduct]/8: no part of the template's immediate context */
+    Restore<bool> signature(context.collecting_obligations, false);
+    auto found = exception_specification(argument);
+    if (!found)
+        return found.failure();
+    list.non_throwing = found->non_throwing;
+    if (found->state != ExceptionState::Known)
+        list.exception = context.exception_specification(*found);
     return done;
 }
 
-/* ... the value of its constant-expression, written at `argument` */
-Analysed<bool> DeclarationRules::exception_specification(Location argument,
-                                                         Expression operand)
+Analysed<ExceptionSpecification>
+DeclarationRules::exception_specification(SyntaxElement argument)
 {
+    auto analysed = ExpressionRules(context).expression(argument);
+    if (!analysed)
+        return analysed.failure();
+    return ExpressionRules(context).exception_specification(
+        context.location(argument), *analysed);
+}
+
+/* [dcl.fct.spec]/4: "In an explicit-specifier, the constant-expression, if
+   supplied, shall be a contextually converted constant expression of type
+   bool ([expr.const]).  The explicit-specifier explicit without a
+   constant-expression is equivalent to the explicit-specifier
+   explicit(true).  If the constant expression evaluates to true, the
+   function is explicit.  Otherwise, the function is not explicit." */
+Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
+                                             DeclSpecifiers &specifiers)
+{
+    specifiers.explicit_ = written;
+    SyntaxElement condition = syntax::explicit_condition(written);
+    auto analysed = ExpressionRules(context).expression(condition);
+    if (!analysed)
+        return analysed.failure();
+    auto known = ExpressionRules(context).exception_specification(
+        context.location(condition), *analysed, "explicit specifier argument");
+    if (!known)
+        return known.failure();
+    if (known->state == ExceptionState::Dependent)
+        specifiers.explicit_condition = *analysed;
+    else
+        specifiers.explicit_false = !known->non_throwing;
+    return done;
+}
+
+void DeclarationRules::declared_explicit(Function declared,
+                                         const DeclSpecifiers &specifiers)
+{
+    if (specifiers.explicit_condition)
+        declared.explicit_if(context, *specifiers.explicit_condition);
+    else if (specifiers.explicit_ && !specifiers.explicit_false)
+        declared.mark_explicit(context);
+}
+
+/* [class.mem]/6: each a recovery point, as the members' bodies */
+void DeclarationRules::deferred_exceptions(
+    const OwnedArray<DeferredException> &deferred)
+{
+    for (const DeferredException &pending : deferred) {
+        DeclaratorScope in(context, pending.parameters, pending.object);
+        ExceptionSpecification known;
+        if (auto found = exception_specification(pending.argument))
+            known = *found;
+        else
+            known.state = failed_exception(found.failure());
+        context.set_exception_specification(pending.specification, known);
+    }
+}
+
+ExceptionState failed_exception(Failed failed)
+{
+    if (failed.why == Failure::Unsupported)
+        return ExceptionState::Unsupported;
+    return ExceptionState::Diagnosed;
+}
+
+/* [except.spec]/2: "In a noexcept-specifier, the constant-expression, if
+   supplied, shall be a contextually converted constant expression of type
+   bool ([expr.const]); that constant expression is the exception
+   specification of the function type in which the noexcept-specifier
+   appears." */
+Analysed<ExceptionSpecification>
+ExpressionRules::exception_specification(Location at, Expression argument,
+                                         const char *what)
+{
+    if (argument.is_type_dependent() || argument.is_value_dependent())
+        return ExceptionSpecification{.state = ExceptionState::Dependent,
+                                      .expression = argument.index()};
     InitializationRules initialization(context);
-    auto prvalue = initialization.pointer_value(operand);
+    auto prvalue = initialization.pointer_value(argument);
+    if (prvalue && !prvalue->type().is_integral()) {
+        auto converted = contextually_converted(at, argument);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return not_contextually_bool(at, argument);
+        prvalue = **converted;
+    }
     if (!prvalue)
         return prvalue.failure();
     Type type = prvalue->type();
-    if (!type.is_integral())
-        return context.not_yet(argument, "except.spec",
-                               "a noexcept-specifier of other than an "
-                               "integral value");
     auto value = initialization.constant_value(*prvalue);
     if (!value)
         return value.failure();
     if (!*value) {
         Failed failed = context.ill_formed(
-            argument, "except.spec", "noexcept specifier argument is not a {}",
-            "constant expression");
+            at, "except.spec", "{} is not a constant expression", what);
         initialization.explain_not_constant(*prvalue, type);
         return failed;
     }
@@ -85,34 +172,14 @@ Analysed<bool> DeclarationRules::exception_specification(Location argument,
         common::Int128 shown = v;
         if (context.is_signed(type.representation()))
             shown = static_cast<int64_t>(v);
-        return context.ill_formed(argument, "except.spec",
-                                  "noexcept specifier argument evaluates to "
-                                  "{}, which cannot be narrowed to type '{}'",
-                                  shown,
+        return context.ill_formed(at, "except.spec",
+                                  "{} evaluates to {}, which cannot be "
+                                  "narrowed to type '{}'",
+                                  what, shown,
                                   Type::fundamental(FundamentalType::Bool));
     }
-    return v != 0;
-}
-
-/* [temp.inst]/15: "The noexcept-specifier of a function template
-   specialization is not instantiated along with the function declaration; it
-   is instantiated when needed": when `used` is called or named */
-Checked DeclarationRules::exception_specification_needed(Function used)
-{
-    auto pattern = used.parameters().noexcept_operand();
-    if (!pattern || used.scope().is_templated())
-        return done;
-    /* (its value needed for itself: none yet) */
-    context.set_exception_specification(used, false);
-    auto operand =
-        TemplateRules(context).function_default_argument(used, *pattern);
-    if (!operand)
-        return operand.failure();
-    auto value = exception_specification(used.where(), *operand);
-    if (!value)
-        return value.failure();
-    context.set_exception_specification(used, *value);
-    return done;
+    return ExceptionSpecification{.state = ExceptionState::Known,
+                                  .non_throwing = v != 0};
 }
 
 } // namespace cplusplus::sema2

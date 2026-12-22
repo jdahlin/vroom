@@ -233,6 +233,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 
     FunctionParameters list = context.parameters_start();
     Type returns = Type::placeholder();
+    /* (a recovery point: the body is analysed all the same) */
+    Checked trailing = done;
     if (declared) {
         auto clause = declarations.lambda_parameters(declared, list);
         if (!clause)
@@ -242,13 +244,14 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             !checked)
             return checked.failure();
         if (declared.trailing_return_type()) {
-            ParameterNames in_scope(context);
-            in_scope.append(context.parameter_list(list));
+            EnteredScope in(context,
+                            *context.parameter_list(list).declarator_scope());
             auto type = declarations.type_id(
                 declared.trailing_return_type().type_id(), true);
-            if (!type)
-                return type.failure();
-            returns = *type;
+            if (type)
+                returns = *type;
+            else
+                trailing = type.failure();
         }
     }
     /* [expr.prim.lambda.closure]/4 */
@@ -279,6 +282,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     call.mark_inline(context);
     if (Checked analysed = body(written, lambda, returns, list); !analysed)
         return analysed.failure();
+    if (!trailing)
+        return trailing.failure();
     if (lambda.in_template)
         return new (context) LambdaNode(at, closure_class);
     context.define_class(closure_class);
@@ -337,19 +342,30 @@ Analysed<FunctionParameters>
 DeclarationRules::lambda_parameters(LambdaDeclarator written,
                                     FunctionParameters list)
 {
-    list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
+    /* [basic.scope.param]/1 */
+    Scope region = context.parameter_region();
+    EnteredScope in(context, region);
+    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
     auto parameters = parameter_clause(SyntaxRef(written), list);
-    if (!parameters || !written.noexcept_specifier())
+    if (!parameters)
         return parameters;
-    ParameterNames in_scope(context);
-    in_scope.append(context.parameter_list(*parameters));
     list = *parameters;
-    if (Checked specified =
-            noexcept_specifier(written.noexcept_specifier(), list);
-        !specified) {
-        context.drop_parameters(list);
-        return specified.failure();
+    list.scope = region.index();
+    if (!written.noexcept_specifier())
+        return list;
+    list.noexcept_written = true;
+    SyntaxElement argument =
+        syntax::noexcept_argument(written.noexcept_specifier());
+    if (!argument) {
+        list.non_throwing = true;
+        return list;
     }
+    auto found = exception_specification(argument);
+    if (!found)
+        return found.failure();
+    list.non_throwing = found->non_throwing;
+    if (found->state != ExceptionState::Known)
+        list.exception = context.exception_specification(*found);
     return list;
 }
 

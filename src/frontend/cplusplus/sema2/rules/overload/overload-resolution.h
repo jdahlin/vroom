@@ -42,6 +42,14 @@ class OverloadResolution
     {
         operator_form = true;
     }
+    /* [over.match.oper]/3.3: no operand is of class type, so the built-in
+       candidates compete with those considered: the best of them takes
+       `types`, the operands' types converted (void: no built-in candidate
+       takes an operand of enumeration type, [over.built]) */
+    void built_in(std::array<Type, 2> types)
+    {
+        built_in_types = types;
+    }
     bool has_candidates() const
     {
         return !candidates.empty();
@@ -59,8 +67,9 @@ class OverloadResolution
     void consider(Function candidate);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
-       the parameters) */
+       the parameters, `written`: empty of an instantiation's) */
     static Checked count_matches(Context &context, Location closing,
+                                 uint32_t given,
                                  const ScratchFrame<SyntaxElement> &written,
                                  uint32_t required, uint32_t parameters,
                                  bool variadic, Optional<Function> declared);
@@ -76,13 +85,23 @@ class OverloadResolution
        instantiated, once) */
     Analysed<Function>
     best_viable_function(ScratchFrame<ConversionSequence> &sequences);
-    /* [over.match.oper]/9: whether any candidate is viable (when none is,
-       the built-in operator is assumed) */
+    /* the same of a resolution with built-in candidates: none when a
+       built-in one is chosen, or no candidate considered is viable */
+    Analysed<Optional<Function>>
+    best_operator(ScratchFrame<ConversionSequence> &sequences);
+    /* [dcl.fct.def.coroutine]/4, /9: whether any candidate is viable (other
+       arguments are tried when none is) */
     Analysed<bool> any_viable();
 
   private:
+    Analysed<Optional<Function>>
+    choose(ScratchFrame<ConversionSequence> &sequences);
+    /* [over.match.best]/2: the built-in candidate against the best of
+       those considered, whose sequences are `sequences`' first row */
+    Analysed<bool>
+    built_in_is_better(Function best,
+                       const ScratchFrame<ConversionSequence> &sequences);
     Checked rank(ScratchFrame<ConversionSequence> &sequences);
-    Analysed<Function> choose(ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
@@ -140,10 +159,14 @@ class OverloadResolution
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
+    Optional<std::array<Type, 2>> built_in_types;
     /* every candidate considered (the viable ones are chosen from them
        when the best is asked for) */
     ScratchFrame<Function> candidates;
     ConversionSequenceRules ranking;
 };
+
+/* [expr.ass]/1: = and the compound assignment operators */
+bool is_assignment_operator(PreprocessingOpOrPunc op);
 
 } // namespace cplusplus::sema2

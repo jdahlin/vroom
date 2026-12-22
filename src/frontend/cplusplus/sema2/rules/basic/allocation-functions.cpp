@@ -135,7 +135,7 @@ void AllocationRules::implicit_declaration(Location at, Name name,
     FunctionParameters list = context.parameters_start();
     for (Type type : parameters)
         context.add_parameter(list,
-                              {.name = none_value, .type = type, .where = at});
+                              {.type = type, .where = at, .name = none_value});
     /* [basic.stc.dynamic]/2: the deallocation functions noexcept */
     list.non_throwing = name.is_deallocation();
     ParameterList given = context.parameter_list(list);

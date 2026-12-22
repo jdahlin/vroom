@@ -31,8 +31,15 @@ bool Lowering::trivially_destructible(Type type)
 
 /* the initializer leaves nothing but zero bytes: elements it repeats are
    filled at once */
-bool Lowering::is_zero_initializer(Expression e)
+bool Lowering::is_zero_initializer(Expression e) const
 {
+    /* [abi:data-member-pointers]: a null pointer to data member is no zero */
+    OwnedArray<uint64_t> nulls;
+    if (e.type().as_member_pointer() ||
+        e.kind() == ExpressionKind::ValueInitialize)
+        null_data_members(e.type(), 0, nulls);
+    if (!nulls.empty())
+        return false;
     switch (e.kind()) {
     case ExpressionKind::Literal:
         return e.value() == 0;
@@ -115,7 +122,7 @@ void Lowering::end_elements(const ElementLoop &loop, FunctionBuilder &b)
    value of the type or the glvalue a reference is bound to; `extended`:
    a temporary bound to a reference in it lives as long as the object */
 void Lowering::initialize(Type type, Expression initializer, Value at,
-                          bool extended, FunctionBuilder &b)
+                          bool extended, FunctionBuilder &b, uint32_t alignment)
 {
     /* [expr.prim.lambda.capture]/15: an array captured by copy, its elements
        trivially copyable (LambdaRules::by_copy) */
@@ -126,7 +133,7 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
                layout.size);
         return;
     }
-    if (type.as_class() || type.as_array()) {
+    if (held_in_memory(type) || type.as_array()) {
         initialize_object(initializer, at, extended, b);
         return;
     }
@@ -148,7 +155,7 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         value = address(initializer, b);
     b.store({.address = at,
              .scalar = *scalar,
-             .align = scalar_bytes(*scalar),
+             .align = std::min(alignment, scalar_bytes(*scalar)),
              .is_volatile = type.is_volatile()},
             value);
 }
@@ -467,7 +474,10 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
                                  Value at, bool extended, FunctionBuilder &b)
 {
     if (!member.bit_width()) {
-        initialize(member.type(), initializer, at, extended, b);
+        if (held_in_memory(member.type()) || member.type().as_array())
+            aligned_object(member);
+        initialize(member.type(), initializer, at, extended, b,
+                   alignment_in(member, 16));
         return;
     }
     store_bit_field(member, at, expression(initializer, b),

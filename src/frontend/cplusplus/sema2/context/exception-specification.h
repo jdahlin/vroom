@@ -19,12 +19,17 @@ namespace cplusplus::sema2
    possible ones) */
 struct OperandEffects {
     bool throwing = false;
+    /* a function called whose exception specification is not known (yet:
+       [class.mem]/6, [temp.inst]/15) */
+    Optional<Function> unknown;
     bool side_effects = false;
     /* a function called, or a statement expression run */
     bool calls = false;
     void add(OperandEffects inner)
     {
         throwing = throwing || inner.throwing;
+        if (!unknown)
+            unknown = inner.unknown;
         side_effects = side_effects || inner.side_effects;
         calls = calls || inner.calls;
     }
@@ -34,7 +39,7 @@ OperandEffects operand_effects(Expression e);
    at the end of the full-expression ([except.spec]/6.2) */
 OperandEffects temporary_effects(Expression e);
 
-/* [except.spec]/6 */
+/* [except.spec]/6 (one not known: it may) */
 bool potentially_throwing(Expression e);
 
 /* [except.spec]/1, /8, /11: `f` has a non-throwing exception

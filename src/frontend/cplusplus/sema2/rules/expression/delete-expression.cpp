@@ -77,24 +77,6 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
         c = none_value;
     }
     AllocationRules rules(context);
-    if (c) {
-        /* /7: "the delete-expression will invoke the destructor (if any)
-           for the object or the elements of the array" */
-        if (auto destructor = c->destructor();
-            destructor && destructor->is_deleted()) {
-            Failed failed = context.ill_formed(
-                at, "dcl.fct.def.delete", "attempt to use a deleted function");
-            context.note(destructor->where(),
-                         "'{}' has been explicitly marked deleted here",
-                         Declaration(*destructor));
-            return failed;
-        }
-        if (Checked checked = AccessRules(context).destructor_accessible(
-                at, *c, AccessRules::Destroyed::Variable);
-            !checked)
-            return checked.failure();
-        form.virtual_ = !array && virtual_destructor(*c);
-    }
     if (array && c)
         form.cookie = rules.array_cookie(object);
     Optional<Class> lookup = c;
@@ -113,6 +95,26 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
         return function.failure();
     auto usual = usual_parameters(*function, allocation_types(context));
     form.destroying = usual && usual->destroying;
+    /* /7: "the delete-expression will invoke the destructor (if any) for the
+       object or the elements of the array"; [impl.clang]: a destroying
+       operator delete does instead, unless the destructor is virtual, which
+       finds the dynamic type's operator delete */
+    if (c && (!form.destroying || virtual_destructor(*c))) {
+        if (auto destructor = c->destructor();
+            destructor && destructor->is_deleted()) {
+            Failed failed = context.ill_formed(
+                at, "dcl.fct.def.delete", "attempt to use a deleted function");
+            context.note(destructor->where(),
+                         "'{}' has been explicitly marked deleted here",
+                         Declaration(*destructor));
+            return failed;
+        }
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                at, *c, AccessRules::Destroyed::Variable);
+            !checked)
+            return checked.failure();
+        form.virtual_ = !array && virtual_destructor(*c);
+    }
     return new (context) DeleteNode(at, *pointer, form, *function);
 }
 

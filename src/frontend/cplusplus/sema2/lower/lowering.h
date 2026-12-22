@@ -6,12 +6,23 @@
 #pragma once
 
 #include "../context/context.h"
+#include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
 #include "back-end.h"
 
 namespace cplusplus::sema2
 {
 
+/* a pointer to member function's type: an object of two words */
+bool points_to_member_function(Type type);
+/* [dcl.init]/6.1: a scalar's zero-initialized value (a pointer to data
+   member's is -1, [abi:member-pointers]) */
+inline int64_t zero_value(Type type)
+{
+    if (type.as_member_pointer())
+        return -1;
+    return 0;
+}
 class Mangler;
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
@@ -49,7 +60,47 @@ class Lowering
        order */
     void translation_unit(const char *main_path);
 
+    /* an object of `type` is handled by its address: of class type, or a
+       pointer to member function (two words) */
+    bool held_in_memory(Type type) const;
+
   private:
+    /* [abi:member-pointers] (member-pointers.cpp) */
+    struct MemberFunctionWords {
+        /* ptr: a function's address, or this value */
+        Optional<Symbol> function;
+        int64_t pointer = 0;
+        int64_t adjustment = 0;
+    };
+    bool marks_adjustment() const;
+    int64_t member_adjustment(Type pointer, Class owner);
+    int64_t data_member_offset(Type pointer, uint64_t value);
+    MemberFunctionWords member_function_words(Type pointer, uint64_t value);
+    Optional<uint64_t> member_value(Expression e);
+    void member_function_pointer(Expression e, codegen::gen::Value at,
+                                 codegen::gen::FunctionBuilder &b);
+    void store_member_function(const MemberFunctionWords &words,
+                               codegen::gen::Value at,
+                               codegen::gen::FunctionBuilder &b);
+    int64_t conversion_adjustment(Expression e);
+    codegen::gen::Value converted_data_member(Expression e,
+                                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value member_pointer_test(Expression pointer,
+                                            codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_pointers_compared(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_through_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_function_callee(Expression access, codegen::gen::Value &object,
+                           codegen::gen::FunctionBuilder &b);
+    void null_data_members(Type type, uint64_t base,
+                           OwnedArray<uint64_t> &out) const;
+    void zero_initialize(Type type, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
+    void zero_contents(Symbol symbol, Type type);
+    void member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
+                              OwnedArray<cc::RawRelocation> &relocations);
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [abi:calls]: how an argument or a result of a type is passed: a
@@ -75,8 +126,7 @@ class Lowering
         /* the result is passed as the target classifies it */
         bool result_passed = false;
         Passed result;
-        /* every parameter is (none of a variadic function yet), and
-           `signature` has them */
+        /* every parameter is, and `signature` has them */
         bool parameters_passed = false;
         OwnedArray<Passed> parameters;
         codegen::gen::Signature signature;
@@ -86,16 +136,29 @@ class Lowering
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
+    /* the object of the local variable `v`, of the alignment it asks */
+    codegen::gen::Value object_slot(Variable v,
+                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value temporary(Type type, codegen::gen::FunctionBuilder &b);
+    /* a base class subobject under construction or destruction
+       ([abi:mangling-special-ctor-dtor]: the base object variants): the
+       VTT its constructor or destructor is given, when its class has
+       virtual bases */
+    struct BaseSubobject {
+        Optional<codegen::gen::Value> vtt;
+    };
     /* [dcl.init] (initialization.cpp): the object of class or array type at
        `at` initialized by `initializer`, a prvalue of the type;
        `extended`: the temporaries bound to references in it live as long
-       as it does ([class.temporary]/6) */
+       as it does ([class.temporary]/6); `base`: at `at` is not a complete
+       object but a base class subobject */
     void initialize_object(Expression initializer, codegen::gen::Value at,
-                           bool extended, codegen::gen::FunctionBuilder &b);
+                           bool extended, codegen::gen::FunctionBuilder &b,
+                           Optional<BaseSubobject> base = none_value);
     /* ... an object of any type */
     void initialize(Type type, Expression initializer, codegen::gen::Value at,
-                    bool extended, codegen::gen::FunctionBuilder &b);
+                    bool extended, codegen::gen::FunctionBuilder &b,
+                    uint32_t alignment = 16);
     void initialize_member(DataMember member, Expression initializer,
                            codegen::gen::Value at, bool extended,
                            codegen::gen::FunctionBuilder &b);
@@ -114,7 +177,7 @@ class Lowering
     /* [class.default.ctor]/3, [class.dtor]/8: an object of the type is
        default-initialized or destroyed by nothing */
     static bool trivially_destructible(Type type);
-    static bool is_zero_initializer(Expression e);
+    bool is_zero_initializer(Expression e) const;
     static codegen::gen::Value
     element_address(codegen::gen::Value at, uint64_t offset,
                     codegen::gen::FunctionBuilder &b);
@@ -135,28 +198,40 @@ class Lowering
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
-       or as default-initialization does */
+       or as default-initialization does; `complete`: its virtual bases
+       too ([class.base.init]/13.1: "only for the constructor of the most
+       derived class") */
     void initialize_subobjects(Class c, codegen::gen::Value at,
-                               Optional<Function> constructor,
+                               Optional<Function> constructor, bool complete,
                                codegen::gen::FunctionBuilder &b);
-    void call_default_constructor(Class c, codegen::gen::Value at,
-                                  codegen::gen::FunctionBuilder &b);
+    void initialize_base(Class base, codegen::gen::Value at,
+                         const BaseSubobject &subobject,
+                         Optional<Function> constructor,
+                         codegen::gen::FunctionBuilder &b);
+    /* what the constructor or destructor of `c` being lowered gives its
+       base class subobject of class `base` at `offset` */
+    BaseSubobject base_subobject(Class c, Class base, uint64_t offset,
+                                 codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
-                         codegen::gen::FunctionBuilder &b);
+                         uint32_t implicit, codegen::gen::FunctionBuilder &b);
     /* [class.default.ctor]/4: the implicit default constructor of a class
        with default member initializers, run on the object at `at` */
     void default_initialize(Class c, codegen::gen::Value at,
-                            codegen::gen::FunctionBuilder &b);
+                            codegen::gen::FunctionBuilder &b,
+                            Optional<BaseSubobject> base = none_value);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void variable_length_array(Variable v, ArrayType array,
                                codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
+    static uint32_t alignment_in(DataMember member, uint32_t wanted);
+    static uint32_t alignment_of(Expression e, uint32_t wanted);
+    void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
     /* constant initialization (constants.cpp) */
@@ -186,6 +261,9 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    Optional<int64_t> modelled_value(Expression e,
+                                     const EvaluationResult &result);
+    int64_t held_value(Type type, uint64_t value);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -197,6 +275,7 @@ class Lowering
        address; discarded: evaluated for its effects alone */
     codegen::gen::Value conditional(Expression e, bool glvalue,
                                     codegen::gen::FunctionBuilder &b);
+    Optional<Expression> chosen_operand(Expression e);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
     /* the two paths of a conditional, for its operands in turn */
     struct ConditionalPaths {
@@ -239,12 +318,27 @@ class Lowering
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
-                             Optional<codegen::gen::Value> into = none_value);
+                             Optional<codegen::gen::Value> into = none_value,
+                             Optional<BaseSubobject> base = none_value);
     Symbol used_function(const OwnedBuffer &name, const Mangler &mangler);
     Symbol function_symbol(Function f);
+    /* another symbol `name` for a variant of `f` (or, none, of an
+       implicitly-defined member), linked as `f` is; `emitted`: its body is
+       this unit's to make */
+    Symbol variant_symbol(Optional<Function> f, const OwnedBuffer &name,
+                          const Mangler &mangler, bool &emitted);
+    /* [abi:mangling-special-ctor-dtor]: the constructor `f` called for a
+       complete object, or for a base class subobject: one function when
+       its class has no virtual bases */
+    Symbol constructor_symbol(Function f, bool complete);
+    /* [ext:gnu_attributes]: what is asked of a function's or variable's
+       symbol, by its template too; done to the symbol made for it */
+    SymbolAttributes asked_of(Declaration entity) const;
+    void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);
+    void explicit_specializations();
     static bool made_where_used(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     /* static storage duration (static-storage.cpp) */
@@ -307,10 +401,20 @@ class Lowering
     struct ImplicitMember {
         Class of;
         bool destructor = false;
+        /* its virtual bases are its to initialize */
+        bool complete = false;
         Symbol symbol;
     };
     OwnedArray<ImplicitMember> implicit_members;
-    Symbol implicit_member(Class c, bool destructor);
+    Symbol implicit_member(Class c, bool destructor, bool complete);
+    /* the complete object constructors of classes with virtual bases used
+       and not lowered yet, by constructor */
+    struct CompleteConstructor {
+        Function function;
+        Symbol symbol;
+        bool emitted = false;
+    };
+    OwnedArray<CompleteConstructor> complete_constructors;
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
@@ -356,6 +460,8 @@ class Lowering
         /* its unwind_nodes[node - 1], once a call unwinds to it */
         uint32_t node = 0;
         Optional<codegen::gen::Value> extent;
+        /* a base class subobject: its base object destructor */
+        Optional<BaseSubobject> base;
     };
     OwnedArray<LiveObject> live;
     /* [basic.start.dynamic]: the variables to initialize before main (or
@@ -440,7 +546,8 @@ class Lowering
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
     void destroy(Class c, codegen::gen::Value at,
-                 codegen::gen::FunctionBuilder &b);
+                 codegen::gen::FunctionBuilder &b,
+                 Optional<BaseSubobject> base = none_value);
     void destroy_live(uint32_t first, uint32_t last,
                       codegen::gen::FunctionBuilder &b,
                       bool result_made = false);
@@ -454,41 +561,97 @@ class Lowering
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
     void call_constructor(Symbol constructor, codegen::gen::Value at,
                           codegen::gen::FunctionBuilder &b,
-                          bool may_throw = true);
+                          bool may_throw = true,
+                          Optional<BaseSubobject> base = none_value);
+    /* the parameters every variant of a constructor or destructor of class
+       `c` begins with, but the object: its VTT, of a base object one */
+    void vtt_parameter(Class c, bool complete, OwnedArray<Type> &out) const;
     /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
        table ([abi:vtable-components]) and type_info object
        ([abi:rtti-layout]), defined here or in the unit of its key
        function ([abi:vague-vtable]); its deleting destructor (D0) */
     struct ClassSymbols {
         Class of;
-        Optional<Symbol> vtable, typeinfo, deleting;
+        Optional<Symbol> vtable, vtt, typeinfo, complete, deleting;
     };
     OwnedArray<ClassSymbols> class_symbols;
     ClassSymbols &symbols_of(Class c);
     Optional<Function> key_function(Class c);
+    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
+       class no other unit can name */
+    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
+    TableHome table_home(Class c);
     Symbol vtable_symbol(Class c);
+    Symbol vtt_symbol(Class c);
+    Symbol vtable_data(const VtableRequest &asked, const OwnedBuffer &name,
+                       TableHome home);
+    void define_tables(Class c);
+    Symbol entry_symbol(const VtableComponent &entry);
+    Symbol library_function(const char *name);
     Symbol typeinfo_symbol(Class c);
+    /* the destructor of class `c`, its declared one's or the implicit
+       one's: of a complete object, or of a base class subobject (one
+       function when `c` has no virtual bases); the deleting one (D0) */
+    Symbol destructor_symbol(Class c, bool complete);
     Symbol deleting_destructor(Class c);
-    /* the base object destructor (D2) of class `c`: its declared one's or
-       the implicit one's */
-    Symbol base_destructor(Class c);
-    /* the virtual table pointer of the object at `at` set to class `c`'s
-       table ([abi:class-types]: at offset zero) */
-    void store_vtable_pointer(Class c, codegen::gen::Value at,
-                              codegen::gen::FunctionBuilder &b);
+    /* the virtual table pointers of the object of class `c` at `at`, set
+       to its own tables, or (in a base object constructor or destructor of
+       a class with virtual bases) those in `vtt` */
+    void store_vtable_pointers(Class c, codegen::gen::Value at,
+                               Optional<codegen::gen::Value> vtt,
+                               codegen::gen::FunctionBuilder &b);
+    struct PointerStores;
+    void store_pointers(const PointerStores &stores,
+                        const SubobjectPlace &place, bool shares,
+                        OwnedArray<Class> &seen,
+                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value virtual_base_address(codegen::gen::Value at, Class c,
+                                             Class base,
+                                             codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value base_address(codegen::gen::Value at, Class c,
+                                     Class base,
+                                     codegen::gen::FunctionBuilder &b);
     /* [class.virtual]/2: the address of the final overrider of virtual
        function `f` of the object `object` points to, read from its
        virtual table */
     codegen::gen::Value virtual_callee(Function f, codegen::gen::Value object,
                                        codegen::gen::FunctionBuilder &b);
-    /* [class.dtor]/12: a deleting destructor: the complete object's
-       destructor, then operator delete(void*, size_t) of its storage */
-    struct DeletingBody {
+    /* the bodies of the destructor variants that call another: a deleting
+       one the complete object's, then operator delete(void*, size_t) of
+       its storage ([class.dtor]/12); a complete object's one of a class
+       with virtual bases the base object's, then those bases' */
+    struct DestructorBody {
         Class of;
+        bool deleting = false;
         Symbol symbol;
     };
-    OwnedArray<DeletingBody> deleting_bodies;
-    void deleting_body(const DeletingBody &body);
+    OwnedArray<DestructorBody> destructor_bodies;
+    void destructor_body(const DestructorBody &body);
+    void free_object(Class c, codegen::gen::Value object,
+                     codegen::gen::FunctionBuilder &b);
+    void destroy_complete_object(Class c, codegen::gen::Value object,
+                                 codegen::gen::FunctionBuilder &b);
+    /* [abi:mangling-special-thunks]: the thunks made, and the bodies this
+       unit gives them */
+    struct ThunkBody {
+        VtableComponent entry;
+        Symbol symbol;
+        bool emitted = false;
+    };
+    OwnedArray<ThunkBody> thunks;
+    Symbol thunk_symbol(const VtableComponent &entry);
+    void thunk_body(const ThunkBody &body);
+    codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
+                                 int64_t entry, bool result,
+                                 codegen::gen::FunctionBuilder &b);
+    /* the function's body built, or refused at `at` */
+    void finish_body(Location at, Symbol symbol, vir::Function &built,
+                     codegen::gen::FunctionBuilder &b);
+    /* the type_info classes' virtual tables: __class_type_info's, __si_'s
+       and __vmi_'s */
+    std::array<Optional<Symbol>, 3> abi_type_infos;
+    /* the VTT the constructor or destructor being lowered was given */
+    Optional<codegen::gen::Value> vtt_value;
     /* [expr.new], [expr.delete], [expr.prim.id.dtor] (new-delete.cpp) */
     codegen::gen::Value new_expression(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -497,9 +660,10 @@ class Lowering
     /* [except] (exceptions.cpp) */
     void throw_expression(Expression e, codegen::gen::FunctionBuilder &b);
     /* (`whole`: s is the function-try-block of that constructor or
-       destructor) */
+       destructor, the `complete` object one) */
     void try_statement(Statement s, codegen::gen::FunctionBuilder &b,
-                       Optional<Function> whole = none_value);
+                       Optional<Function> whole = none_value,
+                       bool complete = false);
     void handler(Statement s, bool rethrows, codegen::gen::Label done,
                  codegen::gen::FunctionBuilder &b);
     /* ... what a call unwinds to: a node for each cleanup an exception met,
@@ -565,7 +729,8 @@ class Lowering
     void retire(uint32_t index);
     /* the subobject of type `type` at `at` is constructed: destroyed if the
        constructor throws ([except.ctor]/3) */
-    void constructed(Type type, codegen::gen::Value at);
+    void constructed(Type type, codegen::gen::Value at,
+                     Optional<BaseSubobject> base = none_value);
     Optional<codegen::gen::Value>
     guard_elements(Type element, codegen::gen::Value at,
                    codegen::gen::FunctionBuilder &b);
@@ -596,7 +761,6 @@ class Lowering
     /* where the count is, before the `elements` */
     codegen::gen::Value cookie_count(codegen::gen::Value elements,
                                      codegen::gen::FunctionBuilder &b);
-    Optional<uint32_t> destructor_slot(Class c) const;
     void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
     void call_destructor(codegen::gen::Value callee, codegen::gen::Value at,
@@ -643,7 +807,6 @@ class Lowering
     /* [except.handle]: the address of the exception object of the handler
        being entered */
     Optional<codegen::gen::Value> caught_object;
-    Optional<Symbol> abi_class_type_info, abi_si_class_type_info;
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;
@@ -667,5 +830,9 @@ class Lowering
     /* a refusal in the function being lowered */
     bool failed = false;
 };
+
+/* the virtual bases of `c` in the order its complete object constructor
+   initializes them ([class.base.init]/13.1) */
+void construction_order(Class c, OwnedArray<Class> &out);
 
 } // namespace cplusplus::sema2

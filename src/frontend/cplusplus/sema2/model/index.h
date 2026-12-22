@@ -61,6 +61,7 @@ template <typename Tag> class Index
     template <typename Declared> friend class RegionNames;
     friend class TypeInterner;
     friend class SpecializationKeys;
+    friend struct MemberPointerValue;
     friend class ConstantAddress;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
@@ -105,6 +106,8 @@ using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
 using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
+using SymbolAttributesIndex = Index<struct SymbolAttributesTag>;
+using ExceptionSpecificationIndex = Index<struct ExceptionSpecificationTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
 using SpecializationIndex = Index<struct SpecializationTag>;

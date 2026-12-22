@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "vtable-layout.h"
 #include "../context/context.h"
 #include "../model/closure.h"
 #include "common/buffer.h"
@@ -35,10 +36,8 @@ class Mangler
         symbol(constructor);
     }
     /* [class.default.ctor]/4, [class.dtor]/10: the implicitly-defined
-       default constructor or destructor of `c`, its base object one:
-       _ZN <prefix> C2 E v, _ZN <prefix> D2 E v */
-    void implicit_member_symbol(Class c, bool destructor);
-    /* ... of `variant`: C2, D2, D1 or D0 */
+       default constructor or destructor of `c`, _ZN <prefix> C2 E v or
+       _ZN <prefix> D2 E v by its `variant` (C1, C2, D0, D1, D2) */
     void implicit_member_symbol(Class c, itanium::Terminal variant);
     /* [abi:mangling-special-ctor-dtor]: a virtual destructor's deleting
        destructor (D0) symbol */
@@ -47,6 +46,15 @@ class Mangler
         deleting_destructor = true;
         symbol(destructor);
     }
+    /* [abi:mangling-special-thunks]: the symbol of the thunk `thunk` of
+       `function`, or (`of` alone) of the implicit destructor of `of`; a
+       destructor's `variant` D1 or D0 */
+    void thunk_symbol(Optional<Function> function, Class of,
+                      itanium::Terminal variant, const Thunk &thunk);
+    /* [impl.clang]: the construction virtual table of the base class
+       subobject of class `base` at `offset` in `c`: _Z TC <type> <offset>
+       _ <base type> */
+    void construction_vtable_symbol(Class c, uint64_t offset, Class base);
     /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
        <type> of class `c` (`which` TV, TI or TS) */
     void special_symbol(itanium::Terminal which, Class c)
@@ -80,6 +88,10 @@ class Mangler
     void function_scope(Function function);
     /* [abi:closure-types] */
     void closure_type_name(Closure closure);
+    /* [abi:mangling-special-thunks]: h <offset> _, or v <offset> _
+       <virtual offset> _ */
+    void call_offset(int64_t constant, int64_t entry);
+    void implicit_member_encoding(Class c, itanium::Terminal variant);
     /* [abi:mangling-structure] */
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
@@ -123,6 +135,8 @@ class Mangler
     void compound_type(Type written);
     /* [abi:mangle.function-type]: F <return type> <bare-function-type> E */
     void function_type(FunctionType function);
+    void cv_qualifiers(CvQualifiers cv);
+    void ref_qualifier(RefQualifier ref);
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
@@ -141,7 +155,8 @@ class Mangler
        and the other types but the builtin ones */
     struct Candidate {
         bool is_type = false;
-        DeclarationIndex declaration;
+        /* (none: a component that is no candidate for another) */
+        Optional<DeclarationIndex> declaration;
         StoredType type;
     };
     OwnedArray<Candidate> candidates;

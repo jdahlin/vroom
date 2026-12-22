@@ -24,6 +24,24 @@
 namespace cplusplus::sema2
 {
 
+/* [ext:gnu_complex]: the types _Complex takes (clang's) */
+static bool complex_part(FundamentalType part)
+{
+    switch (part) {
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::LongDouble:
+    case FundamentalType::Float128:
+    case FundamentalType::Float16:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers)
@@ -39,6 +57,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     bool befriends = false;
+    bool class_defined = false;
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
         befriends =
             befriends || (specifier.is_token() &&
@@ -58,10 +77,32 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         if (specifier.is_node() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier,
-                         SyntaxKind::AlignmentSpecifier)) {
+            specifier.is(SyntaxKind::AlignmentSpecifier)) {
             if (Checked checked =
-                    attributes(context, specifier, AttributeSubject::Declared);
+                    attributes(context, specifier, AttributeSubject::Type);
+                !checked)
+                return checked.failure();
+            continue;
+        }
+        if (specifier.is_node() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            /* (after a class-specifier, the class's alignment:
+               class_specifier) */
+            if (class_defined) {
+                AttributeEffects rest;
+                if (Checked checked = attributes(
+                        context, specifier, AttributeSubject::Declared, rest);
+                    !checked)
+                    return checked.failure();
+                rest.symbol = rest.symbol.without_alignment();
+                if (rest.symbol == SymbolAttributes() && !rest.mode)
+                    continue;
+            }
+            Optional<AttributeEffects &> effects;
+            if (specifiers)
+                effects = specifiers->effects;
+            if (Checked checked = attributes(
+                    context, specifier, AttributeSubject::Declared, effects);
                 !checked)
                 return checked.failure();
             continue;
@@ -88,6 +129,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             named = *specified;
             continue;
         }
+        if (specifier.is_node() &&
+            ExplicitSpecifier::accepts(specifier.kind())) {
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'explicit' can only appear on "
+                                          "non-static member functions");
+            if (Checked checked = explicit_specifier(
+                    ExplicitSpecifier(specifier), *specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        }
         if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
             auto specified = typeof_specifier(specifier);
             if (!specified)
@@ -110,6 +163,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                         return context.not_yet(s, "class.union.anon",
                                                "an anonymous union or "
                                                "struct");
+                    Restore<SyntaxElement> among(class_among, written);
+                    class_defined = true;
                     auto c = class_specifier(s);
                     if (!c)
                         return c.failure();
@@ -165,9 +220,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 !checked)
                 return checked.failure();
             continue;
+        /* [dcl.stc]/1: with static or extern, or alone */
         case StandardKeyword::ThreadLocal:
-            return context.not_yet(specifier, "basic.stc.thread",
-                                   "thread_local");
+            if (!specifiers || !specifiers->thread_allowed)
+                return context.not_yet(specifier, "basic.stc.thread",
+                                       "thread_local");
+            specifiers->thread_ = specifier;
+            continue;
         /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
            since C++17 (an unused keyword, [lex.key]) */
         case StandardKeyword::Register:
@@ -353,6 +412,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
        alone (the declarator says which it is) */
     if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
+         specifiers->friend_ ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
@@ -360,6 +420,19 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
+    if (keywords.is_complex()) {
+        /* [ext:gnu_complex]: a typedef-name alone may name a complex type,
+           as glibc's headers declare them; objects of one, their
+           conversions and arithmetic are not analysed */
+        if (!specifiers || !specifiers->typedef_)
+            return context.not_yet(written, "ext:gnu_complex",
+                                   "a complex type");
+        Type part = Type::fundamental(*type);
+        if (!complex_part(*type))
+            return context.not_yet(written, "ext:gnu_complex",
+                                   "a complex type of this type");
+        return context.complex_of(part).qualified(cv);
+    }
     return Type::fundamental(*type).qualified(cv);
 }
 
@@ -405,7 +478,7 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
     if (written.extension_keyword() != ExtensionKeyword::None)
         added = keywords.add(written.extension_keyword());
     auto type = keywords.type();
-    if (!added || !type)
+    if (!added || !type || keywords.is_complex())
         return context.not_yet(written, "dcl.type.simple",
                                "this type-specifier");
     return Type::fundamental(*type);
@@ -450,6 +523,10 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *looked_up);
+        !checked)
+        return checked.failure();
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
@@ -464,8 +541,17 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                                    "closing brace");
         return Type::of_enumeration(*enumeration);
     }
-    if (auto aliased = found->as_type_alias())
+    if (auto aliased = found->as_type_alias()) {
+        if (aliased->as_complex())
+            return context.not_yet(identifier, "ext:gnu_complex",
+                                   "a complex type");
         return *aliased;
+    }
+    /* [namespace.udecl]/20: "the name introduced by the using-declaration is
+       treated as a typedef-name" */
+    if (auto using_ = found->as_base_using(); using_ && using_->typename_)
+        return context.dependent_name_type(using_->qualifier,
+                                           context.name(identifier));
     if (found->as_template())
         return context.not_yet(identifier, "temp.names",
                                "a template-name as a type");
@@ -573,6 +659,15 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
        or no type */
     Optional<Declaration> found = in->first();
+    /* [temp.dep.type]/6: a member of an unknown specialization, of a
+       dependent base ([namespace.udecl]/20: introduced by a
+       using-declaration or not) */
+    if (region->kind() == QualifiedRegion::Kind::Class && !template_id) {
+        Class of = *region->owner()->as_class();
+        if ((!found && of.is_pattern() && of.dependent_base_count()) ||
+            (found && found->as_base_using()))
+            return context.dependent_name_type(Type::of_class(of), name);
+    }
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
@@ -740,6 +835,9 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         if (((key >> int128_field) & 3) < 3)
             key += 1u << int128_field;
         return true;
+    case ExtensionKeyword::Complex:
+        complexes++;
+        return true;
     case ExtensionKeyword::Float16:
         alone = FundamentalType::Float16;
         alone_count++;
@@ -760,6 +858,12 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
 
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
+    if (complexes > 1)
+        return none_value;
+    /* [ext:gnu_complex]: _Complex alone is _Complex double (clang's
+       extension) */
+    if (complexes == 1 && alone_count == 0 && key == 0)
+        return FundamentalType::Double;
     /* [ext:clang_float16]: _Float16 and __bf16 combine with no other
        keyword */
     if (alone_count == 1 && key == 0)

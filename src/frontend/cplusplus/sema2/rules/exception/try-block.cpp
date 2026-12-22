@@ -34,9 +34,6 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
 {
     Optional<Statement> body;
     {
-        Context::Nesting inner = context.nesting;
-        inner.try_declarations = context.next_declaration();
-        Restore<Context::Nesting> nesting(context.nesting, inner);
         auto analysed = compound_statement(written.compound_statement(), false,
                                            ScopeEntry::Try);
         if (analysed) {

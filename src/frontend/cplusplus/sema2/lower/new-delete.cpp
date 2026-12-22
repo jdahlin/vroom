@@ -346,32 +346,14 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     return b.load(result);
 }
 
-/* the place of class `c`'s destructors in its virtual table: its own
-   destructor's, or of an implicit one the overridden one's of a base that
-   shares its table (none: not known here) */
-Optional<uint32_t> Lowering::destructor_slot(Class c) const
-{
-    if (auto declared = c.destructor())
-        return declared->vtable_slot();
-    for (BaseClass base : c.bases())
-        if (!base.offset && virtual_destructor(base.base))
-            return destructor_slot(base.base);
-    return none_value;
-}
-
 /* [class.virtual]/16: the final overrider of class `c`'s destructor
    called, the complete object one or the `deleting` one after it
    ([abi:vtable-components]) */
 void Lowering::destroy_virtually(Class c, bool deleting, Value at,
                                  FunctionBuilder &b)
 {
-    auto slot = destructor_slot(c);
-    if (!slot) {
-        refuse(c.where(), "class.dtor",
-               "a virtual destructor of a base class with its own table");
-        return;
-    }
-    uint32_t place = *slot + static_cast<uint32_t>(deleting);
+    uint32_t place =
+        *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
     Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
     call_destructor(b.load(pointer_at(entry)), at, destruction_throws(c), b);
 }
@@ -493,10 +475,8 @@ void Lowering::destructor_call(Expression e, FunctionBuilder &b)
         destroy(*c, object, b);
 }
 
-/* [class.dtor]/16: "the non-array deallocation function is determined as if
-   for the expression delete this appearing in a non-virtual destructor of
-   the destructor's class"; a destroying one destroys the object itself */
-void Lowering::deleting_body(const DeletingBody &body)
+/* the destructor's body, then what an exception out of it leaves to do */
+void Lowering::destructor_body(const DestructorBody &body)
 {
     AbiSignature abi;
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
@@ -504,13 +484,60 @@ void Lowering::deleting_body(const DeletingBody &body)
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
                       abi.signature, back_end.windows());
-    begin_function(!destruction_throws(body.of));
+    Class c = body.of;
+    begin_function(!destruction_throws(c));
     Value object = b.parameter(0, Scalar::Ptr);
-    ObjectLayout layout = *context.layout(Type::of_class(body.of));
+    vtt_value = none_value;
+    if (body.deleting)
+        free_object(c, object, b);
+    else
+        destroy_complete_object(c, object, b);
+    if (failed)
+        return;
+    b.return_void();
+    finish_body(c.where(), body.symbol, built, b);
+}
+
+/* [class.dtor]/14: "and, if X is the type of the most derived class
+   ([class.base.init]), its destructor calls the destructors for X's virtual
+   base classes", in the reverse order of their construction */
+void Lowering::destroy_complete_object(Class c, Value object,
+                                       FunctionBuilder &b)
+{
+    OwnedArray<Class> order;
+    construction_order(c, order);
+    for (Class base : order) {
+        uint64_t offset = c.virtual_base(base)->offset;
+        constructed(Type::of_class(base),
+                    b.offset(object, static_cast<int64_t>(offset)),
+                    base_subobject(c, base, offset, b));
+    }
+    /* [except.ctor]/3: the ones left are destroyed when one throws */
+    Restore<Optional<uint32_t>> depth(unwinding_depth, live.size());
+    Value vtt = b.symbol_address(vtt_symbol(c).reference());
+    call_constructor(destructor_symbol(c, false), object, b,
+                     destruction_throws(c), BaseSubobject{.vtt = vtt});
+    for (Class base : std::views::reverse(order)) {
+        if (!base.has_nontrivial_destructor())
+            continue;
+        if (back_end.exceptions())
+            unwinding_depth = *unwinding_depth - 1;
+        uint64_t offset = c.virtual_base(base)->offset;
+        destroy(base, b.offset(object, static_cast<int64_t>(offset)), b,
+                base_subobject(c, base, offset, b));
+    }
+    live.resize(0);
+}
+
+/* [class.dtor]/16: "the non-array deallocation function is determined as if
+   for the expression delete this appearing in a non-virtual destructor of
+   the destructor's class"; a destroying one destroys the object itself */
+void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(Type::of_class(c));
     AllocationTypes types = allocation_types(context);
     auto function = usual_deallocation(
-        class_deallocation_functions(context, body.of,
-                                     Name::allocation(true, false)),
+        class_deallocation_functions(context, c, Name::allocation(true, false)),
         types,
         {.sized = true, .aligned = layout.alignment > 16, .destroying = true});
     if (function && !function->body() && function->instantiated_from()) {
@@ -525,8 +552,8 @@ void Lowering::deleting_body(const DeletingBody &body)
                            .alignment = layout.alignment};
         if (!usual_parameters(*function, types)->destroying) {
             guard_storage(freed);
-            call_constructor(base_destructor(body.of), object, b,
-                             destruction_throws(body.of));
+            call_constructor(destructor_symbol(c, true), object, b,
+                             destruction_throws(c));
             live.resize(0);
         }
         deallocate(freed, b);
@@ -541,26 +568,12 @@ void Lowering::deleting_body(const DeletingBody &body)
             name = "_ZdlPvmSt11align_val_t";
             count = 3;
         }
-        if (destruction_throws(body.of) && back_end.exceptions())
-            refuse(body.of.where(), "expr.delete",
+        if (destruction_throws(c) && back_end.exceptions())
+            refuse(c.where(), "expr.delete",
                    "a deleting destructor of a destructor that may throw");
-        call_constructor(base_destructor(body.of), object, b, false);
+        call_constructor(destructor_symbol(c, true), object, b, false);
         runtime_call(name, {given.data(), count}, none_value, false, b);
     }
-    if (failed)
-        return;
-    b.return_void();
-    finish_unwinding(b);
-    if (failed)
-        return;
-    if (!b.finish()) {
-        context.not_yet(body.of.where(), "implimits",
-                        "a function past a VIR limit");
-        return;
-    }
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    back_end.function_body(body.symbol, built, named);
 }
 
 } // namespace cplusplus::sema2

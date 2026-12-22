@@ -291,7 +291,9 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
     switch (entry.kind) {
     case LiveObject::Kind::Object:
         /* [ext:clang_vla]: the stack as it was before the array */
-        if (entry.of)
+        if (entry.of && entry.base)
+            destroy(*entry.of->as_class(), entry.at, b, entry.base);
+        else if (entry.of)
             destroy(*entry.of, entry.at, b);
         else
             b.stack_restore(entry.at);
@@ -328,10 +330,13 @@ void Lowering::retire(uint32_t index)
         live[i].node = 0;
 }
 
-void Lowering::constructed(Type type, Value at)
+void Lowering::constructed(Type type, Value at, Optional<BaseSubobject> base)
 {
-    if (back_end.exceptions() && !trivially_destructible(type))
-        live.append({.of = type, .at = at, .unwinding_only = true});
+    if (!back_end.exceptions() || trivially_destructible(type))
+        return;
+    LiveObject made{.of = type, .at = at, .unwinding_only = true};
+    made.base = base;
+    live.append(made);
 }
 
 /* the number of entries guard_subobjects() makes */
@@ -341,7 +346,8 @@ uint32_t Lowering::guarded_subobjects(Class c)
     if (c.key() == ClassKey::Union)
         return count;
     for (BaseClass base : c.bases())
-        count += static_cast<uint32_t>(base.base.has_nontrivial_destructor());
+        count += static_cast<uint32_t>(!base.virtual_ &&
+                                       base.base.has_nontrivial_destructor());
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
             count +=
@@ -355,12 +361,13 @@ void Lowering::guard_subobjects(Class c, Value at, FunctionBuilder &b)
     if (!back_end.exceptions() || c.key() == ClassKey::Union)
         return;
     for (BaseClass base : c.bases()) {
-        if (!base.base.has_nontrivial_destructor())
+        if (base.virtual_ || !base.base.has_nontrivial_destructor())
             continue;
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
-        constructed(Type::of_class(base.base), place);
+        constructed(Type::of_class(base.base), place,
+                    base_subobject(c, base.base, base.offset, b));
     }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -457,7 +464,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     retire(mark);
     Value destructor = b.integer(vir::Type::Ptr, 0);
     if (c && c->has_nontrivial_destructor())
-        destructor = b.symbol_address(base_destructor(*c).reference());
+        destructor = b.symbol_address(destructor_symbol(*c, true).reference());
     std::array<Value, 3> given = {
         object, b.symbol_address(information.reference()), destructor};
     runtime_call("__cxa_throw", {given.data(), given.size()}, none_value, true,
@@ -468,7 +475,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 /* [except.pre]: the body, whose exceptions unwind to the handlers; each
    handler's code, when something in the body may throw */
 void Lowering::try_statement(Statement s, FunctionBuilder &b,
-                             Optional<Function> whole)
+                             Optional<Function> whole, bool complete)
 {
     if (!back_end.exceptions()) {
         refuse(s.where(), "except.pre", "a try block without exceptions");
@@ -491,7 +498,8 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     bool constructor = whole && whole->is_constructor();
     bool destructor = whole && whole->name().is_destructor();
     if (constructor)
-        initialize_subobjects(*whole->object_class(), *this_value, whole, b);
+        initialize_subobjects(*whole->object_class(), *this_value, whole,
+                              complete, b);
     if (destructor)
         guard_subobjects(*whole->object_class(), *this_value, b);
     statement(s.body(), b);

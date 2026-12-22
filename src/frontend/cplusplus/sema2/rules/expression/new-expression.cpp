@@ -337,8 +337,12 @@ ExpressionRules::new_values(NewParts parts,
        function can be found, the deallocation function is called" */
     Optional<Function> deallocation;
     bool throws = c && default_construction_throws(*c);
-    if (*initializer)
-        throws = potentially_throwing(**initializer);
+    if (*initializer) {
+        auto throwing = initialization_throws(**initializer);
+        if (!throwing)
+            return throwing.failure();
+        throws = *throwing;
+    }
     if (!form.reserved && throws) {
         auto matching = placement_deallocation(parts, function);
         if (!matching)
@@ -418,9 +422,16 @@ ExpressionRules::new_initializer(const NewParts &parts,
     auto c = object.as_class();
     bool array = parts.count || parts.allocated.as_array();
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Temporary,
+        context, {.kind = InitializedEntity::Kind::Allocated,
                   .written = parts.written,
                   .place = at});
+    /* /24: "If the new-expression creates an array of objects of class
+       type, the destructor is potentially invoked" */
+    if (c && array)
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                at, *c, AccessRules::Destroyed::Temporary);
+            !checked)
+            return checked.failure();
     if (parts.form == NewInitializerForm::None) {
         /* [dcl.init]/7 */
         if (c)

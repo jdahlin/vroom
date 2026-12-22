@@ -7,6 +7,7 @@
 
 #include "declaration.h"
 #include "expression.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -29,6 +30,9 @@ struct VariableSpecifics {
     bool inline_ = false;
     /* [dcl.constinit]/1 */
     bool constinit_ = false;
+    /* [basic.stc.thread]: with one object for each thread (`duration` is
+       Static: its name, linkage and initialization are such a one's) */
+    bool thread_ = false;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -70,12 +74,24 @@ class Variable : public Declaration
     bool is_constexpr() const;
     /* [dcl.constinit]/1: a declaration of it has the specifier */
     bool is_constinit() const;
+    /* [basic.stc.thread]/1: declared thread_local */
+    bool is_thread_local() const;
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;
     /* [temp.spec]/4: of a variable template's specialization, which it
        is */
     Optional<Specialization> specialization() const;
+    /* [temp.static]/1: a static data member of a class template, defined
+       outside it, and initialized there (what an instantiation of the class
+       does not have: [temp.inst]/3) */
+    bool is_defined_outside() const;
+    bool is_initialized_outside() const;
+    /* [temp.inst]/3: the definition of a static data member of a class
+       template specialization, instantiated where it is used */
+    Instantiation instantiation() const;
+    /* [temp.expl.spec], [temp.explicit]: declared so */
+    Explicitly explicitly() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

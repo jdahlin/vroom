@@ -67,7 +67,8 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
                current);
     storage.classes.append({.members = region(declared, ScopeKind::Class),
                             .key = ClassKey::Class,
-                            .first_base = storage.bases.next()});
+                            .first_base = storage.bases.next(),
+                            .first_virtual_base = storage.bases.next()});
     hide(declared);
     Class made(storage, declared);
     ClosureRecord record{.type = made.index()};
@@ -128,6 +129,8 @@ void Context::add_capture(Closure closure, const Capture &capture)
     else
         of.first = index;
     of.last = index;
+    /* (clang's are private) */
+    data_member_accessed(Class(storage, of.type), MemberAccess::Private);
 }
 
 ClosureIndex Context::next_closure() const

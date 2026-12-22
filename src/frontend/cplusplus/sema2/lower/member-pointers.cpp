@@ -1,0 +1,435 @@
+/*
+ * member-pointers.cpp: pointers to members in the lowering, in the
+ * representation of [abi:member-pointers].  One to a data member is a
+ * ptrdiff_t, the member's offset in its class, -1 the null member pointer
+ * value.  One to a member function is an object {ptr, adj} of two words:
+ * the function's address, or of a virtual one its virtual table entry, and
+ * what to add to `this`.  A virtual one is marked in ptr's low bit
+ * (x86-64: one plus the entry's offset), or in adj's on ARM's targets,
+ * where a function's address may be odd (adj is twice the adjustment
+ * there).  Its value is handled as an object of class type is, by its
+ * address.
+ */
+#include "common/bytes.h"
+#include "lowering.h"
+#include "../model/class.h"
+#include "../model/type.h"
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::FunctionBuilder;
+using BlockLabel = codegen::gen::Label;
+using codegen::gen::Place;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+namespace
+{
+
+/* the two words of a pointer to member function */
+constexpr int64_t adjustment_at = 8;
+
+Place word_at(Value address, bool is_volatile = false)
+{
+    return {.address = address,
+            .scalar = Scalar::I64,
+            .align = 8,
+            .is_volatile = is_volatile};
+}
+
+} // namespace
+
+bool points_to_member_function(Type type)
+{
+    auto pointer = type.as_member_pointer();
+    return pointer && pointer->to_function();
+}
+
+bool Lowering::held_in_memory(Type type) const
+{
+    return type.as_class() ||
+           (points_to_member_function(type) && !back_end.windows());
+}
+
+/* [abi:member-pointers]: ARM's variant marks a virtual function in adj */
+bool Lowering::marks_adjustment() const
+{
+    return back_end.target() != vir::Target::X8664linux;
+}
+
+/* what a pointer to `member` as a member of its type's class adds to an
+   offset in the class that declares it: [conv.mem]/2 a base's offset in a
+   derived class, [expr.static.cast]/12 the reverse */
+int64_t Lowering::member_adjustment(Type pointer, Class owner)
+{
+    Class c = *pointer.as_member_pointer()->class_type().as_class();
+    if (Declaration(c) == Declaration(owner))
+        return 0;
+    if (auto up = c.find_base(owner); up.count)
+        return static_cast<int64_t>(up.first_offset);
+    return -static_cast<int64_t>(owner.find_base(c).first_offset);
+}
+
+/* the evaluator's constant `value` of a pointer to data member */
+int64_t Lowering::data_member_offset(Type pointer, uint64_t value)
+{
+    if (!value)
+        return -1;
+    Declaration member = context.member_of_value(value);
+    return static_cast<int64_t>(member.as_data_member()->offset()) +
+           member_adjustment(pointer, *member.scope().owner()->as_class());
+}
+
+/* ... of a pointer to member function: the two words */
+Lowering::MemberFunctionWords Lowering::member_function_words(Type pointer,
+                                                              uint64_t value)
+{
+    if (!value)
+        return {};
+    Function f = *context.member_of_value(value).as_function();
+    int64_t adjustment =
+        member_adjustment(pointer, *f.scope().owner()->as_class());
+    if (marks_adjustment())
+        adjustment *= 2;
+    if (!f.is_virtual())
+        return {.function = function_symbol(f), .adjustment = adjustment};
+    auto entry = static_cast<int64_t>(8 * f.vtable_slot());
+    if (marks_adjustment())
+        return {.pointer = entry, .adjustment = adjustment + 1};
+    return {.pointer = entry + 1, .adjustment = adjustment};
+}
+
+Optional<uint64_t> Lowering::member_value(Expression e)
+{
+    EvaluationResult result = folding.evaluate(e);
+    if (result.status != EvaluationStatus::Value)
+        return none_value;
+    return result.value;
+}
+
+/* the prvalue `e` of pointer to member function type stored at `at` */
+void Lowering::member_function_pointer(Expression e, Value at,
+                                       FunctionBuilder &b)
+{
+    /* (an assignment's right operand, emitted before its object) */
+    if (assignment && assignment->operand == e) {
+        b.copy(at, 8, assignment->right, 8, 16);
+        return;
+    }
+    if (auto known = member_value(e)) {
+        store_member_function(member_function_words(e.type(), *known), at, b);
+        return;
+    }
+    switch (e.kind()) {
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
+        (void)call(e, b, at);
+        return;
+    case ExpressionKind::LvalueToRvalue: {
+        /* (a constexpr variable has no object, [dcl.constexpr]/10) */
+        if (e.operand().kind() == ExpressionKind::Name) {
+            auto variable = e.operand().named().as_variable();
+            if (variable && variable->is_constexpr()) {
+                member_function_pointer(*variable->initializer(), at, b);
+                return;
+            }
+        }
+        bool is_volatile = e.operand().type().is_volatile();
+        Value from = address(e.operand(), b);
+        Value function = b.load(word_at(from, is_volatile));
+        Value adjustment =
+            b.load(word_at(b.offset(from, adjustment_at), is_volatile));
+        b.store(word_at(at), function);
+        b.store(word_at(b.offset(at, adjustment_at)), adjustment);
+        return;
+    }
+    case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::NullPointer) {
+            discarded(e.operand(), b);
+            store_member_function({}, at, b);
+            return;
+        }
+        member_function_pointer(e.operand(), at, b);
+        /* [conv.mem]/2: the member in the other class (of a null one adj
+           means nothing, and its mark stays) */
+        if (int64_t change = conversion_adjustment(e)) {
+            if (marks_adjustment())
+                change *= 2;
+            Place adjustment = word_at(b.offset(at, adjustment_at));
+            b.store(adjustment,
+                    b.binary(Binary::Add, b.load(adjustment),
+                             b.integer(vir::Type::I64, change), true, false));
+        }
+        return;
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        member_function_pointer(e.right(), at, b);
+        return;
+    case ExpressionKind::Conditional: {
+        ConditionalPaths paths = begin_conditional(e, b);
+        for (bool first : {true, false}) {
+            member_function_pointer(conditional_arm(e, paths, first, b), at, b);
+            end_conditional_arm(paths, first, b);
+        }
+        return;
+    }
+    default:
+        refuse(e.where(), "expr", "lowering this pointer to member function");
+        return;
+    }
+}
+
+void Lowering::store_member_function(const MemberFunctionWords &words, Value at,
+                                     FunctionBuilder &b)
+{
+    if (words.function) {
+        Place function = word_at(at);
+        function.scalar = Scalar::Ptr;
+        b.store(function, b.symbol_address(words.function->reference()));
+    } else {
+        b.store(word_at(at), b.integer(vir::Type::I64, words.pointer));
+    }
+    b.store(word_at(b.offset(at, adjustment_at)),
+            b.integer(vir::Type::I64, words.adjustment));
+}
+
+/* what a conversion between classes adds to the member's place */
+int64_t Lowering::conversion_adjustment(Expression e)
+{
+    if (e.conversion() != ConversionKind::MemberOfBase &&
+        e.conversion() != ConversionKind::MemberOfDerived)
+        return 0;
+    return member_adjustment(
+        e.type(),
+        *e.operand().type().as_member_pointer()->class_type().as_class());
+}
+
+/* [conv.mem]/2 of a pointer to data member: the null member pointer value
+   stays -1 */
+Value Lowering::converted_data_member(Expression e, FunctionBuilder &b)
+{
+    Value offset = expression(e.operand(), b);
+    int64_t change = conversion_adjustment(e);
+    if (!change)
+        return offset;
+    Value slot = b.slot(8, 8);
+    b.store(word_at(slot), offset);
+    BlockLabel adjust = b.label();
+    BlockLabel joined = b.label();
+    b.branch_if(
+        b.compare(Compare::Ne, offset, b.integer(vir::Type::I64, -1), false),
+        adjust, joined);
+    b.place(adjust);
+    b.store(word_at(slot),
+            b.binary(Binary::Add, offset, b.integer(vir::Type::I64, change),
+                     true, false));
+    b.branch(joined);
+    b.place(joined);
+    return b.load(word_at(slot));
+}
+
+/* [conv.bool]/1: "null member pointer value is converted to false; any
+   other value is converted to true": 0 or 1 */
+Value Lowering::member_pointer_test(Expression pointer, FunctionBuilder &b)
+{
+    if (!points_to_member_function(pointer.type()))
+        return b.compare(Compare::Ne, expression(pointer, b),
+                         b.integer(vir::Type::I64, -1), false);
+    Value at = expression(pointer, b);
+    Value zero = b.integer(vir::Type::I64, 0);
+    Value function = b.load(word_at(at));
+    /* (the first virtual function's entry is at offset zero: ARM's ptr is
+       0 of it) */
+    if (marks_adjustment()) {
+        Value virtual_ =
+            b.binary(Binary::And, b.load(word_at(b.offset(at, adjustment_at))),
+                     b.integer(vir::Type::I64, 1), false, false);
+        function = b.binary(Binary::Or, function, virtual_, false, false);
+    }
+    return b.compare(Compare::Ne, function, zero, false);
+}
+
+/* [expr.eq]/4: two of one type.  [abi:member-pointers]: two pointers to
+   member functions are equal when their ptr are and their adj are, or both
+   are null, whose adj means nothing */
+Value Lowering::member_pointers_compared(Expression e, FunctionBuilder &b)
+{
+    Compare compare = Compare::Eq;
+    if (e.binary_operator() == BinaryOperator::NotEqual)
+        compare = Compare::Ne;
+    Value left = expression(e.left(), b);
+    Value right = expression(e.right(), b);
+    if (!points_to_member_function(e.left().type()))
+        return b.compare(compare, left, right, false);
+    Value zero = b.integer(vir::Type::I64, 0);
+    Value function = b.load(word_at(left));
+    Value same_function =
+        b.compare(Compare::Eq, function, b.load(word_at(right)), false);
+    Value a = b.load(word_at(b.offset(left, adjustment_at)));
+    Value c = b.load(word_at(b.offset(right, adjustment_at)));
+    Value null = b.compare(Compare::Eq, function, zero, false);
+    if (marks_adjustment()) {
+        Value either =
+            b.binary(Binary::And, b.binary(Binary::Or, a, c, false, false),
+                     b.integer(vir::Type::I64, 1), false, false);
+        null =
+            b.binary(Binary::And, null,
+                     b.compare(Compare::Eq, either, zero, false), false, false);
+    }
+    Value same = b.binary(Binary::Or, null, b.compare(Compare::Eq, a, c, false),
+                          false, false);
+    same = b.binary(Binary::And, same_function, same, false, false);
+    if (compare == Compare::Eq)
+        return same;
+    return b.compare(Compare::Eq, same, b.integer(vir::Type::I32, 0), false);
+}
+
+/* [expr.mptr.oper]/2: the data member of the object; /4: "the expression
+   E1 is sequenced before the expression E2" */
+Value Lowering::member_through_pointer(Expression e, FunctionBuilder &b)
+{
+    Value object = address(e.left(), b);
+    return b.offset(object, expression(e.right(), b));
+}
+
+/* [expr.mptr.oper]/6: the function (object.*pointer)() calls and its
+   `this`: the object adjusted, and of a virtual function the entry of its
+   virtual table ([class.virtual]/2) */
+Value Lowering::member_function_callee(Expression access, Value &object,
+                                       FunctionBuilder &b)
+{
+    object = address(access.left(), b);
+    Value pointer = expression(access.right(), b);
+    Value function = b.load(word_at(pointer));
+    Value adjustment = b.load(word_at(b.offset(pointer, adjustment_at)));
+    Value one = b.integer(vir::Type::I64, 1);
+    Value entry = function;
+    Value mark = adjustment;
+    if (marks_adjustment()) {
+        adjustment = b.binary(Binary::Shr, adjustment, one, true, false);
+    } else {
+        mark = function;
+        entry = b.binary(Binary::Sub, function, one, false, false);
+    }
+    object = b.offset(object, adjustment);
+    Place callee = word_at(b.slot(8, 8));
+    callee.scalar = Scalar::Ptr;
+    Place plain = word_at(pointer);
+    plain.scalar = Scalar::Ptr;
+    b.store(callee, b.load(plain));
+    BlockLabel virtual_ = b.label();
+    BlockLabel joined = b.label();
+    Value marked = b.binary(Binary::And, mark, one, false, false);
+    b.branch_if(
+        b.compare(Compare::Ne, marked, b.integer(vir::Type::I64, 0), false),
+        virtual_, joined);
+    b.place(virtual_);
+    Place table = word_at(object);
+    table.scalar = Scalar::Ptr;
+    Place function_at = word_at(b.offset(b.load(table), entry));
+    function_at.scalar = Scalar::Ptr;
+    b.store(callee, b.load(function_at));
+    b.branch(joined);
+    b.place(joined);
+    return b.load(callee);
+}
+
+/* [dcl.init]/6: where in an object of `type` at `base` a zero-initialized
+   pointer to data member is: its null member pointer value is -1, not
+   zero bytes */
+void Lowering::null_data_members(Type type, uint64_t base,
+                                 OwnedArray<uint64_t> &out) const
+{
+    if (auto pointer = type.as_member_pointer()) {
+        if (!pointer->to_function())
+            out.append(base);
+        return;
+    }
+    if (auto array = type.as_array()) {
+        auto element = context.layout(array->element());
+        auto whole = context.layout(type);
+        if (!element || !whole)
+            return;
+        OwnedArray<uint64_t> of_element;
+        null_data_members(array->element(), 0, of_element);
+        if (of_element.empty())
+            return;
+        for (uint64_t at = 0; at < whole->size; at += element->size)
+            for (uint64_t place : of_element)
+                out.append(base + at + place);
+        return;
+    }
+    auto c = type.as_class();
+    if (!c)
+        return;
+    for (BaseClass direct : c->bases())
+        null_data_members(Type::of_class(direct.base), base + direct.offset,
+                          out);
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        null_data_members(member->type(), base + member->offset(), out);
+        /* ([dcl.init]/6.3: of a union, its first member) */
+        if (c->key() == ClassKey::Union)
+            break;
+    }
+}
+
+/* the zero-initialized object of `type` at `at`: zero bytes but for its
+   pointers to data members */
+void Lowering::zero_initialize(Type type, Value at, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(type);
+    b.fill(at, layout.alignment, 0, layout.size);
+    OwnedArray<uint64_t> nulls;
+    null_data_members(type, 0, nulls);
+    for (uint64_t place : nulls)
+        b.store(word_at(b.offset(at, static_cast<int64_t>(place))),
+                b.integer(vir::Type::I64, -1));
+}
+
+/* [basic.start.static]/2: the zero-initialized static object `symbol` of
+   `type`: zeros but for its pointers to data members */
+void Lowering::zero_contents(Symbol symbol, Type type)
+{
+    OwnedArray<uint64_t> nulls;
+    null_data_members(type, 0, nulls);
+    if (nulls.empty())
+        return;
+    OwnedArray<uint8_t> bytes;
+    bytes.resize_zeroed(static_cast<uint32_t>(context.layout(type)->size));
+    for (uint64_t place : nulls)
+        vbytes_store_u64(bytes.data() + place, UINT64_MAX);
+    back_end.contents(symbol, bytes.data(), bytes.size(), {});
+}
+
+/* the constant of pointer to member type `type` at `offset` of a static
+   object's `bytes`, as the evaluator keeps it, made its representation */
+void Lowering::member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
+                                    OwnedArray<cc::RawRelocation> &relocations)
+{
+    uint8_t *at = bytes + offset;
+    uint64_t value = vbytes_load_u64(at);
+    if (!points_to_member_function(type)) {
+        vbytes_store_u64(
+            at, static_cast<uint64_t>(data_member_offset(type, value)));
+        return;
+    }
+    MemberFunctionWords made = member_function_words(type, value);
+    vbytes_store_u64(at, static_cast<uint64_t>(made.pointer));
+    vbytes_store_u64(at + adjustment_at,
+                     static_cast<uint64_t>(made.adjustment));
+    if (made.function)
+        relocations.append({.offset = offset,
+                            .reference = made.function->reference(),
+                            .addend = 0,
+                            .size = 8,
+                            .image_relative = false});
+}
+
+} // namespace cplusplus::sema2

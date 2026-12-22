@@ -28,10 +28,19 @@ ExpressionRules::type_identification(PostfixOperationTypeidOperation written)
             return type.failure();
         return typeid_value(at, *type, none_value);
     }
-    /* /3: "The expression is an unevaluated operand" (unless its type is
-       found to be a polymorphic class: nothing its analysis decides
-       differs then) */
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    /* /3: "The expression is an unevaluated operand", unless its type is
+       found to be a polymorphic class: analysed again then, for what it
+       uses */
+    {
+        Restore<uint32_t> unevaluated(context.unevaluated,
+                                      context.unevaluated + 1);
+        auto value = expression(operand);
+        if (!value)
+            return value.failure();
+        auto made = typeid_value(at, value->type(), *value);
+        if (!made || !made->identifies_dynamic_type())
+            return made;
+    }
     auto value = expression(operand);
     if (!value)
         return value.failure();

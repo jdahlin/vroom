@@ -104,7 +104,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     switch (builtin->id) {
     case BuiltinId::AddressOf: {
         /* (the built-in &, whatever the operand's class overloads) */
-        auto address = address_or_indirection(place, false, arguments[0]);
+        auto address =
+            built_in_address_or_indirection(place, false, arguments[0]);
         if (!address)
             return address.failure();
         return Optional<Expression>(*address);

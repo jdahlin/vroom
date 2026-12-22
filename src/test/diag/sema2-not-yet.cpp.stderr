@@ -1,3 +1,2 @@
-sema2-not-yet.cpp:6:1: error: -fsema2 does not analyse thread_local yet [basic.stc.thread]
 sema2-not-yet.cpp:10:28: error: -fsema2 does not analyse a local class yet [class.local]
 sema2-not-yet.cpp:11:1: error: -fsema2 does not analyse an unnamed-namespace-definition yet [namespace.unnamed]

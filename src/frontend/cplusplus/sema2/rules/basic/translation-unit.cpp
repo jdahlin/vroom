@@ -22,7 +22,11 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
        declarations." */
     for (syntax::Declaration d : written.declaration_seq().declarations())
         declaration(d);
-    TemplateRules(context).define_implicitly_used();
+    /* (each may use what the other defines) */
+    TemplateRules(context).define_awaited();
+    TemplateRules(context).define_constructed_members();
+    TemplateRules(context).define_awaited();
+    TemplateRules(context).define_constructed_members();
 }
 
 } // namespace cplusplus::sema2

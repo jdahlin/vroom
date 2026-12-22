@@ -30,6 +30,8 @@ struct InitializedEntity {
         Parameter,
         /* [expr.type.conv]/2: the result object of T(expression-list) */
         Temporary,
+        /* [expr.new]: the object of a new-expression */
+        Allocated,
         /* [class.base.init]: a base class subobject, of a mem-initializer */
         Base
     };
@@ -74,6 +76,9 @@ enum class OneArgument : uint8_t {
 class InitializationRules
 {
   public:
+    /* an object of class `c` is initialized at `at`: not of an abstract
+       class, but as a base class subobject */
+    Checked object_made(Location at, Class c);
     explicit InitializationRules(Context &context)
         : context(context), constants(context)
     {
@@ -86,6 +91,12 @@ class InitializationRules
             return context.location(entity.written);
         return entity.place.value_or(initializer.where());
     }
+    /* [stmt.return]/2: the result of type `returns`, initialized from a
+       return statement's operand */
+    Analysed<Expression> returned_value(Type returns, Expression operand);
+    /* [class.copy.elision]/3: the variable of automatic storage duration
+       the operand of a return, co_return or throw names is moved from */
+    static bool is_implicitly_movable(Expression operand);
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
         : context(context), constants(context), entity(entity)
@@ -145,11 +156,6 @@ class InitializationRules
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a
        copy of an argument of the class */
-    /* whether a constructor template of `c` would be chosen over its
-       implicit copy constructor for `arguments`, one of the class */
-    Analysed<bool>
-    template_beats_implicit_copy(Class c,
-                                 const ScratchFrame<Expression> &arguments);
     /* (`written` empty and `at` its place: an instantiation's) */
     Analysed<Expression> construct(SyntaxElement written, Location at, Class c,
                                    const ScratchFrame<Expression> &arguments,
@@ -170,9 +176,16 @@ class InitializationRules
     {
         return default_initialize(at, context.location(at), c);
     }
+    /* the default constructors a constructor of `of` calls for its
+       subobjects, but those `initialized` names, used at `at` */
+    Checked default_initialize_subobjects(
+        Class of, CheckedSpan<const Declaration> initialized, Location at);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
+    /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
+       `derived`, for the conversion at `at` */
+    Checked base_conversion(Location at, Class derived, Class base);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */
@@ -221,7 +234,17 @@ class InitializationRules
        type": the prvalue `made` of a class, with `type`'s cv-qualifiers */
     Analysed<Expression> of_type(Analysed<Expression> made, Type type);
 
+    /* [basic.def.odr]/7: `constructor` is called: its definition */
+    Checked use_constructor(Function constructor);
+    /* `constructor` called for `arguments`, converted by `sequences` when
+       there are some */
+    Analysed<Expression> constructor_call(
+        SyntaxElement written, Location at, Class c, Function constructor,
+        const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
+
   private:
+    Checked use_default_constructor(Class c, Location at);
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
     Checked complete(Type type);
     Analysed<Expression> designated_clause(SyntaxElement designation,
@@ -255,12 +278,6 @@ class InitializationRules
        another type, by a converting constructor */
     Analysed<Expression> user_converted(Class c, Type destination,
                                         Expression initializer);
-    /* `constructor` called for `arguments`, converted by `sequences` when
-       there are some */
-    Analysed<Expression> constructor_call(
-        SyntaxElement written, Location at, Class c, Function constructor,
-        const ScratchFrame<Expression> &arguments,
-        const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
     Analysed<Expression> temporary_bound(Type referred, Expression initializer);
     /* [dcl.init.list]/3.5, /3.7: a class's object by a constructor */
     Analysed<Expression> class_list_initialize(Class c, Expression list,
@@ -293,13 +310,13 @@ class InitializationRules
     [[gnu::cold, gnu::noinline]] Failed excess_elements(Location at);
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
-    Analysed<Expression> class_copy(Expression glvalue);
+    Analysed<Expression> class_copy(Class c, Expression from);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
-    /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
-       base class `base` a program necessitates, at `at` */
-    Checked base_conversion(Location at, Class derived, Class base);
     Checked pointer_base_conversion(Expression value, Type destination);
+    /* [dcl.init]/17.9 of a pointer to member ([conv.mem]) */
+    Analysed<Expression> member_pointer_conversion(Type declared,
+                                                   Expression initializer);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
                                             Expression initializer);
     /* [dcl.init]/17.9: no standard conversion sequence converts the

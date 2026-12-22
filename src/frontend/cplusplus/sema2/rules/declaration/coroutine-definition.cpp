@@ -315,7 +315,8 @@ Checked CoroutineRules::storage_function(Class promise, bool delete_,
                                          Optional<Function> *chosen)
 {
     Name name = Name::allocation(delete_, false);
-    auto found = MemberLookupRules(context).lookup(promise, name, at);
+    auto found = MemberLookupRules(context).lookup(
+        promise, name, context.enclosing_function()->where());
     if (!found)
         return found.failure();
     if (found->found.empty())
@@ -583,10 +584,14 @@ Checked CoroutineRules::finish(Context &context, Function function)
 {
     if (!function.is_coroutine())
         return done;
-    if (auto label = context.coroutine.label_address)
-        return context.ill_formed(*label, "ext:gnu_labels_as_values",
-                                  "the GNU address of label extension is not "
-                                  "allowed in coroutines");
+    Checked labels = done;
+    for (uint32_t i = context.coroutine.first_label_address;
+         i < context.label_addresses.size(); i++)
+        labels = context.ill_formed(
+            context.label_addresses[i], "ext:gnu_labels_as_values",
+            "the GNU address of label extension is not allowed in coroutines");
+    if (!labels)
+        return labels;
     if (auto array = context.coroutine.variable_length)
         return context.ill_formed(*array, "ext:clang_vla",
                                   "variable length arrays in a coroutine are "

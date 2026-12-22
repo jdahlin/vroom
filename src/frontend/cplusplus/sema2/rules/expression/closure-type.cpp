@@ -169,21 +169,18 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     Optional<Class> within;
     if (auto function = context_->as_function()) {
         within = function->member_of();
-        if (auto specialization = function->specialization())
+        if (auto specialization = function->specialization()) {
+            ScratchFrame<TemplateArgument> arguments(context.scratch);
+            for (uint32_t i = 0; i < specialization->argument_count(); i++)
+                arguments.append(specialization->argument(i));
             substitution.enclosing(specialization->of().depth(),
-                                   *specialization);
+                                   arguments.span());
+        }
     } else if (auto owner = context_->scope().owner()) {
         within = owner->as_class();
     }
-    if (within && within->is_closure()) {
-        (void)enclose(*within->closure(), substitution);
-    } else if (within) {
-        if (auto of_class = within->specialization()) {
-            substitution.enclosing(of_class->of().depth(), *of_class);
-            substitution.current_instantiation(
-                *of_class->of().pattern()->as_class(), *within);
-        }
-    }
+    if (within)
+        (void)enclose(*within, substitution);
     return true;
 }
 

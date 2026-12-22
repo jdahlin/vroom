@@ -33,6 +33,14 @@ ExpressionRules::contextually_converted(Location at, Expression e)
     auto value = InitializationRules(context).pointer_value(e);
     if (!value)
         return value.failure();
+    /* [dcl.init]/17.8: "Otherwise, if the initialization is
+       direct-initialization, the source type is std::nullptr_t, and the
+       destination type is bool, the initial value of the object being
+       initialized is false" */
+    if (value->type().fundamental_type() == FundamentalType::StdNullptrT)
+        return Optional<Expression>(ConversionRules(context).apply(
+            *value, Type::fundamental(FundamentalType::Bool),
+            {.operation = ConversionKind::Boolean}));
     return ConversionRules(context).arithmetic(
         *value, Type::fundamental(FundamentalType::Bool));
 }
@@ -65,55 +73,43 @@ Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
             dependent_operation(written, DependentForm::Logical,
                                 static_cast<uint8_t>(and_), *left, *right))
         return *dependent;
-    /* [over.match.oper]/2: an operand of class or enumeration type may
-       call an operator function */
-    if (left->type().as_class() || right->type().as_class()) {
-        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::BarBar;
-        if (and_)
-            op = PreprocessingOpOrPunc::AmpersandAmpersand;
-        auto called = overloaded_operator(parts.op, op, *left, *right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-        return context.not_yet(parts.op, "expr.log.and",
-                               "&& or || of a class operand");
-    }
-    auto l = contextually_converted(parts.left, *left);
-    if (!l)
-        return l.failure();
-    auto r = contextually_converted(parts.right, *right);
-    if (!r)
-        return r.failure();
-    /* clang: each operand that is not, then the operands */
-    if (!*l || !*r) {
-        if (!*l)
-            not_contextually_bool(left->where(), *left);
-        if (!*r)
-            not_contextually_bool(right->where(), *right);
-        return invalid_operands(parts.op, *left, *right);
-    }
-    return new (context) LogicalExpression(written, and_, **l, **r);
+    return logical_values(context.location(parts.op), and_, *left, *right);
 }
 
-/* the same of operands analysed already, made at `at` (an instantiation's
-   dependent operation) */
+/* the same of operands analysed already, the operator at `at` */
 Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
                                                      Expression left,
                                                      Expression right)
 {
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "expr.log.and",
-                               "&& or || of a class operand in an "
-                               "instantiation");
+    /* [over.match.oper]/2: an operand of class or enumeration type may
+       call an operator function */
+    if (overloadable(left) || overloadable(right)) {
+        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::BarBar;
+        if (and_)
+            op = PreprocessingOpOrPunc::AmpersandAmpersand;
+        auto called = overloaded_operator(at, op, left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        if (left.type().as_class() || right.type().as_class())
+            return context.not_yet(at, "expr.log.and",
+                                   "&& or || of a class operand");
+    }
     auto l = contextually_converted(at, left);
     if (!l)
         return l.failure();
     auto r = contextually_converted(at, right);
     if (!r)
         return r.failure();
-    if (!*l || !*r)
+    /* clang: each operand that is not, then the operands */
+    if (!*l || !*r) {
+        if (!*l)
+            not_contextually_bool(left.where(), left);
+        if (!*r)
+            not_contextually_bool(right.where(), right);
         return invalid_operands(at, left, right);
+    }
     return new (context) LogicalExpression(at, and_, **l, **r);
 }
 
@@ -132,11 +128,14 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    for (Expression operand : {*left, *right})
+        if (Checked used = not_member_function(operand); !used)
+            return used.failure();
     if (auto dependent = dependent_operation(written, DependentForm::Comma, 0,
                                              *left, *right))
         return *dependent;
     /* [over.match.oper]/2 */
-    if (left->type().as_class() || right->type().as_class()) {
+    if (overloadable(*left) || overloadable(*right)) {
         auto called = overloaded_operator(
             parts.op, PreprocessingOpOrPunc::Comma, *left, *right);
         if (!called)
@@ -269,6 +268,20 @@ Analysed<Expression> ExpressionRules::conditional_values(Location at,
        selected operand" */
     if (x == y && !x.as_pointer())
         return new (context) ConditionalChoice(at, **converted, *a, *b);
+    /* /7.4: "One or both of the second and third operands have
+       pointer-to-member type; pointer to member conversions ([conv.mem]),
+       function pointer conversions ([conv.fctptr]), and qualification
+       conversions ([conv.qual]) are performed to bring them to their
+       composite pointer type ([expr.type])." */
+    if (x.as_member_pointer() || y.as_member_pointer()) {
+        Expression l = *a;
+        Expression r = *b;
+        auto composite = composite_member_pointer(at, l, r);
+        if (!composite)
+            return composite.failure();
+        if (*composite)
+            return new (context) ConditionalChoice(at, **converted, l, r);
+    }
     /* /7.2: "The second and third operands have arithmetic or enumeration
        type; the usual arithmetic conversions are performed to bring them
        to a common type, and the result is of that type." */

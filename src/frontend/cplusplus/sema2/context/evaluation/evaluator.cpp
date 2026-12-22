@@ -231,7 +231,12 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         uint32_t counted = steps;
         result = outermost([&] {
             if (is_scalar_value(type) && !is_wide(type)) {
+                uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
+                /* [class.temporary]/4: its temporaries' destruction is part
+                   of the full-expression */
+                if (scalar && !end_full_expression(mark, init))
+                    return Evaluated{};
                 if (!scalar || !type.as_pointer() || !scalar.value)
                     return scalar;
                 return constant_address(scalar.value, init, none_value, {},

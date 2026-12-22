@@ -55,6 +55,6 @@ int main() {
   P("lt", lt(1, 2), lt(2, 1)); P("byref", byref()); P("recur", recur(0), recur(3)); P("refs", refs()); P("cond", condit(true), condit(false));
   P("stat", stat(), loop()); P("ce", ce(4), gu);
   auto noex = []() noexcept { return 1; }; P("nx", noexcept(noex()), noexcept(a.g(1)));
-  auto lr = [] () -> long { return 1; }; P("lr", sizeof(lr()));
+  auto lr = [] () -> long long { return 1; }; P("lr", sizeof(lr()));
   auto cp = [k]() mutable { return k++; }; auto cq = cp; cp(); cp(); P("copy", cp(), cq());
 }
