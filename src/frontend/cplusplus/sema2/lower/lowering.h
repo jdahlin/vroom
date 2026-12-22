@@ -277,7 +277,7 @@ class Lowering
                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign_wide(Expression e,
                                     codegen::gen::FunctionBuilder &b);
-    bool relocate(const StaticData &made,
+    bool relocate(const StaticBytes &made,
                   OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,

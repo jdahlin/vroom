@@ -151,6 +151,12 @@ class ConstantMemory
     {
         return numbers[i];
     }
+    /* (a number lives for the fold of one leaf: the search above is of a
+       leaf's numbers, not of a table's) */
+    void forget_numbers()
+    {
+        numbers.clear();
+    }
 
     /* one evaluation inside another (a variable's initializer) leaves the
        serials alone; the outermost starts them again */

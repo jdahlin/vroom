@@ -10,7 +10,7 @@
 namespace cplusplus::sema2
 {
 
-bool Evaluator::static_data(Expression init, Type type, struct StaticData &made)
+bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
 {
     auto layout = context.layout(type);
     if (!layout)
@@ -23,7 +23,7 @@ bool Evaluator::static_data(Expression init, Type type, struct StaticData &made)
 }
 
 bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
-                          struct StaticData &made)
+                          StaticBytes &made)
 {
     if (e.kind() == ExpressionKind::ValueInitialize)
         return zero_initializes(e.type());
@@ -82,13 +82,14 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
 
 EvaluationResult Evaluator::fold_leaf(Expression e)
 {
+    memory.forget_numbers();
     Restore<EvaluationPurpose> as(purpose, EvaluationPurpose::StaticData);
     return evaluate_condition(e);
 }
 
 /* a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
-                           struct StaticData &made)
+                           StaticBytes &made)
 {
     if (!is_scalar_value(type) || has_two_words(type.representation()) ||
         type.as_member_pointer())

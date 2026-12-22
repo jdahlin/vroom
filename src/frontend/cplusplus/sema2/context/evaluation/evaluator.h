@@ -36,7 +36,7 @@ enum class EvaluationPurpose : uint8_t {
 
 /* the bytes [impl.clang]'s fold made of an initializer, zeros where
    nothing was given, and the addresses among them */
-struct StaticData {
+struct StaticBytes {
     OwnedArray<uint8_t> bytes;
     struct Address {
         uint32_t offset = 0;
@@ -155,7 +155,7 @@ class Evaluator
     EvaluationResult probe_operand(Expression prvalue);
     /* [impl.clang]: `init` as the object of `type`, when every part folds
        (StaticData); false: code is to initialize it */
-    bool static_data(Expression init, Type type, struct StaticData &made);
+    bool static_data(Expression init, Type type, StaticBytes &made);
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
@@ -515,10 +515,9 @@ class Evaluator
         return {.jump = Jump::Failed};
     }
 
-    bool fold_part(Expression e, Type type, uint64_t offset,
-                   struct StaticData &made);
+    bool fold_part(Expression e, Type type, uint64_t offset, StaticBytes &made);
     bool fold_value(Expression e, Type type, uint64_t offset,
-                    struct StaticData &made);
+                    StaticBytes &made);
     EvaluationResult fold_leaf(Expression e);
     /* [impl.clang]: a pointer may be a number (StaticData) */
     bool numbers() const

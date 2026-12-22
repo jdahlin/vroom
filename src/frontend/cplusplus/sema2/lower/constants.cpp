@@ -175,10 +175,10 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
 
 /* the addresses among `made`'s bytes as relocations; none: one has no
    symbol (refused) */
-bool Lowering::relocate(const StaticData &made,
+bool Lowering::relocate(const StaticBytes &made,
                         OwnedArray<cc::RawRelocation> &relocations)
 {
-    for (const StaticData::Address &address : made.addresses) {
+    for (const StaticBytes::Address &address : made.addresses) {
         auto target = designated_symbol(address.at, address.where);
         if (!target)
             return false;
@@ -224,7 +224,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         }
     auto initializer = v.initializer();
     /* (a pointer that is a number) */
-    StaticData folded;
+    StaticBytes folded;
     if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
         if (conditions.static_data(*initializer, type, folded) &&
             folded.addresses.empty()) {
