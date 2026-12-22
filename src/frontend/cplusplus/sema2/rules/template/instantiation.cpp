@@ -756,9 +756,17 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 if (!made_substituted)
                     return made_substituted.failure();
                 Optional<Type> made = *made_substituted;
-                if (!made || !made->as_class())
-                    return context.not_yet(pattern.where(), "temp.inst",
-                                           "a dependent base initialized");
+                if (!made)
+                    return context.ill_formed(
+                        target.where(), "class.base.init",
+                        "a constructor initializer invalid with the "
+                        "template's arguments");
+                /* [class.base.init]/2 (clang's words) */
+                if (!made->as_class())
+                    return context.ill_formed(
+                        target.where(), "class.base.init",
+                        "constructor initializer '{}' does not name a class",
+                        *made);
                 Class subobject = *made->as_class();
                 Class whole = *used.object_class();
                 bool base_of = subobject == whole ||
@@ -1586,6 +1594,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             if (auto f = member.as_function();
                 f && (f->inherited_from() || f->is_implicit()))
                 continue;
+            Restore<bool> hard(substitution.diagnoses_access, true);
             if (Checked checked =
                     instantiate_member(substitution, made, member);
                 !checked)

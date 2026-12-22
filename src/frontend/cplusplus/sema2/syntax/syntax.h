@@ -602,9 +602,18 @@ inline PtrOperator abstract_ptr_operator(PointerAbstractDeclarator d)
 {
     return {d[0]};
 }
+/* [dcl.name]/1: the ptr-operator of an abstract-pack-declarator written
+   `&...` ({}: another form) */
+inline SyntaxElement abstract_pack_operator(PtrAbstractDeclarator d)
+{
+    if (d.size() != 2 || !d[1].is(PreprocessingOpOrPunc::Ellipsis))
+        return {};
+    return d[0];
+}
 inline SyntaxElement abstract_inner(PointerAbstractDeclarator d)
 {
-    if (d.size() < 2)
+    /* (an abstract-pack-declarator's `...` is none) */
+    if (d.size() < 2 || d[1].is(PreprocessingOpOrPunc::Ellipsis))
         return {};
     return d[1];
 }
@@ -1614,6 +1623,37 @@ inline SyntaxElement unparsed_statements(CompoundStatement written)
         if (e.is(SyntaxKind::Unparsed))
             return e;
     return {};
+}
+/* [temp.res]/5: what a statement the parse kept as tokens reads as, a
+   declaration whose type is `first`::...::name without typename (none:
+   another): the tokens `first` :: name declarator-name */
+struct UntypedDeclaration {
+    SyntaxElement first, name;
+};
+inline UntypedDeclaration untyped_declaration(SyntaxElement written)
+{
+    UntypedDeclaration found;
+    if (!written.is(SyntaxKind::Unparsed))
+        return found;
+    uint32_t position = 0;
+    SyntaxElement first, last;
+    SyntaxRef kept(written);
+    for (uint32_t t = kept.first_token().index(); t < kept.end_token().index();
+         t++) {
+        SyntaxElement e = SyntaxElement::from_token(TokenIndex(t));
+        bool odd = position++ % 2 != 0;
+        if (odd && e.is(PreprocessingOpOrPunc::ColonColon))
+            continue;
+        /* (two names with no :: between them) */
+        if (odd && position > 3 && e.is_identifier())
+            return {.first = first, .name = last};
+        if (odd || !e.is_identifier())
+            break;
+        if (!first)
+            first = e;
+        last = e;
+    }
+    return found;
 }
 /* [ext:gnu_statement_expressions]: the last statement of `written` when it
    is an expression-statement with an expression */

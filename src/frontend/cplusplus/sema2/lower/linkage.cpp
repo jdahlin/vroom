@@ -57,6 +57,7 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
     TemplateArgument argument = of.argument(i);
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
+    case TemplateArgumentKind::DependentTemplate:
         return local_type(of.argument_type(i));
     case TemplateArgumentKind::Value: {
         Type type = of.argument_type(i);
@@ -72,7 +73,6 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
     }
     case TemplateArgumentKind::Template:
         return entity(of.argument_template(i));
-    case TemplateArgumentKind::DependentTemplate:
     case TemplateArgumentKind::Pack:
         return local_arguments(of.elements(i));
     case TemplateArgumentKind::Expression:

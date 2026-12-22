@@ -374,8 +374,11 @@ ExpressionRules::named_cast(PostfixOperation at,
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
-    Restore<bool> implied(context.typename_implied, true);
-    auto to = DeclarationRules(context).type_id(written.type_id());
+    /* [temp.res]/5: the type-id alone, not the operand */
+    auto to = [&] {
+        Restore<bool> implied(context.typename_implied, true);
+        return DeclarationRules(context).type_id(written.type_id());
+    }();
     if (!to)
         return to.failure();
     auto operand = operand_of_target(written.operand());

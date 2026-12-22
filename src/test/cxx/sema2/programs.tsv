@@ -216,7 +216,7 @@ basic.lookup.argdep-overloads-beside-template	compiles
 basic.lookup.argdep.sfinae-not-found	compiles
 basic.lookup.classref-qualifier-found-in-object-class	not-yet	class.qual
 basic.lookup.elab-mem-initializer	compiles
-basic.lookup.qual.enumeration-through-alias	not-yet	temp.names
+basic.lookup.qual.enumeration-through-alias	compiles
 basic.scope.enum-member-enumerator-in-member-body	compiles
 basic.scope.hiding-by-using-enumerator	compiles
 basic.scope.hiding-class-then-function-template	not-yet	basic.scope.hiding
@@ -951,7 +951,7 @@ deduction-guide-attributes	not-yet	ext:clang_deduction_guide_attributes
 deduction-guide-non-template	not-yet	over.match.class.deduct
 deduction-guide-pack-before-own-pack	compiles
 deduction-guide	compiles
-deduction-pack-before-last-parameter	not-yet	dcl.name
+deduction-pack-before-last-parameter	compiles
 deduction-pointer-argument-template-id-parameter	compiles
 default-args-merge-names	compiles
 default-argument-class-template-constructor	compiles
@@ -1003,7 +1003,7 @@ deleted-default-constructor-in-friend	compiles
 deleted-special-members	compiles
 dependent-allocation-size-body	compiles
 dependent-call-declared-after-template	compiles
-dependent-decltype	not-yet	dcl.type.simple
+dependent-decltype	compiles
 dependent-pointer-to-member	compiles
 dependent-sizeof-bound	compiles
 dependent_template_nns	compiles
@@ -1845,7 +1845,7 @@ noncopyable-base	compiles
 nontype-dependent-parameter-type	compiles
 nontype-member-pointer-overload	compiles
 nontype-member-pointer-template	compiles
-nontype-pack-abstract-declarator	not-yet	dcl.name
+nontype-pack-abstract-declarator	compiles
 noreturn-call-last-with-landing-pad	compiles
 noreturn-member-definition	compiles
 noreturn-unreachable-code	compiles
@@ -1918,7 +1918,7 @@ old-dependent-member-params	compiles
 old-empty-base-assign	compiles
 old-empty-inline-variable	compiles
 old-empty-member-copy	compiles
-old-empty-pack-constexpr	not-yet	dcl.name
+old-empty-pack-constexpr	compiles
 old-enable-if-overloads	compiles
 old-enum-class-no-conversion	compiles
 old-enumerator-prvalue	compiles
@@ -2186,7 +2186,7 @@ pack-element-mismatch-and-base	compiles
 pack-expansion-pattern-sfinae	compiles
 pack-in-function-parameter-type	compiles
 pack-initializes-scalar	compiles
-pack-not-last	not-yet	dcl.name
+pack-not-last	compiles
 pack-one-or-no-initializer	compiles
 pack-return-types	compiles
 packed-bases	compiles
@@ -2384,6 +2384,7 @@ sema2-dependent-call	compiles
 sema2-dependent-default	compiles
 sema2-dependent-names-declarations	compiles
 sema2-dependent-names-expressions	compiles
+sema2-dependent-names-mangling	compiles
 sema2-dependent-names-members	compiles
 sema2-dependent-names-types	compiles
 sema2-dependent-sizeof	compiles
@@ -2974,7 +2975,7 @@ temp.over.link.partial-constraint-parameter-position	compiles
 temp.over.link.sfinae-return	compiles
 temp.param-function-type-substituted	compiles
 temp.param.ctad-nttp	compiles
-temp.param.declarator-forms-dependent	not-yet	dcl.name
+temp.param.declarator-forms-dependent	compiles
 temp.param.declarator-forms	compiles
 temp.param.qualified-type-constraint	compiles
 temp.param.redeclaration-defaults	compiles
@@ -3113,7 +3114,7 @@ user-sqrt-not-folded	not-yet	conv.double
 using-access-friend-of-intervening-base	compiles
 using-access-through-derived	compiles
 using-access	compiles
-using-base-member-template-hidden	not-yet	dcl.type.simple
+using-base-member-template-hidden	compiles
 using-conversion-function	compiles
 using-declaration-after-template-and-directive	compiles
 using-declaration-class-template	compiles

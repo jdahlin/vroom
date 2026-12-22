@@ -1377,7 +1377,7 @@ class FunctionScope
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
-          entered(context)
+          entered(context), untyped(context.typename_implied, false)
     {
         context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
@@ -1400,6 +1400,8 @@ class FunctionScope
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;
+    /* [temp.res]/5: a body's statements imply no typename */
+    Restore<bool> untyped;
 };
 
 /* while it lives, analysis is in no function (an unrelated context,

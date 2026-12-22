@@ -235,6 +235,8 @@ class Mangler
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
+    void dependent_member(const Type::DependentNameParts &parts);
+    bool template_prefix(Type named);
     /* whether two types of dependent expressions are one, written apart */
     bool same_encoding(Type a, Type b);
     void write_in_full(Type written, common::Buffer *to);
@@ -264,6 +266,8 @@ class Mangler
         bool leveled = false;
         /* a template template-parameter's name */
         Optional<TemplateParameterPosition> parameter;
+        /* a dependent <template-prefix>, `type` its member's name */
+        bool prefix = false;
     };
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */

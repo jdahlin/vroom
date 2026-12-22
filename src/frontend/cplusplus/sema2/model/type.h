@@ -304,12 +304,12 @@ class MemberPointerType;
 class ComplexType;
 class VectorType;
 
-/* a fundamental type, a class type ([basic.compound]/1.4) or a compound
-   type of its storage */
 /* the class-key or enum keyword of an elaborated-type-specifier (class and
    struct name the same classes, [dcl.type.elab]/3) */
 enum class ElaboratedKeyword : uint8_t { None, Class, Union, Enum };
 
+/* a fundamental type, a class type ([basic.compound]/1.4) or a compound
+   type of its storage */
 class Type
 {
   public:

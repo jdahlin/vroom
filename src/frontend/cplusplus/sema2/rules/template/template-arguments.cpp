@@ -459,9 +459,12 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
     case TemplateParameterKind::Type: {
         /* [temp.arg]/2: "In a template-argument, an ambiguity between a
            type-id and an expression is resolved to a type-id" */
-        if (!argument.is_token() &&
-            !cplusplus::TypeId::accepts(argument.kind()) &&
-            !SimpleTypeSpecifier::accepts(argument.kind()))
+        bool literal =
+            argument.is_token() &&
+            syntax_ambient->tokens[argument.token()].kind == TokenKind::Literal;
+        if (literal || (!argument.is_token() &&
+                        !cplusplus::TypeId::accepts(argument.kind()) &&
+                        !SimpleTypeSpecifier::accepts(argument.kind())))
             return context.ill_formed(argument, "temp.arg.type",
                                       "template argument for template type "
                                       "parameter must be a type");

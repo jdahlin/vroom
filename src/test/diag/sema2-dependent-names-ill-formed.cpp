@@ -36,3 +36,26 @@ template <class T> void T::g() {}
 template <class T> int T::y = 1;
 /* [enum.udecl]/1 */
 template <class T> void used() { using enum T::E; }
+/* [temp.dep.candidate]: declared after the template's definition, seen by
+   argument-dependent lookup alone */
+template <class T> int late(T t) { return l2(t); }
+namespace Late { struct Arg {}; }
+int l2(Late::Arg);
+int r = late(Late::Arg());
+/* [class.base.init]: a dependent mem-initializer that names no class */
+struct Bases { using Q = int; using Base = S::C; };
+template <class T> struct Init : T::Base { Init() : T::Base(), T::Q(2) {} };
+Init<Bases> init;
+/* [temp.res]/5: a statement's type without typename, in a cast's operand
+   too */
+template <class T> int untyped() { T::T y; return 0; }
+template <class T> int untyped_lambda() {
+    return static_cast<int>([] { T::T x; return 0; }());
+}
+/* [temp.deduct]/8, [class.access]: outside deduction, the member */
+class Hidden { using type = int; };
+template <class T> struct Uses { typename T::type x; };
+Uses<Hidden> uses;
+/* [expr.prim.id.qual]: an alias template's type with no members */
+template <class T> using Same = T;
+int no_members = Same<int>::y;

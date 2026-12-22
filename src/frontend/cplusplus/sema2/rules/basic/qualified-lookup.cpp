@@ -275,9 +275,19 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 before.arguments = written_arguments(context, *of, component);
                 continue;
             }
+            /* [basic.lookup.qual]/1: an alias template's
+               enumeration */
+            if (auto e = named->as_enumeration()) {
+                region = QualifiedRegion::of_enumeration(*e);
+                before.levels++;
+                continue;
+            }
             if (!named->as_class())
-                return context.not_yet(id, "temp.names",
-                                       "a template-id of a non-class");
+                return context.ill_formed(
+                    id, "expr.prim.id.qual",
+                    "'{}' cannot be used prior to '::' because it has no "
+                    "members",
+                    *named);
             /* [temp.inst]/2: its members are looked up */
             if (Checked made = TemplateRules(context).complete(*named); !made)
                 return made.failure();

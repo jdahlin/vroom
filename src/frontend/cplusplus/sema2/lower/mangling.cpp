@@ -626,9 +626,21 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         template_name(context.named_template(argument));
         return;
     /* (its <nested-name>) */
-    case TemplateArgumentKind::DependentTemplate:
-        type(context.bound_type(argument.type));
+    /* [impl.clang]: an <unresolved-name>, sr <type> <source-name> */
+    case TemplateArgumentKind::DependentTemplate: {
+        Type member = context.bound_type(argument.type);
+        if (template_prefix(member))
+            return;
+        auto named = member.as_dependent_name();
+        unresolved_scope(named->qualifier, {});
+        source_name(named->name);
+        /* (and a candidate, as a <template-prefix> of it is) */
+        candidates.append({.is_type = true,
+                           .type = argument.type,
+                           .leveled = in_constraint,
+                           .prefix = true});
         return;
+    }
     /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
        E", an argument pack */
     case TemplateArgumentKind::Pack:
@@ -826,6 +838,47 @@ void Mangler::non_type_parameter_type(const TemplateParameter &parameter)
     if (parameter.type_constraint)
         placeholder_constraint = context.expression(*parameter.type_constraint);
     type(context.bound_type(parameter.type));
+}
+
+/* the qualifier and name of a member of a dependent type, and the
+   arguments of its template-id; of one with arguments, the
+   <template-prefix> before them is a substitution candidate of its own */
+void Mangler::dependent_member(const Type::DependentNameParts &parts)
+{
+    if (!parts.arguments) {
+        nested_prefix(parts.qualifier);
+        source_name(parts.name);
+        return;
+    }
+    Type named = context.dependent_name_type(parts.qualifier, parts.name, {});
+    if (!template_prefix(named)) {
+        nested_prefix(parts.qualifier);
+        source_name(parts.name);
+        candidates.append({.is_type = true,
+                           .type = named.stored(),
+                           .leveled = in_constraint,
+                           .prefix = true});
+    }
+    written_args(context.specialization(*parts.arguments), 0, UINT32_MAX);
+}
+
+/* ... `named` written before as a <template-prefix> */
+bool Mangler::template_prefix(Type named)
+{
+    if (in_full)
+        return false;
+    Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
+    size_t number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.prefix &&
+            equivalent(context, context.bound_type(candidate.type), named) ==
+                Equivalence::Same) {
+            writer.substitution(number);
+            return true;
+        }
+        number++;
+    }
+    return false;
 }
 
 void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
@@ -1279,7 +1332,7 @@ bool Mangler::substitution(Type written)
     Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type &&
+        if (candidate.is_type && !candidate.prefix &&
             (!levels || candidate.leveled == in_constraint) &&
             (candidate.type == written.stored() ||
              (dependent &&
@@ -1294,7 +1347,7 @@ bool Mangler::substitution(Type written)
         return false;
     number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type) {
+        if (candidate.is_type && !candidate.prefix) {
             Type earlier = context.bound_type(candidate.type);
             if (may_name_expression(earlier) &&
                 same_encoding(earlier, written)) {
@@ -1582,8 +1635,7 @@ void Mangler::nested_prefix(Type qualifier)
     if (auto inner = qualifier.as_dependent_name()) {
         if (substitution(qualifier))
             return;
-        nested_prefix(inner->qualifier);
-        dependent_unqualified(*inner);
+        dependent_member(*inner);
         candidates.append({.is_type = true,
                            .type = qualifier.stored(),
                            .leveled = in_constraint});
@@ -1903,8 +1955,7 @@ void Mangler::compound_type(Type written)
             break;
         }
         writer.write(itanium::Terminal::NNestedName);
-        nested_prefix(dependent->qualifier);
-        dependent_unqualified(*dependent);
+        dependent_member(*dependent);
         writer.write(itanium::Terminal::EEnd);
         return;
     }

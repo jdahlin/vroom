@@ -122,11 +122,14 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         syntax::new_expression_parts(written);
     DeclarationRules declarations(context);
     Analysed<DeclarationRules::NewType> named = Failed{Failure::Diagnosed};
-    Restore<bool> implied(context.typename_implied, true);
-    if (syntax_parts.new_type_id)
-        named = declarations.new_type_id(syntax_parts.new_type_id);
-    else
-        named = declarations.new_parenthesized_type(syntax_parts.type_id);
+    {
+        /* [temp.res]/5: the type-id alone, not the initializer */
+        Restore<bool> implied(context.typename_implied, true);
+        if (syntax_parts.new_type_id)
+            named = declarations.new_type_id(syntax_parts.new_type_id);
+        else
+            named = declarations.new_parenthesized_type(syntax_parts.type_id);
+    }
     if (!named)
         return named.failure();
     NewParts parts{.written = written,

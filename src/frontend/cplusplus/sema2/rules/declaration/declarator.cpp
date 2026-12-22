@@ -508,6 +508,10 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 {
     return syntax::PtrAbstractDeclarator(written).visit(Overloaded{
         [&](syntax::PtrAbstractDeclarator d) -> Analysed<Type> {
+            /* [dcl.name]/1: an abstract-pack-declarator, `&...`; that it is
+               a pack is the parameter-declaration's to know */
+            if (SyntaxElement packed = syntax::abstract_pack_operator(d))
+                return abstract_declarator(packed, specified, composed);
             return context.not_yet(d, "dcl.name", "this abstract-declarator");
         },
         [&](syntax::PtrOperator op) -> Analysed<Type> {
@@ -1370,7 +1374,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
            their region is the declarator's) */
         parameter.type = meaning->type;
         id = meaning->id;
-        pack = pack || meaning->pack;
+        pack = pack || meaning->pack || syntax::declares_pack(written);
     }
     if (generic) {
         if (!parameter.type.has_placeholder())

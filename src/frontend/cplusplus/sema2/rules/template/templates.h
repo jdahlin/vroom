@@ -709,6 +709,9 @@ class Substitution
     }
     /* ... whether another kind of member was named, which is left */
     bool names_member = false;
+    /* a class's declarations instantiated: a member named without access
+       is an error there, not a candidate left out ([temp.deduct]/8) */
+    bool diagnoses_access = false;
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
     /* [temp.mem]/1: `named` is or is in a specialization, for arguments

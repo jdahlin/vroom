@@ -164,22 +164,32 @@ current; it is where work resumes.
     value-dependent narrowing.
 - **Next action**: conditional operator, composite types and the arithmetic
   types (long double, _Float16, complex, __int128, _BitInt, _Atomic).
-- **Refused in dependent names** (each names the other feature): a friend
-  member template of a dependent class (friends); a local enumeration of
-  dependent values (local entities); a using-enum-declaration in a class
-  template and an elaborated-enum-specifier of a simple-template-id
-  (enumerations); a pack expansion in a mem-initializer (variadics); the
-  address of a conversion function beside conversion function templates
-  ([over.over]); a template named without arguments in a class with
-  dependent bases (-fms-compatibility); an invalid requirement in a class
-  template's member ([expr.prim.req]); a concept-id invalid in a
-  constraint's normal form; a lambda default template argument naming a
-  local class object; a member template beside a using-declaration's of the
-  same parameters and another template-head length.
+- **Left in dependent names** (each refuses):
+  - another feature: a friend member template of a dependent class
+    (friends); a local enumeration of dependent values (local entities); a
+    pack expansion in a mem-initializer (variadics); a concept-id or a
+    variable template-id invalid in a constraint (its parameter mapping), a
+    constrained alias template and a dependent type-constraint
+    (constraints); a constrained generic lambda in a template (lambdas).
+  - of this feature, not done: the address of a conversion function beside
+    conversion function templates ([over.over]); a template named without
+    arguments in a class with dependent bases (-fms-compatibility); an
+    invalid requirement in a class template's member ([expr.prim.req]); a
+    lambda default template argument naming a local class object; a member
+    template beside a using-declaration's of the same parameters and another
+    template-head length; a member enumeration of a dependent enum-base
+    declared, then defined, in its class; a member enumeration defined with
+    C linkage; the type of a dependent expression substituted for `auto`
+    (`dcl.spec.auto.postponed-hidden-friend-multi`); a redeclaration whose
+    return type is a dependent expression ([temp.over.link]); a signature
+    with some dependent expressions ([abi:expressions], four programs).
+- **Wrong symbols** (compile, `sema2-run -O0`, seven `abi.mangle-*`-like
+  programs): an alias template written in a signature's expression is
+  expanded; a qualifier's template-id that substitution made a class loses
+  the levels and `E` it was written with (`sr5checkIilE`, clang
+  `sr5checkIilEE`).
 - **Open dependencies**:
   - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
-  - vtest: `vtest sema2 -k PAT` crashes in `driver::predef_build`
-    (`buffer_append`); the whole suite runs.
   - codegen: an explicit instantiation's constructors and destructors are
     not in clang's C5/D5 comdat groups.
   - declarations: a qualified enum-head-name is refused outside an explicit
@@ -197,13 +207,15 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 529 agree, 0 wrong; 2,910 of 3,376 programs
-  compile, 465 not yet, 1 rejected; `sema2-run -O2` all pass (also with
-  VIR's verifiers), `-O0` 33 differ in symbols; `sema2-claims` 1 file
+- **Results**: `vtest sema2` 533 agree, 0 wrong; 2,951 of 3,377 programs
+  compile, 425 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+  VIR's verifiers), `-O0` 37 differ in symbols; `sema2-claims` 1 file
   differs; `diag` and `cxx-run` pass at -O0 and -O2; `--check all`,
-  spec-refs, spec-anchors and g++-14 clean.  `-fsyntax-only` takes up to
-  1.5% more instructions and up to 5% more peak memory (12 to 12.6 MB) than
-  the branch's `build/base/v++`.
+  spec-refs, spec-anchors and g++-14 clean.  `-fsyntax-only` against the
+  branch's `build/base/v++`: `headers.cpp` 1.8% more instructions (58 fewer
+  diagnostics, more analysed), the vector programs 1.5% (dependence checks
+  in instantiation), the others under 0.2%; peak memory up to 3% (0.4 MB,
+  most of it the binary's 127 kB of new code).
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
@@ -247,8 +259,6 @@ Types ([temp.res], [dcl.type.simple], [dcl.type.elab])
 - [x] T4 elaborated-type-specifier of a dependent qualified name, class-key
   and `enum`; with simple-template-id; agreement of the key at instantiation
   (/2: typedef-name is ill-formed, /3)
-  (an elaborated-type-specifier that names a simple-template-id of an
-  enum is refused: enumerations)
 - [x] T5 functional cast `typename Q::name(…)` and `{…}`
 - [x] T6 [temp.dep.type]/1-3: the current instantiation by injected name,
   `A<params>`, equivalent arguments, nested class through it, partial
@@ -302,8 +312,6 @@ Declarations and other places
   (`template<class U> friend class A<T>::B;`, a friend member template of a
   dependent class, is refused: friends; clang turns access control off)
 - [x] D5 member using of an enumerator, `using enum` of a dependent name
-  (`using enum` of a non-dependent enumeration in a class template is
-  refused: enumerations)
 - [x] D6 the same names in requires-expressions, decltype, noexcept, default
   arguments, default member initializers, lambdas
 
@@ -311,13 +319,14 @@ Lookup ([temp.res]/9, [temp.dep.candidate], [temp.nondep])
 - [x] L1 non-dependent names bound at the definition: names declared later are
   not found
 - [x] L2 dependent calls: definition context plus ADL at instantiation
-  (`a name declared after the template's definition in a nearer scope`)
 - [x] L3 [temp.dep]/4: dependent bases are not examined by unqualified lookup
 - [x] L4 [temp.local]: injected-class-name as template-name; hiding of
   template-parameter names by base members (/9)
 
 Mangling ([abi:mangle.name], unresolved-name)
 - [x] M1 dependent types with template-ids, decltype qualifiers
+- [ ] M3 alias templates in a signature's expressions, a substituted
+  qualifier's written levels (Wrong symbols above)
 - [x] M2 dependent expressions: scoped names with arguments, member access,
   operators, conversions, destructors
 

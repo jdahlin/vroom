@@ -1195,7 +1195,8 @@ Checked DeclarationRules::non_type_parameter(
             return meaning.failure();
         type = meaning->type;
         id = meaning->id;
-        pack = pack || meaning->pack;
+        /* (an abstract-pack-declarator's `...` declares no name) */
+        pack = pack || meaning->pack || syntax::declares_pack(written);
     }
     /* /10: "A non-type template-parameter of type 'array of T' or of
        function type T is adjusted to be of type 'pointer to T'" */

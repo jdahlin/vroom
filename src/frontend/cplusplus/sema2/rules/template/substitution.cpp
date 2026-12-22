@@ -414,7 +414,12 @@ Substituted<Type> Substitution::member_type(Type written)
        substitution process.": a member the substitution's context may not
        name makes the type invalid (reported by none of this; the trap
        keeps the access rule's message out) */
-    {
+    if (diagnoses_access && !context.is_trapping()) {
+        if (Checked checked =
+                AccessRules(context).accessible_found(point, *found);
+            !checked)
+            return checked.failure();
+    } else {
         Diagnostics::Trap trap(context);
         Checked checked = AccessRules(context).accessible_found(point, *found);
         if (!checked && trap.sprung())
