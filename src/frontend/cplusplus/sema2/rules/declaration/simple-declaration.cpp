@@ -775,6 +775,14 @@ Checked DeclarationRules::merge_default_arguments(Function function,
         if (parameter.has_default)
             return context.ill_formed(later.where, "dcl.fct.default",
                                       "redefinition of default argument");
+        /* /6: "Default arguments for a member function of a class template
+           shall be specified on the initial declaration of the member
+           function within the class template." */
+        if (context.nesting.member_defined &&
+            Declaration(function).is_pattern())
+            return context.ill_formed(later.where, "dcl.fct.default",
+                                      "a default argument added outside the "
+                                      "class template");
         context.set_default_argument(function, at, later.default_argument);
     }
     bool defaulted = false;
