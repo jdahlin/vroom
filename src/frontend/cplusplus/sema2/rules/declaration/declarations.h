@@ -964,6 +964,7 @@ class DeclarationRules
        class is complete) */
     Optional<MemberFunctionBody>
     member_template(syntax::TemplateDeclaration written);
+    void add_visibility(Declaration declared, const AttributeEffects &effects);
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
     /* (in a class, a function's definition waits for the class to be

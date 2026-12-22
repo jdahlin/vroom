@@ -1290,7 +1290,7 @@ extern-template-after-use	compiles
 extern-template-attribute-qualified	compiles
 extern-template-before-renamed-definition	compiles
 extern-template-member-specialization	not-yet	dcl.spec.auto
-extern-template-members	not-yet	temp.explicit
+extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
@@ -3019,7 +3019,7 @@ template-constructor-initializers	compiles
 template-declared-after-instantiation	compiles
 template-deduction-derived-pointer	compiles
 template-dependent-names	compiles
-template-explicit-attributes	not-yet	temp.explicit
+template-explicit-attributes	compiles
 template-explicit	compiles
 template-function-attribute-list	not-yet	ext:gnu_attributes
 template-id-bases	compiles
@@ -3350,7 +3350,7 @@ virtual-implicit-callee	compiles
 virtual-operator	compiles
 virtual-override-less-cv-qualified-return	compiles
 virtual-thunks	compiles
-visibility-explicit-instantiation	not-yet	temp.explicit
+visibility-explicit-instantiation	compiles
 vla-parameter	not-yet	ext:clang_vla
 vla-type-ids	not-yet	ext:clang_vla
 void-t-detection	compiles

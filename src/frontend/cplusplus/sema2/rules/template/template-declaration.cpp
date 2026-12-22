@@ -490,6 +490,17 @@ DeclarationRules::member_function_template_declared(
                               .body = syntax::FunctionBody()};
 }
 
+/* [ext:gnu_attributes]: the visibility an explicit instantiation asks for
+   its symbols */
+void DeclarationRules::add_visibility(Declaration declared,
+                                      const AttributeEffects &effects)
+{
+    SymbolAttributes asked;
+    asked.visibility = effects.symbol.visibility;
+    if (!(asked == SymbolAttributes()))
+        declared.add_symbol_attributes(context, asked);
+}
+
 /*
  * [temp.explicit]/2:
  *
@@ -512,11 +523,6 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                                      "this explicit-instantiation");
         },
         [&](SimpleDeclaration d) {
-            if (d.attribute_specifier_seq()) {
-                result = context.not_yet(d, "temp.explicit",
-                                         "this explicit-instantiation");
-                return;
-            }
             Restore<bool> template_ids(instantiating, true);
             SyntaxElement list = syntax::init_declarator_list(d);
             /* [temp.spec]/6: "The usual access checking rules do not apply
@@ -536,6 +542,21 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             if (!type) {
                 result = type.failure();
                 return;
+            }
+            /* [ext:gnu_attributes]: before the declaration as among its
+               specifiers; of what they ask, the symbols' visibility */
+            if (Checked checked =
+                    attributes(context, d.attribute_specifier_seq(),
+                               AttributeSubject::Declared, specifiers.effects);
+                !checked) {
+                result = checked.failure();
+                return;
+            }
+            if (!(specifiers.effects.symbol.without_visibility() ==
+                  SymbolAttributes())) {
+                result = no_effects(context, specifiers.effects);
+                if (!result)
+                    return;
             }
             /* /3: "An explicit instantiation shall not use a
                storage-class-specifier ... An explicit instantiation of a
@@ -583,9 +604,11 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                                              "this explicit-instantiation");
                     return;
                 }
-                if (c->explicitly() != Explicitly::Specialized)
+                if (c->explicitly() != Explicitly::Specialized) {
                     result = may_instantiate(d, *c, c->explicitly(), qualified,
                                              definition);
+                    add_visibility(*c, specifiers.effects);
+                }
                 if (result)
                     result = explicitly_instantiated_class(*c, d, definition);
                 return;
@@ -800,10 +823,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
                 member = found->as_variable();
         if (member && member->instantiated_from() &&
             member->type() == meaning->type) {
-            SymbolAttributes asked;
-            asked.visibility = specifiers.effects.symbol.visibility;
-            if (!(asked == SymbolAttributes()))
-                member->add_symbol_attributes(context, asked);
+            add_visibility(*member, specifiers.effects);
             return explicitly_instantiated_member(*member, definition);
         }
         return context.not_yet(meaning->id, "temp.explicit",
@@ -836,6 +856,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
                             static_cast<bool>(qualified_id), definition);
         !may)
         return may;
+    add_visibility(*chosen, specifiers.effects);
     /* /14: "An explicit instantiation declaration shall not name a
        specialization of a template with internal linkage." */
     if (!definition && chosen->has_internal_linkage())
