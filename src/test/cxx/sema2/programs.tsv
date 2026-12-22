@@ -1421,7 +1421,7 @@ gnu-labels-always-inline	compiles
 gnu-libcxx-attributes	compiles
 gnu-library-builtin-noexcept	compiles
 gnu-local-labels	compiles
-gnu-null	not-yet	expr.prim
+gnu-null	compiles
 gnu-overflow-builtins	compiles
 gnu-packed-class	compiles
 gnu-pure-noescape	compiles
@@ -1965,7 +1965,7 @@ old-nested-destructors	compiles
 old-nested-lists	compiles
 old-nothrow-traits	compiles
 old-null-casts	compiles
-old-null-macro	not-yet	expr.prim
+old-null-macro	compiles
 old-nullptr-args	compiles
 old-ooc-member-class	compiles
 old-ooc-member-template-overloads	compiles
@@ -2413,6 +2413,7 @@ sema2-enable-if	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
+sema2-explicit-arguments-many-templates	compiles
 sema2-explicit-instantiation-members	compiles
 sema2-explicit-instantiation	compiles
 sema2-explicit-specialization-members	compiles
@@ -2436,6 +2437,7 @@ sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
 sema2-gnu-abi-tag	compiles
+sema2-gnu-null	compiles
 sema2-half-atomics	compiles
 sema2-half-builtins	compiles
 sema2-half-excess	compiles

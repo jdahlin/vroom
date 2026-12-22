@@ -691,7 +691,7 @@ class ExpressionRules
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
         bool qualified = false);
-    using ExplicitEnds = std::array<uint32_t, 16>;
+    using ExplicitEnds = std::array<uint32_t, 64>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
     static constexpr uint32_t invalid_arguments = 1u << 31;
