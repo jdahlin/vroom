@@ -60,6 +60,7 @@ class BuiltinSignatures
     Analysed<Type> atomic_object();
     Analysed<Type> c11_object();
     Checked atomic_operand_type(Type value, bool c11, Type object);
+    Checked complete_element(Type element);
     bool atomic_floating(Type type) const;
     Checked pass_order(uint32_t i);
 

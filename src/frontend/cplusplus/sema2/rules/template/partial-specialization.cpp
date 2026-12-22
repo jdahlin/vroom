@@ -609,7 +609,7 @@ static bool same_arguments(const Context &context, Template a, Template b)
    specializations of the member template are ignored for this
    specialization" */
 void TemplateRules::partial_specializations(Template of,
-                                            OwnedArray<Template> &found)
+                                            ScratchFrame<Template> &found)
 {
     Template from = origin(of);
     if (!(from == of))
@@ -645,7 +645,7 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     OwnedArray<TemplateArgument> all;
     OwnedArray<uint32_t> counts;
     Optional<Failed> failed;
-    OwnedArray<Template> candidates;
+    ScratchFrame<Template> candidates(context.scratch);
     partial_specializations(of, candidates);
     for (Template partial : candidates) {
         OwnedArray<TemplateArgument> mine;

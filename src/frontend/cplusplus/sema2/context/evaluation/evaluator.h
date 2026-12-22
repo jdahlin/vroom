@@ -122,8 +122,10 @@ inline Type innermost_element(Type type)
 
 /* a value, or none: why is the evaluator's `failure` (in two registers:
    every node evaluated returns one) */
+/* `high`: the second word of a type of two (model/constant-value.h) */
 struct [[nodiscard]] Evaluated {
     uint64_t value = 0;
+    uint64_t high = 0;
     bool known = false;
     explicit operator bool() const
     {
@@ -132,6 +134,10 @@ struct [[nodiscard]] Evaluated {
     ConstantAddress address() const
     {
         return ConstantAddress::from_value(value);
+    }
+    ConstantValue constant() const
+    {
+        return {.low = value, .high = high};
     }
 };
 
@@ -227,12 +233,10 @@ class Evaluator
        value, evaluated first, and its object, which Assigned reads */
     struct Assignment {
         Expression operand;
-        uint64_t right;
+        ConstantValue right;
         Expression object;
         ConstantAddress place;
-        uint64_t before = 0;
-        /* (of a 128-bit type: their high halves) */
-        uint64_t right_high = 0, before_high = 0;
+        ConstantValue before;
     };
     /* the variable whose initializer is evaluated: the object that is to
        be it */
@@ -244,7 +248,7 @@ class Evaluator
        result, or without a value (`failure`) */
     enum class Jump : uint8_t { None, Break, Continue, Return, Failed };
     struct Flow {
-        uint64_t value = 0;
+        ConstantValue value;
         Jump jump = Jump::None;
     };
 
@@ -312,19 +316,16 @@ class Evaluator
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
     /* ---- values of two words (model/constant-value.h) ---- */
-    /* `v` as a node's value: its high half kept beside it */
-    Evaluated valued(ConstantValue v)
+    static Evaluated valued(ConstantValue v)
     {
-        high_half = v.high;
-        return value(v.low);
+        return {.value = v.low, .high = v.high, .known = true};
     }
-    /* the value `evaluated`, just evaluated, of `type` */
-    ConstantValue held(Evaluated evaluated, Type type) const
+    /* the value of `type`: no high word where the type has one alone */
+    static ConstantValue held(Evaluated evaluated, Type type)
     {
-        uint64_t high = 0;
         if (has_two_words(type.representation()))
-            high = high_half;
-        return {.low = evaluated.value, .high = high};
+            return evaluated.constant();
+        return ConstantValue::of(evaluated.value);
     }
     /* ---- pointers (pointer.cpp) ---- */
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
@@ -375,7 +376,8 @@ class Evaluator
     Evaluated load_bytes(Expression at, const ConstantView &from,
                          ConstantAddress place, Type type,
                          Optional<DataMember> bit_field);
-    bool store(Expression at, ConstantAddress to, Type type, uint64_t stored,
+    bool store(Expression at, ConstantAddress to, Type type,
+               ConstantValue stored,
                Optional<DataMember> bit_field = none_value);
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to);
@@ -384,7 +386,7 @@ class Evaluator
     bool no_source(Expression e);
     bool castable(Expression at, Type type, bool from);
     /* (`before`: the object's value until then) */
-    Evaluated assign(Expression e, uint64_t &before);
+    Evaluated assign(Expression e, ConstantValue &before);
     /* ... of a target that may be one of two bit-fields: the object chosen,
        and `field` its bit-field, none when it is none */
     Evaluated locate_field(Expression glvalue, bool reads,
@@ -565,8 +567,6 @@ class Evaluator
     EvaluationResult failure;
     OwnedArray<TracedCall> trace;
     OwnedArray<ConstantValue> trace_values;
-    /* the high half of the last value of a type of two words evaluated */
-    uint64_t high_half = 0;
     Frame frame;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
@@ -587,7 +587,6 @@ class Evaluator
     struct Common {
         Expression operand;
         Evaluated made;
-        uint64_t high;
     };
     Optional<Common> common;
     /* the common operand of `conditional`, if it has one, evaluated for

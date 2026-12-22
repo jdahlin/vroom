@@ -197,8 +197,7 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                 static_cast<common::Int128>(wide) >> unused);
         else
             wide >>= unused;
-        high_half = static_cast<uint64_t>(wide >> 64);
-        return value(static_cast<uint64_t>(wide));
+        return valued(ConstantValue::of_bits(wide));
     }
     if (bit_field && which != FundamentalType::Bool &&
         context.is_signed(which)) {
@@ -206,10 +205,9 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return value(static_cast<uint64_t>(
             static_cast<int64_t>(raw << unused) >> unused));
     }
-    if (size > 8) {
-        high_half = raw_bytes(from.bytes + offset + 8, 8);
-        return value(raw);
-    }
+    if (size > 8)
+        return valued(
+            {.low = raw, .high = raw_bytes(from.bytes + offset + 8, 8)});
     return value(context.integral_value(raw, which));
 }
 
@@ -382,7 +380,7 @@ Evaluated Evaluator::mutable_read(Expression at)
 }
 
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
-                      uint64_t stored, Optional<DataMember> bit_field)
+                      ConstantValue stored, Optional<DataMember> bit_field)
 {
     uint32_t size = 0;
     if (type.as_reference())
@@ -404,9 +402,9 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     uint8_t *bytes = place->bytes + to.offset();
     uint8_t *mask = place->mask + to.offset();
     if (bit_field) {
-        common::UInt128 bits = stored;
+        common::UInt128 bits = stored.low;
         if (size > 8)
-            bits |= static_cast<common::UInt128>(high_half) << 64;
+            bits = stored.bits();
         set_bit_field_bits(bytes, *bit_field, bits);
         set_bit_field_bits(mask, *bit_field, ~common::UInt128{0});
         return true;
@@ -416,21 +414,19 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
         which == FundamentalType::Float128 ||
         which == FundamentalType::Float16 ||
         which == FundamentalType::Bfloat16) {
-        context.write_floating({.low = stored, .high = high_half}, which,
-                               bytes);
+        context.write_floating(stored, which, bytes);
         memset(mask, 0xff, size);
         return true;
     }
     if (type.representation() == FundamentalType::Float)
-        stored = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(stored)));
-    memcpy(bytes, &stored, std::min(size, 8U));
+        stored.low = std::bit_cast<uint32_t>(
+            static_cast<float>(std::bit_cast<double>(stored.low)));
+    memcpy(bytes, &stored.low, std::min(size, 8U));
     /* (a pointer to member function's second word holds nothing here) */
-    uint64_t high = high_half;
     if (type.as_member_pointer())
-        high = 0;
+        stored.high = 0;
     if (size > 8)
-        memcpy(bytes + 8, &high, 8);
+        memcpy(bytes + 8, &stored.high, 8);
     memset(mask, 0xff, size);
     return true;
 }
@@ -658,7 +654,7 @@ Evaluated Evaluator::share_common(Expression conditional)
         made = locate(*operand, false);
     if (!made)
         return made;
-    common = Common{.operand = *operand, .made = made, .high = high_half};
+    common = Common{.operand = *operand, .made = made};
     return made;
 }
 
@@ -761,7 +757,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         }
         break;
     case ExpressionKind::Assignment: {
-        uint64_t before = 0;
+        ConstantValue before;
         return assign(glvalue, before);
     }
     case ExpressionKind::Comma:
@@ -960,7 +956,7 @@ Evaluated Evaluator::locate_field(Expression glvalue, bool reads,
 
 /* [expr.ass]/1: "The right operand is sequenced before the left operand";
    /6: E1 of E1 op= E2 evaluated once */
-Evaluated Evaluator::assign(Expression e, uint64_t &before)
+Evaluated Evaluator::assign(Expression e, ConstantValue &before)
 {
     if (folding())
         return violated(Violation::None, e);
@@ -977,7 +973,6 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
     Evaluated right = prvalue(operand);
     if (!right)
         return right;
-    uint64_t right_high = high_half;
     bool reads = static_cast<bool>(e.compound_operator());
     /* (which of two fields is known when it runs) */
     bool either = designates_bit_field(object) && !designated_bit_field(object);
@@ -1009,26 +1004,22 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         old = load(object, place.address());
     if (!old)
         return noted_at(e.where());
-    uint64_t old_high = high_half;
     Evaluated assigned;
     {
         Restore<Optional<Assignment>> active(assigning);
         assigning = Assignment{.operand = operand,
-                               .right = right.value,
+                               .right = right.constant(),
                                .object = object,
                                .place = place.address(),
-                               .before = old.value,
-                               .right_high = right_high,
-                               .before_high = old_high};
+                               .before = old.constant()};
         assigned = prvalue(e.assigned_value());
     }
     if (!assigned)
         return assigned;
-    if (!store(object, place.address(), object.type(), assigned.value,
+    if (!store(object, place.address(), object.type(), assigned.constant(),
                bit_field))
         return {};
-    before = old.value;
-    high_half = old_high;
+    before = old.constant();
     if (either)
         chosen_field = bit_field;
     return place;

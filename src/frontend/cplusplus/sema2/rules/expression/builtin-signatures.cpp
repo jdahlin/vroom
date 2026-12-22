@@ -79,7 +79,11 @@ Analysed<uint64_t> BuiltinSignatures::constant(uint32_t i)
         return folded.failure();
     if (!*folded)
         return wrong(i, "a constant integer");
-    return (**folded).low;
+    common::Int128 number =
+        context.integer_of(**folded, value.type().representation());
+    if (number > UINT64_MAX || number < INT64_MIN)
+        return wrong(i, "an integer of at most 64 bits");
+    return static_cast<uint64_t>(number);
 }
 
 /* GCC's "Integer Overflow Builtins": the operands two integers of any
@@ -242,17 +246,18 @@ Analysed<Type> BuiltinSignatures::alignment()
     if (!value)
         return value.failure();
     if (*value) {
-        uint64_t bits = (**value).low;
+        FundamentalType which = alignment.representation();
+        common::Int128 number = context.integer_of(**value, which);
+        auto bits = static_cast<common::UInt128>(number);
         uint64_t width = context.layout(of)->size * 8;
-        if (bits == 0 || (context.is_signed(alignment.representation()) &&
-                          static_cast<int64_t>(bits) < 1))
+        if (bits == 0 || (context.is_signed(which) && number < 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment must be 1 or "
                                       "greater");
-        if (bits > uint64_t{1} << (width - 1))
+        if (bits > common::UInt128{1} << (width - 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment is too big");
-        if (!std::has_single_bit(bits))
+        if (bits & (bits - 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment is not a power of "
                                       "2");

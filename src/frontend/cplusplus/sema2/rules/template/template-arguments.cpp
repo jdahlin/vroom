@@ -164,12 +164,11 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
     return Result(made);
 }
 
-Analysed<bool>
-TemplateRules::matched_leading(Template of,
-                               CheckedSpan<const TemplateArgument> given,
-                               OwnedArray<TemplateArgument> &made, Location at)
+Analysed<bool> TemplateRules::matched_leading(
+    Template of, CheckedSpan<const TemplateArgument> given,
+    ScratchFrame<TemplateArgument> &made, Location at)
 {
-    made.clear();
+    made.truncate(0);
     Optional<uint32_t> pack = of.first_pack();
     for (uint32_t i = 0; i < given.size(); i++) {
         uint32_t parameter = i;
@@ -182,8 +181,7 @@ TemplateRules::matched_leading(Template of,
             made.append(given[i]);
             continue;
         }
-        auto one = matched_argument(of, parameter, given[i],
-                                    {made.data(), made.size()}, at);
+        auto one = matched_argument(of, parameter, given[i], made.span(), at);
         if (!one)
             return one.failure();
         if (!*one)

@@ -239,7 +239,7 @@ Evaluator::Flow Evaluator::returned(Statement s)
         result = prvalue(*operand);
     if (!result || !end_full_expression(mark, *operand))
         return failed();
-    return {.value = result.value, .jump = Jump::Return};
+    return {.value = result.constant(), .jump = Jump::Return};
 }
 
 Evaluator::Flow Evaluator::execute(Statement s)
@@ -380,9 +380,7 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
                 flow = failed();
         }
     }
-    uint64_t high = high_half;
     flow = leave(mark, flow);
-    high_half = high;
     if (flow.jump == Jump::Failed)
         return {};
     if (flow.jump != Jump::None)

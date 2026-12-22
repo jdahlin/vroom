@@ -40,12 +40,10 @@ bool Evaluator::store_lane(Expression at, ConstantAddress vector,
             before = held.value;
         }
         return store(at, vector.moved(i / 8), byte,
-                     before | (stored.low & 1) << (i % 8));
+                     ConstantValue::of(before | (stored.low & 1) << (i % 8)));
     }
     auto size = static_cast<uint32_t>(context.layout(type.element())->size);
-    if (has_two_words(type.element().representation()))
-        high_half = stored.high;
-    return store(at, vector.moved(i * size), type.element(), stored.low);
+    return store(at, vector.moved(i * size), type.element(), stored);
 }
 
 /* the vector prvalue `e` as an object: its address */
@@ -54,7 +52,7 @@ Evaluated Evaluator::vector_value(Expression e)
     if (folding())
         return violated(Violation::None, e);
     if (e.kind() == ExpressionKind::Assigned && assigning)
-        return value(assigning->before);
+        return valued(assigning->before);
     Evaluated object = make(e.where(), e.type());
     if (!object || !initialize(object.address(), e.type(), e))
         return {};
@@ -68,12 +66,12 @@ bool Evaluator::vector_lanes(ConstantAddress place, VectorType type,
 {
     made = true;
     if (assigning && assigning->operand == e)
-        return copy(place, ConstantAddress::from_value(assigning->right),
+        return copy(place, ConstantAddress::from_value(assigning->right.low),
                     type.type(), e);
     switch (e.kind()) {
     case ExpressionKind::Assigned:
         return assigning &&
-               copy(place, ConstantAddress::from_value(assigning->before),
+               copy(place, ConstantAddress::from_value(assigning->before.low),
                     type.type(), e);
     case ExpressionKind::Aggregate: {
         if (!zero_initialize(place, type.type(), e))
@@ -474,10 +472,10 @@ Evaluated Evaluator::assign_vector(Expression e)
     {
         Restore<Optional<Assignment>> active(assigning);
         assigning = Assignment{.operand = operand,
-                               .right = right.value,
+                               .right = right.constant(),
                                .object = object,
                                .place = place.address(),
-                               .before = old.value};
+                               .before = old.constant()};
         assigned = prvalue(e.assigned_value());
     }
     if (!assigned ||

@@ -203,15 +203,8 @@ Analysed<Type> BuiltinSignatures::atomic_object()
     Type pointer = passed(0);
     Type value = object->unqualified();
     if (is_generic(builtin.id)) {
-        if (value.as_class()) {
-            if (Checked made = TemplateRules(context).complete(value); !made)
-                return made.failure();
-        }
-        if (!value.is_complete())
-            return context.ill_formed(place, "expr.call",
-                                      "incomplete type '{}' where a complete "
-                                      "type is required",
-                                      value);
+        if (Checked complete = complete_element(value); !complete)
+            return complete.failure();
         auto fault = atomic_value_fault(context, value);
         if (!fault)
             return fault.failure();
@@ -241,6 +234,22 @@ Analysed<Type> BuiltinSignatures::atomic_object()
                                   pointer);
     parameters.append(context.pointer_to(*object));
     return value;
+}
+
+/* [impl.clang]: the element of a pointer that arithmetic moves: a
+   function has the size 1 there */
+Checked BuiltinSignatures::complete_element(Type element)
+{
+    if (element.as_class()) {
+        if (Checked made = TemplateRules(context).complete(element); !made)
+            return made;
+    }
+    if (element.as_function_type() || element.is_complete())
+        return done;
+    return context.ill_formed(place, "expr.call",
+                              "incomplete type '{}' where a complete type is "
+                              "required",
+                              element);
 }
 
 Analysed<Type> BuiltinSignatures::atomic()
@@ -327,6 +336,11 @@ Analysed<Type> BuiltinSignatures::atomic()
             if (Checked takes = atomic_operand_type(value, true, pointer);
                 !takes)
                 return takes.failure();
+            /* (counted in elements; GNU's own ones count bytes) */
+            if (auto to = value.as_pointer())
+                if (Checked complete = complete_element(to->pointee());
+                    !complete)
+                    return complete.failure();
         }
         if (value.as_pointer())
             parameters.append(Type::fundamental(context.difference_type()));

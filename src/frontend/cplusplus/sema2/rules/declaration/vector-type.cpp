@@ -45,31 +45,56 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
         (type.is_dependent() && !asked.extended))
         return context.dependent_vector_of(element, *written, asked.extended)
             .qualified(cv);
-    InitializationRules conversion(context,
-                                   {.kind = InitializedEntity::Kind::Argument,
-                                    .written = {},
-                                    .place = context.location(asked.size)});
-    auto value = conversion.converted_constant(
-        Type::fundamental(context.size_type()), *written, "vector size");
-    if (!value)
-        return value.failure();
-    if (!*value)
-        return context.ill_formed(asked.at, subclause,
-                                  "a vector attribute requires an integer "
-                                  "constant");
     auto lanes = vector_lanes(context, context.location(asked.at), element,
-                              (**value).low, asked.extended);
+                              *written, asked.extended);
     if (!lanes)
         return lanes.failure();
     return context.vector_of(element, *lanes, asked.extended).qualified(cv);
 }
 
 Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
-                                uint64_t size, bool extended)
+                                Expression written, bool extended)
 {
     const char *subclause = "ext:gnu_vector_size";
     if (extended)
         subclause = "ext:clang_ext_vector_type";
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Argument,
+                  .written = {},
+                  .place = written.where()});
+    Expression number = ConversionRules(context).promote_enumeration(written);
+    Optional<ConstantValue> value;
+    Type type = number.type().unqualified();
+    if (type.is_integral()) {
+        auto read = initialization.pointer_value(number);
+        if (!read)
+            return read.failure();
+        auto known = initialization.constant_value(*read);
+        if (!known)
+            return known.failure();
+        value = *known;
+    } else {
+        type = Type::fundamental(context.size_type());
+        auto known =
+            initialization.converted_constant(type, number, "vector size");
+        if (!known)
+            return known.failure();
+        value = *known;
+    }
+    if (!value)
+        return context.ill_formed(at, subclause,
+                                  "a vector attribute requires an integer "
+                                  "constant");
+    /* (judged as the number it is: of 128 bits, it may be negative or have
+       more than 64) */
+    FundamentalType which = type.representation();
+    common::Int128 wide = context.integer_of(*value, which);
+    if (wide < 0 && context.is_signed(which))
+        return context.ill_formed(at, subclause,
+                                  "vector must have non-negative size");
+    if (static_cast<common::UInt128>(wide) > UINT64_MAX)
+        return context.ill_formed(at, subclause, "vector size too large");
+    auto size = static_cast<uint64_t>(wide);
     if (!size)
         return context.ill_formed(at, subclause, "zero vector size");
     uint64_t lanes = size;
@@ -84,10 +109,11 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
                                       "of component size");
         lanes = size / layout->size;
     }
-    if (lanes > UINT32_MAX ||
-        (!element.is_dependent() &&
-         !context.layout(context.vector_of(
-             element, static_cast<uint32_t>(lanes), extended))))
+    if (lanes > UINT32_MAX)
+        return context.ill_formed(at, subclause, "vector size too large");
+    if (!element.is_dependent() &&
+        !context.layout(
+            context.vector_of(element, static_cast<uint32_t>(lanes), extended)))
         return context.not_yet(at, subclause, "a vector this large");
     return static_cast<uint32_t>(lanes);
 }

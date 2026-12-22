@@ -405,7 +405,7 @@ class TemplateRules
        (false: they are none of its) */
     Analysed<bool> matched_leading(Template of,
                                    CheckedSpan<const TemplateArgument> given,
-                                   OwnedArray<TemplateArgument> &made,
+                                   ScratchFrame<TemplateArgument> &made,
                                    Location at);
     Analysed<bool> arranged(Template of, ScratchFrame<TemplateArgument> &made,
                             Location at);
@@ -557,7 +557,7 @@ class TemplateRules
     Analysed<bool> more_specialized(Template a, Template b);
     /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
        to `found` */
-    void partial_specializations(Template of, OwnedArray<Template> &found);
+    void partial_specializations(Template of, ScratchFrame<Template> &found);
     /* [temp.class.spec.match]/1: the partial specialization that `of`'s
        specialization for `arguments`, needed at `at`, is instantiated from
        (none: the primary), its deduced arguments */
@@ -854,6 +854,8 @@ class Substitution
     variable_template_id(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
+    [[gnu::noinline]] Analysed<Optional<Expression>> named(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> destroyed(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
     statement_expression(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> type_identity(Expression pattern);

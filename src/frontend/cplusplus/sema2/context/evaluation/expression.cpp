@@ -374,14 +374,10 @@ Evaluated Evaluator::node(Expression e)
 {
     /* (the right operand of the assignment being evaluated, evaluated
        before its object) */
-    if (common && common->operand == e) {
-        high_half = common->high;
+    if (common && common->operand == e)
         return common->made;
-    }
-    if (assigning && assigning->operand == e) {
-        high_half = assigning->right_high;
-        return value(assigning->right);
-    }
+    if (assigning && assigning->operand == e)
+        return valued(assigning->right);
     if (e.type().as_vector())
         return vector_value(e);
     switch (e.kind()) {
@@ -542,18 +538,16 @@ Evaluated Evaluator::node(Expression e)
         return prvalue(e.right());
     }
     case ExpressionKind::PostIncrement: {
-        uint64_t before = 0;
+        ConstantValue before;
         if (Evaluated object = assign(e.operand(), before); !object)
             return object;
-        return value(before);
+        return valued(before);
     }
     /* [expr.ass]/6: E1's value in E1 op= E2 (a trait's declval operand is
        never evaluated) */
     case ExpressionKind::Assigned:
-        if (assigning) {
-            high_half = assigning->before_high;
-            return value(assigning->before);
-        }
+        if (assigning)
+            return valued(assigning->before);
         break;
     /* (an object: discard() and initialize() make it) */
     case ExpressionKind::Construct:

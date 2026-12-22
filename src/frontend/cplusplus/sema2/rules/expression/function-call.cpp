@@ -932,16 +932,17 @@ Checked ExpressionRules::consider_found(
     if (substituted)
         for (TemplateArgument argument : *substituted)
             written.append(argument);
-    OwnedArray<TemplateArgument> its;
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
-            CheckedSpan<const TemplateArgument> mine;
+            Analysed<Optional<Function>> candidate = Optional<Function>();
             if (specified &&
                 (specified->ends[next_given] & invalid_arguments)) {
                 next_given++;
                 continue;
             }
             if (substituted) {
+                /* (ended before consider(), which appends to a frame below) */
+                ScratchFrame<TemplateArgument> its(context.scratch);
                 auto matched = templates.matched_leading(
                     *t, {written.data(), written.size()}, its,
                     resolution.where());
@@ -949,13 +950,16 @@ Checked ExpressionRules::consider_found(
                     return matched.failure();
                 if (!*matched)
                     continue;
-                mine = {its.data(), its.size()};
+                templates.called_at = resolution.where();
+                candidate = templates.call_candidate(*t, arguments, its.span());
+            } else {
+                CheckedSpan<const TemplateArgument> mine;
+                if (specified)
+                    mine = explicit_of({written.data(), written.size()},
+                                       specified->ends, next_given++);
+                templates.called_at = resolution.where();
+                candidate = templates.call_candidate(*t, arguments, mine);
             }
-            if (specified)
-                mine = explicit_of({written.data(), written.size()},
-                                   specified->ends, next_given++);
-            templates.called_at = resolution.where();
-            auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)

@@ -468,19 +468,32 @@ void Lowering::atomic_exchange_from(const AtomicAccess &access, Value from,
 }
 
 /* __atomic_compare_exchange and its _n: `expected` an object of the value's
-   type, `desired`'s bytes in a slot */
+   type, `desired`'s bytes in a slot.  Only a failed exchange writes
+   `expected`: storing even the same value would race with another reader */
 Value Lowering::atomic_exchange_expected(const AtomicAccess &access, Type value,
                                          Value expected, Value desired,
                                          FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(value);
-    /* (an _Atomic class's padding is no part of the expected object) */
-    if (layout.size == access.size)
+    bool padded = layout.size != access.size;
+    /* (libatomic's functions write it on failure alone too) */
+    if (!padded && !access.lock_free)
         return atomic_compare_exchange_from(access, expected, desired, b);
-    Value padded = atomic_slot(access, b);
-    b.copy(padded, access.align, expected, layout.alignment, layout.size);
-    Value same = atomic_compare_exchange_from(access, padded, desired, b);
-    b.copy(expected, layout.alignment, padded, access.align, layout.size);
+    /* (an _Atomic class's padding is no part of the expected object) */
+    Value seen;
+    if (padded)
+        seen = atomic_slot(access, b);
+    else
+        seen = b.slot(access.size, access.align);
+    b.copy(seen, access.align, expected, layout.alignment, layout.size);
+    Value same = atomic_compare_exchange_from(access, seen, desired, b);
+    codegen::gen::Label differs = b.label();
+    codegen::gen::Label joined = b.label();
+    b.branch_if(same, joined, differs);
+    b.place(differs);
+    b.copy(expected, layout.alignment, seen, access.align, layout.size);
+    b.branch(joined);
+    b.place(joined);
     return same;
 }
 

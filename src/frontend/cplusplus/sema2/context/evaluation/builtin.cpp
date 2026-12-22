@@ -186,22 +186,10 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
             continue;
         }
         Evaluated scalar = load_scalar(call, here, type, none_value);
-        if (!scalar || !store(call, there, type, scalar.value))
+        if (!scalar || !store(call, there, type, scalar.constant()))
             return {};
     }
     return to;
-}
-
-/* the number `v` of `call`'s operand `a`, extended to 128 bits */
-static common::UInt128 extended(const Context &context, Expression a,
-                                uint64_t v, uint64_t high)
-{
-    if (a.type().is_int128())
-        return static_cast<common::UInt128>(high) << 64 | v;
-    if (context.is_signed(a.type().representation()))
-        return static_cast<common::UInt128>(
-            common::Int128{static_cast<int64_t>(v)});
-    return v;
 }
 
 /* a number as sign and magnitude; carried: its magnitude has more than 128
@@ -212,9 +200,11 @@ struct Exact {
     common::UInt128 magnitude = 0;
 };
 
-static Exact signed_number(common::UInt128 bits, bool is_signed)
+static Exact signed_operand(const Context &context, ConstantValue v, Type type)
 {
-    if (is_signed && bits >> 127)
+    FundamentalType which = type.representation();
+    auto bits = static_cast<common::UInt128>(context.integer_of(v, which));
+    if (context.is_signed(which) && bits >> 127)
         return {.negative = true, .magnitude = 0 - bits};
     return {.magnitude = bits};
 }
@@ -258,13 +248,11 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     Evaluated left = prvalue(a);
     if (!left)
         return left;
-    Exact x = signed_number(extended(context, a, left.value, high_half),
-                            context.is_signed(a.type().representation()));
+    Exact x = signed_operand(context, left.constant(), a.type());
     Evaluated right = prvalue(b);
     if (!right)
         return right;
-    Exact y = signed_number(extended(context, b, right.value, high_half),
-                            context.is_signed(b.type().representation()));
+    Exact y = signed_operand(context, right.constant(), b.type());
     Evaluated to = prvalue(result);
     if (!to)
         return to;
@@ -288,11 +276,9 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
         stored = 0 - stored;
     if (!modifiable(call, to.address()))
         return {};
-    auto wrapped = static_cast<uint64_t>(stored);
-    if (type.is_int128())
-        high_half = static_cast<uint64_t>(stored >> 64);
-    else
-        wrapped = context.integral_value(wrapped, which);
+    auto wrapped = ConstantValue::of_bits(stored);
+    if (!type.is_int128())
+        wrapped = ConstantValue::of(context.integral_value(wrapped.low, which));
     if (!store(call, to.address(), type, wrapped))
         return {};
     return value(static_cast<uint64_t>(overflows));
@@ -319,7 +305,8 @@ Evaluated Evaluator::carried(Expression call, bool subtract)
         whole = whole + operands[1] + operands[2];
     auto carry = static_cast<uint64_t>(whole >> width) & 1;
     auto to = ConstantAddress::from_value(operands[3]);
-    if (!modifiable(call, to) || !store(call, to, type, carry))
+    if (!modifiable(call, to) ||
+        !store(call, to, type, ConstantValue::of(carry)))
         return {};
     return value(context.integral_value(static_cast<uint64_t>(whole),
                                         type.representation()));
@@ -373,7 +360,7 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
                                                  type.representation());
         common::UInt128 number = operand.value;
         if (type.is_int128())
-            number |= static_cast<common::UInt128>(high_half) << 64;
+            number = operand.constant().bits();
         else if (!type.is_floating_point() &&
                  context.is_signed(type.representation()))
             number = static_cast<common::UInt128>(
@@ -388,8 +375,7 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
         CheckedSpan<const common::UInt128>(floats.data(), count));
     if (!made)
         return violated(Violation::None, call);
-    high_half = static_cast<uint64_t>(*made >> 64);
-    return value(static_cast<uint64_t>(*made));
+    return valued(ConstantValue::of_bits(*made));
 }
 
 Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)

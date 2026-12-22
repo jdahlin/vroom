@@ -18,7 +18,7 @@
 namespace cplusplus::sema2
 {
 
-static void add_once(OwnedArray<Type> &types, Type t)
+template <class List> static void add_once(List &types, Type t)
 {
     for (Type have : types)
         if (have == t)
@@ -236,7 +236,7 @@ void BuiltInCandidates::unary(const Operand &operand)
    that the qualifiers in use allow: two pointers convert to the type that
    has the qualifiers of both */
 void BuiltInCandidates::pointer_types(const Operand &l, const Operand &r,
-                                      OwnedArray<Type> &types)
+                                      ScratchFrame<Type> &types)
 {
     for (Type t : l.pointers)
         add_once(types, t);
@@ -271,7 +271,7 @@ void BuiltInCandidates::pointer_types(const Operand &l, const Operand &r,
    type */
 void BuiltInCandidates::same_type(const Operand &l, const Operand &r)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);
     if (is_equality(op)) {
         for (Type t : l.member_pointers)
@@ -307,7 +307,7 @@ void BuiltInCandidates::pointer_arithmetic(const Operand &l, const Operand &r,
                 add(difference, p);
     if (!minus)
         return;
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);
     for (Type p : types)
         if (to_object(p))
@@ -336,7 +336,7 @@ void BuiltInCandidates::conditional(const Operand &l, const Operand &r)
     for (Type first : l.arithmetic)
         for (Type second : r.arithmetic)
             add(first, second);
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);
     for (const Operand *operand : {&l, &r}) {
         for (Type t : operand->member_pointers)

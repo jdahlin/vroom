@@ -140,7 +140,7 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
         return failure;
     uint64_t high = 0;
     if (two_words)
-        high = high_half;
+        high = result.high;
     return {.value = {.low = result.value, .high = high}};
 }
 

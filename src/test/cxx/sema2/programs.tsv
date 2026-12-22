@@ -2312,6 +2312,7 @@ sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
 sema2-assignment	compiles
+sema2-atomic-expected-kept	compiles
 sema2-attributes	compiles
 sema2-auto-template-arguments	compiles
 sema2-auto-template-parameters	compiles
@@ -2452,6 +2453,7 @@ sema2-instrument-functions	compiles
 sema2-int128-bit-fields	compiles
 sema2-int128-bit-functions	compiles
 sema2-int128-constants	compiles
+sema2-int128-kept-halves	compiles
 sema2-int128-overflow	compiles
 sema2-int128-packed	compiles
 sema2-int128-vectors	compiles

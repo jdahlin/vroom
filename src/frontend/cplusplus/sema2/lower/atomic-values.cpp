@@ -172,6 +172,8 @@ void Lowering::atomic_store_from(const AtomicAccess &object, Value from,
                        none_value, false, b);
 }
 
+/* (`expected` may be written though the exchange succeeds: a slot of the
+   caller's own, or atomic_exchange_expected()) */
 Value Lowering::atomic_compare_exchange_from(const AtomicAccess &object,
                                              Value expected, Value desired,
                                              FunctionBuilder &b)

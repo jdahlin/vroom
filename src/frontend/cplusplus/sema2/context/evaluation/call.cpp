@@ -352,7 +352,7 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     if (flow.jump != Jump::Return && !f.is_constructor() &&
         !f.return_type().is_void() && !f.name().is_destructor())
         return stated(call, "control reached end of constexpr function");
-    return value(flow.value);
+    return valued(flow.value);
 }
 
 } // namespace cplusplus::sema2

@@ -95,7 +95,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     }
     if (type.as_reference()) {
         Evaluated bound = locate(init, extend);
-        return bound && store(init, place, type, bound.value);
+        return bound && store(init, place, type, bound.constant());
     }
     auto c = type.as_class();
     auto array = type.as_array();
@@ -114,7 +114,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
             scalar = locate(init.operand(), extend);
         else
             scalar = prvalue(init);
-        return scalar && store(init, place, type, scalar.value, bit_field);
+        return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
     switch (init.kind()) {
     case ExpressionKind::Aggregate:
@@ -572,8 +572,6 @@ bool Evaluator::destroy(ConstantAddress place, Type type, Expression at)
 {
     if (!may_need_destruction(type))
         return true;
-    /* (the value of the expression or the call that ends is kept) */
-    Restore<uint64_t> kept(high_half, high_half);
     if (auto array = type.as_array()) {
         auto layout = context.layout(array->element());
         for (uint32_t i = array->bound(); layout && i-- > 0;) {
