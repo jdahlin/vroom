@@ -642,4 +642,10 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
     return partial_matches(b, b, arguments_of(mine), deduced);
 }
 
+void TemplateRules::deducible(const Context &context, Type type, uint16_t depth,
+                              OwnedArray<bool> &used)
+{
+    sema2::deducible(context, type, depth, used);
+}
+
 } // namespace cplusplus::sema2

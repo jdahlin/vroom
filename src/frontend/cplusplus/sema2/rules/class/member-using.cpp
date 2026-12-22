@@ -80,19 +80,20 @@ Checked DeclarationRules::member_using_declaration(UsingDeclaration written,
         return context.not_yet(written.attribute_specifier_seq(),
                                "namespace.udecl",
                                "an attribute of a using-declaration");
-    ScratchFrame<UsingDeclarator> declarators(context.scratch);
-    if (syntax::using_declarators(written, &declarators))
-        return context.not_yet(written, "temp.variadic",
-                               "a pack expansion in a using-declarator-list");
+    ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
+    syntax::using_declarators(written, &declarators);
     Checked result = done;
-    for (UsingDeclarator d : declarators)
-        if (Checked declared = member_using_declarator(d, access); !declared)
+    for (syntax::ListedUsing d : declarators)
+        if (Checked declared =
+                member_using_declarator(d.written, access, d.pack);
+            !declared)
             result = declared;
     return result;
 }
 
 Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
-                                                  MemberAccessGiven access)
+                                                  MemberAccessGiven access,
+                                                  bool pack)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -117,6 +118,18 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     bool typename_ = syntax::using_declarator_typename(written);
     Location at = context.location(id);
     Location qualifier_at = context.location(nested);
+    /* [temp.variadic]/5: "In a using-declaration ([namespace.udecl]); the
+       pattern is a using-declarator." */
+    bool names_pack =
+        named->dependent && has_unexpanded_pack(context, *named->dependent);
+    if (pack && !names_pack)
+        return context.ill_formed(written, "temp.variadic",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
+    if (names_pack && !pack)
+        return context.ill_formed(written, "temp.variadic",
+                                  "using declaration contains unexpanded "
+                                  "parameter pack");
     Optional<Class> base;
     if (!named->dependent) {
         if (auto owner = named->region->owner())
@@ -153,6 +166,8 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                "a class template");
     if (named->dependent) {
         kept.qualifier = *named->dependent;
+        if (pack)
+            kept.qualifier = context.pack_expansion(kept.qualifier);
         context.member_accessed(context.declare_base_using(at, name, kept),
                                 access.access, access.written);
         return done;
@@ -196,12 +211,25 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
 }
 
 Checked DeclarationRules::instantiated_using(Class made, Declaration member,
-                                             Class base)
+                                             Type qualifier)
 {
     BaseUsing using_ = *member.as_base_using();
     Location at = member.where();
     MemberAccessGiven access{.access = member.member_access(),
                              .written = member.access_written()};
+    /* (a member class template's class template instantiated: dependent on
+       the member's own parameters still) */
+    if (qualifier.is_dependent()) {
+        using_.qualifier = qualifier;
+        context.member_accessed(
+            context.declare_base_using(at, member.name(), using_),
+            access.access, access.written);
+        return done;
+    }
+    if (!qualifier.as_class())
+        return context.ill_formed(at, "namespace.udecl", "'{}' is not a class",
+                                  qualifier);
+    Class base = *qualifier.as_class();
     if (Checked checked = is_base(context, at, made, base); !checked)
         return checked;
     if (!using_.constructors)

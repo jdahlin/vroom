@@ -863,6 +863,8 @@ struct Storage {
         /* [temp.param]/1: a template template-parameter; `position` its
            own, packed */
         bool is_parameter = false;
+        /* [over.match.class.deduct]/1: `guides` has its constructors' */
+        bool implicit_guides = false;
         uint32_t position = 0;
         /* [temp.constr.decl]/3: its associated constraints, one
            expression (a requires-clause's and type-constraints' joined by
@@ -876,6 +878,12 @@ struct Storage {
         /* its run of `obligations` */
         ObligationIndex first_obligation;
         uint32_t obligation_count = 0;
+        /* [over.match.class.deduct]/1: a class template's guides, the last
+           one's place in Context::guides plus one (0: none) */
+        uint32_t guides = 0;
+        /* a guide's own: the constructor, or constructor template, whose
+           constraints are its too */
+        Optional<DeclarationIndex> guide_of;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */

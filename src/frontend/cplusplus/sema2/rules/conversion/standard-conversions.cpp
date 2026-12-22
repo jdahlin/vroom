@@ -171,6 +171,9 @@ Optional<bool> qualification_convertible(Type from, Type to)
             return false;
         const_above = const_above && cv2.const_;
     }
+    /* (a pointer against the array a reference parameter is bound to) */
+    if (from.as_array() || to.as_array())
+        return from == to;
     return from.unqualified() == to.unqualified();
 }
 

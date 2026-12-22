@@ -1223,29 +1223,35 @@ inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
  *         using-declarator ..._opt
  *         using-declarator-list , using-declarator ..._opt
  *
- * a using-declaration's using-declarators, in order; true when one is
- * followed by an ellipsis (a pack expansion)
+ * a using-declaration's using-declarators, in order, and whether an
+ * ellipsis follows each (a pack expansion)
  */
-template <typename Out>
-inline bool using_declarators(SyntaxRef declaration, Out *out)
-{
+struct ListedUsing {
+    UsingDeclarator written;
     bool pack = false;
+};
+template <typename Out>
+inline void using_declarators(SyntaxRef declaration, Out *out)
+{
     for (SyntaxElement e : declaration.elements()) {
         if (e.is_token())
             continue;
         if (e.kind() == SyntaxKind::UsingDeclarator) {
-            out->append(UsingDeclarator(e));
+            out->append(ListedUsing{.written = UsingDeclarator(e)});
             continue;
         }
         if (e.kind() != SyntaxKind::UsingDeclaratorList)
             continue;
         for (SyntaxElement item : e.elements()) {
-            pack = pack || item.is(PreprocessingOpOrPunc::Ellipsis);
+            if (item.is(PreprocessingOpOrPunc::Ellipsis)) {
+                ListedUsing last = (*out)[out->size() - 1];
+                last.pack = true;
+                out->set(out->size() - 1, last);
+            }
             if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
-                out->append(UsingDeclarator(item));
+                out->append(ListedUsing{.written = UsingDeclarator(item)});
         }
     }
-    return pack;
 }
 
 /* [namespace.udecl]/1: a using-declarator's `typename` keyword */
@@ -1639,6 +1645,36 @@ void member_declarators(MemberSimpleDeclaration written, Out *out)
 inline SyntaxElement explicit_condition(ExplicitSpecifier e)
 {
     return e[2];
+}
+
+/* [temp.deduct.guide]/1:
+ *
+ *     deduction-guide:
+ *         explicit-specifier_opt template-name '(' parameter-declaration-clause ')' '->' simple-template-id ';'
+ */
+struct DeductionGuideParts {
+    /* the keyword alone, or an explicit-specifier with a condition */
+    SyntaxElement attributes, explicit_, name;
+    ParametersAndQualifiers parameters;
+    SimpleTemplateId id;
+};
+inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
+{
+    DeductionGuideParts parts{};
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (e.is_identifier())
+            parts.name = e;
+        else if (e.is(StandardKeyword::Explicit) ||
+                 (e.is_node() && ExplicitSpecifier::accepts(e.kind())))
+            parts.explicit_ = e;
+        else if (e.is_node() && ParametersAndQualifiers::accepts(e.kind()))
+            parts.parameters = ParametersAndQualifiers(e);
+        else if (e.is_node() && SimpleTemplateId::accepts(e.kind()))
+            parts.id = SimpleTemplateId(e);
+        else if (e.is_node())
+            parts.attributes = e;
+    }
+    return parts;
 }
 
 /* [ext:gnu_extension_keyword]: what follows __extension__ */

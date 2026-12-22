@@ -15,6 +15,7 @@
 #include "../class/abstract-classes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/specializations.h"
+#include "class-deduction.h"
 #include "templates.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../expression/lambda.h"
@@ -63,10 +64,24 @@ static bool of_object_function(Type t)
    failure, reported, of what substituting it instantiated */
 Substituted<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent() && instances.empty() && bindings.empty())
+    if (!pattern.is_dependent() && instances.empty() && bindings.empty() &&
+        !outside_of)
         return made(pattern);
     if (pattern.form() == TypeForm::Fundamental)
         return made(pattern);
+    if (outside_of) {
+        Optional<Declaration> named;
+        if (auto enumeration = pattern.as_enumeration())
+            named = *enumeration;
+        else if (auto c = pattern.as_class())
+            named = *c;
+        if (named && within_outside(*named)) {
+            auto found = type_outside(*named);
+            if (!found || !*found)
+                return found;
+            return made(context.qualified(**found, pattern.qualifiers()));
+        }
+    }
     if (auto enumeration = pattern.as_enumeration()) {
         if (auto instance = instance_of(*enumeration))
             return made(Type::of_enumeration(*instance->as_enumeration())
@@ -230,8 +245,48 @@ Substituted<Type> Substitution::type(Type pattern)
             return made(*transformed);
         return made(context.qualified(*transformed, cv));
     }
+    /* [dcl.type.class.deduct]/1: of the class template the arguments make it
+       name; what is initialized deduces the class */
+    if (auto of = unqualified.as_deduced_class()) {
+        if (auto position = of->parameter_position()) {
+            auto found = argument(*position);
+            if (!found)
+                return made(pattern);
+            if (found->kind != TemplateArgumentKind::Template)
+                return invalid();
+            return made(context.deduced_class(context.named_template(*found))
+                            .qualified(cv));
+        }
+        return made(context.deduced_class(*declaration(*of)->as_template())
+                        .qualified(cv));
+    }
     return context.not_yet(point, "temp.inst",
                            "this dependent type substituted");
+}
+
+/* whether `named` is the class outside() maps, or a member of it at any
+   depth */
+bool Substitution::within_outside(Declaration named) const
+{
+    if (!outside_of)
+        return false;
+    for (Optional<Declaration> d = named; d; d = d->scope().owner())
+        if (*d == Declaration(outside_of->pattern))
+            return true;
+    return false;
+}
+
+Substituted<Type> Substitution::type_outside(Declaration named)
+{
+    if (named == Declaration(outside_of->pattern))
+        return made(outside_of->named);
+    Optional<Declaration> owner = named.scope().owner();
+    auto around = type_outside(*owner);
+    if (!around || !*around)
+        return around;
+    if ((*around)->is_dependent())
+        return made(context.dependent_name_type(**around, named.name()));
+    return member_type(**around, named.name());
 }
 
 /* [dcl.type.decltype]/1: of the substituted operand, "an unevaluated
@@ -246,6 +301,11 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         if (auto given = argument(operand.template_parameter());
             given && given->kind == TemplateArgumentKind::Value)
             return made(context.bound_type(given->type));
+    /* (outside its class a member is not named: /1.3's "the type of the
+       entity named by E" is) */
+    if (outside_of && operand.kind() == ExpressionKind::Member &&
+        !operand.parentheses() && within_outside(operand.accessed_member()))
+        return type(operand.accessed_member().type());
     Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
     auto e = trapped(operand);
     if (!e)
@@ -391,7 +451,7 @@ Substitution::substituted_argument(TemplateArgument written)
     if (!value)
         return value.failure();
     if (value->is_type_dependent() || value->is_value_dependent() ||
-        (*substituted)->is_dependent())
+        ClassDeduction::at_instantiation(**substituted))
         return Result(
             TemplateArgument::of_expression(**substituted, value->index()));
     auto constant = TemplateRules(context).non_type_argument(
@@ -1045,6 +1105,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto bound = renamed(named))
             if (auto variable = bound->as_variable())
                 return new (context) VariableName(at, *variable);
+        if (outside_of && within_outside(named)) {
+            auto qualifier = type_outside(*named.scope().owner());
+            if (!qualifier)
+                return qualifier.failure();
+            if (!*qualifier)
+                return invalid_arguments(at);
+            return scoped_name(new (context) DependentScopeNameNode(
+                at, **qualifier, named.name(), {.levels = 1}));
+        }
         if (instances.empty())
             return pattern;
         break;
@@ -1395,6 +1464,7 @@ Optional<Declaration> Substitution::declaration(Declaration from)
 {
     if (auto bound = renamed(from))
         return bound;
+    names_member = names_member || within_outside(from);
     auto owner = from.scope().owner();
     if (!owner)
         return from;
@@ -1509,7 +1579,8 @@ Substitution::still_dependent(Expression pattern,
         if (!*to)
             return invalid_arguments(pattern.where());
         result = **to;
-        dependent = dependent || result.is_dependent();
+        /* ([dcl.type.class.deduct]: deduced now from the operands) */
+        dependent = dependent || ClassDeduction::at_instantiation(result);
     }
     if (!dependent)
         return Optional<Expression>();

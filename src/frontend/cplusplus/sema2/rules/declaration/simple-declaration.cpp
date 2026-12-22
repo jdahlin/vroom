@@ -32,6 +32,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
+                              .class_template_allowed = true,
                               .thread_allowed = true,
                               .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
@@ -913,7 +914,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     Optional<Expression> deduced_from;
     ClosureIndex closures = context.next_closure();
     Optional<Type> deduced_later;
-    if (specifiers.placeholder) {
+    if (type.as_deduced_class()) {
+        auto deduced =
+            deduced_class_variable(id, type, specifiers, initializer);
+        if (!deduced)
+            return deduced.failure();
+        if (deduced->replacement.is_dependent())
+            deduced_later = type;
+        type = deduced->replacement;
+        deduced_from = deduced->initial;
+    } else if (specifiers.placeholder) {
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
                                                 .scope = context.scope()});

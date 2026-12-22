@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
+#include "../template/class-deduction.h"
 #include "../template/templates.h"
 #include "../../context/exception-specification.h"
 #include "expressions.h"
@@ -25,7 +26,8 @@ namespace cplusplus::sema2
 Analysed<DeclarationRules::NewType>
 DeclarationRules::new_type_id(NewTypeId written)
 {
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .class_template_allowed = true};
     auto type =
         decl_specifier_seq(written.type_specifier_seq(), false, specifiers);
     if (!type)
@@ -82,7 +84,8 @@ Analysed<DeclarationRules::NewType>
 DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
 {
     cplusplus::TypeId view(type_id);
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .class_template_allowed = true};
     auto type =
         decl_specifier_seq(view.type_specifier_seq(), false, specifiers);
     if (!type)
@@ -187,7 +190,7 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         return analysed.failure();
     /* [dcl.spec.auto]/4: "In a new-expression, ... the new-initializer
        shall be ... a single parenthesized expression" (or braced one) */
-    if (named->placeholder) {
+    if (named->placeholder && !parts.allocated.as_deduced_class()) {
         if (named->array)
             return context.ill_formed(named->placeholder, "expr.new",
                                       "cannot allocate array of 'auto'");
@@ -217,6 +220,26 @@ ExpressionRules::new_values(NewParts parts,
                             const ScratchFrame<Expression> &clauses)
 {
     Location at = parts.at;
+    /* [dcl.type.class.deduct]/2: "The placeholder is ... deduced ... from the
+       new-initializer" */
+    if (parts.allocated.as_deduced_class()) {
+        if (parts.count)
+            return context.ill_formed(at, "dcl.type.class.deduct",
+                                      "cannot form array of deduced class "
+                                      "template specialization type");
+        Analysed<Type> deduced = parts.allocated;
+        if (parts.form == NewInitializerForm::Braced)
+            deduced = ClassDeduction(context).deduced(
+                parts.allocated, at,
+                Expression(new (context) BracedListNode(at, clauses)),
+                ClassDeduction::Form::List);
+        else
+            deduced = ClassDeduction(context).deduced(
+                parts.allocated, at, clauses, ClassDeduction::Form::Direct);
+        if (!deduced)
+            return deduced.failure();
+        parts.allocated = *deduced;
+    }
     bool dependent = parts.allocated.is_dependent() ||
                      (parts.count && parts.count->is_type_dependent());
     for (Expression argument : placement)

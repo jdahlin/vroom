@@ -126,6 +126,7 @@ class TemplateRules
 {
     friend struct PartialOrder;
     friend class PackDeduction;
+    friend class ClassDeduction;
     friend class LambdaRules;
 
   public:
@@ -255,6 +256,12 @@ class TemplateRules
         return complete(type);
     }
     Checked complete(Class c);
+    /* [over.match.class.deduct]/1 (class-deduction.cpp): whether the
+       constructor that `guide` is of, and its obligations, hold with
+       `arguments`; `given`, the arguments that are no defaults */
+    Analysed<bool> guide_holds(Template guide,
+                               CheckedSpan<const TemplateArgument> arguments,
+                               const ScratchFrame<Deduced> &deduced);
 
     /* [temp.param]/12, [temp.deduct]/5: `of`'s parameter `i`'s default
        argument with `earlier`, the arguments before it, substituted into
@@ -300,6 +307,9 @@ class TemplateRules
        parameter first when `with_object` */
     void ordered_parameters(Template of, bool with_object, bool reversed,
                             ScratchFrame<Type> &types);
+    /* [temp.deduct.type]/8 (partial-specialization.cpp) */
+    static void deducible(const Context &context, Type type, uint16_t depth,
+                          OwnedArray<bool> &used);
     /* [temp.over.link]/5 (equivalence.cpp) */
     Equivalence equivalent(Type a, Type b);
     Equivalence equivalent(Expression a, Expression b);
@@ -410,6 +420,8 @@ class TemplateRules
     Checked instantiate_class(Class pattern, Class made);
     static Optional<Type> object_of_declaration(Optional<Class> of,
                                                 Function pattern);
+    Analysed<bool> expanded(Substitution &substitution, Type pattern,
+                            OwnedArray<Type> &types);
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
     Checked member_parameters(Substitution &substitution, Template declared);
@@ -620,6 +632,16 @@ class Substitution
     {
         instances.append({.pattern = pattern, .instance = instance});
     }
+    /* [over.match.class.deduct]/1: of a constructor's declaration outside its
+       class template's definition: `pattern` is the simple-template-id
+       `named`, and its member classes and enumerations are members of
+       that */
+    void outside(Class pattern, Type named)
+    {
+        outside_of = Outside{.pattern = pattern, .named = named};
+    }
+    /* ... whether another kind of member was named, which is left */
+    bool names_member = false;
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
     /* [temp.mem]/1: `named` is or is in a specialization, for arguments
@@ -689,6 +711,13 @@ class Substitution
         Class pattern, instance;
     };
     OwnedArray<Instance> instances;
+    struct Outside {
+        Class pattern;
+        Type named;
+    };
+    Optional<Outside> outside_of;
+    bool within_outside(Declaration named) const;
+    Substituted<Type> type_outside(Declaration named);
     /* the instance of the class or enumeration `pattern`: of a current
        instantiation, of its member at any depth ([temp.dep.type]/9.2), or
        of one declared in the body substituted */

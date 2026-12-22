@@ -166,6 +166,11 @@ class Context : public Diagnostics
     {
         return Type::template_parameter(storage, position);
     }
+    /* [dcl.type.class.deduct]/1: the class template's name as a type */
+    Type deduced_class(Template of)
+    {
+        return Type::deduced_class(storage, of.index());
+    }
     /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
     Type dependent_name_type(Type qualifier, Name name)
     {
@@ -428,6 +433,19 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [over.match.class.deduct]/1: the guides of every class template: a
+       function or function template, and the place plus one of the same
+       template's guide before it */
+    struct Guide {
+        DeclarationIndex declared;
+        GuideKind kind{};
+        uint32_t earlier = 0;
+    };
+    OwnedArray<Guide> guides;
+    void add_guide(Template of, Declaration guide, GuideKind kind);
+    uint32_t last_guide(Template of);
+    /* (true once: the guides of its constructors are to be made) */
+    bool begin_implicit_guides(Template of);
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
     /* where the class about to be instantiated is explicitly instantiated */

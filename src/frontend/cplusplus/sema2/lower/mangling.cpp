@@ -1777,6 +1777,12 @@ void Mangler::compound_type(Type written)
         type(*pattern);
         return;
     }
+    /* [impl.clang]: a placeholder for a deduced class type as the class
+       template's <name> */
+    if (auto of = written.as_deduced_class()) {
+        template_name(*of);
+        return;
+    }
     if (auto operand = written.as_dependent_decltype()) {
         decltype_type(context.expression(*operand));
         return;

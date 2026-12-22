@@ -74,6 +74,7 @@ Analysed<Type> DeclarationRules::specified_type(
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     bool befriends = false;
+    SyntaxElement class_template;
     bool class_defined = false;
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
         befriends =
@@ -180,6 +181,25 @@ Analysed<Type> DeclarationRules::specified_type(
             named = *specified;
             continue;
         }
+        if (specifier.is_identifier() ||
+            (specifier.is_node() &&
+             SimpleTypeName::accepts(specifier.kind()))) {
+            Restore<bool> deduces(
+                deduces_class,
+                specifiers && specifiers->class_template_allowed &&
+                    !specifiers->typedef_ && !specifiers->friend_);
+            Analysed<Type> found = Failed{Failure::Diagnosed};
+            if (specifier.is_identifier())
+                found = type_name(specifier, alias_alignment);
+            else
+                found = qualified_type_name(SimpleTypeName(specifier));
+            if (!found)
+                return found.failure();
+            named = *found;
+            if (named->as_deduced_class())
+                class_template = specifier;
+            continue;
+        }
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Type> {
@@ -229,9 +249,6 @@ Analysed<Type> DeclarationRules::specified_type(
                 [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
                     return elaborated_enumeration(s);
                 },
-                [&](SimpleTypeName s) -> Analysed<Type> {
-                    return qualified_type_name(s);
-                },
                 [&](TypenameSpecifier s) -> Analysed<Type> {
                     return typename_specifier(s);
                 },
@@ -239,13 +256,6 @@ Analysed<Type> DeclarationRules::specified_type(
             if (!specified)
                 return specified.failure();
             named = *specified;
-            continue;
-        }
-        if (specifier.is_identifier()) {
-            auto found = type_name(specifier, alias_alignment);
-            if (!found)
-                return found.failure();
-            named = *found;
             continue;
         }
         switch (specifier.keyword()) {
@@ -442,6 +452,8 @@ Analysed<Type> DeclarationRules::specified_type(
             return context.decltype_auto().qualified(cv);
         return Type::placeholder().qualified(cv);
     }
+    if (class_template)
+        specifiers->placeholder = class_template;
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
@@ -555,6 +567,41 @@ Analysed<Type> DeclarationRules::aliased_type(SyntaxElement identifier,
     return *alias.as_type_alias();
 }
 
+/* [dcl.type.simple]/2: "A type-specifier of the form typename_opt
+   nested-name-specifier_opt template-name is a placeholder for a deduced
+   class type" */
+Analysed<Type> DeclarationRules::template_as_type(SyntaxElement identifier,
+                                                  Template of)
+{
+    if (of.is_concept() || (of.templated() != DeclarationKind::Class &&
+                            of.templated() != DeclarationKind::TypeAlias))
+        return context.ill_formed(identifier, "dcl.type.simple",
+                                  "a type-name that names no type");
+    if (deduces_class)
+        return context.deduced_class(of);
+    return context.ill_formed(identifier, "dcl.type.class.deduct",
+                              "use of class template '{}' requires template "
+                              "arguments",
+                              Declaration(of));
+}
+
+Analysed<Type> DeclarationRules::converted_type(SyntaxElement written)
+{
+    Restore<bool> deduces(deduces_class, true);
+    return simple_type_specifier(written);
+}
+
+Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
+                                           const char *what)
+{
+    if (!specified.as_deduced_class())
+        return done;
+    return context.ill_formed(at, "dcl.type.class.deduct",
+                              "cannot form {} deduced class template "
+                              "specialization type",
+                              what);
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
@@ -612,9 +659,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     if (auto using_ = found->as_base_using(); using_ && using_->typename_)
         return context.dependent_name_type(using_->qualifier,
                                            context.name(identifier));
-    if (found->as_template())
-        return context.not_yet(identifier, "temp.names",
-                               "a template-name as a type");
+    if (auto of = found->as_template())
+        return template_as_type(identifier, *of);
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
        a type not known until instantiation */
     if (found->as_template_parameter() == TemplateParameterKind::Type)
@@ -744,7 +790,9 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
             AccessRules(context).injected_unambiguous(identifier, *in);
         !one)
         return one.failure();
-    if (found->as_template() || found->scope().is_template_parameters())
+    if (auto of = found->as_template())
+        return template_as_type(identifier, *of);
+    if (found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
     if (found->as_class())

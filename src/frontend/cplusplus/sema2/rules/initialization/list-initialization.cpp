@@ -6,6 +6,7 @@
  * aggregate-initialization.cpp's.
  */
 #include "initialization.h"
+#include "../template/class-deduction.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/constant-expression.h"
@@ -138,27 +139,33 @@ Optional<Type> InitializationRules::initializer_list_element(Type type) const
         return none_value;
     auto specialization = c->specialization();
     if (!specialization || specialization->argument_count() != 1 ||
-        specialization->argument(0).kind != TemplateArgumentKind::Type)
+        specialization->argument(0).kind != TemplateArgumentKind::Type ||
+        !is_initializer_list(specialization->of()))
         return none_value;
-    Declaration of = specialization->of();
+    return specialization->argument_type(0);
+}
+
+/* whether `of` is the class template std::initializer_list */
+bool InitializationRules::is_initializer_list(Template of) const
+{
     size_t length = 0;
     const char *spelled = context.spelling(of.name(), &length);
     if (length != 16 || memcmp(spelled, "initializer_list", 16) != 0)
-        return none_value;
+        return false;
     /* (std's, or an inline namespace's of std) */
     Scope region = of.scope();
     while (auto owner = region.owner()) {
         auto in = owner->as_namespace();
         if (!in)
-            return none_value;
+            return false;
         spelled = context.spelling(owner->name(), &length);
         if (length == 3 && !memcmp(spelled, "std", 3))
-            return specialization->argument_type(0);
+            return true;
         if (!in->is_inline())
-            return none_value;
+            return false;
         region = owner->scope();
     }
-    return none_value;
+    return false;
 }
 
 /* /3: "List-initialization of an object or reference of type T is defined
@@ -167,6 +174,17 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                                           Expression list,
                                                           bool copy)
 {
+    if (destination.as_deduced_class()) {
+        ClassDeduction::Form form = ClassDeduction::Form::List;
+        if (copy)
+            form = ClassDeduction::Form::CopyList;
+        auto deduced = ClassDeduction(context).deduced(
+            destination, entity_place(list), list, form);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return list_initialize(*deduced, list, copy);
+    }
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();

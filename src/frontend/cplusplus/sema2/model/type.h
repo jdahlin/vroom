@@ -273,6 +273,9 @@ enum class CompoundKind : uint8_t {
     /* [ext:clang_type_traits]: a type transformation of the dependent type
        `element`, `bound` which (TypeTransformation) */
     Transformation,
+    /* [dcl.type.class.deduct]/1: a placeholder for a deduced class type:
+       `bound` the declaration of the class template it names */
+    DeducedClass,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -391,6 +394,10 @@ class Type
     Optional<TransformationParts> as_transformation() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
+    /* [dcl.type.class.deduct]/1: the placeholder that the name of the class
+       template `of` is, and the template one names */
+    static Type deduced_class(Storage &storage, DeclarationIndex of);
+    Optional<Template> as_deduced_class() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;

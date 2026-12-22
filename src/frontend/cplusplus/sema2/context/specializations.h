@@ -37,8 +37,11 @@ class Specializations
     Optional<Template> template_of(Class pattern);
     /* [temp.local]/1: the simple-template-id the class `pattern` a class
        template or partial specialization defines is within itself (none:
-       `pattern` is another class, or a parameter is a non-type pack) */
+       `pattern` is another class) */
     Optional<Type> within_itself(Class pattern);
+    /* [temp.local]/1: a template-argument that names `parameter` (a pack: of
+       its one expansion) */
+    TemplateArgument naming(const TemplateParameter &parameter);
     /* [temp.variadic]/3: the pack of `elements` (equal elements are one
        pack) */
     TemplateArgument pack(CheckedSpan<const TemplateArgument> elements);

@@ -149,6 +149,19 @@ struct TemplateConstraints {
     Optional<Expression> joined, requires_clause, trailing;
 };
 
+/* [over.match.class.deduct]/1: what a guide of a class template is formed
+   from, the ones [over.match.best]/2.10 to /2.12 prefers last */
+enum class GuideKind : uint8_t {
+    None,
+    ConstructorTemplate,
+    /* a constructor, the hypothetical C(), or an aggregate's elements */
+    Constructor,
+    /* the copy deduction candidate */
+    Copy,
+    /* a deduction-guide */
+    Written,
+};
+
 class Template : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Template)
@@ -215,6 +228,9 @@ class Template : public Declaration
     uint32_t obligation_count() const;
     Type obligation(uint32_t i) const;
     Optional<uint32_t> obligation_default(uint32_t i) const;
+    /* [over.match.class.deduct]/1.1: the constructor, or constructor
+       template, that this function template is the guide of */
+    Optional<Declaration> guide_of() const;
 
     /* its mutations (context/template.cpp) */
     /* [temp.pre]: the declaration its specializations are made from */
@@ -227,6 +243,7 @@ class Template : public Declaration
        template-head, primary or partial ([temp.over.link]/6: a
        redeclaration's are the same) */
     void constrain(Context &context, const TemplateConstraints &head) const;
+    void mark_guide_of(Context &context, Declaration constructor) const;
 
   private:
     auto &mutable_record(Context &context) const;

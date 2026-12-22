@@ -157,6 +157,9 @@ struct DeclSpecifiers {
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
+    /* [dcl.type.class.deduct]/1: `placeholder` may be a class template's
+       name (a variable's type, a new-expression's) */
+    bool class_template_allowed = false;
     /* [basic.stc.thread]: thread_local, where it is written, in a
        declaration that may have it (a simple-declaration) */
     bool thread_allowed = false;
@@ -389,7 +392,7 @@ class DeclarationRules
                                      MemberAccessGiven access);
     /* [temp.inst]/3: `member`, a using-declarator of the pattern, of the
        base class `base` of `made`, whose scope is current */
-    Checked instantiated_using(Class made, Declaration member, Class base);
+    Checked instantiated_using(Class made, Declaration member, Type qualifier);
     /* [namespace.udecl]/14: a base's function template that `t`, just
        declared in this class, is equivalent to is hidden */
     Checked hide_equivalent_templates(Location at, Template t);
@@ -548,6 +551,14 @@ class DeclarationRules
     Analysed<bool>
     heads_of_classes(SyntaxElement declaration,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* the access a member declared here has ([temp.deduct.guide]/3) */
+    Optional<MemberAccess> guide_access;
+    bool all_deducible(Function guide,
+                       const ScratchFrame<TemplateParameter> &parameters,
+                       SyntaxElement at);
+    void deduction_guide(DeductionGuide written,
+                         const ScratchFrame<TemplateParameter> &parameters,
+                         const TemplateConstraints &constraints);
     void
     templated_declaration(SyntaxElement declaration,
                           const ScratchFrame<TemplateParameter> &parameters,
@@ -578,6 +589,21 @@ class DeclarationRules
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
                                   Optional<uint32_t &> alias_alignment);
+    /* [dcl.type.class.deduct]/1: where the template-name of a class template
+       is a placeholder for a class deduced */
+    bool deduces_class = false;
+    Analysed<Type> template_as_type(SyntaxElement identifier, Template of);
+    /* [dcl.type.class.deduct]/2: "The placeholder is replaced by the return
+       type of the function selected"; no type is made of it (clang's words
+       for `what`) */
+    Checked no_deduced_class(SyntaxElement at, Type specified,
+                             const char *what);
+    /* [expr.type.conv]/1: the type `written` names, or the placeholder for
+       one */
+  public:
+    Analysed<Type> converted_type(SyntaxElement written);
+
+  private:
     /* [dcl.decl], [dcl.meaning] */
     /* `composed`: `specified` is no longer the decl-specifier-seq's type
        but one an enclosing declarator made of it ([dcl.ref]/6 collapses
@@ -711,6 +737,15 @@ class DeclarationRules
     Checked constexpr_variable(SyntaxElement id, Type type,
                                ConstexprSpecifier constexpr_, bool initialized);
     Analysed<Variable> destroyed(SyntaxElement id, Variable defined);
+    /* [dcl.type.class.deduct]/1: "deduced from the initializer" */
+    struct DeducedClass {
+        Type replacement;
+        Optional<Expression> initial;
+    };
+    Analysed<DeducedClass>
+    deduced_class_variable(SyntaxElement id, Type declared,
+                           const DeclSpecifiers &specifiers,
+                           SyntaxElement initializer);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
@@ -905,7 +940,7 @@ class DeclarationRules
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);
     Checked member_using_declarator(UsingDeclarator written,
-                                    MemberAccessGiven access);
+                                    MemberAccessGiven access, bool pack);
     /* the members `name` of `base`, a base class of the class whose scope is
        current, introduced in it */
     Checked introduce_members(Location at, Class base, Name name,

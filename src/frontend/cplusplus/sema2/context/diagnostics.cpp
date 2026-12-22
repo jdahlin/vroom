@@ -379,6 +379,8 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("...");
     } else if (type.as_dependent_decltype()) {
         out.append("decltype(<dependent>)");
+    } else if (auto of = type.as_deduced_class()) {
+        d.append_qualified_name(out, *of);
     } else if (auto made = type.as_transformation()) {
         out.append(type_transformation_names[static_cast<size_t>(made->which)]);
         out.append("(");

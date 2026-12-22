@@ -218,6 +218,7 @@ class InitializationRules
     Analysed<Expression> clause(SyntaxElement written);
     /* [support.initlist]: E of std::initializer_list<E> */
     Optional<Type> initializer_list_element(Type type) const;
+    bool is_initializer_list(Template of) const;
     /* [dcl.init]/7: an object of type `type`, a class's or an array's */
     Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
                                                       Location at, Type type);

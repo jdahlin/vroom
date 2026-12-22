@@ -97,6 +97,15 @@ class TypeInterner
     {
         return ExpressionIndex::at(bound - 1);
     }
+    /* [dcl.type.class.deduct]: the class template of a deduced class */
+    static uint32_t bound_template(DeclarationIndex of)
+    {
+        return of.number;
+    }
+    static DeclarationIndex template_of_bound(uint32_t bound)
+    {
+        return DeclarationIndex::at(bound - 1);
+    }
     /* [temp.dep.type]/9.6: a dependent specialization's record */
     static uint32_t bound_specialization(SpecializationIndex s)
     {
@@ -128,6 +137,7 @@ class TypeInterner
             record.kind == CompoundKind::DependentDecltype ||
             record.kind == CompoundKind::PackExpansion ||
             record.kind == CompoundKind::Transformation ||
+            record.kind == CompoundKind::DeducedClass ||
             record.kind == CompoundKind::DependentBoundArray ||
             record.kind == CompoundKind::DependentVector ||
             record.kind == CompoundKind::DependentExtendedVector)

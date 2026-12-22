@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../template/class-deduction.h"
 #include "../../context/well-formed.h"
 #include "../class/special-members.h"
 #include "../expression/lambda.h"
@@ -91,6 +92,14 @@ Analysed<Expression>
 InitializationRules::direct_initialize(Type destination, Location at,
                                        const ScratchFrame<Expression> &values)
 {
+    if (destination.as_deduced_class()) {
+        auto deduced = ClassDeduction(context).deduced(
+            destination, at, values, ClassDeduction::Form::Direct);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return direct_initialize(*deduced, at, values);
+    }
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
@@ -575,6 +584,15 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     }
     if (initializer.kind() == ExpressionKind::BracedList)
         return list_initialize(destination, initializer, true);
+    if (destination.as_deduced_class()) {
+        auto deduced = ClassDeduction(context).deduced(
+            destination, entity_place(initializer), initializer,
+            ClassDeduction::Form::Copy);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return copy_initialize(*deduced, initializer);
+    }
     /* [temp.inst]/2: the classes the conversion inspects */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
             initializer.type(), destination);

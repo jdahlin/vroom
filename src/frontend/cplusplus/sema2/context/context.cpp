@@ -2128,14 +2128,12 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     if (UsingDeclaration::accepts(e.kind())) {
-        ScratchFrame<SyntaxElement> declarators(scratch);
+        ScratchFrame<syntax::ListedUsing> declarators(scratch);
         syntax::using_declarators(SyntaxRef(e), &declarators);
-        for (SyntaxElement one : declarators) {
+        for (syntax::ListedUsing one : declarators) {
             /* (its unqualified-id, last) */
-            if (one.is_token())
-                continue;
             SyntaxElement last;
-            for (SyntaxElement child : one.elements())
+            for (SyntaxElement child : one.written.elements())
                 last = child;
             name_refused(last);
         }

@@ -2390,6 +2390,11 @@ Optional<Template> Template::first_partial() const
     return handle<Template>(*home, template_record(*home, slot).first_partial);
 }
 
+Optional<Declaration> Template::guide_of() const
+{
+    return handle<Declaration>(*home, template_record(*home, slot).guide_of);
+}
+
 Optional<Template> Template::next_partial() const
 {
     return handle<Template>(*home, template_record(*home, slot).next_partial);
@@ -3037,7 +3042,7 @@ bool Type::is_decltype_auto() const
 
 bool Type::has_placeholder() const
 {
-    if (is_placeholder() || is_decltype_auto())
+    if (is_placeholder() || is_decltype_auto() || as_deduced_class())
         return true;
     if (auto pointer = as_pointer())
         return pointer->pointee().has_placeholder();
@@ -3130,6 +3135,25 @@ Type Type::transformation(Storage &storage, TypeTransformation which,
                            .element = operand.stored(),
                            .bound = static_cast<uint32_t>(which)});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::deduced_class(Storage &storage, DeclarationIndex of)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DeducedClass,
+                           .bound = TypeInterner::bound_template(of)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Template> Type::as_deduced_class() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DeducedClass)
+        return none_value;
+    return Template(*home, TypeInterner::template_of_bound(r.bound));
 }
 
 Optional<Type::TransformationParts> Type::as_transformation() const

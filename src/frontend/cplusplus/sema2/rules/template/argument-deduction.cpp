@@ -275,8 +275,8 @@ TemplateRules::deduced_specialization(Template of,
 {
     /* [temp.deduct]/8: "Access checking is done as part of the
        substitution process." */
-    Restore<Optional<Declaration>> used_by(context.access_as,
-                                           Declaration(origin(of)));
+    Restore<Optional<Declaration>> used_by(
+        context.access_as, of.guide_of().value_or(Declaration(origin(of))));
     ScratchFrame<TemplateArgument> found(context.scratch);
     for (uint32_t k = 0; k < deduced.size(); k++) {
         Deduced d = deduced[k];
@@ -359,6 +359,13 @@ TemplateRules::deduced_specialization(Template of,
         return valid.failure();
     if (!*valid)
         return Optional<Function>();
+    if (of.guide_of()) {
+        auto holds = guide_holds(of, found.span(), deduced);
+        if (!holds)
+            return holds.failure();
+        if (!*holds)
+            return Optional<Function>();
+    }
     auto made = function_specialization(of, found.span(), own);
     if (!made)
         return made.failure();
@@ -1268,6 +1275,15 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
                        other.type.unqualified()) != Equivalence::Same)
             return false;
     }
+    /* (a guide: by the constructor templates'; the class template's
+       constraints are both's) */
+    if (a.guide_of() && b.guide_of()) {
+        auto from_a = a.guide_of()->as_template();
+        auto from_b = b.guide_of()->as_template();
+        return from_a && from_b &&
+               ConstraintOrder(context).more_constrained(origin(*from_a),
+                                                         origin(*from_b));
+    }
     return ConstraintOrder(context).more_constrained(origin(a), origin(b));
 }
 
@@ -1296,8 +1312,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     ImmediateAccess immediate(context);
     /* [temp.pre]/6: no template has C linkage, wherever it is used */
     LinkageSpecified linkage(context, false, false);
-    Restore<Optional<Declaration>> used_by(context.access_as,
-                                           Declaration(origin(of)));
+    Restore<Optional<Declaration>> used_by(
+        context.access_as, of.guide_of().value_or(Declaration(origin(of))));
     Scope used_in = context.scope();
     if (auto befriending = pattern.friend_of_instance())
         used_in = befriending->members();

@@ -444,6 +444,13 @@ bool OverloadResolution::better(
        not" */
     if (first.rewritten != second.rewritten)
         return second.rewritten;
+    /* /2.10: "F1 is generated from a deduction-guide
+       ([over.match.class.deduct]) and F2 is not"; /2.11: "F1 is the copy
+       deduction candidate ([over.match.class.deduct]) and F2 is not";
+       /2.12: "F1 is generated from a non-template constructor and F2 is
+       generated from a constructor template" */
+    if (first.guide != second.guide)
+        return first.guide > second.guide;
     return second.reversed && !first.reversed;
 }
 
@@ -863,14 +870,19 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         none_viable = "no matching constructor for initialization of '{}'";
         ambiguous = "call to constructor of '{}' is ambiguous";
     }
+    if (of_guides) {
+        none_viable = "no viable constructor or deduction guide for deduction "
+                      "of template arguments of '{}'";
+        ambiguous = "ambiguous deduction for template arguments of '{}'";
+    }
     if (Checked checked = check_constraints(); !checked)
         return checked.failure();
     uint32_t viable_count = 0;
     for (Candidate c : candidates)
         if (viable_by_count(c.function))
             viable_count++;
-    if (!viable_count && !name.is_constructor() && !name.is_operator() &&
-        candidates.size() == 1 &&
+    if (!viable_count && !of_guides && !name.is_constructor() &&
+        !name.is_operator() && candidates.size() == 1 &&
         !candidates[0].function.satisfied().value_or(true))
         return ExpressionRules(context).unsatisfied(at, candidates[0].function);
     /* (clang: a lone member function, by its argument count) */
@@ -897,7 +909,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
        and reports why none is viable) */
     /* (an operator's are always ranked: a member's implied object is one
        of the operands) */
-    if (viable_count == 1 && !operator_form &&
+    if (viable_count == 1 && !operator_form && !of_guides &&
         (!object || candidates.size() == 1)) {
         Function only = viable(0).function;
         if (object && ranking.implicit_object(*object, only).form ==

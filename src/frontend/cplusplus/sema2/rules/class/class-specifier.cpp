@@ -841,6 +841,7 @@ void DeclarationRules::member_specification(
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
         uint32_t errors = context.errors();
+        guide_access = access;
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -872,6 +873,11 @@ void DeclarationRules::member_specification(
                 (void)member_using_declaration(
                     d, MemberAccessGiven{.access = access,
                                          .written = access_written});
+            },
+            /* [temp.deduct.guide]/3: "for a member class template" */
+            [&](DeductionGuide d) {
+                ScratchFrame<TemplateParameter> none(context.scratch);
+                deduction_guide(d, none, {});
             },
             [&](FunctionDefinition d) {
                 AbbreviatedTemplate template_ = abbreviated_template(d);
@@ -926,6 +932,7 @@ void DeclarationRules::member_declaration(
     syntax::member_declarators(written, &declarators);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true,
+                         .class_template_allowed = true,
                          .anonymous_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
@@ -1151,6 +1158,14 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         return;
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
        explicitly allowed in this subclause is ill-formed." */
+    if (type.as_deduced_class()) {
+        context.ill_formed(flags.placeholder, "dcl.type.class.deduct",
+                           "use of class template '{}' requires template "
+                           "arguments; argument deduction not allowed in "
+                           "non-static class member",
+                           type);
+        return;
+    }
     if (type.has_placeholder()) {
         context.ill_formed(flags.placeholder, "dcl.spec.auto",
                            "'auto' not allowed in non-static class member");

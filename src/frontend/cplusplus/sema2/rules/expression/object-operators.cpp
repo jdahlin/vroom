@@ -5,6 +5,7 @@
  * found by the operator's name.
  */
 #include "expressions.h"
+#include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../../context/expression-nodes.h"
 #include "../class/member-lookup.h"
@@ -28,6 +29,78 @@ Analysed<LookupResult> ExpressionRules::member_operators(Location at, Name name,
     return looked_up->found;
 }
 
+/* [over.call.object]/2: the one of `surrogates` that overload resolution
+   chooses for a call of `object` over its operator()s `operators`; none:
+   one of these, or nothing viable */
+Analysed<Optional<Function>>
+ExpressionRules::chosen_surrogate(Location at, Expression object,
+                                  LookupResult operators,
+                                  const OwnedArray<Function> &surrogates,
+                                  const ScratchFrame<Expression> &arguments)
+{
+    TemplateRules templates(context);
+    OwnedArray<Candidate> candidates;
+    for (Declaration d : operators) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template()) {
+            auto made = templates.call_candidate(*t, arguments);
+            if (!made)
+                return made.failure();
+            f = *made;
+        }
+        if (f)
+            candidates.append({.function = *f});
+    }
+    /* "a surrogate call function with the unique name call-function and
+       having the form R call-function ( conversion-type-id F, P_1 a_1, ...,
+       P_n a_n)" */
+    OwnedArray<Function> made;
+    for (Function surrogate : surrogates) {
+        Type to = surrogate.return_type();
+        Type called = UserConversionRules::yielded(context, surrogate);
+        if (auto pointer = called.as_pointer())
+            called = pointer->pointee();
+        FunctionType type = *called.as_function_type();
+        FunctionParameters list = context.parameters_start();
+        context.add_parameter(
+            list, {.type = to, .where = surrogate.where(), .name = none_value});
+        for (Type parameter : type.parameter_types())
+            context.add_parameter(list, {.type = parameter,
+                                         .where = surrogate.where(),
+                                         .name = none_value});
+        list.variadic = type.is_variadic();
+        made.append(context.declare_hidden_function(
+            context.global_scope(), surrogate.where(), surrogate.name(),
+            type.return_type(), list, ConstexprKind::None));
+        candidates.append({.function = made[made.size() - 1]});
+    }
+    /* /3: "the argument expressions present in the function call syntax
+       preceded by the implied object argument (E)" */
+    ScratchFrame<Expression> all(context.scratch);
+    all.append(object);
+    for (Expression argument : arguments)
+        all.append(argument);
+    OverloadResolution resolution(
+        context, at, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
+        all);
+    resolution.operands();
+    for (Candidate candidate : candidates)
+        resolution.consider(candidate);
+    auto viable = resolution.any_viable();
+    if (!viable)
+        return viable.failure();
+    if (!*viable)
+        return Optional<Function>();
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    auto best = resolution.best_viable_function(sequences);
+    if (!best)
+        return best.failure();
+    for (uint32_t i = 0; i < made.size(); i++)
+        if (Declaration(made[i]) == Declaration(*best))
+            return Optional<Function>(surrogates[i]);
+    return Optional<Function>();
+}
+
 /* [over.call]/1: "a call expression where the postfix-expression is of
    class type ... x(arg1, ...) is interpreted as x.operator()(arg1, ...)
    for a class object x of type T if T::operator()(T1, T2, T3) exists and
@@ -45,16 +118,34 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
         return found.failure();
     /* (a closure type's operator() is a better match than its conversion to
        a pointer to function, which takes the same arguments) */
-    Analysed<Optional<Expression>> surrogate{Optional<Expression>()};
+    OwnedArray<Function> surrogates;
     if (!object.type().as_class()->is_closure())
-        surrogate = UserConversionRules(context, false).to_function(object);
-    if (!surrogate)
-        return surrogate.failure();
-    if (*surrogate && !found->empty())
-        return context.not_yet(place.at, "over.call.object",
-                               "a surrogate call function beside operator()");
-    if (*surrogate)
-        return called_value(place, **surrogate, arguments, written);
+        if (Checked known = UserConversionRules(context, false)
+                                .to_functions(object, surrogates);
+            !known)
+            return known.failure();
+    Optional<Function> surrogate;
+    if (surrogates.size() == 1 && found->empty())
+        surrogate = surrogates[0];
+    if (!surrogates.empty() && !surrogate) {
+        auto chosen =
+            chosen_surrogate(place.at, object, *found, surrogates, arguments);
+        if (!chosen)
+            return chosen.failure();
+        surrogate = *chosen;
+    }
+    if (surrogate) {
+        auto called =
+            UserConversionRules(context, false).converted(object, *surrogate);
+        if (!called)
+            return called.failure();
+        return called_value(place, *called, arguments, written);
+    }
+    if (found->empty() && !surrogates.empty())
+        return context.ill_formed(place.at, "over.call.object",
+                                  "no matching function for call to object of "
+                                  "type '{}'",
+                                  object.type());
     if (found->empty())
         return context.ill_formed(place.at, "over.call.object",
                                   "type '{}' does not provide a call operator",

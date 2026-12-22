@@ -309,6 +309,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (specified.as_function_type())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
+            if (Checked checked =
+                    no_deduced_class(d1, specified, "function returning");
+                !checked)
+                return checked.failure();
             auto parameters = parameters_and_qualifiers(
                 d.parameters_and_qualifiers(), declares_function(d1), effects);
             if (!parameters)
@@ -546,6 +550,9 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [dcl.array]/1: "T is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
        array of unknown bound, or cv void" */
+    if (Checked checked = no_deduced_class(bracket, element, "array of");
+        !checked)
+        return checked.failure();
     if (element.as_reference())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of references");
@@ -663,6 +670,11 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     NestedNameSpecifier of_class = written.nested_name_specifier();
     bool reference = !of_class && !syntax::ptr_operator_token(written).is(
                                       PreprocessingOpOrPunc::Star);
+    const char *formed = "pointer to";
+    if (reference)
+        formed = "reference to";
+    if (Checked checked = no_deduced_class(written, operand, formed); !checked)
+        return checked.failure();
     if (operand.as_reference()) {
         if (!reference)
             return context.ill_formed(written, "dcl.ref",

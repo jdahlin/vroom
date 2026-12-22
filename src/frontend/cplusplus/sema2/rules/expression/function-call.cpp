@@ -53,12 +53,13 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                  named->as_template_parameter() == TemplateParameterKind::Type))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
+            /* /1: "template-name ... placeholder for a deduced class type" */
             if (auto named = looked_up->first())
                 if (auto of = named->as_template();
-                    of && of->templated() == DeclarationKind::Class)
-                    return context.not_yet(call.callee(),
-                                           "over.match.class.deduct",
-                                           "class template argument deduction");
+                    of && (of->templated() == DeclarationKind::Class ||
+                           of->templated() == DeclarationKind::TypeAlias))
+                    return type_conversion(written, call.callee(),
+                                           call.arguments());
         }
         /* ... of a class or alias template's simple-template-id */
         if (!call.callee().is_token() &&

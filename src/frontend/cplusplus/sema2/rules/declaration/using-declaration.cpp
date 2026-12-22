@@ -28,16 +28,22 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
                                      AttributeSubject::Declared);
         !checked)
         return checked.failure();
-    ScratchFrame<UsingDeclarator> declarators(context.scratch);
-    if (syntax::using_declarators(written, &declarators))
-        return context.not_yet(written, "temp.variadic",
-                               "a pack expansion in a using-declarator-list");
+    ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
+    syntax::using_declarators(written, &declarators);
     if (declarators.empty())
         return context.not_yet(written, "namespace.udecl",
                                "this using-declaration");
     /* (each using-declarator a recovery point of its own) */
     Checked result = done;
-    for (UsingDeclarator d : declarators) {
+    for (syntax::ListedUsing listed : declarators) {
+        UsingDeclarator d = listed.written;
+        /* [temp.variadic]/5: no pack is named outside a template's class */
+        if (listed.pack) {
+            result = context.ill_formed(d, "temp.variadic",
+                                        "pack expansion does not contain any "
+                                        "unexpanded parameter packs");
+            continue;
+        }
         if (Checked declared =
                 using_declarator(d, syntax::using_declarator_typename(d));
             !declared)
@@ -206,6 +212,11 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             if (equivalence == Equivalence::Different)
                 continue;
         }
+        /* ([impl.clang]: in a class the second is hidden, not an error) */
+        if (context.scope().owner() && context.scope().owner()->as_class() &&
+            entry.entry().is_using() &&
+            ((function && other) || target_function_template))
+            return Optional<Declaration>();
         /* (clang's words, of any other declaration of the name in the
            region) */
         Failed failed = context.ill_formed(

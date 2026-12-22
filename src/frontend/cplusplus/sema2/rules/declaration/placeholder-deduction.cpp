@@ -15,6 +15,7 @@
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../template/class-deduction.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -216,9 +217,15 @@ Type with_placeholder(Context &context, Location at, Type p, Type u)
 Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
 {
     Optional<Type> element;
+    bool braced = false;
     for (Expression clause : list.arguments()) {
-        if (clause.kind() == ExpressionKind::BracedList ||
-            clause.kind() == ExpressionKind::Designated)
+        /* [temp.deduct.call]/1: an initializer list for a parameter U is a
+           non-deduced context: another clause gives U */
+        if (clause.kind() == ExpressionKind::BracedList) {
+            braced = true;
+            continue;
+        }
+        if (clause.kind() == ExpressionKind::Designated)
             return context.ill_formed(at, "temp.deduct.call",
                                       "cannot deduce type of an initializer "
                                       "list of initializer lists");
@@ -233,6 +240,10 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
                                       *element, u);
         element = u;
     }
+    if (!element && braced)
+        return context.ill_formed(at, "temp.deduct.call",
+                                  "cannot deduce type of an initializer list "
+                                  "of initializer lists");
     if (!element)
         return context.ill_formed(at, "temp.deduct.call",
                                   "cannot deduce type of an empty "
@@ -295,6 +306,65 @@ Type DeclarationRules::decltype_of(Expression e)
     return decltype_of_expression(context, e);
 }
 
+/* the type of the variable `id` declared with a class template's name, and
+   its initialization when it is written */
+Analysed<DeclarationRules::DeducedClass>
+DeclarationRules::deduced_class_variable(SyntaxElement id, Type declared,
+                                         const DeclSpecifiers &specifiers,
+                                         SyntaxElement initializer)
+{
+    /* /2: "the initialization performed is that of the object declared", and
+       these declare none */
+    if (!initializer && (specifiers.storage.kind == StorageClass::Extern ||
+                         static_member_declaration))
+        return context.ill_formed(
+            id, "dcl.type.class.deduct",
+            "declaration of variable '{}' with deduced type '{}' requires an "
+            "initializer",
+            context.name(id), declared);
+    DeducedClass made{.replacement = declared, .initial = none_value};
+    if (initializer) {
+        EnteredScope in_head(context, member_head.value_or(context.scope()));
+        InitializationRules initialization(
+            context,
+            {.kind = InitializedEntity::Kind::Variable, .written = id});
+        auto initial = initialization.initialize(declared, initializer);
+        if (!initial)
+            return initial.failure();
+        made.initial = *initial;
+        if (initial->type().as_class())
+            made.replacement = context.qualified(
+                context.unqualified(initial->type()), declared.qualifiers());
+    } else {
+        ScratchFrame<Expression> none(context.scratch);
+        auto deduced = ClassDeduction(context).deduced(
+            declared, context.location(id), none, ClassDeduction::Form::Direct);
+        if (!deduced)
+            return deduced.failure();
+        if (deduced->as_deduced_class())
+            return context.not_yet(id, "over.match.class.deduct",
+                                   "a dependent class template deduced from "
+                                   "no initializer");
+        made.replacement = *deduced;
+    }
+    /* [dcl.type.class.deduct]/2: "If a declaration contains more than one
+       init-declarator, ... the type that replaces the placeholder ... shall
+       be the same" */
+    Type unqualified = context.unqualified(made.replacement);
+    if (specifiers.first_deduced && !specifiers.first_deduced->is_dependent() &&
+        !unqualified.is_dependent() &&
+        !(*specifiers.first_deduced == unqualified))
+        return context.ill_formed(
+            specifiers.placeholder, "dcl.type.class.deduct",
+            "template arguments deduced as '{}' in declaration of '{}' and "
+            "deduced as '{}' in declaration of '{}'",
+            *specifiers.first_deduced, context.name(specifiers.first_id),
+            unqualified, context.name(id));
+    specifiers.first_deduced = unqualified;
+    specifiers.first_id = id;
+    return made;
+}
+
 /* clang's error of a declaration no U fits */
 Failed DeclarationRules::not_deduced(Location at, Optional<Name> variable,
                                      Type declared, Expression initial)
@@ -319,6 +389,26 @@ DeclarationRules::deduced_type(Location at, Optional<Name> variable,
 {
     Type argument = initial.type();
     bool list = initial.kind() == ExpressionKind::BracedList;
+    if (auto of = declared.as_deduced_class()) {
+        /* (initialized already: a prvalue of the class deduced) */
+        auto c = argument.as_class();
+        Optional<Specialization> specialization;
+        if (c && initial.is_prvalue())
+            specialization = c->specialization();
+        Type completed = context.dependent_type();
+        if (specialization && specialization->of() == *of) {
+            completed = context.qualified(context.unqualified(argument),
+                                          declared.qualifiers());
+        } else {
+            auto deduced = ClassDeduction(context).deduced(
+                declared, at, initial, ClassDeduction::Form::Copy);
+            if (!deduced)
+                return deduced.failure();
+            if (!deduced->as_deduced_class())
+                completed = *deduced;
+        }
+        return Deduction{.replacement = completed, .completed = completed};
+    }
     /* /2: "If E is a braced-init-list, ..., T shall be cv auto": a
        function's return type is never deduced from one */
     if (list && !variable)

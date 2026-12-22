@@ -80,27 +80,35 @@ Optional<Type> Specializations::within_itself(Class pattern)
         return none_value;
     ScratchFrame<TemplateArgument> own(context.scratch);
     for (TemplateParameter parameter : of->parameters()) {
-        if (parameter.kind == TemplateParameterKind::Type) {
-            Type named = context.template_parameter_type(parameter.position);
-            if (!parameter.pack) {
-                own.append(TemplateArgument::of_type(named));
-                continue;
-            }
-            std::array elements = {
-                TemplateArgument::of_type(context.pack_expansion(named))};
-            own.append(pack({elements.data(), elements.size()}));
-        } else if (parameter.pack) {
-            return none_value;
-        } else if (parameter.kind == TemplateParameterKind::Template) {
-            own.append(TemplateArgument::of_template(*parameter.template_));
-        } else {
-            Expression value = new (context) TemplateParameterValueNode(
-                parameter.where, parameter, context.value_type(parameter));
-            own.append(TemplateArgument::of_expression(
-                context.bound_type(parameter.type), value.index()));
-        }
+        own.append(naming(parameter));
     }
     return written(*of, own.span());
+}
+
+TemplateArgument Specializations::naming(const TemplateParameter &parameter)
+{
+    TemplateArgument named;
+    switch (parameter.kind) {
+    case TemplateParameterKind::Type:
+        named = TemplateArgument::of_type(
+            context.template_parameter_type(parameter.position));
+        break;
+    case TemplateParameterKind::Template:
+        named = TemplateArgument::of_template(*parameter.template_);
+        break;
+    case TemplateParameterKind::NonType: {
+        Expression value = new (context) TemplateParameterValueNode(
+            parameter.where, parameter, context.value_type(parameter));
+        named = TemplateArgument::of_expression(
+            context.bound_type(parameter.type), value.index());
+        break;
+    }
+    }
+    if (!parameter.pack)
+        return named;
+    named.expansion = true;
+    std::array elements = {named};
+    return pack({elements.data(), elements.size()});
 }
 
 TemplateArgument

@@ -47,6 +47,32 @@ void Template::constrain(Context &context,
         record.trailing_requires_clause = head.trailing->index();
 }
 
+void Template::mark_guide_of(Context &context, Declaration constructor) const
+{
+    mutable_record(context).guide_of = constructor.index();
+}
+
+void Context::add_guide(Template of, Declaration guide, GuideKind kind)
+{
+    Storage::TemplateRecord &record = get_record(of);
+    guides.append(
+        {.declared = guide.index(), .kind = kind, .earlier = record.guides});
+    record.guides = guides.size();
+}
+
+bool Context::begin_implicit_guides(Template of)
+{
+    Storage::TemplateRecord &record = get_record(of);
+    bool begun = record.implicit_guides;
+    record.implicit_guides = true;
+    return !begun;
+}
+
+uint32_t Context::last_guide(Template of)
+{
+    return get_record(of).guides;
+}
+
 /* [temp.dep.type]/1, /7.1: whether `type`, itself not dependent in the
    model, is made of a class of the current instantiation */
 static bool of_current_instantiation(Type type)

@@ -808,6 +808,10 @@ class ExpressionRules
     /* [over.call], [over.sub], [over.ref]: object-operators.cpp */
     Analysed<LookupResult> member_operators(Location at, Name name,
                                             Expression object);
+    Analysed<Optional<Function>>
+    chosen_surrogate(Location at, Expression object, LookupResult operators,
+                     const OwnedArray<Function> &surrogates,
+                     const ScratchFrame<Expression> &arguments);
     Analysed<Expression>
     object_call(const CallPlace &place, Expression object,
                 const ScratchFrame<Expression> &arguments,

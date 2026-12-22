@@ -1046,34 +1046,47 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
 
 /* [class.derived]/2: the class of the base-specifier of `pattern`, or of
    each element of a pack expansion's ([temp.variadic]/5.2), complete */
+/* the types of `pattern`, one, or those a pack expansion instantiates to
+   ([temp.variadic]/8); false: invalid with the arguments */
+Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
+                                       OwnedArray<Type> &types)
+{
+    auto repeated = pattern.as_pack_expansion();
+    if (!repeated) {
+        auto one = substitution.type(pattern);
+        if (!one)
+            return one.failure();
+        if (*one)
+            types.append(**one);
+        return one->has_value();
+    }
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    TemplateArgument written = TemplateArgument::of_type(*repeated);
+    written.expansion = true;
+    auto valid = substitution.expand(written, made);
+    if (!valid || !*valid)
+        return valid;
+    for (TemplateArgument one : made) {
+        Type type = context.bound_type(one.type);
+        if (one.expansion)
+            type = context.pack_expansion(type);
+        types.append(type);
+    }
+    return true;
+}
+
 Checked TemplateRules::instantiate_base(Substitution &substitution,
                                         Type pattern, Location where,
                                         OwnedArray<Class> &bases)
 {
     OwnedArray<Type> types;
-    if (auto repeated = pattern.as_pack_expansion()) {
-        ScratchFrame<TemplateArgument> made(context.scratch);
-        TemplateArgument written = TemplateArgument::of_type(*repeated);
-        written.expansion = true;
-        auto valid = substitution.expand(written, made);
-        if (!valid)
-            return valid.failure();
-        if (!*valid)
-            return context.ill_formed(where, "temp.variadic",
-                                      "a pack of base classes invalid with "
-                                      "the template's arguments");
-        for (TemplateArgument one : made)
-            types.append(context.bound_type(one.type));
-    } else {
-        auto one = substitution.type(pattern);
-        if (!one)
-            return one.failure();
-        if (!*one)
-            return context.ill_formed(where, "class.derived",
-                                      "a base class invalid with the "
-                                      "template's arguments");
-        types.append(**one);
-    }
+    auto valid = expanded(substitution, pattern, types);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return context.ill_formed(where, "class.derived",
+                                  "a base class invalid with the template's "
+                                  "arguments");
     for (Type type : types) {
         auto base = type.as_class();
         if (!base)
@@ -1609,19 +1622,20 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             at, made_template);
     }
     if (auto using_ = member.as_base_using()) {
-        auto substituted = substitution.type(using_->qualifier);
-        if (!substituted)
-            return substituted.failure();
-        if (!*substituted)
+        OwnedArray<Type> qualifiers;
+        auto valid = expanded(substitution, using_->qualifier, qualifiers);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
             return context.ill_formed(at, "namespace.udecl",
                                       "a using-declaration's class invalid "
                                       "with the template's arguments");
-        auto base = (*substituted)->as_class();
-        if (!base)
-            return context.ill_formed(at, "namespace.udecl",
-                                      "'{}' is not a class", **substituted);
-        return DeclarationRules(context).instantiated_using(made, member,
-                                                            *base);
+        for (Type qualifier : qualifiers)
+            if (Checked declared = DeclarationRules(context).instantiated_using(
+                    made, member, qualifier);
+                !declared)
+                return declared;
+        return done;
     }
     /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
        again when they are an enclosing template's parameters) */

@@ -237,7 +237,8 @@ UserConversionRules::best(const OwnedArray<Candidate> &candidates)
     return chosen;
 }
 
-Analysed<Optional<Expression>> UserConversionRules::to_function(Expression a)
+Checked UserConversionRules::to_functions(Expression a,
+                                          OwnedArray<Function> &functions)
 {
     Class c = *a.type().as_class();
     if (Checked made = TemplateRules(context).complete(c); !made)
@@ -245,7 +246,6 @@ Analysed<Optional<Expression>> UserConversionRules::to_function(Expression a)
     OwnedArray<Declaration> found;
     if (Checked known = visible(c, found); !known)
         return known.failure();
-    Optional<Function> one;
     for (Declaration d : found) {
         /* ([impl.clang]: a conversion function template makes none) */
         auto f = d.as_function();
@@ -256,24 +256,14 @@ Analysed<Optional<Expression>> UserConversionRules::to_function(Expression a)
         Type type = yielded(context, *f);
         if (auto pointer = type.as_pointer())
             type = pointer->pointee();
-        if (!type.as_function_type())
-            continue;
-        if (one)
-            return context.not_yet(a.where(), "over.call.object",
-                                   "several surrogate call functions");
-        one = f;
+        /* "the optional cv-qualifier-seq is the same cv-qualification as, or
+           a greater cv-qualification than, cv" */
+        if (type.as_function_type() &&
+            ConversionSequenceRules(context).implicit_object(a, *f).form !=
+                ConversionSequence::Form::Bad)
+            functions.append(*f);
     }
-    if (!one)
-        return Optional<Expression>();
-    if (ConversionSequenceRules(context).implicit_object(a, *one).form ==
-        ConversionSequence::Form::Bad)
-        return context.not_yet(a.where(), "over.call.object",
-                               "a surrogate call function of an object it is "
-                               "not viable for");
-    auto called = converted(a, *one);
-    if (!called)
-        return called.failure();
-    return Optional<Expression>(*called);
+    return done;
 }
 
 /* [over.match.copy]/1: "The converting constructors ([class.conv.ctor]) of T

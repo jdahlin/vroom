@@ -371,7 +371,7 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                                                              SyntaxElement type,
                                                              SyntaxElement list)
 {
-    auto to = DeclarationRules(context).simple_type_specifier(type);
+    auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return to.failure();
     if (to->is_void())
@@ -436,7 +436,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                                                       SyntaxElement type,
                                                       SyntaxElement list)
 {
-    auto to = DeclarationRules(context).simple_type_specifier(type);
+    auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return to.failure();
     ScratchFrame<SyntaxElement> arguments(context.scratch);
@@ -446,7 +446,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         expands = expands || argument.is(PreprocessingOpOrPunc::Ellipsis);
     /* [temp.dep.expr]/3: T(...) of a dependent T other than one
        expression's cast, made at instantiation */
-    if (expands || (to->is_dependent() && arguments.size() != 1)) {
+    if (expands || (to->is_dependent() && !to->as_deduced_class() &&
+                    arguments.size() != 1)) {
         ScratchFrame<Expression> values(context.scratch);
         if (Checked analysed = call_arguments(arguments, &values); !analysed)
             return analysed.failure();
@@ -483,7 +484,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
        initializer" */
-    if (to->as_class() || values.size() != 1 ||
+    if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(
             context,

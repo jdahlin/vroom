@@ -149,6 +149,10 @@ void DeclarationRules::templated_declaration(
             [&](AliasDeclaration d) {
                 alias_template(d, parameters, constraints);
             },
+            /* [temp.deduct.guide] */
+            [&](DeductionGuide d) {
+                deduction_guide(d, parameters, constraints);
+            },
         });
 }
 
@@ -280,6 +284,10 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
             },
             [&](AliasDeclaration d) {
                 alias_template(d, parameters, constraints);
+            },
+            /* [temp.deduct.guide] */
+            [&](DeductionGuide d) {
+                deduction_guide(d, parameters, constraints);
             },
         });
     return body;
@@ -959,7 +967,8 @@ Checked DeclarationRules::non_type_parameter(
     {
         EnteredScope earlier(context, region);
         /* (/6.4: "a type that contains a placeholder type") */
-        DeclSpecifiers specifiers{.placeholder_allowed = true};
+        DeclSpecifiers specifiers{.placeholder_allowed = true,
+                                  .class_template_allowed = true};
         type =
             decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
     }
@@ -1143,7 +1152,8 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
 {
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
-                              .placeholder_allowed = true};
+                              .placeholder_allowed = true,
+                              .class_template_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)

@@ -89,7 +89,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
         [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },
         [&](DeductionGuide d) {
-            context.not_yet(d, "temp.deduct.guide", "a deduction-guide");
+            ScratchFrame<TemplateParameter> none(context.scratch);
+            deduction_guide(d, none, {});
         },
         [&](ExportDeclaration d) {
             context.not_yet(d, "module.interface", "an export-declaration");

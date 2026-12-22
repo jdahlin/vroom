@@ -19,6 +19,8 @@ struct Candidate {
     Function function;
     bool rewritten = false;
     bool reversed = false;
+    /* [over.match.class.deduct]: it is a guide */
+    GuideKind guide = GuideKind::None;
 };
 
 class OverloadResolution
@@ -58,6 +60,17 @@ class OverloadResolution
     void built_in(std::array<Type, 2> types)
     {
         built_in_types = types;
+    }
+    /* [over.match.class.deduct]/4: the candidates are the guides of a class
+       template, which are never called */
+    void guides()
+    {
+        of_guides = true;
+    }
+    Analysed<Optional<Function>>
+    best_guide(ScratchFrame<ConversionSequence> &sequences)
+    {
+        return choose(sequences);
     }
     Location where() const
     {
@@ -203,6 +216,7 @@ class OverloadResolution
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
+    bool of_guides = false;
     Optional<std::array<Type, 2>> built_in_types;
     Optional<Candidate> selected;
     /* every candidate considered (the viable ones are chosen from them
