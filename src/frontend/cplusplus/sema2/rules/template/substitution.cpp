@@ -672,10 +672,6 @@ Substitution::dependent(Expression pattern,
         return expressions.binary_values(at, static_cast<BinaryOperator>(op),
                                          operands[0], operands[1]);
     case DependentForm::Unary:
-        if (operands[0].type().as_class())
-            return context.not_yet(at, "over.match.oper",
-                                   "an operator of a class operand in an "
-                                   "instantiation");
         return expressions.unary_values(at, static_cast<UnaryOperator>(op),
                                         operands[0]);
     case DependentForm::Assignment: {

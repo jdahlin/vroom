@@ -40,7 +40,8 @@ Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
     if (!converted)
         return converted.failure();
     if (!*converted)
-        return expressions.not_contextually_bool(written, *condition);
+        return expressions.not_contextually_bool(context.location(written),
+                                                 *condition);
     if (context.binary_count() != binaries)
         InitializationRules(context).check_full_expression(**converted);
     return **converted;

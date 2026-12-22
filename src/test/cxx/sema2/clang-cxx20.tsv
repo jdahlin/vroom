@@ -141,12 +141,12 @@ CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	not-yet	expr
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	not-yet	expr.prim.lambda
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	not-yet	expr.prim.lambda
-CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	temp.inst
+CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
-CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	abi:mangle.template-arg
+CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	expr.static.cast
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	temp.names
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.inst
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.fct.def.delete
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	temp.names
 CXX/expr/expr.unary/expr.delete/p10.cpp	not-yet	dcl.align
 CXX/module/dcl.dcl/dcl.module/p2.cpp	not-parsed

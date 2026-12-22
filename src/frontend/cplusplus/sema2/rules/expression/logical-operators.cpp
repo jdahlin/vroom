@@ -33,7 +33,7 @@ ExpressionRules::contextually_converted(Location at, Expression e)
 }
 
 /* clang's message of an operand that is not contextually converted */
-Failed ExpressionRules::not_contextually_bool(SyntaxElement at, Expression e)
+Failed ExpressionRules::not_contextually_bool(Location at, Expression e)
 {
     return context.ill_formed(at, "conv",
                               "value of type '{}' is not contextually "
@@ -60,55 +60,43 @@ Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
             dependent_operation(written, DependentForm::Logical,
                                 static_cast<uint8_t>(and_), *left, *right))
         return *dependent;
-    /* [over.match.oper]/2: an operand of class or enumeration type may
-       call an operator function */
-    if (left->type().as_class() || right->type().as_class()) {
-        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::BarBar;
-        if (and_)
-            op = PreprocessingOpOrPunc::AmpersandAmpersand;
-        auto called = overloaded_operator(parts.op, op, *left, *right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-        return context.not_yet(parts.op, "expr.log.and",
-                               "&& or || of a class operand");
-    }
-    auto l = contextually_converted(parts.left, *left);
-    if (!l)
-        return l.failure();
-    auto r = contextually_converted(parts.right, *right);
-    if (!r)
-        return r.failure();
-    /* clang: each operand that is not, then the operands */
-    if (!*l || !*r) {
-        if (!*l)
-            not_contextually_bool(parts.left, *left);
-        if (!*r)
-            not_contextually_bool(parts.right, *right);
-        return invalid_operands(parts.op, *left, *right);
-    }
-    return new (context) LogicalExpression(written, and_, **l, **r);
+    return logical_values(context.location(parts.op), and_, *left, *right);
 }
 
-/* the same of operands analysed already, made at `at` (an instantiation's
-   dependent operation) */
+/* the same of operands analysed already, the operator at `at` */
 Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
                                                      Expression left,
                                                      Expression right)
 {
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "expr.log.and",
-                               "&& or || of a class operand in an "
-                               "instantiation");
+    /* [over.match.oper]/2: an operand of class or enumeration type may
+       call an operator function */
+    if (overloadable(left) || overloadable(right)) {
+        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::BarBar;
+        if (and_)
+            op = PreprocessingOpOrPunc::AmpersandAmpersand;
+        auto called = overloaded_operator(at, op, left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        if (left.type().as_class() || right.type().as_class())
+            return context.not_yet(at, "expr.log.and",
+                                   "&& or || of a class operand");
+    }
     auto l = contextually_converted(at, left);
     if (!l)
         return l.failure();
     auto r = contextually_converted(at, right);
     if (!r)
         return r.failure();
-    if (!*l || !*r)
+    /* clang: each operand that is not, then the operands */
+    if (!*l || !*r) {
+        if (!*l)
+            not_contextually_bool(left.where(), left);
+        if (!*r)
+            not_contextually_bool(right.where(), right);
         return invalid_operands(at, left, right);
+    }
     return new (context) LogicalExpression(at, and_, **l, **r);
 }
 
@@ -131,7 +119,7 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
                                              *left, *right))
         return *dependent;
     /* [over.match.oper]/2 */
-    if (left->type().as_class() || right->type().as_class()) {
+    if (overloadable(*left) || overloadable(*right)) {
         auto called = overloaded_operator(
             parts.op, PreprocessingOpOrPunc::Comma, *left, *right);
         if (!called)
@@ -187,7 +175,8 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     if (!converted)
         return converted.failure();
     if (!*converted)
-        return not_contextually_bool(parts.condition(), *condition);
+        return not_contextually_bool(context.location(parts.condition()),
+                                     *condition);
     Type t = if_true->type();
     Type f = if_false->type();
     /* /2: "If either the second or the third operand has type void, one of
