@@ -39,3 +39,29 @@ void builtins(int *i, const _Atomic(int) *ci, float *f, NT *nt, int order)
     __atomic_store_n(i, 1, 2);
     __atomic_load_n(i, order);
 }
+
+/* the class that holds an _Atomic class: its copy and move constructors are
+   not deleted (the traits say they exist), their definition is ill-formed */
+struct Holds {
+    _Atomic(S) held;
+};
+struct Around {
+    Holds two[2];
+};
+struct Holds2 {
+    _Atomic(S) held;
+    Holds2() = default;
+    Holds2(const Holds2 &) = default;
+};
+static_assert(__is_trivially_constructible(Holds, const Holds &));
+static_assert(__is_trivially_constructible(Around, Around &&));
+static_assert(__is_trivially_copyable(Holds));
+
+void holds(Holds &a, Around &r, Holds2 &b)
+{
+    a = a;
+    Holds copy = a;
+    Holds moved(static_cast<Holds &&>(a));
+    Around copies = r;
+    Holds2 written = b;
+}

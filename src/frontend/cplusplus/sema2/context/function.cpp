@@ -336,6 +336,7 @@ void Function::settle_defaulted(Context &context, const Defaulted &found)
     record.trivial = found.trivial;
     record.ignored = found.ignored;
     record.refused = found.refused;
+    record.atomic_copy = found.atomic_copy;
     /* [except.spec]/11: without a noexcept-specifier, as the functions the
        implicit one calls */
     if (!record.parameters.noexcept_written) {

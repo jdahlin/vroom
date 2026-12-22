@@ -519,6 +519,10 @@ Design.
   other than 1, 2, 4 and 8 or an object aligned less than its size.
 - Constant evaluation reads an atomic object as its T and refuses (as clang)
   to write one; of the builtins only the lock-free queries are constant.
+- A class with a member of an atomic class (or an array of one) has copy
+  and move constructors that are not deleted and count as trivial (the
+  traits, overload resolution); their definition, which a use needs, is
+  ill-formed (`Function::Defaulted::atomic_copy`).
 - An atomic class is clang's: it takes no braced-init-list, is read only
   through the builtins, its members have no access, and a by-value parameter
   takes a prvalue of the atomic type alone.
@@ -546,8 +550,6 @@ Differences and refusals that are left:
 
 - Every operation is sequentially consistent, whatever order is asked, as
   sema1's (clang weakens them; on arm64 it is `ldr` for a relaxed load).
-- A struct with an atomic class member has a deleted copy and move
-  constructor: an error where clang's is, under another message.
 - A template argument that `_Atomic(T)` does not take gives the general
   substitution error, not clang's message.
 - Refused, of other features: `_Atomic` written after `&` (the parser keeps

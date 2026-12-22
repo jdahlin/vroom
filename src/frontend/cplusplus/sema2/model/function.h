@@ -345,6 +345,7 @@ class Function : public Declaration
     bool is_trivial() const;
     bool is_ignored() const;
     bool is_refused() const;
+    bool copies_atomic_class() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
@@ -498,6 +499,9 @@ class Function : public Declaration
         bool constexpr_ = true;
         bool ignored = false;
         bool refused = false;
+        /* a trivial copy or move constructor whose definition is
+           ill-formed: a subobject is of an _Atomic class */
+        bool atomic_copy = false;
     };
     void settle_defaulted(Context &context, const Defaulted &found);
 

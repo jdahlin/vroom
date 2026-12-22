@@ -17,3 +17,12 @@ sema2-atomic-ill-formed.cpp:36:5: error: address argument to atomic operation mu
 sema2-atomic-ill-formed.cpp:37:5: error: address argument to atomic builtin must be a pointer to integer or pointer ('float *' invalid) [expr.call]
 sema2-atomic-ill-formed.cpp:38:24: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
 sema2-atomic-ill-formed.cpp:39:28: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+sema2-atomic-ill-formed.cpp:63:11: note: in implicit copy constructor for 'Holds' first required here
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an rvalue of type '_Atomic(S)' [class.copy.ctor]
+sema2-atomic-ill-formed.cpp:64:11: note: in implicit move constructor for 'Holds' first required here
+sema2-atomic-ill-formed.cpp:45:8: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+sema2-atomic-ill-formed.cpp:48:8: note: in implicit copy constructor for 'Holds' first required here
+sema2-atomic-ill-formed.cpp:65:12: note: in implicit copy constructor for 'Around' first required here
+sema2-atomic-ill-formed.cpp:54:5: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
+sema2-atomic-ill-formed.cpp:66:12: note: in defaulted copy constructor for 'Holds2' first required here

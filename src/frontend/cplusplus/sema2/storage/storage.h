@@ -1042,6 +1042,7 @@ struct Storage {
         bool trivial : 1 = false;
         bool ignored : 1 = false;
         bool refused : 1 = false;
+        bool atomic_copy : 1 = false;
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
         bool befriended_pattern : 1 = false;

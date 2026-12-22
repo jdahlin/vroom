@@ -1598,6 +1598,11 @@ bool Function::is_refused() const
     return record().refused;
 }
 
+bool Function::copies_atomic_class() const
+{
+    return record().atomic_copy;
+}
+
 bool Function::is_defaulted() const
 {
     return record().defaulted;
