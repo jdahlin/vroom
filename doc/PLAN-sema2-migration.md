@@ -123,6 +123,27 @@ functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
 type, `clang::musttail`, `clang::code_align`, register variables.
 
+## Checkpoint
+
+The rest of the port goes one package after another in one worktree
+(branch `sema2/port-rest`, started at `8012183c62`, 2026-12-22), in this
+order: verification, templates, names, expressions and conversions, constant
+evaluation, builtins and extensions, declarations and initialization, classes
+and overloads, statements with lambdas, exceptions, coroutines and recovery,
+ABI and lowering, a sweep of the whole inventory.  sema1's source decides
+what to implement, not the list of failing programs.  This section is kept
+current; it is where work resumes.
+
+- **Package**: verification (before the port goes on).
+- **Groups done**: none.
+- **Next**: a downcast through a virtual base
+  (`rules/expression/cast-expression.cpp`).
+- **Open dependencies**: none recorded.
+- **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
+  3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
+  differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
+  sema1's lines judged done, 94,130 unclassified.
+
 ## Intentional differences from clang
 
 - A vector `a && a` or `a || a` is a mask, -1 in each true element, constant
