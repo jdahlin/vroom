@@ -109,10 +109,54 @@ TemplateRules::deduced_specialization(Template of,
         if (!*satisfied)
             return Optional<Function>();
     }
+    auto valid = obligations_hold(of, deduced, found.span());
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return Optional<Function>();
     auto made = function_specialization(of, found.span(), own);
     if (!made)
         return made.failure();
     return *made;
+}
+
+/* [temp.deduct]/8: the alias arguments the signature leaves out, with the
+   arguments in place; a default template argument's when it is used */
+Analysed<bool>
+TemplateRules::obligations_hold(Template of,
+                                const ScratchFrame<Deduced> &deduced,
+                                CheckedSpan<const TemplateArgument> arguments)
+{
+    /* (a member template of a class template specialization's is its
+       pattern's) */
+    Template from = of;
+    if (auto origin = Declaration(of).instantiated_from())
+        if (auto t = origin->as_template())
+            from = *t;
+    if (from.obligation_count() == 0)
+        return true;
+    /* (the lists are copied: the substitution moves the scratch frames) */
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    OwnedArray<bool> given;
+    for (Deduced d : deduced)
+        given.append(d.found);
+    for (uint32_t i = 0; i < from.obligation_count(); i++) {
+        Optional<uint32_t> default_of = from.obligation_default(i);
+        if (default_of && given[*default_of])
+            continue;
+        Substitution substitution(
+            context, of.where(), of.depth(),
+            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+        (void)enclose(of, substitution);
+        auto valid = substitution.type(from.obligation(i));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+    }
+    return true;
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(

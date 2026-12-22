@@ -205,6 +205,9 @@ class TemplateRules
     /* the elements of the pack deduced, once it has been */
     OwnedArray<TemplateArgument> pack;
     bool pack_deduced = false;
+    Analysed<bool>
+    obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
+                     CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>

@@ -325,7 +325,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                     return context.not_yet(written, "temp.variadic",
                                            "a pack expansion an alias "
                                            "template leaves out");
-                context.obligations.append(type);
+                context.obligations.append({.type = type, .default_of = {}});
             }
         Substitution substitution(context, context.location(written),
                                   of.depth(), analysed.span());

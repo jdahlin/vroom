@@ -702,12 +702,14 @@ struct Storage {
     List<StoredType> trait_arguments;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
-    /* [temp.deduct]/8: a partial specialization's alias template arguments
-       the alias leaves out of the type, which must still be valid with the
-       deduced arguments (void_t's) */
+    /* [temp.deduct]/8: a partial specialization's or function template's
+       alias template arguments the alias leaves out of the type, which must
+       still be valid with the deduced arguments (void_t's) */
     struct Obligation {
         DeclarationIndex partial;
         StoredType type;
+        /* the parameter whose default template argument has it */
+        Optional<uint32_t> default_of;
     };
     List<Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;

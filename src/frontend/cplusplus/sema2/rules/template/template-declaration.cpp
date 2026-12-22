@@ -29,6 +29,8 @@ namespace cplusplus::sema2
 
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
+    Restore<bool> collecting(context.collecting_obligations, true);
+    context.obligations.clear();
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return;
@@ -68,6 +70,7 @@ void DeclarationRules::alias_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    Restore<bool> none(context.collecting_obligations, false);
     if (!defaults_in_order(parameters))
         return;
     auto aliased = alias_type(written);
@@ -96,6 +99,8 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
                         "a concept-definition");
         return none_value;
     }
+    Restore<bool> collecting(context.collecting_obligations, true);
+    context.obligations.clear();
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return none_value;
@@ -512,6 +517,7 @@ DeclarationRules::default_arguments(syntax::TemplateHead written,
     for (syntax::TemplateParameter p :
          written.template_parameter_list().template_parameters()) {
         TemplateParameter parameter = (*parameters)[i];
+        uint32_t obliged = context.obligations.size();
         Checked analysed = p.visit(Overloaded{
             [&](syntax::TemplateParameter) -> Checked { return done; },
             [&](TypeParameter t) -> Checked {
@@ -541,6 +547,8 @@ DeclarationRules::default_arguments(syntax::TemplateHead written,
         });
         if (!analysed)
             return analysed.failure();
+        for (uint32_t k = obliged; k < context.obligations.size(); k++)
+            context.obligations[k].default_of = i;
         parameters->set(i, parameter);
         i++;
     }
@@ -829,6 +837,7 @@ void DeclarationRules::class_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    Restore<bool> none(context.collecting_obligations, false);
     /* [dcl.attr.grammar]: GNU attributes may follow the class-specifier,
        appertaining to the class */
     SyntaxElement only;
@@ -1145,6 +1154,8 @@ Analysed<Template> DeclarationRules::function_template_named(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints, bool definition)
 {
+    /* (the signature is analysed: the body has none) */
+    context.collecting_obligations = false;
     SyntaxElement id = meaning.id;
     Name name = declared_name(id);
     for (TemplateParameter parameter : parameters)
@@ -1199,6 +1210,7 @@ Analysed<Template> DeclarationRules::function_template_named(
             context.location(id), name, DeclarationKind::Function, parameters);
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
+        context.set_obligations(declared);
         return declared;
     }
     /* [basic.def.odr]/1: "No translation unit shall contain more than one

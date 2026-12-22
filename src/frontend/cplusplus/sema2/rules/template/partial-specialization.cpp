@@ -89,17 +89,6 @@ static void deducible(const Context &context, Type type, uint16_t depth,
  * the class template named in the simple-template-id"; its definition is
  * the class its instantiations are made from.
  */
-static bool same_obligations(Template earlier,
-                             const OwnedArray<Type> &obligations)
-{
-    if (earlier.obligation_count() != obligations.size())
-        return false;
-    bool same = true;
-    for (uint32_t i = 0; i < obligations.size(); i++)
-        same = same && earlier.obligation(i) == obligations[i];
-    return same;
-}
-
 Checked DeclarationRules::partial_class_specialization(
     syntax::ClassSpecifier written, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -143,15 +132,12 @@ Checked DeclarationRules::partial_class_specialization(
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    OwnedArray<Type> obligations;
     {
         Restore<bool> collecting(context.collecting_obligations, true);
         context.obligations.clear();
         if (Checked checked = template_arguments(*of, items, id, &arguments);
             !checked)
             return checked.failure();
-        for (Type type : context.obligations)
-            obligations.append(type);
     }
     /* [temp.class.spec]/8.3 (C++20's /9 bullet 3 as clang words it): the
        primary template's own arguments in order specialize nothing */
@@ -206,8 +192,7 @@ Checked DeclarationRules::partial_class_specialization(
        (its template-id the same: its parameters are named by position) */
     for (Optional<Template> earlier = of->first_partial(); earlier;
          earlier = earlier->next_partial())
-        if (*earlier->partial_of() == specialized &&
-            same_obligations(*earlier, obligations)) {
+        if (*earlier->partial_of() == specialized) {
             Failed failed = context.ill_formed(
                 id, "basic.def.odr", "redefinition of '{}'", specialized);
             context.note(earlier->where(), "previous definition is here");
@@ -218,7 +203,7 @@ Checked DeclarationRules::partial_class_specialization(
     /* [temp.constr.decl]/3: its own template-head's constraints, which a
        match satisfies ([temp.class.spec.match]/2) */
     partial.constrain(context, constraints);
-    context.set_obligations(partial, obligations);
+    context.set_obligations(partial);
     /* [temp.class.spec]/2: a distinct template, defined by the
        class-specifier, in the parameters' region */
     Class pattern = context.declare_hidden_class(

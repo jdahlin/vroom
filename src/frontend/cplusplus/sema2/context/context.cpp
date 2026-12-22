@@ -687,11 +687,12 @@ Scope Context::template_parameter_scope(
     return region;
 }
 
-void Context::set_obligations(Template partial, const OwnedArray<Type> &types)
+void Context::set_obligations(Template of)
 {
-    for (Type type : types)
-        storage.obligations.append(
-            {.partial = partial.index(), .type = type.stored()});
+    for (const Obliged &o : obligations)
+        storage.obligations.append({.partial = of.index(),
+                                    .type = o.type.stored(),
+                                    .default_of = o.default_of});
 }
 
 Template Context::declare_partial_specialization(

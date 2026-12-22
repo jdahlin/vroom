@@ -154,6 +154,8 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         parameters);
     declared.constrain(context, constraints);
     context.redeclare_template(declared, parameters, true);
+    context.collecting_obligations = false;
+    context.set_obligations(declared);
     Function pattern =
         function_pattern(declared, meaning, specifiers.constexpr_.kind, true);
     pattern.mark_inline(context);

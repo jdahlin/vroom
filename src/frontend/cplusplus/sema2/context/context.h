@@ -218,10 +218,16 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
-    /* [temp.alias]/3: while a partial specialization's template-id is
-       analysed, the dependent arguments of its alias templates */
+    /* [temp.alias]/3: while a partial specialization's template-id or a
+       function template's signature is analysed, the dependent arguments
+       of its alias templates: `default_of` the parameter whose default
+       template argument has one */
     bool collecting_obligations = false;
-    OwnedArray<Type> obligations;
+    struct Obliged {
+        Type type;
+        Optional<uint32_t> default_of;
+    };
+    OwnedArray<Obliged> obligations;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -330,8 +336,9 @@ class Context : public Diagnostics
     /* [temp.class.spec]/1: a partial specialization of `primary`,
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
-    /* (`types` its partial specialization's, from `obligations`) */
-    void set_obligations(Template partial, const OwnedArray<Type> &types);
+    /* a partial specialization's or function template's, from
+       `obligations` */
+    void set_obligations(Template of);
     Template declare_partial_specialization(
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);

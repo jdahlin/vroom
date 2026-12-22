@@ -1455,6 +1455,14 @@ Type Template::obligation(uint32_t i) const
     VBUG("no such obligation");
 }
 
+Optional<uint32_t> Template::obligation_default(uint32_t i) const
+{
+    for (const Storage::Obligation &o : home->obligations)
+        if (o.partial == index() && i-- == 0)
+            return o.default_of;
+    VBUG("no such obligation");
+}
+
 uint16_t Template::depth() const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
