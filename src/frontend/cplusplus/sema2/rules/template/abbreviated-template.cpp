@@ -5,6 +5,7 @@
  * or of an abbreviated function template: added after the ones written in
  * a template-head, with the constraints their type-constraints introduce.
  */
+#include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../../syntax/lambda-expression.h"
 #include <array>
@@ -95,6 +96,132 @@ Checked DeclarationRules::invented_constraints(
             return checked.failure();
     }
     return done;
+}
+
+/* the declarators of `declaration`, a function-definition or a namespace's
+   or class's simple-declaration (none of another declaration) */
+static void declarators_of(SyntaxElement declaration,
+                           ScratchFrame<SyntaxElement> *out)
+{
+    if (!declaration)
+        return;
+    if (syntax::FunctionDefinition::accepts(declaration.kind())) {
+        out->append(syntax::function_declarator(
+            syntax::FunctionDefinition(declaration)));
+    } else if (syntax::SimpleDeclaration::accepts(declaration.kind())) {
+        if (SyntaxElement list = syntax::init_declarator_list(
+                syntax::SimpleDeclaration(declaration)))
+            syntax::init_declarators(list, out);
+        for (uint32_t i = 0; i < out->size(); i++)
+            out->set(i, syntax::init_declarator_parts((*out)[i]).declarator);
+    } else if (syntax::MemberSimpleDeclaration::accepts(declaration.kind())) {
+        syntax::member_declarators(syntax::MemberSimpleDeclaration(declaration),
+                                   out);
+        for (uint32_t i = 0; i < out->size(); i++) {
+            SyntaxElement one = (*out)[i];
+            if (!one.is_token() &&
+                MemberDeclaratorWithParts::accepts(one.kind()))
+                out->set(i, syntax::member_declarator_parts(
+                                MemberDeclaratorWithParts(one))
+                                .declarator);
+        }
+    }
+}
+
+/* the parameters-and-qualifiers with a placeholder of the function that
+   `declaration`, a templated one or one without a template-head, declares
+   ({}: without one) */
+Analysed<SyntaxElement>
+DeclarationRules::abbreviated_clause(SyntaxElement declaration)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    declarators_of(declaration, &declarators);
+    SyntaxElement found;
+    for (SyntaxElement declarator : declarators) {
+        syntax::ParametersAndQualifiers clause =
+            syntax::declared_parameters(declarator);
+        if (!clause)
+            continue;
+        ScratchFrame<PlaceholderParameter> own(context.scratch);
+        placeholder_parameters(SyntaxRef(clause), &own);
+        if (own.empty())
+            continue;
+        if (declarators.size() > 1)
+            return context.not_yet(own[0].placeholder, "dcl.fct",
+                                   "an abbreviated function template beside "
+                                   "another declarator");
+        found = clause;
+    }
+    return found;
+}
+
+Analysed<bool> DeclarationRules::heads_of_classes(
+    SyntaxElement declaration,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    declarators_of(declaration, &declarators);
+    if (declarators.empty())
+        return false;
+    SyntaxElement declarator = declarators[0];
+    QualifiedId id = syntax::qualified_declarator_id(declarator);
+    if (!id)
+        return false;
+    TemplateConstraints none;
+    TemplateHeads own{
+        .outer = heads, .parameters = parameters, .constraints = none};
+    Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    auto region = member_region(id.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    uint32_t written = 0;
+    for (auto head = heads; head; head = head->outer)
+        written++;
+    return written <= region->members().template_levels();
+}
+
+DeclarationRules::AbbreviatedTemplate
+DeclarationRules::abbreviated_template(SyntaxElement declaration)
+{
+    auto clause = abbreviated_clause(declaration);
+    if (!clause)
+        return {.declared = true, .body = none_value};
+    if (!*clause)
+        return {.declared = false, .body = none_value};
+    ScratchFrame<PlaceholderParameter> placeholders(context.scratch);
+    placeholder_parameters(SyntaxRef(*clause), &placeholders);
+    return {.declared = true,
+            .body = abbreviated_template(declaration, placeholders)};
+}
+
+Optional<MemberFunctionBody> DeclarationRules::abbreviated_template(
+    SyntaxElement declaration,
+    const ScratchFrame<PlaceholderParameter> &placeholders)
+{
+    Restore<bool> collecting(context.collecting_obligations, true);
+    context.obligations.clear();
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
+    if (!invented_parameters(placeholders, &parameters))
+        return none_value;
+    EnteredScope in_parameters(context,
+                               context.template_parameter_scope(parameters));
+    TemplateConstraints constraints;
+    AbbreviatedHead invents{.placeholders = placeholders,
+                            .parameters = parameters};
+    Restore<Optional<const AbbreviatedHead &>> with_placeholders(
+        abbreviated_head, invents);
+    Optional<Declaration> owner = context.scope().enclosing()->owner();
+    if (owner && owner->as_class())
+        return templated_member(declaration, parameters, constraints);
+    TemplateHeads own{
+        .outer = heads, .parameters = parameters, .constraints = constraints};
+    Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
+    templated_declaration(declaration, parameters, constraints);
+    return none_value;
 }
 
 } // namespace cplusplus::sema2

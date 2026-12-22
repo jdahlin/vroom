@@ -136,11 +136,19 @@ Checked LambdaRules::operator_constraints(
                 list, written.requires_clause(), parameters, constraints);
             !checked)
             return checked.failure();
-    if (Checked checked =
-            declarations.invented_constraints(auto_, parameters, constraints);
-        !checked)
-        return checked.failure();
     LambdaDeclarator declared = written.lambda_declarator();
+    /* (a type-constraint may name the parameters before it) */
+    Scope region = context.scope();
+    if (auto declarator =
+            context.parameter_list(declared_parameters).declarator_scope())
+        region = *declarator;
+    {
+        EnteredScope in(context, region);
+        if (Checked checked = declarations.invented_constraints(
+                auto_, parameters, constraints);
+            !checked)
+            return checked.failure();
+    }
     if (declared && declared.requires_clause()) {
         /* [dcl.decl]/4: "The optional requires-clause ... shall be present
            only if the declarator declares a templated function" */
@@ -150,10 +158,6 @@ Checked LambdaRules::operator_constraints(
                                    "generic");
         /* (`this` is the enclosing function's, [expr.prim.lambda]/3) */
         auto trailing = [&] {
-            Scope region = context.scope();
-            if (auto declarator = context.parameter_list(declared_parameters)
-                                      .declarator_scope())
-                region = *declarator;
             EnteredScope in(context, region);
             return declarations.clause_expression(
                 syntax::requires_clause_expression(declared.requires_clause()));

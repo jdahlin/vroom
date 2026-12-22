@@ -920,6 +920,35 @@ inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
     }
     return {};
 }
+/* [dcl.meaning]/1, [dcl.fct]/1: the parameters-and-qualifiers after a
+ * declarator's declarator-id, of the function it declares ({} for a
+ * declarator of another entity) */
+inline ParametersAndQualifiers declared_parameters(SyntaxElement d)
+{
+    d = declarator_of_gnu(d);
+    while (d && !d.is_token()) {
+        if (TrailingReturnDeclarator::accepts(d.kind())) {
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        } else if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            if (!inner.is_token() &&
+                (SuffixedDeclarator::accepts(inner.kind()) ||
+                 PointerDeclarator::accepts(inner.kind()) ||
+                 TrailingReturnDeclarator::accepts(inner.kind())))
+                d = inner;
+            else
+                return suffixed.parameters_and_qualifiers();
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            d = PointerDeclarator(d).ptr_declarator();
+        } else {
+            return {};
+        }
+    }
+    return {};
+}
 /* ... a qualified-id alone */
 inline QualifiedId qualified_declarator_id(SyntaxElement d)
 {
@@ -1577,6 +1606,33 @@ templated_member_declaration(TemplateDeclaration written)
             return {child};
     }
     return {};
+}
+
+/* [temp.pre]/1: the declaration a template-declaration templates, a class's
+   member-declaration too ({} for a concept-definition) */
+inline SyntaxElement templated_declaration(TemplateDeclaration written)
+{
+    if (MemberSimpleDeclaration member = templated_member_declaration(written))
+        return member;
+    if (Declaration declaration = written.declaration())
+        return declaration;
+    return {};
+}
+
+/* [class.mem]/1: the member-declarators of a member-declaration, one that
+   is an identifier alone a token of the declaration */
+template <typename Out>
+void member_declarators(MemberSimpleDeclaration written, Out *out)
+{
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { out->append(one); },
+            [&](MemberDeclarators many) { list_items(many, out); },
+        });
+    else if (SyntaxElement id = written.identifier())
+        out->append(id);
+    else if (SyntaxElement gnu = declared_gnu_declarator(written))
+        out->append(gnu);
 }
 
 /* [dcl.fct.spec]/1: explicit ( constant-expression ) */

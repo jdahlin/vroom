@@ -1134,6 +1134,8 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
         if (pack && *declared)
             list.variadic = false;
     }
+    /* (the function's own clause alone invents template parameters) */
+    invented = none_value;
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
        parameter list.  Except for this special case, a parameter shall

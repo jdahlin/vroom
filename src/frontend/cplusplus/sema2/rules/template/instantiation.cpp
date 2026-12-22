@@ -160,8 +160,12 @@ Checked TemplateRules::use(Function used, Location at)
         else
             use_compared(used);
     }
-    if (used.constexpr_kind() != ConstexprKind::None ||
-        used.has_undeduced_return())
+    /* ([temp.inst]/8: not for an unevaluated operand; one that a constant
+       expression in it evaluates is defined then,
+       Context::define_function) */
+    bool evaluated =
+        !context.unevaluated && used.constexpr_kind() != ConstexprKind::None;
+    if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
     if (context.unevaluated || used.body() ||

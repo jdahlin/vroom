@@ -74,8 +74,27 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     DeferredHeadAccess access(context);
+    /* [dcl.fct]/18: "The template-parameter-list ... consists of" the
+       head's "followed by" the invented ones, unless its heads are the
+       classes' ([temp.mem]/1) */
+    SyntaxElement declared = syntax::templated_declaration(written);
+    auto clause = abbreviated_clause(declared);
+    if (!clause)
+        return;
+    ScratchFrame<PlaceholderParameter> placeholders(context.scratch);
+    if (*clause)
+        placeholder_parameters(SyntaxRef(*clause), &placeholders);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
+        return;
+    bool abbreviated = !placeholders.empty();
+    if (abbreviated) {
+        auto of_classes = heads_of_classes(declared, parameters);
+        if (!of_classes)
+            return;
+        abbreviated = !*of_classes;
+    }
+    if (abbreviated && !invented_parameters(placeholders, &parameters))
         return;
     /* [temp.local]/6: the declaration is analysed in its parameters'
        scope */
@@ -88,6 +107,12 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
         return;
+    AbbreviatedHead invents{.placeholders = placeholders,
+                            .parameters = parameters};
+    Restore<Optional<const AbbreviatedHead &>> with_placeholders(
+        abbreviated_head, none_value);
+    if (abbreviated)
+        abbreviated_head = invents;
     if (ConceptDefinition concept_ = written.concept_definition()) {
         concept_definition(concept_, parameters, constraints);
         return;
@@ -95,21 +120,36 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     TemplateHeads own{
         .outer = heads, .parameters = parameters, .constraints = constraints};
     Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
-    written.declaration().visit(Overloaded{
-        [&](syntax::Declaration d) {
-            context.not_yet(d, syntax_kind_subclause(d.kind()),
-                            syntax_kind_name(d.kind()));
-        },
-        /* [temp.mem]/1: the class template's, then the member's */
-        [&](syntax::TemplateDeclaration d) { template_declaration(d); },
-        [&](SimpleDeclaration d) {
-            templated_simple_declaration(d, parameters, constraints);
-        },
-        [&](FunctionDefinition d) {
-            templated_function_definition(d, parameters, constraints);
-        },
-        [&](AliasDeclaration d) { alias_template(d, parameters, constraints); },
-    });
+    if (!abbreviated && !placeholders.empty()) {
+        (void)abbreviated_template(declared, placeholders);
+        return;
+    }
+    templated_declaration(declared, parameters, constraints);
+}
+
+void DeclarationRules::templated_declaration(
+    SyntaxElement declaration,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    syntax::Declaration(declaration)
+        .visit(Overloaded{
+            [&](syntax::Declaration d) {
+                context.not_yet(d, syntax_kind_subclause(d.kind()),
+                                syntax_kind_name(d.kind()));
+            },
+            /* [temp.mem]/1: the class template's, then the member's */
+            [&](syntax::TemplateDeclaration d) { template_declaration(d); },
+            [&](SimpleDeclaration d) {
+                templated_simple_declaration(d, parameters, constraints);
+            },
+            [&](FunctionDefinition d) {
+                templated_function_definition(d, parameters, constraints);
+            },
+            [&](AliasDeclaration d) {
+                alias_template(d, parameters, constraints);
+            },
+        });
 }
 
 /* [temp.alias]/1: "A template-declaration in which the declaration is an
@@ -167,8 +207,16 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     DeferredHeadAccess access(context);
+    SyntaxElement declared = syntax::templated_declaration(written);
+    auto clause = abbreviated_clause(declared);
+    if (!clause)
+        return none_value;
+    ScratchFrame<PlaceholderParameter> placeholders(context.scratch);
+    if (*clause)
+        placeholder_parameters(SyntaxRef(*clause), &placeholders);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
-    if (!template_head(written.template_head(), &parameters))
+    if (!template_head(written.template_head(), &parameters) ||
+        !invented_parameters(placeholders, &parameters))
         return none_value;
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
@@ -179,9 +227,23 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
         return none_value;
+    AbbreviatedHead invents{.placeholders = placeholders,
+                            .parameters = parameters};
+    Restore<Optional<const AbbreviatedHead &>> with_placeholders(
+        abbreviated_head, none_value);
+    if (!placeholders.empty())
+        abbreviated_head = invents;
+    return templated_member(declared, parameters, constraints);
+}
+
+Optional<MemberFunctionBody> DeclarationRules::templated_member(
+    SyntaxElement declaration,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
     /* [temp.mem]/1: a member class template */
-    if (MemberSimpleDeclaration d =
-            syntax::templated_member_declaration(written)) {
+    if (MemberSimpleDeclaration::accepts(declaration.kind())) {
+        MemberSimpleDeclaration d(declaration);
         SyntaxElement one = d.member_declarator_list();
         if (!one)
             one = d.identifier();
@@ -205,17 +267,21 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
         return none_value;
     }
     Optional<MemberFunctionBody> body;
-    written.declaration().visit(Overloaded{
-        [&](syntax::Declaration other) {
-            context.not_yet(other, "temp.mem",
-                            "a member template other than a member function "
-                            "template's definition");
-        },
-        [&](FunctionDefinition d) {
-            body = member_function_template(d, parameters, constraints);
-        },
-        [&](AliasDeclaration d) { alias_template(d, parameters, constraints); },
-    });
+    syntax::Declaration(declaration)
+        .visit(Overloaded{
+            [&](syntax::Declaration other) {
+                context.not_yet(
+                    other, "temp.mem",
+                    "a member template other than a member function "
+                    "template's definition");
+            },
+            [&](FunctionDefinition d) {
+                body = member_function_template(d, parameters, constraints);
+            },
+            [&](AliasDeclaration d) {
+                alias_template(d, parameters, constraints);
+            },
+        });
     return body;
 }
 

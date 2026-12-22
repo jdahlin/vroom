@@ -240,6 +240,22 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
                                               const DeclaratorMeaning &meaning,
                                               TemplateConstraints &constraints)
 {
+    if (auto head = abbreviated_head) {
+        /* (a type-constraint may name the parameters before it) */
+        abbreviated_head = none_value;
+        Scope region = context.scope();
+        if (auto declared =
+                context.parameter_list(meaning.parameters).declarator_scope())
+            region = *declared;
+        DeclaratorScope in(context, region,
+                           declarator_object(meaning.parameters));
+        if (Checked checked = invented_constraints(
+                head->placeholders, head->parameters, constraints);
+            !checked) {
+            context.drop_parameters(meaning.parameters);
+            return checked;
+        }
+    }
     if (!written)
         return done;
     RequiresClause clause(written);

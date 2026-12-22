@@ -413,6 +413,10 @@ Analysed<Expression> Substitution::fold(Expression pattern)
                                   "unary fold expression has empty expansion "
                                   "for an operator with no fallback value");
     }
+    /* (one element alone keeps its parentheses, [dcl.type.decltype]/1) */
+    if (elements.size() == 1 && !init && repeated.parentheses() &&
+        !elements[0].parentheses())
+        context.parenthesized(elements[0]);
     if (operation.left) {
         Expression value = elements[0];
         uint32_t next = 1;

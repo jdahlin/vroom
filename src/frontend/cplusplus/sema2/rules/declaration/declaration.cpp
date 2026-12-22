@@ -51,8 +51,14 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](EmptyDeclaration) {},
         /* (a recovery point: a declaration that fails is reported, and
            the next declaration is analysed) */
-        [&](FunctionDefinition d) { (void)function_definition(d); },
-        [&](SimpleDeclaration d) { (void)simple_declaration(d); },
+        [&](FunctionDefinition d) {
+            if (!abbreviated_template(d).declared)
+                (void)function_definition(d);
+        },
+        [&](SimpleDeclaration d) {
+            if (!abbreviated_template(d).declared)
+                (void)simple_declaration(d);
+        },
         [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
         /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
            an attribute-declaration is implementation-defined": its

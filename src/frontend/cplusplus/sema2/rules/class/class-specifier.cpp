@@ -846,7 +846,10 @@ void DeclarationRules::member_specification(
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
                                 syntax_kind_name(d.kind()));
             },
-            [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            [&](MemberSimpleDeclaration d) {
+                if (!abbreviated_template(d).declared)
+                    member_declaration(d);
+            },
             /* [dcl.pre]/7: "An empty-declaration has no effect." */
             [&](EmptyDeclaration) {},
             [&](StaticAssertDeclaration d) {
@@ -871,7 +874,11 @@ void DeclarationRules::member_specification(
                                          .written = access_written});
             },
             [&](FunctionDefinition d) {
-                member_function_definition(d, bodies);
+                AbbreviatedTemplate template_ = abbreviated_template(d);
+                if (template_.body)
+                    bodies->append(*template_.body);
+                if (!template_.declared)
+                    member_function_definition(d, bodies);
             },
             [&](syntax::TemplateDeclaration d) {
                 if (auto body = member_template(d))
@@ -916,17 +923,7 @@ void DeclarationRules::member_declaration(
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
     ScratchFrame<SyntaxElement> declarators(context.scratch);
-    if (MemberDeclaratorList list = written.member_declarator_list())
-        list.visit(Overloaded{
-            [&](MemberDeclaratorList one) { declarators.append(one); },
-            [&](MemberDeclarators many) {
-                syntax::list_items(many, &declarators);
-            },
-        });
-    else if (SyntaxElement id = written.identifier())
-        declarators.append(id);
-    else if (SyntaxElement gnu = syntax::declared_gnu_declarator(written))
-        declarators.append(gnu);
+    syntax::member_declarators(written, &declarators);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true,
                          .anonymous_allowed = true};

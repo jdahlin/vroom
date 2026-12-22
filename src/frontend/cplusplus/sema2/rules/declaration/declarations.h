@@ -529,6 +529,33 @@ class DeclarationRules
     invented_constraints(const ScratchFrame<PlaceholderParameter> &placeholders,
                          ScratchFrame<TemplateParameter> &parameters,
                          TemplateConstraints &constraints);
+    Analysed<SyntaxElement> abbreviated_clause(SyntaxElement declaration);
+    /* [dcl.fct]/18: the function or member function template that a
+       declaration without a template-head of its own is when its
+       parameter-declaration-clause has a placeholder (then analysed or
+       reported here), and a member's body */
+    struct AbbreviatedTemplate {
+        bool declared = false;
+        Optional<MemberFunctionBody> body;
+    };
+    AbbreviatedTemplate abbreviated_template(SyntaxElement declaration);
+    Optional<MemberFunctionBody> abbreviated_template(
+        SyntaxElement declaration,
+        const ScratchFrame<PlaceholderParameter> &placeholders);
+    /* [temp.mem]/1: whether the template-heads written, the last with
+       `parameters`, are all of the classes that `declaration`'s
+       declarator-id is a member of */
+    Analysed<bool>
+    heads_of_classes(SyntaxElement declaration,
+                     const ScratchFrame<TemplateParameter> &parameters);
+    void
+    templated_declaration(SyntaxElement declaration,
+                          const ScratchFrame<TemplateParameter> &parameters,
+                          const TemplateConstraints &constraints);
+    Optional<MemberFunctionBody>
+    templated_member(SyntaxElement declaration,
+                     const ScratchFrame<TemplateParameter> &parameters,
+                     const TemplateConstraints &constraints);
     Analysed<FunctionParameters> lambda_parameters(LambdaDeclarator written,
                                                    FunctionParameters list);
 
@@ -616,6 +643,14 @@ class DeclarationRules
                                          FunctionParameters &list,
                                          ScratchFrame<Name> &names,
                                          bool adjoining);
+    /* [dcl.fct]/18: the placeholders of the function template whose
+       declarator is analysed, and its template parameters, until its
+       trailing_constraint adds their type-constraints */
+    struct AbbreviatedHead {
+        const ScratchFrame<PlaceholderParameter> &placeholders;
+        ScratchFrame<TemplateParameter> &parameters;
+    };
+    Optional<const AbbreviatedHead &> abbreviated_head;
     /* [dcl.spec.auto]/2: the invented template parameter the next parameter
        with auto declares (none: auto is refused) */
     Optional<TemplateParameterPosition> invented;

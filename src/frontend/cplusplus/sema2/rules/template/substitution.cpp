@@ -250,7 +250,8 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
             context.parenthesized(**e);
         return made(context.dependent_decltype(**e).qualified(cv));
     }
-    Type named = decltype_of_operand(context, **e, operand.parentheses() != 0);
+    bool parenthesized = operand.parentheses() != 0 || (*e)->parentheses() != 0;
+    Type named = decltype_of_operand(context, **e, parenthesized);
     if (named.as_reference() || named.as_function_type())
         return made(named);
     return made(context.qualified(named, cv));

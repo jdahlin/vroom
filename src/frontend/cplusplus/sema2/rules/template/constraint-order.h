@@ -41,6 +41,7 @@ class ConstraintOrder
     struct Form {
         enum class Kind : uint8_t { Atom, Conjunction, Disjunction };
         Kind kind = Kind::Atom;
+        /* its operands; an atom's number */
         uint32_t left = 0, right = 0;
         ExpressionIndex atom;
         /* the arguments its expression's parameters stand for (none: they
@@ -56,13 +57,20 @@ class ConstraintOrder
                            Optional<uint32_t> mapping);
     bool identical(const Form &a, const Form &b);
     bool subsumes(uint32_t p, uint32_t q);
-    bool entails(uint32_t proven, uint32_t shown);
+    uint32_t atom_number(const Form &atom);
+    bool satisfied(uint32_t form, bool unknown) const;
+    Optional<uint32_t> unassigned(uint32_t form) const;
+    bool entails(uint32_t p, uint32_t q);
 
     Context &context;
     OwnedArray<Form> forms;
     OwnedArray<Mapping> mappings;
     OwnedArray<TemplateArgument> arguments;
-    OwnedArray<uint32_t> assumed, wanted;
+    /* the distinct atomic constraints, by number, and the values that the
+       search of `entails` has given them */
+    enum class Truth : uint8_t { Unknown, False, True };
+    OwnedArray<Form> atoms;
+    OwnedArray<Truth> assigned;
 };
 
 } // namespace cplusplus::sema2

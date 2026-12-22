@@ -1,6 +1,6 @@
 # PROGRAM	fate	subclause or error: src/test/cxx/run under -fsema2; vtest sema2-programs --bless
-abbreviated-function-template-pack	not-yet	dcl.spec.auto
-abbreviated-function-template	not-yet	dcl.spec.auto
+abbreviated-function-template-pack	compiles
+abbreviated-function-template	not-yet	dcl.fct.def.delete
 abi-mangle-compound-req-qualified	compiles
 abi-mangle-requires-inline-ns	compiles
 abi-tag-class-template	not-yet	abi:mangle.abi-tag
@@ -30,7 +30,7 @@ abi.mangle-expansion-in-call	compiles
 abi.mangle-fold-in-constraint	compiles
 abi.mangle-guard-inline-variable	compiles
 abi.mangle-index-pack-call	not-yet	temp.variadic
-abi.mangle-inline-namespace-constraint	not-yet	dcl.spec.auto
+abi.mangle-inline-namespace-constraint	compiles
 abi.mangle-inline-variable-closure-argument	compiles
 abi.mangle-lambda-constraint	not-yet	temp.inst
 abi.mangle-local-enumeration	not-yet	class.local
@@ -47,7 +47,7 @@ abi.mangle-overloadable-fortify	not-yet	dcl.attr.grammar
 abi.mangle-parameter-after-nested-name	not-yet	class.local
 abi.mangle-qualified-braced-cast	compiles
 abi.mangle-requirement-template-argument	compiles
-abi.mangle-requires-decltype-parameter	not-yet	dcl.spec.auto
+abi.mangle-requires-decltype-parameter	compiles
 abi.mangle-requires-enumerator	compiles
 abi.mangle-requires-parameters	compiles
 abi.mangle-subscript-enumerator-qualified-cast	not-yet	abi:expressions
@@ -748,7 +748,7 @@ conv.ptr-nullptr-t-call-evaluated	compiles
 conv.ptr-unrelated-pointee	compiles
 conv.ptr.virtual-base-of-call-result	compiles
 conversion-array-reference	compiles
-conversion-function-deduced	not-yet	dcl.spec.auto
+conversion-function-deduced	compiles
 conversion-function-defined-outside	compiles
 conversion-function-derived-reference-to-base	compiles
 conversion-function-namespace-prvalue	compiles
@@ -814,8 +814,8 @@ dcl.constinit-class-value-initialization	compiles
 dcl.constinit-static-member-definition	compiles
 dcl.constinit-static-member	compiles
 dcl.enum-fixed-converted-constant-class	compiles
-dcl.fct-abbreviated-template-parameter-pack	not-yet	dcl.spec.auto
-dcl.fct.abbreviated-nested	not-yet	dcl.spec.auto
+dcl.fct-abbreviated-template-parameter-pack	compiles
+dcl.fct.abbreviated-nested	compiles
 dcl.fct.def.default-out-of-class-member-template-subobject	not-yet	dcl.fct.def.default
 dcl.fct.def.default-ref-qualified-assignment	compiles
 dcl.fct.def.default-restricted-assignment	compiles
@@ -1187,7 +1187,7 @@ expr.prim.id-lambda-static-unevaluated	compiles
 expr.prim.id.qual-operator-assign-beside-template	compiles
 expr.prim.lambda-default-argument-member	compiles
 expr.prim.lambda.attributes	compiles
-expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	not-yet	dcl.spec.auto
+expr.prim.lambda.capture-generic-lambda-names-this-by-member-template	not-yet	expr.prim.lambda.capture
 expr.prim.lambda.capture-generic-pack-expansion	compiles
 expr.prim.lambda.capture-local-class-in-copy-lambda	not-yet	class.local
 expr.prim.lambda.capture-local-hides-variable-being-initialized	compiles
@@ -1366,7 +1366,7 @@ functional-cast-braced-constructor-template	compiles
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
-generic-lambda-auto-pack	not-yet	dcl.spec.auto
+generic-lambda-auto-pack	compiles
 generic-lambda-default-argument-in-specialization	compiles
 generic-lambda-discriminator	compiles
 generic-lambda-empty-pack	compiles
@@ -2098,7 +2098,7 @@ over.match.best.builtin-enum-comparison	compiles
 over.match.best.implicit-move-beside-template	not-yet	temp.inst
 over.match.class-deduct-guide-lvalue-not-viable	not-yet	temp.deduct.guide
 over.match.class.deduct-aggregate-elements	not-yet	temp.names
-over.match.class.deduct-braced-and-abbreviated	not-yet	dcl.spec.auto
+over.match.class.deduct-braced-and-abbreviated	not-yet	temp.names
 over.match.class.deduct-braced-list-argument	not-yet	temp.names
 over.match.class.deduct-constrained-guide	not-yet	temp.deduct.guide
 over.match.class.deduct-copy-candidate-beside-guides	not-yet	temp.deduct.guide
@@ -2300,6 +2300,7 @@ scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
 secondary-vtables	compiles
 sema-handle-regressions	not-yet	class.local
+sema2-abbreviated-templates	compiles
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
 sema2-anonymous-initializers	compiles
@@ -2747,7 +2748,7 @@ temp.class.spec.match-partial-declared-after-alias	compiles
 temp.class.spec.mfunc-explicit-member	not-yet	temp.expl.spec
 temp.class.spec.qualified-namespace	compiles
 temp.constr.mangled-alias-grows-entities	compiles
-temp.constr.order-abbreviated	not-yet	dcl.spec.auto
+temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles
 temp.deduct-abstract-return-type	compiles
 temp.deduct-body-outside-immediate-context	compiles
