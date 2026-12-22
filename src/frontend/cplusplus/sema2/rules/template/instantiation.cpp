@@ -341,14 +341,46 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
                               needed);
 }
 
+Checked TemplateRules::define(Enumeration used)
+{
+    Optional<Declaration> from = used.instantiated_from();
+    if (!from || Declaration(used).is_defined() || !from->is_defined())
+        return done;
+    if (used.instantiation() != Instantiation::NotBegun)
+        return instantiation_state(used.instantiation());
+    Substitution substitution(context, used.where());
+    Class of = *used.scope().owner()->as_class();
+    if (!enclose(of, substitution))
+        return context.not_yet(used.where(), "temp.inst",
+                               "this member enumeration's definition");
+    Specializations published(context);
+    published.instantiation(used, Instantiation::Defining);
+    Diagnostics::Reported outside_immediate_context(context);
+    ImmediateAccess immediate(context);
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    EnteredScope members(context, of.members());
+    Checked made = DeclarationRules(context).instantiated_enumerators(
+        substitution, used, *from->as_enumeration());
+    Instantiation state = Instantiation::Defined;
+    if (!made && made.failure().why == Failure::Diagnosed)
+        state = Instantiation::Diagnosed;
+    else if (!made)
+        state = Instantiation::Unsupported;
+    published.instantiation(used, state);
+    return made;
+}
+
 Checked TemplateRules::define(Variable used)
 {
     if (used.specialization())
         return define_specialization(used);
     Optional<Declaration> from = used.instantiated_from();
+    /* [temp.inst]/1: a potentially-constant variable's initializer is
+       instantiated whatever explicit instantiation declaration it has */
     if (!from || used.is_defined() ||
         used.explicitly() == Explicitly::Specialized ||
-        used.explicitly() == Explicitly::InstantiatedElsewhere)
+        (used.explicitly() == Explicitly::InstantiatedElsewhere &&
+         !used.is_potentially_constant()))
         return done;
     Instantiation before = used.instantiation();
     if (before != Instantiation::NotBegun && before != Instantiation::Used)
@@ -366,6 +398,7 @@ Checked TemplateRules::define(Variable used)
         return done;
     }
     published.instantiation(used, Instantiation::Defining);
+    Diagnostics::Reported outside_immediate_context(context);
     Checked made = instantiate_definition(used, pattern);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -415,7 +448,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
         !checked)
         return checked;
     context.complete_variable_type(used, type);
-    context.define_variable(used, pattern.definition_where(), false);
+    if (used.explicitly() != Explicitly::InstantiatedElsewhere)
+        context.define_variable(used, pattern.definition_where(), false);
     /* (one initialized in its class has its value from there) */
     if (used.initializer())
         return done;
@@ -450,6 +484,12 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
             return converted.failure();
         initial = *converted;
     }
+    if (Checked checked = initialization.check_constexpr(at, used, initial);
+        !checked)
+        return checked.failure();
+    if (Checked checked = initialization.check_constinit(at, used, initial);
+        !checked)
+        return checked.failure();
     context.initialize_variable(used, initial);
     return done;
 }
@@ -2074,13 +2114,19 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         while (auto array = element.as_array())
             element = array->element();
         bool later = !variable->initializer() && element.as_class();
+        /* [temp.inst]/3: a definition's initializer is instantiated with
+           it, where it is needed; [impl.clang]: but not one a
+           placeholder's type is deduced from, nor a declaration's */
+        bool deferred = variable->initializer() &&
+                        (variable->is_inline() || variable->is_constexpr()) &&
+                        !variable->declared_type().has_placeholder();
         /* [dcl.constexpr]/1: a constexpr static data member is inline */
         Variable declared = context.declare_variable(
             at, member.name(), *type,
             {.duration = StorageDuration::Static,
              .constexpr_ = variable->is_constexpr(),
              .internal = false,
-             .defined = !later && variable->is_defined() &&
+             .defined = !later && !deferred && variable->is_defined() &&
                         !variable->is_defined_outside(),
              .inline_ = variable->is_inline() || variable->is_constexpr(),
              .constinit_ = variable->is_constinit(),
@@ -2093,7 +2139,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             !aligned)
             return aligned.failure();
         Optional<Expression> initializer = variable->initializer();
-        if (!initializer || variable->is_initialized_outside())
+        if (!initializer || deferred || variable->is_initialized_outside())
             return done;
         /* [class.static.data]/4: "If a non-volatile non-inline const static
            data member is of integral or enumeration type, its declaration

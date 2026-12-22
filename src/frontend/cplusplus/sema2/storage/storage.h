@@ -856,6 +856,8 @@ struct Storage {
         bool dependent = false;
         /* [temp.inst]/3: the template's member it is instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* ... and a scoped one's enumerator-list's state */
+        Instantiation instantiation{};
     };
     struct EnumeratorRecord {
         DeclarationIndex enumeration;

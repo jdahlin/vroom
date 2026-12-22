@@ -492,6 +492,10 @@ class Context : public Diagnostics
        layer above, which sets this */
     using DefineFunction = Checked (*)(Context &context, Function function);
     Optional<DefineFunction> define_function;
+    /* [temp.inst]/8: ... and a static data member's initializer, which a
+       constant expression in an unevaluated operand reads */
+    using DefineVariable = Checked (*)(Context &context, Variable variable);
+    Optional<DefineVariable> define_initializer;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;

@@ -4035,6 +4035,11 @@ Optional<Enumerator> Declaration::as_enumerator() const
     return Enumerator(*home, slot);
 }
 
+Instantiation Enumeration::instantiation() const
+{
+    return enumeration_record(*home, slot).instantiation;
+}
+
 bool Enumeration::is_scoped() const
 {
     return enumeration_record(*home, slot).scoped;

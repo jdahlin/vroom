@@ -64,6 +64,7 @@ class Specializations
     void instantiation(Function f, Instantiation state);
     void instantiation(Class c, Instantiation state);
     void instantiation(Variable v, Instantiation state);
+    void instantiation(Enumeration e, Instantiation state);
     /* (of its default member initializer) */
     void instantiation(DataMember member, Instantiation state);
     /* [temp.expl.spec], [temp.explicit]: `f` declared so; an explicit

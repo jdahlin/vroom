@@ -1,0 +1,7 @@
+sema2-static-member-instantiation.cpp:6:33: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-static-member-instantiation.cpp:12:33: error: 'char' is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-static-member-instantiation.cpp:17:27: error: 'long' is not a class, namespace, or enumeration [basic.lookup.qual]
+sema2-static-member-instantiation.cpp:27:26: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
+sema2-static-member-instantiation.cpp:27:30: note: non-constexpr function 'get' cannot be used in a constant expression
+sema2-static-member-instantiation.cpp:24:16: note: declared here
+sema2-static-member-instantiation.cpp:34:29: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]

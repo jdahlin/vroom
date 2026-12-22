@@ -306,6 +306,9 @@ class DeclarationRules
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
+    /* ... and its enumerator-list's */
+    Checked instantiated_enumerators(Substitution &substitution,
+                                     Enumeration made, Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
        scope */
     Analysed<Variable> condition_variable(ConditionDeclaration written);

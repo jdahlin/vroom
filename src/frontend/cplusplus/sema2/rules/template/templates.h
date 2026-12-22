@@ -185,6 +185,9 @@ class TemplateRules
        specialization likewise: its initializer instantiated, and the
        bound its type has from it */
     Checked define(Variable used);
+    /* [temp.inst]/3: a scoped member enumeration's enumerator-list, where
+       it is named */
+    Checked define(Enumeration used);
     /* a variable's name in an expression: [temp.inst]/3, its definition is
        instantiated when it is used so as to require it (odr-used, a
        constant's, or for the bound of its type) */

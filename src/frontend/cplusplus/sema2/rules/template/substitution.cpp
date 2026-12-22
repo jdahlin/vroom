@@ -1122,8 +1122,13 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (Checked declared = bind_declared_parameters(named); !declared)
             return declared.failure();
         if (auto bound = renamed(named))
-            if (auto variable = bound->as_variable())
+            if (auto variable = bound->as_variable()) {
+                if (Checked defined =
+                        TemplateRules(context).variable_named(*variable);
+                    !defined)
+                    return defined.failure();
                 return new (context) VariableName(at, *variable);
+            }
         /* (a default argument's of a local class, used after the body that
            has the variable was made) */
         if (named.scope().is_block() && named.scope().function() &&
@@ -1342,8 +1347,12 @@ Analysed<Expression> Substitution::scoped_name(Expression pattern)
         return context.ill_formed(at, "basic.lookup.qual",
                                   "no member named '{}' in '{}'", name,
                                   Declaration(*c));
-    if (auto variable = first->as_variable())
+    if (auto variable = first->as_variable()) {
+        if (Checked defined = TemplateRules(context).variable_named(*variable);
+            !defined)
+            return defined.failure();
         return new (context) VariableName(at, *variable);
+    }
     if (auto enumerator = first->as_enumerator())
         return new (context) EnumeratorName(at, *enumerator);
     return context.not_yet(at, "temp.dep.expr",
@@ -1522,8 +1531,11 @@ Optional<Declaration> Substitution::declaration(Declaration from)
     Scope members = from.scope();
     if (auto c = instance->as_class())
         members = c->members();
-    else if (auto enumeration = instance->as_enumeration())
+    else if (auto enumeration = instance->as_enumeration()) {
+        /* [temp.inst]/3: named: defined (a failure is reported there) */
+        (void)TemplateRules(context).define(*enumeration);
         members = enumeration->members();
+    }
     if (auto member = member_instance(context, members, from))
         return member;
     return from;

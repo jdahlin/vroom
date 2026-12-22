@@ -209,8 +209,18 @@ Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
     context.member_accessed(made, member.member_access(),
                             member.access_written());
     context.instantiated_from(made, pattern);
-    if (!member.is_defined())
+    /* [temp.inst]/3: an unscoped member enumeration's definition with the
+       class, a scoped one's where it is needed */
+    if (!member.is_defined() || made.is_scoped())
         return done;
+    return instantiated_enumerators(substitution, made, pattern);
+}
+
+Checked DeclarationRules::instantiated_enumerators(Substitution &substitution,
+                                                   Enumeration made,
+                                                   Enumeration pattern)
+{
+    Declaration member = pattern;
     EnumerationDefinition definition(context, made);
     Scope region = context.scope();
     if (made.is_scoped())
@@ -876,6 +886,8 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
     if (!named)
         return named.failure();
     SyntaxElement id = syntax::elaborated_enum_parts(specifier).identifier;
+    if (Checked made = TemplateRules(context).define(*named); !made)
+        return made;
     if (!named->is_defined()) {
         Failed failed = context.ill_formed(
             id, "enum.udecl", "enumeration '{}' is incomplete", named->name());

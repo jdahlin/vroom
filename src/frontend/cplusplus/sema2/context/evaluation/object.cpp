@@ -434,6 +434,14 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
        expression", /4 its initializing declaration reachable; a const one
        initialized by a call is not constant-initialized, /2) */
     auto initializer = variable.initializer();
+    if (!initializer && variable.instantiated_from() && !folding() &&
+        context.define_initializer) {
+        Checked made = (*context.define_initializer)(context, variable);
+        if (!made && made.failure().why == Failure::Unsupported)
+            return unsupported(name.where(), "temp.inst",
+                               "an uninstantiated initializer");
+        initializer = variable.initializer();
+    }
     if (!initializer) {
         /* [basic.life]/1: a defined variable whose initializer is not yet
            known is read inside it, before its lifetime begins;

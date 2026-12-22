@@ -53,6 +53,11 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
         return found;
     }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {
+        /* [temp.inst]/3: a member enumeration's definition is made where
+           its enumerators are looked up */
+        Enumeration named = *region.members().owner()->as_enumeration();
+        if (Checked made = TemplateRules(context).define(named); !made)
+            return made.failure();
         auto enumerator = region.lookup(name);
         if (!enumerator)
             return LookupResult();

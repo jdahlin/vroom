@@ -8,6 +8,7 @@
 #include "scope.h"
 #include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -25,6 +26,9 @@ class Enumeration : public Declaration
     }
     /* [dcl.enum]/2: declared with enum class or enum struct */
     bool is_scoped() const;
+    /* [temp.inst]/3: of a class template specialization's scoped member
+       enumeration, its enumerator-list's */
+    Instantiation instantiation() const;
     /* [dcl.enum]/5: its underlying type was fixed by an enum-base (or, of
        a scoped one, is int) */
     bool has_fixed_underlying_type() const;

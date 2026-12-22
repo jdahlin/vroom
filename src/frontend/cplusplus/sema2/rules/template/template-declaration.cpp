@@ -662,6 +662,9 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                 return defined.failure();
             continue;
         }
+        if (auto e = member.as_enumeration(); e && definition)
+            if (Checked made = templates.define(*e); !made)
+                return made.failure();
         if (auto v = member.as_variable())
             if (Checked made = explicitly_instantiated_member(*v, definition);
                 !made)

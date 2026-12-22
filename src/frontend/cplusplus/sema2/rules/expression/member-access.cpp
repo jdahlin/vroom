@@ -327,9 +327,12 @@ ExpressionRules::member_expression(const MemberLookup &member)
        type of E2 is T, the expression E1.E2 is a prvalue" (E1 evaluated
        all the same, /1) */
     Optional<Expression> named;
-    if (auto variable = member.found.first()->as_variable())
+    if (auto variable = member.found.first()->as_variable()) {
+        if (Checked defined = TemplateRules(context).variable_named(*variable);
+            !defined)
+            return defined.failure();
         named = Expression(new (context) VariableName(member.place, *variable));
-    else if (auto enumerator = member.found.first()->as_enumerator())
+    } else if (auto enumerator = member.found.first()->as_enumerator())
         named =
             Expression(new (context) EnumeratorName(member.place, *enumerator));
     /* /6.3.1: "If E1.E2 refers to a static member function and the type of
