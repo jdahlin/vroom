@@ -249,7 +249,7 @@ bit-cast-class	not-yet	dcl.init.ref
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
-bit.cast-constant-class-array-wide	not-yet	expr.const
+bit.cast-constant-class-array-wide	not-yet	dcl.init.aggr
 bit.cast-enumeration	compiles
 block-extern-array-bound	not-yet	basic.link
 block-extern-late-namespace-declaration	not-yet	basic.link
@@ -1451,7 +1451,7 @@ inline-setjmp-callee	not-yet	abi:calls
 inlined-noexcept-in-try	not-yet	expr.throw
 instantiated-member-unused-ill-formed	not-yet	dcl.init.ref
 instantiation-depth-1000	compiles
-int128-constant-arithmetic	not-yet	expr.const
+int128-constant-arithmetic	not-yet	dcl.init.aggr
 int128-constant-array-initializer	not-yet	dcl.init.aggr
 int128-overflow	not-yet	dcl.init.aggr
 int128-switch	not-yet	dcl.init.aggr
@@ -2285,6 +2285,7 @@ sema2-const-constants	compiles
 sema2-constant-chain	compiles
 sema2-constant-cycle	compiles
 sema2-constant-data	compiles
+sema2-constant-int128	compiles
 sema2-constant-objects	compiles
 sema2-constant-operators	compiles
 sema2-constant-specializations	compiles

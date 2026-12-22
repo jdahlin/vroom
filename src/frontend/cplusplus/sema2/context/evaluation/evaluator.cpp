@@ -55,8 +55,10 @@ Evaluated Evaluator::operated(Expression at, const OperationValue &result,
 {
     if (result.fault == OperationFault::None) [[likely]]
         return value(result.value);
+    /* (128-bit integers: wide.cpp) */
     if (result.fault == OperationFault::NotModelled)
-        return unsupported(at, "an operation on a type of more than 64 bits");
+        return unsupported(at, "an operation in a rounding mode a pragma may "
+                               "have set");
     (void)violated(Violation::Operation, at);
     failure.operation = result;
     failure.operand = operand;
@@ -126,6 +128,11 @@ EvaluationResult Evaluator::evaluate(Expression e)
                                       !e.is_prvalue());
         if (!result || !end_full_expression(mark, e))
             return Evaluated{};
+        if (e.is_prvalue() && !fits(result.value, e.type())) {
+            if (folding())
+                context.mark_lowering_nonconstant(e);
+            return unsupported(e, "a value of more than 64 bits");
+        }
         /* (an address is a relocation, which lowering's code makes) */
         if (folding() && pointer && result.value) {
             context.mark_lowering_nonconstant(e);
@@ -193,7 +200,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         Restore<Optional<Initializing>> outer(initializing, none_value);
         uint32_t counted = steps;
         result = outermost([&] {
-            if (is_scalar_value(type)) {
+            if (is_scalar_value(type) && !is_wide(type)) {
                 Evaluated scalar = prvalue(init);
                 if (!scalar || !type.as_pointer() || !scalar.value)
                     return scalar;

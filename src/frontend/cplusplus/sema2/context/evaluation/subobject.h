@@ -22,6 +22,9 @@ bool same_object_type(Type a, Type b);
 /* a value held in 64 bits: arithmetic, enumeration, pointer or
    std::nullptr_t */
 bool is_scalar_value(Type type);
+/* [ext:gnu_int128]: __int128 or its unsigned type, whose value is two
+   words (a variable's is kept as an object) */
+bool is_wide(Type type);
 
 /* the subobject of a type at an offset */
 struct FoundSubobject {

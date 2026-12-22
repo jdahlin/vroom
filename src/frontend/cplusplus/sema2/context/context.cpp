@@ -184,6 +184,9 @@ void Context::default_member_initializer(DataMember member,
         .classes[storage.declarations[member.scope().owner()->index()]
                      .detail.class_record()]
         .nontrivial_default_constructor = true;
+    for (PendingInvocation &pending : pending_invocations)
+        if (!pending.member)
+            pending.member = member.index();
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,

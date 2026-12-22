@@ -219,7 +219,7 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
     Restore<Optional<Variable>> named(naming);
     Restore<uint32_t> counted(naming_count, 0);
     naming = v;
-    if (type.as_class() || type.as_array()) {
+    if (type.as_class() || type.as_array() || is_wide(type)) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),

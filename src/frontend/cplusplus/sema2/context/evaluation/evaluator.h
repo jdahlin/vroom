@@ -148,6 +148,8 @@ class Evaluator
         Expression object;
         ConstantAddress place;
         uint64_t before = 0;
+        /* (of a 128-bit type: their high halves) */
+        uint64_t right_high = 0, before_high = 0;
     };
     /* the variable whose initializer is evaluated: the object that is to
        be it */
@@ -201,6 +203,16 @@ class Evaluator
     Evaluated binary(Expression e);
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
+    /* ---- 128-bit integers (wide.cpp) ---- */
+    Evaluated wide(common::Int128 whole);
+    Evaluated narrow(uint64_t bits, Type type);
+    common::Int128 whole(Evaluated evaluated, Type type) const;
+    bool fits(uint64_t value, Type type) const;
+    Evaluated wide_conversion(Expression e, Evaluated operand);
+    Evaluated wide_binary(Expression e, common::Int128 left,
+                          common::Int128 right);
+    Evaluated wide_unary(Expression e, common::Int128 operand);
+    [[gnu::cold]] Evaluated wide_overflow(Expression e);
     /* ---- pointers (pointer.cpp) ---- */
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
     Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
@@ -335,6 +347,8 @@ class Evaluator
     bool in_initializer = false;
     uint64_t visit_count = 0;
     EvaluationResult failure;
+    /* the high half of the last value of a 128-bit type evaluated */
+    uint64_t high_half = 0;
     Frame frame;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;

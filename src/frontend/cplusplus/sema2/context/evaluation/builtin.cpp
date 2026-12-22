@@ -207,6 +207,9 @@ Evaluated Evaluator::multiplied(Expression call)
     Evaluated to = prvalue(result);
     if (!to)
         return to;
+    Type type = result.type().as_pointer()->pointee();
+    if (is_wide(a.type()) || is_wide(b.type()) || is_wide(type))
+        return unsupported(call, "this builtin on 128-bit integers");
     /* (as sign and magnitude: two of 64 bits make 128) */
     bool negative = false;
     unsigned __int128 product = 1;
@@ -219,7 +222,6 @@ Evaluated Evaluator::multiplied(Expression call)
         }
         product *= magnitude;
     }
-    Type type = result.type().as_pointer()->pointee();
     FundamentalType which = type.representation();
     unsigned width = context.width(which);
     unsigned __int128 limit = 0;

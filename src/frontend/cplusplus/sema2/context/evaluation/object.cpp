@@ -149,14 +149,8 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return value(static_cast<uint64_t>(
             static_cast<int64_t>(raw << unused) >> unused));
     }
-    /* (a 128-bit integer is its low half when the high one only extends
-       it) */
     if (size > 8) {
-        uint64_t extended = 0;
-        if (context.is_signed(which) && raw >> 63)
-            extended = UINT64_MAX;
-        if (raw_bytes(from.bytes + offset + 8, 8) != extended)
-            return unsupported(at, "a value of more than 64 bits");
+        high_half = raw_bytes(from.bytes + offset + 8, 8);
         return value(raw);
     }
     return value(context.integral_value(raw, which));
@@ -205,7 +199,8 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
         Variable variable =
             *context.declaration(from.declaration()).as_variable();
         Evaluated known = variable_value(glvalue, variable);
-        if (!known || is_scalar_value(variable.type()))
+        if (!known ||
+            (is_scalar_value(variable.type()) && !is_wide(variable.type())))
             return known;
         return load_bytes(glvalue,
                           memory.kept(static_cast<uint32_t>(known.value)), from,
@@ -269,12 +264,8 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
         stored = std::bit_cast<uint32_t>(
             static_cast<float>(std::bit_cast<double>(stored)));
     memcpy(bytes, &stored, std::min(size, 8U));
-    if (size > 8) {
-        uint64_t high = 0;
-        if (context.is_signed(type.representation()) && stored >> 63)
-            high = UINT64_MAX;
-        memcpy(bytes + 8, &high, 8);
-    }
+    if (size > 8)
+        memcpy(bytes + 8, &high_half, 8);
     memset(mask, 0xff, size);
     return true;
 }
@@ -607,6 +598,7 @@ Evaluated Evaluator::assign(Expression e, uint64_t *before)
     Evaluated right = prvalue(operand);
     if (!right)
         return right;
+    uint64_t right_high = high_half;
     bool reads = static_cast<bool>(e.compound_operator());
     Evaluated place;
     if (reads)
@@ -630,6 +622,7 @@ Evaluated Evaluator::assign(Expression e, uint64_t *before)
         old = load(object, place.address());
     if (!old)
         return old;
+    uint64_t old_high = high_half;
     Evaluated assigned;
     {
         Restore<Optional<Assignment>> active(assigning);
@@ -637,16 +630,20 @@ Evaluated Evaluator::assign(Expression e, uint64_t *before)
                                .right = right.value,
                                .object = object,
                                .place = place.address(),
-                               .before = old.value};
+                               .before = old.value,
+                               .right_high = right_high,
+                               .before_high = old_high};
         assigned = prvalue(e.assigned_value());
     }
     if (!assigned)
         return assigned;
-    if (before)
-        *before = old.value;
     if (!store(object, place.address(), object.type(), assigned.value,
                bit_field))
         return {};
+    if (before) {
+        *before = old.value;
+        high_half = old_high;
+    }
     return place;
 }
 

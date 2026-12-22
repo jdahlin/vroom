@@ -11,9 +11,20 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
+/* the operand whose bytes are read: of a scalar read from an object, that
+   object (a volatile one is read as it is written) */
+static Expression source_of(Expression operand)
+{
+    if (operand.kind() == ExpressionKind::LvalueToRvalue &&
+        !operand.operand().type().is_volatile() &&
+        !designated_bit_field(operand.operand()))
+        return operand.operand();
+    return operand;
+}
+
 void Lowering::bit_cast_object(Expression e, Value at, FunctionBuilder &b)
 {
-    Expression from = e.operand();
+    Expression from = source_of(e.operand());
     ObjectLayout result = *context.layout(e.type());
     ObjectLayout source = *context.layout(from.type());
     if (!from.is_prvalue()) {
@@ -43,7 +54,7 @@ void Lowering::bit_cast_object(Expression e, Value at, FunctionBuilder &b)
 
 Value Lowering::bit_cast(Expression e, FunctionBuilder &b)
 {
-    Expression from = e.operand();
+    Expression from = source_of(e.operand());
     auto to = scalar_of(e.type());
     if (!to) {
         refuse(e.where(), "ext:clang_bit_cast",

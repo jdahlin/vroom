@@ -535,6 +535,16 @@ class Context : public Diagnostics
     }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
+    /* [expr.const]/13: an immediate invocation without a value in a default
+       member initializer: ill-formed where the initializer is used outside
+       an immediate function */
+    struct PendingInvocation {
+        ExpressionIndex call;
+        /* (none until the initializer is `member`'s) */
+        Optional<DeclarationIndex> member;
+        bool reported = false;
+    };
+    OwnedArray<PendingInvocation> pending_invocations;
 
   private:
     struct RefusedName {

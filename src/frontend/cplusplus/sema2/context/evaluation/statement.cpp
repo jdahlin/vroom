@@ -109,13 +109,15 @@ Evaluator::Flow Evaluator::switched(Statement s)
         if (!condition) {
             flow = failed();
         } else {
+            /* (a case label's value is of 64 bits) */
+            bool whole = fits(condition.value, s.loop_condition()->type());
             Optional<Statement> matched;
             Optional<Statement> otherwise;
             auto visit = [&](Statement label) {
                 auto value = label.case_value();
                 if (!value)
                     otherwise = label;
-                else if (*value == condition.value)
+                else if (*value == condition.value && whole)
                     matched = label;
             };
             each_case(s.body(), visit);

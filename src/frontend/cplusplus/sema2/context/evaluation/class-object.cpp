@@ -503,6 +503,8 @@ bool Evaluator::destroy(ConstantAddress place, Type type, Expression at)
 {
     if (!may_need_destruction(type))
         return true;
+    /* (the value of the expression or the call that ends is kept) */
+    Restore<uint64_t> kept(high_half, high_half);
     if (auto array = type.as_array()) {
         auto layout = context.layout(array->element());
         for (uint32_t i = array->bound(); layout && i-- > 0;) {

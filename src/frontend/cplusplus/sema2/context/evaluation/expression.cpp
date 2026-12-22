@@ -133,6 +133,8 @@ Evaluated Evaluator::conversion(Expression e)
             return value(static_cast<uint64_t>(operand.value != 0));
         if (from == to && !e.type().is_enumeration())
             return operand;
+        if (is_wide(e.type()) || is_wide(e.operand().type()))
+            return wide_conversion(e, operand);
         /* [dcl.enum]/8: values of a negative one and one of 2^63 or more
            need M of 65 bits, which no 64-bit value models ([impl.clang]'s
            range wraps there): refused */
@@ -167,11 +169,17 @@ Evaluated Evaluator::binary(Expression e)
     Evaluated left = prvalue(l);
     if (!left)
         return left;
+    uint64_t left_high = high_half;
     Evaluated right = prvalue(r);
     if (!right)
         return right;
     Type left_type = l.type();
     Type right_type = r.type();
+    if (is_wide(left_type) || is_wide(right_type)) {
+        common::Int128 second = whole(right, right_type);
+        high_half = left_high;
+        return wide_binary(e, whole(left, left_type), second);
+    }
     if (left_type.representation() == FundamentalType::None ||
         right_type.representation() == FundamentalType::None ||
         left_type.fundamental_type() == FundamentalType::StdNullptrT)
@@ -262,8 +270,10 @@ Evaluated Evaluator::node(Expression e)
 {
     /* (the right operand of the assignment being evaluated, evaluated
        before its object) */
-    if (assigning && assigning->operand == e)
+    if (assigning && assigning->operand == e) {
+        high_half = assigning->right_high;
         return value(assigning->right);
+    }
     switch (e.kind()) {
     case ExpressionKind::LvalueToRvalue: {
         Type type = e.type();
@@ -275,7 +285,7 @@ Evaluated Evaluator::node(Expression e)
         if (e.type().fundamental_type() == FundamentalType::LongDouble)
             return unsupported(e.where(), "lex.fcon",
                                "the value of a long double");
-        return value(e.value());
+        return narrow(e.value(), e.type());
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     /* [temp.dep.constexpr]/2 */
@@ -296,7 +306,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Constant:
         if (e.type().as_class())
             return discard(e);
-        return value(e.constant());
+        return narrow(e.constant(), e.type());
     case ExpressionKind::Binary:
         return binary(e);
     case ExpressionKind::Conversion:
@@ -309,6 +319,8 @@ Evaluated Evaluator::node(Expression e)
            to bool before) */
         if (e.type().as_pointer())
             return operand;
+        if (is_wide(e.type()))
+            return wide_unary(e, whole(operand, e.type()));
         return operated(e,
                         context.unary_value(e.unary_operator(), operand.value,
                                             e.type().representation()),
@@ -405,8 +417,10 @@ Evaluated Evaluator::node(Expression e)
     /* [expr.ass]/6: E1's value in E1 op= E2 (a trait's declval operand is
        never evaluated) */
     case ExpressionKind::Assigned:
-        if (assigning)
+        if (assigning) {
+            high_half = assigning->before_high;
             return value(assigning->before);
+        }
         break;
     /* (an object: discard() and initialize() make it) */
     case ExpressionKind::Construct:

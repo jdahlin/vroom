@@ -807,8 +807,8 @@ src/test/cxx/sema/gram/expr.const-cxx20-virtual-call.cpp	not-yet	dcl.init
 src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	not-yet	dcl.fct.def.default
 src/test/cxx/sema/gram/expr.const-delete-past-the-end.cpp	not-yet	expr.delete
 src/test/cxx/sema/gram/expr.const-delete-scalar-temporary.cpp	not-yet	expr.delete
-src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-dmi-consteval.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	agree
+src/test/cxx/sema/gram/expr.const-dmi-consteval.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-self-construct.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/expr.const-downcast-complete-object.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-dynamic-cast-during-ctor.cpp	not-yet	expr.dynamic.cast

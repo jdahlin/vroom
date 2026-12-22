@@ -44,6 +44,9 @@ class ConstantExpressionRules
     /* [expr.const]/13: `call` of the consteval function `f`: its value in
        its place, or the call itself in an immediate function context */
     Analysed<Expression> immediate(Location place, Expression call, Function f);
+    /* `member`'s default member initializer is used in the function `in`:
+       its immediate invocations without a value are ill-formed there */
+    Checked default_initialized(DataMember member, Optional<Function> in);
     /* a refusal was left unreported (Report::Nothing or Notes) since it was
        last forgotten: "not constant" was then not the whole answer */
     bool refused_quietly() const
@@ -56,9 +59,11 @@ class ConstantExpressionRules
     }
 
   private:
-    /* the function being analysed takes an immediate-escalating expression,
+    Failed not_constant(Location place, Function f,
+                        const EvaluationResult &result);
+    /* the function `enclosing` takes an immediate-escalating expression,
        and is an immediate one then */
-    bool escalates();
+    bool escalates(Optional<Function> enclosing);
     Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);

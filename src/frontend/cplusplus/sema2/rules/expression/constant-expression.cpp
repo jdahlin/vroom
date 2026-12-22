@@ -290,11 +290,14 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
    immediate-escalating function" is, of the model's, one instantiated from
    a constexpr template; an immediate-escalating expression in it makes it
    an immediate function, whose own invocations must be constant */
-bool ConstantExpressionRules::escalates()
+bool ConstantExpressionRules::escalates(Optional<Function> enclosing)
 {
-    auto enclosing = context.enclosing_function();
-    if (!enclosing || enclosing->constexpr_kind() != ConstexprKind::Constexpr ||
-        (!enclosing->specialization() && !enclosing->instantiated_from()))
+    if (!enclosing || enclosing->constexpr_kind() != ConstexprKind::Constexpr)
+        return false;
+    /* (the template itself: its specializations are asked) */
+    if (enclosing->scope().is_templated())
+        return true;
+    if (!enclosing->specialization() && !enclosing->instantiated_from())
         return false;
     Function escalated = *enclosing;
     escalated.mark_immediate(context);
@@ -327,19 +330,47 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
        its call is no more than that) */
     bool ill_formed_callee =
         result.violation == Violation::UndefinedFunction && context.errors();
-    if (!ill_formed_callee && escalates())
+    if (!ill_formed_callee && escalates(context.enclosing_function()))
         return call;
-    /* (in a default member initializer, where and whether it is evaluated
-       is its class's use's) */
-    if (context.enclosing_initializer_class())
-        return context.not_yet(place, "expr.const",
-                               "this immediate invocation");
+    /* (in a default member initializer: where it is used) */
+    if (context.enclosing_initializer_class()) {
+        context.pending_invocations.append(
+            {.call = call.index(), .member = {}});
+        return call;
+    }
+    return not_constant(place, f, result);
+}
+
+Failed ConstantExpressionRules::not_constant(Location place, Function f,
+                                             const EvaluationResult &result)
+{
     Failed never = context.ill_formed(
         place, "expr.const",
         "call to consteval function '{}' is not a constant expression",
         f.name());
     note(result, none_value);
     return never;
+}
+
+/* [class.base.init]/9, [dcl.init.aggr]/5: `member`'s default member
+   initializer used in `in`: its immediate invocations are that function's */
+Checked ConstantExpressionRules::default_initialized(DataMember member,
+                                                     Optional<Function> in)
+{
+    for (Context::PendingInvocation &pending : context.pending_invocations) {
+        if (pending.reported || !pending.member ||
+            *pending.member != member.index())
+            continue;
+        if (in && in->constexpr_kind() == ConstexprKind::Consteval)
+            continue;
+        if (escalates(in))
+            continue;
+        pending.reported = true;
+        Expression call = context.expression(pending.call);
+        EvaluationResult result = evaluator.evaluate_result(call);
+        return not_constant(call.where(), call.called(), result);
+    }
+    return done;
 }
 
 Analysed<bool> ConstantExpressionRules::variable(Variable variable,
@@ -374,7 +405,7 @@ Checked ConstantExpressionRules::addressed(Location at, Expression named)
     auto enclosing = context.enclosing_function();
     if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
         return done;
-    if (escalates())
+    if (escalates(context.enclosing_function()))
         return done;
     return context.ill_formed(
         at, "expr.prim.id",
