@@ -78,8 +78,8 @@ Evaluated Evaluator::pointer_sum(Expression at, Type pointer,
     int64_t index = (int64_t{from.offset()} - found.first) / size;
     if (elements < -index || elements > count - index) {
         (void)violated(Violation::ElementRange, at);
-        failure.operand =
-            static_cast<uint64_t>(index) + static_cast<uint64_t>(elements);
+        failure.value = ConstantValue::of(static_cast<uint64_t>(index) +
+                                          static_cast<uint64_t>(elements));
         failure.high = static_cast<uint64_t>(count);
         return {};
     }

@@ -86,9 +86,10 @@ enum class Violation : uint8_t {
 struct EvaluationResult {
     EvaluationStatus status = EvaluationStatus::Value;
     Violation violation = Violation::None;
-    /* a Value's bits, of the expression's type; a ConstantAddress of a
-       pointer or a glvalue */
-    uint64_t value = 0;
+    /* a Value's, of the expression's type (a ConstantAddress of a
+       pointer or a glvalue); else an Operation's right or only operand,
+       or an EnumerationRange's */
+    ConstantValue value;
     /* the violation's expression; where its note is when that is not the
        expression's own place */
     Optional<Expression> at;
@@ -96,10 +97,11 @@ struct EvaluationResult {
     Optional<DataMember> member, active;
     Optional<Variable> variable;
     Optional<Function> function;
-    /* an Operation's fault and its right or only operand's value; an
-       EnumerationRange's operand */
-    OperationValue operation{};
-    uint64_t operand = 0;
+    /* an Operation's fault, and an Overflow's mathematical value (not an
+       OperationValue: every evaluation's rules hold two of these results,
+       on the stack of each level of an instantiation) */
+    OperationFault fault{};
+    common::Int128 exact = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
     /* an Unsupported's place and rule, a Stated violation's note */
@@ -190,7 +192,7 @@ class Evaluator
     {
         return {trace.data(), trace.size()};
     }
-    uint64_t traced_value(uint32_t i) const
+    ConstantValue traced_value(uint32_t i) const
     {
         return trace_values[i];
     }
@@ -272,7 +274,7 @@ class Evaluator
     }
     /* an operation's value, or its fault at `at` */
     Evaluated operated(Expression at, const OperationValue &result,
-                       uint64_t operand);
+                       ConstantValue operand);
     Evaluated out_of_steps();
     /* a read of an object without a value, by `at` */
     [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
@@ -286,7 +288,8 @@ class Evaluator
         failure.place = place;
         return {};
     }
-    template <class Run> EvaluationResult outermost(Run run);
+    /* (`two_words`: the result is a value of a type of two words) */
+    template <class Run> EvaluationResult outermost(bool two_words, Run run);
 
     /* ---- values (expression.cpp) ---- */
     Evaluated prvalue(Expression e);
@@ -302,22 +305,27 @@ class Evaluator
     }
     Evaluated read(Expression glvalue);
     Evaluated conversion(Expression e);
-    Evaluated within_enumeration(Expression conversion, uint64_t operand,
-                                 uint64_t converted);
+    Evaluated within_enumeration(Expression conversion, ConstantValue operand,
+                                 ConstantValue converted);
     Evaluated binary(Expression e);
-    Evaluated three_way(Expression e, Evaluated left, Evaluated right);
+    Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
-    /* ---- 128-bit integers (wide.cpp) ---- */
-    Evaluated wide(common::Int128 whole);
-    Evaluated narrow(uint64_t bits, Type type);
-    common::Int128 whole(Evaluated evaluated, Type type) const;
-    bool fits(uint64_t value, Type type) const;
-    Evaluated wide_conversion(Expression e, Evaluated operand);
-    Evaluated wide_binary(Expression e, common::Int128 left,
-                          common::Int128 right);
-    Evaluated wide_unary(Expression e, common::Int128 operand);
-    [[gnu::cold]] Evaluated wide_overflow(Expression e);
+    /* ---- values of two words (model/constant-value.h) ---- */
+    /* `v` as a node's value: its high half kept beside it */
+    Evaluated valued(ConstantValue v)
+    {
+        high_half = v.high;
+        return value(v.low);
+    }
+    /* the value `evaluated`, just evaluated, of `type` */
+    ConstantValue held(Evaluated evaluated, Type type) const
+    {
+        uint64_t high = 0;
+        if (has_two_words(type.representation()))
+            high = high_half;
+        return {.low = evaluated.value, .high = high};
+    }
     /* ---- pointers (pointer.cpp) ---- */
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
     Evaluated member_pointers_equal(Expression comparison, uint64_t left,
@@ -552,8 +560,8 @@ class Evaluator
     uint32_t temporary_count = 0;
     EvaluationResult failure;
     OwnedArray<TracedCall> trace;
-    OwnedArray<uint64_t> trace_values;
-    /* the high half of the last value of a 128-bit type evaluated */
+    OwnedArray<ConstantValue> trace_values;
+    /* the high half of the last value of a type of two words evaluated */
     uint64_t high_half = 0;
     Frame frame;
     /* the active calls, and the calls and statements since the outermost */

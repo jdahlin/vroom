@@ -2,6 +2,7 @@
  * diagnostics.cpp: the errors analysis reports, as clang prints one.
  */
 #include "diagnostics.h"
+#include "common/softfloat.h"
 
 #include "../model/class.h"
 #include "../model/enumeration.h"
@@ -156,15 +157,40 @@ void Diagnostics::append_argument(DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s);
 
+WideInteger Diagnostics::shown_integer(ConstantValue value,
+                                       FundamentalType type) const
+{
+    return {.value = static_cast<common::UInt128>(integer_of(value, type)),
+            .is_signed = is_signed(type)};
+}
+
+void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
+                               FundamentalType type) const
+{
+    if (Type::fundamental(type).is_floating_point()) {
+        out.append_floating(
+            common::softfloat_to_double(binary128_of(value, type)), 6);
+        return;
+    }
+    if (!has_two_words(type)) {
+        out.append_integer(value.low, is_signed(type));
+        return;
+    }
+    if (is_signed(type))
+        out.append_integer(static_cast<common::Int128>(value.bits()), '\0');
+    else
+        out.append_magnitude(value.bits(), false, '\0');
+}
+
 /* clang: an argument of another type than an integral one: an enumeration's
    "(E)1", "nullptr", "&x", a reference's "x", an object's type */
 static void spell_value(const Diagnostics &d, DiagnosticText &out,
                         Specialization s, uint32_t i)
 {
     Type type = s.argument_type(i);
-    uint64_t value = s.argument(i).value();
+    ConstantValue held = s.argument_value(i);
     if (type.as_enumeration()) {
-        out.append_integer(value, d.is_signed(type.representation()));
+        d.append_value(out, held, type.representation());
         return;
     }
     if (type.as_class()) {
@@ -173,9 +199,10 @@ static void spell_value(const Diagnostics &d, DiagnosticText &out,
         return;
     }
     if (type.is_floating_point()) {
-        out.append_floating(std::bit_cast<double>(value), 6);
+        d.append_value(out, held, type.representation());
         return;
     }
+    uint64_t value = held.low;
     if (value == 0) {
         out.append("nullptr");
         return;
@@ -195,16 +222,15 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
         spell(d, out, type, DiagnosticText());
         break;
     case TemplateArgumentKind::Value: {
-        uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
         if (type.fundamental_type() == FundamentalType::Bool) {
-            if (value)
+            if (argument.kept())
                 out.append("true");
             else
                 out.append("false");
             break;
         }
         if (type.is_integral()) {
-            out.append_integer(value, d.is_signed(type.fundamental_type()));
+            d.append_value(out, s.argument_value(i), type.fundamental_type());
             break;
         }
         spell_value(d, out, s, i);

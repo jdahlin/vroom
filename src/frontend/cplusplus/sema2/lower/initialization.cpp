@@ -4,6 +4,7 @@
  * temporaries whose lifetime a reference extends ([class.temporary]/6).
  * Ported from vir-build's initialize.cpp and cleanup.cpp.
  */
+#include "../context/evaluation/subobject.h"
 #include "lowering.h"
 #include "../model/class.h"
 #include "../context/restore.h"
@@ -54,19 +55,18 @@ bool Lowering::is_zero_initializer(Expression e) const
 {
     /* [abi:data-member-pointers]: a null pointer to data member is no zero */
     OwnedArray<uint64_t> nulls;
-    if (e.type().as_member_pointer() ||
-        e.kind() == ExpressionKind::ValueInitialize)
+    if (e.type().as_member_pointer())
         null_data_members(e.type(), 0, nulls);
     if (!nulls.empty())
         return false;
     switch (e.kind()) {
     case ExpressionKind::Literal:
-        return e.value() == 0;
+        return e.value() == ConstantValue{};
     case ExpressionKind::Conversion:
         return e.conversion() == ConversionKind::NullPointer &&
                e.operand().kind() == ExpressionKind::Literal;
     case ExpressionKind::ValueInitialize:
-        return trivially_default_constructible(e.type());
+        return zero_initializes(e.type());
     case ExpressionKind::Aggregate:
         for (Expression element : e.arguments())
             if (!is_zero_initializer(element))

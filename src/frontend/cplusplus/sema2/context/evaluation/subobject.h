@@ -22,14 +22,19 @@ bool same_object_type(Type a, Type b);
 /* a value held in 64 bits: arithmetic, enumeration, pointer,
    std::nullptr_t, or pointer to member (member-pointer-value.h) */
 bool is_scalar_value(Type type);
-/* [ext:gnu_int128]: __int128 or its unsigned type, whose value is two
-   words (a variable's is kept as an object) */
+/* [dcl.init]/8: value-initializing an object of `type` leaves zero bytes
+   and runs nothing ([abi:data-member-pointers]: a null pointer to data
+   member is -1, no zero) */
+bool zero_initializes(Type type);
+
+/* [ext:gnu_int128]: __int128 or its unsigned type */
 bool is_wide(Type type);
 
 /* the value of the scalar of `type` at `offset` (`bit_field`: of that
    member), one of 64 bits at most: a float's as the double it is */
-uint64_t value_at(const Context &context, const ConstantView &view,
-                  uint32_t offset, Type type, Optional<DataMember> bit_field);
+ConstantValue value_at(const Context &context, const ConstantView &view,
+                       uint32_t offset, Type type,
+                       Optional<DataMember> bit_field);
 
 /* the subobject of a type at an offset */
 struct FoundSubobject {

@@ -252,7 +252,7 @@ bit-cast-class	not-yet	basic.stc.auto
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
-bit.cast-constant-class-array-wide	not-yet	expr.const
+bit.cast-constant-class-array-wide	not-yet	expr.arith.conv
 bit.cast-enumeration	compiles
 block-extern-array-bound	compiles
 block-extern-late-namespace-declaration	compiles
@@ -640,7 +640,7 @@ constexpr-empty-union	compiles
 constexpr-evaluation-order	compiles
 constexpr-flexible-array-member	not-yet	ext:gnu_zero_length_array
 constexpr-float-pragma	not-yet	expr.const
-constexpr-float128-literal	not-yet	lex.fcon
+constexpr-float128-literal	not-yet	expr.arith.conv
 constexpr-floating-builtins	compiles
 constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	compiles
@@ -651,7 +651,7 @@ constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
 constexpr-long-double-wide-arith	not-yet	conv.double
-constexpr-long-double-wide-literal	not-yet	lex.fcon
+constexpr-long-double-wide-literal	not-yet	expr.arith.conv
 constexpr-long-double	not-yet	expr.arith.conv
 constexpr-member-address-compare-in-array	compiles
 constexpr-member-pointer-base-of-global	compiles
@@ -1295,7 +1295,7 @@ extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
 float-conversion-quiets-snan	not-yet	expr.const
-float128-literal-and-cast	not-yet	lex.fcon
+float128-literal-and-cast	not-yet	conv.double
 float16-constant-folding	not-yet	conv.double
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	not-yet	lex.name
@@ -2433,6 +2433,7 @@ sema2-indirect-calls	compiles
 sema2-inline-assembly	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
+sema2-int128-constants	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles

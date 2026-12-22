@@ -834,19 +834,19 @@ Optional<Expression> Statement::case_last_expression() const
 }
 
 /* (a dependent one has no value yet) */
-static Optional<uint64_t> literal_value(Optional<Expression> e)
+static Optional<ConstantValue> literal_value(Optional<Expression> e)
 {
     if (!e || e->kind() != ExpressionKind::Literal)
         return none_value;
     return e->value();
 }
 
-Optional<uint64_t> Statement::case_value() const
+Optional<ConstantValue> Statement::case_value() const
 {
     return literal_value(case_expression());
 }
 
-Optional<uint64_t> Statement::case_last() const
+Optional<ConstantValue> Statement::case_last() const
 {
     return literal_value(case_last_expression());
 }
@@ -1671,33 +1671,43 @@ Optional<Expression> Variable::initializer() const
     return handle<Expression>(*home, record().initializer);
 }
 
-uint64_t Expression::value() const
+ConstantValue Expression::value() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::TypeTrait)
-        return record.payload.type_trait.value;
-    if (record.kind == ExpressionKind::Noexcept ||
-        record.kind == ExpressionKind::ConstantProbe)
-        return record.payload.noexcept_.value;
-    if (record.kind == ExpressionKind::Enumerator)
+    switch (record.kind) {
+    case ExpressionKind::TypeTrait:
+        return ConstantValue::of(record.payload.type_trait.value);
+    case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
+        return ConstantValue::of(record.payload.noexcept_.value);
+    case ExpressionKind::Enumerator:
         return Declaration(*home, record.payload.name.declaration)
             .as_enumerator()
             ->value();
-    if (record.kind == ExpressionKind::SizeOf)
-        return record.payload.measured.value;
-    if (record.kind == ExpressionKind::OffsetOf)
-        return uint64_t{record.payload.evaluated.high} << 32 |
-               record.payload.evaluated.low;
+    case ExpressionKind::SizeOf:
+        return ConstantValue::of(record.payload.measured.value);
+    case ExpressionKind::OffsetOf:
+        return ConstantValue::of(uint64_t{record.payload.evaluated.high} << 32 |
+                                 record.payload.evaluated.low);
+    default:
+        break;
+    }
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
-    return uint64_t{literal.high} << 32 | literal.low;
+    return home->constant_of(record.type,
+                             uint64_t{literal.high} << 32 | literal.low);
 }
 
-uint64_t Expression::constant() const
+ConstantValue Expression::constant() const
 {
+    const Storage::ExpressionRecord &record = home->expressions[slot];
     Storage::ExpressionRecord::Evaluated kept =
-        home->expressions[slot].of(ExpressionKind::Constant).evaluated;
-    return uint64_t{kept.high} << 32 | kept.low;
+        record.of(ExpressionKind::Constant).evaluated;
+    uint64_t bits = uint64_t{kept.high} << 32 | kept.low;
+    /* (a glvalue's is its address) */
+    if (record.category != ValueCategory::Prvalue)
+        return ConstantValue::of(bits);
+    return home->constant_of(record.type, bits);
 }
 
 Expression Expression::object() const
@@ -1780,7 +1790,8 @@ bool Expression::is_null_pointer_constant() const
     if (type().fundamental_type() == FundamentalType::StdNullptrT)
         return true;
     return kind() == ExpressionKind::Literal &&
-           literal_category() == LiteralCategory::Integer && value() == 0;
+           literal_category() == LiteralCategory::Integer &&
+           value() == ConstantValue{};
 }
 
 uint32_t Expression::parentheses() const
@@ -2246,6 +2257,12 @@ TemplateArgument Specialization::argument(uint32_t i) const
     Run<TemplateArgument> run = home->specializations[slot].arguments;
     check_element(i < run.count);
     return home->template_arguments[run.first.after(i)];
+}
+
+ConstantValue Specialization::argument_value(uint32_t i) const
+{
+    TemplateArgument given = argument(i);
+    return home->constant_of(given.type, given.kept());
 }
 
 Optional<FriendIndex> Class::first_friend() const
@@ -3519,7 +3536,7 @@ Optional<ExpressionIndex> Type::as_dependent_decltype() const
 Declaration Specialization::argument_referent(uint32_t i) const
 {
     return {*home,
-            ConstantAddress::from_value(argument(i).value()).declaration()};
+            ConstantAddress::from_value(argument(i).kept()).declaration()};
 }
 
 Template Template::origin() const
@@ -4317,9 +4334,12 @@ Type Enumerator::type() const
     return Type::fundamental(enumerator_record(*home, slot).initial);
 }
 
-uint64_t Enumerator::value() const
+ConstantValue Enumerator::value() const
 {
-    return enumerator_record(*home, slot).value;
+    const Storage::EnumeratorRecord &record = enumerator_record(*home, slot);
+    if (record.wide)
+        return home->wide_constants[record.value];
+    return ConstantValue::of(record.value);
 }
 
 Type Type::of_enumeration(Enumeration declared)

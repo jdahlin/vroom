@@ -528,6 +528,17 @@ F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
     out[8] = static_cast<uint8_t>(se), out[9] = static_cast<uint8_t>(se >> 8);
 }
 
+/* softfloat_to_x87's inverse: the ten bytes as the value held here */
+F128_UNUSED static F128U softfloat_of_x87(const uint8_t in[10])
+{
+    uint64_t m = 0;
+    for (int i = 0; i < 8; i++)
+        m |= static_cast<uint64_t>(in[i]) << (8 * i);
+    unsigned se = in[8] | static_cast<unsigned>(in[9]) << 8;
+    return static_cast<F128U>(se) << 112 |
+           static_cast<F128U>(m & ((1ull << 63) - 1)) << 49;
+}
+
 /* truncated toward zero to a bits-wide integer, saturating out of range
    and 0 for NaN (clang's folding of the undefined cases) */
 F128_UNUSED static F128I softfloat_to_integer_saturating(F128U a, int bits,

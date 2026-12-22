@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "constant-value.h"
 #include "handle.h"
 #include "location.h"
 #include "type-trait.h"
@@ -582,10 +583,10 @@ class Expression : public Handle<ExpressionIndex>
     /* where it was written */
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
-    uint64_t value() const;
+    ConstantValue value() const;
     /* a Constant's value: a scalar's, a ConstantAddress of a pointer or a
        glvalue, of a class the block that keeps its object */
-    uint64_t constant() const;
+    ConstantValue constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types

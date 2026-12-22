@@ -151,7 +151,8 @@ Analysed<int64_t> ComparisonCategoryRules::represented(Location at, Class c,
             ConstantExpressionRules::Report::Nothing);
         if (!evaluated)
             return evaluated.failure();
-        bits = *evaluated;
+        if (*evaluated)
+            bits = (**evaluated).low;
     }
     if (!bits)
         return context.not_yet(at, "expr.spaceship",
@@ -217,8 +218,14 @@ Analysed<Expression> ExpressionRules::three_way(Location at, Expression left,
                 continue;
             auto constant = ConstantExpressionRules(context).evaluate(
                 from, ConstantExpressionRules::Report::Nothing);
-            if (constant && *constant && static_cast<int64_t>(**constant) >= 0)
-                continue;
+            if (constant && *constant) {
+                /* (a constant the conversion does not change) */
+                FundamentalType taken = operand.representation();
+                ConstantValue made =
+                    context.converted_value(**constant, given, taken).value;
+                if (context.same_number(**constant, given, made, taken))
+                    continue;
+            }
             return context.ill_formed(from.where(), "expr.spaceship",
                                       "argument to 'operator<=>' cannot be "
                                       "narrowed from type '{}' to '{}'",

@@ -48,10 +48,10 @@ Analysed<uint32_t> InitializationRules::designator_index(SyntaxElement written)
         return context.ill_formed(written, "dcl.init.aggr",
                                   "expression is not an integral constant "
                                   "expression");
-    if (**known > UINT32_MAX)
+    if ((**known).bits() > UINT32_MAX)
         return context.not_yet(written, "dcl.init.aggr",
                                "an array designator this large");
-    return static_cast<uint32_t>(**known);
+    return static_cast<uint32_t>((**known).low);
 }
 
 Analysed<Expression>

@@ -33,38 +33,18 @@
 namespace cplusplus::sema2
 {
 
-/* the value as a signed number, of a type of that signedness */
+/* a negative number */
 static bool is_negative(Context &context, EnumeratorValue v)
 {
-    return context.is_signed(v.type) && static_cast<int64_t>(v.value) < 0;
+    return context.is_signed(v.type) && context.integer_of(v.value, v.type) < 0;
 }
 
-/* the number `value` (negative: a negative one, sign-extended) is a
-   value of `type` ([basic.fundamental]/4: one of its range) */
-static bool fits(Context &context, uint64_t value, bool negative,
-                 FundamentalType type)
-{
-    unsigned width = context.width(type);
-    if (type == FundamentalType::Bool)
-        return !negative && value <= 1;
-    if (!context.is_signed(type)) {
-        if (negative)
-            return false;
-        return width >= 64 || value < (uint64_t{1} << width);
-    }
-    if (width >= 64)
-        return negative || value <= uint64_t{INT64_MAX};
-    int64_t limit = int64_t{1} << (width - 1);
-    if (negative)
-        return static_cast<int64_t>(value) >= -limit;
-    return value < static_cast<uint64_t>(limit);
-}
-
-/* `v` is a value of `type` */
+/* `v` is a value of `type` ([basic.fundamental]/4: one of its range) */
 static bool representable(Context &context, EnumeratorValue v,
                           FundamentalType type)
 {
-    return fits(context, v.value, is_negative(context, v), type);
+    ConstantValue made = context.converted_value(v.value, v.type, type).value;
+    return context.same_number(v.value, v.type, made, type);
 }
 
 /* [dcl.enum]/5: "Otherwise the type of the enumerator is the same as that
@@ -150,16 +130,18 @@ class EnumerationDefinition
        of a negative one its bits as a signed number */
     void measure(EnumeratorValue v)
     {
-        if (is_negative(context, v)) {
-            auto s = static_cast<int64_t>(v.value);
-            unsigned bits = 65 - static_cast<unsigned>(
-                                     std::countl_one(static_cast<uint64_t>(s)));
-            negative_bits = std::max(negative_bits, bits);
-        } else {
-            unsigned bits =
-                64 - static_cast<unsigned>(std::countl_zero(v.value));
+        auto number =
+            static_cast<common::UInt128>(context.integer_of(v.value, v.type));
+        bool negative = is_negative(context, v);
+        if (negative)
+            number = ~number;
+        unsigned bits = 0;
+        for (; number; number >>= 1)
+            bits++;
+        if (negative)
+            negative_bits = std::max(negative_bits, bits + 1);
+        else
             positive_bits = std::max(positive_bits, bits);
-        }
     }
 
     Context &context;
@@ -445,38 +427,55 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
     /* [temp.dep.constexpr]: known at instantiation */
     if (before.dependent)
         return EnumeratorValue{.type = before.type, .dependent = true};
-    bool was_negative = is_negative(context, before);
-    uint64_t value = before.value + 1;
-    /* (the increment of 2^64 - 1, no 64-bit value) */
-    bool beyond = !was_negative && before.value == UINT64_MAX;
-    bool negative = was_negative && static_cast<int64_t>(value) < 0;
-    /* clang prints the incremented value exactly (2^64 too): formatted
-       only for a diagnostic */
-    common::Int128 exact = value;
-    if (beyond)
-        exact = static_cast<common::Int128>(1) << 64;
-    else if (negative)
-        exact = static_cast<int64_t>(value);
+    /* the number one past it, in the widest type of its signedness */
+    bool is_signed = context.is_signed(before.type);
+    FundamentalType widest = FundamentalType::UnsignedInt128;
+    if (is_signed)
+        widest = FundamentalType::Int128;
+    auto last = static_cast<common::UInt128>(
+        context.integer_of(before.value, before.type));
+    EnumeratorValue next{.value = ConstantValue::of_bits(last + 1),
+                         .type = widest};
+    /* (past 128 bits) */
+    bool beyond = last == ~common::UInt128{0} >> static_cast<int>(is_signed);
+    if (is_signed && last == ~common::UInt128{0})
+        beyond = false;
+    auto in = [&](FundamentalType type) {
+        return EnumeratorValue{
+            .value = context.converted_value(next.value, widest, type).value,
+            .type = type};
+    };
     if (fixed) {
-        if (beyond || !fits(context, value, negative, *fixed))
+        /* (one past the widest type: no value of the model holds it) */
+        if (beyond) {
+            const char *past = "340282366920938463463374607431768211456";
+            if (is_signed)
+                past = "170141183460469231731687303715884105728";
             return context.ill_formed(id, "dcl.enum",
                                       "enumerator value {} is not "
                                       "representable in the underlying type "
                                       "'{}'",
-                                      exact, Type::fundamental(*fixed));
-        return EnumeratorValue{.value = value, .type = *fixed};
+                                      past, Type::fundamental(*fixed));
+        }
+        if (!representable(context, next, *fixed))
+            return context.ill_formed(id, "dcl.enum",
+                                      "enumerator value {} is not "
+                                      "representable in the underlying type "
+                                      "'{}'",
+                                      context.shown_integer(next.value, widest),
+                                      Type::fundamental(*fixed));
+        return in(*fixed);
     }
-    if (!beyond && fits(context, value, negative, before.type))
-        return EnumeratorValue{.value = value, .type = before.type};
+    if (!beyond && representable(context, next, before.type))
+        return in(before.type);
     if (auto wider = wider_type(context, before.type))
-        return EnumeratorValue{.value = value, .type = *wider};
-    /* [impl.clang] -Wenum-too-large: in the previous type, wrapped (a
-       64-bit type: the value the addition left) */
+        return in(*wider);
+    /* [impl.clang] -Wenum-too-large: in the previous type, wrapped */
     context.warning(id, "enum-too-large",
                     "incremented enumerator value {} is not representable in "
                     "the largest integer type",
-                    exact);
-    return EnumeratorValue{.value = value, .type = before.type};
+                    context.shown_integer(next.value, widest));
+    return in(before.type);
 }
 
 /* [dcl.enum]/5: "If the underlying type is fixed, ... the
@@ -566,13 +565,10 @@ EnumerationDefinition::initialized(Expression analysed,
         return failed;
     }
     EnumeratorValue value{.value = **constant, .type = type.representation()};
-    if (type.fundamental_type() == FundamentalType::Int128 ||
-        type.fundamental_type() == FundamentalType::UnsignedInt128 ||
-        type.fundamental_type() == FundamentalType::BitPreciseInt ||
+    if (type.fundamental_type() == FundamentalType::BitPreciseInt ||
         type.fundamental_type() == FundamentalType::UnsignedBitPreciseInt)
         return context.not_yet(initializer, "dcl.enum",
-                               "an enumerator of a type of more than 64 "
-                               "bits");
+                               "an enumerator of a _BitInt type");
     if (!fixed)
         return value;
     /* [expr.const]/10: "integral conversions other than narrowing
@@ -582,8 +578,7 @@ EnumerationDefinition::initialized(Expression analysed,
             initializer, "dcl.init.list",
             "enumerator value evaluates to {}, which cannot be narrowed to "
             "type '{}'",
-            ModelInteger{.value = value.value,
-                         .is_signed = context.is_signed(value.type)},
+            context.shown_integer(value.value, value.type),
             Type::fundamental(*fixed));
     OperationValue converted =
         context.converted_value(value.value, value.type, *fixed);
@@ -652,6 +647,13 @@ void EnumerationDefinition::finish()
         if (positive_bits == long_width)
             promotion = FundamentalType::UnsignedLongInt;
     } else {
+        /* (a value of a 128-bit initializer: truncated, as clang's) */
+        if (positive_bits > long_long_width) {
+            context.warning(enumeration.where(), "enum-too-large",
+                            "enumeration values exceed range of largest "
+                            "integer");
+            positive_bits = long_long_width;
+        }
         underlying = FundamentalType::UnsignedLongLongInt;
         promotion = FundamentalType::LongLongInt;
         if (positive_bits == long_long_width)
@@ -711,12 +713,9 @@ Analysed<FundamentalType> DeclarationRules::underlying_of(Type named,
                                   "underlying type",
                                   named);
     switch (named.fundamental_type()) {
-    case FundamentalType::Int128:
-    case FundamentalType::UnsignedInt128:
     case FundamentalType::BitPreciseInt:
     case FundamentalType::UnsignedBitPreciseInt:
-        return context.not_yet(at, "dcl.enum",
-                               "an underlying type of more than 64 bits");
+        return context.not_yet(at, "dcl.enum", "a _BitInt underlying type");
     default:
         return named.fundamental_type();
     }

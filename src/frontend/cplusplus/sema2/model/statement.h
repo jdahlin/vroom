@@ -109,8 +109,8 @@ class Statement : public Handle<StatementIndex>
        range, the two as expressions, and the statement it labels (a
        Label's or LocalLabel's too) */
     bool is_default() const;
-    Optional<uint64_t> case_value() const;
-    Optional<uint64_t> case_last() const;
+    Optional<ConstantValue> case_value() const;
+    Optional<ConstantValue> case_last() const;
     Optional<Expression> case_expression() const;
     Optional<Expression> case_last_expression() const;
     Statement labeled() const;

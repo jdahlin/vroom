@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include "constant-value.h"
 #include "declaration.h"
 #include "type.h"
 #include "iterator.h"
@@ -100,7 +101,9 @@ struct TemplateArgument {
     {
         return {.kind = TemplateArgumentKind::Type, .type = type.stored()};
     }
-    static TemplateArgument of_value(Type type, uint64_t value)
+    /* a Value of what a record keeps of it (Context::value_argument,
+       Context::value_of) */
+    static TemplateArgument of_kept(Type type, uint64_t value)
     {
         return {.kind = TemplateArgumentKind::Value,
                 .type = type.stored(),
@@ -115,7 +118,8 @@ struct TemplateArgument {
                 .type = type.stored(),
                 .dependent = e};
     }
-    constexpr uint64_t value() const
+    /* what the record keeps of a Value */
+    constexpr uint64_t kept() const
     {
         return uint64_t{high} << 32 | low;
     }
@@ -274,6 +278,8 @@ class Specialization : public Handle<SpecializationIndex>
     Declaration declaration() const;
     uint32_t argument_count() const;
     TemplateArgument argument(uint32_t i) const;
+    /* a Value argument's value */
+    ConstantValue argument_value(uint32_t i) const;
     /* its i-th argument's type (a type argument's, a value's type) */
     Type argument_type(uint32_t i) const;
     /* its i-th argument, a Template's template; a Pack's elements */

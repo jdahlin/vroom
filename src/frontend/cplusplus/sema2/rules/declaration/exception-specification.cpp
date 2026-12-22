@@ -174,11 +174,9 @@ ExpressionRules::exception_specification(Location at, Expression argument,
     /* [expr.const]/10: a converted constant expression allows no
        narrowing conversion ([dcl.init.list]/7.4: an integer to bool is
        one, unless its value fits) */
-    uint64_t v = **value;
-    if (type.representation() != FundamentalType::Bool && v > 1) {
-        common::Int128 shown = v;
-        if (context.is_signed(type.representation()))
-            shown = static_cast<int64_t>(v);
+    ConstantValue v = **value;
+    if (type.representation() != FundamentalType::Bool && v.bits() > 1) {
+        WideInteger shown = context.shown_integer(v, type.representation());
         return context.ill_formed(at, "except.spec",
                                   "{} evaluates to {}, which cannot be "
                                   "narrowed to type '{}'",
@@ -186,7 +184,7 @@ ExpressionRules::exception_specification(Location at, Expression argument,
                                   Type::fundamental(FundamentalType::Bool));
     }
     return ExceptionSpecification{.state = ExceptionState::Known,
-                                  .non_throwing = v != 0};
+                                  .non_throwing = !(v == ConstantValue{})};
 }
 
 } // namespace cplusplus::sema2

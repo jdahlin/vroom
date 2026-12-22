@@ -874,8 +874,28 @@ class Context : public Diagnostics
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);
+    /* what a record of a constant of `type` keeps, and the value it stands
+       for (storage/wide-constants.h) */
+    uint64_t kept_constant(Type type, ConstantValue value)
+    {
+        return storage.kept(type.stored(), value);
+    }
+    ConstantValue constant_of(Type type, uint64_t kept) const
+    {
+        return storage.constant_of(type.stored(), kept);
+    }
+    /* [temp.arg.nontype]: the template-argument `value` of `type`, and a
+       Value argument's value */
+    TemplateArgument value_argument(Type type, ConstantValue value)
+    {
+        return TemplateArgument::of_kept(type, kept_constant(type, value));
+    }
+    ConstantValue value_of(const TemplateArgument &argument) const
+    {
+        return storage.constant_of(argument.type, argument.kept());
+    }
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
-                                  FundamentalType initial, uint64_t value);
+                                  FundamentalType initial, ConstantValue value);
     /* ... of a template's definition: what gave it its value, and whether
        that depends on the template's arguments (its enumeration's
        underlying type, not `fixed`, does then too: [temp.dep.type]/9.2) */

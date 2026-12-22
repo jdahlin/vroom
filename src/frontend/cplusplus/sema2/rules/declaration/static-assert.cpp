@@ -194,8 +194,11 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
         return failed;
     }
     /* [conv.bool]/1: zero is false */
-    if (**value != 0 &&
-        !(type.is_floating_point() && std::bit_cast<double>(**value) == 0))
+    bool holds = !(**value == ConstantValue{});
+    if (type.is_floating_point())
+        holds = common::softfloat_is_nonzero(
+            context.binary128_of(**value, type.representation()));
+    if (holds)
         return done;
     return static_assert_failed(written, *prvalue);
 }

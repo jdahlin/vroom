@@ -5,31 +5,10 @@
  */
 #include <string.h>
 #include "evaluator.h"
+#include "subobject.h"
 
 namespace cplusplus::sema2
 {
-
-/* [dcl.init]/6: zero-initialized, an object of `type` is all zero bytes
-   (a null pointer to data member is -1) and nothing else runs */
-static bool zeros(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    if (type.as_member_pointer())
-        return false;
-    auto c = type.as_class();
-    if (!c)
-        return true;
-    if (!c->has_trivial_default_constructor() || c->has_virtual_bases())
-        return false;
-    for (BaseClass base : c->bases())
-        if (!zeros(Type::of_class(base.base)))
-            return false;
-    for (Declaration d : c->members())
-        if (auto member = d.as_data_member(); member && !zeros(member->type()))
-            return false;
-    return true;
-}
 
 bool Evaluator::static_data(Expression init, Type type, struct StaticData &made)
 {
@@ -47,7 +26,7 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                           struct StaticData &made)
 {
     if (e.kind() == ExpressionKind::ValueInitialize)
-        return zeros(e.type());
+        return zero_initializes(e.type());
     if (auto array = type.as_array()) {
         if (e.kind() != ExpressionKind::Aggregate || !e.argument_count())
             return false;
@@ -59,9 +38,9 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
             /* (the elements past the initializers, of zeros, are there) */
             if (i >= given &&
                 ((element.kind() == ExpressionKind::ValueInitialize &&
-                  zeros(element.type())) ||
+                  zero_initializes(element.type())) ||
                  (element.kind() == ExpressionKind::Literal &&
-                  !element.value())))
+                  element.value() == ConstantValue{})))
                 break;
             if (!fold_part(element, array->element(), offset + i * layout->size,
                            made))
@@ -95,7 +74,7 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
         for (uint32_t k = 0; k < member->bit_width(); k++) {
             uint64_t bit = member->bit_shift() + uint64_t{k};
             made.bytes[at + bit / 8] |=
-                static_cast<uint8_t>((bits.value >> k & 1) << bit % 8);
+                static_cast<uint8_t>((bits.value.bits() >> k & 1) << bit % 8);
         }
     }
     return true;
@@ -107,11 +86,12 @@ EvaluationResult Evaluator::fold_leaf(Expression e)
     return evaluate_condition(e);
 }
 
-/* a scalar of at most 64 bits */
+/* a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            struct StaticData &made)
 {
-    if (!is_scalar_value(type) || is_wide(type) || type.as_member_pointer())
+    if (!is_scalar_value(type) || has_two_words(type.representation()) ||
+        type.as_member_pointer())
         return false;
     auto size = static_cast<uint32_t>(context.layout(type)->size);
     /* an address: a pointer's, or one converted to an integer as wide */
@@ -128,7 +108,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
     EvaluationResult result = fold_leaf(leaf);
     if (result.status != EvaluationStatus::Value)
         return false;
-    uint64_t held = result.value;
+    uint64_t held = result.value.low;
     if (leaf.type().as_pointer() || !leaf.is_prvalue()) {
         ConstantAddress pointed = ConstantAddress::from_value(held);
         if (auto number = number_of(pointed)) {

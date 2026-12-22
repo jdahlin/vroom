@@ -1475,7 +1475,12 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return context.ill_formed(parts.width, "expr.const",
                                   "expression is not an integral constant "
                                   "expression");
-    auto width = static_cast<int64_t>(**constant);
+    common::Int128 requested =
+        context.integer_of(**constant, prvalue.type().representation());
+    /* (one past 64 bits is past every limit) */
+    auto width = static_cast<int64_t>(requested);
+    if (requested > INT64_MAX)
+        width = INT64_MAX;
     bool negative =
         context.is_signed(prvalue.type().representation()) && width < 0;
     if (negative)

@@ -76,10 +76,17 @@ bool integral_loses(const Context &context, FundamentalType from,
 }
 
 /* ... of the constant `value`: the bits it needs, against the element's */
-bool constant_loses(const Context &context, uint64_t value,
+bool constant_loses(const Context &context, ConstantValue held,
                     FundamentalType from, FundamentalType to)
 {
     bool from_signed = context.is_signed(from);
+    uint64_t value = held.low;
+    /* (a 128-bit one must first be a value of 64 bits) */
+    uint64_t extension = 0;
+    if (from_signed && static_cast<int64_t>(value) < 0)
+        extension = ~uint64_t{0};
+    if (context.width(from) > 64 && held.high != extension)
+        return true;
     unsigned needed = 64 - static_cast<unsigned>(std::countl_zero(value));
     if (from_signed && static_cast<int64_t>(value) < 0)
         needed = 65 - static_cast<unsigned>(std::countl_one(value));
@@ -189,10 +196,11 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
             loses = integral_loses(context, a, b);
         } else if (*known) {
             /* (exactly the value: converted back it is the same) */
-            uint64_t there = context.converted_value(**known, a, b).value;
-            loses = there != **known;
+            ConstantValue there = context.converted_value(**known, a, b).value;
+            loses = !(there == **known);
             if (from.is_integral())
-                loses = context.converted_value(there, b, a).value != **known;
+                loses =
+                    !(context.converted_value(there, b, a).value == **known);
         } else if (from.is_integral()) {
             loses = context.width(a) > significand(b);
         } else {

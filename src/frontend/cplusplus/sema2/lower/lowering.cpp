@@ -672,9 +672,24 @@ Optional<int64_t> Lowering::modelled_value(Expression e,
                                            const EvaluationResult &result)
 {
     if (result.status != EvaluationStatus::Value ||
-        points_to_member_function(e.type()))
+        points_to_member_function(e.type()) || !in_one_word(e.type(), result))
         return none_value;
-    return held_value(e.type(), result.value);
+    return held_value(e.type(), result.value.low);
+}
+
+/* whether the value of a `type` of two words is one the low word says: a
+   __int128's high word extends it (a floating value's never does) */
+bool Lowering::in_one_word(Type type, const EvaluationResult &result) const
+{
+    FundamentalType which = type.representation();
+    if (!has_two_words(which))
+        return true;
+    if (type.is_floating_point())
+        return false;
+    uint64_t extension = 0;
+    if (context.is_signed(which) && static_cast<int64_t>(result.value.low) < 0)
+        extension = UINT64_MAX;
+    return result.value.high == extension;
 }
 
 /* the constant `value` of scalar type `type` as it is held at run time */
@@ -2094,7 +2109,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         break;
     /* [expr.const]/13: (an arithmetic one is folded above) */
     case ExpressionKind::Constant:
-        return address_value(e.constant(), e.where(), b);
+        return address_value(e.constant().low, e.where(), b);
     case ExpressionKind::StatementExpression:
         return statement_expression(e, b);
     case ExpressionKind::LabelAddress:
@@ -2847,7 +2862,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         return member_through_pointer(e, b);
     case ExpressionKind::MemberAddress:
     case ExpressionKind::Constant:
-        return address_value(e.constant(), e.where(), b);
+        return address_value(e.constant().low, e.where(), b);
     case ExpressionKind::TypeId:
         return type_information(e, b);
     case ExpressionKind::DynamicCast:

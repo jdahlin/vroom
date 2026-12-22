@@ -41,8 +41,6 @@ static uint64_t low_bits(uint32_t count)
 static uint32_t scalar_size(const Context &context, Type type)
 {
     switch (type.representation()) {
-    case FundamentalType::LongDouble:
-    case FundamentalType::Float128:
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
         return 0;
@@ -178,6 +176,9 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return mutable_read(at);
     }
     FundamentalType which = type.representation();
+    if (which == FundamentalType::LongDouble ||
+        which == FundamentalType::Float128)
+        return valued(context.read_floating(from.bytes + offset, which));
     if (which == FundamentalType::Float)
         return value(std::bit_cast<uint64_t>(static_cast<double>(
             std::bit_cast<float>(static_cast<uint32_t>(raw)))));
@@ -314,8 +315,8 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
             return stated(glvalue, "read of volatile object is not allowed in "
                                    "a constant expression");
         Evaluated known = variable_value(glvalue, variable);
-        if (!known ||
-            (is_scalar_value(variable.type()) && !is_wide(variable.type())))
+        if (!known || (is_scalar_value(variable.type()) &&
+                       !has_two_words(variable.type().representation())))
             return known;
         if (reads_mutable(context, variable.type(), from.offset(), type))
             return mutable_read(glvalue);
@@ -388,6 +389,14 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     if (bit_field) {
         set_bit_field_bits(bytes, *bit_field, stored);
         set_bit_field_bits(mask, *bit_field, ~uint64_t{0});
+        return true;
+    }
+    if (FundamentalType which = type.representation();
+        which == FundamentalType::LongDouble ||
+        which == FundamentalType::Float128) {
+        context.write_floating({.low = stored, .high = high_half}, which,
+                               bytes);
+        memset(mask, 0xff, size);
         return true;
     }
     if (type.representation() == FundamentalType::Float)
@@ -470,7 +479,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         result = initialize_variable(variable, *initializer);
     }
     if (result.status == EvaluationStatus::Value)
-        return value(result.value);
+        return value(result.value.low);
     /* the note is of this expression's operations, not of the variable's
        initializer */
     result.violation = Violation::InitializerNotConstant;
@@ -703,7 +712,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::IndirectCall:
         return call(glvalue);
     case ExpressionKind::Constant:
-        return value(glvalue.constant());
+        return value(glvalue.constant().low);
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)

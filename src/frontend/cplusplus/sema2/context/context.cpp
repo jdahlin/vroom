@@ -1316,10 +1316,19 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
 }
 
 Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
-                                       FundamentalType initial, uint64_t value)
+                                       FundamentalType initial,
+                                       ConstantValue value)
 {
-    EnumeratorRecordIndex record = storage.enumerators.append(
-        {.enumeration = of.index(), .initial = initial, .value = value});
+    /* ([dcl.enum]/5: before the closing brace its type is `initial`) */
+    bool wide = has_two_words(initial);
+    uint64_t kept = value.low;
+    if (wide)
+        kept = storage.wide_constants.intern(value);
+    EnumeratorRecordIndex record =
+        storage.enumerators.append({.enumeration = of.index(),
+                                    .initial = initial,
+                                    .wide = wide,
+                                    .value = kept});
     DeclarationIndex made =
         declare(name, at,
                 {.detail = DeclarationDetail::enumerator(record),

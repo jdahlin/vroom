@@ -623,9 +623,9 @@ bool TemplateRules::deduce_from_list(Type parameter, Expression list,
         if (array->has_dependent_bound()) {
             if (!list.argument_count() ||
                 !deduce_value(context.expression(array->dependent_bound()),
-                              TemplateArgument::of_value(
+                              context.value_argument(
                                   Type::fundamental(context.size_type()),
-                                  list.argument_count()),
+                                  ConstantValue::of(list.argument_count())),
                               true, deduced))
                 return false;
         }
@@ -828,17 +828,18 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
             return false;
         if (!own.is_integral() || found.kind != TemplateArgumentKind::Value)
             return false;
+        ConstantValue deduced_value = context.value_of(found);
         OperationValue converted = context.converted_value(
-            found.value(), given.fundamental_type(), own.fundamental_type());
+            deduced_value, given.fundamental_type(), own.fundamental_type());
         /* ([impl.clang]: a partial specialization's parameter of another
            integral type takes the value it can represent) */
         if (!array_bound &&
             !(context
                   .converted_value(converted.value, own.fundamental_type(),
                                    given.fundamental_type())
-                  .value == found.value()))
+                  .value == deduced_value))
             return false;
-        value = TemplateArgument::of_value(own, converted.value);
+        value = context.value_argument(own, converted.value);
     }
     return deduce_parameter(parameter.template_parameter(), value, deduced);
 }
@@ -867,8 +868,9 @@ TemplateRules::agrees_with_specified(Expression p, TemplateArgument a,
     FundamentalType to = context.bound_type(a.type).representation();
     if (from == FundamentalType::None || to == FundamentalType::None)
         return none_value;
-    return context.converted_value(given.argument.value(), from, to).value ==
-           a.value();
+    ConstantValue specified = context.value_of(given.argument);
+    return context.converted_value(specified, from, to).value ==
+           context.value_of(a);
 }
 
 /* [temp.deduct.type]/8, TT<T> and TT<i>: one template argument P of a
@@ -1091,8 +1093,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         /* [temp.deduct.type]/8: T[i], i a non-type parameter */
         if (!array->has_dependent_bound() || !a->has_bound())
             return true;
-        TemplateArgument found = TemplateArgument::of_value(
-            Type::fundamental(context.size_type()), a->bound());
+        TemplateArgument found =
+            context.value_argument(Type::fundamental(context.size_type()),
+                                   ConstantValue::of(a->bound()));
         if (a->has_dependent_bound())
             found = TemplateArgument::of_expression(
                 Type::fundamental(context.size_type()), a->dependent_bound());
@@ -1111,8 +1114,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return vector->lanes() == a->lanes();
         if (!vector->is_extended())
             return true;
-        TemplateArgument found = TemplateArgument::of_value(
-            Type::fundamental(context.size_type()), a->lanes());
+        TemplateArgument found =
+            context.value_argument(Type::fundamental(context.size_type()),
+                                   ConstantValue::of(a->lanes()));
         return deduce_value(context.expression(vector->dependent_size()), found,
                             true, deduced);
     }
@@ -1131,9 +1135,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
                 context.expression(function->dependent_exception());
             if (!actual.dependent_noexcept &&
                 condition.kind() == ExpressionKind::TemplateParameterValue) {
-                TemplateArgument found = TemplateArgument::of_value(
+                TemplateArgument found = context.value_argument(
                     Type::fundamental(FundamentalType::Bool),
-                    actual.non_throwing);
+                    ConstantValue::of(actual.non_throwing));
                 /* (a noexcept argument converts to an N specified
                    false, [temp.deduct.call]/4.2) */
                 if (!deduce_value(condition, found, true, deduced) &&

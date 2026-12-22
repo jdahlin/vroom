@@ -215,7 +215,7 @@ Analysed<Expression> ExpressionRules::offset_of(Location at,
         if (!known)
             return known.failure();
         if (*known) {
-            offset += **known * layout->size;
+            offset += (**known).low * layout->size;
             continue;
         }
         Expression element = new (context)

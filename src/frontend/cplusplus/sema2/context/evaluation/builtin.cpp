@@ -352,9 +352,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         if (!(operand.value >> 63))
             return operand;
         return operated(call,
-                        context.unary_value(UnaryOperator::Minus, operand.value,
+                        context.unary_value(UnaryOperator::Minus,
+                                            held(operand, call.type()),
                                             call.type().representation()),
-                        0);
+                        {});
     }
     case BuiltinId::ObjectSize:
         return object_size(call);

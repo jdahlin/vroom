@@ -161,7 +161,7 @@ Analysed<StatementRules::Caught> StatementRules::caught(Location at, Type type,
             at, TypeTraitKind::IsAbstract, {asked.data(), 1});
         if (!abstract)
             return abstract.failure();
-        if (abstract->value() != 0)
+        if (abstract->value() != ConstantValue{})
             return context.ill_formed(at, "class.abstract",
                                       "variable type '{}' is an abstract "
                                       "class",

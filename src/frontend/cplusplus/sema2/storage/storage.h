@@ -14,6 +14,7 @@
 #include "name-index.h"
 #include "type-interner.h"
 #include "table.h"
+#include "wide-constants.h"
 #include "common/fail.h"
 
 namespace cplusplus::sema2
@@ -896,6 +897,9 @@ struct Storage {
         FundamentalType initial{};
         /* its value depends on the template's arguments */
         bool dependent = false;
+        /* its value is of two words (`value` its index among
+           wide_constants) */
+        bool wide = false;
         uint64_t value = 0;
         /* of a template's definition: its initializer */
         Optional<ExpressionIndex> initializer;
@@ -1165,6 +1169,21 @@ struct Storage {
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
     TypeInterner compound_types;
+    WideConstants wide_constants;
+    /* what a record of a constant of `type` keeps in its 64 bits, and the
+       value it stands for (wide-constants.h) */
+    uint64_t kept(StoredType type, ConstantValue value)
+    {
+        if (has_two_words(type.which))
+            return wide_constants.intern(value);
+        return value.low;
+    }
+    ConstantValue constant_of(StoredType type, uint64_t record) const
+    {
+        if (has_two_words(type.which))
+            return wide_constants[record];
+        return ConstantValue::of(record);
+    }
 };
 
 /* the handle of an optional index */

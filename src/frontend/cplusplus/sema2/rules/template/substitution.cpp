@@ -132,10 +132,11 @@ Substituted<Type> Substitution::type(Type pattern)
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
-            if (!*value || **value == 0 || **value > UINT32_MAX)
+            if (!*value || **value == ConstantValue{} ||
+                (**value).bits() > UINT32_MAX)
                 return invalid();
             return made(
-                context.array_of(**item, static_cast<uint32_t>(**value)));
+                context.array_of(**item, static_cast<uint32_t>((**value).low)));
         }
         if (array->has_bound())
             return made(context.array_of(**item, array->bound()));
@@ -486,7 +487,7 @@ Substitution::substituted_argument(TemplateArgument written)
             return of.failure();
         if (!*of)
             return Result();
-        return Result(TemplateArgument::of_value(**of, written.value()));
+        return Result(context.value_argument(**of, context.value_of(written)));
     }
     case TemplateArgumentKind::Type: {
         auto substituted = type(context.bound_type(written.type));
@@ -802,7 +803,7 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
             return value.failure();
         if (!*value)
             return invalid();
-        size = **value;
+        size = (**value).low;
     }
     if (!of.is_dependent() && !is_lane_type(of, extended))
         return invalid();

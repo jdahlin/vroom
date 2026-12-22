@@ -344,6 +344,7 @@ class Lowering
     Optional<int64_t> modelled_value(Expression e,
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);
+    bool in_one_word(Type type, const EvaluationResult &result) const;
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
@@ -719,6 +720,9 @@ class Lowering
     bool case_decided = false;
     Optional<Statement> case_taken;
     codegen::gen::Label case_entry;
+    void wide_dispatch(codegen::gen::Value value, Type type,
+                       codegen::gen::Label fallback,
+                       codegen::gen::FunctionBuilder &b);
     void decided_switch(Statement s, uint64_t known, uint32_t mark,
                         codegen::gen::FunctionBuilder &b);
     /* the live objects where the innermost switch jumps */

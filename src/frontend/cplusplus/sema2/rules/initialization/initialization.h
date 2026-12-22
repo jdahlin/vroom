@@ -128,13 +128,13 @@ class InitializationRules
     Checked check_constinit(Location at, Variable variable,
                             Expression initializer);
     /* [expr.const]/11: its value, when it is a constant expression */
-    Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
+    Analysed<Optional<ConstantValue>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type
        `destination` (none: not a constant expression, the caller says
        so); a narrowing integral conversion or a floating-integral one is
        ill-formed, `what` names the value in the message ("non-type
        template argument") */
-    Analysed<Optional<uint64_t>>
+    Analysed<Optional<ConstantValue>>
     converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
@@ -290,9 +290,6 @@ class InitializationRules
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
     Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
-    Analysed<Optional<bool>> keeps_wide_value(Expression source, Type to);
-    Analysed<common::UInt128> wide_constant(Expression source);
-    Checked check_wide_narrowing(Type from, Type to, Expression source);
     Checked overridden(Expression earlier, Expression clause);
     Checked reordered(Name before, Name member, Expression earlier,
                       Expression clause);
@@ -390,7 +387,7 @@ class InitializationRules
     warn_literal_conversion(Type destination, Expression converted);
     /* the walk of check_full_expression: the value of `e` when it is
        known */
-    Optional<uint64_t> warn_operations(Expression e);
+    Optional<ConstantValue> warn_operations(Expression e);
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;

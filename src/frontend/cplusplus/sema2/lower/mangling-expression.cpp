@@ -123,17 +123,39 @@ void Mangler::literal(Expression e)
     expr_primary(e.type(), e.value());
 }
 
-void Mangler::floating(Type of, uint64_t value)
+void Mangler::floating(Type of, ConstantValue value)
 {
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
+    FundamentalType which = of.fundamental_type();
     /* (the model keeps a float as the double of its value) */
-    if (of.fundamental_type() == FundamentalType::Float)
+    if (which == FundamentalType::Float) {
         writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
-                               std::bit_cast<double>(value))),
+                               std::bit_cast<double>(value.low))),
                            8);
-    else
-        writer.hexadecimal(value, 16);
+    } else if (which == FundamentalType::Double) {
+        writer.hexadecimal(value.low, 16);
+    } else {
+        /* the bytes of the target's format, the most significant first */
+        std::array<uint8_t, 16> bytes{};
+        context.write_floating(value, which, bytes.data());
+        uint64_t low = 0, high = 0;
+        memcpy(&low, bytes.data(), sizeof low);
+        memcpy(&high, bytes.data() + 8, sizeof high);
+        switch (context.float_format(which)) {
+        case common::FloatFormat::X87Extended:
+            writer.hexadecimal(high, 4);
+            writer.hexadecimal(low, 16);
+            break;
+        case common::FloatFormat::Binary64:
+            writer.hexadecimal(low, 16);
+            break;
+        default:
+            writer.hexadecimal(high, 16);
+            writer.hexadecimal(low, 16);
+            break;
+        }
+    }
     writer.write(itanium::Terminal::EEnd);
 }
 

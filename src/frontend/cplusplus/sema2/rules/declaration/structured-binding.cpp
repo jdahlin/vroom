@@ -493,7 +493,7 @@ Analysed<Optional<uint64_t>> DeclarationRules::tuple_size(Location at,
                                   "std::tuple_size<{}>::value is not a valid "
                                   "integral constant expression",
                                   type);
-    return *value;
+    return Optional<uint64_t>((**value).low);
 }
 
 /* /4's initializer of the i-th variable: "The unqualified-id get is looked
@@ -507,8 +507,8 @@ Analysed<Expression> DeclarationRules::tuple_get(Expression e, uint32_t i)
 {
     Location at = e.where();
     Name get = context.name_of("get");
-    TemplateArgument index =
-        TemplateArgument::of_value(Type::fundamental(context.size_type()), i);
+    TemplateArgument index = context.value_argument(
+        Type::fundamental(context.size_type()), ConstantValue::of(i));
     CheckedSpan<const TemplateArgument> given(&index, 1);
     ExpressionRules expressions(context);
     auto found = QualifiedNameRules(context).lookup(
@@ -550,8 +550,8 @@ Checked DeclarationRules::bind_tuple(Variable e, Type type,
     for (BoundName name : names) {
         Location at = name.where;
         std::array<TemplateArgument, 2> arguments = {
-            TemplateArgument::of_value(Type::fundamental(context.size_type()),
-                                       i),
+            context.value_argument(Type::fundamental(context.size_type()),
+                                   ConstantValue::of(i)),
             TemplateArgument::of_type(type)};
         auto member = trait_member(at, "tuple_element", "type",
                                    {arguments.data(), arguments.size()});

@@ -120,8 +120,8 @@ class Mangler
     void dependent_unqualified(const Type::DependentNameParts &parts);
     void template_arg(TemplateArgument argument, bool exact = false);
     /* (mangling-value.cpp) */
-    void value_argument(Type of, uint64_t value, bool exact);
-    void scalar_value(Type of, uint64_t value, bool exact);
+    void value_argument(Type of, ConstantValue held, bool exact);
+    void scalar_value(Type of, ConstantValue held, bool exact);
     void object_value(Type of, Specialization values, uint32_t first);
     void parameter_object_symbol(Variable object);
     struct Referent {
@@ -153,12 +153,16 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
-    void expr_primary(Type of, uint64_t value);
+    void expr_primary(Type of, ConstantValue held);
+    void expr_primary(Type of, uint64_t value)
+    {
+        expr_primary(of, ConstantValue::of(value));
+    }
     /* [abi:expressions] (mangling-expression.cpp) */
     void expression(Expression e);
     void operands(Expression e);
     void literal(Expression e);
-    void floating(Type of, uint64_t value);
+    void floating(Type of, ConstantValue value);
     void entity_reference(Declaration named);
     bool requirement_parameter(Variable variable);
     void function_parameter(Variable variable);

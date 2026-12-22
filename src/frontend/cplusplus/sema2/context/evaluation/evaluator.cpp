@@ -52,17 +52,23 @@ Evaluated Evaluator::unsupported(Location at, const char *subclause,
 }
 
 Evaluated Evaluator::operated(Expression at, const OperationValue &result,
-                              uint64_t operand)
+                              ConstantValue operand)
 {
     if (result.fault == OperationFault::None) [[likely]]
-        return value(result.value);
-    /* (128-bit integers: wide.cpp) */
+        return valued(result.value);
     if (result.fault == OperationFault::NotModelled)
         return unsupported(at, "an operation in a rounding mode a pragma may "
                                "have set");
+    /* [expr.pre]/4 (the value itself needs more than the 128 bits a note
+       shows) */
+    if (result.fault == OperationFault::Overflow &&
+        context.width(at.type().representation()) > 64)
+        return stated(at, "the value is outside the range of representable "
+                          "values of a 128-bit integer type");
     (void)violated(Violation::Operation, at);
-    failure.operation = result;
-    failure.operand = operand;
+    failure.fault = result.fault;
+    failure.exact = result.exact;
+    failure.value = operand;
     return {};
 }
 
@@ -94,13 +100,18 @@ void Evaluator::failed_in(Expression call, Function f, uint32_t first,
         /* (a character's is written as its literal, not here yet) */
         traced.spelled = which == FundamentalType::Bool ||
                          (type.is_integral() && held.size >= 2 &&
-                          held.size <= 8 && which != FundamentalType::WcharT &&
+                          held.size <= 16 && which != FundamentalType::WcharT &&
                           which != FundamentalType::Char16T &&
                           which != FundamentalType::Char32T);
-        uint64_t bits = 0;
-        memcpy(&bits, held.bytes, std::min(held.size, 8U));
-        if (traced.spelled)
-            trace_values.append(context.integral_value(bits, which));
+        if (!traced.spelled)
+            continue;
+        ConstantValue bits;
+        memcpy(&bits.low, held.bytes, std::min(held.size, 8U));
+        if (held.size > 8)
+            memcpy(&bits.high, held.bytes + 8, held.size - 8);
+        else
+            bits.low = context.integral_value(bits.low, which);
+        trace_values.append(bits);
     }
     trace.append(traced);
 }
@@ -109,7 +120,8 @@ void Evaluator::failed_in(Expression call, Function f, uint32_t first,
 
 /* `run` as an evaluation of its own: its objects end with it, and the
    steps are counted from the outermost */
-template <class Run> EvaluationResult Evaluator::outermost(Run run)
+template <class Run>
+EvaluationResult Evaluator::outermost(bool two_words, Run run)
 {
     uint32_t mark = memory.top();
     if (!memory.evaluations++)
@@ -124,9 +136,12 @@ template <class Run> EvaluationResult Evaluator::outermost(Run run)
     }
     memory.truncate(mark);
     memory.evaluations--;
-    if (result)
-        return {.value = result.value};
-    return failure;
+    if (!result)
+        return failure;
+    uint64_t high = 0;
+    if (two_words)
+        high = high_half;
+    return {.value = {.low = result.value, .high = high}};
 }
 
 EvaluationResult Evaluator::evaluate(Expression e)
@@ -135,7 +150,8 @@ EvaluationResult Evaluator::evaluate(Expression e)
         ++visit_count;
         return {.status = EvaluationStatus::NotConstant};
     }
-    return outermost([&] {
+    bool two_words = e.is_prvalue() && has_two_words(e.type().representation());
+    return outermost(two_words, [&] {
         uint32_t mark = memory.top();
         /* (a class's object or void: only whether it has a value) */
         if (e.is_prvalue() && !is_scalar_value(e.type())) {
@@ -159,11 +175,6 @@ EvaluationResult Evaluator::evaluate(Expression e)
                                       !e.is_prvalue());
         if (!result || !end_full_expression(mark, e))
             return Evaluated{};
-        if (e.is_prvalue() && !fits(result.value, e.type())) {
-            if (folding())
-                context.mark_lowering_nonconstant(e);
-            return unsupported(e, "a value of more than 64 bits");
-        }
         /* (an address is a relocation, which lowering's code makes) */
         if (folding() && pointer && result.value) {
             context.mark_lowering_nonconstant(e);
@@ -187,7 +198,7 @@ EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
 
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {
-    return outermost([&] {
+    return outermost(false, [&] {
         frame.returns_reference =
             static_cast<bool>(f.return_type().as_reference());
         frame.function = f;
@@ -214,8 +225,9 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
 
 EvaluationResult Evaluator::evaluate_read(Expression name)
 {
-    return outermost(
-        [&] { return variable_value(name, *name.named().as_variable()); });
+    return outermost(has_two_words(name.type().representation()), [&] {
+        return variable_value(name, *name.named().as_variable());
+    });
 }
 
 EvaluationResult Evaluator::evaluate_result(Expression call)
@@ -223,7 +235,7 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
     if (!call.is_prvalue() ||
         (!call.type().as_class() && !call.type().as_vector()))
         return evaluate(call);
-    return outermost([&] {
+    return outermost(false, [&] {
         Type type = call.type();
         Evaluated object = make(call.where(), type);
         uint32_t mark = memory.top();
@@ -242,7 +254,7 @@ Evaluator::condition(Expression condition, Optional<Scope> scope,
                      CheckedSpan<const Optional<Expression>> arguments)
 {
     Optional<EvaluationResult> refused;
-    EvaluationResult result = outermost([&]() -> Evaluated {
+    EvaluationResult result = outermost(false, [&]() -> Evaluated {
         ScratchFrame<DeclarationIndex> variables(context.scratch);
         if (scope)
             for (Declaration d : *scope)
@@ -301,8 +313,9 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         Restore<Optional<Assignment>> assignment(assigning, none_value);
         Restore<Optional<Initializing>> outer(initializing, none_value);
         uint32_t counted = steps;
-        result = outermost([&] {
-            if (is_scalar_value(type) && !is_wide(type)) {
+        result = outermost(false, [&] {
+            if (is_scalar_value(type) &&
+                !has_two_words(type.representation())) {
                 uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
                 if (scalar && type.as_pointer() && scalar.value)
@@ -364,7 +377,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                    result.violation == Violation::StepsExceeded;
     Optional<Optional<uint64_t>> found;
     if (result.status == EvaluationStatus::Value)
-        found = Optional<uint64_t>(result.value);
+        found = Optional<uint64_t>(result.value.low);
     else if (result.status == EvaluationStatus::NotConstant && !limited)
         found = Optional<uint64_t>();
     if (folding() && !variable.is_constexpr())

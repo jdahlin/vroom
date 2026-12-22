@@ -14,6 +14,7 @@
 
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
+#include "../model/constant-value.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -49,10 +50,10 @@ struct ObjectLayout {
 };
 
 struct OperationValue {
-    uint64_t value;
-    OperationFault fault;
+    ConstantValue value;
+    OperationFault fault{};
     /* an Overflow's mathematical value */
-    common::Int128 exact;
+    common::Int128 exact = 0;
 };
 
 /* constant-arithmetic.h's name of an operator (one that is no comparison) */
@@ -168,18 +169,37 @@ class SourceReader
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
     Optional<Name> string_name(SyntaxElement literal);
-    /* [lex.fcon]/1: a float or double literal's value, as the model keeps
-       a floating-point value: the bits of a double holding it (a float's
-       is exactly a double's); none for a long double literal or one the
-       lexer could not evaluate */
-    Optional<uint64_t> floating_literal_value(SyntaxElement literal);
+    /* [lex.fcon]/1: a float, double, long double or __float128 literal's
+       value (model/constant-value.h); none for one of another type or one
+       the lexer could not evaluate */
+    Optional<ConstantValue> floating_literal_value(SyntaxElement literal);
     /* [conv.prom], [conv.integral], [conv.bool], [conv.fpprom],
        [conv.double], [conv.fpint]: the value of the arithmetic type `to`
-       of `value`, a value of the model of `from` (float and double, no
-       long double); a value the destination cannot represent is
-       OutOfRange */
-    OperationValue converted_value(uint64_t value, FundamentalType from,
+       of `value`, one of `from` (model/constant-value.h); a value the
+       destination cannot represent is OutOfRange */
+    OperationValue converted_value(ConstantValue value, FundamentalType from,
                                    FundamentalType to) const;
+    /* [basic.fundamental]/12: the format of a floating-point type on the
+       target */
+    common::FloatFormat float_format(FundamentalType type) const;
+    /* the binary128 bits of a floating-point type's value, and the value
+       of that type the bits, rounded to its format, are */
+    common::UInt128 binary128_of(ConstantValue value,
+                                 FundamentalType type) const;
+    ConstantValue floating_value(common::UInt128 bits,
+                                 FundamentalType type) const;
+    /* the bytes of a long double or __float128 object holding `value`
+       (x87's ten and zeros of its sixteen), and the value bytes hold */
+    void write_floating(ConstantValue value, FundamentalType type,
+                        uint8_t *bytes) const;
+    ConstantValue read_floating(const uint8_t *bytes,
+                                FundamentalType type) const;
+    /* whether `a` of the integral type `from` and `b` of `to` are the same
+       number */
+    bool same_number(ConstantValue a, FundamentalType from, ConstantValue b,
+                     FundamentalType to) const;
+    /* an integral or enumeration type's value as the number it is */
+    common::Int128 integer_of(ConstantValue value, FundamentalType type) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */
@@ -204,6 +224,9 @@ class SourceReader
     VaListForm va_list_form() const;
     bool is_x86_64() const;
     bool is_windows() const;
+    /* [basic.fundamental]/12: the fraction bits of long double on the
+       target (52, 63 or 112) */
+    unsigned long_double_fraction_bits() const;
     /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
     bool has_float128() const;
     /* [ext:gnu_vector_size]: a vector larger than 16 bytes is aligned to
@@ -221,18 +244,18 @@ class SourceReader
        is false, any other value true.  A value of the model is kept in 64
        bits, sign-extended for a signed type */
     uint64_t integral_value(uint64_t value, FundamentalType to) const;
-    /* [expr.mul] to [expr.or]: `left` op `right`, values of the model of
+    /* [expr.mul] to [expr.or]: `left` op `right`, values of
        the operands' types (the common type, [expr.arith.conv]; a shift's
        right operand has its own); a comparison's is 0 or 1.  Where the
        result is not "mathematically defined or not in the range of
        representable values for its type" ([expr.pre]/4) the fault says
        why, and `value` holds the wrapped result */
-    OperationValue binary_value(BinaryOperator op, uint64_t left,
-                                FundamentalType left_type, uint64_t right,
+    OperationValue binary_value(BinaryOperator op, ConstantValue left,
+                                FundamentalType left_type, ConstantValue right,
                                 FundamentalType right_type) const;
-    /* [expr.unary.op]/7-/10: op `operand`, a value of the model of the
-       promoted type `type` (bool for !) */
-    OperationValue unary_value(UnaryOperator op, uint64_t operand,
+    /* [expr.unary.op]/7-/10: op `operand`, a value of the promoted type
+       `type` (bool for !) */
+    OperationValue unary_value(UnaryOperator op, ConstantValue operand,
                                FundamentalType type) const;
 
   private:

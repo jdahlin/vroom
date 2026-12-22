@@ -423,12 +423,30 @@ Mangling ([abi:mangle.name], unresolved-name)
 The feature: long double, `_Float16`, `__bf16`, `__float128`, `__int128`,
 `_BitInt(N)`, `_Complex`, `_Atomic(T)` and the atomic builtins on them.
 
-Design.  A constant of up to 128 bits is two words while it is evaluated
-(`Evaluated::value` and `high_half`), and an object of memory in a variable,
-so no record grows.  long double and `__float128` are to be held the same
-way, as binary128 bits (`common/softfloat.h`), a literal's read from its
-token.  A `_BitInt` of more than 128 bits is a memory object in evaluation
-too.  In lowering a value wider than a register is an object and an
+Design.  One type holds a constant of any scalar type, `ConstantValue`
+(`model/constant-value.h`), two words: of an integral or enumeration type
+its mathematical value in 128 bits (extended as the type's signedness
+says), of `float` and `double` the bits of a double in the low word, of
+long double and `__float128` binary128 bits (`common/softfloat.h`, which
+holds every x87 value exactly), of a pointer or a glvalue its
+ConstantAddress.  It is what evaluation returns and what the model's
+accessors answer.  Inside an evaluation a value is one word in a register
+and, of a two-word type (`Type::has_two_words`: `__int128`, long double,
+`__float128`; `_BitInt` of 65 to 128 bits later), its other half in
+`high_half`.  The arithmetic of every type is one (`SourceReader`'s
+`converted_value`, `binary_value`, `unary_value` over
+`common/constant-arithmetic.h`), in the target's format of each type.
+
+Records keep 64 bits and do not grow.  Of a two-word type they are the
+index of the value among the translation unit's wide constants
+(`storage/wide-constants.h`, interned, so equal values have equal indexes
+and template-argument equivalence stays a comparison of the bits).  The
+record's type says which it is (a literal, a constant node, a template
+argument, a case label by its switch's condition); an enumerator's record
+says so itself, its enumeration's underlying type not being known before
+the closing brace.  A variable of a two-word type keeps its constant as a
+memory object, as a class does, and so does a `_BitInt` of more than 128
+bits.  In lowering a value wider than a register is an object and an
 expression's value its address (`held_in_memory`); `lower/wide.cpp` passes
 it as sema1's `vir-build/wide.cpp` does.  What clang writes into static data
 is constant evaluation's (`EvaluationPurpose::StaticData`); lowering writes

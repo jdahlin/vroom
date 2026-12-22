@@ -160,7 +160,7 @@ Analysed<bool> StatementRules::constexpr_if_value(Expression condition)
         initialization.explain_not_constant(condition, condition.type());
         return failed;
     }
-    return **value != 0;
+    return !(**value == ConstantValue{});
 }
 
 /* the statement a constexpr if of this value is: its init-statement and

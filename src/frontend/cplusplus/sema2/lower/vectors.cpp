@@ -690,7 +690,7 @@ bool VectorLowering::operation(Expression e, const Vector &out)
     OwnedArray<int64_t> lanes;
     for (Expression given : e.arguments()) {
         if (moves && !given.type().as_vector()) {
-            lanes.append(static_cast<int64_t>(given.value()));
+            lanes.append(static_cast<int64_t>(given.value().low));
             continue;
         }
         /* [ext:gnu_conditional_omitted]: v ?: w has v twice, evaluated

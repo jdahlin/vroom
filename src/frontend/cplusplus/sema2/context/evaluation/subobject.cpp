@@ -28,28 +28,40 @@ Optional<uint32_t> union_objects(Type type)
     return static_cast<uint32_t>(count * c->union_objects());
 }
 
-uint64_t value_at(const Context &context, const ConstantView &view,
-                  uint32_t offset, Type type, Optional<DataMember> bit_field)
+ConstantValue value_at(const Context &context, const ConstantView &view,
+                       uint32_t offset, Type type,
+                       Optional<DataMember> bit_field)
 {
     FundamentalType which = type.representation();
-    uint64_t raw = 0;
-    uint64_t size = sizeof raw;
+    if (which == FundamentalType::LongDouble ||
+        which == FundamentalType::Float128)
+        return context.read_floating(view.bytes + offset, which);
+    common::UInt128 raw = 0;
+    uint64_t size = sizeof(uint64_t);
     if (!type.as_reference())
         size = context.layout(type)->size;
     memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
+    auto low = static_cast<uint64_t>(raw);
     if (which == FundamentalType::Float)
-        return std::bit_cast<uint64_t>(static_cast<double>(
-            std::bit_cast<float>(static_cast<uint32_t>(raw))));
+        return ConstantValue::of(std::bit_cast<uint64_t>(static_cast<double>(
+            std::bit_cast<float>(static_cast<uint32_t>(low)))));
     if (which == FundamentalType::Double || which == FundamentalType::None)
-        return raw;
+        return ConstantValue::of(low);
     if (bit_field) {
-        unsigned above = 64U - bit_field->bit_width();
+        unsigned above = 128U - bit_field->bit_width();
         raw = raw >> bit_field->bit_shift() << above;
         if (context.is_signed(which))
-            return static_cast<uint64_t>(static_cast<int64_t>(raw) >> above);
-        return raw >> above;
+            raw = static_cast<common::UInt128>(
+                static_cast<common::Int128>(raw) >> above);
+        else
+            raw >>= above;
     }
-    return context.integral_value(raw, which);
+    if (has_two_words(which))
+        return ConstantValue::of_bits(raw);
+    low = static_cast<uint64_t>(raw);
+    if (bit_field)
+        return ConstantValue::of(low);
+    return ConstantValue::of(context.integral_value(low, which));
 }
 
 bool is_scalar_value(Type type)
@@ -278,6 +290,38 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
                               target);
     }
     return reads;
+}
+
+bool zero_initializes(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    if (auto pointer = type.as_member_pointer())
+        return pointer->to_function();
+    auto c = type.as_class();
+    if (!c)
+        return true;
+    if (!c->has_trivial_default_constructor() || c->has_virtual_bases())
+        return false;
+    for (BaseClass base : c->bases())
+        if (!zero_initializes(Type::of_class(base.base)))
+            return false;
+    bool zero = true;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (member && !zero_initializes(member->type())) {
+            zero = false;
+            break;
+        }
+    }
+    return zero;
+}
+
+bool is_wide(Type type)
+{
+    FundamentalType which = type.representation();
+    return which == FundamentalType::Int128 ||
+           which == FundamentalType::UnsignedInt128;
 }
 
 } // namespace cplusplus::sema2

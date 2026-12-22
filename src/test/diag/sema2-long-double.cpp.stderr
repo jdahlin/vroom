@@ -1,2 +1,4 @@
-sema2-long-double.cpp:4:15: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]
-sema2-long-double.cpp:5:27: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]
+sema2-long-double.cpp:4:39: error: constant expression evaluates to 1267650600228229401496703205377 which cannot be narrowed to type 'float' [dcl.init.list]
+sema2-long-double.cpp:4:39: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:6:22: error: constant expression evaluates to 4611686018427387905 which cannot be narrowed to type 'double' [dcl.init.list]
+sema2-long-double.cpp:6:22: note: insert an explicit cast to silence this issue

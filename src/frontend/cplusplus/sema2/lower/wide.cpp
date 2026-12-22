@@ -380,13 +380,11 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf: {
-        uint64_t low = e.value();
-        uint64_t high = 0;
-        if (to_signed && static_cast<int64_t>(low) < 0)
-            high = UINT64_MAX;
-        store_wide(at, b.integer(vir::Type::I64, static_cast<int64_t>(low)),
-                   b.integer(vir::Type::I64, static_cast<int64_t>(high)), false,
-                   b);
+        ConstantValue value = e.value();
+        store_wide(at,
+                   b.integer(vir::Type::I64, static_cast<int64_t>(value.low)),
+                   b.integer(vir::Type::I64, static_cast<int64_t>(value.high)),
+                   false, b);
         return true;
     }
     case ExpressionKind::Conversion: {

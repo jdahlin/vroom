@@ -313,7 +313,7 @@ ExpressionRules::new_values(NewParts parts,
             trait_value(at, TypeTraitKind::IsAbstract, {asked.data(), 1});
         if (!abstract)
             return abstract.failure();
-        if (abstract->value() != 0)
+        if (abstract->value() != ConstantValue{})
             return context.ill_formed(at, "expr.new",
                                       "allocating an object of abstract class "
                                       "type '{}'",
@@ -439,15 +439,18 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
            past the implementation's limit) */
         if (*constant) {
             bool signed_ = context.is_signed(prvalue->type().representation());
-            if (signed_ && static_cast<int64_t>(**constant) < 0)
+            FundamentalType given = prvalue->type().representation();
+            common::Int128 asked = context.integer_of(**constant, given);
+            if (signed_ && asked < 0)
                 return context.ill_formed(at, "expr.new",
                                           "array size is negative");
             auto layout = context.layout(element);
             constexpr uint64_t most = (uint64_t{1} << 61) - 1;
-            if (layout && layout->size && **constant > most / layout->size)
-                return context.ill_formed(at, "expr.new",
-                                          "array is too large ({} elements)",
-                                          **constant);
+            if (layout && layout->size &&
+                static_cast<common::UInt128>(asked) > most / layout->size)
+                return context.ill_formed(
+                    at, "expr.new", "array is too large ({} elements)",
+                    context.shown_integer(**constant, given));
         }
     }
     return ConversionRules(context).integral(*prvalue, context.size_type());

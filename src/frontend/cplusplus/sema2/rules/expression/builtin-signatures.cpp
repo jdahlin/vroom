@@ -88,7 +88,7 @@ Analysed<uint64_t> BuiltinSignatures::constant(uint32_t i)
         return folded.failure();
     if (!*folded)
         return wrong(i, "a constant integer");
-    return **folded;
+    return (**folded).low;
 }
 
 /* GCC's "Integer Overflow Builtins": the operands two integers of any
@@ -254,7 +254,7 @@ Analysed<Type> BuiltinSignatures::alignment()
     if (!value)
         return value.failure();
     if (*value) {
-        uint64_t bits = **value;
+        uint64_t bits = (**value).low;
         uint64_t width = context.layout(of)->size * 8;
         if (bits == 0 || (context.is_signed(alignment.representation()) &&
                           static_cast<int64_t>(bits) < 1))

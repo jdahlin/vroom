@@ -605,8 +605,8 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         type(context.bound_type(argument.type));
         return;
     case TemplateArgumentKind::Value:
-        value_argument(context.bound_type(argument.type), argument.value(),
-                       exact);
+        value_argument(context.bound_type(argument.type),
+                       context.value_of(argument), exact);
         return;
     /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
        E", of a template parameter its <template-param> */
@@ -988,11 +988,22 @@ void Mangler::concept_name(Expression constraint)
 }
 
 /* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
-void Mangler::expr_primary(Type of, uint64_t value)
+void Mangler::expr_primary(Type of, ConstantValue held)
 {
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
     FundamentalType representation = of.representation();
+    if (has_two_words(representation)) {
+        common::Int128 number = context.integer_of(held, representation);
+        bool negative = context.is_signed(representation) && number < 0;
+        auto magnitude = static_cast<common::UInt128>(number);
+        if (negative)
+            magnitude = 0 - magnitude;
+        writer.value_number(negative, magnitude);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    uint64_t value = held.low;
     unsigned width = context.width(representation);
     if (context.is_signed(representation) && width < 64 &&
         (value >> (width - 1) & 1) != 0)

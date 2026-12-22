@@ -132,9 +132,10 @@ bool Evaluator::vector_unary(ConstantAddress place, VectorType type,
         if (e.unary_operator() == UnaryOperator::Not) {
             Evaluated is =
                 operated(e,
-                         context.binary_value(BinaryOperator::Equal, x.value,
-                                              element, 0, element),
-                         0);
+                         context.binary_value(BinaryOperator::Equal,
+                                              ConstantValue::of(x.value),
+                                              element, {}, element),
+                         {});
             if (!is)
                 return false;
             made = uint64_t{0} - is.value;
@@ -144,8 +145,10 @@ bool Evaluator::vector_unary(ConstantAddress place, VectorType type,
             made = context.integral_value(uint64_t{0} - x.value, element);
         } else {
             Evaluated of = operated(
-                e, context.unary_value(e.unary_operator(), x.value, element),
-                0);
+                e,
+                context.unary_value(e.unary_operator(),
+                                    ConstantValue::of(x.value), element),
+                {});
             if (!of)
                 return false;
             made = of.value;
@@ -177,12 +180,14 @@ bool Evaluator::vector_binary(ConstantAddress place, VectorType type,
         Evaluated y = lane(e, right.address(), *of_right, i);
         if (!y)
             return false;
-        Evaluated made = operated(
-            e,
-            context.binary_value(e.binary_operator(), x.value,
-                                 of_left->element().representation(), y.value,
-                                 of_right->element().representation()),
-            y.value);
+        Evaluated made =
+            operated(e,
+                     context.binary_value(e.binary_operator(),
+                                          ConstantValue::of(x.value),
+                                          of_left->element().representation(),
+                                          ConstantValue::of(y.value),
+                                          of_right->element().representation()),
+                     ConstantValue::of(y.value));
         if (!made)
             return false;
         /* ("a vector of 0 when a comparison is false, and -1 when it is
@@ -246,9 +251,10 @@ Optional<uint64_t> Evaluator::elementwise(VectorOperator op, Type element,
             lowest = ~highest;
         }
         if (is_signed) {
-            OperationValue sum = context.binary_value(of, x, which, y, which);
+            OperationValue sum = context.binary_value(
+                of, ConstantValue::of(x), which, ConstantValue::of(y), which);
             if (sum.fault == OperationFault::None)
-                return sum.value;
+                return sum.value.low;
             /* (it passes the end the second operand moves towards) */
             bool negative = static_cast<int64_t>(y) < 0;
             if (negative == (of == BinaryOperator::Add))
@@ -311,7 +317,10 @@ Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
         if (op == VectorOperator::ReduceMultiply)
             of = BinaryOperator::Multiply;
         FundamentalType which = element.representation();
-        return operated(at, context.binary_value(of, x, which, y, which), y);
+        return operated(at,
+                        context.binary_value(of, ConstantValue::of(x), which,
+                                             ConstantValue::of(y), which),
+                        ConstantValue::of(y));
     }
     if (!element.is_integral() || is_wide(element))
         return unsupported(at, "this elementwise builtin");
@@ -378,7 +387,7 @@ bool Evaluator::vector_operation(ConstantAddress place, VectorType type,
         }
         if (!moves || !operands)
             break;
-        uint64_t index = operand.value();
+        uint64_t index = operand.value().low;
         uint32_t side = 0;
         while (side + 1 < operands && index >= of[side]->lanes()) {
             index -= of[side]->lanes();
@@ -408,11 +417,12 @@ bool Evaluator::vector_operation(ConstantAddress place, VectorType type,
         if (op == VectorOperator::Logical)
             made = value(given[0] & 1);
         else if (op == VectorOperator::Convert)
-            made = operated(e,
-                            context.converted_value(
-                                given[0], of[0]->element().representation(),
-                                type.element().representation()),
-                            given[0]);
+            made = operated(
+                e,
+                context.converted_value(ConstantValue::of(given[0]),
+                                        of[0]->element().representation(),
+                                        type.element().representation()),
+                ConstantValue::of(given[0]));
         else if (operands == 2 && !given[0] &&
                  (op == VectorOperator::LeadingZeros ||
                   op == VectorOperator::TrailingZeros))

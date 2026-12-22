@@ -335,7 +335,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     /* [expr.const]/13: an immediate invocation's object */
     case ExpressionKind::Constant:
-        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+        copy_constant(static_cast<uint32_t>(initializer.constant().low), at,
                       initializer.where(), b, layout.size);
         return;
     case ExpressionKind::StatementExpression:

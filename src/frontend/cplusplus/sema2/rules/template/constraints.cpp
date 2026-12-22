@@ -238,7 +238,7 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
-    return **constant != 0;
+    return !(**constant == ConstantValue{});
 }
 
 Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)

@@ -953,7 +953,7 @@ Analysed<uint32_t> alignment_value(Context &context, Location at,
         return context.ill_formed(at, "dcl.align",
                                   "'aligned' attribute requires integer "
                                   "constant");
-    uint64_t bytes = **value;
+    uint64_t bytes = (**value).low;
     if (!bytes && alignas_)
         return 0;
     if (!std::has_single_bit(bytes))

@@ -194,13 +194,21 @@ struct Indirection : ExpressionNode {
 /* [lex.literal]: a literal's value, a prvalue of `result` */
 struct LiteralExpression : ExpressionNode {
     template <class At>
-    LiteralExpression(At at, Type result, uint64_t value,
+    LiteralExpression(At at, Type result, ConstantValue value,
                       LiteralCategory category)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::Literal,
-              {.literal = {.low = static_cast<uint32_t>(value),
-                           .high = static_cast<uint32_t>(value >> 32),
-                           .category = category}})
+              {.literal = {.low = 0, .high = 0, .category = category}})
+    {
+        uint64_t kept = made_in().kept_constant(result, value);
+        record.payload.literal.low = static_cast<uint32_t>(kept);
+        record.payload.literal.high = static_cast<uint32_t>(kept >> 32);
+    }
+    /* ... of a value that is not negative */
+    template <class At>
+    LiteralExpression(At at, Type result, uint64_t value,
+                      LiteralCategory category)
+        : LiteralExpression(at, result, ConstantValue::of(value), category)
     {
     }
 };
@@ -280,23 +288,33 @@ struct OffsetOfNode : ExpressionNode {
 
 /* [expr.const]/13: the value the immediate invocation `call` came to */
 struct ConstantResult : ExpressionNode {
-    ConstantResult(Expression call, uint64_t value)
+    ConstantResult(Expression call, ConstantValue value)
         : ExpressionNode(
               call.where(), call.type(), call.category(),
               ExpressionKind::Constant,
-              {.evaluated = {.invocation = call.index(),
-                             .low = static_cast<uint32_t>(value),
-                             .high = static_cast<uint32_t>(value >> 32)}})
+              {.evaluated = {.invocation = call.index(), .low = 0, .high = 0}})
     {
+        hold(call.type(), value);
     }
     /* [temp.param]/8: a non-type template-parameter's argument, `value`
        the address of (a subobject of) what `named` names */
     ConstantResult(Expression named, Type type, ValueCategory category,
-                   uint64_t value)
-        : ConstantResult(named, value)
+                   ConstantValue value)
+        : ConstantResult(named, ConstantValue{})
     {
         typed(type);
         record.category = category;
+        hold(type, value);
+    }
+
+    /* (a glvalue's is its address) */
+    void hold(Type type, ConstantValue value)
+    {
+        uint64_t kept = value.low;
+        if (record.category == ValueCategory::Prvalue)
+            kept = made_in().kept_constant(type, value);
+        record.payload.evaluated.low = static_cast<uint32_t>(kept);
+        record.payload.evaluated.high = static_cast<uint32_t>(kept >> 32);
     }
 };
 

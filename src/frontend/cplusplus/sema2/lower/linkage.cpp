@@ -65,7 +65,7 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
             return local_type(type);
         if (!type.as_pointer() && !type.as_reference())
             return false;
-        ConstantAddress address = ConstantAddress::from_value(argument.value());
+        ConstantAddress address = ConstantAddress::from_value(argument.kept());
         if (address.base() != ConstantAddress::Base::Variable &&
             address.base() != ConstantAddress::Base::Function)
             return false;

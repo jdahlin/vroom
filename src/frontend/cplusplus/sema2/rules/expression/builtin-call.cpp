@@ -244,11 +244,13 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
         return context.ill_formed(place, "expr.const",
                                   "argument to '{}' must be a constant integer",
                                   builtin.spelling);
-    if (**value > most)
-        return context.ill_formed(place, "expr.call",
-                                  "argument value {} is outside the valid "
-                                  "range [0, {}]",
-                                  **value, most);
+    if ((**value).bits() > most)
+        return context.ill_formed(
+            place, "expr.call",
+            "argument value {} is outside the valid "
+            "range [0, {}]",
+            context.shown_integer(**value, argument.type().representation()),
+            most);
     return done;
 }
 

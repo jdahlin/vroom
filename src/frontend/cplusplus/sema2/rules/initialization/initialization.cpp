@@ -347,133 +347,6 @@ Failed InitializationRules::excess_elements(Location at)
                               "excess elements in scalar initializer");
 }
 
-namespace
-{
-
-/* a 64-bit constant of the model as the mathematical value of `type`'s:
-   sign-extended for a signed type */
-common::Int128 integer_value(const Context &context, uint64_t value,
-                             FundamentalType type)
-{
-    if (context.is_signed(type))
-        return static_cast<int64_t>(value);
-    return value;
-}
-
-} // namespace
-
-/* [dcl.init.list]/7.4 of [ext:gnu_int128] a 128-bit type: whether the
-   value of `source`, a constant, converted to `to` and back is the same, of
-   the same sign; none: it is no constant */
-Analysed<Optional<bool>>
-InitializationRules::keeps_wide_value(Expression source, Type to)
-{
-    Type from = source.type().unqualified();
-    Type truth = Type::fundamental(FundamentalType::Bool);
-    ConversionKind kind = ConversionKind::Integral;
-    if (to.is_floating_point())
-        kind = ConversionKind::FloatingIntegral;
-    Expression converted = new (context) ConversionExpression(source, to, kind);
-    Expression back = new (context) ConversionExpression(converted, from, kind);
-    Expression same = new (context) BinaryExpression(
-        source.where(), BinaryOperator::Equal, source, back, truth);
-    auto equal =
-        constants.evaluate(same, ConstantExpressionRules::Report::Nothing);
-    if (!equal)
-        return equal.failure();
-    if (!*equal)
-        return Optional<bool>();
-    bool from_signed = context.is_signed(from.fundamental_type());
-    if (!**equal || to.is_floating_point() ||
-        from_signed == context.is_signed(to.fundamental_type()))
-        return Optional<bool>(**equal != 0);
-    Expression kept = converted;
-    if (from_signed)
-        kept = source;
-    Expression zero = new (context) ConversionExpression(
-        new (context) LiteralExpression(source.where(),
-                                        Type::fundamental(FundamentalType::Int),
-                                        0, LiteralCategory::Integer),
-        kept.type().unqualified(), ConversionKind::Integral);
-    Expression negative = new (context) BinaryExpression(
-        source.where(), BinaryOperator::Less, kept, zero, truth);
-    auto below =
-        constants.evaluate(negative, ConstantExpressionRules::Report::Nothing);
-    if (!below)
-        return below.failure();
-    return Optional<bool>(!below->value_or(1));
-}
-
-/* the value of the constant `source` of a 128-bit type, as its halves */
-Analysed<common::UInt128> InitializationRules::wide_constant(Expression source)
-{
-    Type half = Type::fundamental(FundamentalType::UnsignedLongLongInt);
-    Expression count = new (context) LiteralExpression(
-        source.where(), Type::fundamental(FundamentalType::Int), 64,
-        LiteralCategory::Integer);
-    Expression shifted = new (context)
-        BinaryExpression(source.where(), BinaryOperator::ShiftRight, source,
-                         count, source.type().unqualified());
-    common::UInt128 made = 0;
-    for (Expression part : {shifted, source}) {
-        Expression low = new (context)
-            ConversionExpression(part, half, ConversionKind::Integral);
-        auto value =
-            constants.evaluate(low, ConstantExpressionRules::Report::Nothing);
-        if (!value)
-            return value.failure();
-        made = made << 64 | value->value_or(0);
-    }
-    return made;
-}
-
-/* [dcl.init.list]/7.4 where a type has 128 bits, whose values no scalar of
-   the model holds */
-Checked InitializationRules::check_wide_narrowing(Type from, Type to,
-                                                  Expression source)
-{
-    Location at = source.where();
-    auto kept = keeps_wide_value(source, to);
-    if (!kept)
-        return kept.failure();
-    if (*kept && **kept)
-        return done;
-    narrowed = true;
-    if (!*kept) {
-        Failed failed =
-            context.ill_formed(at, "dcl.init.list",
-                               "non-constant-expression cannot be narrowed "
-                               "from type '{}' to '{}' in initializer list",
-                               from, to);
-        context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return narrowing_failed(failed);
-    }
-    WideInteger value{.value = 0,
-                      .is_signed = context.is_signed(from.fundamental_type())};
-    if (context.width(from.fundamental_type()) > 64) {
-        auto whole = wide_constant(source);
-        if (!whole)
-            return whole.failure();
-        value.value = *whole;
-    } else {
-        auto narrow = constants.evaluate(
-            source, ConstantExpressionRules::Report::Nothing);
-        if (!narrow)
-            return narrow.failure();
-        value.value = narrow->value_or(0);
-        if (value.is_signed)
-            value.value =
-                static_cast<common::UInt128>(static_cast<common::Int128>(
-                    static_cast<int64_t>(narrow->value_or(0))));
-    }
-    Failed failed = context.ill_formed(at, "dcl.init.list",
-                                       "constant expression evaluates to {} "
-                                       "which cannot be narrowed to type '{}'",
-                                       value, to);
-    context.note(at, "insert an explicit cast to silence this {}", "issue");
-    return narrowing_failed(failed);
-}
-
 /*
  * [dcl.init.list]/7: "A narrowing conversion is an implicit conversion
  *   - from a floating-point type to an integer type, or
@@ -540,9 +413,12 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     bool may_narrow = false;
     if (from_type.is_floating_point()) {
+        /* [impl.clang]: __float128 to double or float is judged as long
+           double's */
         may_narrow =
-            (f == FundamentalType::LongDouble &&
-             t != FundamentalType::LongDouble) ||
+            ((f == FundamentalType::LongDouble ||
+              f == FundamentalType::Float128) &&
+             (t == FundamentalType::Float || t == FundamentalType::Double)) ||
             (f == FundamentalType::Double && t == FundamentalType::Float);
     } else if (to_type.is_floating_point()) {
         may_narrow = true;
@@ -569,16 +445,7 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!may_narrow)
         return done;
-    if (from_type.is_integral() &&
-        ((to_type.is_integral() &&
-          (context.width(f) > 64 || context.width(t) > 64)) ||
-         (context.width(f) > 64 &&
-          (t == FundamentalType::Float || t == FundamentalType::Double))))
-        return check_wide_narrowing(from_type, to_type, source);
-    /* (long double's values are not in the model, nor a 128-bit integer's
-       conversion to a floating-point type) */
-    if (unmodelled_floating(f) || unmodelled_floating(t) ||
-        context.width(f) > 64 || context.width(t) > 64)
+    if (unmodelled_floating(f) || unmodelled_floating(t))
         return context.not_yet(at, "dcl.init.list",
                                "a narrowing check of this type");
     constants.forget_refusals();
@@ -601,29 +468,32 @@ Checked InitializationRules::check_narrowing(Type destination,
         context.note(at, "insert an explicit cast to silence this {}", "issue");
         return narrowing_failed(failed);
     }
-    uint64_t v = **value;
+    ConstantValue v = **value;
     OperationValue converted = context.converted_value(v, f, t);
     bool narrows = false;
     if (from_type.is_floating_point()) {
         /* within the range: a finite value stays finite */
-        auto before = std::bit_cast<double>(v);
-        auto after = std::bit_cast<double>(converted.value);
-        narrows = isfinite(before) && !isfinite(after);
+        narrows = !common::softfloat_is_infinity(context.binary128_of(v, f)) &&
+                  common::softfloat_is_infinity(
+                      context.binary128_of(converted.value, t));
     } else if (to_type.is_floating_point()) {
         OperationValue back = context.converted_value(converted.value, t, f);
-        narrows = back.fault != OperationFault::None || back.value != v;
+        narrows = back.fault != OperationFault::None || !(back.value == v);
     } else {
-        narrows = integer_value(context, v, f) !=
-                  integer_value(context, converted.value, t);
+        narrows = !context.same_number(v, f, converted.value, t);
     }
     if (!narrows)
         return done;
     Failed failed{Failure::Diagnosed};
     narrowed = true;
     if (from_type.is_floating_point()) {
-        std::array<char, 40> printed{};
-        snprintf(printed.data(), printed.size(), "%e",
-                 std::bit_cast<double>(v));
+        /* (clang prints the double nearest) */
+        double shown = common::softfloat_to_double(context.binary128_of(v, f));
+        std::array<char, 40> printed{"INF"};
+        if (isfinite(shown))
+            snprintf(printed.data(), printed.size(), "%e", shown);
+        else if (shown < 0)
+            snprintf(printed.data(), printed.size(), "-INF");
         failed = context.ill_formed(at, "dcl.init.list",
                                     "constant expression evaluates to {} which "
                                     "cannot be narrowed to type '{}'",
@@ -634,8 +504,7 @@ Checked InitializationRules::check_narrowing(Type destination,
             at, "dcl.init.list",
             "constant expression evaluates to {} which cannot be narrowed "
             "to type '{}'",
-            ModelInteger{.value = v, .is_signed = context.is_signed(f)},
-            to_type);
+            context.shown_integer(v, f), to_type);
     }
     context.note(at, "insert an explicit cast to silence this {}", "issue");
     return narrowing_failed(failed);
@@ -1084,21 +953,23 @@ void InitializationRules::warn_changed_value(Type destination,
         if (!known || !*known)
             return;
         FundamentalType from = converted.operand().type().representation();
-        bool from_signed = context.is_signed(from);
-        common::Int128 before = **known;
-        if (from_signed)
-            before = static_cast<int64_t>(**known);
+        FundamentalType wide = FundamentalType::UnsignedInt128;
+        if (context.is_signed(from))
+            wide = FundamentalType::Int128;
         OperationValue value = context.converted_value(
             **known, from, converted.type().representation());
-        auto after =
-            static_cast<common::Int128>(std::bit_cast<double>(value.value));
-        if (before == after)
+        OperationValue after = context.converted_value(
+            value.value, converted.type().representation(), wide);
+        if (after.fault != OperationFault::None ||
+            context.same_number(**known, from, after.value, wide))
             return;
-        context.warning(
-            converted.operand().where(), "implicit-const-int-float-conversion",
-            "implicit conversion from '{}' to '{}' changes value "
-            "from {} to {}",
-            initializer.type(), destination.unqualified(), before, after);
+        context.warning(converted.operand().where(),
+                        "implicit-const-int-float-conversion",
+                        "implicit conversion from '{}' to '{}' changes value "
+                        "from {} to {}",
+                        initializer.type(), destination.unqualified(),
+                        context.shown_integer(**known, from),
+                        context.shown_integer(after.value, wide));
         return;
     }
     if (converted.conversion() != ConversionKind::Integral)
@@ -1111,26 +982,22 @@ void InitializationRules::warn_changed_value(Type destination,
     FundamentalType to = converted.type().representation();
     if (context.width(to) >= context.width(from))
         return;
-    uint64_t before = **known;
-    uint64_t after = context.integral_value(before, to);
-    bool from_signed = context.is_signed(from);
+    ConstantValue before = **known;
+    ConstantValue after = context.converted_value(before, from, to).value;
     bool to_signed = context.is_signed(to);
-    /* (the 64 bits hold each value sign- or zero-extended, and the
-       narrower type's are within the wider's: the same bits are the same
-       value) */
-    if (before == after)
+    if (context.same_number(before, from, after, to))
         return;
     /* (clang takes 0xff and 0377 for the bits of a narrower type) */
     if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&
         context.writes_bits(converted.operand().where()) &&
-        !(before >> context.width(to)))
+        !(before.bits() >> context.width(to)))
         return;
     context.warning(initializer.where(), "constant-conversion",
                     "implicit conversion from '{}' to '{}' changes value "
                     "from {} to {}",
                     initializer.type(), destination,
-                    ModelInteger{.value = before, .is_signed = from_signed},
-                    ModelInteger{.value = after, .is_signed = to_signed});
+                    context.shown_integer(before, from),
+                    context.shown_integer(after, to));
 }
 
 /* [impl.clang] clang's -Wliteral-conversion: of a floating-point literal
@@ -1163,10 +1030,12 @@ void InitializationRules::warn_literal_conversion(Type destination,
                         source.type(), destination);
         return;
     }
-    auto before = std::bit_cast<double>(**known);
-    auto after = static_cast<double>(static_cast<int64_t>(value.value));
+    double before =
+        common::softfloat_to_double(context.binary128_of(**known, from));
+    common::Int128 made = context.integer_of(value.value, to);
+    auto after = static_cast<double>(made);
     if (!context.is_signed(to))
-        after = static_cast<double>(value.value);
+        after = static_cast<double>(static_cast<common::UInt128>(made));
     if (before == after)
         return;
     const char *pattern =
@@ -1174,16 +1043,15 @@ void InitializationRules::warn_literal_conversion(Type destination,
     FloatingValue shown{.value = before, .digits = warning_digits(from)};
     if (to == FundamentalType::Bool) {
         const char *truth = "true";
-        if (value.value == 0)
+        if (value.value == ConstantValue{})
             truth = "false";
         context.warning(source.where(), "literal-conversion", pattern,
                         source.type(), destination.unqualified(), shown, truth);
         return;
     }
-    context.warning(
-        source.where(), "literal-conversion", pattern, source.type(),
-        destination.unqualified(), shown,
-        ModelInteger{.value = value.value, .is_signed = context.is_signed(to)});
+    context.warning(source.where(), "literal-conversion", pattern,
+                    source.type(), destination.unqualified(), shown,
+                    context.shown_integer(value.value, to));
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
@@ -1690,7 +1558,7 @@ Analysed<bool> InitializationRules::is_constant(Expression prvalue)
     return value->has_value();
 }
 
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 InitializationRules::constant_value(Expression prvalue)
 {
     return constants.evaluate(prvalue,
@@ -1703,7 +1571,7 @@ InitializationRules::constant_value(Expression prvalue)
    contains only ... integral conversions ([conv.integral]) other than
    narrowing conversions ([dcl.init.list])" (no floating-integral
    conversion among them) */
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 InitializationRules::converted_constant(Type destination, Expression value,
                                         const char *what)
 {
@@ -1724,9 +1592,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
-    if (from.is_integral() && to.is_integral() &&
-        context.width(from.fundamental_type()) <= 64 &&
-        context.width(to.fundamental_type()) <= 64) {
+    if (from.is_integral() && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);
@@ -1736,19 +1602,15 @@ InitializationRules::converted_constant(Type destination, Expression value,
         if (!before)
             return before.failure();
         if (!*before)
-            return Optional<uint64_t>();
+            return Optional<ConstantValue>();
         OperationValue after = context.converted_value(**before, f, t);
         /* (clang: "non-type template argument evaluates to 256, which
            cannot be narrowed to type 'unsigned char'") */
-        if (integer_value(context, **before, f) !=
-            integer_value(context, after.value, t))
+        if (!context.same_number(**before, f, after.value, t))
             return context.ill_formed(
                 value.where(), "expr.const",
                 "{} evaluates to {}, which cannot be narrowed to type '{}'",
-                what,
-                ModelInteger{.value = **before,
-                             .is_signed = context.is_signed(f)},
-                to);
+                what, context.shown_integer(**before, f), to);
     }
     auto converted = copy_initialize(destination, value);
     if (!converted)
@@ -1823,7 +1685,7 @@ void InitializationRules::check_full_expression(Expression full)
    walk is linear in the expression (a variable's initializer is
    evaluate's, whose operations were checked with their own
    full-expression) */
-Optional<uint64_t> InitializationRules::warn_operations(Expression e)
+Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
     /* (a vector is no one value) */
     if (e.type().as_vector()) {
@@ -1960,7 +1822,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
             return none_value;
         /* (a division's or a shift's fault is its right operand's alone:
            the left one's value stands in when it is not known) */
-        uint64_t known = 0;
+        ConstantValue known;
         if (left)
             known = *left;
         OperationValue value = context.binary_value(
@@ -2025,9 +1887,8 @@ void InitializationRules::warn_fault(Expression binary,
             (binary.binary_operator() == BinaryOperator::Divide ||
              binary.binary_operator() == BinaryOperator::Remainder))
             return;
-        common::Int128 wrapped = value.value;
-        if (context.is_signed(binary.type().representation()))
-            wrapped = static_cast<int64_t>(value.value);
+        common::Int128 wrapped =
+            context.integer_of(value.value, binary.type().representation());
         context.warning(binary.where(), "integer-overflow",
                         "overflow in expression; result is {} with type '{}'",
                         GroupedInteger{.value = wrapped}, binary.type());

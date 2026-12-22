@@ -651,12 +651,12 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return constant.failure();
     if (!*constant)
         return variable_length_array(bound, prvalue, element, declared);
-    uint64_t n = **constant;
-    /* (the model keeps a signed value sign-extended); [impl.clang]
+    common::Int128 asked =
+        context.integer_of(**constant, prvalue.type().representation());
+    /* [impl.clang]
        "'a' declared as an array with a negative size", or of an abstract
        declarator "array size is negative" */
-    if (context.is_signed(prvalue.type().representation()) &&
-        static_cast<int64_t>(n) < 0) {
+    if (context.is_signed(prvalue.type().representation()) && asked < 0) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is negative");
@@ -665,6 +665,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "size",
                                   context.name(declared));
     }
+    auto n = static_cast<common::UInt128>(asked);
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",
                                "an array of no elements");
@@ -1504,7 +1505,7 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
         Evaluator folding(context, EvaluationPurpose::Folding);
         EvaluationResult folded = folding.evaluate(prvalue);
         bool is_value = folded.status == EvaluationStatus::Value;
-        uint64_t n = folded.value;
+        uint64_t n = folded.value.low;
         if (is_value && n > 0 && n <= INT32_MAX) {
             context.warning(context.location(declared), "gnu-folding-constant",
                             "variable length array folded to constant array "

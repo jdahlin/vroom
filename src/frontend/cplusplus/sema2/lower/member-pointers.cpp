@@ -109,7 +109,7 @@ Optional<uint64_t> Lowering::member_value(Expression e)
     EvaluationResult result = folding.evaluate(e);
     if (result.status != EvaluationStatus::Value)
         return none_value;
-    return result.value;
+    return result.value.low;
 }
 
 /* the prvalue `e` of pointer to member function type stored at `at` */

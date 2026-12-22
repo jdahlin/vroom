@@ -256,7 +256,8 @@ ExpressionRules::shuffle_builtin(Location place,
                 index, ConstantExpressionRules::Report::Refusals);
             if (!value)
                 return value.failure();
-            lane = *value;
+            if (*value)
+                lane = (**value).low;
         }
         if (!lane)
             return context.ill_formed(arguments[i].where(),

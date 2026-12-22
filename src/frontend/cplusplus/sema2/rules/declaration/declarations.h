@@ -101,7 +101,7 @@ class SimpleTypeKeywords
    closing brace, the value kept as the model keeps one of that type (a
    signed one sign-extended) */
 struct EnumeratorValue {
-    uint64_t value = 0;
+    ConstantValue value;
     FundamentalType type = FundamentalType::Int;
     /* [temp.dep.constexpr]: not known in a template, and what an
        instantiation finds it from (none: the previous one's) */

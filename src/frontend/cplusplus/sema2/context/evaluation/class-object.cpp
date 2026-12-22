@@ -129,7 +129,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::Constant:
         return copy(place,
                     ConstantAddress::of_temporary(
-                        static_cast<uint32_t>(init.constant())),
+                        static_cast<uint32_t>(init.constant().low)),
                     type, init);
     case ExpressionKind::BitCast:
         return bit_cast(place, init);

@@ -58,7 +58,7 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
                                   "a vector attribute requires an integer "
                                   "constant");
     auto lanes = vector_lanes(context, context.location(asked.at), element,
-                              **value, asked.extended);
+                              (**value).low, asked.extended);
     if (!lanes)
         return lanes.failure();
     return context.vector_of(element, *lanes, asked.extended).qualified(cv);

@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "constant-value.h"
 #include "declaration.h"
 #include "scope.h"
 #include "type.h"
@@ -72,7 +73,7 @@ class Enumerator : public Declaration
        that type) */
     Type type() const;
     /* [dcl.enum]/2: its value, in its type's representation */
-    uint64_t value() const;
+    ConstantValue value() const;
     /* in a template's definition: the value it was given, if one, and
        whether its value depends on the template's arguments */
     Optional<Expression> initializer() const;

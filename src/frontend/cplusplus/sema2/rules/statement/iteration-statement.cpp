@@ -471,20 +471,26 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
         is_signed = context.is_signed(type.representation());
     struct Keyed {
         /* (a signed value with its sign bit flipped: sorted as unsigned) */
-        uint64_t key, last;
+        common::UInt128 key, last;
         uint32_t order;
     };
-    uint64_t flip = 0;
+    common::UInt128 flip = 0;
     if (is_signed)
-        flip = uint64_t{1} << 63;
+        flip = common::UInt128{1} << 127;
     OwnedArray<Keyed> keyed;
     for (uint32_t i = 0; i < labels.size(); i++) {
         /* (a dependent one is compared in each instantiation) */
         auto value = labels[i].case_value();
         if (!value)
             continue;
-        uint64_t low = *value ^ flip;
-        uint64_t high = labels[i].case_last().value_or(*value) ^ flip;
+        FundamentalType which = type.representation();
+        common::UInt128 low =
+            static_cast<common::UInt128>(context.integer_of(*value, which)) ^
+            flip;
+        common::UInt128 high =
+            static_cast<common::UInt128>(context.integer_of(
+                labels[i].case_last().value_or(*value), which)) ^
+            flip;
         if (low <= high)
             keyed.append({.key = low, .last = high, .order = i});
         else
@@ -504,7 +510,7 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
         Statement label = labels[now.order];
         failed = context.ill_formed(
             label.where(), "stmt.switch", "duplicate case value '{}'",
-            ModelInteger{.value = *label.case_value(), .is_signed = is_signed});
+            context.shown_integer(*label.case_value(), type.representation()));
         context.note(labels[previous.order].where(),
                      "previous case defined here");
     }
@@ -635,36 +641,21 @@ Checked StatementRules::case_fits(Location at, Expression value,
     FundamentalType to = switch_type.representation();
     /* (a signed value fits every signed type as wide) */
     if (from == FundamentalType::None || to == FundamentalType::None ||
-        from == to || context.width(from) > 64)
+        from == to)
         return done;
     auto constant = InitializationRules(context).constant_value(value);
     if (!constant)
         return constant.failure();
     if (!*constant)
         return done;
-    uint64_t v = **constant;
-    bool negative = context.is_signed(from) && static_cast<int64_t>(v) < 0;
-    unsigned width = std::min(context.width(to), 65U);
-    bool fits = true;
-    if (negative) {
-        fits = context.is_signed(to) &&
-               (width >= 64 ||
-                static_cast<int64_t>(v) >= -(int64_t{1} << (width - 1)));
-    } else {
-        uint64_t max = ~uint64_t{0};
-        if (context.is_signed(to) && width <= 64)
-            max = (uint64_t{1} << (width - 1)) - 1;
-        else if (width < 64)
-            max = (uint64_t{1} << width) - 1;
-        fits = v <= max;
-    }
-    if (fits)
+    ConstantValue v = **constant;
+    ConstantValue made = context.converted_value(v, from, to).value;
+    if (context.same_number(v, from, made, to))
         return done;
     return context.ill_formed(
         at, "stmt.switch",
         "case value evaluates to {}, which cannot be narrowed to type '{}'",
-        ModelInteger{.value = v, .is_signed = context.is_signed(from)},
-        switch_type);
+        context.shown_integer(v, from), switch_type);
 }
 
 /* [stmt.break]/1: "The break statement shall occur only in an
