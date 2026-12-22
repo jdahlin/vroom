@@ -165,8 +165,13 @@ Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail.variable_record()].initializer =
-        initializer.index();
+    Storage::VariableRecord &record =
+        storage.variables[d.detail.variable_record()];
+    record.initializer = initializer.index();
+    if ((variable.is_potentially_constant() ||
+         variable.type().as_reference()) &&
+        variable.scope().is_templated() && initializer.is_value_dependent())
+        record.constant = ConstantState::Dependent;
 }
 
 void Context::default_member_initializer(DataMember member,

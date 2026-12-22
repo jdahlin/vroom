@@ -100,7 +100,7 @@ alias-gnu-attribute	compiles
 alias-of-variably-modified-member-pointer	not-yet	ext:clang_vla
 alias-pack-dependent-decltype	not-yet	expr.prim.fold
 alias-pack-dependent-nested-name	not-yet	dcl.decl
-alias-template-argument-not-dependent	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/alias-template-argument-not-dependent.cpp:19:11: error: no type named 'iterator' in 'M' [basic.lookup.qual]
+alias-template-argument-not-dependent	not-yet	temp.inst
 alias-template-constrained-dependent	not-yet	temp.names
 alias-template-cv	not-yet	temp.inst
 alias-template-deduction-general	not-yet	dcl.init
@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2143: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2158: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2143: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2158: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -655,7 +655,7 @@ constexpr-source-location	not-yet	ext:clang_source_location
 constexpr-static-member-dangling-object	not-yet	expr.pre
 constexpr-static-member-in-const-member	not-yet	dcl.decl
 constexpr-static-member-past-the-end	not-yet	expr.ref
-constexpr-static-members	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/constexpr-static-members.cpp:20:26: error: no member named 'value' in 'integral_constant' [basic.lookup.qual]
+constexpr-static-members	compiles
 constexpr-static-references	not-yet	dcl.init.ref
 constexpr-string-literal-identity	not-yet	dcl.init.aggr
 constexpr-string-literal-table	not-yet	dcl.init.aggr
@@ -998,7 +998,7 @@ dtor-base-qualified	not-yet	over.oper
 elaborated-enum-hides-nontype	not-yet	class.mem
 elaborated-qualified-enum	not-yet	expr.call
 elaborated-specifier-in-member-declaration	compiles
-elaborated-type-in-specialization-arg	not-yet	temp.dep.constexpr
+elaborated-type-in-specialization-arg	not-yet	dcl.init.aggr
 elaborated-type-visibility	not-yet	dcl.attr.grammar
 elementwise-fma-vector	not-yet	dcl.attr.grammar
 elementwise-scalar-saturation	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/elementwise-scalar-saturation.cpp:4:26: error: no matching function for call to '__builtin_elementwise_add_sat' [over.match.viable]
@@ -1068,7 +1068,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2143: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2158: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	over.call.object
@@ -1622,7 +1622,7 @@ member-class-template-constrained-method	not-yet	temp.pre
 member-class-template-partial	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/member-class-template-partial.cpp:50:15: error: static assertion failed due to requirement 'v == 3' [dcl.pre]
 member-class-template-specializations	not-yet	temp.pre
 member-class-template	compiles
-member-constexpr-on-demand	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/member-constexpr-on-demand.cpp:8:17: error: non-type template argument is not a constant expression [temp.arg.nontype]
+member-constexpr-on-demand	compiles
 member-default-arguments	not-yet	over.call.object
 member-definition-attributes	not-yet	ext:gnu_attributes
 member-definition-exclude-attribute	not-yet	ext:gnu_attributes
@@ -1712,7 +1712,7 @@ musttail-not-claimed	not-yet	dcl.attr.grammar
 musttail-preserve-most	not-yet	dcl.attr.grammar
 musttail-stack-args	not-yet	dcl.attr.grammar
 musttail	not-yet	dcl.attr.grammar
-mutable-alias-name-only	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/mutable-alias-name-only.cpp:28:33: error: no member named 'g' in 'lib::D' [basic.lookup.qual]
+mutable-alias-name-only	compiles
 mutable-member-of-extended-temporary	not-yet	dcl.init.aggr
 mutable-members	not-yet	dcl.init.aggr
 namespace-declared-after-header-inline-function	not-yet	basic.scope.param
@@ -1945,7 +1945,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2143: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2158: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	expr.prim.fold
 old-spaceship	not-yet	dcl.init.list
@@ -2209,7 +2209,7 @@ qualified-overload-set-nested-inline	not-yet	over.match.oper
 qualified-protected-member-template-call	not-yet	expr.ref
 qualified-specialization-pointer-lazy	not-yet	temp.res
 qualified-template-base	not-yet	class.derived
-qualified-type-conversion	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/qualified-type-conversion.cpp:24:19: error: no member named 'object_t' in 'document' [basic.lookup.qual]
+qualified-type-conversion	not-yet	temp.inst
 qualified-variable-concept-id	not-yet	expr.unary
 range-for-adl-template	not-yet	dcl.init.list
 range-for	not-yet	stmt.ranged
@@ -2436,7 +2436,7 @@ special.member-requires-clause	not-yet	class.mfct
 specialization-base-vtable-unneeded	not-yet	class.virtual
 specialization-head-not-instantiated	not-yet	temp.names
 specialization-injected-template-name	compiles
-specialization-member-alias-item	not-yet	expr.pre
+specialization-member-alias-item	not-yet	temp.inst
 specialization-member-noexcept-dependent	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/specialization-member-noexcept-dependent.cpp:12:63: error: use of undeclared identifier 'a' [basic.lookup.unqual]
 specialization-member-noexcept-unneeded	compiles
 specialization-named-before-definition	compiles
@@ -2491,7 +2491,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.dynamic
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2143: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2158: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2707,7 +2707,7 @@ temp.deduct.recursive-placeholder-return	not-yet	dcl.spec.auto
 temp.deduct.requires-missing-member-template	not-yet	temp.dep.expr
 temp.deduct.type-auto-pointer-parameter	not-yet	dcl.spec.auto
 temp.deduct.type-pack-from-two-parameters	not-yet	expr.unary
-temp.dep-member-alias-of-alias-template	not-yet	temp.dep.constexpr
+temp.dep-member-alias-of-alias-template	not-yet	temp.inst
 temp.dep.candidate-adl-only-statement-call	not-yet	dcl.init
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles
@@ -2783,7 +2783,7 @@ temp.inst-member-class-incomplete	not-yet	temp.inst
 temp.inst-member-default-arguments-partly-ill-formed	compiles
 temp.inst-member-template-complex-body	not-yet	dcl.type.simple
 temp.inst-named-before-definition-incomplete-argument	compiles
-temp.inst-named-specialization-not-matched	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.inst-named-specialization-not-matched.cpp:49:23: error: no member named 'kind' in 'Traits' [basic.lookup.qual]
+temp.inst-named-specialization-not-matched	not-yet	over.match.oper
 temp.inst-named-with-later-member-class	compiles
 temp.inst-nested-class-member-bodies	not-yet	temp.inst
 temp.inst-noexcept-after-nested-template-declaration	not-yet	except.spec
@@ -2802,7 +2802,7 @@ temp.inst.array-is-first-use	not-yet	class.default.ctor
 temp.inst.crtp-member-class-data	not-yet	temp.inst
 temp.inst.friend-simple-template-id	not-yet	temp.expl.spec
 temp.inst.member-class-of-crtp-base	not-yet	temp.inst
-temp.inst.nested-member-class-argument	not-yet	temp.inst
+temp.inst.nested-member-class-argument	not-yet	temp.res
 temp.inst.nested-same-template	not-yet	dcl.spec.auto
 temp.inst.unused-ill-formed-default-argument	not-yet	dcl.fct.def.delete
 temp.local.renamed-class-parameters	not-yet	dcl.init
@@ -2817,7 +2817,7 @@ temp.mem.func.trailing-requires	not-yet	temp.class
 temp.mem.nested-class-member-template	not-yet	temp.pre
 temp.mem.nested-class-operator-assign	not-yet	dcl.meaning
 temp.names-adl-only-function-template-with-explicit-arguments	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.names-adl-only-function-template-with-explicit-arguments.cpp:26:12: error: 'get' does not name a template [temp.names]
-temp.names-less-than-in-argument	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.names-less-than-in-argument.cpp:16:23: error: no member named 'value' in 'pick' [basic.lookup.qual]
+temp.names-less-than-in-argument	compiles
 temp.names-member-of-partial-specialization	not-yet	temp.names
 temp.names-member-template-of-partial-specialization	not-yet	temp.names
 temp.names-operator-template-id-call	not-yet	temp.names
@@ -2938,7 +2938,7 @@ type-traits-relocatable	not-yet	class.mi
 typedef-aligned-below-scalar	not-yet	dcl.attr.grammar
 typedef-aligned-class-name	not-yet	dcl.attr.grammar
 typedef-aligned	not-yet	dcl.attr.grammar
-typedef-of-specialization-with-argument	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/typedef-of-specialization-with-argument.cpp:16:20: error: no type named 'rep' in 'duration' [basic.lookup.qual]
+typedef-of-specialization-with-argument	compiles
 typeid-constant	not-yet	dcl.init.aggr
 typeid-polymorphic-glvalue	not-yet	dcl.init.aggr
 typename-functional-cast-condition	not-yet	dcl.fct

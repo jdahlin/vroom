@@ -264,6 +264,9 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         return violated(Violation::NonConstantVariable, name, variable);
     if (variable.constant_state() == ConstantState::Constant)
         return value(variable.constant_value());
+    if (variable.constant_state() == ConstantState::Dependent)
+        return unsupported(name.where(), "temp.dep.constexpr",
+                           "a value-dependent constant expression");
     /* [basic.life]/1: read inside its own initializer, before its lifetime
        begins */
     if (variable.constant_state() == ConstantState::Evaluating)

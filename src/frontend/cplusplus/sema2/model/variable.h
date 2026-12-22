@@ -38,6 +38,9 @@ enum class ConstantState : uint8_t {
     Evaluating,
     Constant,
     NotConstant,
+    /* [temp.dep.constexpr]/2.6: "initialized with an expression that is
+       value-dependent": its value is each instantiation's */
+    Dependent,
 };
 
 class Variable : public Declaration

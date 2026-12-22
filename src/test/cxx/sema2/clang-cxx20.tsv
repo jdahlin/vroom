@@ -54,7 +54,7 @@ CXX/drs/cwg11xx.cpp	not-parsed
 CXX/drs/cwg124.cpp	agree
 CXX/drs/cwg12xx.cpp	not-yet	dcl.init.aggr
 CXX/drs/cwg13xx.cpp	not-yet	expr.pre
-CXX/drs/cwg14xx.cpp	not-yet	class.qual
+CXX/drs/cwg14xx.cpp	not-yet	temp.res
 CXX/drs/cwg158.cpp	not-yet	dcl.mptr
 CXX/drs/cwg15xx.cpp	not-yet	expr.type
 CXX/drs/cwg16xx.cpp	not-yet	expr.prim.lambda

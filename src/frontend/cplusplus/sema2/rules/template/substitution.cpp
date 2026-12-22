@@ -78,7 +78,11 @@ Substituted<Type> Substitution::type(Type pattern)
                 expression(context.expression(array->dependent_bound()));
             if (!bound)
                 return bound.failure();
-            auto value = InitializationRules(context).constant_value(*bound);
+            InitializationRules initialization(context);
+            auto read = initialization.pointer_value(*bound);
+            if (!read)
+                return read.failure();
+            auto value = initialization.constant_value(*read);
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
