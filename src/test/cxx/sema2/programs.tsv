@@ -162,7 +162,7 @@ assignable-trait-no-viable	not-yet	dcl.fct.def.delete
 assignment-as-object	not-yet	dcl.init.aggr
 assignment-declared-beats-implicit	not-yet	namespace.udecl
 atomic-argument-overloads	not-yet	dcl.type.simple
-atomic-builtins	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/atomic-builtins.cpp:5:47: error: no matching function for call to '__atomic_add_fetch' [over.match.viable]
+atomic-builtins	not-yet	lex.name
 atomic-constraint-evaluated	not-yet	temp.param
 atomic-double	not-yet	ext.clang
 atomic-flag	not-yet	lex.name
@@ -242,7 +242,7 @@ basic.start.static-vptr	not-yet	dcl.init
 basic.stc.dynamic-user-allocation-function	not-yet	over.oper
 basic.stc.thread-wrapper-exports	not-yet	basic.stc.thread
 basic.stc.thread.destructor	not-yet	basic.stc.thread
-basic.types-literal-class-deep-bases	not-yet	expr.const
+basic.types-literal-class-deep-bases	not-yet	expr.ref
 bfloat16-constants	not-yet	expr.const
 bfloat16-vector-constant	not-yet	dcl.attr.grammar
 bit-cast-class	not-yet	dcl.init.ref
@@ -1001,7 +1001,7 @@ elaborated-specifier-in-member-declaration	compiles
 elaborated-type-in-specialization-arg	not-yet	dcl.init.aggr
 elaborated-type-visibility	not-yet	dcl.attr.grammar
 elementwise-fma-vector	not-yet	dcl.attr.grammar
-elementwise-scalar-saturation	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/elementwise-scalar-saturation.cpp:4:26: error: no matching function for call to '__builtin_elementwise_add_sat' [over.match.viable]
+elementwise-scalar-saturation	not-yet	lex.name
 elementwise-sqrt-vector	not-yet	dcl.attr.grammar
 empty-base-copy-mem-initializer	not-yet	dcl.init
 empty-base-of-xvalue	not-yet	expr.static.cast
@@ -1690,7 +1690,7 @@ meta.trans.cv-remove-const-of-const-array	not-yet	ext.clang
 meta.unary-trait-does-not-instantiate	compiles
 meta.unary.prop-aggregate-rest	not-yet	dcl.init
 meta.unary.prop-constructible-only-by-template	not-yet	dcl.fct.def.delete
-meta.unary.prop-nothrow-convertible-in-alias	not-yet	dcl.init
+meta.unary.prop-nothrow-convertible-in-alias	not-yet	temp.variadic
 meta.unary.prop-trivially-assignable-through-constructor	not-yet	dcl.init.ref
 meta.unary.prop-trivially-constructible-move-default	not-yet	class.copy.ctor
 meta.unary.prop-unrelated-access	not-yet	dcl.init
@@ -1956,7 +1956,7 @@ old-static-local-object	not-yet	basic.start.term
 old-static-locals	not-yet	dcl.init.aggr
 old-std-forward-fold	not-yet	expr.static.cast
 old-string-literals	not-yet	over.literal
-old-template-arg-u64	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-template-arg-u64.cpp:2:52: error: in-class initializer for static data member of type 'const type-parameter-0-0' requires 'constexpr' specifier [class.static.data]
+old-template-arg-u64	compiles
 old-template-args2	not-yet	temp.param
 old-template-id-as-value	not-yet	temp.names
 old-template-id-redeclared	not-yet	temp.names
@@ -2172,7 +2172,7 @@ partial-specialization-parameter-of-another-type	not-yet	temp.dep.constexpr
 partial-specialization-qualified-declaration	not-yet	dcl.type.elab
 partial-specialization-subsumption	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-subsumption.cpp:35:37: error: redefinition of 'C<type-parameter-0-0>' [basic.def.odr]
 partial-specialization-type-constraint	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-type-constraint.cpp:10:27: error: redefinition of 'P<type-parameter-0-0 *>' [basic.def.odr]
-partial-specialization-typed-parameter	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-typed-parameter.cpp:8:64: error: in-class initializer for static data member of type 'const type-parameter-0-1' requires 'constexpr' specifier [class.static.data]
+partial-specialization-typed-parameter	compiles
 partial_specialization_pack_pattern	not-yet	temp.variadic
 pass-object-size-leading-attribute	not-yet	dcl.attr.grammar
 pass-object-size-member-marker	not-yet	dcl.attr.grammar

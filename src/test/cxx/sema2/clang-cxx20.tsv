@@ -229,7 +229,7 @@ SemaCXX/PR172001.cpp#3	not-yet	expr.spaceship
 SemaCXX/PR172001.cpp#4	not-yet	expr.spaceship
 SemaCXX/PR172001.cpp#5	not-yet	expr.spaceship
 SemaCXX/PR57778.cpp	agree
-SemaCXX/PR68542.cpp	not-yet	expr.const
+SemaCXX/PR68542.cpp	agree
 SemaCXX/PR68605.cpp	not-yet	expr.prim.lambda
 SemaCXX/PR68605.cpp#2	not-yet	expr.prim.lambda
 SemaCXX/PR68885.cpp	not-yet	dcl.spec.auto
@@ -289,7 +289,7 @@ SemaCXX/constexpr-default-init-value-crash.cpp	not-yet	dcl.init
 SemaCXX/constexpr-frame-describe.cpp	not-yet	expr.new
 SemaCXX/constexpr-function-recovery-crash.cpp	not-parsed
 SemaCXX/constexpr-if.cpp	agree
-SemaCXX/constexpr-late-instantiation.cpp	not-yet	expr.const
+SemaCXX/constexpr-late-instantiation.cpp	not-yet	basic.link
 SemaCXX/constexpr-never-constant.cpp	not-yet	expr.throw
 SemaCXX/constexpr-single-element-array.cpp	agree
 SemaCXX/constexpr-string.cpp	not-yet	lex.name
@@ -373,7 +373,7 @@ SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.prim.lambda
 SemaCXX/cxx2a-consteval.cpp	not-parsed
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	not-yet	over.oper
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	lex.name
-SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	expr.const
+SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	temp.expl.spec
 SemaCXX/cxx2a-destroying-delete.cpp	not-yet	over.oper
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	not-yet	dcl.fct.spec
 SemaCXX/cxx2a-explicit-bool.cpp	not-parsed

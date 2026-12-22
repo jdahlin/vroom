@@ -12,9 +12,21 @@ namespace cplusplus::sema2
 
 static uint64_t raw_bytes(const uint8_t *from, uint32_t size)
 {
+    /* (of a constant size, a load each) */
     uint64_t raw = 0;
-    memcpy(&raw, from, size);
-    return raw;
+    switch (size) {
+    case 1:
+        return *from;
+    case 4:
+        memcpy(&raw, from, 4);
+        return raw;
+    case 8:
+        memcpy(&raw, from, 8);
+        return raw;
+    default:
+        memcpy(&raw, from, size);
+        return raw;
+    }
 }
 
 static uint64_t low_bits(uint32_t count)
@@ -148,6 +160,23 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return value(raw);
     }
     return value(context.integral_value(raw, which));
+}
+
+/* the value of a local variable of integral type, when it has one: what a
+   loop reads, without the questions a class or a pointer asks */
+Evaluated Evaluator::local_value(Expression name)
+{
+    auto place = memory.named(name.named().index(), frame.base);
+    if (!place)
+        return {};
+    Type type = name.type();
+    ConstantView held = memory.view(*place);
+    if (!type.is_integral() || type.is_volatile() || held.size > 8 ||
+        context.bound_type(held.type).as_reference() ||
+        raw_bytes(held.mask, held.size) != low_bits(held.size * 8))
+        return {};
+    return value(context.integral_value(raw_bytes(held.bytes, held.size),
+                                        type.representation()));
 }
 
 /* [conv.lval]: the value of the object at `from`, read by `glvalue` */

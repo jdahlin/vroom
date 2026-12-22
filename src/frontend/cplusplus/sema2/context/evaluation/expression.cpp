@@ -22,6 +22,9 @@ Evaluated Evaluator::prvalue(Expression e)
 /* [conv.lval]: the value of the object a glvalue designates */
 Evaluated Evaluator::read(Expression glvalue)
 {
+    if (glvalue.kind() == ExpressionKind::Name)
+        if (Evaluated local = local_value(glvalue))
+            return local;
     if (glvalue.type().fundamental_type() == FundamentalType::StdNullptrT)
         return value(0);
     Evaluated object = locate(glvalue);

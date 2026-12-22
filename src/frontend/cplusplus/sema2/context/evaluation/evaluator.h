@@ -231,6 +231,7 @@ class Evaluator
     static uint16_t union_position(Class c, Declaration member);
     bool active(const ConstantView &in, ConstantAddress place, Type type) const;
     /* the scalar of `type` at `from` */
+    Evaluated local_value(Expression name);
     Evaluated load_scalar(Expression glvalue, ConstantAddress from, Type type,
                           Optional<DataMember> bit_field);
     Evaluated load_bytes(Expression at, const ConstantView &from,

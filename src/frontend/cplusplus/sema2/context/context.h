@@ -235,6 +235,11 @@ class Context : public Diagnostics
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* [temp.inst]/4: the definition of a function "needed for constant
+       evaluation" ([basic.def.odr]) and not instantiated yet, made by the
+       layer above, which sets this */
+    using DefineFunction = Checked (*)(Context &context, Function function);
+    Optional<DefineFunction> define_function;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;

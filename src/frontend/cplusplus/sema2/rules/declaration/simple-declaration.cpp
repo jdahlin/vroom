@@ -1019,7 +1019,8 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
         return context.ill_formed(id, "class.static.data",
                                   "non-const static data member must be "
                                   "initialized out of line");
-    if (!type.is_integral() && !type.is_enumeration())
+    /* (a dependent type: each specialization's own) */
+    if (!type.is_integral() && !type.is_enumeration() && !type.is_dependent())
         return context.ill_formed(id, "class.static.data",
                                   "in-class initializer for static data "
                                   "member of type '{}' requires 'constexpr' "

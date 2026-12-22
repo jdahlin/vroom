@@ -142,12 +142,19 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         return violated(Violation::NonConstexprCall, call, f);
     auto body = f.body();
     if (!body) {
-        /* (a specialization's body may not be instantiated yet) */
-        if (f.specialization() || f.instantiated_from() || f.is_defaulted())
+        bool instantiates = f.specialization() || f.instantiated_from();
+        Checked made = done;
+        if (instantiates && !folding() && context.define_function)
+            made = (*context.define_function)(context, f);
+        body = f.body();
+        bool refused = !made && made.failure().why == Failure::Unsupported;
+        if (!body &&
+            (refused || f.is_defaulted() || (instantiates && folding())))
             return unsupported(call, "the constant evaluation of an "
                                      "uninstantiated function");
         /* /5.3: "an invocation of an undefined constexpr function" */
-        return violated(Violation::UndefinedFunction, call, f);
+        if (!body)
+            return violated(Violation::UndefinedFunction, call, f);
     }
     if (depth == depth_limit)
         return violated(Violation::DepthExceeded, call);

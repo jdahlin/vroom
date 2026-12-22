@@ -58,6 +58,9 @@ Checked TemplateRules::define(Function used)
         return done;
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
+    /* (its body is evaluated whatever the use that needs it is part of) */
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<bool> condition(context.constant_condition, false);
     Checked made = instantiate_definition(used);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -863,6 +866,17 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         Optional<Expression> initializer = variable->initializer();
         if (!initializer)
             return done;
+        /* [class.static.data]/4: "If a non-volatile non-inline const static
+           data member is of integral or enumeration type, its declaration
+           in the class definition can specify a brace-or-equal-initializer" */
+        if (!declared.is_inline() && !variable->is_defined() &&
+            !type->is_integral() && !type->is_enumeration() &&
+            !type->is_dependent())
+            return context.ill_formed(at, "class.static.data",
+                                      "in-class initializer for static data "
+                                      "member of type '{}' requires "
+                                      "'constexpr' specifier",
+                                      *type);
         auto value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
