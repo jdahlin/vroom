@@ -362,27 +362,31 @@ common::Int128 integer_value(const Context &context, uint64_t value,
 
 } // namespace
 
-/* [dcl.init.list]/7.4 of [ext:gnu_int128] a 128-bit type: `source` is a
-   constant whose value `to` holds: converted and back it is the same, of
-   the same sign */
-Analysed<bool> InitializationRules::keeps_wide_value(Expression source, Type to)
+/* [dcl.init.list]/7.4 of [ext:gnu_int128] a 128-bit type: whether the
+   value of `source`, a constant, converted to `to` and back is the same, of
+   the same sign; none: it is no constant */
+Analysed<Optional<bool>>
+InitializationRules::keeps_wide_value(Expression source, Type to)
 {
     Type from = source.type().unqualified();
     Type truth = Type::fundamental(FundamentalType::Bool);
-    Expression converted = new (context)
-        ConversionExpression(source, to, ConversionKind::Integral);
-    Expression back = new (context)
-        ConversionExpression(converted, from, ConversionKind::Integral);
+    ConversionKind kind = ConversionKind::Integral;
+    if (to.is_floating_point())
+        kind = ConversionKind::FloatingIntegral;
+    Expression converted = new (context) ConversionExpression(source, to, kind);
+    Expression back = new (context) ConversionExpression(converted, from, kind);
     Expression same = new (context) BinaryExpression(
         source.where(), BinaryOperator::Equal, source, back, truth);
     auto equal =
         constants.evaluate(same, ConstantExpressionRules::Report::Nothing);
     if (!equal)
         return equal.failure();
+    if (!*equal)
+        return Optional<bool>();
     bool from_signed = context.is_signed(from.fundamental_type());
-    if (!*equal || !**equal ||
+    if (!**equal || to.is_floating_point() ||
         from_signed == context.is_signed(to.fundamental_type()))
-        return equal->value_or(0) != 0;
+        return Optional<bool>(**equal != 0);
     Expression kept = converted;
     if (from_signed)
         kept = source;
@@ -397,7 +401,77 @@ Analysed<bool> InitializationRules::keeps_wide_value(Expression source, Type to)
         constants.evaluate(negative, ConstantExpressionRules::Report::Nothing);
     if (!below)
         return below.failure();
-    return !below->value_or(1);
+    return Optional<bool>(!below->value_or(1));
+}
+
+/* the value of the constant `source` of a 128-bit type, as its halves */
+Analysed<common::UInt128> InitializationRules::wide_constant(Expression source)
+{
+    Type half = Type::fundamental(FundamentalType::UnsignedLongLongInt);
+    Expression count = new (context) LiteralExpression(
+        source.where(), Type::fundamental(FundamentalType::Int), 64,
+        LiteralCategory::Integer);
+    Expression shifted = new (context)
+        BinaryExpression(source.where(), BinaryOperator::ShiftRight, source,
+                         count, source.type().unqualified());
+    common::UInt128 made = 0;
+    for (Expression part : {shifted, source}) {
+        Expression low = new (context)
+            ConversionExpression(part, half, ConversionKind::Integral);
+        auto value =
+            constants.evaluate(low, ConstantExpressionRules::Report::Nothing);
+        if (!value)
+            return value.failure();
+        made = made << 64 | value->value_or(0);
+    }
+    return made;
+}
+
+/* [dcl.init.list]/7.4 where a type has 128 bits, whose values no scalar of
+   the model holds */
+Checked InitializationRules::check_wide_narrowing(Type from, Type to,
+                                                  Expression source)
+{
+    Location at = source.where();
+    auto kept = keeps_wide_value(source, to);
+    if (!kept)
+        return kept.failure();
+    if (*kept && **kept)
+        return done;
+    narrowed = true;
+    if (!*kept) {
+        Failed failed =
+            context.ill_formed(at, "dcl.init.list",
+                               "non-constant-expression cannot be narrowed "
+                               "from type '{}' to '{}' in initializer list",
+                               from, to);
+        context.note(at, "insert an explicit cast to silence this {}", "issue");
+        return narrowing_failed(failed);
+    }
+    WideInteger value{.value = 0,
+                      .is_signed = context.is_signed(from.fundamental_type())};
+    if (context.width(from.fundamental_type()) > 64) {
+        auto whole = wide_constant(source);
+        if (!whole)
+            return whole.failure();
+        value.value = *whole;
+    } else {
+        auto narrow = constants.evaluate(
+            source, ConstantExpressionRules::Report::Nothing);
+        if (!narrow)
+            return narrow.failure();
+        value.value = narrow->value_or(0);
+        if (value.is_signed)
+            value.value =
+                static_cast<common::UInt128>(static_cast<common::Int128>(
+                    static_cast<int64_t>(narrow->value_or(0))));
+    }
+    Failed failed = context.ill_formed(at, "dcl.init.list",
+                                       "constant expression evaluates to {} "
+                                       "which cannot be narrowed to type '{}'",
+                                       value, to);
+    context.note(at, "insert an explicit cast to silence this {}", "issue");
+    return narrowing_failed(failed);
 }
 
 /*
@@ -495,16 +569,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!may_narrow)
         return done;
-    if (from_type.is_integral() && to_type.is_integral() &&
-        (context.width(f) > 64 || context.width(t) > 64)) {
-        auto kept = keeps_wide_value(source, to_type);
-        if (!kept)
-            return kept.failure();
-        if (*kept)
-            return done;
-    }
-    /* (long double's values are not in the model, nor does a message print
-       an integer wider than 64 bits) */
+    if (from_type.is_integral() &&
+        ((to_type.is_integral() &&
+          (context.width(f) > 64 || context.width(t) > 64)) ||
+         (context.width(f) > 64 &&
+          (t == FundamentalType::Float || t == FundamentalType::Double))))
+        return check_wide_narrowing(from_type, to_type, source);
+    /* (long double's values are not in the model, nor a 128-bit integer's
+       conversion to a floating-point type) */
     if (unmodelled_floating(f) || unmodelled_floating(t) ||
         context.width(f) > 64 || context.width(t) > 64)
         return context.not_yet(at, "dcl.init.list",

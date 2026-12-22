@@ -38,6 +38,11 @@ struct ModelInteger {
 struct GroupedInteger {
     common::Int128 value;
 };
+/* [ext:gnu_int128]: a value of up to 128 bits, without digit groups */
+struct WideInteger {
+    common::UInt128 value;
+    bool is_signed;
+};
 struct FloatingValue {
     double value;
     unsigned digits;
@@ -269,6 +274,13 @@ class Diagnostics : public SourceReader
     void append_argument(DiagnosticText &out, GroupedInteger value) const
     {
         out.append_integer(value.value, '\'');
+    }
+    void append_argument(DiagnosticText &out, WideInteger value) const
+    {
+        if (value.is_signed)
+            out.append_integer(static_cast<common::Int128>(value.value), '\0');
+        else
+            out.append_magnitude(value.value, false, '\0');
     }
     void append_argument(DiagnosticText &out, FloatingValue value) const
     {

@@ -290,7 +290,9 @@ class InitializationRules
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
     Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
-    Analysed<bool> keeps_wide_value(Expression source, Type to);
+    Analysed<Optional<bool>> keeps_wide_value(Expression source, Type to);
+    Analysed<common::UInt128> wide_constant(Expression source);
+    Checked check_wide_narrowing(Type from, Type to, Expression source);
     Checked overridden(Expression earlier, Expression clause);
     Checked reordered(Name before, Name member, Expression earlier,
                       Expression clause);
