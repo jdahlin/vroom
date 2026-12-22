@@ -618,7 +618,7 @@ VectorLowering::Value VectorLowering::float_lane(Value slot, uint32_t i)
                    .align = 4});
 }
 
-/* [ext:clang_fp_eval_method]: the lanes of a half vector operand as floats,
+/* [impl.clang]: the lanes of a half vector operand as floats,
    in a slot: an operation that keeps excess precision unrounded */
 VectorLowering::Value VectorLowering::float_lanes(Expression e,
                                                   const Vector &shape)
@@ -1434,7 +1434,7 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
                "lowering an assignment to a volatile vector");
     VectorLowering code(*this, b);
     Expression given = e.assigned_operand();
-    /* [ext:clang_fp_eval_method]: a half vector's compound operand kept in
+    /* [impl.clang]: a half vector's compound operand kept in
        float */
     Optional<Value> right_float;
     Value right;

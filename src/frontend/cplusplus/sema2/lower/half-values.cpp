@@ -4,7 +4,7 @@
  * a two-byte object and an expression's value its address.  Arithmetic is
  * made in float and rounded once to the format: by arm64's instructions of
  * _Float16, else by compiler-rt's (libgcc's) functions.  Where clang
- * computes with excess precision ([ext:clang_fp_eval_method], x86-64 for
+ * computes with excess precision ([impl.clang], x86-64 for
  * both, arm64 for __bf16) the operands that are themselves + - * / or
  * unary + - stay in float until something else needs the value.
  */
@@ -20,7 +20,7 @@ using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* [ext:clang_fp_eval_method]: with AVX-512 FP16 a _Float16's arithmetic is
+/* [impl.clang]: with AVX-512 FP16 a _Float16's arithmetic is
    the format's own */
 bool Lowering::excess_precision(WideKind kind)
 {

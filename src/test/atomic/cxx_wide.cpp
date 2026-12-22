@@ -74,13 +74,15 @@ static int sizes()
 }
 
 /* 16 bytes aligned to them, which libatomic's functions of that size take:
-   __float128's arithmetic, which they have none of, and a struct */
+   __float128's arithmetic (where the target has the type), which they have
+   none of, and a struct */
 struct alignas(16) Two {
     long a, b;
 };
 
 static int sixteen()
 {
+#ifdef __SIZEOF_FLOAT128__
     _Atomic(__float128) q = 1.5;
     if (__c11_atomic_fetch_add(&q, (__float128)2, 5) != 1.5 || q != 3.5)
         return 1;
@@ -90,6 +92,7 @@ static int sixteen()
         __atomic_fetch_min(&plain, (__float128)1, 5) != 4 || plain != 1 ||
         __atomic_fetch_max(&plain, (__float128)7, 5) != 1 || plain != 7)
         return 2;
+#endif
     Two two = {1, 2}, out, next = {3, 4};
     __atomic_exchange(&two, &next, &out, 5);
     if (out.b != 2 || two.a != 3 ||
