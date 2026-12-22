@@ -344,17 +344,16 @@ Value Lowering::address_value(uint64_t bits, Location at, FunctionBuilder &b)
     return b.offset(base, address.offset());
 }
 
-/* the object of class or array type at `to` given the kept object
-   `block`: a copy of a read-only one of this unit */
+/* the object of class or array type at `to` given the first `size` bytes of
+   the kept object `block`: a copy of a read-only one of this unit */
 void Lowering::copy_constant(uint32_t block, Value to, Location at,
-                             FunctionBuilder &b)
+                             FunctionBuilder &b, uint64_t size)
 {
     ConstantView kept = context.constants.kept(block);
     Type type = context.bound_type(kept.type);
     if (auto c = type.as_class(); c && c->is_empty())
         return;
     uint32_t alignment = context.layout(type)->alignment;
-    uint32_t size = kept.size;
     OwnedArray<uint64_t> null_members;
     null_data_members(type, 0, null_members);
     bool zero = null_members.empty();
@@ -370,8 +369,8 @@ void Lowering::copy_constant(uint32_t block, Value to, Location at,
         /* (the assembler's local prefix: no symbol of the object file) */
         OwnedBuffer name;
         print(name.get(), ".L__const.", block);
-        Symbol made = back_end.object(name.data(), name.size(), size, alignment,
-                                      true, ObjectLinkage::Internal);
+        Symbol made = back_end.object(name.data(), name.size(), kept.size,
+                                      alignment, true, ObjectLinkage::Internal);
         copied_objects[block] = made;
         contents(made, kept, at);
     }

@@ -67,7 +67,9 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                 template_attributes(written, *pattern_of, true, effects);
             !checked)
             return checked;
-    if (!(effects.symbol.without_alignment() == SymbolAttributes()))
+    SymbolAttributes rest = effects.symbol.without_alignment();
+    rest.trivial_abi = false;
+    if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);
     SyntaxElement among = class_among;
     class_among = {};
@@ -86,6 +88,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     aligned.alignment = after.symbol.alignment;
     aligned.dependent_alignment = after.symbol.dependent_alignment;
     aligned.packed = after.symbol.packed;
+    aligned.trivial_abi = after.symbol.trivial_abi;
     if (aligned.dependent_alignment && effects.symbol.dependent_alignment)
         return context.not_yet(written, "dcl.align",
                                "a second dependent alignment");
@@ -147,9 +150,8 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
     return done;
 }
 
-/* what ClassLayout does not place yet: a virtual table pointer or a
-   bit-field without its alignment ([ext:gnu_attributes] packed,
-   #pragma pack) */
+/* what ClassLayout does not place yet: a virtual table pointer without its
+   alignment ([ext:gnu_attributes] packed, #pragma pack) */
 Checked DeclarationRules::close_layout(Class defined)
 {
     SymbolAttributes of_class = defined.symbol_attributes();
@@ -169,12 +171,6 @@ Checked DeclarationRules::close_layout(Class defined)
             return context.not_yet(member->where(), "ext:gnu_attributes",
                                    "a data member whose type has another "
                                    "alignment");
-        if (!member->bit_width())
-            continue;
-        if (of_class.alignment_limit || of_class.packed ||
-            member->symbol_attributes().packed)
-            return context.not_yet(member->where(), "ext:gnu_attributes",
-                                   "a packed bit-field");
     }
     return done;
 }
@@ -1038,7 +1034,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     SyntaxElement own_attributes;
     VirtualSpecifiers virtuals{
         .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
-    if (!member.is_token() && !gnu)
+    if (!member.is_token() &&
+        (!gnu || MemberDeclarator::accepts(member.kind())))
         MemberDeclarator(member).visit(Overloaded{
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
@@ -1059,7 +1056,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "a placeholder type");
         return;
     }
-    if (!attributes(context, own_attributes, AttributeSubject::DataMember))
+    AttributeEffects own;
+    if (!attributes(context, own_attributes, AttributeSubject::DataMember,
+                    own) ||
+        (!parts.bit_field && !no_effects(context, own)))
         return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member
        (neither is a variable: [basic.pre]/6) */
@@ -1075,11 +1075,12 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     if (parts.bit_field) {
-        if (!attributes(context, flags.attributes,
-                        AttributeSubject::DataMember) ||
-            !no_effects(context, flags.effects))
+        own.merge(flags.effects);
+        if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
+                        own) ||
+            !gnu_declarator(context, gnu, own) || !bit_field_effects(own))
             return;
-        (void)bit_field(parts, type, flags);
+        (void)bit_field(parts, type, flags, own.symbol);
         return;
     }
     /* (a recovery point, as each member declarator below: its failure is
@@ -1174,6 +1175,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
     /* (a mode is in the type) */
     SymbolAttributes asked = meaning->effects.symbol;
+    bool overlapping = asked.no_unique_address;
+    asked.no_unique_address = false;
     if (!(asked.without_alignment() == SymbolAttributes()) &&
         !no_effects(context, meaning->effects))
         return;
@@ -1192,6 +1195,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             return;
         member_declared->add_symbol_attributes(context, asked);
     }
+    if (member_declared && overlapping)
+        member_declared->mark_overlapping(context);
     if (member_declared && flags.alias_alignment) {
         SymbolAttributes of_type;
         of_type.alias_alignment = flags.alias_alignment;
@@ -1207,6 +1212,26 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
 }
 
+/* what the attributes of a bit-field ask of it: packed and aligned */
+Checked DeclarationRules::bit_field_effects(const AttributeEffects &effects)
+{
+    const SymbolAttributes &asked = effects.symbol;
+    if (asked.no_unique_address)
+        return context.ill_formed(effects.at, "dcl.attr.nouniqueaddr",
+                                  "'no_unique_address' attribute only applies "
+                                  "to non-bit-field non-static data members");
+    /* [dcl.align]/1: "An alignment-specifier may be applied to a variable or
+       to a class data member, but it shall not be applied to a bit-field" */
+    if (asked.alignas_)
+        return context.ill_formed(effects.at, "dcl.align",
+                                  "'alignas' attribute cannot be applied to a "
+                                  "bit-field");
+    if (asked.dependent_alignment || effects.mode || effects.vector.at ||
+        !(asked.without_alignment() == SymbolAttributes()))
+        return no_effects(context, effects);
+    return done;
+}
+
 /*
  * [class.bit]/1:
  *
@@ -1217,7 +1242,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
  * bit-field."  clang's messages
  */
 Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
-                                    Type type, const DeclSpecifiers &flags)
+                                    Type type, const DeclSpecifiers &flags,
+                                    const SymbolAttributes &asked)
 {
     SyntaxElement id = parts.declarator;
     /* /2: "A declaration for a bit-field that omits the identifier
@@ -1292,6 +1318,7 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
     if (!declared)
         return declared.failure();
     context.make_bit_field(*declared, static_cast<uint8_t>(width));
+    declared->add_symbol_attributes(context, asked);
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
         context.mark_member_initialized(*context.scope().owner()->as_class());

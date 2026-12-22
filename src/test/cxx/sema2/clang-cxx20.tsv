@@ -386,8 +386,8 @@ SemaCXX/cxx2a-initializer-aggregates.cpp#6	not-yet	dcl.init.aggr
 SemaCXX/cxx2a-initializer-aggregates.cpp#7	not-yet	dcl.init.aggr
 SemaCXX/cxx2a-lambda-default-ctor-assign.cpp	agree
 SemaCXX/cxx2a-lambda-equals-this.cpp	agree
-SemaCXX/cxx2a-ms-no-unique-address.cpp	not-yet	dcl.attr.nouniqueaddr
-SemaCXX/cxx2a-ms-no-unique-address.cpp#2	not-yet	dcl.attr.nouniqueaddr
+SemaCXX/cxx2a-ms-no-unique-address.cpp	agree
+SemaCXX/cxx2a-ms-no-unique-address.cpp#2	agree
 SemaCXX/cxx2a-no-unique-address.cpp	not-parsed
 SemaCXX/cxx2a-nttp-printing.cpp	not-yet	temp.names
 SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	agree
@@ -428,7 +428,7 @@ SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.const
 SemaCXX/gh53815.cpp	not-yet	over.over
 SemaCXX/gh65522.cpp	not-yet	temp.names
 SemaCXX/gnu-constexpr-computed-goto.cpp	agree
-SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	dcl.attr.nouniqueaddr
+SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	ext:clang_type_traits
 SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	dcl.spec.auto
 SemaCXX/implicit-special-member-deprecated.cpp	not-yet	expr.cond
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	dcl.enum
@@ -474,7 +474,7 @@ SemaCXX/paren-list-init-expr.cpp	agree
 SemaCXX/pr62174.cpp	not-yet	temp.expl.spec
 SemaCXX/pr64462.cpp	not-yet	dcl.spec.auto
 SemaCXX/pr98102.cpp	agree
-SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.attr.grammar
+SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
 SemaCXX/recovery-expr-type.cpp	not-yet	dcl.attr.grammar
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	not-yet	over.literal
@@ -693,7 +693,7 @@ src/test/cxx/sema/gram/clang-expression-traits.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-ext-vector-typedef.cpp	agree
 src/test/cxx/sema/gram/clang-gnu-traits.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-is-convertible-abstract.cpp	agree
-src/test/cxx/sema/gram/clang-layout-compatible.cpp	not-yet	dcl.attr.nouniqueaddr
+src/test/cxx/sema/gram/clang-layout-compatible.cpp	agree
 src/test/cxx/sema/gram/clang-literal-union.cpp	agree
 src/test/cxx/sema/gram/clang-nothrow-convertible.cpp	agree
 src/test/cxx/sema/gram/clang-pointer-interconvertible.cpp	agree

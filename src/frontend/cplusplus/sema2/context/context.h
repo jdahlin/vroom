@@ -394,6 +394,9 @@ class Context : public Diagnostics
     /* ... or a substitution of one is under way: the declarations met are
        the specialization's, no longer the template's */
     bool instantiating = false;
+    /* a class has asked for trivial_abi: what follows from it for another
+       is looked for only then */
+    bool has_trivial_abi = false;
     /* [temp.res]/8: a template's definition is being analysed, whose types
        and names may depend on its parameters */
     bool in_template() const;
@@ -632,12 +635,14 @@ class Context : public Diagnostics
        instantiated": those of the classes a program makes objects of are,
        at its end ([impl.clang]).  `c` is one, and so are its bases and its
        members' classes; they are listed in the order marked */
+    /* [intro.object]/7: a data member of it is potentially-overlapping */
+    void mark_overlapping_member(Class c);
     /* [class.mem]/10: a member of it has a default member initializer */
     void mark_member_initialized(Class c);
     /* [special]/1: `c`'s implicit copy and move members are declared from
        here on; false: they were */
     bool mark_copies_declared(Class c);
-    void set_nontrivial_for_calls(Class c, bool nontrivial);
+    void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
     void mark_constructed(Class c, Location at, bool destroyed = true);
     uint32_t constructed_count() const;

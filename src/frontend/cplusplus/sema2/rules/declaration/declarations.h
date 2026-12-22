@@ -931,7 +931,9 @@ class DeclarationRules
     Checked base_clause(Class derived, BaseClause written);
     Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
-                      const DeclSpecifiers &flags);
+                      const DeclSpecifiers &flags,
+                      const SymbolAttributes &asked);
+    Checked bit_field_effects(const AttributeEffects &effects);
     /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
        object of `type`, the class of the class-specifier
        `specifiers.anonymous`: a member of the class being defined, or a

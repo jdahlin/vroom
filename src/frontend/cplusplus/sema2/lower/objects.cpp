@@ -72,6 +72,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         /* (an unnamed bit-field is ignored, as clang does) */
         if (member && member->bit_width() && member->name() == Name(0))
             continue;
+        /* (the bytes that hold its bits, not its type's) */
+        if (member && member->is_packed_bit_field()) {
+            uint32_t bits = uint32_t{member->bit_shift()} + member->bit_width();
+            for (uint32_t byte = 0; byte * 8 < bits; byte++)
+                out.append({.offset = base + member->offset() + byte,
+                            .scalar = Scalar::U8});
+            continue;
+        }
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
     }
@@ -226,7 +234,7 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
                                  bool extended, FunctionBuilder &b,
-                                 Optional<BaseSubobject> base)
+                                 Optional<BaseSubobject> base, bool overlapping)
 {
     if (points_to_member_function(initializer.type())) {
         member_function_pointer(initializer, at, b);
@@ -274,11 +282,14 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     }
     /* a base's tail padding may hold what comes after it
-       ([abi:class-types], its nvsize) */
+       ([abi:class-types], its nvsize), as an overlapping member's (its
+       dsize) */
+    uint64_t whole = layout.size;
     if (base)
         layout.size = c->nonvirtual_size();
+    else if (overlapping)
+        layout.size = c->data_size();
     if (initializer.is_call()) {
-
         (void)call(initializer, b, at);
         return;
     }
@@ -292,24 +303,34 @@ void Lowering::initialize_object(Expression initializer, Value at,
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
     case ExpressionKind::ValueInitialize:
-        /* (a base's tail padding is not its own: [abi:class-types]) */
+        zero_initialize(type, layout.size, at, b);
         if (base) {
-            b.fill(at, layout.alignment, 0, layout.size);
             default_initialize(*c, at, b, base);
             return;
         }
-        zero_initialize(type, at, b);
         default_initialize(type, at, b);
         return;
     case ExpressionKind::BitCast:
+        if (layout.size != whole) {
+            Value made = temporary(type, b);
+            bit_cast_object(initializer, made, b);
+            b.copy(at, layout.alignment, made, layout.alignment, layout.size);
+            return;
+        }
         bit_cast_object(initializer, at, b);
         return;
     /* [expr.const]/13: an immediate invocation's object */
     case ExpressionKind::Constant:
         copy_constant(static_cast<uint32_t>(initializer.constant()), at,
-                      initializer.where(), b);
+                      initializer.where(), b, layout.size);
         return;
     case ExpressionKind::StatementExpression:
+        if (layout.size != whole) {
+            refuse(initializer.where(), "ext:gnu_statement_expression",
+                   "lowering a statement expression that makes a "
+                   "potentially-overlapping subobject");
+            return;
+        }
         (void)statement_expression(initializer, b, at);
         return;
     case ExpressionKind::LvalueToRvalue: {
@@ -333,10 +354,10 @@ void Lowering::initialize_object(Expression initializer, Value at,
        value of the right operand" */
     case ExpressionKind::Comma:
         discarded(initializer.left(), b);
-        initialize_object(initializer.right(), at, false, b);
+        initialize_object(initializer.right(), at, false, b, base, overlapping);
         return;
     case ExpressionKind::Conditional:
-        initialize_conditional(initializer, at, b);
+        initialize_conditional(initializer, at, b, base, overlapping);
         return;
     default:
         refuse(initializer.where(), "dcl.init",

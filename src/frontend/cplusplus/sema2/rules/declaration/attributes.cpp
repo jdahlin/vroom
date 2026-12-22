@@ -120,9 +120,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "dcl.attr.nodiscard", true),
     rule("noreturn", AttributeMeaning::Hint, standard | vendor, function,
          "functions", "dcl.attr.noreturn"),
-    /* [dcl.attr.nouniqueaddr]/2: a member that may overlap another, which
-       class layout does not do yet */
-    rule("no_unique_address", AttributeMeaning::NotAnalysed, standard,
+    rule("no_unique_address", AttributeMeaning::NoUniqueAddress, standard,
          subject_bit(AttributeSubject::DataMember),
          "non-bit-field non-static data members", "dcl.attr.nouniqueaddr"),
     /* [dcl.attr.fallthrough]/1 (also clang's and GCC's), [dcl.attr.likelihood]/1:
@@ -301,6 +299,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,
          anything, "", "temp.expl.spec", true),
+    rule("trivial_abi", AttributeMeaning::TrivialAbi, vendor,
+         subject_bit(AttributeSubject::Class), "classes", "ext:gnu_attributes",
+         true),
     rule("dllexport", AttributeMeaning::Exported, vendor, anything, "",
          "ext:microsoft_declspec", true),
     rule("dllimport", AttributeMeaning::Imported, vendor, anything, "",
@@ -586,6 +587,13 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         effects.symbol.target = *features;
         return done;
     }
+    case AttributeMeaning::TrivialAbi:
+        effects.symbol.trivial_abi = true;
+        context.has_trivial_abi = true;
+        return done;
+    case AttributeMeaning::NoUniqueAddress:
+        effects.symbol.no_unique_address = true;
+        return done;
     case AttributeMeaning::Packed:
         if (a.arguments)
             return context.not_yet(a.name, "ext:gnu_attributes",
@@ -751,6 +759,19 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         break;
     case AttributeMeaning::Imported:
         if (!context.is_windows())
+            return done;
+        if (effects)
+            return effect(context, a, r, *effects);
+        break;
+    /* (Microsoft's calls destroy every parameter where they are defined) */
+    case AttributeMeaning::TrivialAbi:
+        if (effects && !context.is_windows())
+            return effect(context, a, r, *effects);
+        break;
+    /* [impl.clang]: "unknown attribute 'no_unique_address' ignored" with
+       Microsoft's layout, whose own is msvc::no_unique_address */
+    case AttributeMeaning::NoUniqueAddress:
+        if (context.is_windows())
             return done;
         if (effects)
             return effect(context, a, r, *effects);

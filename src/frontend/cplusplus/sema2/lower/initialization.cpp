@@ -122,7 +122,8 @@ void Lowering::end_elements(const ElementLoop &loop, FunctionBuilder &b)
    value of the type or the glvalue a reference is bound to; `extended`:
    a temporary bound to a reference in it lives as long as the object */
 void Lowering::initialize(Type type, Expression initializer, Value at,
-                          bool extended, FunctionBuilder &b, uint32_t alignment)
+                          bool extended, FunctionBuilder &b, uint32_t alignment,
+                          bool overlapping)
 {
     /* [expr.prim.lambda.capture]/15: an array captured by copy, its elements
        trivially copyable (LambdaRules::by_copy) */
@@ -134,7 +135,8 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         return;
     }
     if (held_in_memory(type) || type.as_array()) {
-        initialize_object(initializer, at, extended, b);
+        initialize_object(initializer, at, extended, b, none_value,
+                          overlapping);
         return;
     }
     Optional<Scalar> scalar = scalar_of(type);
@@ -477,7 +479,7 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
         if (held_in_memory(member.type()) || member.type().as_array())
             aligned_object(member);
         initialize(member.type(), initializer, at, extended, b,
-                   alignment_in(member, 16));
+                   alignment_in(member, 16), member.is_overlapping());
         return;
     }
     store_bit_field(member, at, expression(initializer, b),

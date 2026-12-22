@@ -355,8 +355,8 @@ ObjectLayout ClassLayout::member_layout(DataMember member,
     bool packed = asked.packed;
     if (c.symbol_attributes().packed) {
         auto of = member.type().as_class();
-        packed =
-            !of || of->is_pod_for_layout() || of->symbol_attributes().packed;
+        packed = packed || !of || of->is_pod_for_layout() ||
+                 of->symbol_attributes().packed;
     }
     if (packed)
         layout.alignment = 1;
@@ -369,11 +369,15 @@ bool ClassLayout::place_member(DataMember member)
     auto natural = context.layout(member.type());
     if (!natural)
         return false;
-    ObjectLayout layout = member_layout(member, *natural);
-    alignment = std::max(alignment, layout.alignment);
     pod = pod && member.is_pod_for_layout();
     if (member.bit_width()) {
-        place_bit_field(member, layout);
+        place_bit_field(member, *natural);
+        return true;
+    }
+    ObjectLayout layout = member_layout(member, *natural);
+    alignment = std::max(alignment, layout.alignment);
+    if (member.is_overlapping()) {
+        place_overlapping(member, layout);
         return true;
     }
     uint64_t offset = 0;
@@ -384,9 +388,12 @@ bool ClassLayout::place_member(DataMember member)
             offset = free_offset(elements->type, offset, layout.alignment,
                                  elements->count, elements->type.size(), true);
     }
-    /* (a member's empty subobjects are not recorded: each later member
-       begins past its end, and only the bases, placed before, can share
-       an offset with them) */
+    /* (a member's empty subobjects matter to the members that may share
+       an offset with them alone: each other one begins past its end) */
+    if (elements && c.has_overlapping_members())
+        for (uint64_t i = 0; i < elements->count && !too_many; i++)
+            record_empty(elements->type, offset + i * elements->type.size(),
+                         true);
     holds = holds || (elements && elements->type.holds_empty());
     member.place(context, offset);
     data_bits = std::max(data_bits, (offset + layout.size) * 8);
@@ -394,19 +401,76 @@ bool ClassLayout::place_member(DataMember member)
     return true;
 }
 
+/* "If D is a potentially-overlapping data member of class type ...": an
+   empty one at offset 0 or, on a component type conflict, from dsize(C) on,
+   as an empty base; another from dsize(C) on, which it raises by its own
+   dsize alone (a union's all at 0) */
+void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
+{
+    Class type = *member.type().as_class();
+    uint64_t offset = 0;
+    if (!union_) {
+        offset = aligned(data_bytes(), layout.alignment);
+        if (type.is_empty() && !conflicts(type, 0, true))
+            offset = 0;
+        offset = free_offset(type, offset, layout.alignment, 1, 0, true);
+    }
+    record_empty(type, offset, true);
+    holds = holds || type.holds_empty();
+    member.place(context, offset);
+    if (type.is_empty()) {
+        size = std::max(size, offset + layout.size);
+        /* [impl.clang]: a bit-field after it begins a byte */
+        data_bits = data_bytes() * 8;
+        return;
+    }
+    /* (data_size() counts an empty virtual base past the data, [impl.clang]
+       which does not here) */
+    uint64_t own = type.data_size();
+    if (type.has_virtual_bases())
+        own = type.nonvirtual_size();
+    for (BaseClass base : type.virtual_bases())
+        if (!base.base.is_empty())
+            own = std::max(own, base.offset + base.base.nonvirtual_size());
+    data_bits = std::max(data_bits, (offset + own) * 8);
+    size = std::max(size, data_bytes());
+    padded_size = std::max(padded_size, offset + layout.size);
+}
+
 /* "the bit-field is allocated as required by the base C ABI": "at the
    next available bit" when it fits in a unit of its type's size aligned
    to it, else at the next such unit (its width is at most its type's:
-   [class.bit]) */
-void ClassLayout::place_bit_field(DataMember member, ObjectLayout layout)
+   [class.bit]).  [ext:gnu_attributes], [impl.clang]: a packed one at the
+   next bit, whatever unit it ends in; aligned(N) moves one that fits;
+   under #pragma pack there is no padding but for an N within its limit,
+   and packed changes nothing of what the class is aligned to */
+void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
     uint8_t width = member.bit_width();
-    uint64_t unit = layout.size * 8;
+    uint64_t unit = natural.size * 8;
+    uint32_t asked = member.symbol_attributes().alignment;
+    uint32_t limit = c.symbol_attributes().alignment_limit;
+    bool packed =
+        c.symbol_attributes().packed || member.symbol_attributes().packed;
+    uint64_t of_bits = 1;
+    uint32_t of_class = 1;
+    if (!packed) {
+        of_bits = uint64_t{natural.alignment} * 8;
+        of_class = natural.alignment;
+    }
+    if (limit)
+        of_class = std::min(std::max(natural.alignment, asked), limit);
+    alignment = std::max({alignment, of_class, limited(asked)});
+    of_bits = std::max(of_bits, uint64_t{asked} * 8);
     uint64_t start = 0;
     if (!union_)
         start = data_bits;
-    if (start / unit != (start + width - 1) / unit)
-        start = aligned(start, unit);
+    if (!limit && start % of_bits + width > unit)
+        start = aligned(start, of_bits);
+    else if (asked && (!limit || asked <= limit))
+        start = aligned(start, uint64_t{asked} * 8);
+    if (member.is_packed_bit_field())
+        unit = 8;
     uint64_t unit_start = start / unit * unit;
     member.place_bit_field(context, unit_start / 8,
                            static_cast<uint8_t>(start - unit_start));
@@ -426,7 +490,7 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout layout)
 void ClassLayout::finalize()
 {
     uint64_t data_size = std::max(size, data_bytes());
-    uint64_t total = aligned(data_size, alignment);
+    uint64_t total = aligned(std::max(data_size, padded_size), alignment);
     if (!total)
         total = alignment;
     if (pod)

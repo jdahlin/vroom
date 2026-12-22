@@ -589,6 +589,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                                       .name = written.name});
     }
     SpecialMemberRules(context).prepare_calls(used);
+    if (Checked checked =
+            SpecialMemberRules(context).parameters_destroyed(used);
+        !checked)
+        return checked;
     used.define(context, *made, named, parameter_scope);
     return DeclarationRules(context).finish_return_deduction(used);
 }
@@ -1228,9 +1232,10 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                                              Declaration made, Type type)
 {
     SymbolAttributes of_pattern = pattern.symbol_attributes();
-    if (!of_pattern.asks_alignment())
+    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi)
         return done;
     SymbolAttributes asked;
+    asked.trivial_abi = of_pattern.trivial_abi;
     asked.alignas_ = of_pattern.alignas_;
     asked.alignment = of_pattern.alignment;
     asked.packed = of_pattern.packed;
@@ -1293,6 +1298,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
+        if (member.symbol_attributes().no_unique_address)
+            declared.mark_overlapping(context);
         if (data->anonymous_class()) {
             type->as_class()->become_anonymous(context, declared);
             if (Checked bound = DeclarationRules(context).bind_anonymous(

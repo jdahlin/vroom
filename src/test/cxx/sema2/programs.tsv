@@ -123,7 +123,7 @@ analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	compiles
 anonymous-struct-member-array	compiles
 anonymous-struct-member-constructor	compiles
-anonymous-struct-nontrivial	not-yet	dcl.attr.nouniqueaddr
+anonymous-struct-nontrivial	compiles
 anonymous-struct-template-unused-constructor	compiles
 anonymous-union-flexible	not-yet	ext:gnu_zero_length_array
 anonymous-union-nontrivial-member-constructor	not-yet	dcl.decl
@@ -259,7 +259,7 @@ block-extern-late-namespace-declaration	compiles
 block-extern-variable-defined-later	compiles
 block-linkage	compiles
 block-pointer-declarator	not-yet	ext:clang_blocks
-block-storage-pad	not-yet	dcl.attr.grammar
+block-storage-pad	compiles
 block-storage-reuse	compiles
 block-using-global-operator	compiles
 block_scope_overloads	compiles
@@ -347,7 +347,7 @@ class-template-alignas-declaration	compiles
 class-template-argument	not-yet	temp.arg.nontype
 class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
 class-template-forward-forms	not-yet	dcl.type.elab
-class-template-head-attribute	not-yet	dcl.attr.grammar
+class-template-head-attribute	compiles
 class-template-hidden-declaration	not-yet	ext:gnu_attributes
 class-template-member-default-argument	compiles
 class-template-redeclared-dependent-parameter	not-yet	temp.friend
@@ -384,7 +384,7 @@ class.base.init-delegating-virtual-base	compiles
 class.base.init-direct-and-virtual-base	not-yet	class.copy.ctor
 class.base.init-dmi-value-initialized-noncopyable	compiles
 class.base.init-parenthesized-braced-list	compiles
-class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
+class.base.init-prvalue-call-tail-padding	not-yet	dcl.decl
 class.base.init.aggregate-base	compiles
 class.base.init.array-value	compiles
 class.base.init.base-pack-expansion	not-yet	class.derived
@@ -439,7 +439,7 @@ class.copy.ctor-default-arguments	not-yet	class.copy.ctor
 class.copy.ctor-defaulted-after-move	compiles
 class.copy.ctor-defaulted-move-trivial-member	compiles
 class.copy.ctor-empty-class-constant-copy	compiles
-class.copy.ctor-empty-overlapping-member	not-yet	dcl.attr.nouniqueaddr
+class.copy.ctor-empty-overlapping-member	compiles
 class.copy.ctor-implicit-memberwise	compiles
 class.copy.ctor-implicit-move-beside-forwarding-template	not-yet	dcl.decl
 class.copy.ctor-implicit-move-trivial-base	compiles
@@ -520,7 +520,7 @@ class.mi-vtables-thunks-variants	compiles
 class.mi-xvalue-to-virtual-base	compiles
 class.pre-injected-name-hides-base	compiles
 class.pre-unnamed-class-with-bases	compiles
-class.prop-empty-no-unique-address	not-yet	dcl.attr.nouniqueaddr
+class.prop-empty-no-unique-address	compiles
 class.protected-qualified-member-template-call	not-yet	expr.prim.id.unqual
 class.qual-constructor-of-member-of-explicit-specialization	compiles
 class.qual-using-constructor-name	compiles
@@ -645,7 +645,7 @@ constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	compiles
 constexpr-generic-lambda-pending	compiles
 constexpr-implicit-default-local	compiles
-constexpr-implicit-destructor-anonymous-struct	not-yet	dcl.attr.nouniqueaddr
+constexpr-implicit-destructor-anonymous-struct	compiles
 constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
@@ -770,7 +770,7 @@ copy-constructor-nested-list	compiles
 copy-through-conversion-to-ref	compiles
 copy-versus-conversion	compiles
 cpp.pragma-diagnostic-parser-group	compiles
-cpp.pragma-pack-bit-field	not-yet	ext:gnu_attributes
+cpp.pragma-pack-bit-field	not-yet	class.bit
 crtp-default-member-initializer	not-yet	temp.inst
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	not-yet	temp.mem.func
@@ -848,7 +848,7 @@ dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
 dcl.init.aggr-designated-argument	compiles
 dcl.init.aggr-empty-aggregate-not-a-candidate	not-yet	class.copy.ctor
-dcl.init.aggr-empty-overlapping-member-copy	not-yet	dcl.attr.nouniqueaddr
+dcl.init.aggr-empty-overlapping-member-copy	compiles
 dcl.init.aggr-member-default-call	not-yet	class.local
 dcl.init.aggr-member-default-names-member	compiles
 dcl.init.aggr-member-initializer-naming-members	compiles
@@ -1028,10 +1028,10 @@ elementwise-scalar-saturation	compiles
 elementwise-sqrt-vector	compiles
 empty-base-copy-mem-initializer	compiles
 empty-base-of-xvalue	compiles
-empty-member-value-init	not-yet	dcl.attr.nouniqueaddr
+empty-member-value-init	compiles
 empty-pack-base-initializer	not-yet	dcl.decl
 empty-subobjects	compiles
-empty-value-init-overlap	not-yet	dcl.attr.nouniqueaddr
+empty-value-init-overlap	compiles
 enable-if-conditions	not-yet	dcl.attr.grammar
 enable-if-constructor	not-yet	dcl.attr.grammar
 enable-if-preferred	not-yet	dcl.attr.grammar
@@ -1116,7 +1116,7 @@ explicit_pack_not_last	not-yet	temp.variadic
 expr-const-is-constant-evaluated-if	compiles
 expr.ass-braced-compound	compiles
 expr.ass-constant-operand-order	compiles
-expr.ass-empty-member-through-reference	not-yet	dcl.attr.nouniqueaddr
+expr.ass-empty-member-through-reference	compiles
 expr.ass-overloaded-right-operand-first	compiles
 expr.ass-pointer-by-conversion-function	compiles
 expr.call-ellipsis-class-argument-unevaluated	not-yet	basic.lookup.qual
@@ -1244,7 +1244,7 @@ ext.clang-internal-linkage	not-yet	dcl.attr.grammar
 ext.clang-pack-dynamic-class	not-yet	cpp.pragma
 ext.clang-pack-indexing	not-yet	ext.clang
 ext.clang-pragma-attribute-target	compiles
-ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	dcl.attr.nouniqueaddr
+ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	ext:clang_type_traits
 ext.clang-trivially-equality-comparable-class	not-yet	ext:clang_type_traits
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
@@ -1493,7 +1493,7 @@ int128	not-yet	abi:calls
 internal-const-pointer-folded	compiles
 internal-linkage-templates	not-yet	dcl.decl
 intro.object-empty-base-this-in-static-constexpr	compiles
-intro.object.assign-empty-member	not-yet	dcl.attr.nouniqueaddr
+intro.object.assign-empty-member	compiles
 invoke-two-register-result	compiles
 is-assignable-unrelated-class	compiles
 is-constant-evaluated-const-initializer	compiles
@@ -1816,8 +1816,8 @@ new-multidimensional-trivial-class-array	compiles
 new-parenthesized-array-type	not-yet	ext:clang_vla
 new-parenthesized-lone-braced-argument	not-yet	class.copy.ctor
 new-placement-copy	compiles
-no-unique-address-layout	not-yet	dcl.attr.nouniqueaddr
-no-unique-address	not-yet	dcl.attr.nouniqueaddr
+no-unique-address-layout	compiles
+no-unique-address	compiles
 noexcept-complete-class-context	compiles
 noexcept-destructor-call	compiles
 noexcept-later-member	compiles
@@ -1863,7 +1863,7 @@ old-aggregate-array-members	compiles
 old-aggregate-class-arrays	not-yet	expr.cond
 old-alias-pack-partial	not-yet	temp.variadic
 old-alignas-layout	not-yet	class.derived
-old-anonymous-members	not-yet	dcl.attr.nouniqueaddr
+old-anonymous-members	compiles
 old-arith-loops	compiles
 old-array-unknown-bound	compiles
 old-arrow-convert	compiles
@@ -1914,7 +1914,7 @@ old-defaulted-key-dtor	compiles
 old-dependent-member-params	compiles
 old-empty-base-assign	compiles
 old-empty-inline-variable	not-yet	dcl.decl
-old-empty-member-copy	not-yet	dcl.attr.nouniqueaddr
+old-empty-member-copy	compiles
 old-empty-pack-constexpr	not-yet	dcl.decl
 old-enable-if-overloads	not-yet	expr.unary
 old-enum-class-no-conversion	compiles
@@ -2187,7 +2187,7 @@ pack-not-last	not-yet	dcl.name
 pack-one-or-no-initializer	not-yet	dcl.decl
 pack-return-types	not-yet	temp.variadic
 packed-bases	compiles
-packed-bit-fields	not-yet	ext:gnu_attributes
+packed-bit-fields	compiles
 packed-non-pod-layout	compiles
 parameter-decltype-qualified-type	not-yet	basic.lookup.qual
 parameter-pack-expansion-not-last	not-yet	dcl.decl
@@ -2427,10 +2427,12 @@ sema2-namespace-scope	compiles
 sema2-namespace-symbols	compiles
 sema2-noexcept	compiles
 sema2-nullptr	compiles
+sema2-overlapping-members	compiles
 sema2-overload-classes	compiles
 sema2-overload-pointers	compiles
 sema2-overload	compiles
 sema2-overloaded-operators	compiles
+sema2-packed-bit-fields	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles
 sema2-partial-own-arguments	compiles
@@ -2467,6 +2469,7 @@ sema2-thread-local-dynamic	compiles
 sema2-thread-local-units	compiles
 sema2-trailing-return	compiles
 sema2-traits	compiles
+sema2-trivial-abi-calls	compiles
 sema2-type-traits	compiles
 sema2-union-copies	compiles
 sema2-unnamed-class	compiles
@@ -2502,7 +2505,7 @@ sizeof-expressions	not-yet	expr.prim.id.qual
 sizeof-extensions	not-yet	ext:gnu_alignof_expression
 sizeof-flexible-array	not-yet	ext:gnu_zero_length_array
 sizeof-templates	not-yet	temp.names
-sizeof-types	not-yet	dcl.attr.nouniqueaddr
+sizeof-types	not-yet	class.local
 slot-mixed-width-fields	compiles
 source-location-allocation-function	not-yet	ext:clang_source_location
 source-location-stored	not-yet	ext:clang_source_location
@@ -3008,7 +3011,7 @@ trait-deferred-member-class	not-yet	temp.dep.constexpr
 trait-final-standard-layout	compiles
 trait-of-specialization-naming-its-class	compiles
 transparent-union-ignored	compiles
-trivial-abi	not-yet	dcl.attr.grammar
+trivial-abi	not-yet	ext:gnu_attributes
 trivial-base-nonconst-copy	compiles
 trivial-default-beside-template	compiles
 trivial-defaulted-copy-beside-move	compiles
@@ -3144,7 +3147,7 @@ vector-type-overload	compiles
 vir-direct-aggregate-calls	not-yet	class.bit
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles
-vir-direct-always-inline-trivial-abi	not-yet	dcl.attr.grammar
+vir-direct-always-inline-trivial-abi	compiles
 vir-direct-always-inline	compiles
 vir-direct-array-destroyer	compiles
 vir-direct-array-temporary	compiles
@@ -3163,14 +3166,14 @@ vir-direct-avx-class	compiles
 vir-direct-avx-values	compiles
 vir-direct-bit-counts	compiles
 vir-direct-bit-field-lists	not-yet	class.bit
-vir-direct-bit-field-odd-bytes	not-yet	ext:gnu_attributes
+vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	not-yet	class.local
 vir-direct-builtin-conversions	compiles
 vir-direct-builtin-leftovers	not-yet	expr.unary.op
 vir-direct-builtin-values	not-yet	ext.clang
 vir-direct-builtins	not-yet	ext.clang
-vir-direct-by-callee-argument-throws	not-yet	dcl.attr.grammar
+vir-direct-by-callee-argument-throws	compiles
 vir-direct-clear-padding	not-yet	expr.call
 vir-direct-const-statics	compiles
 vir-direct-constant-goto	not-yet	stmt.dcl
@@ -3261,7 +3264,7 @@ vir-direct-thunks	compiles
 vir-direct-tls-extern-unused	compiles
 vir-direct-union-lists	compiles
 vir-direct-union-this	compiles
-vir-direct-unnamed-trivial-abi-parameter	not-yet	dcl.attr.grammar
+vir-direct-unnamed-trivial-abi-parameter	compiles
 vir-direct-unsigned-to-float	compiles
 vir-direct-varargs	not-yet	conv.double
 vir-direct-variadic-definition	compiles

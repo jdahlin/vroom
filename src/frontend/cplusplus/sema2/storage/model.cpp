@@ -2519,10 +2519,23 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    bool empty = data_member_access() == 0 && !is_dynamic();
+    if (is_dynamic() || (data_member_access() && !has_overlapping_members()))
+        return false;
+    bool empty = true;
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
+    /* ([impl.clang]: a member that takes no bytes of its own) */
+    if (data_member_access())
+        for (Declaration d : members())
+            if (auto member = d.as_data_member())
+                empty = empty && member->is_overlapping() &&
+                        member->type().as_class()->is_empty();
     return empty;
+}
+
+bool Class::has_overlapping_members() const
+{
+    return record().overlapping_members;
 }
 
 bool Class::has_constructors() const
@@ -2627,10 +2640,20 @@ bool Class::is_aggregate() const
 Optional<bool> Class::is_nontrivial_for_calls() const
 {
     const auto &stored = record();
+    switch (stored.calls) {
+    case ClassCalls::Trivial:
+        return false;
+    case ClassCalls::Nontrivial:
+        return true;
+    case ClassCalls::Unknown:
+        return none_value;
+    case ClassCalls::Unsettled:
+        break;
+    }
     if (stored.nontrivial_destructor)
         return true;
     if (stored.copies_declared)
-        return stored.nontrivial_calls;
+        return false;
     if (stored.copy_constructor_declared || stored.nontrivial_copy ||
         stored.assignment_declared)
         return none_value;
@@ -2807,6 +2830,21 @@ Type DataMember::element_type() const
     while (auto array = element.as_array())
         element = array->element();
     return element;
+}
+
+bool DataMember::is_overlapping() const
+{
+    return symbol_attributes().no_unique_address && type().as_class();
+}
+
+bool DataMember::is_packed_bit_field() const
+{
+    if (!bit_width())
+        return false;
+    if (symbol_attributes().packed || symbol_attributes().alignment)
+        return true;
+    SymbolAttributes of_class = scope().owner()->symbol_attributes();
+    return of_class.packed || of_class.alignment_limit;
 }
 
 bool DataMember::is_pod_for_layout() const

@@ -1125,7 +1125,9 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             argument);
     if (auto c = type.as_class()) {
         SpecialMemberRules(context).prepare_calls(type);
-        if (c->is_nontrivial_for_calls().value_or(true))
+        /* (trivial_abi's: no one would destroy it) */
+        if (c->is_nontrivial_for_calls().value_or(true) ||
+            c->has_nontrivial_destructor())
             return context.not_yet(place, "expr.call",
                                    "passing an object of a non-trivial class "
                                    "through an ellipsis");

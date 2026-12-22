@@ -41,6 +41,10 @@ enum class AttributeMeaning : uint8_t {
        implementation's) */
     Hint,
     NamesLock,
+    /* clang's trivial_abi, of a class */
+    TrivialAbi,
+    /* [dcl.attr.nouniqueaddr] */
+    NoUniqueAddress,
     /* GNU's packed: a data member or a class's members without padding */
     Packed,
     /* GNU's visibility: of the default visibility, a hint */

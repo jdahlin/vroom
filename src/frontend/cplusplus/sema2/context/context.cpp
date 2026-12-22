@@ -1369,48 +1369,73 @@ static bool repeated_base(Class c)
     return false;
 }
 
+/* [class.prop]/3, a class in the set M(X) of types: `x` holds an object of class `c`
+   that may be at its own address: in its first non-static data member, any
+   of a union's, or one of zero size, or in theirs */
+static bool may_begin_with(Class x, Class c)
+{
+    bool found = false;
+    bool first = true;
+    for (Declaration d : x.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto inner = member->element_type().unqualified().as_class();
+        bool considered = first || x.key() == ClassKey::Union ||
+                          (member->is_overlapping() && inner->is_empty());
+        first = false;
+        if (inner && considered)
+            found = found || Declaration(*inner) == Declaration(c) ||
+                    may_begin_with(*inner, c);
+    }
+    return found;
+}
+
+/* ... "has no element of the set M(S) of types as a base class" */
+static bool base_at_first_member(Class s, Class of)
+{
+    bool found = false;
+    for (BaseClass base : of.bases())
+        found = found || may_begin_with(s, base.base) ||
+                base_at_first_member(s, base.base);
+    return found;
+}
+
+static bool has_data_members(Class c)
+{
+    bool has = c.data_member_access() != 0;
+    for (BaseClass base : c.bases())
+        has = has || has_data_members(base.base);
+    return has;
+}
+
 /* [class.prop]/3: a standard-layout class "has the same access control
    ([class.access]) for all non-static data members", members and base
    classes of standard-layout types, "has all non-static data members and
    bit-fields in the class and its base classes first declared in the same
    class", at most one base class subobject of a type, and no base class
-   of the type of its first non-static data member (M(S), its first
-   member alone here); "has no virtual functions" and no virtual
+   of a type in M(S); "has no virtual functions" and no virtual
    base classes.  Each member's and base's class is complete
    before it, so its answer is already known */
 static bool standard_layout(Class c)
 {
     uint8_t access = c.data_member_access();
     bool standard = (access & (access - 1)) == 0 && !c.is_dynamic();
-    bool first = true;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type e = member->type();
-        while (auto array = e.as_array())
-            e = array->element();
-        auto inner = e.unqualified().as_class();
-        if (inner)
-            standard = standard && inner->is_standard_layout();
-        if (inner && first)
-            for (BaseClass base : c.bases())
-                if (Declaration(base.base) == Declaration(*inner) ||
-                    base.base.derives_from(*inner))
-                    standard = false;
-        first = false;
-    }
-    /* (the classes with non-static data members: itself, and each base
-       that is not empty) */
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().unqualified().as_class())
+                standard = standard && inner->is_standard_layout();
+    /* (the classes with non-static data members: itself and its bases) */
     uint32_t with_members = 0;
     if (access)
         with_members++;
     for (BaseClass base : c.bases()) {
         standard = standard && base.base.is_standard_layout();
-        if (!base.base.is_empty())
+        if (has_data_members(base.base))
             with_members++;
     }
-    return standard && with_members <= 1 && !repeated_base(c);
+    return standard && with_members <= 1 && !repeated_base(c) &&
+           !base_at_first_member(c, c);
 }
 
 void Context::add_base(Class derived, Class base, MemberAccess access,

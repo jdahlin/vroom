@@ -22,6 +22,7 @@
 #include "lambda.h"
 #include "../../context/encodable.h"
 #include "../../context/expression-nodes.h"
+#include "../class/special-members.h"
 #include "../declaration/attributes.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
@@ -66,6 +67,10 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
         return checked.failure();
     Function call = *lambda.call;
     if (Checked checked = CoroutineRules::finish(context, call); !checked)
+        return checked.failure();
+    SpecialMemberRules special(context);
+    special.prepare_calls(call);
+    if (Checked checked = special.parameters_destroyed(call); !checked)
         return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
     return done;

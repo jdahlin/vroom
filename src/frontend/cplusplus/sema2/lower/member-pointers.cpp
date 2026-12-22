@@ -386,12 +386,15 @@ void Lowering::null_data_members(Type type, uint64_t base,
     }
 }
 
-/* the zero-initialized object of `type` at `at`: zero bytes but for its
-   pointers to data members */
-void Lowering::zero_initialize(Type type, Value at, FunctionBuilder &b)
+/* the zero-initialized object of `type` at `at`, `size` bytes of its own:
+   zero bytes but for its pointers to data members; an empty one's byte may
+   be another subobject's */
+void Lowering::zero_initialize(Type type, uint64_t size, Value at,
+                               FunctionBuilder &b)
 {
-    ObjectLayout layout = *context.layout(type);
-    b.fill(at, layout.alignment, 0, layout.size);
+    if (auto c = type.as_class(); c && c->is_empty())
+        return;
+    b.fill(at, context.layout(type)->alignment, 0, size);
     OwnedArray<uint64_t> nulls;
     null_data_members(type, 0, nulls);
     for (uint64_t place : nulls)

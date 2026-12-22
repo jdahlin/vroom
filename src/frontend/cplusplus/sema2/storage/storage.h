@@ -717,6 +717,8 @@ struct Storage {
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
         bool primary_virtual : 1 = false;
+        /* [intro.object]/7: a data member of it is potentially-overlapping */
+        bool overlapping_members : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -758,7 +760,7 @@ struct Storage {
            and its defaulted ones known; [abi:non-trivial-parameters]:
            then, it is non-trivial for the purposes of calls */
         bool copies_declared : 1 = false;
-        bool nontrivial_calls : 1 = false;
+        ClassCalls calls : 2 = ClassCalls::Unsettled;
         /* its copies and assignments are its bytes' and call nothing the
            program declared (known: found once) */
         bool plain_known : 1 = false;

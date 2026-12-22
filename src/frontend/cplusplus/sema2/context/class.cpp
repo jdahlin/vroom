@@ -14,6 +14,19 @@ void Context::member_refused(Class c)
     get_record(c).member_refused = true;
 }
 
+void DataMember::mark_overlapping(Context &context) const
+{
+    SymbolAttributes asked;
+    asked.no_unique_address = true;
+    add_symbol_attributes(context, asked);
+    context.mark_overlapping_member(*scope().owner()->as_class());
+}
+
+void Context::mark_overlapping_member(Class c)
+{
+    get_record(c).overlapping_members = true;
+}
+
 void Context::mark_member_initialized(Class c)
 {
     get_record(c).member_initialized = true;
@@ -26,9 +39,9 @@ bool Context::mark_copies_declared(Class c)
     return !known;
 }
 
-void Context::set_nontrivial_for_calls(Class c, bool nontrivial)
+void Context::set_class_calls(Class c, ClassCalls calls)
 {
-    get_record(c).nontrivial_calls = nontrivial;
+    get_record(c).calls = calls;
 }
 
 void Context::set_plain(Class c, bool plain)

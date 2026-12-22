@@ -1,2 +1,1 @@
-sema2-attributes-not-yet.cpp:5:7: error: -fsema2 does not analyse the attribute 'no_unique_address' yet [dcl.attr.nouniqueaddr]
-sema2-attributes-not-yet.cpp:11:16: error: -fsema2 does not analyse an abi_tag on a declaration other than a namespace yet [abi:mangle.abi-tag]
+sema2-attributes-not-yet.cpp:8:16: error: -fsema2 does not analyse an abi_tag on a declaration other than a namespace yet [abi:mangle.abi-tag]

@@ -640,6 +640,10 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         if (Checked checked = CoroutineRules::finish(context, f); !checked)
             return checked.failure();
         SpecialMemberRules(context).prepare_calls(f);
+        if (Checked checked =
+                SpecialMemberRules(context).parameters_destroyed(f);
+            !checked)
+            return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
         if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
             (!f.object_class() || f.is_constructor()) && !f.specialization() &&

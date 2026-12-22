@@ -1,0 +1,3 @@
+sema2-trivial-abi-dropped.cpp:13:31: warning: 'trivial_abi' cannot be applied to 'Dynamic' [-Wignored-attributes]
+sema2-trivial-abi-dropped.cpp:16:31: warning: 'trivial_abi' cannot be applied to 'Pinned' [-Wignored-attributes]
+sema2-trivial-abi-dropped.cpp:10:37: warning: 'trivial_abi' cannot be applied to 'Dropped' [-Wignored-attributes]
