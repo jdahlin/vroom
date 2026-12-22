@@ -65,6 +65,16 @@ enum class ExpressionKind : uint8_t {
     ConstantProbe,   /* [impl.clang]: __builtin_constant_p, an int prvalue
                         that is no literal ([conv.ptr]/1), of an operand
                         probed again where it is constant-evaluated */
+    BitCast,         /* [ext:clang_bit_cast]: a prvalue whose object
+                        representation is the operand()'s, a prvalue or the
+                        glvalue of a class or an array */
+    OffsetOf,        /* [ext:gnu_offsetof]: a std::size_t constant, a prvalue,
+                        of the unevaluated operand(), the subobject
+                        designated in a DeclaredValue */
+    Constant,        /* [expr.const]/13: what an immediate invocation came
+                        to, in its place, of its type and category
+                        (constant(): ConstantMemory's; the call is its
+                        operand(), which nothing evaluates again) */
     Noexcept,        /* [expr.unary.noexcept]: a bool constant, a prvalue,
                        of an unevaluated operand */
     Enumerator,      /* [expr.prim.id.unqual]/2: an id-expression naming an
@@ -297,6 +307,9 @@ class Expression : public Handle<ExpressionIndex>
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
     uint64_t value() const;
+    /* a Constant's value: a scalar's, a ConstantAddress of a pointer or a
+       glvalue, of a class the block that keeps its object */
+    uint64_t constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
