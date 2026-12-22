@@ -207,6 +207,10 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        complete) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
+    /* [temp.dep.type]/9: a member class of a template's definition that
+       is defined later, as each specialization has it */
+    if (!type.is_complete() && type.is_instantiation_dependent())
+        return dependent;
     if (!type.is_complete() && !context.in_definition_of(*class_)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",

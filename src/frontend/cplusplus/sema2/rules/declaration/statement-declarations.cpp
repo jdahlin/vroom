@@ -135,7 +135,7 @@ DeclarationRules::initialized_variable(const NamedDeclaration &declared,
         type = context.qualified(type, {.const_ = true});
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete() && !type.is_dependent())
+    if (!type.is_complete() && !type.is_instantiation_dependent())
         return context.ill_formed(declared.at, "basic.def",
                                   "variable has incomplete type '{}'", type);
     Variable variable =

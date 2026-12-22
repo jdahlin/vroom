@@ -293,6 +293,9 @@ ExpressionRules::new_values(NewParts parts,
         return context.ill_formed(at, "expr.new",
                                   "cannot allocate function type '{}' with new",
                                   allocated);
+    if (!allocated.is_complete() && allocated.is_instantiation_dependent())
+        return context.not_yet(at, "temp.dep.type",
+                               "new of a member class defined later");
     if (!allocated.is_complete() || allocated.is_void())
         return context.ill_formed(
             at, "expr.new", "allocation of incomplete type '{}'", allocated);

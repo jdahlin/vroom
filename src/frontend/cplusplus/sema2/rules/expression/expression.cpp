@@ -665,13 +665,19 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
 
 /* the punctuator of a unary operator */
 /* [temp.dep.expr]/3: a variable's name; of an array of unknown bound whose
-   initializer is dependent, its type is the instantiation's */
+   initializer is dependent, or a static data member of the current
+   instantiation's, its type is the instantiation's */
 Expression ExpressionRules::variable_name(Expression name, Variable variable)
 {
     auto array = variable.type().as_array();
+    if (!array || array->has_bound())
+        return name;
     auto initializer = variable.initializer();
-    if (!array || array->has_bound() || !initializer ||
-        initializer->kind() != ExpressionKind::Dependent)
+    Optional<Class> member_of;
+    if (auto owner = variable.scope().owner())
+        member_of = owner->as_class();
+    if ((!initializer || initializer->kind() != ExpressionKind::Dependent) &&
+        !(member_of && member_of->is_pattern()))
         return name;
     return context.rebuilt(name, {}, context.dependent_type(), variable);
 }

@@ -304,7 +304,9 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
                                        "variable length array");
             element = inner->element();
         }
-        if (!context.layout(pointee))
+        /* (a member class of a template's definition, defined later,
+           [temp.dep.type]/9: measured for each specialization) */
+        if (!context.layout(pointee) && !pointee.is_instantiation_dependent())
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
                                       "incomplete type '{}'",

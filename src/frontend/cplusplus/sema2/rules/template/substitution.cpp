@@ -1149,6 +1149,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         }
         if (instances.empty())
             return pattern;
+        /* (its type, the instantiation's: a bound its definition gives) */
+        if (pattern.is_type_dependent())
+            if (auto variable = declaration(named)->as_variable()) {
+                if (Checked defined =
+                        TemplateRules(context).variable_named(*variable);
+                    !defined)
+                    return defined.failure();
+                return new (context) VariableName(at, *variable);
+            }
         break;
     }
     /* (a closure type's: of the type the instantiation's capture has) */

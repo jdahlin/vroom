@@ -2840,65 +2840,65 @@ sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::keeps_reference_closure	13	lamb
 sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::lambda_escapes	4	lambdas	missing		vcc's warning
 sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::report_lambda_escapes	39	lambdas	missing		vcc's warning
 sema/ext/vcc/lambda-escape.cpp:is_pointer_or_reference	6	lambdas	missing		vcc's warning
-sema/instantiation.cpp:SemanticAnalysis::argument_being_defined	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::bind_specialization_parameters	12	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::bound_signature	9	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::charge_requester	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::choose_pattern	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_for_trait	29	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_instantiation	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_static_member_array	31	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::declare_specialization	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::declare_variable_specialization	71	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::defer_or_define_member	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_class_outside	14	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_deferred_member_class	64	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	replaced	rules/template/instantiation.cpp	define(Enumeration)
-sema/instantiation.cpp:SemanticAnalysis::define_waiting_members	37	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::definition_parameter_count	35	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::deleting_destructor_needs	15	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::dependent_parameter_type	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::early_instantiation_changed	23	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::emitted_functions_needed	55	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::enter_instantiation	87	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::enumerator_value	15	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_record	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_takes_verdict	13	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_verdict	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::implicitly_instantiated_class	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate	373	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_pending	155	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_so_far	11	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiations_specializing	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiations_too_deep	4	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::lambda_error_in_enclosing	20	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::leave_instantiation	44	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_lookup_id	26	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_name	12	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_wanted	98	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::need_specialization_definition	34	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::note_inert_candidates	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::note_search	17	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::parameter_type_constraint	17	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::quiet_definition_failed	35	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::rematch_class_pattern	30	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::require_complete(Optional<sema::Declared>)	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::require_complete(QualifiedType)	7	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_address	16	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_template_name	11	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_value	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_matching_in_progress	18	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_template_name	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_value	27	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specializes_with_member_class	29	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::static_member_destructor_needed	14	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::use_ill_formed	16	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::want_definition	11	templates	unclassified
-sema/instantiation.cpp:clause_parameters	23	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::argument_being_defined	19	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::bind_specialization_parameters	12	templates	replaced	rules/template/substitution.cpp rules/template/instantiation.cpp	a specialization is declared by substituting the template's declaration
+sema/instantiation.cpp:SemanticAnalysis::bound_signature	9	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::charge_requester	21	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::choose_pattern	21	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_for_trait	29	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_instantiation	82	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_static_member_array	31	templates	ported	rules/template/instantiation.cpp rules/expression/expression.cpp rules/template/substitution.cpp	bound from the out-of-class definition; cxx/run/template-incomplete-member
+sema/instantiation.cpp:SemanticAnalysis::declare_specialization	82	templates	replaced	rules/template/substitution.cpp rules/template/instantiation.cpp	a specialization is declared by substituting the template's declaration
+sema/instantiation.cpp:SemanticAnalysis::declare_variable_specialization	71	templates	replaced	rules/template/variable-template.cpp rules/template/explicit-specialization.cpp	symbols of explicit and implicit variable specializations compared with clang
+sema/instantiation.cpp:SemanticAnalysis::defer_or_define_member	82	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_class_outside	14	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_deferred_member_class	64	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	replaced	rules/template/instantiation.cpp	define(Enumeration): where needed; an explicit specialization is its own declaration
+sema/instantiation.cpp:SemanticAnalysis::define_waiting_members	37	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::definition_parameter_count	35	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::deleting_destructor_needs	15	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::dependent_parameter_type	25	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::early_instantiation_changed	23	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::emitted_functions_needed	55	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::enter_instantiation	87	templates	replaced	rules/template/substitution.cpp	no global analysis state to save: Substitution, Diagnostics::Reported, ImmediateAccess, LinkageSpecified
+sema/instantiation.cpp:SemanticAnalysis::enumerator_value	15	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_record	8	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_takes_verdict	13	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_verdict	21	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::implicitly_instantiated_class	8	templates	replaced	rules/template/instantiation.cpp	define(Enumeration): where needed; an explicit specialization is its own declaration
+sema/instantiation.cpp:SemanticAnalysis::instantiate	373	templates	replaced	rules/template/argument-deduction.cpp rules/template/substitution.cpp rules/template/instantiation.cpp	declaration by substitution, body by use/define, default arguments by function_default_argument; compared case by case
+sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	replaced	rules/template/instantiation.cpp	instantiate_definition, substituted_body: access, depth limit, C linkage, deleted and late-defined templates compared
+sema/instantiation.cpp:SemanticAnalysis::instantiate_pending	155	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::instantiate_so_far	11	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::instantiations_specializing	25	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::instantiations_too_deep	4	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::lambda_error_in_enclosing	20	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::leave_instantiation	44	templates	replaced	rules/template/substitution.cpp	no global analysis state to save: Substitution, Diagnostics::Reported, ImmediateAccess, LinkageSpecified
+sema/instantiation.cpp:SemanticAnalysis::member_definition_lookup_id	26	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::member_definition_name	12	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::member_definition_wanted	98	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::need_specialization_definition	34	templates	replaced	rules/template/instantiation.cpp	use, define: odr-uses are kept and defined at the end of the unit; constexpr at once
+sema/instantiation.cpp:SemanticAnalysis::note_inert_candidates	25	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::note_search	17	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::parameter_type_constraint	17	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::quiet_definition_failed	35	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::rematch_class_pattern	30	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::require_complete(Optional<sema::Declared>)	19	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete
+sema/instantiation.cpp:SemanticAnalysis::require_complete(QualifiedType)	7	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete
+sema/instantiation.cpp:SemanticAnalysis::specialization_address	16	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_template_name	11	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_value	8	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_matching_in_progress	18	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::specialization_template_name	19	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_value	27	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specializes_with_member_class	29	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::static_member_destructor_needed	14	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::use_ill_formed	16	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::want_definition	11	templates	replaced	rules/template/instantiation.cpp	use, define: odr-uses are kept and defined at the end of the unit; constexpr at once
+sema/instantiation.cpp:clause_parameters	23	templates	obsolete		tokens of a declarator, sema1 only
 sema/intro/diagnostics.cpp:DiagnosticConsumer::discard_since	12	diagnostics	unclassified
 sema/intro/diagnostics.cpp:DiagnosticConsumer::issue	5	diagnostics	unclassified
 sema/intro/diagnostics.cpp:DiagnosticConsumer::issue_as	25	diagnostics	unclassified

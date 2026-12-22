@@ -1141,7 +1141,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 TemplateRules(context).complete(type, context.location(id));
             !made)
             return made.failure();
-    if (defines && !type.is_complete() && !type.is_dependent() &&
+    if (defines && !type.is_complete() && !type.is_instantiation_dependent() &&
         !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     if (Checked checked = not_abstract(context, context.location(id), type,
