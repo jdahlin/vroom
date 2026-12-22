@@ -71,6 +71,7 @@ class BuiltInCandidates
                        OwnedArray<Type> &types);
     void pointer_arithmetic(const Operand &l, const Operand &r, bool assigns);
     void member_access(const Operand &l, const Operand &r);
+    void conditional(const Operand &l, const Operand &r);
     Context &context;
     PreprocessingOpOrPunc op;
     Expression left;

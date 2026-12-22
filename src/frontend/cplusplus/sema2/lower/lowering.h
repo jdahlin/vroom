@@ -508,6 +508,17 @@ class Lowering
         Optional<codegen::gen::Value> old_left;
     };
     Optional<AssignmentState> assignment;
+    /* [ext:gnu_conditional_omitted] the operand of the a ?: b being
+       lowered: its value, or the address of the object it designates */
+    struct CommonState {
+        Expression operand;
+        codegen::gen::Value value;
+    };
+    Optional<CommonState> common;
+    /* the common operand of `conditional`, if it has one, lowered for the
+       condition and the second operand to use; the caller restores
+       `common` */
+    void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
     /* the function being lowered may use popcnt */

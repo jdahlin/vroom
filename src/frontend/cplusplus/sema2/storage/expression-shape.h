@@ -1,6 +1,6 @@
 /*
  * expression-shape.h: where an expression record keeps its operands and
- * the declaration it names, by kind, in one fixed order: up to three
+ * the declaration it names, by kind, in one fixed order: up to four
  * operands in fields, then a list.  Reading (Expression::operands,
  * Expression::declaration) and rebuilding a record with other operands
  * (ExpressionRebuilder) both go through it, so the order is written once.
@@ -18,7 +18,7 @@ namespace cplusplus::sema2
 template <class Record> struct ExpressionShape {
     template <class T>
     using Field = std::conditional_t<std::is_const_v<Record>, const T, T>;
-    std::array<Optional<Field<ExpressionIndex> &>, 3> fields;
+    std::array<Optional<Field<ExpressionIndex> &>, 4> fields;
     uint32_t field_count = 0;
     /* the operands after the fields, of a call or a dependent operation */
     Optional<Field<Run<ExpressionIndex>> &> list;
@@ -144,6 +144,9 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         shape.field(p.sequenced.right);
         break;
     case ExpressionKind::Conditional:
+        /* (the common operand first: it is evaluated first) */
+        if (p.choice.omitted)
+            shape.field(p.choice.common);
         shape.field(p.choice.condition);
         shape.field(p.choice.if_true);
         shape.field(p.choice.if_false);

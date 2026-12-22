@@ -610,8 +610,28 @@ static Optional<Expression> captured_by_reference(Expression named)
 }
 
 /* [basic.lval]/1.1: the object or function a glvalue determines */
+Evaluated Evaluator::share_common(Expression conditional)
+{
+    auto operand = conditional.common_operand();
+    if (!operand)
+        return value(0);
+    /* (a call in it may evaluate the same expression) */
+    common = none_value;
+    Evaluated made = value(0);
+    if (operand->is_prvalue())
+        made = prvalue(*operand);
+    else
+        made = locate(*operand, false);
+    if (!made)
+        return made;
+    common = Common{.operand = *operand, .made = made, .high = high_half};
+    return made;
+}
+
 Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
+    if (common && common->operand == glvalue)
+        return common->made;
     switch (glvalue.kind()) {
     case ExpressionKind::Name:
         return locate_name(glvalue);
@@ -710,6 +730,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             return left;
         return locate(glvalue.right(), extend);
     case ExpressionKind::Conditional: {
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(glvalue); !shared)
+            return shared;
         Evaluated condition = prvalue(glvalue.condition());
         if (!condition)
             return condition;

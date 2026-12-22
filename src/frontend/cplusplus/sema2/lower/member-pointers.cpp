@@ -172,6 +172,11 @@ void Lowering::member_function_pointer(Expression e, Value at,
         member_function_pointer(e.right(), at, b);
         return;
     case ExpressionKind::Conditional: {
+        if (e.common_operand()) {
+            refuse(e.where(), "ext:gnu_conditional_omitted",
+                   "lowering a ?: of a pointer to member function");
+            return;
+        }
         ConditionalPaths paths = begin_conditional(e, b);
         for (bool first : {true, false}) {
             member_function_pointer(conditional_arm(e, paths, first, b), at, b);

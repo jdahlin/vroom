@@ -733,6 +733,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_logical_and() const;
     /* a Conditional's condition and its two operands */
     Expression condition() const;
+    /* [ext:gnu_conditional_omitted] the operand of a ?: b, evaluated once */
+    Optional<Expression> common_operand() const;
     Expression if_true() const;
     Expression if_false() const;
     /* an Assignment's object (an lvalue), the value it is given (of a

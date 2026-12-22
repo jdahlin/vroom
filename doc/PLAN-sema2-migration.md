@@ -221,6 +221,83 @@ current; it is where work resumes.
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
   sema1's lines judged done, 94,130 unclassified.
 
+## Conditional operator and composite types
+
+One composite pointer type ([expr.type]/3) for every user: conditional,
+relational, equality, three-way, pointers to members
+(`rules/conversion/composite-types.cpp`).  The cv-combined type and
+reference-compatibility of similar types ([conv.qual], [dcl.init.ref]/4)
+live there too and replace the copies in the casts and reference binding.
+[expr.cond] is `rules/expression/conditional-operator.cpp`.  It decides once:
+both operands of the node are already of the result's type and value
+category (copy-initialized, bound, converted), so constant evaluation and
+lowering only choose one.  GNU `a ?: b` is the same node with a `common`
+operand, evaluated once, which the condition and the second operand are
+made of (as an assignment's right operand is shared); a substitution keeps
+it shared.  [impl.clang], where clang differs from n4861, is followed: a
+cv-qualified difference of glvalue bit-fields gives a prvalue (/3 is not
+applied), a sequence of /4 is formed to no array or function type, an array
+level whose bound differs adds `const` in a composite type.
+
+### Checklist
+
+Mark: [x] implemented and probed, valid and invalid, against clang;
+[ ] not yet; [-] another feature (named).
+
+Composite types ([expr.type]/3-4, [conv.qual])
+- [ ] C1 null pointer constants and std::nullptr_t: with pointers, members,
+  each other
+- [ ] C2 cv void* with object and void pointers; no void* with a function
+  pointer
+- [ ] C3 noexcept function pointer with function pointer; member function
+  pointers of related classes
+- [ ] C4 base and derived class pointers (ambiguous, inaccessible, unrelated)
+- [ ] C5 cv-combined multi-level pointers; not similar is ill-formed
+- [ ] C6 arrays of known and unknown bound at any level
+- [ ] C7 pointers to members: same and derived classes, data, function,
+  cv and multi-level member types
+
+Operators that use them
+- [ ] U1 `==` `!=` of pointers, pointers to members, nullptr_t
+- [ ] U2 `<` `>` `<=` `>=`: pointers, function pointers (warning), no null
+  pointer constant, no member pointer
+- [ ] U3 `<=>` of pointers and arrays, enumerations, bool, narrowing; no
+  function, member or null pointers
+- [ ] U4 class operands: built-in candidates of comparisons with composite
+  pointer types
+
+[expr.cond]
+- [ ] E1 /1 condition contextually converted to bool (class, nullptr,
+  errors)
+- [ ] E2 /2 void and throw operands (class, bit-field and lvalue others)
+- [ ] E3 /3, /5 bit-fields: result bit-field, promotion, `&`, sizeof,
+  reference binding, assignment
+- [ ] E4 /4 conversion sequences between class operands: related classes,
+  cv, lvalue, xvalue, prvalue targets, conversion functions, constructors,
+  ambiguity, both directions
+- [ ] E5 /4 [dcl.init.ref] glvalues differing in qualification (arrays,
+  noexcept, multi-level pointers)
+- [ ] E6 /5 glvalue results (scalar, class, array, function), value category
+- [ ] E7 /6 built-in candidates for class operands: arithmetic, pointer,
+  member pointer, scoped enumeration; ambiguity
+- [ ] E8 /7 arrays, functions, lvalue-to-rvalue, usual arithmetic
+  conversions, enumerations, pointers, members, nullptr_t; errors
+- [ ] E9 class prvalue results: copy or move of a glvalue operand, elision
+  of prvalues, deleted and inaccessible constructors
+- [ ] E10 overloaded and braced operands
+- [ ] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, evaluated once
+- [ ] E12 vector conditions and vector operands
+
+Dependence, evaluation, lowering
+- [ ] D1 type- and value-dependent operands; instantiation
+- [ ] D2 constant evaluation: every form, only the chosen operand
+- [ ] D3 temporaries only in the branch taken, their destructors, lifetime
+  extension by a reference
+- [ ] D4 narrowing and constant conversions through a conditional
+- [ ] D5 lowering at -O0 and -O2: values, glvalues, class objects, member
+  pointers, bit-fields
+- [ ] D6 mangling `qu` in signatures; `-fsema2` diagnostics of sema1
+
 ## Dependent names
 
 One representation for a name written where lookup waits for the

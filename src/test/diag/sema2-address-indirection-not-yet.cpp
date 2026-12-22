@@ -5,4 +5,3 @@ int h(int);
 long h(long);
 int (*hp)(int) = h;            /* [over.over]: an overload set's address */
 int a[3];
-const int (*ca)[3] = &a;       /* [conv.qual]: through an array */

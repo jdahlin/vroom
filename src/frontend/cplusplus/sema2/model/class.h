@@ -486,6 +486,9 @@ class DataMember : public Declaration
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */
 Optional<DataMember> designated_bit_field(Expression lvalue);
+/* [expr.cond]/5: the glvalue is a bit-field: of a conditional, when either
+   operand is, which has no one field */
+bool designates_bit_field(Expression glvalue);
 /* ... a data member declared with a typedef-name of another alignment than
    its type's (SymbolAttributes::alias_alignment) */
 bool designates_realigned(Expression lvalue);

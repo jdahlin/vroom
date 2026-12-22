@@ -520,6 +520,18 @@ class Evaluator
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;
     Optional<Assignment> assigning;
+    /* [ext:gnu_conditional_omitted] the operand of the a ?: b being
+       evaluated: its value, or the address of the object it designates */
+    struct Common {
+        Expression operand;
+        Evaluated made;
+        uint64_t high;
+    };
+    Optional<Common> common;
+    /* the common operand of `conditional`, if it has one, evaluated for
+       the condition and the second operand to use; the caller restores
+       `common` */
+    Evaluated share_common(Expression conditional);
     Optional<Initializing> initializing;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
     static constexpr uint32_t depth_limit = 512;

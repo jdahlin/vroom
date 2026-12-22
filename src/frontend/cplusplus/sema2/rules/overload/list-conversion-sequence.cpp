@@ -67,6 +67,11 @@ Analysed<Sequence> ConversionSequenceRules::list_elements(Expression list,
     Sequence worst;
     worst.form = Sequence::Form::Standard;
     worst.target = element;
+    /* (an array of unknown bound takes the list's size, and there is no
+       array of none) */
+    if (auto array = to.as_array();
+        array && !array->has_bound() && list.argument_count() == 0)
+        return Sequence{};
     if (with_empty) {
         ScratchFrame<Expression> none(context.scratch);
         Expression empty = new (context) BracedListNode(list.where(), none);

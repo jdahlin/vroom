@@ -28,8 +28,7 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
 
 /* [conv.qual]/3: whether a prvalue of the pointer type `from` converts to
    the pointer type `to` by a qualification conversion (or is the same
-   type); none through an array level, which the model does not compare
-   yet */
+   type); none through an array level of a variable or dependent bound */
 Optional<bool> qualification_convertible(Type from, Type to);
 
 /* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated

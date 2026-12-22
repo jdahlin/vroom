@@ -135,30 +135,25 @@ struct PostIncrementExpression : ExpressionNode {
     }
 };
 
-/* [expr.cond]: `condition` ? `if_true` : `if_false`, the operands already
-   of the result's type and value category */
+/* [expr.cond]: `condition` ? `if_true` : `if_false`, of the type `result`
+   and `category`, which the operands are already (but for a
+   throw-expression, [expr.cond]/2.1, and the cv-qualifiers of class
+   prvalues).  [ext:gnu_conditional_omitted]: `common`, evaluated first and
+   once, which the condition and `if_true` are made of */
 struct ConditionalChoice : ExpressionNode {
     template <class At>
     ConditionalChoice(At at, Expression condition, Expression if_true,
-                      Expression if_false)
-        : ExpressionNode(at, if_true.type(), if_true.category(),
-                         ExpressionKind::Conditional,
+                      Expression if_false, Type result, ValueCategory category,
+                      Optional<Expression> common = {})
+        : ExpressionNode(at, result, category, ExpressionKind::Conditional,
                          {.choice = {.condition = condition.index(),
                                      .if_true = if_true.index(),
                                      .if_false = if_false.index()}})
     {
-    }
-    /* [expr.cond]/2.1: of a throw-expression and `other`, whose type and
-       category the result has */
-    template <class At>
-    ConditionalChoice(At at, Expression condition, Expression if_true,
-                      Expression if_false, Expression other)
-        : ExpressionNode(at, other.type(), other.category(),
-                         ExpressionKind::Conditional,
-                         {.choice = {.condition = condition.index(),
-                                     .if_true = if_true.index(),
-                                     .if_false = if_false.index()}})
-    {
+        if (common) {
+            record.payload.choice.common = common->index();
+            record.payload.choice.omitted = true;
+        }
     }
 };
 

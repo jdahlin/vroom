@@ -270,13 +270,12 @@ class ExpressionRules
                                                Expression right);
     Failed incompatible_object(Location at, const char *spelling, bool arrow,
                                Type pointer, Type object);
-    Analysed<Optional<Type>>
-    composite_member_pointer(Location at, Expression &left, Expression &right);
-    Optional<Type> common_class(Type a, Type b);
-    Analysed<Expression> member_pointer_comparison(Location at,
-                                                   BinaryOperator op,
-                                                   Expression left,
-                                                   Expression right);
+    Analysed<Optional<Type>> composite_converted(Location at, Expression &left,
+                                                 Expression &right);
+    /* == != < > <= >= of pointers, pointers to members and
+       std::nullptr_t */
+    Analysed<Expression> pointer_comparison(Location at, BinaryOperator op,
+                                            Expression left, Expression right);
     Analysed<Expression> member_pointer_cast(Location at, Type result,
                                              Expression value,
                                              WrittenCast kinds);
@@ -396,8 +395,24 @@ class ExpressionRules
                                       Expression right);
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
-    /* [expr.cond] */
+    /* [expr.cond] (conditional-operator.cpp) */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Analysed<Expression> omitted_conditional_values(Location at,
+                                                    Location question,
+                                                    Expression first,
+                                                    Expression second);
+    Checked match_class_operands(Location question, Expression &if_true,
+                                 Expression &if_false);
+    Checked conditional_candidates(Location question, Expression &if_true,
+                                   Expression &if_false);
+    Analysed<Type> conditional_prvalues(Location at, Location question,
+                                        Expression &if_true,
+                                        Expression &if_false);
+    Analysed<Expression> conditional_converted(Location at, Expression operand,
+                                               Type parameter);
+    Expression glvalue_of_type(Location at, Expression made, Type to);
+    Failed incompatible_operands(Location question, Expression if_true,
+                                 Expression if_false);
     /* [over.match.oper]/3: which functions are candidates, and how: named
        operator `name`, as rewritten candidates (/3.4), of the operands
        reversed; members of class `of` or none */
@@ -439,7 +454,8 @@ class ExpressionRules
     Analysed<Expression> conditional_values(Location at, Location question,
                                             Expression condition,
                                             Expression if_true,
-                                            Expression if_false);
+                                            Expression if_false,
+                                            Optional<Expression> common = {});
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        or enumeration type, as the call of the operator function overload

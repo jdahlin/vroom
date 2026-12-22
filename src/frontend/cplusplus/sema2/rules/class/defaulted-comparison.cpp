@@ -814,7 +814,8 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
         if (!unordered)
             return unordered.failure();
         Expression last = new (context)
-            ConditionalChoice(at, **greater, *otherwise, *unordered);
+            ConditionalChoice(at, **greater, *otherwise, *unordered,
+                              otherwise->type(), otherwise->category());
         otherwise = last;
     }
     auto if_less = categories.value(at, returns, "less");
@@ -827,10 +828,11 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
     auto if_equal = categories.value(at, returns, equal_name);
     if (!if_equal)
         return if_equal.failure();
-    Expression ordered =
-        new (context) ConditionalChoice(at, **less, *if_less, *otherwise);
+    Expression ordered = new (context) ConditionalChoice(
+        at, **less, *if_less, *otherwise, if_less->type(), if_less->category());
     Expression all =
-        new (context) ConditionalChoice(at, **equal, *if_equal, ordered);
+        new (context) ConditionalChoice(at, **equal, *if_equal, ordered,
+                                        if_equal->type(), if_equal->category());
     auto made = InitializationRules(context).copy_initialize(
         Type::of_class(returns), all);
     if (!made)

@@ -11,6 +11,7 @@
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
+#include "../conversion/composite-types.h"
 
 namespace cplusplus::sema2
 {
@@ -179,9 +180,11 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
-    if (x.as_member_pointer() || y.as_member_pointer())
-        return member_pointer_comparison(at, op, *a, *b);
-    bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
+    bool members = x.as_member_pointer() || y.as_member_pointer();
+    if (members && !compares(op))
+        return invalid_operands(at, left, right);
+    bool pointers =
+        members || x.as_pointer() || y.as_pointer() || x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
         return pointer_operation(at, op, *a, *b);
@@ -248,24 +251,13 @@ static bool same_unqualified(Type a, Type b)
     return a.unqualified() == b.unqualified();
 }
 
-/* [expr.eq]/3: a null pointer constant, of std::nullptr_t or integral */
-static bool is_null(Expression e)
-{
-    return e.type().unqualified() ==
-               Type::fundamental(FundamentalType::StdNullptrT) ||
-           (e.type().is_integral() && e.is_null_pointer_constant());
-}
-
-/* [expr.type]/3: the composite pointer type of two pointers or a pointer
-   and a null pointer constant, each operand converted to it (of pointers
-   to the same type but for cv-qualifiers, or to void, so far) */
+/* [expr.add]/1, /2, /5: + and - of a pointer; the comparisons */
 Analysed<Expression> ExpressionRules::pointer_operation(Location at,
                                                         BinaryOperator op,
                                                         Expression left,
                                                         Expression right)
 {
     Type x = left.type().unqualified();
-    Type y = right.type().unqualified();
     Type difference = Type::fundamental(context.difference_type());
     if (op == BinaryOperator::Add || op == BinaryOperator::Subtract) {
         /* [expr.add]/1: "For addition, either both operands shall have
@@ -332,51 +324,99 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
         return new (context) BinaryExpression(at, op, pointer, offset,
                                               pointer.type().unqualified());
     }
-    /* [expr.rel]/2, [expr.eq]/2: "The lvalue-to-rvalue, array-to-pointer,
-       function-to-pointer, ... conversions are performed on both operands
-       ... the composite pointer type"; [expr.eq]/3 a null pointer
-       constant converts to the other pointer's type */
+    return pointer_comparison(at, op, left, right);
+}
+
+/* [expr.rel]/3, [expr.eq]/3, /4: == != of pointers, pointers to members
+   and std::nullptr_t, and < > <= >= of pointers, brought to their
+   composite pointer type ([expr.type]/3) */
+Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
+                                                         BinaryOperator op,
+                                                         Expression left,
+                                                         Expression right)
+{
+    Type x = left.type().unqualified();
+    Type y = right.type().unqualified();
     Type boolean = Type::fundamental(FundamentalType::Bool);
     bool equality =
         op == BinaryOperator::Equal || op == BinaryOperator::NotEqual;
-    /* [expr.eq]/3: two prvalues of std::nullptr_t compare equal */
-    Type null = Type::fundamental(FundamentalType::StdNullptrT);
-    if (equality && x == null && y == null)
-        return new (context) BinaryExpression(at, op, left, right, boolean);
-    if (x == null && y == null)
-        return invalid_operands(at, left, right);
-    if (is_null(left) && is_null(right))
-        return context.not_yet(at, "expr.eq",
-                               "a comparison of two null pointer constants");
-    if (is_null(left) && y.as_pointer()) {
-        if (!equality)
+    if (!equality) {
+        /* /2: "The converted operands shall have arithmetic, enumeration,
+           or pointer type": no null pointer conversion applies (DR583) */
+        if (x.as_pointer() && is_null_pointer_operand(right) &&
+            !y.as_pointer() &&
+            y != Type::fundamental(FundamentalType::StdNullptrT))
+            return context.ill_formed(at, "expr.rel",
+                                      "ordered comparison between pointer "
+                                      "and zero ('{}' and '{}')",
+                                      left.type(), right.type());
+        if (y.as_pointer() && is_null_pointer_operand(left) &&
+            !x.as_pointer() &&
+            x != Type::fundamental(FundamentalType::StdNullptrT))
+            return context.ill_formed(at, "expr.rel",
+                                      "ordered comparison between pointer "
+                                      "and zero ('{}' and '{}')",
+                                      left.type(), right.type());
+        if (!x.as_pointer() || !y.as_pointer())
             return invalid_operands(at, left, right);
-        Expression converted = new (context)
-            ConversionExpression(left, y, ConversionKind::NullPointer);
-        return new (context)
-            BinaryExpression(at, op, converted, right, boolean);
     }
-    if (is_null(right) && x.as_pointer()) {
-        if (!equality)
-            return invalid_operands(at, left, right);
-        Expression converted = new (context)
-            ConversionExpression(right, x, ConversionKind::NullPointer);
-        return new (context) BinaryExpression(at, op, left, converted, boolean);
+    /* [impl.clang]: a function pointer is compared for equality with a
+       void pointer, converted to it */
+    if (equality && x.as_pointer() && y.as_pointer()) {
+        Type a = x.as_pointer()->pointee();
+        Type b = y.as_pointer()->pointee();
+        if (a.is_void() && b.as_function_type()) {
+            right = new (context)
+                ConversionExpression(right, x, ConversionKind::Pointer);
+            y = x;
+        } else if (b.is_void() && a.as_function_type()) {
+            left = new (context)
+                ConversionExpression(left, y, ConversionKind::Pointer);
+            x = y;
+        }
     }
-    auto p = x.as_pointer();
-    auto q = y.as_pointer();
-    if (!p || !q)
+    bool pointer = x.as_pointer() || y.as_pointer() || x.as_member_pointer() ||
+                   y.as_member_pointer() ||
+                   x == Type::fundamental(FundamentalType::StdNullptrT) ||
+                   y == Type::fundamental(FundamentalType::StdNullptrT);
+    Optional<Type> composite;
+    if (pointer) {
+        auto made = composite_converted(at, left, right);
+        if (!made)
+            return made.failure();
+        composite = *made;
+    }
+    if (!composite) {
+        if (x.as_pointer() && y.as_pointer())
+            return context.ill_formed(at, "expr.type",
+                                      "comparison of distinct pointer types "
+                                      "('{}' and '{}')",
+                                      x, y);
         return invalid_operands(at, left, right);
-    Type a = p->pointee();
-    Type b = q->pointee();
-    /* (pointers that differ in the cv-qualifiers of what they point to,
-       or one to void: the same address compared) */
-    bool same = same_unqualified(a, b) || a.is_void() || b.is_void();
-    if (!same)
-        return context.not_yet(at, "expr.type",
-                               "a composite pointer type of distinct "
-                               "pointees");
+    }
     return new (context) BinaryExpression(at, op, left, right, boolean);
+}
+
+/* [expr.type]/3: `left` and `right` converted to their composite pointer
+   type, which is the answer; none when there is none */
+Analysed<Optional<Type>> ExpressionRules::composite_converted(Location at,
+                                                              Expression &left,
+                                                              Expression &right)
+{
+    auto composite = composite_pointer_type(context, left, right);
+    if (!composite || !*composite)
+        return composite;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto l = initialization.copy_initialize(**composite, left);
+    if (!l)
+        return l.failure();
+    auto r = initialization.copy_initialize(**composite, right);
+    if (!r)
+        return r.failure();
+    left = *l;
+    right = *r;
+    return composite;
 }
 
 /* [expr.sub]/1: "The expression E1[E2] is identical (by definition) to

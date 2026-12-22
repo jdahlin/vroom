@@ -62,6 +62,8 @@ FundamentalType ConversionRules::promoted(Expression prvalue) const
        is /6's) */
     if (prvalue.kind() == ExpressionKind::LvalueToRvalue &&
         prvalue.type().is_integral() && type != FundamentalType::Bool)
+        /* [impl.clang]: not of a conditional of bit-fields, which clang
+           does not take for one here */
         if (auto field = designated_bit_field(prvalue.operand())) {
             unsigned width = field->bit_width();
             unsigned int_width = context.width(FundamentalType::Int);
@@ -129,13 +131,11 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
     return FundamentalType::UnsignedInt;
 }
 
-/* [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
-   cv-combined type of T1 and T2 is T2": of two pointer types, each level
-   below the top adds cv-qualifiers only, and where one adds any, every
-   level between it and the top is const; the types below the pointers
-   are the same (none: an array at one level of both, [conv.qual]/1's
-   array levels, which come later; an array at one only is no similar
-   type) */
+/* [conv.qual]/3: a prvalue of the pointer (or pointer to member) type
+   `from` converts to `to` when their cv-combined type is `to`: at each
+   level below the top cv-qualifiers are added only, and where one is
+   added, or the bound of an array level is dropped, every level between it
+   and the top is const; the types below are the same */
 Optional<bool> qualification_convertible(Type from, Type to)
 {
     bool const_above = true;
@@ -154,8 +154,24 @@ Optional<bool> qualification_convertible(Type from, Type to)
         } else {
             break;
         }
-        if (from.as_array() && to.as_array())
-            return none_value;
+        /* (an array's cv-qualifiers are its elements', compared below) */
+        for (;;) {
+            auto a = from.as_array();
+            auto b = to.as_array();
+            if (!a || !b)
+                break;
+            if (from == to)
+                return true;
+            if (a->is_variable() || b->is_variable() ||
+                a->has_dependent_bound() || b->has_dependent_bound())
+                return none_value;
+            if (b->has_bound() && (!a->has_bound() || a->bound() != b->bound()))
+                return false;
+            if (a->has_bound() != b->has_bound() && !const_above)
+                return false;
+            from = a->element();
+            to = b->element();
+        }
         if (from.as_array() || to.as_array())
             return false;
         CvQualifiers cv1 = from.qualifiers();

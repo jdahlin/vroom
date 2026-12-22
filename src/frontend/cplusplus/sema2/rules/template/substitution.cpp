@@ -1450,7 +1450,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
             return made.failure();
         changed = changed || !(*made == child);
         substituted.append(*made);
-        if (assignment && child == pattern.assigned_operand())
+        if ((assignment && child == pattern.assigned_operand()) ||
+            (pattern.kind() == ExpressionKind::Conditional &&
+             pattern.common_operand() == child))
             shared = SharedOperand{.from = child, .to = *made};
     }
     return of_operands(pattern, substituted, changed);
@@ -2140,6 +2142,9 @@ Substitution::dependent(Expression pattern,
         return expressions.member_pointer_values(at, op != 0, operands[0],
                                                  operands[1]);
     case DependentForm::Conditional:
+        if (op != 0)
+            return expressions.omitted_conditional_values(at, at, operands[0],
+                                                          operands[1]);
         return expressions.conditional_values(at, at, operands[0], operands[1],
                                               operands[2]);
     case DependentForm::Subscript:

@@ -56,7 +56,7 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
             return e.failure();
         /* [expr.sizeof]/1: "The sizeof operator shall not be applied to
            ... an lvalue that designates a bit-field" */
-        if (!e->is_prvalue() && designated_bit_field(*e))
+        if (designates_bit_field(*e))
             return context.ill_formed(at, "expr.sizeof",
                                       "invalid application of 'sizeof' to "
                                       "bit-field");

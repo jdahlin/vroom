@@ -1,1 +1,0 @@
-sema2-address-indirection-not-yet.cpp:8:22: error: -fsema2 does not analyse a qualification conversion through an array yet [conv.qual]

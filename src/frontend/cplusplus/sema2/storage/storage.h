@@ -372,9 +372,12 @@ struct Storage {
             Run<ExpressionIndex> operands;
             VectorOperator op{};
         };
-        /* Conditional: the condition and the operands */
+        /* Conditional: the condition and the operands, and of GNU a ?: b
+           the operand evaluated once */
         struct Choice {
             ExpressionIndex condition, if_true, if_false;
+            ExpressionIndex common;
+            bool omitted = false;
         };
         /* Dependent: the operation, its operator and its operands */
         struct DependentOperation {

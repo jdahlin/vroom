@@ -17,10 +17,6 @@ namespace cplusplus::sema2
    class `from` */
 bool derived_to_base(Type from, Type to);
 
-/* [dcl.init.ref]/4: `t1` an array of unknown bound and `t2` an array of the
-   same elements but for cv */
-bool similar_arrays(Context &context, Type t1, Type t2);
-
 /* [impl.clang]: a string-literal converted to a pointer to
    its character type without const, which no standard conversion does and
    clang allows with a warning */

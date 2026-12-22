@@ -331,6 +331,9 @@ Evaluated Evaluator::discard(Expression e)
             return discard(e.right());
         }
         if (e.kind() == ExpressionKind::Conditional) {
+            Restore<Optional<Common>> restore(common, common);
+            if (Evaluated shared = share_common(e); !shared)
+                return shared;
             Evaluated condition = prvalue(e.condition());
             if (!condition)
                 return condition;
@@ -366,6 +369,10 @@ Evaluated Evaluator::node(Expression e)
 {
     /* (the right operand of the assignment being evaluated, evaluated
        before its object) */
+    if (common && common->operand == e) {
+        high_half = common->high;
+        return common->made;
+    }
     if (assigning && assigning->operand == e) {
         high_half = assigning->right_high;
         return value(assigning->right);
@@ -507,6 +514,9 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Conditional: {
         if (e.type().is_void() || e.type().as_class())
             return discard(e);
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(e); !shared)
+            return shared;
         Evaluated condition = prvalue(e.condition());
         if (!condition)
             return condition;

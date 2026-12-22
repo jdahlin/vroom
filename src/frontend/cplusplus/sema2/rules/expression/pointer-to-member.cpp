@@ -1,8 +1,7 @@
 /*
  * pointer-to-member.cpp: pointers to members: &C::m ([expr.unary.op]/3,
- * /4), the operators .* and ->* ([expr.mptr.oper]), and the operations
- * that bring two of them to their composite pointer type ([expr.type]/3)
- * or cast one ([expr.static.cast]/12, [expr.reinterpret.cast]/10).  Ported
+ * /4), the operators .* and ->* ([expr.mptr.oper]), and the operations that
+ * cast one ([expr.static.cast]/12, [expr.reinterpret.cast]/10).  Ported
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
@@ -367,109 +366,6 @@ Failed ExpressionRules::incompatible_object(Location at, const char *spelling,
                               "left hand operand to {} must be {} compatible "
                               "with the right hand operand, but is '{}'",
                               spelling, what, object);
-}
-
-/*
- * [expr.type]/3: the composite pointer type of two operands one of which
- * is a pointer to member: the other's when it is a null pointer constant;
- * else a pointer to member of the more derived of the two classes, of the
- * cv-combined member type, or of the potentially-throwing function type.
- * None when there is none; `left` and `right` converted to it.
- */
-Analysed<Optional<Type>>
-ExpressionRules::composite_member_pointer(Location at, Expression &left,
-                                          Expression &right)
-{
-    Type x = left.type().unqualified();
-    Type y = right.type().unqualified();
-    Optional<Type> composite;
-    auto a = x.as_member_pointer();
-    auto b = y.as_member_pointer();
-    if (a && right.is_null_pointer_constant()) {
-        composite = x;
-    } else if (b && left.is_null_pointer_constant()) {
-        composite = y;
-    } else if (a && b) {
-        Optional<Type> class_ = common_class(a->class_type(), b->class_type());
-        if (!class_)
-            return Optional<Type>();
-        Type u = a->member_type();
-        Type v = b->member_type();
-        auto f = u.as_function_type();
-        auto g = v.as_function_type();
-        if (u == v) {
-            composite = context.member_pointer_to(*class_, u);
-        } else if (f && g) {
-            /* one of them noexcept, the other the same but for that */
-            if (f->is_noexcept() &&
-                context.pointer_to_throwing(*f) == context.pointer_to(v))
-                composite = context.member_pointer_to(*class_, v);
-            else if (g->is_noexcept() &&
-                     context.pointer_to_throwing(*g) == context.pointer_to(u))
-                composite = context.member_pointer_to(*class_, u);
-        } else if (!f && !g) {
-            if (u.as_array() || v.as_array())
-                return context.not_yet(at, "expr.type",
-                                       "a composite pointer type of members "
-                                       "of array type");
-            Type p =
-                context.member_pointer_to(*class_, u.qualified(v.qualifiers()));
-            if (u.unqualified() == v.unqualified())
-                composite = p;
-            else if (u.as_pointer() && v.as_pointer())
-                return context.not_yet(at, "expr.type",
-                                       "a composite pointer type of members "
-                                       "of distinct pointer types");
-        }
-    }
-    if (!composite)
-        return composite;
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto l = initialization.copy_initialize(*composite, left);
-    if (!l)
-        return l.failure();
-    auto r = initialization.copy_initialize(*composite, right);
-    if (!r)
-        return r.failure();
-    left = *l;
-    right = *r;
-    return composite;
-}
-
-/* the more derived of two reference-related classes ([dcl.init.ref]/4) */
-Optional<Type> ExpressionRules::common_class(Type a, Type b)
-{
-    if (a == b)
-        return a;
-    auto c = a.as_class();
-    auto d = b.as_class();
-    if (!c || !d)
-        return none_value;
-    if (d->derives_from(*c))
-        return b;
-    if (c->derives_from(*d))
-        return a;
-    return none_value;
-}
-
-/* [expr.eq]/4: == and != of pointers to members brought to their composite
-   pointer type; no other binary operator takes one ([expr.rel]/2) */
-Analysed<Expression>
-ExpressionRules::member_pointer_comparison(Location at, BinaryOperator op,
-                                           Expression left, Expression right)
-{
-    if (op != BinaryOperator::Equal && op != BinaryOperator::NotEqual)
-        return invalid_operands(at, left, right);
-    Expression a = left;
-    Expression b = right;
-    auto composite = composite_member_pointer(at, a, b);
-    if (!composite)
-        return composite.failure();
-    if (!*composite)
-        return invalid_operands(at, left, right);
-    return new (context) BinaryExpression(
-        at, op, a, b, Type::fundamental(FundamentalType::Bool));
 }
 
 /* whether a cast from `from` to `to` keeps the member's cv-qualifiers

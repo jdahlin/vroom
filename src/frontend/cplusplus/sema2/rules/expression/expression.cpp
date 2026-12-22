@@ -849,7 +849,7 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
                                    "has another alignment");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
-        if (auto field = designated_bit_field(operand))
+        if (designates_bit_field(operand))
             return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
         if (designates_lane(operand))

@@ -111,8 +111,8 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
     auto wanted = referent.as_array();
     bool whole = array && wanted;
     if (whole)
-        whole =
-            array->element().unqualified() == wanted->element().unqualified();
+        whole = context.unqualified(array->element()) ==
+                context.unqualified(wanted->element());
     else if (!array && !wanted)
         whole = declared.unqualified() == referent.unqualified();
     return {.type = referent,

@@ -49,7 +49,7 @@ static bool is_ordering(PreprocessingOpOrPunc op)
 /* what a binary operator's candidates are formed by: the arithmetic
    operator a compound assignment applies */
 struct Applied {
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op = PreprocessingOpOrPunc::Plus;
     bool assigns = true;
 };
 
@@ -321,6 +321,28 @@ void BuiltInCandidates::member_access(const Operand &l, const Operand &r)
         }
 }
 
+/* /25: "For every pair of promoted arithmetic types L and R ... LR
+   operator?:(bool, L, R)"; /26: "For every type T, where T is a pointer,
+   pointer-to-member, or scoped enumeration type ... T operator?:(bool, T,
+   T)" */
+void BuiltInCandidates::conditional(const Operand &l, const Operand &r)
+{
+    for (Type first : l.arithmetic)
+        for (Type second : r.arithmetic)
+            add(first, second);
+    OwnedArray<Type> types;
+    pointer_types(l, r, types);
+    for (const Operand *operand : {&l, &r}) {
+        for (Type t : operand->member_pointers)
+            add_once(types, t);
+        for (Type t : operand->enumerations)
+            if (t.is_scoped_enumeration())
+                add_once(types, t);
+    }
+    for (Type t : types)
+        add(t, t);
+}
+
 /* /11-/18, /18-/24: the candidates of a binary operator */
 void BuiltInCandidates::binary(const Operand &l, const Operand &r)
 {
@@ -339,6 +361,10 @@ void BuiltInCandidates::binary(const Operand &l, const Operand &r)
         applied.op == PreprocessingOpOrPunc::BarBar) {
         Type boolean = Type::fundamental(FundamentalType::Bool);
         add(boolean, boolean);
+        return;
+    }
+    if (op == PreprocessingOpOrPunc::Question) {
+        conditional(l, r);
         return;
     }
     bool subscript = applied.op == PreprocessingOpOrPunc::LeftBracket;

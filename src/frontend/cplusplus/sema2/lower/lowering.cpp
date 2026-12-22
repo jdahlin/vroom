@@ -1882,6 +1882,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* (an assignment's right operand, emitted before its object) */
     if (assignment && assignment->operand == e)
         return assignment->right;
+    if (common && common->operand == e)
+        return common->value;
     /* (a pointer to member function's value is its object's address) */
     if (points_to_member_function(e.type()) && held_in_memory(e.type())) {
         Value object = temporary(e.type(), b);
@@ -2181,8 +2183,28 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
                    .is_volatile = glvalue.type().is_volatile()});
 }
 
+void Lowering::share_common(Expression conditional, FunctionBuilder &b)
+{
+    auto operand = conditional.common_operand();
+    if (!operand)
+        return;
+    /* (lowering it may meet the same expression) */
+    common = none_value;
+    Value value;
+    if (!operand->is_prvalue())
+        value = address(*operand, b);
+    else if (points_to_member_function(operand->type()))
+        refuse(operand->where(), "ext:gnu_conditional_omitted",
+               "lowering a ?: of a pointer to member function");
+    else
+        value = expression(*operand, b);
+    common = CommonState{.operand = *operand, .value = value};
+}
+
 Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
 {
+    Restore<Optional<CommonState>> restore(common, common);
+    share_common(e, b);
     if (auto chosen = chosen_operand(e)) {
         if (what == Chosen::Address)
             return address(*chosen, b);
@@ -2239,6 +2261,8 @@ Optional<Expression> Lowering::chosen_operand(Expression e)
 
 void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 {
+    Restore<Optional<CommonState>> restore(common, common);
+    share_common(e, b);
     if (auto chosen = chosen_operand(e)) {
         discarded(*chosen, b);
         return;
@@ -2256,6 +2280,8 @@ void Lowering::initialize_conditional(Expression e, Value at,
                                       Optional<BaseSubobject> base,
                                       bool overlapping)
 {
+    Restore<Optional<CommonState>> restore(common, common);
+    share_common(e, b);
     if (auto chosen = chosen_operand(e)) {
         initialize_object(*chosen, at, false, b, base, overlapping);
         return;
@@ -2667,6 +2693,8 @@ uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */
 Value Lowering::address(Expression e, FunctionBuilder &b)
 {
+    if (common && common->operand == e)
+        return common->value;
     switch (e.kind()) {
     case ExpressionKind::Name: {
         auto variable = e.named().as_variable();

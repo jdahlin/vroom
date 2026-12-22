@@ -149,6 +149,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::StatementExpression:
         return static_cast<bool>(statement_expression(init, place));
     case ExpressionKind::Conditional: {
+        Restore<Optional<Common>> restore(common, common);
+        if (!share_common(init))
+            return false;
         Evaluated condition = prvalue(init.condition());
         if (!condition)
             return false;

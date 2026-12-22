@@ -124,6 +124,15 @@ Expression Expression::condition() const
                        .choice.condition};
 }
 
+Optional<Expression> Expression::common_operand() const
+{
+    auto choice =
+        home->expressions[slot].of(ExpressionKind::Conditional).choice;
+    if (!choice.omitted)
+        return none_value;
+    return Expression(*home, choice.common);
+}
+
 Expression Expression::if_true() const
 {
     return {
@@ -3174,14 +3183,29 @@ bool DataMember::is_pod_for_layout() const
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
 {
-    while (lvalue.kind() == ExpressionKind::Assignment)
-        lvalue = lvalue.assigned_object();
+    while (lvalue.kind() == ExpressionKind::Assignment ||
+           (lvalue.kind() == ExpressionKind::Comma && !lvalue.is_prvalue())) {
+        if (lvalue.kind() == ExpressionKind::Assignment)
+            lvalue = lvalue.assigned_object();
+        else
+            lvalue = lvalue.right();
+    }
     if (lvalue.kind() != ExpressionKind::Member)
         return none_value;
     DataMember member = lvalue.accessed_member();
     if (!member.bit_width())
         return none_value;
     return member;
+}
+
+bool designates_bit_field(Expression glvalue)
+{
+    if (glvalue.is_prvalue())
+        return false;
+    if (glvalue.kind() == ExpressionKind::Conditional)
+        return designates_bit_field(glvalue.if_true()) ||
+               designates_bit_field(glvalue.if_false());
+    return static_cast<bool>(designated_bit_field(glvalue));
 }
 
 bool designates_realigned(Expression lvalue)

@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
+#include "../conversion/composite-types.h"
 #include "../expression/expressions.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
@@ -685,7 +686,7 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return initializer;
     if (auto c = initializer.type().as_class())
         return class_copy(*c, initializer);
-    return new (context) LvalueToRvalue{initializer};
+    return prvalue(initializer);
 }
 
 /* [dcl.init]/17.6.2: an object of class `c` copied from an object of it or
@@ -1116,6 +1117,24 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
         return e;
     if (auto c = e.type().as_class())
         return class_copy(*c, e);
+    /* [basic.def.odr]/5: the conversion applied to a conditional is its
+       operands', so that one that names a constant does not odr-use it,
+       and a bit-field is read as the operand chosen is */
+    if (e.kind() == ExpressionKind::Conditional) {
+        std::array arms = {e.if_true(), e.if_false()};
+        for (Expression &arm : arms) {
+            if (arm.kind() == ExpressionKind::Throw)
+                continue;
+            auto read = prvalue(arm);
+            if (!read)
+                return read.failure();
+            arm = *read;
+        }
+        return Expression(new (context) ConditionalChoice(
+            e.where(), e.condition(), arms[0], arms[1],
+            context.unqualified(e.type()), ValueCategory::Prvalue,
+            e.common_operand()));
+    }
     return new (context) LvalueToRvalue{e};
 }
 
@@ -1146,8 +1165,11 @@ Checked InitializationRules::base_conversion(Location at, Class derived,
                                              Class base, bool accessible)
 {
     if (derived.find_base(base).count > 1)
-        return context.not_yet(at, "conv.ptr",
-                               "a conversion to an ambiguous base class");
+        return context.ill_formed(at, "conv.ptr",
+                                  "ambiguous conversion from derived class "
+                                  "'{}' to base class '{}'",
+                                  Type::of_class(derived),
+                                  Type::of_class(base));
     if (!accessible)
         return done;
     return AccessRules(context).base_accessible(at, derived, base);
@@ -1283,17 +1305,6 @@ InitializationRules::member_pointer_conversion(Type declared,
     return new (context) ConversionExpression(*value, destination, kind);
 }
 
-/* [conv.qual]/3: "array of N T" and "array of unknown bound of T" of one
-   element type but for cv: a reference to the second binds to the first */
-bool similar_arrays(Context &context, Type t1, Type t2)
-{
-    auto to = t1.as_array();
-    auto from = t2.as_array();
-    return to && from && !to->has_bound() && !to->is_variable() &&
-           context.unqualified(to->element()) ==
-               context.unqualified(from->element());
-}
-
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
    expression of type 'cv2 T2' as follows" (no class types, whose
    derived-to-base and conversion functions it also covers, and no
@@ -1315,17 +1326,17 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* [dcl.init.ref]/4: "'cv1 T1' is reference-related to 'cv2 T2' if T1
        is similar to T2, or T1 is a base class of T2"; "reference-compatible
        ... if a prvalue of type 'pointer to cv2 T2' can be converted to the
-       type 'pointer to cv1 T1' via a standard conversion sequence"
-       (similar types of the model: the same type but for cv) */
-    bool related = similar_arrays(context, t1, t2) ||
-                   context.unqualified(t1) == context.unqualified(t2);
+       type 'pointer to cv1 T1' via a standard conversion sequence" */
+    bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
-    bool compatible = related && (!cv2.const_ || cv1.const_) &&
-                      (!cv2.volatile_ || cv1.volatile_);
     /* (a function that does not throw is one that may) */
-    if (!related && t1.as_function_type() && t2.as_function_type())
-        compatible = OverloadedAddress(context).compatible(t2, t1);
+    bool compatible = false;
+    if (to_base)
+        compatible =
+            (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+    else
+        compatible = reference_compatible(context, t1, t2);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     if (!initializer.is_prvalue() && designates_realigned(initializer))
@@ -1334,15 +1345,20 @@ InitializationRules::bind_reference(ReferenceType reference,
                                "another alignment");
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2) */
-    if (!initializer.is_prvalue())
-        if (auto field = designated_bit_field(initializer)) {
-            if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+    if (designates_bit_field(initializer)) {
+        if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_)) {
+            /* (a conditional's operands may be two) */
+            if (auto field = designated_bit_field(initializer))
                 return context.ill_formed(initializer.where(), "class.bit",
                                           "non-const reference cannot bind "
                                           "to bit-field '{}'",
                                           field->name());
-            return temporary_bound(t1, initializer, !reference.is_lvalue());
+            return context.ill_formed(initializer.where(), "class.bit",
+                                      "non-const reference cannot bind to "
+                                      "bit-field");
         }
+        return temporary_bound(t1, initializer, !reference.is_lvalue());
+    }
     if (!initializer.is_prvalue() && designates_lane(initializer)) {
         if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
             return context.ill_formed(initializer.where(),

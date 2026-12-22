@@ -37,11 +37,13 @@ bool Lowering::trivially_destructible(Type type)
         return false;
     if (!c->bases().empty() || !declared->body()->statements().empty())
         return false;
-    for (Declaration d : c->members())
-        if (auto member = d.as_data_member();
-            member && !trivially_destructible(member->type()))
-            return false;
-    return true;
+    bool trivial = true;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (member)
+            trivial = trivial && trivially_destructible(member->type());
+    }
+    return trivial;
 }
 
 /* the initializer leaves nothing but zero bytes: elements it repeats are
@@ -210,7 +212,7 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Conditional: {
         uint32_t mark = live.size();
         Value value = address(e, b);
-        if (live.size() != mark)
+        if (!e.is_lvalue() && live.size() != mark)
             refuse(e.where(), "class.temporary",
                    "lowering the lifetime extension of a conditional's "
                    "temporary");
