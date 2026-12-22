@@ -178,6 +178,7 @@ void Lowering::begin_generated()
     result_object = none_value;
     static_locals.resize(0);
     live.resize(0);
+    block_bytes = 0;
     pending_gotos.resize(0);
     function_serial++;
     failed = false;

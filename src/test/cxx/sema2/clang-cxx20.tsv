@@ -632,7 +632,7 @@ SemaTemplate/default-arguments-cxx0x.cpp	not-yet	namespace.udecl
 SemaTemplate/default-member-init.cpp	not-yet	namespace.udecl
 SemaTemplate/defaulted.cpp	not-yet	class.spaceship
 SemaTemplate/deferred-concept-inst.cpp	not-yet	class.mfct
-SemaTemplate/dependent-expr.cpp	not-yet	expr.prim.lambda
+SemaTemplate/dependent-expr.cpp	not-yet	temp.deduct
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	not-yet	dcl.decl
 SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	class.mfct

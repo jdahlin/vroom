@@ -2244,6 +2244,31 @@ Optional<Function> Class::deleting_move_constructor() const
     return handle<Function>(*home, stored.move_constructor);
 }
 
+bool Class::takes_rvalue() const
+{
+    for (Declaration d : members()) {
+        if (auto member = d.as_data_member()) {
+            auto inner = member->element_type().as_class();
+            if (inner && inner->takes_rvalue())
+                return true;
+            continue;
+        }
+        if (auto t = d.as_template(); t && t->pattern())
+            d = *t->pattern();
+        auto f = d.as_function();
+        if (!f || !f->is_constructor() || f->is_defaulted() ||
+            f->parameters().empty())
+            continue;
+        auto first = (*f->parameters().begin()).type.as_reference();
+        if (first && !first->is_lvalue())
+            return true;
+    }
+    bool inherited = false;
+    for (BaseClass base : bases())
+        inherited = inherited || base.base.takes_rvalue();
+    return inherited;
+}
+
 bool Class::has_nontrivial_copy() const
 {
     return record().nontrivial_copy;
@@ -2466,10 +2491,10 @@ Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
 Type Type::transformation(Storage &storage, TypeTransformation which,
                           Type operand)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::Transformation,
-                                       .element = operand.stored(),
-                                       .bound = static_cast<uint32_t>(which)});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Transformation,
+                           .element = operand.stored(),
+                           .bound = static_cast<uint32_t>(which)});
     return bound(storage, StoredType::compound(made));
 }
 

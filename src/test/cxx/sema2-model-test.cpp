@@ -368,11 +368,11 @@ void function_identity(OneClass &x)
     Type f = Type::function_of(x.storage, int_, two);
     VCHECK(f == Type::function_of(x.storage, int_, two));
     VCHECK(!(f == Type::function_of(x.storage, void_, two)));
-    VCHECK(!(f == Type::function_of(x.storage, int_, two, {.variadic = true})));
+    VCHECK(!(f == Type::function_of(x.storage, int_, two, FunctionQualifiers{.variadic = true})));
     VCHECK(!(f == Type::function_of(x.storage, int_, swapped)));
     VCHECK(!(f == Type::function_of(x.storage, int_, one)));
     VCHECK(!(Type::function_of(x.storage, int_, none) ==
-             Type::function_of(x.storage, int_, none, {.variadic = true})));
+             Type::function_of(x.storage, int_, none, FunctionQualifiers{.variadic = true})));
     /* (int*, int) ends in the (int) of `one`: the same last link */
     uint32_t before = x.storage.compound_types.size();
     (void)Type::function_of(x.storage, void_, one);

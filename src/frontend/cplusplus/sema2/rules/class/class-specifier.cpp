@@ -1396,6 +1396,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         declared.mark_destructor_of(context, of);
     else if (constructor_declarator)
         declared.mark_constructor_of(context, of);
+    /* [class.copy.ctor]/1, /2: "or else all other parameters have default
+       arguments" */
+    if (constructor_declarator && parameters.size() > 1 &&
+        parameters.required() <= 1)
+        if (auto first = (*parameters.begin()).type.as_reference();
+            first && first->referred().as_class() == of)
+            return context.not_yet(id, "class.copy.ctor",
+                                   "a copy or move constructor of more than "
+                                   "one parameter");
     if (!static_ && (!constructor_declarator || name.is_destructor()))
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)

@@ -235,6 +235,12 @@ Evaluator::Flow Evaluator::returned(Statement s)
     Evaluated result;
     /* [stmt.return]/2: a class result initializes the caller's object; a
        void function's operand is a void expression */
+    if (operand->kind() == ExpressionKind::Name && !frame.returns_reference)
+        if (auto c = type.as_class(); c && c->takes_rvalue()) {
+            (void)unsupported(operand->where(), "class.copy.elision",
+                              "a returned variable that might be moved");
+            return failed();
+        }
     if (frame.returns_reference)
         result = locate(*operand);
     else if (type.as_class() && !frame.result.is_null())

@@ -12,9 +12,9 @@ abi.class-types-primary-virtual-base-member	not-yet	class.mi
 abi.class-types-primary-virtual-base	not-yet	class.mi
 abi.expressions-requires-namespace-template-member	not-yet	abi:mangle.template-arg
 abi.mangle-alias-in-expression	not-yet	dcl.decl
-abi.mangle-alias-of-expanded-alias	not-yet	expr.unary
+abi.mangle-alias-of-expanded-alias	not-yet	temp.deduct
 abi.mangle-alias-qualifier	not-yet	temp.names
-abi.mangle-braced-conversion	compiles
+abi.mangle-braced-conversion	not-yet	temp.deduct
 abi.mangle-constrained-member-template	not-yet	abi:mangle.template-arg
 abi.mangle-constrained-pack	not-yet	temp.param
 abi.mangle-constraint-call	not-yet	dcl.decl
@@ -431,7 +431,7 @@ class.copy.assign.unevaluated	not-yet	class.copy.assign
 class.copy.ctor-base-deleted-copy-forwarding	not-yet	dcl.fct.def.delete
 class.copy.ctor-base-tail-padding	not-yet	over.oper
 class.copy.ctor-constrained-out-is-declared	not-yet	class.mfct
-class.copy.ctor-default-arguments	compiles
+class.copy.ctor-default-arguments	not-yet	class.copy.ctor
 class.copy.ctor-defaulted-after-move	not-yet	dcl.fct.def.delete
 class.copy.ctor-defaulted-move-trivial-member	not-yet	class.copy.ctor
 class.copy.ctor-empty-class-constant-copy	compiles
@@ -554,7 +554,7 @@ compound-assignment-sfinae	not-yet	class.conv.fct
 concepts	compiles
 conditional-bit-field-read	compiles
 conditional-class-operands	not-yet	class.conv.fct
-conditional-condition-substitution-failure	compiles
+conditional-condition-substitution-failure	not-yet	temp.deduct
 conditional-constant-condition	compiles
 conditional-pointer-lvalues-qualification	not-yet	expr.cond
 conditional-static-const-lvalue	compiles
@@ -894,10 +894,10 @@ dcl.type.auto.deduct-static-list	compiles
 dcl.type.decltype-auto-nontype-parameter-address	not-yet	dcl.spec.auto
 dcl.type.decltype-function-template-id	not-yet	dcl.decl
 dcl.type.decltype-mangle-braced-temporary	not-yet	temp.inst
-dcl.type.decltype-mangle-doctest-comparison	compiles
-dcl.type.decltype-mangle-implicit-this-member	compiles
+dcl.type.decltype-mangle-doctest-comparison	not-yet	temp.deduct
+dcl.type.decltype-mangle-implicit-this-member	not-yet	temp.deduct
 dcl.type.decltype-mangle-resolved-specialization-call	not-yet	temp.inst
-dcl.type.decltype-mangle-void-cast-comma-braced	compiles
+dcl.type.decltype-mangle-void-cast-comma-braced	not-yet	temp.deduct
 dcl.type.decltype.atomic-member	not-yet	ext.clang
 dcl.type.elab.simple-template-id	compiles
 dcl.type.simple-qualified-cv-alias	compiles
@@ -922,7 +922,7 @@ decltype-specifier	compiles
 decltype-static-member-through-object	compiles
 decltype	compiles
 deduce-array-cv	not-yet	temp.dep.constexpr
-deduce-call-base	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/deduce-call-base.cpp:31:12: error: no matching function for call to 'pick' [over.match.viable]
+deduce-call-base	not-yet	temp.deduct.call
 deduce-noexcept-function-pointer	compiles
 deduce-pack-after-explicit-pack	not-yet	dcl.spec.auto
 deduce-template-template-from-template-id	not-yet	temp.param
@@ -1099,6 +1099,7 @@ explicit-specialization-trailing-attribute	not-yet	temp.expl.spec
 explicit_pack_not_last	not-yet	temp.variadic
 expr-const-is-constant-evaluated-if	compiles
 expr.ass-braced-compound	compiles
+expr.ass-constant-operand-order	compiles
 expr.ass-empty-member-through-reference	not-yet	dcl.attr.nouniqueaddr
 expr.ass-overloaded-right-operand-first	compiles
 expr.call-ellipsis-class-argument-unevaluated	not-yet	basic.lookup.qual
@@ -1318,7 +1319,7 @@ friend-template-body-access	not-yet	temp.friend
 friend-template-default-argument	not-yet	temp.friend
 friend-template-defined-outside	compiles
 friend-template-overload-set	not-yet	temp.friend
-friend-template-redeclared-after-definition	compiles
+friend-template-redeclared-after-definition	not-yet	temp.friend
 friend-template-specialization-member	compiles
 friends	compiles
 func-order-equal-templates	not-yet	dcl.fct.def.delete
@@ -1575,10 +1576,10 @@ mangle-conditional-expression	compiles
 mangle-decltype-declval-type-id-arguments	not-yet	temp.inst
 mangle-decltype-non-type-template-parameter	not-yet	temp.inst
 mangle-decltype-qualified-call-template-id	not-yet	temp.inst
-mangle-decltype-sizeof-alignof	not-yet	ext:gnu_alignof_expression
+mangle-decltype-sizeof-alignof	not-yet	temp.deduct
 mangle-decltype-template-parameter-member-call	not-yet	temp.inst
 mangle-decltype-unary-qualified-call	not-yet	temp.inst
-mangle-decltype-unnamed-namespace-variable	not-yet	temp.inst
+mangle-decltype-unnamed-namespace-variable	not-yet	temp.deduct
 mangle-dependent-alias-and-member-template-call	not-yet	temp.param
 mangle-dependent-argument-operators	not-yet	temp.expl.spec
 mangle-dependent-array-bound	not-yet	abi:expressions
@@ -1594,7 +1595,7 @@ mangle-local-type-lambda-parameter	not-yet	class.local
 mangle-member-class-value-argument	compiles
 mangle-member-template-call-of-parameter	not-yet	temp.dep.expr
 mangle-member-template-dependent-member	compiles
-mangle-member-template-own-value-param	not-yet	abi:mangle.expression
+mangle-member-template-own-value-param	not-yet	temp.deduct
 mangle-namespace-qualified-member	compiles
 mangle-pack-expansion-pattern-return-type	not-yet	dcl.decl
 mangle-parameter-in-parameter-type	not-yet	expr.pre
@@ -1708,7 +1709,7 @@ meta.unary.prop-trivially-assignable-through-constructor	compiles
 meta.unary.prop-trivially-constructible-move-default	not-yet	class.copy.ctor
 meta.unary.prop-unrelated-access	not-yet	abi:mangle.template-arg
 move-assignment-deletes-copy-constructor	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/move-assignment-deletes-copy-constructor.cpp:22:15: error: static assertion failed due to requirement '!__is_constructible(Q, Q)' [dcl.pre]
-move-constructors	compiles
+move-constructors	not-yet	class.copy.elision
 move-only-union-storage	not-yet	dcl.fct.def.delete
 ms-alignas-member-layout	compiles
 ms-calling-convention-abstract-declarator	not-yet	dcl.type.simple
@@ -1877,7 +1878,7 @@ old-conversion-function-arithmetic	not-yet	class.conv.fct
 old-conversion-template	not-yet	class.conv.fct
 old-converting-bind	compiles
 old-ctors	compiles
-old-decltype-returns	not-yet	temp.inst
+old-decltype-returns	not-yet	temp.deduct
 old-deduce-const-array	compiles
 old-default-args	compiles
 old-defaulted-assignment	not-yet	dcl.fct.def.default
@@ -1909,7 +1910,7 @@ old-implicit-virtual-dtor	not-yet	expr.new
 old-inherited-defaults	not-yet	dcl.decl
 old-initializer-list-local	compiles
 old-initializer-lists	not-yet	expr.call
-old-inline-ns-overloads	not-yet	temp.inst
+old-inline-ns-overloads	not-yet	temp.deduct
 old-inline-static-members	compiles
 old-instantiate-at-end	compiles
 old-integer-literal-types	compiles
@@ -2090,7 +2091,7 @@ over.match.copy.explicit-conv-is-convertible	not-yet	class.conv.fct
 over.match.ctor-braced-argument	not-yet	class.copy.ctor
 over.match.funcs-member-template-by-using	not-yet	namespace.udecl
 over.match.funcs.static-with-this	not-yet	over.call.func
-over.match.list-initializer-list-constructor-template	compiles
+over.match.list-initializer-list-constructor-template	not-yet	temp.deduct
 over.match.list-nested-braces-copy	compiles
 over.match.list-no-viable-initializer-list-constructor	not-yet	namespace.udecl
 over.match.list-templates-only-member-class	not-yet	namespace.udecl
@@ -2255,7 +2256,7 @@ restrict-pointers	compiles
 restrict-reference	compiles
 return-braced-list-temporaries	compiles
 return-defaulted-copy-no-move	not-yet	class.copy.ctor
-return-int-ambiguous-rvalue-constructor	compiles
+return-int-ambiguous-rvalue-constructor	not-yet	class.copy.elision
 return-local-int-as-rvalue	not-yet	dcl.fct.def.delete
 return-local-with-conversion-function	not-yet	class.conv.fct
 return-same-type-with-conversion	not-yet	class.conv.fct
@@ -2264,7 +2265,7 @@ returns	compiles
 reversed-member-ambiguity	not-yet	temp.inst
 review-overload-cases	not-yet	conv.qual
 rtti-class-info	not-yet	class.mi
-rtti-fundamental-info	compiles
+rtti-fundamental-info	not-yet	abi:rtti-layout
 scalar-reference-from-class-with-conversion	not-yet	class.conv.fct
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
@@ -2701,7 +2702,7 @@ temp.deduct-builtin-invoke-of-enumeration-substitution-failure	not-yet	dcl.decl
 temp.deduct-conversion-template-constraints	not-yet	basic.lookup.qual
 temp.deduct-missing-member-of-nested-name	not-yet	temp.over.link
 temp.deduct-pack-and-function-pack	not-yet	dcl.decl
-temp.deduct-single-template-sfinae	compiles
+temp.deduct-single-template-sfinae	not-yet	temp.deduct.call
 temp.deduct-template-template-specialization	not-yet	temp.param
 temp.deduct-two-packs	not-yet	dcl.decl
 temp.deduct.call-explicit-braced	compiles
@@ -2714,7 +2715,7 @@ temp.deduct.call-nondependent-conversion	not-yet	temp.inst
 temp.deduct.call-overload-set-default-argument	not-yet	over.over
 temp.deduct.call-overload-set-member-pointer-class	not-yet	over.over
 temp.deduct.call-pointer-pointer-from-class-pointer	not-yet	temp.param
-temp.deduct.call-uninstantiated-argument	compiles
+temp.deduct.call-uninstantiated-argument	not-yet	temp.deduct.call
 temp.deduct.call.qualification-conversion	compiles
 temp.deduct.conv-class-argument-from-nested-name	not-yet	class.conv.fct
 temp.deduct.conv-class-result-to-pointer	not-yet	class.conv.fct
@@ -2911,7 +2912,7 @@ template-argument-static-member	not-yet	dcl.spec.auto
 template-base-qualified-operator	not-yet	class.qual
 template-constructor-initializers	not-yet	class.union.anon
 template-declared-after-instantiation	compiles
-template-deduction-derived-pointer	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/template-deduction-derived-pointer.cpp:26:35: error: no matching function for call to 'read' [over.match.viable]
+template-deduction-derived-pointer	not-yet	temp.deduct.call
 template-dependent-names	compiles
 template-explicit-attributes	not-yet	temp.explicit
 template-explicit	compiles
@@ -3089,7 +3090,7 @@ vir-direct-aggregate-calls	not-yet	class.bit
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles
 vir-direct-always-inline-trivial-abi	not-yet	dcl.attr.grammar
-vir-direct-always-inline	compiles
+vir-direct-always-inline	not-yet	class.copy.elision
 vir-direct-array-destroyer	compiles
 vir-direct-array-temporary	compiles
 vir-direct-asm-reference-operand	compiles
@@ -3101,7 +3102,8 @@ vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	not-yet	ext.clang
 vir-direct-atomic-complex	not-yet	dcl.type.simple
 vir-direct-attributed-calls	not-yet	dcl.attr.grammar
-vir-direct-auto-var-init	compiles
+vir-direct-auto-var-init	not-yet	fsema2 does not analyse -ftrivial-auto-var-init yet
+
 vir-direct-avx-class	not-yet	dcl.attr.grammar
 vir-direct-avx-values	not-yet	dcl.attr.grammar
 vir-direct-bit-counts	compiles
@@ -3152,7 +3154,8 @@ vir-direct-half-union	not-yet	class.union.anon
 vir-direct-handlers	not-yet	expr.throw
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles
-vir-direct-instrument	compiles
+vir-direct-instrument	not-yet	fsema2 does not analyse -finstrument-functions yet
+
 vir-direct-ldexp-builtins	not-yet	conv.double
 vir-direct-library-calls	compiles
 vir-direct-long-double-unsigned	not-yet	conv.double

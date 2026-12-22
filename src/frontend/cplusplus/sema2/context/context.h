@@ -427,6 +427,8 @@ class Context : public Diagnostics
     void befriend(Class of, Declaration friend_);
     /* [namespace.memdef]/3: the hidden function of `target` named `name`
        of these parameters, if a friend declaration declared one */
+    /* a function template of `target` a friend definition declared */
+    Optional<Template> hidden_template(Scope target, Name name) const;
     Optional<Function> hidden_friend(Scope target, Name name,
                                      ParameterList parameters) const;
     /* [basic.link]/6: ... the variable a block-scope extern declaration

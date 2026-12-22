@@ -449,6 +449,34 @@ bool TemplateRules::deduce_parameter(Type parameter, Type argument,
     return deduce_type(parameter, argument, deduced);
 }
 
+/* [temp.deduct.call]/4.3: whether P, or what it points to, is a dependent
+   specialization of a template that a base class of A's class is one of,
+   and A's own class is not */
+static bool of_base_class(Context &context, Type p, Type a)
+{
+    if (auto pointer = p.as_pointer())
+        if (auto to = a.as_pointer()) {
+            p = pointer->pointee();
+            a = to->pointee();
+        }
+    auto written = p.as_dependent_specialization();
+    auto c = a.as_class();
+    if (!written || !c)
+        return false;
+    Declaration of = context.specialization(*written).of();
+    if (auto own = c->specialization(); own && Declaration(own->of()) == of)
+        return false;
+    if (!TemplateRules(context).complete(*c))
+        return false;
+    for (BaseClass base : c->bases()) {
+        auto from = base.base.specialization();
+        if ((from && Declaration(from->of()) == of) ||
+            of_base_class(context, p, Type::of_class(base.base)))
+            return true;
+    }
+    return false;
+}
+
 /* [temp.deduct.call]/2-/4: P and A adjusted, then matched */
 bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
                                          ScratchFrame<Deduced> &deduced)
@@ -495,6 +523,11 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
             a = context.pointer_to(a);
         a = context.unqualified(a);
         p = context.unqualified(p);
+    }
+    if (of_base_class(context, p, a)) {
+        (void)context.not_yet(argument.where(), "temp.deduct.call",
+                              "a template argument deduced from a base class");
+        return false;
     }
     return deduce_type(p, a, deduced);
 }

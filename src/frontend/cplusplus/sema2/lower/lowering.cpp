@@ -224,6 +224,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     elided.resize(0);
     static_locals.resize(0);
     live.resize(0);
+    block_bytes = 0;
     pending_gotos.resize(0);
     function_serial++;
     failed = false;
@@ -323,6 +324,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     result_object = none_value;
     static_locals.resize(0);
     live.resize(0);
+    block_bytes = 0;
     pending_gotos.resize(0);
     function_serial++;
     failed = false;
@@ -350,6 +352,16 @@ void Lowering::function(Function f, Optional<Symbol> as)
         auto key = key_function(*of);
         if (key && *key == f)
             (void)vtable_symbol(*of);
+        /* [abi:rtti-layout]: with this one come the type_infos of the
+           fundamental types */
+        size_t length = 0;
+        const char *name = context.spelling(Declaration(*of).name(), &length);
+        static constexpr auto fundamental =
+            std::to_array("__fundamental_type_info");
+        if (key && *key == f && length == fundamental.size() - 1 &&
+            memcmp(name, fundamental.data(), length) == 0)
+            refuse(f.where(), "abi:rtti-layout",
+                   "the run-time library's fundamental type_info objects");
     }
     if (result_object)
         find_elided_variables(*body);
@@ -514,11 +526,13 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     switch (s.kind()) {
     case StatementKind::Compound: {
         uint32_t mark = live.size();
+        uint64_t bytes = block_bytes;
         for (Statement inner : s.statements())
             statement(inner, b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
+        block_bytes = bytes;
         return;
     }
     /* [stmt.if]/1: "If the condition yields true the first substatement
@@ -648,6 +662,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
                     b.return_pieces(p, pieces.data());
                 return;
             }
+            /* [class.copy.elision]/3: first as an rvalue */
+            if (auto c = operand->type().as_class();
+                c && returned_variable(*operand) && c->takes_rvalue())
+                refuse(s.where(), "class.copy.elision",
+                       "a returned variable that might be moved");
             if (in_statement_expression && !elided.empty())
                 refuse(s.where(), "class.copy.elision",
                        "a return in a statement expression beside a variable "
@@ -853,7 +872,8 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 {
     OwnedArray<DataMember> members;
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && c.key() != ClassKey::Union)
             members.append(*member);
     for (DataMember member : std::views::reverse(members)) {
         destroy(member.type(), element_address(at, member.offset(), b), b);
@@ -994,9 +1014,14 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     switch (e.kind()) {
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
-    case ExpressionKind::IndirectCall:
-        call(e, b);
+    case ExpressionKind::IndirectCall: {
+        /* [class.temporary]/2: a class prvalue is a temporary */
+        Value object = call(e, b);
+        if (e.category() == ValueCategory::Prvalue && e.type().as_class() &&
+            !trivially_destructible(e.type()))
+            live.append({.of = e.type(), .at = object});
         return;
+    }
     /* (a volatile object is read: the analysis converted it for that,
        [expr.context]/2) */
     case ExpressionKind::LvalueToRvalue:
@@ -1383,6 +1408,18 @@ Symbol Lowering::function_symbol(Function f)
     return made;
 }
 
+/* [impl.clang]: the one operand a constant condition chooses is lowered,
+   also at -O0 (the other may name what nothing defines) */
+Optional<Expression> Lowering::known_arm(Expression e)
+{
+    auto condition = constant(e.condition());
+    if (!condition)
+        return none_value;
+    if (*condition)
+        return e.if_true();
+    return e.if_false();
+}
+
 /* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
@@ -1605,6 +1642,12 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
 
 Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
 {
+    if (auto chosen = known_arm(e)) {
+        if (what == Chosen::Address)
+            return address(*chosen, b);
+        if (what == Chosen::Value)
+            return expression(*chosen, b);
+    }
     Optional<Scalar> scalar = Scalar::Ptr;
     if (what != Chosen::Address)
         scalar = scalar_of(e.type());
@@ -1634,6 +1677,10 @@ Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
 
 void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 {
+    if (auto chosen = known_arm(e)) {
+        discarded(*chosen, b);
+        return;
+    }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
         discarded(conditional_arm(e, paths, first, b), b);
@@ -1645,6 +1692,10 @@ void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 void Lowering::initialize_conditional(Expression e, Value at,
                                       FunctionBuilder &b)
 {
+    if (auto chosen = known_arm(e)) {
+        initialize_object(*chosen, at, false, b);
+        return;
+    }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
         initialize_object(conditional_arm(e, paths, first, b), at, false, b);
@@ -1951,6 +2002,9 @@ Symbol Lowering::string_symbol(Expression literal)
             bytes[static_cast<size_t>(i) * size + b] =
                 static_cast<uint8_t>(unit >> (8 * b));
     }
+    /* [lex.string]/12: "is appended to every string-literal" (resize()
+       leaves what the memory held) */
+    memset(bytes.data() + static_cast<size_t>(units.count) * size, 0, size);
     return back_end.string_literal(bytes.data(), units.count + 1, size);
 }
 

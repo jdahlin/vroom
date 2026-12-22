@@ -277,6 +277,7 @@ class Lowering
     };
     void initialize_conditional(Expression e, codegen::gen::Value at,
                                 codegen::gen::FunctionBuilder &b);
+    Optional<Expression> known_arm(Expression e);
     ConditionalPaths begin_conditional(Expression e,
                                        codegen::gen::FunctionBuilder &b);
     Expression conditional_arm(Expression e, ConditionalPaths &paths,
@@ -569,6 +570,12 @@ class Lowering
     Optional<Variable> returned_variable(Expression operand) const;
     bool is_elided(Variable v) const;
     OwnedArray<Name> static_locals;
+    /* the bytes of the blocks being lowered: a block's are free again after
+       it ([basic.stc.auto]/1), so sibling blocks share them */
+    uint64_t block_bytes = 0;
+    /* a slot for a variable or temporary of the innermost block */
+    codegen::gen::Value block_slot(uint64_t size, uint32_t alignment,
+                                   codegen::gen::FunctionBuilder &b);
     /* a refusal in the function being lowered */
     bool failed = false;
 };

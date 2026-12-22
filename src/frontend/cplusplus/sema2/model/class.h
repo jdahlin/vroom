@@ -187,6 +187,10 @@ class Class : public Declaration
        as deleted": that move constructor, when it declares no copy
        constructor */
     Optional<Function> deleting_move_constructor() const;
+    /* a constructor of its own or a subobject's that is user-provided
+       takes an rvalue reference: an rvalue may initialize an object of it
+       otherwise than an lvalue does */
+    bool takes_rvalue() const;
     /* [class.copy.ctor]/11: its copy constructor is not trivial */
     bool has_nontrivial_copy() const;
     /* [class.dtor]: its declared destructor */

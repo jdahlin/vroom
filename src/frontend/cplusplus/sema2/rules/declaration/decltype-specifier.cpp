@@ -28,7 +28,9 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
         return e.failure();
     /* (its type alone would leave out whether E is valid with a template's
        arguments, [temp.deduct]/8) */
-    if (e->kind() == ExpressionKind::Dependent &&
+    bool names = e->kind() == ExpressionKind::Name ||
+                 e->kind() == ExpressionKind::TemplateParameterValue;
+    if (!names && e->is_value_dependent() &&
         !(e->type() == context.dependent_type()))
         return context.not_yet(operand, "temp.deduct",
                                "decltype of this dependent expression");

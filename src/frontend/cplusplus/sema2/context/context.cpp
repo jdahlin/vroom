@@ -649,6 +649,18 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
     return none_value;
 }
 
+Optional<Template> Context::hidden_template(Scope target, Name name) const
+{
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        auto t = Declaration(storage, *d).as_template();
+        if (t && t->templated() == DeclarationKind::Function &&
+            t->name() == name && t->pattern())
+            return t;
+    }
+    return none_value;
+}
+
 Optional<Variable> Context::hidden_variable(Scope target, Name name) const
 {
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;

@@ -77,7 +77,10 @@ bool ExpressionRules::may_have_side_effects(Context &context, Expression e)
    default member initializer is */
 static OperandEffects default_construction(Context &context, Class c)
 {
-    if (auto declared = c.default_constructor())
+    auto declared = c.default_constructor();
+    /* (/11: a defaulted one without a noexcept-specifier as the implicit) */
+    if (declared && !(declared->is_defaulted() &&
+                      !declared->parameters().noexcept_written()))
         return call_effects(context, *declared);
     OperandEffects found;
     for (BaseClass base : c.bases())

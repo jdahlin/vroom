@@ -231,11 +231,14 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         uint32_t counted = steps;
         result = outermost([&] {
             if (is_scalar_value(type) && !is_wide(type)) {
+                uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
-                if (!scalar || !type.as_pointer() || !scalar.value)
-                    return scalar;
-                return constant_address(scalar.value, init, none_value, {},
-                                        false);
+                if (scalar && type.as_pointer() && scalar.value)
+                    scalar = constant_address(scalar.value, init, none_value,
+                                              {}, false);
+                if (!scalar || !end_full_expression(mark, init))
+                    return Evaluated{};
+                return scalar;
             }
             Evaluated made = make(variable.where(), type, variable.index());
             if (!made)

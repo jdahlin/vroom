@@ -1550,6 +1550,10 @@ Analysed<Template> DeclarationRules::function_template_named(
         EnteredScope named(context, around);
         return no_previous_declaration(id, true, definition);
     }
+    if (!earlier && context.hidden_template(around, name))
+        return context.not_yet(id, "temp.friend",
+                               "a function template of the name of a friend "
+                               "template defined in a class");
     if (!earlier) {
         Template declared = context.declare_template(
             context.location(id), name, DeclarationKind::Function, parameters);
