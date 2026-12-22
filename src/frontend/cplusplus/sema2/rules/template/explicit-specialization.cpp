@@ -280,9 +280,13 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "an explicit specialization of a variable "
                                "template");
+    /* [dcl.constexpr]/1: "A function or static data member declared with
+       the constexpr or consteval specifier is implicitly an inline function
+       or variable" */
     SpecializationDeclared own{.constexpr_kind = specifiers.constexpr_.kind,
-                               .inline_ =
-                                   static_cast<bool>(specifiers.inline_)};
+                               .inline_ = specifiers.inline_ ||
+                                          specifiers.constexpr_.kind !=
+                                              ConstexprKind::None};
     /* /3, [namespace.memdef]/2: declared by an unqualified name, of a
        template of the namespace it is declared in or of one of its inline
        namespace set (clang matches no other); by a qualified one, of the
