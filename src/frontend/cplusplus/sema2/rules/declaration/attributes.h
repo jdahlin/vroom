@@ -8,6 +8,9 @@
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 
+#include <algorithm>
+#include <array>
+
 namespace cplusplus::sema2
 {
 
@@ -34,47 +37,185 @@ enum class AttributeSubject : uint8_t {
 enum class AttributeMeaning : uint8_t {
     /* [dcl.attr.fallthrough] */
     Fallthrough,
+    /* C++23's assume ([ext:clang_later_edition_features]) */
+    Assume,
     /* it changes nothing generated or laid out: a diagnostic, a hint to
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
     Hint,
+    NamesLock,
+    /* clang's trivial_abi, of a class */
+    TrivialAbi,
+    /* [dcl.attr.nouniqueaddr] */
+    NoUniqueAddress,
+    /* GNU's packed: a data member or a class's members without padding */
+    Packed,
     /* GNU's visibility: of the default visibility, a hint */
     Visibility,
     /* GNU's abi_tag: on a namespace, nothing (its members' names carry
        the namespace already) */
     AbiTag,
+    /* GNU's attributes that ask something of a symbol (SymbolAttributes),
+       and mode, of a type: honoured where the caller takes them
+       (AttributeEffects), else refused */
+    Weak,
+    Used,
+    Constructor,
+    Destructor,
+    Section,
+    Target,
+    GnuInline,
+    Nothrow,
+    Overloadable,
+    AlwaysInline,
+    /* ... with no more to it than its bit (AttributeRule::request) */
+    Request,
+    TlsModel,
+    /* clang's enable_if, of a function */
+    EnableIf,
+    /* clang's no_specializations, of a template */
+    NoSpecializations,
+    /* Windows' dllexport and dllimport */
+    Exported,
+    Imported,
+    Mode,
+    /* GNU's vector_size and clang's ext_vector_type, of a type */
+    Vector,
+    /* GNU's aligned, of a class, variable or data member */
+    Aligned,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };
 
+/* [ext:gnu_attributes]: what the attributes of a declaration ask of the
+   entities it declares, gathered from the places GNU's may be written: the
+   decl-specifiers, after the declarator-id, after a function's parameters,
+   after the declarator */
+struct AttributeEffects {
+    SymbolAttributes symbol;
+    /* mode(NAME)'s NAME */
+    SyntaxElement mode;
+    /* vector_size or ext_vector_type: its argument */
+    struct VectorSize {
+        SyntaxElement at, size;
+        bool extended = false;
+    };
+    VectorSize vector;
+    /* each enable_if's arguments, in order */
+    static constexpr uint32_t most_conditions = 4;
+    std::array<SyntaxElement, most_conditions> conditions{};
+    uint32_t condition_count = 0;
+    /* the last attribute written that has an effect, for refusing it on an
+       entity that takes none */
+    SyntaxElement at;
+
+    /* (one more than there is room for is counted, for refusing it) */
+    void add_condition(SyntaxElement arguments)
+    {
+        if (condition_count < most_conditions)
+            conditions[condition_count] = arguments;
+        if (condition_count <= most_conditions)
+            condition_count++;
+    }
+    void merge(const AttributeEffects &other)
+    {
+        symbol.merge(other.symbol);
+        if (other.mode)
+            mode = other.mode;
+        if (other.vector.at)
+            vector = other.vector;
+        for (uint32_t i = 0; i < other.condition_count; i++)
+            add_condition(other.conditions[std::min(i, most_conditions - 1)]);
+        if (other.at)
+            at = other.at;
+    }
+    /* the vector attribute, honoured: no longer an effect to refuse */
+    VectorSize take_vector()
+    {
+        VectorSize taken = vector;
+        vector = {};
+        if (taken.at && symbol == SymbolAttributes() && !mode)
+            at = {};
+        return taken;
+    }
+};
+
+/* what the attributes gathered in `effects` ask of an entity that takes
+   none of it, refused */
+[[nodiscard]] Checked no_effects(Context &context,
+                                 const AttributeEffects &effects);
+
+/* [ext:gnu_asm_labels], [ext:gnu_attributes]: the asm label and the
+   attributes `written` after a declarator ({}: none), added to `effects` */
+[[nodiscard]] Checked gnu_declarator(Context &context, SyntaxElement written,
+                                     AttributeEffects &effects);
+
 struct AttributeRule {
-    const char *identifier;
-    AttributeMeaning meaning;
+    const char *identifier = "";
+    AttributeMeaning meaning = AttributeMeaning::NotAnalysed;
     /* the namespaces it is in: bits of SourceReader::AttributeNamespace */
-    uint8_t scopes;
+    uint8_t scopes = 0;
     /* what it may appertain to: bits of AttributeSubject (all: no rule) */
-    uint16_t subjects;
+    uint16_t subjects = 0;
     /* clang's words for those, in "only applies to ..." */
-    const char *applies_to;
+    const char *applies_to = "";
     /* [impl.clang] on another entity: ignored with a warning
        (-Wignored-attributes), not an error */
-    bool elsewhere_ignored;
-    const char *subclause;
+    bool elsewhere_ignored = false;
+    const char *subclause = "";
+    /* a Request's */
+    SymbolRequest request = {};
 };
 
 /* the rule of an attribute ({}: one sema2 has no row for) */
 Optional<const AttributeRule &>
 attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 
-/* [dcl.attr.grammar]/5: each attribute of `seq` appertains to `subject`:
-   what it may appertain to checked (its arguments the parser's), one
-   sema2 cannot
-   honour refused */
-[[nodiscard]] Checked attributes(Context &context, SyntaxElement seq,
-                                 AttributeSubject subject);
+/* an attribute after a parameter's declarator that the parser left out of
+   the tree */
+Checked dropped_attribute(Context &context, SyntaxElement declarator);
 
-/* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
-bool has_noreturn(Context &context, SyntaxElement seq);
+/* [dcl.attr.grammar]/5: each attribute of `seq` appertains to `subject`:
+   what it may appertain to checked (its arguments the parser's), what it
+   asks for added to `effects`; one sema2 cannot honour, or that has an
+   effect no one takes, refused */
+[[nodiscard]] Checked
+attributes(Context &context, SyntaxElement seq, AttributeSubject subject,
+           Optional<AttributeEffects &> effects = none_value);
+
+/* [dcl.align]/2, [ext:gnu_attributes]: the alignment in bytes `asked` for
+   at `at` (0: alignas(0), "has no effect") */
+Analysed<uint32_t> alignment_value(Context &context, Location at,
+                                   Expression asked, bool alignas_);
+/* [dcl.align]/5: "The combined effect of all alignment-specifiers in a
+   declaration shall not specify an alignment that is less strict than the
+   alignment that would be required for the entity being declared if all
+   alignment-specifiers appertaining to that entity were omitted" */
+[[nodiscard]] Checked strict_enough(Context &context, Location at,
+                                    const SymbolAttributes &asked, Type type);
+
+/* [ext:gnu_attributes]: `type` with the machine mode `mode` names */
+Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
+
+/* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector of `type`
+   (vector-type.cpp); `type` itself without such an attribute */
+Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
+                           Type type);
+/* [impl.clang]: an integer or floating-point type; of vector_size not
+   bool, of ext_vector_type an unscoped enumeration too */
+bool is_lane_type(Type type, bool extended);
+/* ... how many lanes `size` asks for: bytes, or lanes of an extended one */
+Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
+                                uint64_t size, bool extended);
+/* `seq` has a vector_size or an ext_vector_type */
+bool has_vector_size(Context &context, SyntaxElement seq);
+
+/* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
+   and GNU's, which any declaration may have ([ext:gnu_attributes]) */
+struct NoreturnAttribute {
+    bool standard = false, vendor = false;
+};
+NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq);
 /* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
 bool has_nonnull(Context &context, SyntaxElement seq);
 

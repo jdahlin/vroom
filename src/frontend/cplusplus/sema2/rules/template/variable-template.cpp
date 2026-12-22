@@ -1,0 +1,539 @@
+/*
+ * variable-template.cpp: [temp.pre]/3 variable templates and static data
+ * member templates: their declarations, partial specializations
+ * ([temp.class.spec]), explicit specializations ([temp.expl.spec]) and
+ * explicit instantiations ([temp.explicit]), and the specializations made
+ * of them ([temp.inst]/7).
+ */
+#include "../declaration/declarations.h"
+#include "../initialization/initialization.h"
+#include "../../context/expression-nodes.h"
+#include "../../context/specializations.h"
+#include "templates.h"
+
+namespace cplusplus::sema2
+{
+
+static bool is_template_id(SyntaxElement id)
+{
+    return !id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId;
+}
+
+/* the type `meaning` declares, complete where its definition needs it
+   ([basic.def]/5) and const of a constexpr one ([dcl.constexpr]/10) */
+Checked DeclarationRules::template_variable_type(
+    const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
+    bool initialized, bool defines, Type &type)
+{
+    type = meaning.type;
+    if (defines)
+        if (Checked made = TemplateRules(context).complete(
+                type, context.location(meaning.id));
+            !made)
+            return made;
+    if (defines && !type.is_complete() && !type.is_dependent() &&
+        !(initialized && type.as_array()))
+        return incomplete_variable(meaning.id, type);
+    if (specifiers.constexpr_.kind == ConstexprKind::Constexpr &&
+        !type.as_reference())
+        type = context.qualified(type, {.const_ = true});
+    return constexpr_variable(meaning.id, type, specifiers.constexpr_,
+                              initialized);
+}
+
+/*
+ * [temp.pre]/3: "A declaration introduced by a template declaration of a
+ * variable is a variable template.  A variable template at class scope is a
+ * static data member template."  The pattern is a variable of the
+ * parameters' region, its initializer analysed as far as it depends on no
+ * parameter, which each specialization's is substituted from.
+ */
+Checked DeclarationRules::variable_template(
+    const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    Restore<bool> none(instantiating, false);
+    bool member = static_member_declaration;
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    SyntaxElement name_written = meaning.id;
+    if (is_template_id(meaning.id))
+        name_written = SimpleTemplateId(meaning.id).template_id().name();
+    Name name = context.name(name_written);
+    if (member && !static_)
+        return context.ill_formed(meaning.id, "temp.pre",
+                                  "non-static data member '{}' cannot be "
+                                  "declared as a template",
+                                  name);
+    bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
+    bool inline_ = static_cast<bool>(specifiers.inline_);
+    /* [class.static.data]/3: a static data member's declaration in its
+       class is a definition when it is inline; [dcl.pre]/11: an extern
+       one's when it is initialized */
+    bool defines =
+        initializer || specifiers.storage.kind != StorageClass::Extern;
+    if (member)
+        defines = constexpr_ || inline_;
+    Type type = meaning.type;
+    /* [dcl.type.auto.deduct]/2.2: deduced here, or by each specialization
+       when the initializer is type-dependent */
+    Optional<Expression> deducing_from;
+    Optional<Type> deduced_later;
+    DeclaratorMeaning typed = meaning;
+    if (type.has_placeholder()) {
+        auto analysed = placeholder_initializer(
+            meaning.id, specifiers.placeholder, initializer);
+        if (!analysed)
+            return analysed.failure();
+        auto deduced = deduced_type(meaning.id, type, *analysed);
+        if (!deduced)
+            return deduced.failure();
+        deducing_from = *analysed;
+        if (deduced->completed.is_dependent())
+            deduced_later = type;
+        typed.type = deduced->completed;
+    }
+    if (Checked checked = template_variable_type(
+            typed, specifiers, static_cast<bool>(initializer), defines, type);
+        !checked)
+        return checked;
+    if (!inline_)
+        if (Checked checked = in_class_initializer(
+                meaning.id, type, specifiers.constexpr_, initializer);
+            !checked)
+            return checked;
+    Analysed<Template> declared = Failed{Failure::Diagnosed};
+    if (is_template_id(meaning.id)) {
+        SimpleTemplateId id(meaning.id);
+        auto of = specialized_template(id, DeclarationKind::Variable);
+        if (!of)
+            return of.failure();
+        declared = partial_specialization(*of, id, parameters, constraints);
+    } else {
+        declared = template_named(meaning.id, DeclarationKind::Variable,
+                                  parameters, constraints, defines);
+    }
+    if (!declared)
+        return declared.failure();
+    Optional<Variable> pattern;
+    if (auto earlier = declared->pattern()) {
+        pattern = earlier->as_variable();
+        Equivalence same =
+            TemplateRules(context).equivalent(pattern->type(), type);
+        if (same == Equivalence::Different)
+            return context.ill_formed(meaning.id, "temp.over.link",
+                                      "redefinition of '{}' with a different "
+                                      "type: '{}' vs '{}'",
+                                      name, type, pattern->type());
+        if (!defines)
+            return done;
+        if (pattern->is_defined())
+            return context.ill_formed(meaning.id, "basic.def.odr",
+                                      "redefinition of '{}'", name);
+        context.define_variable(*pattern, context.location(meaning.id),
+                                pattern->is_inline());
+    } else {
+        /* [basic.scope.pdecl]/1: its initializer may name it */
+        pattern = context.declare_hidden_variable(
+            context.scope(), context.location(meaning.id), name, type,
+            {.duration = StorageDuration::Static,
+             .constexpr_ = constexpr_,
+             .internal = static_ && !member,
+             .defined = defines,
+             .inline_ = inline_ || constexpr_,
+             .constinit_ = static_cast<bool>(specifiers.constinit_),
+             .thread_ = specifiers.thread_storage()});
+        declared->set_pattern(context, *pattern);
+        if (pattern->has_internal_linkage())
+            declared->mark_internal(context);
+    }
+    if (!initializer)
+        return done;
+    if (deduced_later) {
+        context.deduced_when_instantiated(*pattern, *deduced_later);
+        context.initialize_variable(*pattern, *deducing_from);
+        return done;
+    }
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
+    Analysed<Expression> value = Failed{Failure::Diagnosed};
+    if (deducing_from)
+        value = initialization.copy_initialize(type, *deducing_from);
+    else
+        value = initialization.initialize(type, initializer);
+    if (!value)
+        return value.failure();
+    context.initialize_variable(*pattern, *value);
+    return done;
+}
+
+/* [temp.expl.spec]/3: "in any scope in which the corresponding primary
+   template may be defined": a namespace enclosing its template's
+   ([namespace.memdef]/2), or for a member its class */
+Checked DeclarationRules::specialized_in_scope(Template of, SyntaxElement name)
+{
+    const char *kind = "class";
+    if (of.templated() == DeclarationKind::Variable)
+        kind = "variable";
+    bool enclosed = false;
+    for (Optional<Scope> region = of.scope(); region && !enclosed;
+         region = region->enclosing())
+        enclosed = *region == context.scope();
+    if (enclosed)
+        return done;
+    if (!of.scope().enclosing())
+        return context.ill_formed(name, "temp.expl.spec",
+                                  "{} template specialization of '{}' must "
+                                  "occur at global scope",
+                                  kind, of.name());
+    return context.ill_formed(name, "temp.expl.spec",
+                              "{} template specialization of '{}' not in a "
+                              "namespace enclosing '{}'",
+                              kind, of.name(), *of.scope().owner());
+}
+
+/* [temp.expl.spec]/1: an explicit specialization of a variable template,
+   whose type and specifiers are its own */
+Checked DeclarationRules::explicit_variable_specialization(
+    const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer)
+{
+    Restore<bool> none(instantiating, false);
+    if (!is_template_id(meaning.id))
+        return context.not_yet(meaning.id, "temp.expl.spec",
+                               "this explicit-specialization");
+    SimpleTemplateId id(meaning.id);
+    auto of = specialized_template(id, DeclarationKind::Variable);
+    if (!of)
+        return of.failure();
+    if (Checked checked = specialized_in_scope(*of, id.template_id().name());
+        !checked)
+        return checked;
+    /* [dcl.stc]/1: none ([impl.clang] warns of one and ignores it) */
+    if (specifiers.storage.kind != StorageClass::None)
+        return context.not_yet(specifiers.storage.at, "dcl.stc",
+                               "an explicit specialization with a storage "
+                               "class");
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    {
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        template_argument_items(id.template_id().arguments(), &items);
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        if (Checked checked = specialized_arguments(*of, items, id, &given);
+            !checked)
+            return checked;
+        for (TemplateArgument argument : given)
+            if (context.is_dependent(argument))
+                return context.not_yet(id, "temp.expl.spec",
+                                       "an explicit specialization with a "
+                                       "dependent argument");
+        OwnedArray<TemplateArgument> kept;
+        for (TemplateArgument argument : given)
+            kept.append(argument);
+        return explicit_variable(*of, {kept.data(), kept.size()}, meaning,
+                                 specifiers, initializer);
+    }
+}
+
+Checked DeclarationRules::explicit_variable(
+    Template of, CheckedSpan<const TemplateArgument> arguments,
+    const DeclaratorMeaning &meaning, const DeclSpecifiers &specifiers,
+    SyntaxElement initializer)
+{
+    /* [temp.expl.spec]/15: of a static data member template, a definition
+       when it is initialized */
+    auto owner = of.scope().owner();
+    bool defines = initializer || !(owner && owner->as_class());
+    Type type = meaning.type;
+    if (Checked checked = template_variable_type(
+            meaning, specifiers, static_cast<bool>(initializer), defines, type);
+        !checked)
+        return checked;
+    Specializations published(context);
+    Optional<Variable> made;
+    if (auto earlier = published.find(of, arguments)) {
+        made = earlier->declaration().as_variable();
+        /* /7 (clang: "explicit specialization of 'v<int>' after
+           instantiation") */
+        if (made->explicitly() != Explicitly::Specialized)
+            return context.ill_formed(meaning.id, "temp.expl.spec",
+                                      "explicit specialization of '{}' after "
+                                      "instantiation",
+                                      Declaration(*made));
+        if (defines && made->is_defined())
+            return context.ill_formed(meaning.id, "basic.def.odr",
+                                      "redefinition of '{}'",
+                                      Declaration(*made));
+        if (!(made->type() == type))
+            return context.ill_formed(meaning.id, "basic.link",
+                                      "redefinition of '{}' with a different "
+                                      "type: '{}' vs '{}'",
+                                      Declaration(*made), type, made->type());
+        if (!defines)
+            return done;
+        context.define_variable(*made, context.location(meaning.id),
+                                made->is_inline());
+    } else {
+        made = context.declare_hidden_variable(
+            of.scope(), context.location(meaning.id), of.name(), type,
+            {.duration = StorageDuration::Static,
+             .constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None,
+             .internal = false,
+             .defined = defines,
+             .inline_ = static_cast<bool>(specifiers.inline_),
+             .constinit_ = static_cast<bool>(specifiers.constinit_),
+             .thread_ = specifiers.thread_storage()});
+        published.add(of, arguments, *made);
+        published.explicitly(*made, Explicitly::Specialized);
+    }
+    if (!defines)
+        return done;
+    Location at = context.location(meaning.id);
+    if (!initializer)
+        return TemplateRules(context).default_initialized(*made, at);
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
+    auto value = initialization.initialize(type, initializer);
+    if (!value)
+        return value.failure();
+    return TemplateRules(context).initialized(*made, *value, at);
+}
+
+/* [temp.explicit]/2, /4: "If the explicit instantiation is for a variable
+   template specialization, the unqualified-id in the declarator shall be a
+   simple-template-id" */
+Checked DeclarationRules::explicitly_instantiated_variable(
+    const DeclaratorMeaning &meaning, bool definition)
+{
+    SimpleTemplateId id(meaning.id);
+    auto of = specialized_template(id, DeclarationKind::Variable);
+    if (!of)
+        return of.failure();
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(id.template_id().arguments(), &items);
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    if (Checked checked = specialized_arguments(*of, items, id, &arguments);
+        !checked)
+        return checked;
+    auto made = TemplateRules(context).variable_specialization(
+        *of, arguments.span(), context.location(id));
+    if (!made)
+        return made.failure();
+    /* /4: its declared type is the specialization's (clang's message) */
+    Type own = made->type();
+    if (made->is_constexpr() && !own.as_array())
+        own = own.unqualified().qualified(meaning.type.qualifiers());
+    if (!(own == meaning.type))
+        return context.ill_formed(meaning.id, "temp.explicit",
+                                  "type '{}' of explicit instantiation of '{}' "
+                                  "does not match expected type '{}'",
+                                  meaning.type, of->name(), made->type());
+    /* /7: "if an explicit instantiation of a template appears after a
+       declaration of an explicit specialization for that template, the
+       explicit instantiation has no effect" */
+    Explicitly wanted = Explicitly::InstantiatedElsewhere;
+    if (definition)
+        wanted = Explicitly::Instantiated;
+    if (made->explicitly() == Explicitly::Specialized ||
+        made->explicitly() == Explicitly::Instantiated)
+        return done;
+    Specializations(context).explicitly(*made, wanted);
+    if (definition && !made->is_defined())
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation of undefined "
+                                  "variable template '{}'",
+                                  of->name());
+    return done;
+}
+
+/* [temp.spec]/4, [temp.inst]/7: the specialization of the variable
+   template `of` for `arguments`: from the partial specialization that
+   matches or the primary template, its type substituted, and its
+   initializer, copy-initialized ([dcl.init]/17) */
+Analysed<Variable> TemplateRules::variable_specialization(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
+    Specializations published(context);
+    if (auto made = published.find(of, kept))
+        return *made->declaration().as_variable();
+    if (Checked checked = constraints_hold(of, kept, at); !checked)
+        return checked.failure();
+    OwnedArray<TemplateArgument> deduced;
+    auto partial = instantiated_from(of, kept, at, deduced);
+    /* (an error in matching one is reported; [impl.clang] takes the
+       primary template then) */
+    if (!partial && partial.failure().why == Failure::Diagnosed)
+        partial = Optional<Template>();
+    if (!partial)
+        return partial.failure();
+    Template from = of;
+    if (*partial) {
+        from = **partial;
+        kept =
+            CheckedSpan<const TemplateArgument>(deduced.data(), deduced.size());
+    }
+    Optional<Declaration> declared = from.pattern();
+    if (!declared || !declared->as_variable())
+        return context.not_yet(at, "temp.pre",
+                               "a variable template declared without its "
+                               "type");
+    Variable pattern = *declared->as_variable();
+    Substitution substitution(context, pattern.where(), from.depth(), kept);
+    (void)enclose(of, substitution);
+    Type type = pattern.type();
+    Optional<Expression> converted;
+    if (pattern.declared_type().has_placeholder()) {
+        auto found = substitution.deduced(pattern);
+        if (!found)
+            return found.failure();
+        type = found->type;
+        converted = found->initializer;
+    } else {
+        auto type_substituted = substitution.type(pattern.type());
+        if (!type_substituted)
+            return type_substituted.failure();
+        if (!*type_substituted)
+            return context.ill_formed(at, "temp.inst",
+                                      "a variable template's type invalid with "
+                                      "its arguments");
+        type = **type_substituted;
+    }
+    /* (substituting may have used the same specialization) */
+    CheckedSpan<const TemplateArgument> own(copied.data(), copied.size());
+    if (auto made = published.find(of, own))
+        return *made->declaration().as_variable();
+    Variable made = context.declare_hidden_variable(
+        of.scope(), at, pattern.name(), type,
+        {.duration = StorageDuration::Static,
+         .constexpr_ = pattern.is_constexpr(),
+         .internal = pattern.has_internal_linkage(),
+         .defined = pattern.is_defined(),
+         .inline_ = pattern.is_inline(),
+         .constinit_ = pattern.is_constinit(),
+         .thread_ = pattern.thread_storage()});
+    published.add(of, own, made);
+    context.instantiated_from(made, pattern);
+    /* (a template defined after this use: [temp.point]/7) */
+    if (!made.is_defined()) {
+        context.used_instantiations.append(
+            {.function = made.index(),
+             .depth = context.instantiation_depth,
+             .at = made.where()});
+        if (!pattern.initializer())
+            return made;
+    }
+    Checked defined = done;
+    if (converted)
+        defined = initialized(made, *converted, at);
+    else
+        defined = initialize_instance(made, pattern, substitution, at);
+    if (!defined)
+        return defined.failure();
+    return made;
+}
+
+/* its initializer, from the pattern's */
+Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
+                                           Substitution &substitution,
+                                           Location at)
+{
+    Diagnostics::Reported outside_immediate_context(context);
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    if (made.is_defined())
+        if (Checked completed = complete(made.type(), at); !completed)
+            return completed;
+    Optional<Expression> initializer = pattern.initializer();
+    if (!initializer) {
+        if (!made.is_defined())
+            return done;
+        return default_initialized(made, at);
+    }
+    auto value = substitution.expression(*initializer);
+    if (!value)
+        return value.failure();
+    Expression initial = *value;
+    if (!(initial.type() == made.type())) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+        auto converted = initialization.copy_initialize(made.type(), initial);
+        if (!converted)
+            return converted.failure();
+        initial = *converted;
+    }
+    return initialized(made, initial, at);
+}
+
+/* [dcl.init]/12: "If no initializer is specified for an object, the object
+   is default-initialized." */
+Checked TemplateRules::default_initialized(Variable made, Location at)
+{
+    auto c = made.type().as_class();
+    if (!c)
+        return done;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto value = initialization.default_initialize(SyntaxElement(), at, *c);
+    if (!value)
+        return value.failure();
+    Optional<Expression> initial = *value;
+    if (!initial && made.is_constexpr() && !made.type().is_dependent())
+        initial = Expression(new (context) ValueInitialized(at, made.type()));
+    if (!initial)
+        return done;
+    return initialized(made, *initial, at);
+}
+
+Checked TemplateRules::initialized(Variable made, Expression value, Location at)
+{
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    if (Checked checked = initialization.check_constexpr(at, made, value);
+        !checked)
+        return checked;
+    if (Checked checked = initialization.check_constinit(at, made, value);
+        !checked)
+        return checked;
+    context.initialize_variable(made, value);
+    return done;
+}
+
+/* [temp.point]/7: the definition of a specialization used before its
+   template's */
+Checked TemplateRules::define_specialization(Variable used)
+{
+    Optional<Declaration> from = used.instantiated_from();
+    if (used.is_defined() || used.explicitly() == Explicitly::Specialized ||
+        !from || !from->is_defined() || !used.specialization())
+        return done;
+    Variable pattern = *from->as_variable();
+    Template of = used.specialization()->of();
+    OwnedArray<TemplateArgument> kept;
+    for (TemplateArgument argument : used.specialization()->arguments())
+        kept.append(argument);
+    OwnedArray<TemplateArgument> deduced;
+    auto partial = instantiated_from(of, {kept.data(), kept.size()},
+                                     used.where(), deduced);
+    if (!partial)
+        return partial.failure();
+    Template own = of;
+    CheckedSpan<const TemplateArgument> arguments(kept.data(), kept.size());
+    if (*partial) {
+        own = **partial;
+        arguments = {deduced.data(), deduced.size()};
+    }
+    Substitution substitution(context, pattern.where(), own.depth(), arguments);
+    (void)enclose(of, substitution);
+    context.define_variable(used, used.where(), used.is_inline());
+    if (used.initializer())
+        return done;
+    return initialize_instance(used, pattern, substitution, used.where());
+}
+
+} // namespace cplusplus::sema2

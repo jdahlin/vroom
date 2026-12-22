@@ -30,6 +30,8 @@ namespace cplusplus::sema2
  */
 Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
 {
+    if (auto of_pack = written.sizeof_pack())
+        return sizeof_pack(written, of_pack.pack());
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     SyntaxElement keyword;
     SyntaxElement at = written;
@@ -80,13 +82,17 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     }
     /* [temp.dep.constexpr]/3: of a dependent type, its value at
        instantiation */
-    if (operand.is_dependent())
+    if (operand.is_instantiation_dependent())
         return new (context)
             SizeOf(written, Type::fundamental(context.size_type()), 0, alignof_,
                    measured, operand);
     Type type = operand;
     if (auto reference = type.as_reference())
         type = reference->referred();
+    /* [expr.alignof]/3: "When alignof is applied to an array type, the
+       result is the alignment of the element type." */
+    while (alignof_ && type.as_array())
+        type = type.as_array()->element();
     /* clang: "invalid application of 'sizeof' to a function type" */
     if (type.as_function_type())
         return context.ill_formed(at, label,

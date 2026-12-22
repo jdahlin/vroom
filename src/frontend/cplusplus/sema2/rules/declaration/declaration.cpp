@@ -51,8 +51,14 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](EmptyDeclaration) {},
         /* (a recovery point: a declaration that fails is reported, and
            the next declaration is analysed) */
-        [&](FunctionDefinition d) { (void)function_definition(d); },
-        [&](SimpleDeclaration d) { (void)simple_declaration(d); },
+        [&](FunctionDefinition d) {
+            if (!abbreviated_template(d).declared)
+                (void)function_definition(d);
+        },
+        [&](SimpleDeclaration d) {
+            if (!abbreviated_template(d).declared)
+                (void)simple_declaration(d);
+        },
         [&](StaticAssertDeclaration d) { (void)static_assert_declaration(d); },
         /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
            an attribute-declaration is implementation-defined": its
@@ -65,28 +71,26 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
         [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
         [&](AsmDeclaration d) {
-            context.not_yet(d, "dcl.asm", "an asm-declaration");
+            /* [dcl.asm]/1: "its meaning is implementation-defined":
+               ([ext:gnu_asm_statements]) assembled with the translation unit */
+            context.file_assemblies.append(
+                context.string_literal_units(d.string_literal()));
         },
         [&](LinkageSpecification d) { linkage_specification(d); },
         [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
-        [&](UnnamedNamespaceDefinition d) {
-            context.not_yet(d, "namespace.unnamed",
-                            "an unnamed-namespace-definition");
-        },
+        [&](UnnamedNamespaceDefinition d) { unnamed_namespace_definition(d); },
         [&](NestedNamespaceDefinition d) { nested_namespace_definition(d); },
         [&](NamespaceAliasDefinition d) {
-            context.not_yet(d, "namespace.alias",
-                            "a namespace-alias-definition");
+            (void)namespace_alias_definition(d);
         },
-        [&](UsingDirective d) {
-            context.not_yet(d, "namespace.udir", "a using-directive");
-        },
+        [&](UsingDirective d) { (void)using_directive(d); },
         [&](UsingDeclaration d) { (void)using_declaration(d); },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
         [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },
         [&](DeductionGuide d) {
-            context.not_yet(d, "temp.deduct.guide", "a deduction-guide");
+            ScratchFrame<TemplateParameter> none(context.scratch);
+            deduction_guide(d, none, {});
         },
         [&](ExportDeclaration d) {
             context.not_yet(d, "module.interface", "an export-declaration");

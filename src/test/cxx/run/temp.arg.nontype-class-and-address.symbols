@@ -1,0 +1,21 @@
+_Z1fIXtl1SLi1EtlA2_iLi2ELi3EEEEEiv weak comdat
+_Z2rdIXadL_Z1gEEEiv weak comdat
+_Z2szILPc0EEiv weak comdat
+_Z2szIXadsocL_Z2chEEEEiv weak comdat
+_Z2twi global
+_Z2unIXtl1Udi1iLi4EEEEiv weak comdat
+_Z2wrIL_Z1gEEvi weak comdat
+_Z3viaIL_ZL2csEEiv local
+_Z4addrIXtl1SEEEPKS0_v weak comdat
+_Z4addrIXtl1SLi1EtlA2_iLi2ELi3EEEEEPKS0_v weak comdat
+_Z4callIXadL_Z2twiEEEii weak comdat
+_Z5addr2IXtl1SLi1EtlA2_iLi2ELi3EEEEEPKS0_v weak comdat
+_ZL2cs local
+_ZNK1KIPiXadL_Z1gEEE3getEv weak comdat
+_ZNK1S3sumEv weak comdat
+_ZTAXtl1SEE weak comdat
+_ZTAXtl1SLi1EtlA2_iLi2ELi3EEEE weak comdat
+_ZTAXtl1Udi1iLi4EEE weak comdat
+ch global
+g global
+main global

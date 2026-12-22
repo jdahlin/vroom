@@ -10,6 +10,7 @@
 
 #include "common/fail.h"
 
+#include "../model/class.h"
 #include "../model/declaration.h"
 #include "../model/template.h"
 #include "../model/type.h"
@@ -20,6 +21,11 @@
 namespace cplusplus::sema2
 {
 
+/* clang: a data member by its name, an anonymous union or struct by its
+   class: "(anonymous struct at FILE:LINE:COL)" */
+struct FieldName {
+    DataMember member;
+};
 /* a diagnostic's arguments, besides a Type, a Name, text and an integer
    (common::Int128, in decimal): a value of the model of a type of that
    signedness, a value with its digits grouped by ' (clang's -Winteger-
@@ -41,6 +47,11 @@ struct FloatingValue {
 struct TemplateBindings {
     Specialization of;
 };
+/* a member's name, not qualified: a conversion function's with the type it
+   converts to, "operator int" */
+struct MemberName {
+    Declaration of;
+};
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
@@ -57,7 +68,7 @@ class Diagnostics : public SourceReader
     /* the program violates [rule]: `message` */
     Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
     Failed ill_formed(Location at, const char *rule, const char *message);
-    /* a warning of clang's group -W`group` at `at`: `message` (no
+    /* a warning of clang's group -W`group` ("": of none) at `at`: `message` (no
        failure: analysis goes on) */
     void warning(Location at, const char *group, const char *message);
     /* a note to the diagnostic before it, at `at` */
@@ -118,6 +129,24 @@ class Diagnostics : public SourceReader
         refusal_count++;
         return {Failure::Unsupported};
     }
+    /* an error now is a Trap's */
+    bool errors_trapped() const
+    {
+        return trapping > 0;
+    }
+    /* the error reported next is that a deleted function was chosen, or one
+       not accessible ([class.access]/4: overload resolution is over) */
+    void deleted_chosen()
+    {
+        deleted_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
+    /* the error reported next is that no function was viable, or none best */
+    void none_chosen()
+    {
+        unchosen_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
@@ -125,6 +154,11 @@ class Diagnostics : public SourceReader
     }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
+    /* (a Trap is open: what is reported now is a substitution's) */
+    bool is_trapping() const
+    {
+        return trapping != 0;
+    }
     class Trap
     {
       public:
@@ -143,10 +177,53 @@ class Diagnostics : public SourceReader
         {
             return d.trapped_count != before;
         }
+        /* its last error was that overload resolution chose a deleted or
+           an inaccessible function, not one inside a trap in it */
+        bool chose_deleted() const
+        {
+            return sprung() && d.deleted_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
+        }
+        bool chose_none() const
+        {
+            return sprung() && d.unchosen_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
+        }
+        /* its errors were an answer: an enclosing trap does not see them */
+        void answered()
+        {
+            d.trapped_count = before;
+            /* (the counts after it are given out again) */
+            d.deleted_error = 0;
+            d.unchosen_error = 0;
+        }
 
       private:
         Diagnostics &d;
         uint32_t before;
+    };
+
+    /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
+       context" alone fail a deduction: while one lives, inside whatever
+       Traps, errors are reported (a definition instantiated for a
+       substitution) */
+    class Reported
+    {
+      public:
+        explicit Reported(Diagnostics &d) : d(d), trapping(d.trapping)
+        {
+            d.trapping = 0;
+        }
+        ~Reported()
+        {
+            d.trapping = trapping;
+        }
+        Reported(const Reported &) = delete;
+        Reported &operator=(const Reported &) = delete;
+
+      private:
+        Diagnostics &d;
+        uint32_t trapping;
     };
 
   private:
@@ -197,10 +274,34 @@ class Diagnostics : public SourceReader
     {
         out.append_floating(value.value, value.digits);
     }
+    void append_argument(DiagnosticText &out, FieldName field) const
+    {
+        if (auto c = field.member.anonymous_class())
+            append_qualified_name(out, *c);
+        else
+            append_argument(out, field.member.name());
+    }
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
+    void append_argument(DiagnosticText &out, MemberName name) const
+    {
+        append_argument(out, name.of.name());
+        append_conversion_type(out, name.of);
+    }
+    /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
+       `operator`; of another declaration nothing */
+    void append_conversion_type(DiagnosticText &out, Declaration d) const;
+    /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
+    void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
+    /* the includes that lead to the place's file, before a diagnostic there
+       (the nesting is at most include_nesting_limit) */
+    void include_stack(Location at);
+    void include_stack_from(SourceLocation from);
     int errfd;
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;
+    uint32_t deleted_error = 0;
+    uint32_t unchosen_error = 0;
+    uint32_t deleted_depth = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;
 };

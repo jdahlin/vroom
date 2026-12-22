@@ -1,0 +1,27 @@
+sema2-coroutines.cpp:134:11: error: return type of 'await_suspend' is required to be 'void' or 'bool' (have 'int') [expr.await]
+sema2-coroutines.cpp:138:11: error: member reference base type 'int' is not a structure or union [expr.await]
+sema2-coroutines.cpp:142:32: error: 'co_await' cannot be used in a function with a deduced return type [dcl.spec.auto]
+sema2-coroutines.cpp:147:45: error: 'co_return' cannot be used in a constexpr function [dcl.constexpr]
+sema2-coroutines.cpp:147:20: error: no return statement in constexpr function [dcl.constexpr]
+sema2-coroutines.cpp:152:33: error: 'co_await' cannot be used in the handler of a try block [expr.await]
+sema2-coroutines.cpp:156:24: error: 'co_await' cannot be used in an unevaluated context [expr.await]
+sema2-coroutines.cpp:161:9: error: 'co_await' cannot be used outside a function [expr.await]
+sema2-coroutines.cpp:164:17: error: 'co_return' cannot be used in a constructor [class.ctor]
+sema2-coroutines.cpp:168:18: error: 'co_return' cannot be used in a destructor [class.dtor]
+sema2-coroutines.cpp:172:11: error: 'co_return' cannot be used in a function with a deduced return type [dcl.spec.auto]
+sema2-coroutines.cpp:176:19: error: 'co_return' cannot be used in a varargs function [dcl.fct.def.coroutine]
+sema2-coroutines.cpp:187:3: error: 'bad_nounhandled::T::promise_type' is required to declare the member 'unhandled_exception()' [dcl.fct.def.coroutine]
+sema2-coroutines.cpp:200:3: error: no matching constructor for initialization of 'promise_type' [over.match.viable]
+sema2-coroutines.cpp:192:23: note: candidate constructor not viable: requires 2 arguments, but 0 were provided
+sema2-coroutines.cpp:205:29: error: 'operator new' is required to have a non-throwing noexcept specification when the promise type declares 'get_return_object_on_allocation_failure()' [dcl.fct.def.coroutine]
+sema2-coroutines.cpp:214:11: note: function is a coroutine due to use of 'co_return' here
+sema2-coroutines.cpp:228:3: error: 'operator new' provided by 'bad_opnewbad::T::promise_type' is not usable with the function signature of 'f' [dcl.fct.def.coroutine]
+sema2-coroutines.cpp:233:1: error: call to implicitly-deleted copy constructor of 'M' [class.copy.ctor]
+sema2-coroutines.cpp:16:17: note: copy constructor is implicitly deleted because 'M' has a user-declared move constructor
+sema2-coroutines.cpp:237:21: error: the GNU address of label extension is not allowed in coroutines [ext:gnu_labels_as_values]
+sema2-coroutines.cpp:242:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-coroutines.cpp:242:22: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-coroutines.cpp:242:12: note: declared here
+sema2-coroutines.cpp:242:22: error: variable length arrays in a coroutine are not supported [ext:clang_vla]
+sema2-coroutines.cpp:247:18: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
+sema2-coroutines.cpp:248:1: note: function is a coroutine due to use of 'co_return' here

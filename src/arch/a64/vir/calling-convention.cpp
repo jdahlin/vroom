@@ -267,6 +267,28 @@ static uint8_t a64_vir_return_register(vir::Type ty)
     return VIR_REGISTER_MAKE(0, 0);
 }
 
+VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
+{
+    uint32_t mask = 0;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const auto *in = &f->insns[i];
+        if (in->op != vir::Op::Ret)
+            continue;
+        uint32_t n = f->extra[in->c];
+        for (uint32_t j = 0; j < n; j++) {
+            uint8_t r = VIR_REGISTER_MAKE(0, 0);
+            if (n == 1)
+                r = a64_vir_return_register(f->insns[f->extra[in->c + 1]].type);
+            else
+                r = a64_vir_result_register(f->extra[f->signature + 1], j);
+            if (VIR_REGISTER_CLASS(r) == 0)
+                mask |= 1u << VIR_REGISTER_NUMBER(r);
+        }
+    }
+    return mask;
+}
+
 constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 
 #define A64_VIR_ALLOCATABLE_INTEGER                                            \

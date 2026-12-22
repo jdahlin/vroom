@@ -139,6 +139,11 @@ static bool target_without_musttail(const ImplementationDefinedBehavior &b,
 bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                  size_t length, bool extension)
 {
+    /* (the options', not the edition's) */
+    if (length == 14 && !memcmp(name, "cxx_exceptions", 14))
+        return b.exceptions;
+    if (length == 8 && !memcmp(name, "cxx_rtti", 8))
+        return b.rtti;
     CheckKind kind = CheckKind::Feature;
     if (extension)
         kind = CheckKind::Extension;
@@ -296,6 +301,8 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     b.microsoft_extensions = (o->cxx_dialect & pp::CxxDialectMicrosoft) != 0;
     if (o->cxx_dialect & (pp::CxxDialectChar8 | pp::CxxDialectNoChar8))
         b.char8_t_keyword = (o->cxx_dialect & pp::CxxDialectChar8) != 0;
+    b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
+    b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
     b.claims_preserve_most = o->target != pp::PpWin64;

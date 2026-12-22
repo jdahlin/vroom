@@ -80,6 +80,30 @@ constexpr const char *cv_spelling(CvQualifiers cv)
                      (static_cast<size_t>(cv.restrict_) << 2)];
 }
 
+/* [dcl.fct]/1: a function type's or function's ref-qualifier */
+enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
+
+/* [dcl.fct]/1, /8: what a function type has beside its return and
+   parameter types; (bit-fields: two bytes of its record's padding;
+   named where one is made: g++ 14 takes no braced list alone for it) */
+struct FunctionQualifiers {
+    /* the cv-qualifier-seq and ref-qualifier, of a type that only a
+       non-static member function has ([dcl.fct]/6) */
+    CvQualifiers cv;
+    RefQualifier ref : 2 = RefQualifier::None;
+    /* [dcl.fct]/3: the parameter-type-list ends in an ellipsis */
+    bool variadic : 1 = false;
+    /* [except.spec]/1: a non-throwing exception specification */
+    bool non_throwing : 1 = false;
+    /* it has a cv-qualifier-seq or a ref-qualifier */
+    constexpr bool of_object() const
+    {
+        return cv.any() || ref != RefQualifier::None;
+    }
+    friend constexpr bool operator==(FunctionQualifiers,
+                                     FunctionQualifiers) = default;
+};
+
 /* a type as storage's records hold it, without the storage a Type
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {
@@ -152,6 +176,36 @@ struct StoredType {
     }
 };
 
+/* [ext:clang_type_traits]: clang's type transformations, and the keywords
+   that spell them, in step */
+enum class TypeTransformation : uint8_t {
+    RemoveCv,
+    RemoveConst,
+    RemoveVolatile,
+    RemoveRestrict,
+    RemoveCvref,
+    RemoveReference,
+    RemovePointer,
+    RemoveExtent,
+    RemoveAllExtents,
+    AddPointer,
+    AddLvalueReference,
+    AddRvalueReference,
+    Decay,
+    MakeSigned,
+    MakeUnsigned,
+    UnderlyingType,
+};
+inline constexpr std::array type_transformation_names{
+    "__remove_cv",       "__remove_const",         "__remove_volatile",
+    "__remove_restrict", "__remove_cvref",         "__remove_reference_t",
+    "__remove_pointer",  "__remove_extent",        "__remove_all_extents",
+    "__add_pointer",     "__add_lvalue_reference", "__add_rvalue_reference",
+    "__decay",           "__make_signed",          "__make_unsigned",
+    "__underlying_type"};
+static_assert(type_transformation_names.size() ==
+              static_cast<size_t>(TypeTransformation::UnderlyingType) + 1);
+
 /* [basic.compound]/1: the kinds of compound type interned so far */
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
@@ -169,13 +223,24 @@ enum class CompoundKind : uint8_t {
     VariableLengthArray,
     /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
        element T; `bound` the parameter-type-list's first link (below)
-       plus one, 0 for none; variadic when it ends in an ellipsis;
-       [dcl.fct]/8: a non-throwing exception specification is part of the
-       type */
+       plus one, 0 for none; the rest in its record's FunctionQualifiers */
     Function,
-    VariadicFunction,
-    NoexceptFunction,
-    NoexceptVariadicFunction,
+    /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of
+       type T", the element T; `bound` a ParameterTypeLink's position plus
+       one, whose element is the class's type (a dependent one's too) */
+    MemberPointer,
+    /* [ext:gnu_complex] _Complex T, the element T, a floating-point or
+       integer type */
+    Complex,
+    /* [ext:gnu_vector_size] vector_size: `bound` lanes of the element T;
+       [ext:clang_ext_vector_type] ext_vector_type: likewise */
+    Vector,
+    ExtendedVector,
+    /* ... whose size in bytes, or number of lanes, is value-dependent (or,
+       of vector_size, whose T is dependent): `bound` its expression as
+       VariableLengthArray's */
+    DependentVector,
+    DependentExtendedVector,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
@@ -186,6 +251,8 @@ enum class CompoundKind : uint8_t {
     /* [temp.dep.expr]/1: the type of a type-dependent expression whose
        type is not known before instantiation (one record) */
     Dependent,
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) (one record) */
+    DecltypeAuto,
     /* [temp.dep.type]/9.6: a simple-template-id of a class template with
        a dependent argument: `bound` its specialization record's position
        (one record per template and argument list, so equal ids are one
@@ -195,6 +262,20 @@ enum class CompoundKind : uint8_t {
        nested-name-specifier's type `element` dependent, `bound` the
        name (Name::packed()): typename T::type, A<T>::value's class */
     DependentName,
+    /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
+       denotes a unique dependent type." (one of a signature whose
+       operand depends on a parameter at all too, [temp.deduct]/8):
+       `bound` its operand's expression, as VariableLengthArray's */
+    DependentDecltype,
+    /* [temp.variadic]/5: a pack expansion, `element` its pattern: a
+       function parameter pack's type ([dcl.fct]/21) */
+    PackExpansion,
+    /* [ext:clang_type_traits]: a type transformation of the dependent type
+       `element`, `bound` which (TypeTransformation) */
+    Transformation,
+    /* [dcl.type.class.deduct]/1: a placeholder for a deduced class type:
+       `bound` the declaration of the class template it names */
+    DeducedClass,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -205,6 +286,9 @@ class PointerType;
 class FunctionType;
 class ArrayType;
 class ReferenceType;
+class MemberPointerType;
+class ComplexType;
+class VectorType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
    type of its storage */
@@ -223,6 +307,13 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::None;
     }
+    /* dependent() */
+    bool is_undeduced() const;
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
+    static Type decltype_auto(Storage &storage);
+    bool is_decltype_auto() const;
+    /* whether either placeholder is in the type */
+    bool has_placeholder() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {
@@ -236,6 +327,19 @@ class Type
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned in `storage`, which a
        class or compound pointee must be of */
     static Type pointer_to(Storage &storage, Type pointee);
+    /* [dcl.mptr]/1: "pointer to member of" `class_` "of type" `member`,
+       interned in `storage` (`class_` cv-unqualified) */
+    static Type member_pointer_to(Storage &storage, Type class_, Type member);
+    /* [ext:gnu_complex]: _Complex `part` */
+    static Type complex_of(Storage &storage, Type part);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
+       `element` (cv-unqualified) */
+    static Type vector_of(Storage &storage, Type element, uint32_t lanes,
+                          bool extended);
+    /* ... of the value-dependent `size`: a GNU vector's bytes, an extended
+       one's lanes */
+    static Type dependent_vector_of(Storage &storage, Type element,
+                                    ExpressionIndex size, bool extended);
     /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
        `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
        reference collapses (an lvalue reference if either is), and
@@ -247,13 +351,14 @@ class Type
     /* `type` with `added` qualifiers too, an array's on its elements
        ([basic.type.qualifier]/3), its records interned in `storage` */
     static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
-    /* [dcl.fct]/1: "function of (`parameters`, ... when `variadic`)
-       returning `returns`", interned in `storage`; the parameters'
+    /* [dcl.fct]/1: "function of (`parameters`) `qualifiers` returning
+       `returns`", interned in `storage`; the parameters'
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
-    static Type function_of(Storage &storage, Type returns,
-                            CheckedSpan<const Type> parameters, bool variadic,
-                            bool non_throwing = false);
+    static Type
+    function_of(Storage &storage, Type returns,
+                CheckedSpan<const Type> parameters,
+                FunctionQualifiers qualifiers = FunctionQualifiers());
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* [ext:clang_vla] an array of `element` whose bound is the value of
@@ -276,11 +381,30 @@ class Type
     /* [temp.res]/5: the member `name` of the dependent type `qualifier`,
        a type once the qualifier is known (typename-specifier) */
     static Type dependent_name(Storage &storage, Type qualifier, Name name);
+    /* [temp.type]/4: decltype(`operand`), of a dependent operand */
+    static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
+    Optional<ExpressionIndex> as_dependent_decltype() const;
+    /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
+    static Type pack_expansion(Storage &storage, Type pattern);
+    Optional<Type> as_pack_expansion() const;
+    /* [ext:clang_type_traits]: __remove_cv(T), ... of a dependent T */
+    static Type transformation(Storage &storage, TypeTransformation which,
+                               Type operand);
+    struct TransformationParts;
+    Optional<TransformationParts> as_transformation() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
+    /* [dcl.type.class.deduct]/1: the placeholder that the name of the class
+       template `of` is, and the template one names */
+    static Type deduced_class(Storage &storage, DeclarationIndex of);
+    Optional<Template> as_deduced_class() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;
+    /* [temp.dep.type]/9: ... or one that names a class or enumeration of a
+       template's definition, another type in each instantiation (members
+       of the current instantiation are looked up all the same, /4) */
+    bool is_instantiation_dependent() const;
     /* the position of the type-parameter it is, of a template
        parameter's type */
     Optional<TemplateParameterPosition> as_template_parameter() const;
@@ -369,7 +493,7 @@ class Type
     }
     /* [basic.types]/9: arithmetic types, enumeration types,
        pointer types, pointer-to-member types, std::nullptr_t, and their
-       cv-qualified versions (no member pointer yet) */
+       cv-qualified versions */
     constexpr bool is_scalar() const;
     /* [basic.fundamental]: which fundamental type (None: another form,
        an enumeration's too).  A category, not a representation: the
@@ -408,6 +532,13 @@ class Type
     }
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     inline Optional<PointerType> as_pointer() const;
+    /* [dcl.mptr]: the pointer to member type's view, for one */
+    inline Optional<MemberPointerType> as_member_pointer() const;
+    /* [ext:gnu_complex]: the complex type's view, for one */
+    inline Optional<ComplexType> as_complex() const;
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the vector
+       type's view, for one */
+    inline Optional<VectorType> as_vector() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
@@ -438,7 +569,13 @@ class Type
     template <typename T> friend class cplusplus::Optional;
     friend class PointerType;
     friend class ReferenceType;
+    friend class MemberPointerType;
+    friend class ComplexType;
+    friend class VectorType;
     Optional<ReferenceType> compound_as_reference() const;
+    Optional<MemberPointerType> compound_as_member_pointer() const;
+    Optional<ComplexType> compound_as_complex() const;
+    Optional<VectorType> compound_as_vector() const;
     Optional<ArrayType> compound_as_array() const;
     Optional<FunctionType> compound_as_function_type() const;
     Optional<PointerType> compound_as_pointer() const;
@@ -481,15 +618,96 @@ class PointerType
     Type pointer;
 };
 
+/* [dcl.mptr]/1: a pointer to member type, "pointer to member of class C of
+   type T" */
+class MemberPointerType
+{
+  public:
+    /* C's type (cv-unqualified; a dependent type in a template) */
+    Type class_type() const;
+    /* T: a function type for a pointer to member function */
+    Type member_type() const;
+    bool to_function() const;
+    constexpr Type type() const
+    {
+        return pointer;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    MemberPointerType() = default;
+    explicit MemberPointerType(Type pointer) : pointer(pointer)
+    {
+    }
+    Type pointer;
+};
+
+/* [ext:gnu_complex]: a complex type, a real and an imaginary part */
+class ComplexType
+{
+  public:
+    /* the type of each part */
+    Type part() const;
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ComplexType() = default;
+    explicit ComplexType(Type complex) : complex(complex)
+    {
+    }
+    Type complex;
+};
+
+/* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector type */
+class VectorType
+{
+  public:
+    /* the type of each lane (cv-unqualified) */
+    Type element() const;
+    /* how many (of a dependent size: none yet) */
+    uint32_t lanes() const;
+    /* ext_vector_type's, not vector_size's */
+    bool is_extended() const;
+    bool has_dependent_size() const;
+    /* ... a GNU vector's bytes, an extended one's lanes */
+    ExpressionIndex dependent_size() const;
+    constexpr Type type() const
+    {
+        return vector;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    VectorType() = default;
+    explicit VectorType(Type vector) : vector(vector)
+    {
+    }
+    Type vector;
+};
+
 /* [dcl.fct]/1: a function type */
 class FunctionType
 {
   public:
     Type return_type() const;
+    /* [dcl.fct]/1: its cv-qualifier-seq, ref-qualifier, ellipsis and
+       exception specification */
+    FunctionQualifiers qualifiers() const;
     /* [dcl.fct]/3: ends in an ellipsis */
-    bool is_variadic() const;
+    bool is_variadic() const
+    {
+        return qualifiers().variadic;
+    }
     /* [except.spec]/1: a non-throwing exception specification */
-    bool is_noexcept() const;
+    bool is_noexcept() const
+    {
+        return qualifiers().non_throwing;
+    }
+    /* the same type but for its qualifiers */
+    Type with_qualifiers(Storage &storage, FunctionQualifiers given) const;
     /* [conv.fctptr]/1: the same type, "function" for "noexcept
        function" */
     Type without_noexcept(Storage &storage) const;
@@ -630,11 +848,45 @@ inline Optional<PointerType> Type::as_pointer() const
     return compound_as_pointer();
 }
 
+inline Optional<MemberPointerType> Type::as_member_pointer() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_member_pointer();
+}
+
+inline Optional<ComplexType> Type::as_complex() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_complex();
+}
+
+/* [ext:clang_ext_vector_type]: an extended vector of bool, a bit a lane */
+inline bool is_bool_vector(VectorType vector)
+{
+    Type element = vector.element();
+    return element.form() == TypeForm::Fundamental &&
+           element.fundamental_type() == FundamentalType::Bool;
+}
+
+inline Optional<VectorType> Type::as_vector() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_vector();
+}
+
 inline Optional<FunctionType> Type::as_function_type() const
 {
     if (stored_.form != TypeForm::Compound)
         return none_value;
     return compound_as_function_type();
+}
+
+inline bool MemberPointerType::to_function() const
+{
+    return static_cast<bool>(member_type().as_function_type());
 }
 
 inline Optional<ReferenceType> Type::as_reference() const
@@ -706,9 +958,13 @@ constexpr bool Type::is_scalar() const
                fundamental_type() == FundamentalType::StdNullptrT;
     if (form() == TypeForm::Enumeration)
         return true;
-    return static_cast<bool>(as_pointer());
+    return as_pointer() || as_member_pointer();
 }
 
+struct Type::TransformationParts {
+    Type operand;
+    TypeTransformation which = TypeTransformation::RemoveCv;
+};
 /* the parts of a DependentName type */
 struct Type::DependentNameParts {
     Type qualifier;

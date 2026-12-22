@@ -9,8 +9,12 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "lambda.h"
+#include "../declaration/declarations.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../initialization/initialization.h"
@@ -28,6 +32,44 @@ static bool refused_member(const Context &context, Class c, Name name)
     return refused;
 }
 
+/* [basic.lookup.classref]/4: the class E1.B::x names by B, a name looked
+   up in the class of E1 first, then where the expression is */
+Analysed<Class> ExpressionRules::object_qualifier(NestedNameSpecifier written,
+                                                  Expression object)
+{
+    ScratchFrame<SyntaxElement> names(context.scratch);
+    syntax::NestedNameParts parts =
+        syntax::nested_name_components(SyntaxRef(written), &names);
+    Type type = object.type();
+    if (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    auto c = type.as_class();
+    if (c && c->is_defined() && names.size() == 1 && !parts.global &&
+        names[0].is_identifier()) {
+        auto member = MemberLookupRules(context).lookup(
+            *c, context.name(names[0]), names[0]);
+        if (!member)
+            return member.failure();
+        if (auto first = member->found.first()) {
+            if (auto named = first->as_class())
+                return *named;
+            if (auto aliased = first->as_type_alias())
+                if (auto named = aliased->as_class())
+                    return *named;
+            return context.not_yet(written, "class.qual",
+                                   "a member of this qualifier");
+        }
+    }
+    auto named = qualifier(context, written);
+    if (!named)
+        return named.failure();
+    if (named->dependent ||
+        named->region->kind() != QualifiedRegion::Kind::Class)
+        return context.not_yet(written, "class.qual",
+                               "a member of this qualifier");
+    return *named->region->owner()->as_class();
+}
+
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
    a glvalue.  For the second option (arrow) the first expression shall be
    a prvalue having pointer type.  The expression E1->E2 is converted to
@@ -40,6 +82,16 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         return context.not_yet(written.template_keyword(), "temp.names",
                                "template before a member name");
     SyntaxElement member = written.member();
+    QualifiedId qualified;
+    if (!member.is_token() && QualifiedId::accepts(member.kind())) {
+        qualified = QualifiedId(member);
+        member = qualified.identifier();
+        if (!member)
+            member = syntax::template_of_qualified_id(qualified);
+        if (!member)
+            return context.not_yet(qualified, "class.qual",
+                                   "a member named by this qualified-id");
+    }
     /* [temp.names]/3: a member named by a simple-template-id, its
        template's explicit arguments read at the call */
     Optional<SyntaxElement> specified;
@@ -48,55 +100,77 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         specified = member;
         id = SimpleTemplateId(member).template_id().name();
     }
-    if (!id.is_identifier())
+    ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
+    if (!names_function(id) && !conversion)
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
     if (!object)
         return object.failure();
+    /* [class.qual]: E1.B::x: looked up in B */
+    Optional<Class> naming;
+    if (qualified) {
+        auto named =
+            object_qualifier(qualified.nested_name_specifier(), *object);
+        if (!named)
+            return named.failure();
+        naming = *named;
+    }
+    Optional<Type> converts_to;
+    if (conversion) {
+        auto type = DeclarationRules(context).conversion_type(conversion);
+        if (!type)
+            return type.failure();
+        /* (looked up once both are known, by its type) */
+        if (object->is_type_dependent() || type->is_dependent())
+            return context.not_yet(member, "class.conv.fct",
+                                   "a dependent conversion-function-id");
+        converts_to = *type;
+    }
     auto found =
         member_lookup(context.location(written.op()), id, context.location(id),
-                      *object, context.name(id), arrow);
+                      *object, context.name(id), arrow, naming, converts_to);
     if (!found)
         return found.failure();
+    if (naming && found->dependent)
+        return context.not_yet(member, "class.qual",
+                               "a dependent member named by a qualified-id");
     if (specified && found->dependent)
         return context.not_yet(member, "temp.names",
                                "a dependent member template-id");
     MemberLookup looked_up = *found;
     looked_up.specified = specified;
+    looked_up.qualified = naming.has_value();
     return looked_up;
 }
 
-Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
-                                                      SyntaxElement written,
-                                                      Location member,
-                                                      Expression object,
-                                                      Name name, bool arrow)
+Analysed<MemberLookup> ExpressionRules::member_lookup(
+    Location op, SyntaxElement written, Location member, Expression object,
+    Name name, bool arrow, Optional<Class> naming, Optional<Type> conversion)
 {
     Type type = object.type();
+    MemberLookup dependent{.object = object,
+                           .member = written,
+                           .place = member,
+                           .name = name,
+                           .found = {},
+                           .arrow = arrow,
+                           .dependent = true};
     /* [temp.dep.expr]/5: "A class member access expression is
        type-dependent if ... the type of the object expression is
        dependent" */
     if (type.is_dependent())
-        return MemberLookup{.object = object,
-                            .member = written,
-                            .place = member,
-                            .name = name,
-                            .found = {},
-                            .arrow = arrow,
-                            .dependent = true};
+        return dependent;
     if (arrow) {
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
-        /* [over.ref]: a class's operator-> (its own or a base's) is not
-           analysed yet */
-        if (auto c = type.as_class()) {
-            bool overloaded = c->bases().begin() != c->bases().end();
-            for (Declaration d : c->members())
-                overloaded = overloaded || d.name().is_operator();
-            if (overloaded)
-                return context.not_yet(op, "over.ref", "operator-> of a class");
+        if (type.as_class()) {
+            auto pointed = arrow_operand(op, object);
+            if (!pointed)
+                return pointed.failure();
+            object = *pointed;
+            type = object.type();
         }
         if (type.as_class())
             return context.ill_formed(
@@ -119,6 +193,10 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
                                   "did you mean to use '->'?",
                                   type);
     }
+    /* [ext:clang_ext_vector_type]: the name is one of lanes */
+    if (auto vector = type.as_vector(); vector && vector->is_extended())
+        return MemberLookup{
+            .object = object, .place = member, .name = name, .arrow = arrow};
     auto class_ = type.as_class();
     if (!class_)
         return not_a_class(op, type);
@@ -129,7 +207,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
        complete) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete()) {
+    if (!type.is_complete() && !context.in_definition_of(*class_)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",
             type.unqualified());
@@ -137,16 +215,52 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
                      Declaration(*class_));
         return failed;
     }
+    /* [expr.ref]/7, [class.access.base]/5: the object as one of the class
+       that names the member */
+    if (naming && !(Declaration(*naming) == Declaration(*class_))) {
+        if (!class_->derives_from(*naming))
+            return context.ill_formed(member, "class.qual",
+                                      "'{}' is not a member of class '{}'",
+                                      name, type.unqualified());
+        if (Checked checked = InitializationRules(context).base_conversion(
+                op, *class_, *naming);
+            !checked)
+            return checked.failure();
+        if (object.category() == ValueCategory::Prvalue)
+            object = new (context) Materialize(object);
+        object = new (context) BaseSubobject(object, *naming);
+        type = object.type();
+        class_ = naming;
+    }
     /* [class.member.lookup]/3: "The lookup set for f in C, called S(f,C),
        consists of two component sets: the declaration set, a set of
        members named f; and the subobject set" */
-    auto looked_up = MemberLookupRules(context).lookup(*class_, name, member);
-    if (!looked_up)
-        return looked_up.failure();
-    LookupResult found = looked_up->found;
+    LookupResult found;
+    if (conversion) {
+        auto named = conversion_lookup(member, *class_, *conversion);
+        if (!named)
+            return named.failure();
+        found = *named;
+    } else {
+        auto looked_up =
+            MemberLookupRules(context).lookup(*class_, name, member);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->found;
+    }
     /* [impl.sema2]: a member whose declaration was refused */
     if (found.empty() && refused_member(context, *class_, name))
         return context.refused_quietly();
+    /* [temp.dep.type]/6: "A name is a member of an unknown specialization
+       if it is ... An id-expression denoting the member in a class member
+       access expression in which either ... the type of the object
+       expression is the current instantiation, the current instantiation
+       has at least one dependent base class, and name lookup of the
+       id-expression does not find a member" */
+    if ((found.empty() && class_->dependent_base_count()) || found.base_using())
+        return dependent;
+    if (found.empty() && class_->has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -157,6 +271,28 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
                         .name = name,
                         .found = found,
                         .arrow = arrow};
+}
+
+Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
+                                                          Type type)
+{
+    OwnedArray<Declaration> found;
+    if (Checked known = UserConversionRules(context, true).visible(c, found);
+        !known)
+        return known.failure();
+    bool templates = false;
+    for (Declaration d : found) {
+        templates = templates || d.as_template();
+        if (auto f = d.as_function(); f && f->declared_return_type() == type)
+            return LookupResult::conversion_function(d);
+    }
+    if (templates || c.dependent_base_count() || c.has_lost_members())
+        return context.not_yet(at, "class.conv.fct",
+                               "a conversion function template named by a "
+                               "conversion-function-id");
+    return context.ill_formed(at, "expr.ref",
+                              "no member named 'operator {}' in '{}'", type,
+                              Declaration(c));
 }
 
 Analysed<Expression>
@@ -177,12 +313,55 @@ ExpressionRules::member_expression(const MemberLookup &member)
     if (member.dependent)
         return new (context) DependentMemberNode(member.place, member.object,
                                                  member.name, member.arrow);
+    if (member.object.type().as_vector())
+        return vector_component(member.place, member.object, member.name);
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
                 member.place, *data_member, *member.object.type().as_class());
             !checked)
             return checked.failure();
+    /* /6.1: "If E2 is a static data member and the type of E2 is
+       T, then E1.E2 is an lvalue; the expression designates the named
+       member of the class"; /6.5: "If E2 is a member enumerator and the
+       type of E2 is T, the expression E1.E2 is a prvalue" (E1 evaluated
+       all the same, /1) */
+    Optional<Expression> named;
+    if (auto variable = member.found.first()->as_variable())
+        named = Expression(new (context) VariableName(member.place, *variable));
+    else if (auto enumerator = member.found.first()->as_enumerator())
+        named =
+            Expression(new (context) EnumeratorName(member.place, *enumerator));
+    /* /6.3.1: "If E1.E2 refers to a static member function and the type of
+       E2 is “function of parameter-type-list returning T”, then E1.E2 is an
+       lvalue"; /6.3.2: of a non-static one, "The expression can be used only
+       as the left-hand operand of a member function call" */
+    if (auto f = member.found.first()->as_function();
+        f && member.member && !named) {
+        auto function = named_entity(member.member, member.found);
+        if (!function)
+            return function.failure();
+        if (function->kind() == ExpressionKind::Name)
+            named = *function;
+    }
+    if (named) {
+        /* (in an instantiation its definition's access held, [temp.res]) */
+        if (member.member)
+            if (Checked checked = AccessRules(context).accessible_found(
+                    member.member, member.found);
+                !checked)
+                return checked.failure();
+        /* (an object named, or *this, has nothing to evaluate) */
+        Expression object = member.object;
+        while (object.kind() == ExpressionKind::Member &&
+               !object.type().is_volatile())
+            object = object.object();
+        if (object.kind() == ExpressionKind::Name ||
+            (object.kind() == ExpressionKind::Indirection &&
+             object.operand().kind() == ExpressionKind::This))
+            return *named;
+        return new (context) CommaResult(member.place, member.object, *named);
+    }
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "
@@ -209,14 +388,18 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
     object = to_member_class(object, member);
     /* /6: "If E2 is declared to have type “reference to T”, then E1.E2
        is an lvalue; the type of E1.E2 is T." */
-    if (auto reference = member.type().as_reference())
+    /* (a closure type's that captures a pack: of its pattern's type) */
+    Type declared = member.type();
+    if (auto pattern = declared.as_pack_expansion())
+        declared = *pattern;
+    if (auto reference = declared.as_reference())
         return new (context)
             DataMemberAccess(at, object, member, reference->referred(),
                              ValueCategory::Lvalue, arrow);
     CvQualifiers object_cv = object.type().qualifiers();
     if (member.is_mutable())
         object_cv.const_ = false;
-    Type result = context.qualified(member.type(), object_cv);
+    Type result = context.qualified(declared, object_cv);
     ValueCategory category = ValueCategory::Xvalue;
     if (object.is_lvalue())
         category = ValueCategory::Lvalue;
@@ -233,6 +416,11 @@ Expression ExpressionRules::to_member_class(Expression object,
     Class of = *object.type().as_class();
     if (Declaration(of) == Declaration(owner))
         return object;
+    /* [class.union.anon]/1: a member of an anonymous union is one of its
+       object */
+    if (auto holder = owner.anonymous_object())
+        if (auto union_ = holder->as_data_member())
+            return data_member_access(object.where(), object, *union_, false);
     return new (context) BaseSubobject(object, owner);
 }
 
@@ -242,21 +430,60 @@ Expression ExpressionRules::to_member_class(Expression object,
    a class X, the expression this is a prvalue of type "pointer to
    cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
    of the function-definition, member-declarator, or declarator." */
-Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
-    Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_ = context.enclosing_initializer_class();
-    if (function)
-        class_ = function->object_class();
-    if (!class_)
+    auto pointer = LambdaRules(context).this_pointer(at);
+    if (!pointer)
+        return pointer.failure();
+    if (*pointer)
+        return **pointer;
+    Optional<Type> object = context.declarator_object();
+    if (!object)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
                                   "non-static member function");
-    CvQualifiers cv;
-    if (function)
-        cv = function->object_qualifiers();
-    Type object = Type::of_class(*class_).qualified(cv);
-    return new (context) ThisPointer(at, context.pointer_to(object));
+    return new (context) ThisPointer(at, context.pointer_to(*object));
+}
+
+Optional<Type> ExpressionRules::this_object()
+{
+    /* (within a lambda-expression, of the member function it is in) */
+    Optional<Function> function = context.enclosing_function();
+    if (auto lambda = context.active_lambda()) {
+        while (lambda->outer)
+            lambda = lambda->outer;
+        function = lambda->enclosing;
+    }
+    if (function) {
+        auto in = function->object_class();
+        if (!in)
+            return none_value;
+        return Type::of_class(*in).qualified(function->object_qualifiers());
+    }
+    if (auto in = context.enclosing_initializer_class())
+        return Type::of_class(*in);
+    return context.declarator_object();
+}
+
+bool ExpressionRules::implies_object(Declaration member)
+{
+    Optional<Class> class_;
+    if (auto object = this_object())
+        class_ = object->as_class();
+    /* (a member function template's, the class its scope is in) */
+    Scope in = member.scope();
+    if (in.is_template_parameters())
+        in = *in.enclosing();
+    Class of = *in.owner()->as_class();
+    /* ([class.union.anon]/1: of the anonymous union, or a class it is in) */
+    for (auto holder = of.anonymous_object();
+         holder && holder->as_data_member() && !(class_ && *class_ == of);
+         holder = of.anonymous_object())
+        of = *holder->scope().owner()->as_class();
+    Declaration owner = of;
+    /* "if either ... C is X or a base class of X" */
+    return class_ && (Declaration(*class_) == owner ||
+                      class_->derives_from(*owner.as_class()));
 }
 
 /* [class.mfct.non-static]/3: "When an id-expression ([expr.prim.id]) that
@@ -270,22 +497,29 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
    ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
    the left of the . operator."  The object `*this`, or clang's error
    where there is no `this` */
-Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
-    Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_ = context.enclosing_initializer_class();
-    if (function)
-        class_ = function->object_class();
-    Declaration owner = *member.scope().owner();
-    /* "if either ... C is X or a base class of X" */
-    bool related = class_ && (Declaration(*class_) == owner ||
-                              class_->derives_from(*owner.as_class()));
-    if (!related) {
+    if (!implies_object(member)) {
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand": of an
+           object that is never evaluated */
+        if (context.unevaluated && member.as_data_member()) {
+            Type object = Type::of_class(*member.scope().owner()->as_class());
+            return new (context) Indirection(
+                at, new (context) ThisPointer(at, context.pointer_to(object)),
+                object);
+        }
         if (member.as_function())
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "
                                       "without an object argument");
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand" */
+        if (context.unevaluated)
+            return context.not_yet(at, "expr.prim.id",
+                                   "a non-static data member named without "
+                                   "an object in an unevaluated operand");
         return context.ill_formed(at, "class.mfct.non-static",
                                   "invalid use of non-static data member "
                                   "'{}'",
@@ -296,6 +530,27 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
         return pointer.failure();
     return new (context)
         Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+}
+
+Analysed<Optional<Expression>>
+ExpressionRules::implied_object(Location at, const LookupResult &functions)
+{
+    Optional<Declaration> non_static;
+    for (Declaration d : functions) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            non_static = d;
+    }
+    if (!non_static || !implies_object(*non_static))
+        return Optional<Expression>();
+    auto object = implicit_object(at, *non_static);
+    if (!object)
+        return object.failure();
+    return Optional<Expression>(*object);
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */

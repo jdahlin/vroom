@@ -1,0 +1,10 @@
+_Z6arraysIJidEEiDpAstT__i weak comdat
+_Z6calledIJLi9ELi2EEEiPFiiiE weak comdat
+_Z9specifiedIJEJiiEEiiDpT_DpT0_ weak comdat
+_ZL5minusii local
+_ZN4selfIiE7throughE5holdsIS0_E weak comdat
+_ZN5outerIJEE4bothIJiEEEiDpT_ weak comdat
+_ZN5outerIJiiEE4bothIJEEEiiiDpT_ weak comdat
+_ZN5outerIJiiEE4bothIJiiiEEEiiiDpT_ weak comdat
+_ZN5outerIJiiEE6beforeIiEEiiiT_ weak comdat
+main global

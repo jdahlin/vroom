@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -53,10 +54,12 @@ static constexpr std::array binary_spellings = {
              .op = BinaryOperator::BitXor},
     Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
              .op = BinaryOperator::BitOr},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Spaceship,
+             .op = BinaryOperator::ThreeWay},
 };
 
 /* the operator a punctuator spells, of the expression's form */
-static Optional<BinaryOperator> binary_operator(SyntaxElement op)
+Optional<BinaryOperator> ExpressionRules::binary_operator(SyntaxElement op)
 {
     for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
@@ -64,8 +67,17 @@ static Optional<BinaryOperator> binary_operator(SyntaxElement op)
     return none_value;
 }
 
+Optional<BinaryOperator>
+ExpressionRules::binary_operator_of(PreprocessingOpOrPunc op)
+{
+    for (const Spelling &s : binary_spellings)
+        if (s.punctuator == op)
+            return s.op;
+    return none_value;
+}
+
 /* the punctuator of the operator, its primary spelling */
-static PreprocessingOpOrPunc binary_token(BinaryOperator op)
+PreprocessingOpOrPunc ExpressionRules::binary_token(BinaryOperator op)
 {
     for (const Spelling &s : binary_spellings)
         if (s.op == op)
@@ -101,33 +113,17 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     auto op = binary_operator(parts.op);
     if (!op)
         return context.not_yet(written, "expr.compound", "this operator");
-    auto left = expression(parts.left);
+    auto left = operand_of_target(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts.right);
+    auto right = operand_of_target(parts.right);
     if (!right)
         return right.failure();
-    return binary_values(parts.op, *op, *left, *right);
-}
-
-Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
-                                                    BinaryOperator op,
-                                                    Expression left,
-                                                    Expression right)
-{
-    if (auto dependent = dependent_operation(
-            at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
+    if (auto dependent =
+            dependent_operation(parts.op, DependentForm::Binary,
+                                static_cast<uint8_t>(*op), *left, *right))
         return *dependent;
-    /* [over.match.oper]/2 (below) */
-    if (left.type().as_class() || right.type().as_class()) {
-        auto called = overloaded_operator(at, binary_token(op), left, right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-        return invalid_operands(at, left, right);
-    }
-    return binary_values(context.location(at), op, left, right);
+    return binary_values(context.location(parts.op), *op, *left, *right);
 }
 
 Analysed<Expression> ExpressionRules::binary_values(Location at,
@@ -137,12 +133,40 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
 {
     /* [over.match.oper]/2: "If either operand has a type that is a class
        or an enumeration, a user-defined operator function might be
-       declared that implements this operator" (of an enumeration, not
-       yet); an instantiation's has no syntax to name it by yet */
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "temp.inst",
-                               "an operator of a class operand in an "
-                               "instantiation");
+       declared that implements this operator" */
+    if (overloadable(left) || overloadable(right)) {
+        auto called = overloaded_operator(at, binary_token(op), left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        if (Checked converted =
+                built_in_converted(at, binary_token(op), left, right);
+            !converted)
+            return converted.failure();
+        if (left.type().as_class() || right.type().as_class())
+            return invalid_operands(at, left, right);
+    }
+    /* (no built-in operator's operand is a target of [over.over]/1) */
+    for (Expression *operand : {&left, &right}) {
+        if (operand->kind() != ExpressionKind::OverloadSet)
+            continue;
+        auto named = OverloadedAddress(context).without_target(*operand);
+        if (!named)
+            return named.failure();
+        *operand = *named;
+    }
+    return built_in_binary(at, op, left, right);
+}
+
+Analysed<Expression> ExpressionRules::built_in_binary(Location at,
+                                                      BinaryOperator op,
+                                                      Expression left,
+                                                      Expression right)
+{
+    bool vectors = left.type().as_vector() || right.type().as_vector();
+    if (op == BinaryOperator::ThreeWay && !vectors)
+        return three_way(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -150,9 +174,13 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
     auto b = initialization.pointer_value(right);
     if (!b)
         return b.failure();
+    if (vectors)
+        return vector_binary(at, op, *a, *b);
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
+    if (x.as_member_pointer() || y.as_member_pointer())
+        return member_pointer_comparison(at, op, *a, *b);
     bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
@@ -268,6 +296,14 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
+        Type element = pointee;
+        while (auto inner = element.as_array()) {
+            if (inner->is_variable())
+                return context.not_yet(at, "ext:clang_vla",
+                                       "arithmetic on a pointer to a "
+                                       "variable length array");
+            element = inner->element();
+        }
         if (!context.layout(pointee))
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
@@ -305,6 +341,8 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
     if (equality && x == null && y == null)
         return new (context) BinaryExpression(at, op, left, right, boolean);
+    if (x == null && y == null)
+        return invalid_operands(at, left, right);
     if (is_null(left) && is_null(right))
         return context.not_yet(at, "expr.eq",
                                "a comparison of two null pointer constants");
@@ -345,9 +383,34 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression left,
                                                        Expression right)
 {
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "over.sub",
-                               "a subscript of an operand of class type");
+    if (left.type().as_class() || right.type().as_class()) {
+        if (left.type().as_class() && !has_conversions(left) &&
+            !has_conversions(right))
+            return object_subscript(at, left, right);
+        if (left.type().as_class()) {
+            auto called = overloaded_operator(
+                at, PreprocessingOpOrPunc::LeftBracket, left, right);
+            if (!called)
+                return called.failure();
+            if (*called)
+                return **called;
+        }
+        /* [over.built]/14: a conversion function's pointer or index */
+        if (Checked converted = built_in_converted(
+                at, PreprocessingOpOrPunc::LeftBracket, left, right);
+            !converted)
+            return converted.failure();
+        /* (clang's words) */
+        if (left.type().as_class())
+            return context.ill_formed(
+                at, "over.sub",
+                "type '{}' does not provide a subscript operator", left.type());
+        if (right.type().as_class())
+            return context.ill_formed(at, "expr.sub",
+                                      "array subscript is not an integer");
+    }
+    if (left.type().as_vector())
+        return vector_element(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -362,7 +425,18 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     auto sum = pointer_operation(at, BinaryOperator::Add, *a, *b);
     if (!sum)
         return sum.failure();
-    return address_or_indirection(at, true, *sum);
+    auto element = built_in_address_or_indirection(at, true, *sum);
+    if (element && element->kind() == ExpressionKind::Indirection &&
+        (left.type().as_array() || right.type().as_array()))
+        context.mark_array_element(*element);
+    /* [expr.sub]/1: "in the case of an array operand, the result is an
+       lvalue if that operand is an lvalue and an xvalue otherwise" */
+    if (!element || element->kind() != ExpressionKind::Indirection ||
+        !((left.type().as_array() && !left.is_lvalue()) ||
+          (right.type().as_array() && !right.is_lvalue())))
+        return element;
+    return new (context) Indirection(at, element->operand(), element->type(),
+                                     ValueCategory::Xvalue);
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

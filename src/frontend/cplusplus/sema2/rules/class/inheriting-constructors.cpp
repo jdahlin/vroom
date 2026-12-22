@@ -1,0 +1,253 @@
+/*
+ * inheriting-constructors.cpp: [class.inhctor.init], [namespace.udecl]/16:
+ * the constructors a class inherits from its direct base classes through
+ * using-declarations: each is a function of the derived class (its symbol
+ * CI1 or CI2, [abi:mangling-special-ctor-dtor]) that initializes the base
+ * by the base's constructor with its own parameters, and the rest as a
+ * defaulted default constructor would.
+ */
+#include "../../context/expression-nodes.h"
+#include "../../context/statement-nodes.h"
+#include "../../context/well-formed.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "../overload/overload-resolution.h"
+#include "../template/templates.h"
+#include "special-members.h"
+
+namespace cplusplus::sema2
+{
+
+void SpecialMemberRules::inherit_constructors(Class c)
+{
+    OwnedArray<Declaration> usings;
+    for (Declaration d : c.members())
+        if (auto using_ = d.as_base_using();
+            using_ && using_->constructors && using_->resolved)
+            usings.append(d);
+    if (usings.empty())
+        return;
+    /* [class.default.ctor]/1: with no user-declared constructor the class
+       has its own default constructor, which hides the base's;
+       [impl.clang]: with some, too, when it would inherit one */
+    bool own_default =
+        c.default_constructor_is_implicit() || c.default_constructor();
+    bool inherits_default = false;
+    for (Declaration d : usings) {
+        Class base = *d.as_base_using()->qualifier.as_class();
+        inherits_default = inherits_default ||
+                           base.default_constructor_is_implicit() ||
+                           base.default_constructor();
+    }
+    context.inherits_constructors(c, !own_default && inherits_default);
+    own_default = own_default || inherits_default;
+    EnteredScope members(context, c.members());
+    for (Declaration d : usings) {
+        Class base = *d.as_base_using()->qualifier.as_class();
+        ScratchFrame<Function> inherited(context.scratch);
+        Name name = Name::constructor_of(Declaration(base).name());
+        for (Declaration one : context.lookup_in(base.members(), name))
+            if (auto f = one.as_function())
+                /* [class.inhctor.init]/1 and [over.match.funcs]/8: one of
+                   the base's object does not take the place of the class's
+                   own */
+                if (!is_copy_member(*f) &&
+                    (!own_default || !f->parameters().empty()))
+                    inherited.append(*f);
+        for (Function f : inherited)
+            (void)inherited_constructor(c, f, d.where());
+    }
+}
+
+Optional<Function>
+SpecialMemberRules::inherited_constructor(Class c, Function constructor,
+                                          Location at)
+{
+    Name name = Name::constructor_of(Declaration(c).name());
+    Optional<Function> made;
+    bool hidden = false;
+    for (Declaration d : context.lookup_in(c.members(), name)) {
+        auto f = d.as_function();
+        if (!f)
+            continue;
+        if (f->inherited_from() == Optional<Function>(constructor))
+            made = f;
+        /* [namespace.udecl]/14: the class's own hides it */
+        hidden = hidden || (!f->inherited_from() &&
+                            f->parameters() == constructor.parameters());
+    }
+    if (made || hidden)
+        return made;
+    FunctionParameters declared = constructor.declared_parameters();
+    FunctionParameters parameters = context.parameters_start();
+    parameters.variadic = declared.variadic;
+    parameters.non_throwing = declared.non_throwing;
+    parameters.noexcept_written = declared.noexcept_written;
+    ScratchFrame<Parameter> copied(context.scratch);
+    for (Parameter parameter : constructor.parameters())
+        copied.append(parameter);
+    for (Parameter parameter : copied)
+        context.add_parameter(parameters, parameter);
+    EnteredScope members(context, c.members());
+    Function f = context.declare_function(
+        at, name, Type::fundamental(FundamentalType::Void), parameters, false,
+        constructor.constexpr_kind(), false);
+    f.mark_inherited(context, c, constructor);
+    /* [namespace.udecl]/19: "the additional constructors ... are accessible
+       if they would be accessible when used to construct an object of the
+       corresponding base class, and the accessibility of the
+       using-declaration is ignored" */
+    context.member_accessed(f, constructor.member_access(),
+                            constructor.access_written());
+    return f;
+}
+
+bool SpecialMemberRules::is_inherited_specialization(Function f)
+{
+    while (auto from = f.inherited_from())
+        f = *from;
+    return f.specialization().has_value();
+}
+
+/* the first parameter is a (reference to) `c` */
+static bool taken_as(Function constructor, Class c)
+{
+    Type first = (*constructor.parameters().begin()).type;
+    if (auto reference = first.as_reference())
+        first = reference->referred();
+    auto class_ = first.as_class();
+    return class_ && Declaration(*class_) == Declaration(c);
+}
+
+Checked SpecialMemberRules::inherited_specializations(
+    Class c, const ScratchFrame<Expression> &arguments,
+    OwnedArray<Function> &out)
+{
+    OwnedArray<Declaration> usings;
+    for (Declaration d : c.members())
+        if (auto using_ = d.as_base_using();
+            using_ && using_->constructors && using_->resolved)
+            usings.append(d);
+    for (Declaration d : usings) {
+        Class base = *d.as_base_using()->qualifier.as_class();
+        OwnedArray<Function> candidates;
+        if (Checked deeper =
+                inherited_specializations(base, arguments, candidates);
+            !deeper)
+            return deeper;
+        Name name = Name::constructor_of(Declaration(base).name());
+        for (Declaration one : context.lookup_in(base.members(), name)) {
+            auto t = one.as_template();
+            if (!t)
+                continue;
+            auto candidate =
+                TemplateRules(context).call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            if (*candidate)
+                candidates.append(**candidate);
+        }
+        for (Function candidate : candidates) {
+            /* [over.match.funcs]/8: not one that would copy the base */
+            if (!candidate.parameters().empty() && arguments.size() == 1 &&
+                taken_as(candidate, base))
+                continue;
+            if (auto f = inherited_constructor(c, candidate, d.where()))
+                out.append(*f);
+        }
+    }
+    return done;
+}
+
+/* [class.inhctor.init]/1: "When a constructor for type B is invoked to
+   initialize an object of a different type D (that is, when the
+   constructor was inherited ([namespace.udecl])), initialization proceeds as if a defaulted
+   default constructor were used to initialize the D object and each base
+   class subobject from which the constructor was inherited, except that the
+   B subobject is initialized by the invocation of the inherited
+   constructor." */
+Checked SpecialMemberRules::define_inherited(Function f)
+{
+    if (f.body() || context.unevaluated)
+        return done;
+    Class of = *f.object_class();
+    Function constructor = *f.inherited_from();
+    Class base = *constructor.object_class();
+    Location at = f.where();
+    if (of.has_virtual_bases() || f.parameters().variadic())
+        return context.not_yet(at, "class.inhctor.init",
+                               "this inherited constructor");
+    FunctionParameters declared = f.declared_parameters();
+    FunctionParameters named = context.parameters_start();
+    named.non_throwing = declared.non_throwing;
+    named.noexcept_written = declared.noexcept_written;
+    ScratchFrame<Parameter> copied(context.scratch);
+    for (Parameter parameter : f.parameters())
+        copied.append(parameter);
+    /* (each a variable of the parameters' region, unnamed or not: found by
+       its position) */
+    for (Parameter parameter : copied) {
+        parameter.name = context.name_of("");
+        parameter.has_default = false;
+        parameter.default_argument = none_value;
+        context.add_parameter(named, parameter);
+    }
+    EnteredScope members(context, of.members());
+    FunctionScope scope(context, f.return_type(), context.parameter_list(named),
+                        f);
+    Scope parameter_scope = context.scope();
+    ScratchFrame<Expression> arguments(context.scratch);
+    for (Declaration d : parameter_scope) {
+        Variable variable = *d.as_variable();
+        Expression argument = new (context) VariableName(at, variable);
+        auto reference = variable.type().as_reference();
+        auto class_ = variable.type().as_class();
+        if (class_ && !is_plain(*class_))
+            return context.not_yet(at, "class.inhctor.init",
+                                   "an inherited constructor's parameter of "
+                                   "a class that is not copied as its bytes");
+        if (reference && !reference->is_lvalue())
+            argument = new (context) GlvalueCast(
+                at, argument, argument.type(), ValueCategory::Xvalue,
+                ConversionKind::Identity, WrittenCast::Implicit);
+        else if (!reference)
+            argument = new (context) LvalueToRvalue(argument);
+        arguments.append(argument);
+    }
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Base, .written = {}, .place = at});
+    ScratchFrame<Statement> none(context.scratch);
+    /* (a defaulted default constructor has no function here: the base is
+       default-initialized, as the other subobjects are) */
+    if (constructor.parameters().empty() &&
+        base.default_constructor_is_implicit()) {
+        if (Checked rest =
+                initialization.default_initialize_subobjects(of, {}, at);
+            !rest)
+            return rest;
+        f.define(context, new (context) CompoundNode(at, none), named,
+                 parameter_scope);
+        return done;
+    }
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
+    if (Checked defined = initialization.use_constructor(constructor); !defined)
+        return defined;
+    auto value = initialization.constructor_call(
+        SyntaxElement(), at, base, constructor, arguments, unranked, false);
+    if (!value)
+        return value.failure();
+    std::array<Declaration, 1> initialized{Declaration(base)};
+    std::array<Expression, 1> values{*value};
+    if (Checked rest = initialization.default_initialize_subobjects(
+            of, {initialized.data(), 1}, at);
+        !rest)
+        return rest;
+    f.set_member_initializers(context, {initialized.data(), 1},
+                              {values.data(), 1});
+    f.define(context, new (context) CompoundNode(at, none), named,
+             parameter_scope);
+    return done;
+}
+
+} // namespace cplusplus::sema2

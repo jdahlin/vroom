@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/closure.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
@@ -64,6 +65,14 @@ class DeclarationDetail
     {
         return {DeclarationKind::Using, i.position()};
     }
+    static DeclarationDetail static_assertion(VariableRecordIndex i)
+    {
+        return {DeclarationKind::StaticAssert, i.position()};
+    }
+    static DeclarationDetail base_using(VariableRecordIndex i)
+    {
+        return {DeclarationKind::BaseUsing, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -83,11 +92,15 @@ class DeclarationDetail
         expect(kind_ == DeclarationKind::Function);
         return FunctionRecordIndex::at(position);
     }
-    /* a variable's, a data member's or a type alias's */
+    /* a variable's, a data member's, a type alias's or a kept
+       static_assert's (its condition the initializer, its syntax node the
+       value) or a base's using-declarator's (its qualifier the type) */
     VariableRecordIndex variable_record() const
     {
         expect(kind_ == DeclarationKind::Variable ||
                kind_ == DeclarationKind::DataMember ||
+               kind_ == DeclarationKind::StaticAssert ||
+               kind_ == DeclarationKind::BaseUsing ||
                kind_ == DeclarationKind::TypeAlias);
         return VariableRecordIndex::at(position);
     }
@@ -156,6 +169,8 @@ struct BaseRecord {
     DeclarationIndex base;
     Location where;
     MemberAccess access{};
+    /* [class.mi]/4: declared virtual */
+    bool virtual_ = false;
     /* [abi:class-types]: its offset in the derived class */
     uint64_t offset = 0;
 };
@@ -166,6 +181,7 @@ struct DependentBaseRecord {
     StoredType type;
     Location where;
     MemberAccess access{};
+    bool virtual_ = false;
     uint32_t position = 0;
 };
 
@@ -176,6 +192,36 @@ struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
     Optional<FriendIndex> next;
+};
+
+/* [expr.prim.lambda]: a closure type and one of its captures
+   (model/closure.h) */
+struct ClosureRecord {
+    DeclarationIndex type;
+    Optional<DeclarationIndex> call_operator;
+    Optional<CaptureIndex> first, last;
+    bool lambda_capture = false;
+    CaptureDefault capture_default = CaptureDefault::None;
+    Optional<DeclarationIndex> context;
+    uint32_t default_argument_of = 0;
+    Optional<ClosureIndex> previous, pattern;
+    /* the first closure type of its context (none: this one) */
+    Optional<ClosureIndex> first_in_context;
+};
+struct CaptureRecord {
+    Optional<DeclarationIndex> entity;
+    DeclarationIndex member;
+    ExpressionIndex initializer;
+    bool by_copy = false, object = false, declared = false;
+    bool pack = false, expansion = false;
+    Optional<CaptureIndex> next, from;
+};
+
+/* [namespace.udir]/1: a using-directive of a scope: the namespace it
+   nominates, and the next directive of the same scope */
+struct UsingDirectiveRecord {
+    DeclarationIndex nominated;
+    Optional<UsingDirectiveIndex> next;
 };
 
 struct Storage {
@@ -192,13 +238,26 @@ struct Storage {
         /* how many parentheses it is written in ([expr.prim.paren]), which
            change nothing but how it is printed */
         uint8_t parentheses = 0;
-        bool lowering_nonconstant = false;
+        bool lowering_nonconstant : 1 = false;
+        /* MemberCall: the function named by a qualified-id, called
+           directly though virtual ([class.virtual]/15) */
+        bool qualified_call : 1 = false;
+        /* [over.match.oper]/2: a call written as an assignment operator,
+           whose right operand is sequenced before the left ([expr.ass]/1) */
+        bool right_first : 1 = false;
+        /* Indirection: [expr.sub]/1, a subscript with an array operand */
+        bool array_element : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
         struct Literal {
             uint32_t low, high;
             LiteralCategory category;
+        };
+        /* Constant: its value, as a Literal's, and the call */
+        struct Evaluated {
+            ExpressionIndex invocation;
+            uint32_t low, high;
         };
         /* Name: the variable it names */
         struct Named {
@@ -219,6 +278,9 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
+            /* a Construct's or an Aggregate's written T{...}: one more
+               than its clauses (0: written otherwise) */
+            uint8_t clauses = 0;
         };
         /* IndirectCall: the function pointer and the arguments */
         struct CalledThrough {
@@ -229,6 +291,8 @@ struct Storage {
         struct Operands {
             ExpressionIndex left, right;
             BinaryOperator op{};
+            /* <=>: its value of unordered operands */
+            int8_t unordered = 0;
         };
         /* Unary: the operand and the operator */
         struct UnaryOperand {
@@ -263,6 +327,10 @@ struct Storage {
             } of;
             bool alignof_;
             bool of_expression;
+            /* [expr.sizeof]/5: sizeof...(what), a pack */
+            bool pack = false;
+            /* ... whose elements are counted, `value` */
+            bool counted = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
@@ -277,6 +345,11 @@ struct Storage {
         struct Sequenced {
             ExpressionIndex left, right;
             bool and_ = false;
+        };
+        /* VectorOperation: the operator and its operands */
+        struct VectorOperands {
+            Run<ExpressionIndex> operands;
+            VectorOperator op{};
         };
         /* Conditional: the condition and the operands */
         struct Choice {
@@ -297,16 +370,27 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
+            /* UnresolvedName: its nested-name-specifier as written */
+            WrittenQualifier written = {};
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
         };
+        /* OverloadSet: the functions and templates; the template-id's
+           explicit arguments, a written specialization's type */
+        struct Overloads {
+            Run<DeclarationIndex> candidates;
+            StoredType arguments;
+            bool has_arguments;
+            bool address;
+        };
         /* DependentScopeName: the name and its qualifier's type */
         struct ScopedName {
             Name name;
             StoredType qualifier;
-            /* VariableTemplateId: its nested-name-specifier as written */
+            /* its nested-name-specifier as written (a DependentScopeName's:
+               what comes before the dependent type) */
             WrittenQualifier written;
         };
         /* Requires: its requirements and its parameters' scope */
@@ -325,21 +409,76 @@ struct Storage {
             RequirementKind kind;
             bool noexcept_, constrained;
         };
-        /* TemplateParameterValue: the parameter's position, packed */
+        /* Designated: the clause and its designator */
+        struct DesignatedClause {
+            ExpressionIndex clause;
+            DesignatedElement element;
+        };
+        /* StatementExpression: its block, and whether it is in a template
+           (whose instantiation makes it again) */
+        struct Block {
+            StatementIndex body;
+            bool templated;
+        };
+        /* TemplateParameterValue: the parameter's position, packed, and
+           whether it is of reference type */
         struct ParameterValue {
             uint32_t position;
+            bool reference;
+        };
+        /* New: its operands (model/expression.h's NewForm says which),
+           and its functions */
+        struct Allocating {
+            Run<ExpressionIndex> operands;
+            DeclarationIndex allocation, deallocation;
+            NewForm form;
+        };
+        /* Delete */
+        struct Deallocating {
+            ExpressionIndex operand;
+            DeclarationIndex deallocation;
+            DeleteForm form;
+        };
+        /* Destroy: the object, and the type named */
+        struct Destroying {
+            ExpressionIndex object;
+            StoredType named;
+            bool virtual_;
+        };
+        /* Throw: whether it has an operand */
+        struct Throwing {
+            ExpressionIndex operand;
+            bool given;
+        };
+        /* TypeId: the type; the operand, whether evaluated */
+        struct Identified {
+            StoredType type;
+            ExpressionIndex operand;
+            bool of_expression, evaluated;
         };
         union Payload {
             Literal literal{};
+            Allocating allocating;
+            Deallocating deallocating;
+            Destroying destroying;
+            Throwing throwing;
+            Identified identified;
+            Evaluated evaluated;
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            DesignatedClause designated;
             ScopedName scoped;
+            Overloads overloads;
             ParameterValue parameter;
+            Block block;
+            /* LabelAddress */
+            LabelIndex label;
             Requirements requires_;
             Required requirement;
             Sequenced sequenced;
             Choice choice;
+            VectorOperands vector;
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
@@ -369,6 +508,9 @@ struct Storage {
         /* If: [stmt.if]/2's constexpr if, its condition still
            value-dependent */
         bool constant{};
+        /* While, For: the init-statement is the condition's declaration,
+           made anew by each iteration ([stmt.while]/2) */
+        bool condition_declared{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -385,8 +527,12 @@ struct Storage {
             Optional<ExpressionIndex> operand;
             /* Compound: its statements */
             Run<StatementIndex> statements;
-            /* Declaration: its variables */
-            Run<DeclarationIndex> variables;
+            /* Declaration: its variables, and the class or enumeration it
+               declares */
+            struct Declared {
+                Run<DeclarationIndex> variables;
+                Optional<DeclarationIndex> type;
+            } declared;
             /* If: its parts */
             struct Selection {
                 Optional<StatementIndex> init;
@@ -400,29 +546,52 @@ struct Storage {
                 Optional<ExpressionIndex> condition, increment;
                 StatementIndex body;
             } loop;
-            /* Case: its value in two halves, unless it is default */
+            /* Case: its value (none: default), the last of a range's, each
+               a Literal of the switch's type unless it is dependent */
             struct Labeled {
-                uint32_t low, high;
-                bool is_default;
+                Optional<ExpressionIndex> value, last;
                 StatementIndex statement;
             } labeled;
+            /* Assembly */
+            AssemblyIndex assembly;
+            /* Label, Goto, LocalLabel: the label, and the statement after
+               it */
+            struct Marked {
+                LabelIndex label;
+                Optional<StatementIndex> statement;
+            } marked;
+            /* RangeFor: the for-range-initializer, the declared variable,
+               a DeclaredValue of its type as written, and the statement */
+            struct Ranged {
+                ExpressionIndex range;
+                DeclarationIndex variable;
+                ExpressionIndex declared;
+                StatementIndex body;
+            } ranged;
             /* StaticAssert: the condition, and the node of the
                static_assert-declaration its messages are made from */
             struct Assertion {
                 ExpressionIndex condition;
                 uint32_t written;
             } assertion;
+            /* Try: its body and handlers */
+            struct Guarded {
+                StatementIndex body;
+                Run<StatementIndex> handlers;
+            } guarded;
+            /* Handler: what it catches (of no fundamental type: every
+               exception) */
+            struct Handling {
+                StatementIndex body;
+                Optional<DeclarationIndex> variable;
+                StoredType type;
+            } handling;
         } payload;
-        const Payload &of(StatementKind expected) const
+        /* (of any of the kinds that share a payload) */
+        template <typename... Kinds>
+        const Payload &of(StatementKind expected, Kinds... others) const
         {
-            if (kind != expected) [[unlikely]]
-                VBUG("a statement's payload read as another kind's");
-            return payload;
-        }
-        /* of either of two kinds that share a payload */
-        const Payload &of(StatementKind expected, StatementKind or_) const
-        {
-            if (kind != expected && kind != or_) [[unlikely]]
+            if (kind != expected && (... && (kind != others))) [[unlikely]]
                 VBUG("a statement's payload read as another kind's");
             return payload;
         }
@@ -446,6 +615,10 @@ struct Storage {
            [basic.lookup.argdep]/4.3) until it is declared there: on its
            scope's hidden list, not its member list or name index */
         bool hidden = false;
+        /* [basic.link]/6: of a Using, the name a block-scope function or
+           extern declaration introduces for the entity of the enclosing
+           namespace, not a using-declaration's */
+        bool block_declaration = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -459,39 +632,126 @@ struct Storage {
         Optional<DeclarationIndex> owner;
         Optional<ScopeIndex> enclosing;
         ScopeKind kind{};
+        /* [temp.mem]: the template-heads around what it declares */
+        uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
         /* its hidden members ([namespace.memdef]/3), a list through
            DeclarationRecord::next */
         Optional<DeclarationIndex> hidden;
-        /* [namespace.def]/7: one of them is an inline namespace (its
+        /* [basic.scope.hiding]/2: the classes and enumerations declared
+           here whose name a variable, data member, function or enumerator
+           of this scope hides: off their name's chain, a list through
+           DeclarationRecord::same_name */
+        Optional<DeclarationIndex> hidden_types;
+        /* [namespace.udir]: its using-directives, the latest first */
+        Optional<UsingDirectiveIndex> directives;
+        /* [namespace.unnamed]/1: an unnamed namespace's, or in one */
+        bool unnamed = false;
+        /* [namespace.def]/7: the first of its members that is an inline
+           namespace, a list through NamespaceRecord::next_inline (its
            inline namespace set is searched with it) */
-        bool inline_namespaces = false;
+        Optional<DeclarationIndex> inline_namespaces;
+        /* whether a jump may enter it */
+        ScopeEntry entry{};
+        /* [basic.scope.param]/1: a function parameter scope of a function's
+           definition: the function */
+        Optional<DeclarationIndex> function;
+    };
+    /* [stmt.label]: a label of a function, or of a block that declares it
+       with __label__ */
+    struct LabelRecord {
+        Name name;
+        Location where;
+        /* its labeled statement's scope, and the first declaration made
+           after it; none: not met yet */
+        Optional<ScopeIndex> scope;
+        Optional<DeclarationIndex> before;
+        bool address_taken = false;
+    };
+    /* [ext:gnu_asm_statements]: AssemblyPart's */
+    struct AssemblyPartRecord {
+        AssemblyPartKind kind{};
+        Name name{0};
+        StringUnits constraint{};
+        Optional<ExpressionIndex> operand;
+        Optional<LabelIndex> label;
+    };
+    struct AssemblyRecord {
+        AssemblyForm form;
+        AssemblyPartIndex first;
+        uint32_t count = 0;
     };
     struct NamespaceRecord {
         ScopeIndex members;
         bool inline_ = false;
+        /* [namespace.std]: it is ::std */
+        bool std_ = false;
+        Optional<DeclarationIndex> next_inline;
+        /* [ext:gnu_attributes]: the visibility of its members' symbols */
+        Optional<SymbolAttributesIndex> attributes;
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [expr.prim.lambda.closure]/1: the lambda-expression's, if it is
+           a closure type */
+        Optional<ClosureIndex> closure;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [dcl.align]: the alignment its class-head asks for, if any */
+        Optional<SymbolAttributesIndex> attributes;
         /* [temp.inst]/1: the class its definition was instantiated from */
         Optional<DeclarationIndex> instantiation_pattern;
+        /* ... and of one from a partial specialization, the arguments
+           deduced for its parameters, a list ([temp.class.spec.mfunc]/1) */
+        Optional<SpecializationIndex> instantiation_arguments;
+        /* [class.friend]: its friends, a list through FriendRecord::next */
+        Optional<FriendIndex> friends;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
-        /* [class.friend]: its friends, a list through FriendRecord::next */
-        Optional<FriendIndex> friends;
+        /* a member-declaration was diagnosed or refused: a member may be
+           missing */
+        bool lost_members = false;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
-        bool standard_layout = false;
+        bool standard_layout : 1 = false;
         /* [class.default.ctor]/3: its implicit default constructor is not
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
-        bool nontrivial_default_constructor = false;
+        bool nontrivial_default_constructor : 1 = false;
+        /* [dcl.init.aggr]/1.1: it inherits constructors (no user-declared
+           ones, [class.default.ctor]/1) */
+        bool inherits_constructors : 1 = false;
+        /* ... one of them a default constructor, and its own constructors
+           none: [impl.clang]: an implicit one is declared all the same */
+        bool inherits_default_constructor : 1 = false;
+        /* [class.mem]/10: a member has a default member initializer */
+        bool member_initialized : 1 = false;
+        /* [class.copy.ctor]/1: it declares a copy or move constructor;
+           /11: its copy constructor is not trivial (declared, or a base's
+           or member's is not) */
+        bool copy_constructor_declared : 1 = false;
+        bool nontrivial_copy : 1 = false;
+        /* [class.dtor]/8: its destructor is not trivial (declared, or a
+           base's or member's is not) */
+        bool nontrivial_destructor : 1 = false;
+        /* [class.virtual]/1: a polymorphic class: it declares or inherits
+           a virtual function */
+        bool polymorphic : 1 = false;
+        /* [class.abstract]/4 (once it is complete) */
+        bool abstract : 1 = false;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ : 1 = false;
+        /* [abi:class-types]: its primary base class is a (nearly empty)
+           virtual one */
+        bool primary_virtual : 1 = false;
+        /* [class.dtor]/16: Class::deallocation's (`deallocation`, below) */
+        UsualParameters deallocation_parameters;
+        /* [intro.object]/7: a data member of it is potentially-overlapping */
+        bool overlapping_members : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -499,42 +759,80 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
-        /* [class.copy.ctor]/1: it declares a copy or move constructor;
-           /11: its copy constructor is not trivial (declared, or a base's
-           or member's is not) */
-        bool copy_constructor_declared = false;
-        bool nontrivial_copy = false;
-        /* /2: a move constructor it declares; /6: with no copy constructor
-           declared the implicit one is deleted */
-        bool lvalue_copy_constructor = false;
-        Optional<DeclarationIndex> move_constructor;
-        /* [class.dtor]: its declared destructor; /8: its destructor is
-           not trivial (declared, or a base's or member's is not) */
+        /* [class.dtor]: its declared destructor */
         Optional<DeclarationIndex> destructor;
-        bool nontrivial_destructor = false;
-        /* [class.virtual]/1: a polymorphic class: it declares or inherits
-           a virtual function; its virtual table's function slots
+        /* the slot of its virtual destructor, declared or implicit
+           ([class.dtor]/13), once it is complete */
+        Optional<uint32_t> destructor_slot;
+        /* a polymorphic class's virtual table's function slots
            ([abi:vtable-components]), its primary base's first */
-        bool polymorphic = false;
         uint32_t vtable_functions = 0;
-        /* [class.pre]/5: its class-virt-specifier final */
-        bool final_ = false;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
+        /* [class.mi]/4: its virtual base classes, direct and indirect,
+           each once, in the order a depth-first walk meets them: a run of
+           `bases` after its direct ones, with their offsets in a complete
+           object of the class */
+        BaseIndex first_virtual_base;
+        uint32_t virtual_base_count = 0;
+        /* [abi:class-types]: its primary base class */
+        Optional<DeclarationIndex> primary_base;
         /* [temp.dep.type]: a pattern's dependent bases */
         DependentBaseIndex first_dependent_base;
         uint32_t dependent_base_count = 0;
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
-        bool pod_for_layout = false;
-        bool holds_empty = false;
+        bool pod_for_layout : 1 = false;
+        bool holds_empty : 1 = false;
+        /* a member's declaration was refused: its layout is not known */
+        bool member_refused : 1 = false;
+        /* [over.ass]/1: it declares an operator= (or a template of one) */
+        bool assignment_declared : 1 = false;
+        /* [special]/1: its implicit copy and move members are declared,
+           and its defaulted ones known; [abi:non-trivial-parameters]:
+           then, it is non-trivial for the purposes of calls */
+        bool copies_declared : 1 = false;
+        ClassCalls calls : 2 = ClassCalls::Unsettled;
+        /* its copies and assignments are its bytes' and call nothing the
+           program declared (known: found once) */
+        bool plain_known : 1 = false;
+        bool plain : 1 = false;
+        /* [class.dtor]/7, /15: its destructor, or one that it calls, is
+           deleted or not public: its uses are checked */
+        bool restricted_destructor : 1 = false;
+        /* an object of it is made, or its virtual tables are emitted: its
+           virtual functions are needed ([temp.inst]/11) */
+        bool constructed : 1 = false;
+        bool destroyed : 1 = false;
+        /* [class.default.ctor]/4: its default constructor's call for a
+           subobject was analysed, and the call when it has parameters */
+        bool default_constructed : 1 = false;
+        /* [over.match]: it declares several constructors callable without
+           arguments: overload resolution chooses, or finds none */
+        bool several_default_constructors : 1 = false;
+        /* Class::is_fundamental_type_info */
+        bool fundamental_type_info : 1 = false;
+        /* [class.dtor]/16: Class::deallocation; /7: lacks_deallocation */
+        bool deallocation_chosen : 1 = false;
+        bool deallocation_missing : 1 = false;
+        Optional<ExpressionIndex> default_construction;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
+        /* [class.union.anon]/1: the object an anonymous union (or struct)
+           is of: a data member, or a variable of a namespace or block */
+        Optional<DeclarationIndex> anonymous_object;
+        /* Class::union_objects */
+        uint32_t union_objects = 0;
         uint64_t size = 0;
+        /* [abi:class-types]: nvsize and nvalign, without its virtual
+           bases: what it takes as a base class subobject */
+        uint32_t nonvirtual_alignment = 0;
+        Optional<DeclarationIndex> deallocation;
+        uint64_t nonvirtual_size = 0;
     };
     struct EnumerationRecord {
         ScopeIndex members;
@@ -551,12 +849,22 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [temp.dep.type]/9.2: an enumerator's value depends on the
+           template's arguments, and so does the underlying type */
+        bool dependent = false;
+        /* [temp.inst]/3: the template's member it is instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
     };
     struct EnumeratorRecord {
         DeclarationIndex enumeration;
         /* [dcl.enum]/5: its type before the closing brace */
         FundamentalType initial{};
+        /* its value depends on the template's arguments */
+        bool dependent = false;
         uint64_t value = 0;
+        /* of a template's definition: its initializer */
+        Optional<ExpressionIndex> initializer;
+        Optional<DeclarationIndex> instantiated_from;
     };
     struct TemplateRecord {
         DeclarationKind templated{};
@@ -568,6 +876,9 @@ struct Storage {
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.friend]/1: the friend declaration's template that defines
+           this one, declared elsewhere */
+        Optional<DeclarationIndex> defined_by;
         /* [temp.class.spec]/1: a class template's partial
            specializations, from first_partial on, chained through
            next_partial; a partial specialization's arguments as the
@@ -578,6 +889,12 @@ struct Storage {
         /* [temp.concept]/1: a concept (its pattern a bool variable whose
            initializer is the constraint-expression) */
         bool concept_ = false;
+        /* [temp.param]/1: a template template-parameter; `position` its
+           own, packed */
+        bool is_parameter = false;
+        /* [over.match.class.deduct]/1: `guides` has its constructors' */
+        bool implicit_guides = false;
+        uint32_t position = 0;
         /* [temp.constr.decl]/3: its associated constraints, one
            expression (a requires-clause's and type-constraints' joined by
            &&) */
@@ -587,6 +904,17 @@ struct Storage {
            requires-clause's after the template-parameter-list, a function
            declaration's trailing one */
         Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
+        /* its run of `obligations` */
+        ObligationIndex first_obligation;
+        uint32_t obligation_count = 0;
+        /* [over.match.class.deduct]/1: a class template's guides, the last
+           one's place in Context::guides plus one (0: none) */
+        uint32_t guides = 0;
+        /* a guide's own: the constructor, or constructor template, whose
+           constraints are its too */
+        Optional<DeclarationIndex> guide_of;
+        /* [ext:gnu_attributes]: a class template's, of the template itself */
+        Optional<SymbolAttributesIndex> attributes;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -601,43 +929,81 @@ struct Storage {
            (the same arguments may name one of each: f<int>(x), x
            dependent) */
         bool written = false;
+        /* [temp.constr.constr]: whether the constraints of its template
+           are satisfied by its arguments, once asked */
+        Optional<bool> satisfied;
         uint32_t hash = 0;
     };
     struct FunctionRecord {
         StoredType return_type;
+        /* [dcl.spec.auto]/3: the declared one, with a placeholder, once
+           return_type is deduced */
+        Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
+        /* the first declaration after its definition */
+        Optional<DeclarationIndex> defined_before;
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
-        bool main = false;
-        BuiltinId builtin{};
-        bool inline_ = false;
-        bool static_member = false;
+        bool main : 1 = false;
+        /* the compiler-declared builtin it is: its row of builtin_table and
+           then x86_builtin_table, counted from 1 (0: none) */
+        uint16_t builtin = 0;
+        /* Function::header_instruction */
+        X86Operation header_instruction = X86Operation::None;
+        bool inline_ : 1 = false;
+        bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
-        bool explicit_ = false;
+        bool explicit_ : 1 = false;
+        /* ... /4: explicit ( constant-expression ), value-dependent */
+        Optional<ExpressionIndex> explicit_condition;
+        /* [dcl.decl]/4: a templated function's trailing requires-clause;
+           [temp.constr.decl]/3: whether an instantiated member satisfies
+           it, once asked */
+        Optional<ExpressionIndex> trailing_requires_clause;
+        Optional<bool> satisfied;
+        bool ineligible : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
-        bool constructor = false;
+        bool constructor : 1 = false;
         /* [class.virtual]/1: a virtual function, and its function slot in
            its class's virtual table ([abi:vtable-components]: a
            destructor's two from it); /4: marked final */
-        bool virtual_ = false;
-        bool final_ = false;
+        bool virtual_ : 1 = false;
+        bool final_ : 1 = false;
+        /* [class.abstract]/2: declared with a pure-specifier */
+        bool pure : 1 = false;
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
-        bool deleted = false;
+        bool deleted : 1 = false;
+        /* [ext:clang_deleted_function_message]: ": message" */
+        Optional<Name> deleted_message;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
-        bool noreturn_ = false;
-        bool nonnull_ = false;
+        bool noreturn_ : 1 = false;
+        bool nonnull_ : 1 = false;
+        /* [dcl.fct.def.coroutine]/1 */
+        bool coroutine : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
-        bool defaulted = false;
+        bool defaulted : 1 = false;
+        /* ... a copy or move member of a class template, after its first
+           declaration: each specialization's is defined memberwise */
+        bool defaulted_later : 1 = false;
+        /* [special]/1: implicitly declared (and defaulted); what the
+           defaulted copy or move member is, once its class's subobjects
+           were looked at ([class.copy.ctor], [class.copy.assign]):
+           trivial; a deleted move, which overload resolution ignores;
+           one whose analysis was refused */
+        bool implicit_ : 1 = false;
+        bool trivial : 1 = false;
+        bool ignored : 1 = false;
+        bool refused : 1 = false;
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
-        bool befriended_pattern = false;
+        bool befriended_pattern : 1 = false;
         /* [temp.inst]/1: of a friend definition of a class template, the
            specialization it was made with */
         Optional<DeclarationIndex> friend_of_instance;
@@ -646,10 +1012,17 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [abi:closure-types]: the last closure type written in it */
+        Optional<ClosureIndex> last_closure;
+        /* [class.inhctor.init]: the base class's constructor it is in a
+           class that inherits it */
+        Optional<DeclarationIndex> inherited_from;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
     };
     struct VariableRecord {
         StoredType type;
@@ -659,6 +1032,9 @@ struct Storage {
         bool inline_ = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
+        /* [dcl.constinit] */
+        bool constinit_ = false;
+        ThreadStorage thread_ = ThreadStorage::None;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class
@@ -672,8 +1048,32 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [temp.static]/1: of a class template: defined outside it, and
+           initialized there */
+        bool defined_outside = false;
+        bool initialized_outside = false;
+        /* [temp.inst]/3: such a member's definition, instantiated */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
+        /* [temp.param]/8: a template parameter object's value */
+        Optional<SpecializationIndex> parameter_object;
         uint64_t value = 0;
+        /* [dcl.spec.auto]/1: the declared type of a templated variable that
+           each instantiation deduces (`type` is dependent) */
+        Optional<StoredType> placeholder;
+        /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+           is (it has no object) */
+        Optional<ExpressionIndex> binding;
+        /* [basic.def]: where it is defined, when declared before */
+        Optional<Location> defined_at;
     };
+    Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
+    Table<ExceptionSpecificationIndex, ExceptionSpecification>
+        exception_specifications;
+    Table<EnableIfIndex, EnableIf> enable_ifs;
+    Optional<EnableIfIndex> last_condition;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;
@@ -681,6 +1081,10 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
+    Table<LabelIndex, LabelRecord> labels;
+    Table<AssemblyIndex, AssemblyRecord> assemblies;
+    Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;
+    LabelNames label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
@@ -691,6 +1095,12 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<ClosureIndex, ClosureRecord> closures;
+    Table<CaptureIndex, CaptureRecord> captures;
+    Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
+    /* what a lookup found in more than one namespace, each one's
+       declarations (LookupResult) */
+    List<DeclarationIndex> found_together;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */
@@ -706,12 +1116,11 @@ struct Storage {
        alias template arguments the alias leaves out of the type, which must
        still be valid with the deduced arguments (void_t's) */
     struct Obligation {
-        DeclarationIndex partial;
         StoredType type;
         /* the parameter whose default template argument has it */
         Optional<uint32_t> default_of;
     };
-    List<Obligation> obligations;
+    Table<ObligationIndex, Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
        (storage/specialization-keys.h), open hashing: the first record of

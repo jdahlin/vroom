@@ -1,0 +1,410 @@
+/*
+ * lambda-expression.cpp: [expr.prim.lambda] a lambda-expression, a prvalue
+ * of its closure type ([expr.prim.lambda.closure]).
+ *
+ *     lambda-expression:
+ *         lambda-introducer lambda-declarator_opt compound-statement
+ *         lambda-introducer < template-parameter-list > requires-clause_opt lambda-declarator_opt compound-statement
+ *
+ *     lambda-declarator:
+ *         ( parameter-declaration-clause ) decl-specifier-seq_opt
+ *             noexcept-specifier_opt attribute-specifier-seq_opt trailing-return-type_opt requires-clause_opt
+ *
+ * The closure type is an unnamed class of the scope the lambda-expression
+ * is in, its captures' members and its function call operator the members;
+ * the operator's body is analysed in its class's scope, in which the names
+ * of the enclosing scopes are found.  A generic lambda's operator is a
+ * member function template, its body analysed once, as its pattern
+ * ([temp.res]/8), and instantiated by each call.  In a template the
+ * closure type is the pattern of each instantiation's own.
+ */
+#include "../declaration/coroutine-definition.h"
+#include "lambda.h"
+#include "../../context/encodable.h"
+#include "../../context/expression-nodes.h"
+#include "../../context/unexpanded.h"
+#include "../class/special-members.h"
+#include "../declaration/attributes.h"
+#include "../initialization/initialization.h"
+#include "../statement/statements.h"
+#include "../template/templates.h"
+#include "../../syntax/lambda-expression.h"
+
+namespace cplusplus::sema2
+{
+
+Expression LambdaRules::made(Location at, Closure closure,
+                             const ScratchFrame<Expression> &values)
+{
+    return new (context) AggregateInitialization(at, closure.type(), values);
+}
+
+/* the operator's body ([dcl.fct.def.general]) */
+Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
+                          Type returns, FunctionParameters parameters)
+{
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<bool> no_condition(context.constant_condition, false);
+    Restore<Optional<LambdaBody &>> within(context.lambda_body, lambda);
+    auto member_defined = context.nesting.member_defined;
+    FunctionScope scope(context, returns, context.parameter_list(parameters),
+                        lambda.call);
+    context.nesting.member_defined = member_defined;
+    Scope parameter_scope = context.scope();
+    lambda.constants = context.constant_names.size();
+    ExpressionIndex start = context.next_expression();
+    StatementRules statements(context);
+    auto analysed = statements.compound_statement(written.compound_statement());
+    if (lambda.constexpr_)
+        if (Checked literal = DeclarationRules::literal_signature(
+                context, *lambda.call, context.parameter_list(parameters));
+            !literal)
+            return literal.failure();
+    if (lambda.constexpr_)
+        (void)DeclarationRules(context).constexpr_result(
+            *lambda.call, static_cast<bool>(analysed));
+    if (!analysed)
+        return analysed.failure();
+    if (Checked deduced =
+            DeclarationRules(context).finish_return_deduction(*lambda.call);
+        !deduced)
+        return deduced.failure();
+    if (Checked checked = constant_names_captured(lambda, start); !checked)
+        return checked.failure();
+    Function call = *lambda.call;
+    if (Checked checked = CoroutineRules::finish(context, call); !checked)
+        return checked.failure();
+    SpecialMemberRules special(context);
+    special.prepare_calls(call);
+    if (Checked checked = special.parameters_destroyed(call); !checked)
+        return checked.failure();
+    call.define(context, *analysed, parameters, parameter_scope);
+    return done;
+}
+
+/* [expr.prim.lambda.capture]/5: "If an identifier in a simple-capture
+   appears as the declarator-id of a parameter of the lambda-declarator's
+   parameter-declaration-clause, the program is ill-formed."; and of an
+   init-capture (clang's too, CWG 2211), which no template parameter hides
+   ([temp.local]/6) */
+Checked LambdaRules::captures_not_shadowed(
+    Closure closure, FunctionParameters list,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c)) {
+        Capture capture = closure.capture(*c);
+        Declaration named = capture.member;
+        if (capture.kind.entity)
+            named = *capture.kind.entity;
+        if (capture.kind.object)
+            continue;
+        for (Parameter parameter : context.parameter_list(list)) {
+            if (!parameter.name || !(*parameter.name == named.name()))
+                continue;
+            Failed failed = context.ill_formed(
+                parameter.where, "expr.prim.lambda.capture",
+                "a lambda parameter cannot shadow an explicitly captured "
+                "entity");
+            context.note(Declaration(capture.member).where(),
+                         "variable '{}' is explicitly captured here",
+                         named.name());
+            return failed;
+        }
+        for (TemplateParameter parameter : parameters) {
+            if (!parameter.name || !(*parameter.name == named.name()) ||
+                !capture.kind.declared)
+                continue;
+            Failed failed = context.ill_formed(
+                named.where(), "temp.local",
+                "declaration of '{}' shadows template parameter", named.name());
+            context.note(parameter.where, "template parameter is declared "
+                                          "here");
+            return failed;
+        }
+    }
+    return done;
+}
+
+/* [expr.prim.lambda]/2, [temp.constr.decl]/3: the default arguments and
+   the constraints of a generic lambda's operator(), analysed in its
+   parameters' scope */
+Checked LambdaRules::operator_constraints(
+    LambdaExpression written, const LambdaBody &lambda,
+    const Placeholders &auto_, ScratchFrame<TemplateParameter> &parameters,
+    const FunctionParameters &declared_parameters,
+    TemplateConstraints &constraints)
+{
+    DeclarationRules declarations(context);
+    TemplateParameterList list = written.template_parameter_list();
+    if (list)
+        if (Checked checked = declarations.default_arguments(list, &parameters);
+            !checked)
+            return checked.failure();
+    if (list)
+        if (Checked checked = declarations.head_constraints(
+                list, written.requires_clause(), parameters, constraints);
+            !checked)
+            return checked.failure();
+    LambdaDeclarator declared = written.lambda_declarator();
+    /* (a type-constraint may name the parameters before it) */
+    Scope region = context.scope();
+    if (auto declarator =
+            context.parameter_list(declared_parameters).declarator_scope())
+        region = *declarator;
+    {
+        EnteredScope in(context, region);
+        if (Checked checked = declarations.invented_constraints(
+                auto_, parameters, constraints);
+            !checked)
+            return checked.failure();
+    }
+    if (declared && declared.requires_clause()) {
+        /* [dcl.decl]/4: "The optional requires-clause ... shall be present
+           only if the declarator declares a templated function" */
+        if (parameters.empty())
+            return context.not_yet(declared.requires_clause(), "dcl.decl",
+                                   "a requires-clause of a lambda that is not "
+                                   "generic");
+        /* (`this` is the enclosing function's, [expr.prim.lambda]/3) */
+        auto trailing = [&] {
+            EnteredScope in(context, region);
+            return declarations.clause_expression(
+                syntax::requires_clause_expression(declared.requires_clause()));
+        }();
+        if (!trailing)
+            return trailing.failure();
+        constraints.trailing = *trailing;
+        if (Checked checked = declarations.conjoin(constraints, *trailing);
+            !checked)
+            return checked.failure();
+    }
+    if (!constraints.joined)
+        return done;
+    Closure closure = *lambda.closure.closure();
+    Location at = lambda.introducer;
+    /* (its constraints are part of a <lambda-sig>) */
+    if (context.closure_numbered(closure))
+        return context.not_yet(at, "abi:closure-types",
+                               "the name of a constrained generic lambda");
+    if (lambda.in_template)
+        return context.not_yet(at, "temp.inst",
+                               "a constrained generic lambda in a template");
+    for (Optional<Expression> one :
+         {constraints.requires_clause, constraints.trailing})
+        if (one && !encodable(context, *one))
+            return context.not_yet(at, "abi:mangle.template-arg",
+                                   "a generic lambda whose constraint has this "
+                                   "expression");
+    return done;
+}
+
+/* [expr.prim.lambda.capture]/17: a pack captured implicitly: each of its
+   elements, unless the body names it in no expansion: then the one element
+   that an expansion around the lambda-expression is at (the first `written`
+   captures are explicit) */
+void LambdaRules::implicit_packs(Closure closure, Function call,
+                                 uint32_t written)
+{
+    UnexpandedPacks named;
+    if (auto body = call.body())
+        unexpanded_packs(context, *body, named);
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c)) {
+        Capture capture = closure.capture(*c);
+        if (written > 0) {
+            written--;
+            continue;
+        }
+        if (!capture.kind.pack)
+            continue;
+        bool one = false;
+        for (const UnexpandedPack &pack : named)
+            one = one || (pack.variable &&
+                          *pack.variable == Declaration(capture.member));
+        if (!one)
+            context.capture_expands(*c);
+    }
+}
+
+Analysed<Expression> LambdaRules::expression(LambdaExpression written)
+{
+    Location at = context.location(written);
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Function);
+        !checked)
+        return checked.failure();
+    Optional<LambdaBody &> outer = context.active_lambda();
+    Class closure_class =
+        context.declare_closure(at, context.enclosing_function());
+    Closure closure = *closure_class.closure();
+    LambdaBody lambda{.closure = closure_class,
+                      .call = none_value,
+                      .outer = outer,
+                      .enclosing = context.enclosing_function(),
+                      .introducer = at,
+                      .in_template = context.in_template()};
+    if (Checked checked = captures(written.lambda_introducer(), lambda);
+        !checked)
+        return checked.failure();
+    uint32_t explicit_captures = 0;
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c))
+        explicit_captures++;
+
+    LambdaDeclarator declared = written.lambda_declarator();
+    syntax::LambdaSpecifiers specifiers;
+    EnteredScope members(context, closure_class.members());
+    DeclarationRules declarations(context);
+    ScratchFrame<DeclarationRules::PlaceholderParameter> auto_(context.scratch);
+    if (declared)
+        declarations.placeholder_parameters(SyntaxRef(declared), &auto_);
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
+    if (declared) {
+        lambda_specifiers(SyntaxRef(declared), &specifiers);
+        if (specifiers.constexpr_)
+            lambda.constexpr_ = true;
+        if (specifiers.throws)
+            return context.not_yet(specifiers.throws, "except.spec",
+                                   "a dynamic-exception-specification");
+        if (specifiers.static_)
+            return context.not_yet(specifiers.static_, "expr.prim.lambda",
+                                   "a static lambda");
+        if (Checked checked =
+                attributes(context, declared.attribute_specifier_seq(),
+                           AttributeSubject::Type);
+            !checked)
+            return checked.failure();
+    }
+    /* [expr.prim.lambda.closure]/3: "a generic lambda ... is a member
+       function template ... whose template-parameter-list consists of the
+       specified template-parameter-list, if any, to which is appended one
+       invented type template-parameter for each occurrence of auto in the
+       lambda's parameter-declaration-clause, in order of appearance" */
+    if (Checked checked = declarations.lambda_template_parameters(
+            written.template_parameter_list(), auto_, &parameters);
+        !checked)
+        return checked.failure();
+    bool generic = !parameters.empty();
+    Scope declared_in = context.scope();
+    if (generic)
+        declared_in = context.template_parameter_scope(parameters);
+    EnteredScope operator_scope(context, declared_in);
+    FunctionParameters list = context.parameters_start();
+    Type returns = Type::placeholder();
+    /* (a recovery point: the body is analysed all the same) */
+    Checked trailing = done;
+    if (declared) {
+        auto clause = declarations.lambda_parameters(declared, list);
+        if (!clause)
+            return clause.failure();
+        list = *clause;
+        if (Checked checked = captures_not_shadowed(closure, list, parameters);
+            !checked)
+            return checked.failure();
+        if (declared.trailing_return_type()) {
+            EnteredScope in(context,
+                            *context.parameter_list(list).declarator_scope());
+            auto type = declarations.type_id(
+                declared.trailing_return_type().type_id(), true);
+            if (type)
+                returns = *type;
+            else
+                trailing = type.failure();
+        }
+    }
+    /* [expr.prim.lambda.closure]/4 */
+    list.object_cv = {.const_ = !specifiers.mutable_};
+    TemplateConstraints constraints;
+    if (Checked checked = operator_constraints(written, lambda, auto_,
+                                               parameters, list, constraints);
+        !checked)
+        return checked.failure();
+    /* /3: "The function call operator ... is a constexpr function if either
+       the corresponding lambda-expression's parameter-declaration-clause is
+       followed by constexpr or consteval, or it satisfies the requirements
+       for a constexpr function" (which its evaluation decides) */
+    ConstexprKind constant = ConstexprKind::Constexpr;
+    if (specifiers.consteval_)
+        constant = ConstexprKind::Consteval;
+    Name name = Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis);
+    if (generic) {
+        Template operators = context.declare_template(
+            at, name, DeclarationKind::Function, parameters);
+        lambda.call = context.declare_hidden_function(context.scope(), at, name,
+                                                      returns, list, constant);
+        operators.constrain(context, constraints);
+        context.redeclare_template(operators, parameters, true);
+        operators.set_pattern(context, *lambda.call);
+        context.closure_call_operator(closure, operators);
+    } else {
+        lambda.call = context.declare_function(at, name, returns, list, false,
+                                               constant, false);
+        context.closure_call_operator(closure, *lambda.call);
+    }
+    Function call = *lambda.call;
+    call.mark_inline(context);
+    if (Checked analysed = body(written, lambda, returns, list); !analysed)
+        return analysed.failure();
+    if (!trailing)
+        return trailing.failure();
+    if (lambda.in_template) {
+        implicit_packs(closure, call, explicit_captures);
+        return new (context) LambdaNode(at, closure_class);
+    }
+    context.define_class(closure_class);
+    ScratchFrame<Expression> values(context.scratch);
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c))
+        values.append(closure.capture(*c).initializer);
+    return made(at, closure, values);
+}
+
+/* [temp.param], [dcl.spec.auto]/2: the parameters of a generic lambda's
+   operator(): the written ones, then one invented for each auto of the
+   parameter-declaration-clause */
+Checked DeclarationRules::lambda_template_parameters(
+    TemplateParameterList written,
+    const ScratchFrame<PlaceholderParameter> &auto_,
+    ScratchFrame<TemplateParameter> *parameters)
+{
+    if (written)
+        for (syntax::TemplateParameter p : written.template_parameters()) {
+            if (Checked checked = template_parameter(p, parameters); !checked)
+                return checked.failure();
+        }
+    return invented_parameters(auto_, parameters);
+}
+
+Analysed<FunctionParameters>
+DeclarationRules::lambda_parameters(LambdaDeclarator written,
+                                    FunctionParameters list)
+{
+    /* [basic.scope.param]/1 */
+    Scope region = context.parameter_region();
+    EnteredScope in(context, region);
+    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+    auto parameters = parameter_clause(SyntaxRef(written), list);
+    if (!parameters)
+        return parameters;
+    list = *parameters;
+    list.scope = region.index();
+    if (!written.noexcept_specifier())
+        return list;
+    list.noexcept_written = true;
+    SyntaxElement argument =
+        syntax::noexcept_argument(written.noexcept_specifier());
+    if (!argument) {
+        list.non_throwing = true;
+        return list;
+    }
+    auto found = exception_specification(argument);
+    if (!found)
+        return found.failure();
+    list.non_throwing = found->non_throwing;
+    if (found->state != ExceptionState::Known)
+        list.exception = context.exception_specification(*found);
+    return list;
+}
+
+} // namespace cplusplus::sema2

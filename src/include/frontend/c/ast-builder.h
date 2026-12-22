@@ -238,6 +238,9 @@ void ast_builder_symbol_keep(cc::Context *c, uint32_t s);
    function's body */
 void ast_builder_symbol_with_function(cc::Context *c, uint32_t s,
                                       uint32_t function);
+/* the symbol's type, replacing the one it was made with */
+void ast_builder_symbol_retype(cc::Context *c, uint32_t s,
+                               cc::AstQualifiedType type);
 /* a function the program's start runs (.init_array; the default
    priority): GNU C's __attribute__((constructor)) */
 void ast_builder_symbol_constructor(cc::Context *c, uint32_t s);
@@ -321,6 +324,12 @@ void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
 /* GNU C's __attribute__((aligned(alignment))) on a variable: its least
    alignment in bytes */
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
+/* CcAttributeFlag* added to the symbol's attributes */
+void ast_builder_symbol_attribute_flags_add(cc::Context *c, uint32_t s,
+                                            uint32_t flags);
+/* tls_model: CcTls* (0: none) set, and read */
+void ast_builder_symbol_tls_model(cc::Context *c, uint32_t s, int model);
+int ast_builder_symbol_tls_model(const cc::Context *c, uint32_t s);
 /* s is a function defined by a front end that builds its code apart (as
    VIR): its parameter symbols and the location of its definition (0: none) */
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,

@@ -73,14 +73,6 @@ ExpressionRules::requires_expression(RequiresExpression written)
                                    "an ellipsis");
         for (Parameter parameter : context.parameter_list(*declared)) {
             dependent = dependent || parameter.type.is_dependent();
-            if (parameter.name)
-                (void)context.declare_variable(
-                    parameter.where, *parameter.name, parameter.type,
-                    {.duration = StorageDuration::Automatic,
-                     .constexpr_ = false,
-                     .internal = false,
-                     .defined = true,
-                     .inline_ = false});
         }
     }
     ScratchFrame<Expression> requirements(context.scratch);

@@ -9,6 +9,7 @@
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../../context/well-formed.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -42,20 +43,17 @@ Expression declared_value(Context &context, Location at, Type t)
     return {new (context) DeclaredValue(at, t, category)};
 }
 
-/* [meta.unary.prop]/9: "the expression is well-formed": none, when the
-   analysis of it reports an error; a refusal is no answer, and stays one */
+/* [meta.unary.prop]/9: well-formed or not, and "Access checking is performed
+   as if in a context unrelated to" the types */
 template <typename Analyse>
-Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
+Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
 {
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
-    Diagnostics::Trap trap(context);
-    uint32_t refused = context.refusals();
-    Analysed<Expression> made = analyse();
-    if (trap.sprung() && context.refusals() == refused)
-        return Optional<Expression>(none_value);
-    if (!made)
-        return made.failure();
-    return Optional<Expression>(*made);
+    Scope global = context.scope();
+    while (auto around = global.enclosing())
+        global = *around;
+    EnteredScope outside(context, global);
+    OutsideFunction no_member(context);
+    return well_formed(context, analyse);
 }
 
 /* a stand-in's initialization: a diagnostic of it (trapped) names no
@@ -78,7 +76,8 @@ bool calls_only_trivial(Expression e)
     case ExpressionKind::Construct:
         return false;
     case ExpressionKind::ValueInitialize:
-        return e.type().as_class()->has_trivial_default_constructor();
+        return !e.type().as_class() ||
+               e.type().as_class()->has_trivial_default_constructor();
     default:
         break;
     }
@@ -92,30 +91,46 @@ bool calls_only_trivial(Expression e)
 /* [class.dtor]/7, [except.spec]/8: the declared destructor's access and
    exception specification; an implicit one's are its subobjects' (a
    private one of theirs deletes it) */
-Destruction destruction(Class c)
+Destruction destruction(Context &context, Class c)
 {
     Destruction found;
     auto subobject = [&](Class inner, bool base) {
-        Destruction of = destruction(inner);
+        Destruction of = destruction(context, inner);
         auto declared = inner.destructor();
         bool usable = of.public_ || inner.is_friend(c) ||
                       (base && declared &&
                        declared->member_access() == MemberAccess::Protected);
         found.subobject_deleted =
-            found.subobject_deleted || of.subobject_deleted || !usable;
+            found.subobject_deleted || of.subobject_deleted || !usable ||
+            (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
         found.nothrow = found.nothrow && of.nothrow;
+        if (!found.unknown)
+            found.unknown = of.unknown;
     };
-    for (BaseClass base : c.bases())
-        subobject(base.base, true);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = member->element_type().as_class())
-                subobject(*inner, false);
+    /* (a provided one is not deleted by them) */
+    if (!c.provided_destructor()) {
+        found.subobject_deleted = c.lacks_deallocation();
+        for (BaseClass base : c.bases())
+            subobject(base.base, true);
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member())
+                if (auto inner = member->element_type().as_class())
+                    subobject(*inner, false);
+    }
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
-        ParameterList list = declared->parameters();
-        if (list.noexcept_written())
-            found.nothrow = list.non_throwing();
+        found.subobject_deleted =
+            found.subobject_deleted || declared->is_deleted();
+        if (declared->parameters().noexcept_written()) {
+            /* [except.spec]/13.5 (a failure is in the state) */
+            (void)TemplateRules(context).exception_needed(*declared);
+            ParameterList list = declared->parameters();
+            found.unknown = none_value;
+            if (list.exception_state() == ExceptionState::Known)
+                found.nothrow = list.non_throwing();
+            else
+                found.unknown = *declared;
+        }
     }
     return found;
 }
@@ -148,12 +163,7 @@ ExpressionRules::direct_initialization(Location at,
     for (uint32_t i = 1; i <= given; i++)
         arguments.append(declared_value(context, at, types[i]));
     if (c)
-        return well_formed(context, [&]() -> Analysed<Expression> {
-            /* (a copy of its own class or a derived one's object) */
-            if (arguments.size() == 1 && arguments[0].type().as_class() &&
-                !c->has_constructors())
-                return initialization.copy_initialize(unqualified(destination),
-                                                      arguments[0]);
+        return unrelated(context, [&]() -> Analysed<Expression> {
             return initialization.construct(SyntaxElement{}, at, *c, arguments);
         });
     if (given > 1 || (given == 0 && destination.as_reference()))
@@ -166,7 +176,7 @@ ExpressionRules::direct_initialization(Location at,
     if (destination.unqualified() == Type::fundamental(FundamentalType::Bool) &&
         arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(arguments[0]);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return initialization.copy_initialize(destination, arguments[0]);
     });
 }
@@ -181,23 +191,13 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
-        DeclaredAssignments declared =
-            SpecialMemberRules::declared_assignments(*c);
-        if (declared.any != 0 || declared.defaulted != 0)
-            return context.not_yet(at, "over.match.oper",
-                                   "a trait of a declared assignment "
-                                   "operator");
-        if (!left.is_lvalue() || type.is_const())
-            return context.not_yet(at, "over.match.oper",
-                                   "an assignment to a const object or an "
-                                   "rvalue of class type");
-        return well_formed(context,
-                           [&] { return class_assignment(at, left, right); });
+        return unrelated(context,
+                         [&] { return class_assignment(at, left, right); });
     }
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return Optional<Expression>(none_value);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at)
             .copy_initialize(type.unqualified(), right);
     });
@@ -215,7 +215,7 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
         return Optional<Expression>(none_value);
     }
     Expression value = declared_value(context, at, from);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at).copy_initialize(to, value);
     });
 }
@@ -264,6 +264,14 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
         if (!member)
             continue;
         if (i == left.size() || left[i].bit_width() != member->bit_width())
+            return false;
+        /* [class.mem]/22: "either both entities are declared with the
+           no_unique_address attribute or neither is" ([impl.clang] and with
+           the same alignment-specifiers, as CWG2583 has it) */
+        SymbolAttributes one = left[i].symbol_attributes();
+        SymbolAttributes other = member->symbol_attributes();
+        if (one.no_unique_address != other.no_unique_address ||
+            one.alignment != other.alignment)
             return false;
         auto same = layout_compatible(at, left[i++].type(), member->type());
         if (!same || !*same)
@@ -358,8 +366,13 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
-    if (nothrow && potentially_throwing(*expression))
-        return false;
+    if (nothrow) {
+        auto throwing = potentially_throwing(*expression);
+        if (!throwing)
+            return throwing.failure();
+        if (*throwing)
+            return false;
+    }
     /* ([impl.clang]: an object the initialization makes is destroyed; an
        assigned one and a reference's referent are not) */
     if (trait != TypeTraitKind::IsConstructible &&
@@ -377,7 +390,9 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     auto c = object.as_class();
     if (!c)
         return true;
-    Destruction ended = destruction(*c);
+    Destruction ended = destruction(context, *c);
+    if (nothrow && ended.unknown)
+        return exception_unknown(at, *ended.unknown);
     return ended.accessible() && (!nothrow || ended.nothrow) &&
            (!trivially || !c->has_nontrivial_destructor());
 }

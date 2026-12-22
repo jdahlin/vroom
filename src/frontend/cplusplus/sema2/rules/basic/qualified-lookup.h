@@ -6,6 +6,7 @@
 
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
+#include "name-lookup.h"
 
 #include <type_traits>
 
@@ -72,8 +73,7 @@ static_assert(!std::is_default_constructible_v<QualifiedRegion>);
 
 /* [basic.lookup.qual]/1: the declarations of a name in a region, an
    overload set among them; of a namespace with its inline namespace set
-   ([namespace.qual]/2), ported from the old analysis's lookup_in_namespace
-   (sema/basic/name-lookup.cpp) */
+   ([namespace.qual]/2) */
 class QualifiedNameRules
 {
   public:
@@ -85,7 +85,8 @@ class QualifiedNameRules
        set); empty when there are none ([namespace.qual]/3's error is the
        caller's: what it names differs, not_found_in) */
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
-                                  SyntaxElement at);
+                                  SyntaxElement at,
+                                  LookupFor which = LookupFor::Any);
 
   private:
     Context &context;
@@ -95,7 +96,8 @@ class QualifiedNameRules
    is followed by a ::, it shall designate a namespace, class, enumeration,
    or dependent type" */
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
-                                                NestedNameSpecifier written);
+                                                NestedNameSpecifier written,
+                                                bool declarator = false);
 
 /* [temp.dep.type]/7.2: what a nested-name-specifier names: a region, or
    a dependent type ([temp.res]/5: its members are known at
@@ -103,8 +105,13 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
 struct Qualifier {
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
+    /* the names written before the dependent type */
+    WrittenQualifier written;
 };
-Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written);
+/* (`declarator`: a declarator-id's, whose nested classes are named as in
+   the member declared, [class.access]/6) */
+Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
+                              bool declarator = false);
 
 /* clang: "no member named 'x' in 'S'" (`what`: member or type), "... in
    namespace 'N'", "... in the global namespace" */

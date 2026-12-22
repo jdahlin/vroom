@@ -15,15 +15,18 @@
  * "In a template-argument, an ambiguity between a type-id and an
  * expression is resolved to a type-id"); a non-type argument is a
  * converted constant expression of the parameter's type
- * ([temp.arg.nontype]/2).  Not yet: default template-arguments, packs, a
- * template template-argument, an argument that depends on an enclosing
- * template's parameters.
+ * ([temp.arg.nontype]/2).  A template parameter pack's arguments are one
+ * Pack of them ([temp.variadic]/3), so a specialization's arguments are one
+ * for each parameter.
  */
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "templates.h"
+#include "../../context/expression-nodes.h"
+#include "../../context/specializations.h"
 
 namespace cplusplus::sema2
 {
@@ -40,21 +43,197 @@ void template_argument_items(SyntaxElement list,
         written->append(list);
 }
 
-/* an alias template whose type uses no pack of its parameters: a type
-   that depends on none, or a parameter before the pack (void_t,
-   first_t) */
-static bool pack_left_out(Template of)
+/* [temp.arg]/1: the form a template-argument is written in, for one whose
+   parameter an expansion before it leaves unknown */
+Analysed<TemplateParameterKind>
+DeclarationRules::written_form(SyntaxElement argument)
 {
-    if (of.templated() != DeclarationKind::TypeAlias || !of.trailing_pack())
+    if (!argument.is_token() && !cplusplus::TypeId::accepts(argument.kind()) &&
+        !SimpleTemplateId::accepts(argument.kind()))
+        return TemplateParameterKind::NonType;
+    if (!argument.is_identifier())
+        return TemplateParameterKind::Type;
+    auto found =
+        NameLookup(context).unqualified(context.name(argument), argument);
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    if (!first)
+        return TemplateParameterKind::NonType;
+    if (auto parameter = first->as_template_parameter())
+        return *parameter;
+    if (first->as_template())
+        return TemplateParameterKind::Template;
+    if (first->as_class() || first->as_enumeration() || first->as_type_alias())
+        return TemplateParameterKind::Type;
+    return TemplateParameterKind::NonType;
+}
+
+/* [temp.arg.nontype]/1: the type of `of`'s non-type parameter `i` with the
+   arguments before it substituted (template <class T, T v>) (none:
+   invalid with them) */
+Substituted<Type>
+TemplateRules::parameter_type(Template of, uint32_t i,
+                              CheckedSpan<const TemplateArgument> earlier,
+                              Location at)
+{
+    Type type = context.bound_type(of.parameter(i).type);
+    /* (a member template's of an instantiation: the pattern's classes in
+       it are the instantiation's, dependent or not) */
+    Substitution substitution(context, at, of.depth(), earlier);
+    bool within = enclose(of, substitution);
+    if (!within && !type.is_dependent())
+        return Optional<Type>(type);
+    auto made = substitution.type(type);
+    if (!made || !*made)
+        return made;
+    /* ([temp.deduct]/8: "Attempting to create a function type or
+       template-parameter type that is not allowed" is invalid) */
+    Diagnostics::Trap trap(context);
+    Checked allowed = structural(**made, at);
+    if (!allowed && allowed.failure().why == Failure::Diagnosed &&
+        trap.sprung())
+        return Optional<Type>();
+    if (!allowed)
+        return allowed.failure();
+    return made;
+}
+
+/* [temp.arg]/1: `argument`, analysed before its parameter was known, for
+   `of`'s parameter `i` (none: it does not match) */
+Substituted<TemplateArgument> TemplateRules::matched_argument(
+    Template of, uint32_t i, TemplateArgument argument,
+    CheckedSpan<const TemplateArgument> earlier, Location at)
+{
+    using Result = Optional<TemplateArgument>;
+    switch (of.parameter(i).kind) {
+    case TemplateParameterKind::Type:
+        if (argument.kind != TemplateArgumentKind::Type)
+            return Result();
+        return Result(argument);
+    case TemplateParameterKind::Template: {
+        if (argument.kind != TemplateArgumentKind::Template)
+            return Result();
+        Template parameter = context.parameter_template(of.parameter(i));
+        auto matches =
+            template_matches(parameter, context.named_template(argument), at);
+        if (!matches)
+            return matches.failure();
+        if (!*matches)
+            return Result();
+        return Result(argument);
+    }
+    case TemplateParameterKind::NonType:
+        break;
+    }
+    if (argument.kind != TemplateArgumentKind::Value &&
+        argument.kind != TemplateArgumentKind::Expression)
+        return Result();
+    auto type = parameter_type(of, i, earlier, at);
+    if (!type)
+        return type.failure();
+    if (!*type)
+        return Result();
+    if (argument.kind == TemplateArgumentKind::Value &&
+        (*type)->unqualified() == context.bound_type(argument.type))
+        return Result(argument);
+    /* (an argument's own type is the one decltype(auto) had deduced) */
+    if (argument.kind == TemplateArgumentKind::Value &&
+        (*type)->is_decltype_auto())
+        return Result(argument);
+    Diagnostics::Trap trap(context);
+    auto converted =
+        non_type_argument(**type, argument_expression(argument, at), at);
+    if (!converted && converted.failure().why == Failure::Diagnosed &&
+        trap.sprung())
+        return Result();
+    if (!converted)
+        return converted.failure();
+    TemplateArgument made = *converted;
+    made.expansion = argument.expansion;
+    return Result(made);
+}
+
+/* the list `made` arranged among `of`'s parameters ([temp.arg]/1): a pack
+   parameter takes the rest as its Pack ([temp.variadic]/1), each missing
+   one its default ([temp.param]/12); one with an expansion where a
+   parameter that is no pack is stays as written, dependent (false: it
+   does not match them) */
+Analysed<bool> TemplateRules::arranged(Template of,
+                                       ScratchFrame<TemplateArgument> &made,
+                                       Location at)
+{
+    OwnedArray<TemplateArgument> flat;
+    for (TemplateArgument argument : made) {
+        if (argument.kind != TemplateArgumentKind::Pack) {
+            flat.append(argument);
+            continue;
+        }
+        for (TemplateArgument element : context.elements(argument).arguments())
+            flat.append(element);
+    }
+    uint32_t count = of.parameter_count();
+    Optional<uint32_t> pack = of.first_pack();
+    uint32_t fixed = pack.value_or(count);
+    bool unknown = false;
+    uint32_t known = 0;
+    for (uint32_t i = 0; i < flat.size(); i++) {
+        if (flat[i].expansion)
+            unknown = unknown || i < fixed || !pack;
+        else
+            known++;
+    }
+    made.truncate(0);
+    if (!pack && known > count)
         return false;
-    Optional<Declaration> pattern = of.pattern();
-    if (!pattern || !pattern->as_type_alias())
-        return false;
-    Type aliased = *pattern->as_type_alias();
-    if (!aliased.is_dependent())
+    if (unknown) {
+        for (TemplateArgument argument : flat)
+            made.append(argument);
         return true;
-    auto position = aliased.as_template_parameter();
-    return position && position->index < *of.trailing_pack();
+    }
+    for (uint32_t i = 0; i < fixed && i < flat.size(); i++) {
+        auto one = matched_argument(of, i, flat[i], made.span(), at);
+        if (!one)
+            return one.failure();
+        if (!*one)
+            return false;
+        made.append(**one);
+    }
+    if (pack && flat.size() >= fixed) {
+        OwnedArray<TemplateArgument> elements;
+        for (uint32_t i = fixed; i < flat.size(); i++) {
+            auto one = matched_argument(of, *pack, flat[i], made.span(), at);
+            if (!one)
+                return one.failure();
+            if (!*one)
+                return false;
+            elements.append(**one);
+        }
+        made.append(
+            Specializations(context).pack({elements.data(), elements.size()}));
+    }
+    return defaulted(of, made);
+}
+
+/* [temp.arg]/4, [temp.param]/12: the arguments after `made`'s from their
+   defaults, each with the arguments before it, an empty pack a pack's
+   ([temp.arg.explicit]/3) (false: one has none) */
+Analysed<bool> TemplateRules::defaulted(Template of,
+                                        ScratchFrame<TemplateArgument> &made)
+{
+    for (uint32_t i = made.size(); i < of.parameter_count(); i++) {
+        if (of.parameter(i).pack) {
+            made.append(Specializations(context).pack({}));
+            continue;
+        }
+        auto given = default_argument(of, i, made.span());
+        if (!given)
+            return given.failure();
+        if (!*given)
+            return false;
+        made.append(**given);
+    }
+    return true;
 }
 
 /* [temp.arg]: the arguments `written` for `of`'s parameters, in order */
@@ -62,166 +241,185 @@ Checked DeclarationRules::template_arguments(
     Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
     ScratchFrame<TemplateArgument> *out, bool leading, uint32_t first)
 {
-    /* [temp.param]/14: a primary class template's pack is its last
-       parameter; one elsewhere (a function template's) waits */
-    Optional<uint32_t> pack = of.trailing_pack();
-    uint32_t position = 0;
-    bool class_like =
-        of.templated() == DeclarationKind::Class || pack_left_out(of);
-    for (TemplateParameter parameter : of.parameters()) {
-        if (parameter.pack && (!pack || position != *pack || !class_like))
-            return context.not_yet(at, "temp.variadic",
-                                   "a template-id of this variadic template");
-        position++;
-    }
     /* [temp.arg]/1: "The type and form of each template-argument
        specified in a template-id shall match the type and form specified
        for the corresponding parameter declared by the template in its
        template-parameter-list" */
     /* (the first `first` parameters' arguments are the last of `out`: a
        type-constraint's, [temp.param]/4) */
+    TemplateRules templates(context);
+    check_element(out->size() == first);
+    uint32_t count = of.parameter_count();
+    Optional<uint32_t> pack = of.first_pack();
     uint32_t i = first;
-    if (!pack && written.size() + i > of.parameter_count())
-        return context.ill_formed(at, "temp.arg",
-                                  "too many template arguments for "
-                                  "template '{}'",
-                                  of.name());
-    /* [temp.arg]/4: "When default template-arguments are used, a
-       template-argument list can be empty" (each one missing taken from
-       its default, after the written ones: below) */
-    Optional<SyntaxElement> previous;
+    /* an expansion was written where a parameter that is no pack is:
+       which parameters the others match is known when it is expanded */
+    bool unknown = false;
+    uint32_t known = first;
+    SyntaxElement expanded_at;
     for (SyntaxElement argument : written) {
+        SyntaxElement ellipsis;
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
-            if (Checked expanded = pack_expansion(argument, previous, *out);
-                !expanded)
-                return expanded.failure();
+            ellipsis = argument;
+        } else {
+            uint32_t at_parameter = i++;
+            known++;
+            if (pack && at_parameter > *pack)
+                at_parameter = *pack;
+            if (!pack && !unknown && at_parameter >= count)
+                return context.ill_formed(at, "temp.arg",
+                                          "too many template arguments for "
+                                          "template '{}'",
+                                          of.name());
+            if (Checked analysed = template_argument(of, at_parameter, argument,
+                                                     unknown, *out);
+                !analysed)
+                return analysed;
+            ellipsis = syntax::expanded_type_id(argument).ellipsis;
+        }
+        if (!ellipsis)
             continue;
-        }
-        syntax::ExpandedTypeId expansion = syntax::expanded_type_id(argument);
-        previous = argument;
-        uint32_t at_parameter = i++;
-        if (pack && at_parameter > *pack)
-            at_parameter = *pack;
-        TemplateParameter parameter = of.parameter(at_parameter);
-        switch (parameter.kind) {
-        case TemplateParameterKind::Type: {
-            Analysed<Type> type = type_id(argument);
-            if (argument.is_token())
-                type = simple_type_specifier(argument);
-            if (!type)
-                return type.failure();
-            out->append(TemplateArgument::of_type(*type));
-            if (!expansion.ellipsis)
-                break;
-            if (Checked expanded =
-                    pack_expansion(expansion.ellipsis, expansion.name, *out);
-                !expanded)
-                return expanded.failure();
-            break;
-        }
-        case TemplateParameterKind::NonType: {
-            auto value = ExpressionRules(context).expression(argument);
-            if (!value)
-                return value.failure();
-            Type type = context.bound_type(parameter.type);
-            /* [temp.arg.nontype]/1: the parameter's type with the
-               arguments before it substituted (template <class T, T v>) */
-            bool earlier_dependent = false;
-            for (TemplateArgument earlier : *out)
-                earlier_dependent =
-                    earlier_dependent || context.is_dependent(earlier);
-            if (type.is_dependent() && !earlier_dependent) {
-                Substitution substitution(context, context.location(argument),
-                                          of.depth(), out->span());
-                auto substituted = substitution.type(type);
-                if (!substituted)
-                    return substituted.failure();
-                if (!*substituted)
-                    return context.ill_formed(argument, "temp.arg.nontype",
-                                              "a non-type template "
-                                              "parameter's type invalid with "
-                                              "the arguments before it");
-                type = **substituted;
-                /* (a value of integral or enumeration type alone is an
-                   argument sema2 keeps) */
-                if (!type.is_integral() && !type.is_enumeration())
-                    return context.not_yet(argument, "temp.arg.nontype",
-                                           "a non-type template argument "
-                                           "of other than integral or "
-                                           "enumeration type");
-            }
-            /* [temp.dep.constexpr]: converted when the template-id is
-               instantiated */
-            if (value->is_type_dependent() || value->is_value_dependent() ||
-                type.is_dependent()) {
-                out->append(
-                    TemplateArgument::of_expression(type, value->index()));
-                break;
-            }
-            /* [temp.arg.nontype]/2: "A template-argument for a non-type
-               template-parameter shall be a converted constant
-               expression ([expr.const]) of the type of the
-               template-parameter" */
-            auto constant = InitializationRules(context).converted_constant(
-                type, *value, "non-type template argument");
-            if (!constant)
-                return constant.failure();
-            if (!*constant)
-                return context.ill_formed(argument, "temp.arg.nontype",
-                                          "non-type template argument is "
-                                          "not a constant expression");
-            out->append(TemplateArgument::of_value(type, **constant));
-            break;
-        }
-        case TemplateParameterKind::Template:
-            return context.not_yet(argument, "temp.arg.template",
-                                   "a template template-argument");
-        }
+        /* [temp.variadic]/5: an expansion, of the argument before the
+           ellipsis */
+        TemplateArgument expanded = out->back();
+        if (!has_unexpanded_pack(context, expanded))
+            return context.ill_formed(ellipsis, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        expanded.expansion = true;
+        out->set(out->size() - 1, expanded);
+        expanded_at = ellipsis;
+        known--;
+        unknown = unknown || !pack || i - 1 < *pack;
     }
     if (leading)
         return done;
-    /* [temp.arg]/4, [temp.param]/12: the rest from their defaults, each
-       with the arguments before it */
-    for (uint32_t rest = i; rest < of.parameter_count(); rest++) {
-        /* (an empty pack) */
-        if (pack && rest == *pack)
-            continue;
-        auto given =
-            TemplateRules(context).default_argument(of, rest, out->span());
-        if (!given)
-            return given.failure();
-        if (!*given)
+    if (unknown) {
+        /* ([impl.clang], CWG1430: these need to know) */
+        if (of.is_concept())
+            return context.ill_formed(expanded_at, "temp.arg",
+                                      "pack expansion used as argument for "
+                                      "non-pack parameter of concept");
+        if (of.templated() == DeclarationKind::TypeAlias)
+            return context.ill_formed(expanded_at, "temp.arg",
+                                      "pack expansion used as argument for "
+                                      "non-pack parameter of alias template");
+        if (!pack && known > count)
             return context.ill_formed(at, "temp.arg",
-                                      "too few template arguments for "
+                                      "too many template arguments for "
                                       "template '{}'",
                                       of.name());
-        out->append(**given);
+        return done;
     }
+    /* [temp.variadic]/3: the pack's elements, together */
+    if (pack && out->size() >= *pack) {
+        OwnedArray<TemplateArgument> elements;
+        for (uint32_t k = *pack; k < out->size(); k++)
+            elements.append((*out)[k]);
+        out->truncate(*pack);
+        out->append(
+            Specializations(context).pack({elements.data(), elements.size()}));
+    }
+    /* [temp.arg]/4: "When default template-arguments are used, a
+       template-argument list can be empty" */
+    auto complete = templates.defaulted(of, *out);
+    if (!complete)
+        return complete.failure();
+    if (!*complete)
+        return context.ill_formed(at, "temp.arg",
+                                  "too few template arguments for "
+                                  "template '{}'",
+                                  of.name());
     return done;
 }
 
-/* [temp.variadic]/5: `...` after `pattern`, the last argument of `out`: of
-   a pattern that is a template parameter pack's name alone, yet */
-Checked DeclarationRules::pack_expansion(SyntaxElement ellipsis,
-                                         Optional<SyntaxElement> pattern,
-                                         ScratchFrame<TemplateArgument> &out)
+/* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
+   known yet), added to `out`, the ones before it */
+Checked DeclarationRules::template_argument(Template of, uint32_t i,
+                                            SyntaxElement argument,
+                                            bool unknown,
+                                            ScratchFrame<TemplateArgument> &out)
 {
-    Optional<Declaration> named;
-    if (pattern && pattern->is_identifier()) {
-        auto found =
-            NameLookup(context).unqualified(context.name(*pattern), *pattern);
-        if (!found)
-            return found.failure();
-        named = found->first();
+    TemplateParameterKind form{};
+    if (unknown) {
+        auto written = written_form(argument);
+        if (!written)
+            return written.failure();
+        form = *written;
+    } else {
+        form = of.parameter(i).kind;
     }
-    if (!named ||
-        named->as_template_parameter() != TemplateParameterKind::Type ||
-        !named->template_parameter().pack || out.empty())
-        return context.not_yet(ellipsis, "temp.variadic",
-                               "a pack expansion of this pattern");
-    TemplateArgument expanded = out.back();
-    expanded.expansion = true;
-    out.set(out.size() - 1, expanded);
+    TemplateRules templates(context);
+    switch (form) {
+    case TemplateParameterKind::Type: {
+        /* [temp.arg]/2: "In a template-argument, an ambiguity between a
+           type-id and an expression is resolved to a type-id" */
+        if (!argument.is_token() &&
+            !cplusplus::TypeId::accepts(argument.kind()) &&
+            !SimpleTypeSpecifier::accepts(argument.kind()))
+            return context.ill_formed(argument, "temp.arg.type",
+                                      "template argument for template type "
+                                      "parameter must be a type");
+        Analysed<Type> type = Failed{Failure::Diagnosed};
+        if (argument.is_token())
+            type = simple_type_specifier(argument);
+        else
+            type = type_id(argument);
+        if (!type)
+            return type.failure();
+        out.append(TemplateArgument::of_type(*type));
+        return done;
+    }
+    case TemplateParameterKind::NonType: {
+        /* [temp.arg]/2: "a type-id" wherever it may be one */
+        if (!argument.is_token() && cplusplus::TypeId::accepts(argument.kind()))
+            return context.ill_formed(argument, "temp.arg.nontype",
+                                      "template argument for non-type "
+                                      "template parameter must be an "
+                                      "expression");
+        /* ([over.over]/1.8: "a non-type template-parameter" is a target) */
+        auto value = ExpressionRules(context).operand_of_target(argument);
+        if (!value)
+            return value.failure();
+        if (unknown) {
+            out.append(
+                TemplateArgument::of_expression(value->type(), value->index()));
+            return done;
+        }
+        Location where = context.location(argument);
+        auto type = templates.parameter_type(of, i, out.span(), where);
+        if (!type)
+            return type.failure();
+        if (!*type)
+            return context.ill_formed(argument, "temp.arg.nontype",
+                                      "a non-type template parameter's type "
+                                      "invalid with the arguments before it");
+        auto made = templates.non_type_argument(**type, *value, where);
+        if (!made)
+            return made.failure();
+        out.append(*made);
+        return done;
+    }
+    case TemplateParameterKind::Template:
+        break;
+    }
+    auto named = template_template_argument(argument);
+    if (!named)
+        return named.failure();
+    if (!unknown) {
+        Template parameter = context.parameter_template(of.parameter(i));
+        auto matches = templates.template_matches(parameter, *named,
+                                                  context.location(argument));
+        if (!matches)
+            return matches.failure();
+        if (!*matches)
+            return context.ill_formed(argument, "temp.arg.template",
+                                      "template template argument has "
+                                      "different template parameters than "
+                                      "its corresponding template template "
+                                      "parameter");
+    }
+    out.append(TemplateArgument::of_template(named->index()));
     return done;
 }
 
@@ -234,8 +432,18 @@ Optional<Template> injected_template(Declaration found)
 {
     if (auto of = found.as_template())
         return of;
-    if (!found.as_class() || !found.scope().is_template_parameters())
+    auto class_ = found.as_class();
+    if (!class_)
         return none_value;
+    /* (a specialization's, found as a member of it or of a class derived
+       from it) */
+    if (auto made = class_->specialization())
+        return made->of();
+    if (!found.scope().is_template_parameters())
+        return none_value;
+    /* (a specialization's, found in a class derived from it) */
+    if (auto made = found.as_class()->specialization())
+        return made->of();
     Optional<Scope> around = found.scope().enclosing();
     if (!around)
         return none_value;
@@ -270,7 +478,49 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
+    if (Checked checked =
+            AccessRules(context).accessible_found(name, *looked_up);
+        !checked)
+        return checked.failure();
     return template_id_type(written, *of);
+}
+
+/* [temp.alias]/3: an alias template's pack argument's types, to hold
+   valid (an expansion as the type of a function parameter pack) */
+static void oblige_elements(Context &context, const TemplateArgument &pack)
+{
+    for (TemplateArgument element : context.elements(pack).arguments()) {
+        if (element.kind != TemplateArgumentKind::Type)
+            continue;
+        Type type = context.bound_type(element.type);
+        if (!type.is_dependent() || type.as_template_parameter())
+            continue;
+        if (element.expansion)
+            type = context.pack_expansion(type);
+        context.obligations.append({.type = type, .default_of = {}});
+    }
+}
+
+Substituted<Type> TemplateRules::aliased_type(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern)
+        return context.not_yet(at, "temp.alias",
+                               "an alias template used in its own "
+                               "declaration");
+    Substitution substitution(context, at, of.depth(), arguments);
+    (void)enclose(of, substitution);
+    return substitution.type(*pattern->as_type_alias());
+}
+
+bool TemplateRules::is_dependent(
+    Template of, const ScratchFrame<TemplateArgument> &arguments) const
+{
+    bool dependent = of.scope().is_templated();
+    for (TemplateArgument argument : arguments)
+        dependent = dependent || context.is_dependent(argument);
+    return dependent;
 }
 
 Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
@@ -315,22 +565,23 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
            substituted into when deducing ([temp.deduct]/8) */
         if (context.collecting_obligations)
             for (TemplateArgument argument : analysed) {
-                if (argument.kind != TemplateArgumentKind::Type ||
-                    !context.is_dependent(argument))
+                if (!context.is_dependent(argument))
+                    continue;
+                /* (a pack's elements alone, or an expansion of the
+                   parameters: always valid) */
+                if (argument.kind == TemplateArgumentKind::Pack) {
+                    oblige_elements(context, argument);
+                    continue;
+                }
+                if (argument.kind != TemplateArgumentKind::Type)
                     continue;
                 Type type = context.bound_type(argument.type);
                 if (type.as_template_parameter())
                     continue;
-                if (argument.expansion)
-                    return context.not_yet(written, "temp.variadic",
-                                           "a pack expansion an alias "
-                                           "template leaves out");
                 context.obligations.append({.type = type, .default_of = {}});
             }
-        Substitution substitution(context, context.location(written),
-                                  of.depth(), analysed.span());
-        (void)TemplateRules(context).enclose(of, substitution);
-        auto aliased = substitution.type(*pattern->as_type_alias());
+        auto aliased = TemplateRules(context).aliased_type(
+            of, analysed.span(), context.location(written));
         if (!aliased)
             return aliased.failure();
         if (!*aliased)
@@ -338,12 +589,28 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                       "'{}' invalid with these template "
                                       "arguments",
                                       of.name());
+        /* (the type itself: what expands it would find no pack) */
+        if (!has_unexpanded_pack(context, **aliased))
+            for (TemplateArgument argument : analysed)
+                if (has_unexpanded_pack(context, argument))
+                    return context.not_yet(written, "temp.alias",
+                                           "an alias template that does not "
+                                           "use an unexpanded pack");
+        if (!(*aliased)->is_dependent())
+            for (TemplateArgument argument : analysed)
+                context.alias_folded =
+                    context.alias_folded || context.is_dependent(argument);
         return **aliased;
     }
-    bool dependent = false;
-    for (TemplateArgument argument : analysed)
-        dependent = dependent || context.is_dependent(argument);
-    if (dependent)
+    /* [temp.arg.template]: a template template-parameter's, dependent */
+    if (of.parameter_position()) {
+        if (Checked checked = TemplateRules(context).parameter_constraints_hold(
+                of, analysed, context.location(written));
+            !checked)
+            return checked.failure();
+        return Specializations(context).written(of, analysed.span());
+    }
+    if (TemplateRules(context).is_dependent(of, analysed))
         return TemplateRules(context).dependent_class(of, analysed.span());
     auto made = TemplateRules(context).class_specialization(
         of, analysed.span(), context.location(written));

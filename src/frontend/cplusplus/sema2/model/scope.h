@@ -23,7 +23,19 @@ enum class ScopeKind : uint8_t {
     Enumeration,        /* [basic.scope.enum] */
 };
 
+/* [stmt.dcl]/3, [stmt.if]/2, [ext:gnu_statement_expressions], [except.pre]:
+   a scope only control flowing through its statement enters, no jump to a
+   label in it */
+enum class ScopeEntry : uint8_t {
+    Free,
+    ConstexprIf,         /* a constexpr if's substatement */
+    StatementExpression, /* ({ ... }) */
+    Try,                 /* a try-block */
+    Handler,             /* its handlers */
+};
+
 class Class;
+class Function;
 
 class Scope : public Handle<ScopeIndex>
 {
@@ -40,13 +52,36 @@ class Scope : public Handle<ScopeIndex>
     bool is_global() const;
     /* [namespace.def]/7: a member is an inline namespace */
     bool has_inline_namespaces() const;
+    /* ... the first of them; the others by Namespace::next_inline */
+    Optional<Namespace> first_inline_namespace() const;
+    /* [namespace.unnamed]/1: an unnamed namespace's region, or one in it
+       ([basic.link]/4: its members have internal linkage) */
+    bool in_unnamed_namespace() const;
+    /* [namespace.udir]/1: the last using-directive in it, for
+       Context::next_directive */
+    Optional<UsingDirectiveIndex> first_directive() const;
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     bool is_template_parameters() const;
+    /* [temp.mem]: how many template-heads are around what it declares (a
+       parameter's depth is one less) */
+    uint16_t template_levels() const;
+    /* [temp.pre]/8: within a template's declaration, so that what it
+       declares is a templated entity */
+    bool is_templated() const;
     ScopeKind kind() const;
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */
     bool is_block() const;
+    /* [class.local]/1: the function a scope of its body is in; none for a
+       region that is not in one, nor of a class or namespace */
+    Optional<Function> function() const;
+    /* [basic.scope.pdecl]/7.2: the smallest namespace or block scope this
+       is, or is in (a function parameter scope of a declarator is
+       neither) */
+    Scope namespace_or_block() const;
+    /* whether a jump may enter it */
+    ScopeEntry entry() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
     /* the namespace, class or function whose region it is; none for the
@@ -60,6 +95,10 @@ class Scope : public Handle<ScopeIndex>
        entity's own, or a using-declaration's ([namespace.udecl]/1,
        [enum.udecl]/2), which find() resolves to its target */
     Optional<Declaration> introduction(Name name) const;
+    /* [basic.scope.hiding]/2: the class or enumeration of this name
+       declared here, found also where a variable, function or enumerator
+       hides it ([basic.lookup.elab]) */
+    Optional<Declaration> class_or_enumeration(Name name) const;
 
     /* [basic.scope.namespace]/1: its members, in the order of their first
        declarations: for (Declaration d : scope) */

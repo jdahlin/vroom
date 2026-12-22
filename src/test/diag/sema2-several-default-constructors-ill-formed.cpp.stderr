@@ -1,0 +1,7 @@
+sema2-several-default-constructors-ill-formed.cpp:7:17: error: call to constructor of 'M' is ambiguous [over.match.best]
+sema2-several-default-constructors-ill-formed.cpp:4:12: note: candidate constructor
+sema2-several-default-constructors-ill-formed.cpp:4:24: note: candidate constructor
+sema2-several-default-constructors-ill-formed.cpp:8:3: error: call to implicitly-deleted default constructor of 'D' [class.default.ctor]
+sema2-several-default-constructors-ill-formed.cpp:5:14: note: default constructor of 'D' is implicitly deleted because field 'm' has multiple default constructors
+sema2-several-default-constructors-ill-formed.cpp:9:3: error: call to implicitly-deleted default constructor of 'E' [class.default.ctor]
+sema2-several-default-constructors-ill-formed.cpp:6:12: note: default constructor of 'E' is implicitly deleted because base class 'M' has multiple default constructors

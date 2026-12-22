@@ -9,12 +9,30 @@
 #include "../model/template.h"
 
 #include <array>
+#include <bit>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 namespace cplusplus::sema2
 {
+
+/* [impl.clang] "In file included from" for each file around the place,
+   outermost first.  (clang leaves them out when the diagnostic before was in
+   the same file; here each says where it is) */
+void Diagnostics::include_stack(Location at)
+{
+    include_stack_from(included_from(at));
+}
+
+void Diagnostics::include_stack_from(SourceLocation from)
+{
+    if (!from)
+        return;
+    include_stack_from(included_from(from));
+    SourcePosition p = position(from);
+    dprintf(errfd, "In file included from %s:%u:\n", p.file_name, p.line);
+}
 
 Failed Diagnostics::not_yet(SyntaxRef at, const char *subclause,
                             const char *what)
@@ -32,6 +50,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
                             const char *what)
 {
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
             p.file_name, p.line, p.column, what, subclause);
     error_count++;
@@ -53,6 +72,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
         return {Failure::Diagnosed};
     }
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
     error_count++;
@@ -64,6 +84,12 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    include_stack(at);
+    if (!*group) {
+        dprintf(errfd, "%s:%u:%u: warning: %s\n", p.file_name, p.line, p.column,
+                message);
+        return;
+    }
     dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
             p.column, message, group);
 }
@@ -73,6 +99,7 @@ void Diagnostics::note(Location at, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: note: %s\n", p.file_name, p.line, p.column,
             message);
 }
@@ -104,8 +131,60 @@ static const char *fundamental_name(FundamentalType type)
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl);
 
+/* [dcl.fct]/1: "const volatile &&", what is written of it */
+static void append_object_qualifiers(DiagnosticText &out, FunctionQualifiers of)
+{
+    out.append(cv_spelling(of.cv));
+    if (of.ref == RefQualifier::None)
+        return;
+    if (of.cv.any())
+        out.append(" ");
+    if (of.ref == RefQualifier::Rvalue)
+        out.append("&&");
+    else
+        out.append("&");
+}
+
+void Diagnostics::append_argument(DiagnosticText &out,
+                                  FunctionQualifiers of) const
+{
+    append_object_qualifiers(out, of);
+}
+
 /* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
+static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
+                            Specialization s);
+
+/* clang: an argument of another type than an integral one: an enumeration's
+   "(E)1", "nullptr", "&x", a reference's "x", an object's type */
+static void spell_value(const Diagnostics &d, DiagnosticText &out,
+                        Specialization s, uint32_t i)
+{
+    Type type = s.argument_type(i);
+    uint64_t value = s.argument(i).value();
+    if (type.as_enumeration()) {
+        out.append_integer(value, d.is_signed(type.representation()));
+        return;
+    }
+    if (type.as_class()) {
+        spell(d, out, type, DiagnosticText());
+        out.append("{...}");
+        return;
+    }
+    if (type.is_floating_point()) {
+        out.append_floating(std::bit_cast<double>(value), 6);
+        return;
+    }
+    if (value == 0) {
+        out.append("nullptr");
+        return;
+    }
+    if (type.as_pointer())
+        out.append("&");
+    d.append_qualified_name(out, s.argument_referent(i));
+}
+
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
                            Specialization s, uint32_t i)
 {
@@ -114,8 +193,6 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
         spell(d, out, type, DiagnosticText());
-        if (argument.expansion)
-            out.append("...");
         break;
     case TemplateArgumentKind::Value: {
         uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
@@ -126,12 +203,40 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
                 out.append("false");
             break;
         }
-        out.append_integer(value, d.is_signed(type.fundamental_type()));
+        if (type.is_integral()) {
+            out.append_integer(value, d.is_signed(type.fundamental_type()));
+            break;
+        }
+        spell_value(d, out, s, i);
         break;
     }
     case TemplateArgumentKind::Expression:
         out.append("<expr>");
         break;
+    case TemplateArgumentKind::Template:
+        d.append_qualified_name(out, s.argument_template(i));
+        break;
+    /* (its elements among the others, or as one: "<int, char>") */
+    case TemplateArgumentKind::Pack:
+        spell_arguments(d, out, s.elements(i));
+        break;
+    }
+    if (argument.expansion)
+        out.append("...");
+}
+
+static void spell_list(const Diagnostics &d, DiagnosticText &out,
+                       Specialization s, bool &first)
+{
+    for (uint32_t i = 0; i < s.argument_count(); i++) {
+        if (s.argument(i).kind == TemplateArgumentKind::Pack) {
+            spell_list(d, out, s.elements(i), first);
+            continue;
+        }
+        if (!first)
+            out.append(", ");
+        first = false;
+        spell_argument(d, out, s, i);
     }
 }
 
@@ -140,11 +245,8 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s)
 {
     out.append("<");
-    for (uint32_t i = 0; i < s.argument_count(); i++) {
-        if (i)
-            out.append(", ");
-        spell_argument(d, out, s, i);
-    }
+    bool first = true;
+    spell_list(d, out, s, first);
     out.append(">");
 }
 
@@ -156,10 +258,10 @@ void Diagnostics::append_argument(DiagnosticText &out,
     for (uint32_t i = 0; i < s.argument_count(); i++) {
         if (i)
             out.append(", ");
-        uint32_t parameter = i;
-        if (Optional<uint32_t> pack = of.trailing_pack(); pack && i > *pack)
-            parameter = *pack;
-        if (auto name = of.parameter(parameter).name)
+        /* (a list not arranged among the parameters yet) */
+        if (i >= of.parameter_count())
+            break;
+        if (auto name = of.parameter(i).name)
             append_argument(out, *name);
         out.append(" = ");
         spell_argument(*this, out, s, i);
@@ -171,6 +273,13 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 {
     CvQualifiers cv = type.qualifiers();
     Optional<Type> inner;
+    /* clang: "int C::*" */
+    DiagnosticText pointer_mark;
+    if (auto member = type.as_member_pointer()) {
+        inner = member->member_type();
+        spell(d, pointer_mark, member->class_type(), DiagnosticText());
+        pointer_mark.append("::*");
+    }
     const char *mark = "*";
     if (auto pointer = type.as_pointer())
         inner = pointer->pointee();
@@ -185,7 +294,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         DiagnosticText next;
         if (wrap)
             next.append("(");
-        next.append(mark);
+        if (pointer_mark.empty())
+            next.append(mark);
+        next.append(pointer_mark);
         append_qualifiers(next, cv);
         if (cv.any() && !decl.empty())
             next.append(" ");
@@ -221,6 +332,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         else if (function->is_variadic())
             next.append("...");
         next.append(")");
+        if (FunctionQualifiers of = function->qualifiers(); of.of_object()) {
+            next.append(" ");
+            append_object_qualifiers(next, of);
+        }
         if (function->is_noexcept())
             next.append(" noexcept");
         spell(d, out, function->return_type(), next);
@@ -230,7 +345,28 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         append_qualifiers(out, cv);
         out.append(" ");
     }
-    if (auto dependent = type.as_dependent_name()) {
+    if (auto complex = type.as_complex()) {
+        out.append("_Complex ");
+        out.append(fundamental_name(complex->part().fundamental_type()));
+    } else if (auto vector = type.as_vector()) {
+        /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
+           "int __attribute__((ext_vector_type(4)))" */
+        DiagnosticText element;
+        spell(d, element, vector->element(), DiagnosticText());
+        if (!vector->is_extended()) {
+            out.append("__attribute__((__vector_size__(");
+            out.append_integer(vector->lanes(), false);
+            out.append(" * sizeof(");
+            out.append(element);
+            out.append(")))) ");
+            out.append(element);
+        } else {
+            out.append(element);
+            out.append(" __attribute__((ext_vector_type(");
+            out.append_integer(vector->lanes(), false);
+            out.append(")))");
+        }
+    } else if (auto dependent = type.as_dependent_name()) {
         /* clang: "typename T::type" */
         out.append("typename ");
         spell(d, out, dependent->qualifier, DiagnosticText());
@@ -238,6 +374,18 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+    } else if (auto pattern = type.as_pack_expansion()) {
+        spell(d, out, *pattern, DiagnosticText());
+        out.append("...");
+    } else if (type.as_dependent_decltype()) {
+        out.append("decltype(<dependent>)");
+    } else if (auto of = type.as_deduced_class()) {
+        d.append_qualified_name(out, *of);
+    } else if (auto made = type.as_transformation()) {
+        out.append(type_transformation_names[static_cast<size_t>(made->which)]);
+        out.append("(");
+        spell(d, out, made->operand, DiagnosticText());
+        out.append(")");
     } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
@@ -253,6 +401,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append_integer(parameter->index, false);
     } else if (auto enumeration = type.as_enumeration()) {
         d.append_qualified_name(out, *enumeration);
+    } else if (type.is_placeholder()) {
+        out.append("auto");
+    } else if (type.is_decltype_auto()) {
+        out.append("decltype(auto)");
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {
@@ -275,6 +427,10 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     }
     /* clang: an unnamed class or enumeration is "(unnamed struct at
        FILE:LINE:COL)" */
+    if (d.name() == Name(0) && d.as_namespace()) {
+        out.append("(anonymous namespace)");
+        return;
+    }
     if (d.name() == Name(0)) {
         const char *kind = "enum";
         if (auto class_ = d.as_class()) {
@@ -291,8 +447,20 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
             }
         }
         SourcePosition p = position(d.where());
-        out.append("(unnamed ");
-        out.append(kind);
+        /* (a closure type "(lambda at ...)") */
+        const char *how = "(unnamed ";
+        const char *what = kind;
+        if (auto class_ = d.as_class()) {
+            if (auto object = class_->anonymous_object();
+                object && object->as_data_member())
+                how = "(anonymous ";
+            if (class_->is_closure()) {
+                how = "(";
+                what = "lambda";
+            }
+        }
+        out.append(how);
+        out.append(what);
         out.append(" at ");
         out.append(p.file_name);
         out.append(":");
@@ -305,6 +473,17 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     size_t length = 0;
     const char *name = spelling(d.name(), &length);
     out.append(name, length);
+    append_conversion_type(out, d);
+}
+
+void Diagnostics::append_conversion_type(DiagnosticText &out,
+                                         Declaration d) const
+{
+    auto conversion = d.as_function();
+    if (!conversion || !d.name().is_conversion())
+        return;
+    out.append(" ");
+    append_type(out, conversion->declared_return_type());
 }
 
 void Diagnostics::append_type(DiagnosticText &out, Type type) const

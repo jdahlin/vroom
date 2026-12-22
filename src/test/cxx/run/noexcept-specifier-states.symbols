@@ -1,0 +1,12 @@
+_Z5quieti global
+_Z5quietl global
+_Z9templatedIlET_S0_ weak comdat
+_ZN5Outer2In1fEi global
+_ZN5Outer2In1gEv weak comdat
+_ZN6HolderIiE4bothIiEET_S2_ weak comdat
+_ZN6HolderIiE4callEv weak comdat
+_ZN6HolderIiE5againEv weak comdat
+_ZN6HolderIlE4bothIiEET_S2_ weak comdat
+_ZN6HolderIlE4callEv weak comdat
+_ZN6HolderIlE5againEv weak comdat
+main global

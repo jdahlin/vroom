@@ -16,6 +16,19 @@
 namespace cplusplus::sema2
 {
 
+/* whether a lambda-expression is in `e` */
+static bool holds_lambda(Expression e)
+{
+    if (e.kind() == ExpressionKind::Lambda)
+        return true;
+    if (e.kind() == ExpressionKind::Noexcept)
+        return holds_lambda(e.operand());
+    bool holds = false;
+    for (Expression operand : e.operands())
+        holds = holds || holds_lambda(operand);
+    return holds;
+}
+
 Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
@@ -26,24 +39,33 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
     auto e = expressions.expression(operand);
     if (!e)
         return e.failure();
-    /* /1.3: "if E is an unparenthesized id-expression or an
-       unparenthesized class member access, decltype(E) is the type of the
-       entity named by E" */
-    if (e->parentheses() == 0) {
-        switch (e->kind()) {
-        case ExpressionKind::Name:
-            if (auto variable = e->named().as_variable())
-                return variable->type();
-            return e->type();
-        case ExpressionKind::Enumerator:
-            return e->type();
-        case ExpressionKind::Member:
-            return e->accessed_member().type();
-        default:
-            break;
-        }
-    }
-    return decltype_of_expression(context, *e);
+    /* [temp.over.link]/5: two lambda-expressions are never equivalent, which
+       a declared type without them would not say */
+    if (context.scope().is_templated() && e->kind() != ExpressionKind::Lambda &&
+        holds_lambda(*e))
+        return context.not_yet(operand, "temp.over.link",
+                               "decltype of an expression with a "
+                               "lambda-expression in a template");
+    /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
+       denotes a unique dependent type."; in a signature, one of any
+       operand that involves a template parameter is kept to be substituted,
+       which may fail ([temp.deduct]/8: decltype((void)f(T()))).  A
+       parameter's or variable's name elsewhere is of its own type */
+    bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0 &&
+                 !(e->type() == context.dependent_type());
+    if ((e->is_type_dependent() && !named) ||
+        (context.collecting_obligations && e->involves_template_parameter()))
+        return context.dependent_decltype(*e);
+    /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
+    if (e->kind() == ExpressionKind::Comma && e->parentheses() == 0 &&
+        !operand.is_token() && PostfixOperation::accepts(operand.kind()))
+        e = e->right();
+    /* [impl.clang]: several components are an lvalue where the vector is */
+    if (e->kind() == ExpressionKind::VectorOperation &&
+        e->vector_operator() == VectorOperator::Swizzle)
+        return context.not_yet(operand, "ext:clang_ext_vector_type",
+                               "decltype of several vector components");
+    return decltype_of_operand(context, *e, e->parentheses() != 0);
 }
 
 } // namespace cplusplus::sema2

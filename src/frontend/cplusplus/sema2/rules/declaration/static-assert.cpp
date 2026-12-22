@@ -127,10 +127,16 @@ DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
     auto kept = static_assert_kept(written);
     if (!kept)
         return kept.failure();
-    if (*kept)
+    /* [temp.res]/8: in a class template, for each specialization */
+    if (*kept && context.scope().kind() == ScopeKind::Class)
+        context.keep_static_assert(
+            context.location(written),
+            {.condition = **kept,
+             .written = SyntaxRef(written).index().index()});
+    else if (*kept)
         return context.not_yet(written, "temp.res",
                                "a value-dependent static_assert outside a "
-                               "function's body");
+                               "class or a function's body");
     return done;
 }
 
@@ -157,6 +163,17 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
+    if (analysed.type().as_class()) {
+        ExpressionRules expressions(context);
+        auto truth = expressions.contextually_converted(
+            context.location(condition), analysed);
+        if (!truth)
+            return truth.failure();
+        if (!*truth)
+            return expressions.not_contextually_bool(
+                context.location(condition), analysed);
+        analysed = **truth;
+    }
     auto prvalue = initialization.pointer_value(analysed);
     if (!prvalue)
         return prvalue.failure();
@@ -183,6 +200,17 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
     return static_assert_failed(written, *prvalue);
 }
 
+bool DeclarationRules::message_text(Context &context, SyntaxElement literal,
+                                    common::Buffer *message)
+{
+    if (literal.is_token())
+        return append_piece(context, literal, message);
+    bool read = true;
+    for (SyntaxElement piece : syntax::string_literal_pieces(literal))
+        read = read && append_piece(context, piece, message);
+    return read;
+}
+
 /* [impl.clang] "static assertion failed", "due to requirement 'E'" unless
    E is a literal, ": message"; and of a binary operator, a note of its
    operands' values */
@@ -195,13 +223,7 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     common::Buffer message{};
     buffer_fixed(&message, storage_text.data(), storage_text.size() - 1);
     if (SyntaxElement literal = syntax::static_assert_message(written)) {
-        bool read = true;
-        if (literal.is_token())
-            read = append_piece(context, literal, &message);
-        else
-            for (SyntaxElement piece : syntax::string_literal_pieces(literal))
-                read = read && append_piece(context, piece, &message);
-        if (!read)
+        if (!message_text(context, literal, &message))
             return context.not_yet(literal, "lex.string",
                                    "a static_assert message with a prefix "
                                    "or an escape");

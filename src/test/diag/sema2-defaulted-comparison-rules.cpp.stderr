@@ -1,0 +1,16 @@
+sema2-defaulted-comparison-rules.cpp:6:10: error: defaulted comparison function must not be volatile [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:7:10: error: ref-qualifier '&&' is not allowed on a defaulted comparison operator [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:10:59: error: comparison operator template cannot be defaulted [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:13:20: error: deduced return type for defaulted three-way comparison operator must be 'auto', not 'decltype(auto)' [class.spaceship]
+sema2-defaulted-comparison-rules.cpp:18:6: error: equality comparison operator is not a friend of 'Stranger' [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:22:10: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+sema2-defaulted-comparison-rules.cpp:26:17: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+sema2-defaulted-comparison-rules.cpp:33:10: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+sema2-defaulted-comparison-rules.cpp:37:14: error: object of type 'Refers' cannot be compared because its 'operator==' is implicitly deleted [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:22:10: note: explicitly defaulted function was implicitly deleted here
+sema2-defaulted-comparison-rules.cpp:38:14: error: overload resolution selected deleted operator '==' [dcl.fct.def.delete]
+sema2-defaulted-comparison-rules.cpp:26:17: note: candidate function has been explicitly deleted
+sema2-defaulted-comparison-rules.cpp:18:6: note: candidate function not viable: no known conversion from 'Either' to 'const Stranger &' for 1st argument
+sema2-defaulted-comparison-rules.cpp:18:6: note: candidate function not viable: no known conversion from 'Either' to 'const Stranger &' for 1st argument
+sema2-defaulted-comparison-rules.cpp:39:14: error: object of type 'Variant' cannot be compared because its 'operator==' is implicitly deleted [class.compare.default]
+sema2-defaulted-comparison-rules.cpp:33:10: note: explicitly defaulted function was implicitly deleted here

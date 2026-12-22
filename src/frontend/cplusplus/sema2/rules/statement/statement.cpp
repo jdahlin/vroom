@@ -11,6 +11,7 @@
  *         declaration-statement
  *         attribute-specifier-seq_opt try-block
  */
+#include "../declaration/coroutine-definition.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
@@ -37,11 +38,9 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](SelectionStatement s) -> Result { return selection_statement(s); },
         [&](IterationStatement s) -> Result { return iteration_statement(s); },
         [&](CoroutineReturnStatement s) -> Result {
-            return context.not_yet(s, "stmt.return.coroutine", "co_return");
+            return CoroutineRules(context, s).returned(s);
         },
-        [&](TryBlock s) -> Result {
-            return context.not_yet(s, "except.pre", "a try-block");
-        },
+        [&](TryBlock s) -> Result { return try_block(s); },
         /* [stmt.dcl]: declaration-statement */
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */
@@ -54,8 +53,8 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             if (*kept)
                 return new (context) StaticAssertNode(
                     context.location(s), **kept, SyntaxRef(s).index().index());
-            return new (context)
-                ExpressionStatementNode(context.location(s), none_value);
+            ScratchFrame<Variable> none(context.scratch);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         /* [dcl.enum]/3 */
@@ -64,23 +63,27 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                     DeclarationRules(context).opaque_enum_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](UsingEnumDeclaration s) -> Result {
             if (Checked checked =
                     DeclarationRules(context).using_enum_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](NamespaceAliasDefinition s) -> Result {
-            return context.not_yet(s, "namespace.alias",
-                                   "a namespace-alias-definition");
+            if (Checked checked =
+                    DeclarationRules(context).namespace_alias_definition(s);
+                !checked)
+                return checked.failure();
+            return declares_no_variable(s);
         },
         [&](UsingDirective s) -> Result {
-            return context.not_yet(s, "namespace.udir", "a using-directive");
+            if (Checked checked = DeclarationRules(context).using_directive(s);
+                !checked)
+                return checked.failure();
+            return declares_no_variable(s);
         },
         /* [stmt.dcl]/1: a block-declaration; [namespace.udecl]/1: its
            names introduced in the block */
@@ -89,26 +92,22 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                     DeclarationRules(context).using_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](AsmDeclaration s) -> Result {
-            return context.not_yet(s, "dcl.asm", "an asm-declaration");
+            ScratchFrame<AssemblyPart> none(context.scratch);
+            return assembly(
+                context.location(s),
+                {.text = context.string_literal_units(s.string_literal())},
+                none);
         },
         /* extensions */
         [&](GnuExtensionDeclaration s) -> Result {
             return statement(syntax::Statement(syntax::extended(s)));
         },
-        [&](GnuAsmStatement s) -> Result {
-            return context.not_yet(s, "ext:gnu_asm", "an asm statement");
-        },
-        [&](GnuLocalLabelDeclaration s) -> Result {
-            return context.not_yet(s, "ext:gnu_local_labels", "__label__");
-        },
-        [&](GnuComputedGoto s) -> Result {
-            return context.not_yet(s, "ext:gnu_computed_goto",
-                                   "a computed goto");
-        },
+        [&](GnuAsmStatement s) -> Result { return assembly_statement(s); },
+        [&](GnuLocalLabelDeclaration s) -> Result { return local_labels(s); },
+        [&](GnuComputedGoto s) -> Result { return computed_goto(s); },
         [&](MicrosoftSehTryStatement s) -> Result {
             return context.not_yet(s, "ext:microsoft_seh", "__try");
         },

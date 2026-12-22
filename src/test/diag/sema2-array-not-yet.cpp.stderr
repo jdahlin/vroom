@@ -1,4 +1,4 @@
 sema2-array-not-yet.cpp:4:7: error: -fsema2 does not analyse an array of no elements yet [ext:gnu_zero_length_array]
-sema2-array-not-yet.cpp:5:16: error: -fsema2 does not analyse binding a reference to an array yet [dcl.init.ref]
+sema2-array-not-yet.cpp:5:16: error: an rvalue reference bound to an lvalue [dcl.init.ref]
 sema2-array-not-yet.cpp:8:9: error: -fsema2 does not analyse a flexible array member yet [ext:gnu_zero_length_array]
-sema2-array-not-yet.cpp:11:32: error: -fsema2 does not analyse the attribute 'vector_size' yet [dcl.attr.grammar]
+sema2-array-not-yet.cpp:11:32: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]

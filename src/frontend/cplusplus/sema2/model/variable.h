@@ -7,6 +7,7 @@
 
 #include "declaration.h"
 #include "expression.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -15,18 +16,28 @@ namespace cplusplus::sema2
    thread or dynamic one yet) */
 enum class StorageDuration : uint8_t { Automatic, Static };
 
+/* [basic.stc.thread]: one object for each thread, declared thread_local; or
+   [ext:gnu_thread_local], [ext:clang_c11_thread_local] __thread or
+   _Thread_local, whose initialization is constant and destruction trivial */
+enum class ThreadStorage : uint8_t { None, Static, Dynamic };
+
 /* what a variable's declaration says of it */
 struct VariableSpecifics {
     /* [basic.stc.static]/1, [basic.stc.auto]/1 */
-    StorageDuration duration;
+    StorageDuration duration = StorageDuration::Static;
     /* [dcl.constexpr]/10 */
-    bool constexpr_;
+    bool constexpr_ = false;
     /* [basic.link]/3.1: declared static at namespace scope */
-    bool internal;
+    bool internal = false;
     /* [dcl.pre]/11: not an extern declaration without an initializer */
-    bool defined;
+    bool defined = false;
     /* [dcl.inline]/3: declared inline */
-    bool inline_;
+    bool inline_ = false;
+    /* [dcl.constinit]/1 */
+    bool constinit_ = false;
+    /* (`duration` is Static: its name, linkage and initialization are such
+       a one's) */
+    ThreadStorage thread_ = ThreadStorage::None;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -38,6 +49,9 @@ enum class ConstantState : uint8_t {
     Evaluating,
     Constant,
     NotConstant,
+    /* [temp.dep.constexpr]/2.6: "initialized with an expression that is
+       value-dependent": its value is each instantiation's */
+    Dependent,
 };
 
 class Variable : public Declaration
@@ -49,17 +63,46 @@ class Variable : public Declaration
     }
     /* [dcl.pre]/9: the type its decl-specifiers and declarator describe */
     Type type() const;
+    /* [dcl.spec.auto]/1: of a templated variable whose placeholder type an
+       instantiation deduces (type() is dependent), the type declared */
+    Type declared_type() const;
+    /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+       denotes: part of the object of a variable before it, no object of its
+       own */
+    Optional<Expression> binding() const;
+    /* [basic.def]: where it is defined (where(): first declared) */
+    Location definition_where() const;
     /* [dcl.init]: the value its initializer gives it; none: it is
        default-initialized ([dcl.init]/12) */
     Optional<Expression> initializer() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
+    /* [dcl.constinit]/1: a declaration of it has the specifier */
+    bool is_constinit() const;
+    /* [basic.stc.thread]/1: declared thread_local */
+    bool is_thread_local() const;
+    ThreadStorage thread_storage() const;
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;
     /* [temp.spec]/4: of a variable template's specialization, which it
        is */
     Optional<Specialization> specialization() const;
+    /* [temp.static]/1: a static data member of a class template, defined
+       outside it, and initialized there (what an instantiation of the class
+       does not have: [temp.inst]/3) */
+    bool is_defined_outside() const;
+    bool is_initialized_outside() const;
+    /* [temp.inst]/3: the definition of a static data member of a class
+       template specialization, instantiated where it is used */
+    Instantiation instantiation() const;
+    /* [temp.expl.spec], [temp.explicit]: declared so */
+    Explicitly explicitly() const;
+    /* [temp.param]/8: of a template parameter object, its value: a pack of
+       its type, then its scalar subobjects' values in order, bases before
+       members; before a union's, the position of its active member (0:
+       none) */
+    Optional<SpecializationIndex> parameter_object() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

@@ -33,32 +33,80 @@ static Optional<ClassElements> class_elements(Type type)
     return ClassElements{.type = *inner, .count = count};
 }
 
-/*
- * [abi:class-types] "POD for the purpose of layout": C++03's POD, an
- * aggregate of no base class, no virtual function, no private or
- * protected non-static data member, no default member initializer, its
- * members' classes PODs (the members' part comes as they are placed)
- */
-ClassLayout::ClassLayout(Context &context, Class c)
-    : context(context), c(c), union_(c.key() == ClassKey::Union),
-      pod(c.bases().empty() && !c.is_polymorphic() &&
-          (c.data_member_access() &
-           ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
-          c.has_trivial_default_constructor())
+/* [dcl.fct.def.default]/5: "A function is user-provided if it is
+   user-declared and not explicitly defaulted or deleted on its first
+   declaration" (the declaration in the class, before any outside it) */
+static bool user_provided(Function f)
 {
+    return !f.is_implicit() && !f.is_deleted() && !f.is_defaulted();
+}
+
+/* [class.copy.assign]/1: "a non-template non-static member function of class
+   X with exactly one parameter of type X, X&, const X&, volatile X&, or
+   const volatile X&" */
+static bool is_copy_assignment(Function f, Class c)
+{
+    if (f.parameters().size() != 1)
+        return false;
+    Type type = (*f.parameters().begin()).type;
+    if (auto reference = type.as_reference()) {
+        if (!reference->is_lvalue())
+            return false;
+        type = reference->referred();
+    }
+    auto of = type.as_class();
+    return of && *of == c;
 }
 
 /*
- * [abi:class-types] "Allocation of Members Other Than Virtual Bases": the
- * virtual table pointer, the non-virtual bases (the primary one first:
- * the model has one only as the first), then the data members, in
- * declaration order; then sizeof(C), align(C) and dsize(C).  Ported from
- * abi/itanium/layout.cpp's data_member and finalization.
+ * [abi:class-types] "POD for the purpose of layout": C++03's POD, an
+ * aggregate of no base class, no virtual function, no private or
+ * protected non-static data member, no user-declared constructor, copy
+ * assignment or destructor ([impl.clang]: one user-provided), no default
+ * member initializer (the members' part comes as they are placed)
+ */
+ClassLayout::ClassLayout(Context &context, Class c)
+    : context(context), c(c), union_(c.key() == ClassKey::Union),
+      pod(c.bases().empty() && !c.is_dynamic() &&
+          !c.has_default_member_initializer() &&
+          (c.data_member_access() &
+           ~static_cast<uint8_t>(MemberAccess::Public)) == 0)
+{
+    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (Declaration d : c.members()) {
+        /* (a constructor template: any, a copy assignment is none) */
+        if (auto t = d.as_template();
+            t && t->pattern() && t->pattern()->as_function() &&
+            t->pattern()->as_function()->is_constructor())
+            pod = pod && t->pattern()->as_function()->is_deleted();
+        auto f = d.as_function();
+        if (!f || !user_provided(*f))
+            continue;
+        if (f->is_constructor() || f->name().is_destructor() ||
+            (f->name() == assign && is_copy_assignment(*f, c)))
+            pod = false;
+    }
+    /* [dcl.align]/5: the strictest of its alignment-specifiers and what its
+       subobjects need */
+    if (uint32_t asked = c.symbol_attributes().alignment)
+        alignment = asked;
+}
+
+/*
+ * [abi:class-types] I to IV: the virtual table pointer, or the primary
+ * base; the other non-virtual bases and the data members in declaration
+ * order (II), which are what the class takes as a base class subobject;
+ * the virtual bases (III); then sizeof(C), align(C) and dsize(C).  Ported
+ * from abi/itanium/layout.cpp.
  */
 void ClassLayout::run()
 {
     place_vptr();
     if (!place_bases() || !place_members() || too_many)
+        return;
+    nonvirtual_size = std::max(size, data_bytes());
+    nonvirtual_alignment = alignment;
+    if (!place_virtual_bases() || too_many)
         return;
     finalize();
 }
@@ -69,21 +117,161 @@ void ClassLayout::run()
    pointer" */
 void ClassLayout::place_vptr()
 {
-    if (!c.is_polymorphic() || c.primary_base())
+    if (!c.is_dynamic() || c.primary_base())
         return;
     ObjectLayout pointer = context.pointer_layout();
     data_bits = pointer.size * 8;
     size = pointer.size;
-    alignment = pointer.alignment;
+    alignment = std::max(alignment, pointer.alignment);
 }
 
+/* II: the primary base first, at offset 0 */
 bool ClassLayout::place_bases()
 {
+    auto primary = c.primary_base();
+    if (primary && c.primary_base_is_virtual()) {
+        BaseClass base = *c.virtual_base(*primary);
+        if (!place_base(base))
+            return false;
+        placed_bases.append(base.base);
+    }
+    if (primary && !c.primary_base_is_virtual())
+        for (BaseClass base : c.bases())
+            if (Declaration(base.base) == Declaration(*primary) &&
+                !place_base(base))
+                return false;
     /* (stops at the first the model does not lay out) */
-    bool placed = true;
-    for (BaseClass base : c.bases())
-        placed = placed && place_base(base);
-    return placed;
+    bool laid_out = true;
+    for (BaseClass base : c.bases()) {
+        bool first = primary && !c.primary_base_is_virtual() &&
+                     Declaration(base.base) == Declaration(*primary);
+        if (!base.virtual_ && !first)
+            laid_out = laid_out && place_base(base);
+    }
+    return laid_out;
+}
+
+bool ClassLayout::is_placed(Class v) const
+{
+    bool found = false;
+    for (const Class &each : placed_bases)
+        found = found || Declaration(each) == Declaration(v);
+    return found;
+}
+
+/* the first base class subobject that has a virtual base as its primary
+   base, depth first in declaration order, shares its place (clang's and
+   GCC's choice when several do) */
+void ClassLayout::find_indirect_primaries(Class of, Optional<Class> anchor,
+                                          uint64_t offset)
+{
+    auto primary = of.primary_base();
+    if (primary && of.primary_base_is_virtual()) {
+        bool claimed = false;
+        for (const IndirectPrimary &known : primaries)
+            claimed = claimed || Declaration(known.of) == Declaration(*primary);
+        if (!claimed)
+            primaries.append(
+                {.of = *primary, .anchor = anchor, .offset = offset});
+    }
+    for (BaseClass base : of.bases()) {
+        if (!base.virtual_) {
+            find_indirect_primaries(base.base, anchor, offset + base.offset);
+            continue;
+        }
+        bool seen = false;
+        for (const Class &each : visited)
+            seen = seen || Declaration(each) == Declaration(base.base);
+        if (seen)
+            continue;
+        visited.append(base.base);
+        find_indirect_primaries(base.base, base.base, 0);
+    }
+}
+
+void ClassLayout::place_with(Class v, uint64_t at)
+{
+    placed_bases.append(v);
+    for (const IndirectPrimary &inner : primaries) {
+        if (!inner.anchor || Declaration(*inner.anchor) != Declaration(v) ||
+            is_placed(inner.of))
+            continue;
+        c.virtual_base(inner.of)->place(context, at + inner.offset);
+        place_with(inner.of, at + inner.offset);
+    }
+}
+
+void ClassLayout::gather_shared(Class v, uint64_t at)
+{
+    for (const IndirectPrimary &inner : primaries) {
+        if (!inner.anchor || Declaration(*inner.anchor) != Declaration(v))
+            continue;
+        shared_primaries.append(
+            {.type = inner.of, .offset = at + inner.offset});
+        gather_shared(inner.of, at + inner.offset);
+    }
+}
+
+/* [abi:class-types] III: each virtual base class, direct or indirect,
+   depth first in declaration order, as a non-virtual base is (II), except
+   those that are a primary base: allocated with the subobject they are
+   the primary base of */
+bool ClassLayout::place_virtual_bases()
+{
+    if (!c.has_virtual_bases())
+        return true;
+    placed_bases.clear();
+    find_indirect_primaries(c, none_value, 0);
+    /* the ones the primary base's part holds come first, their empty
+       subobjects known before the others are placed ([impl.clang]) */
+    if (auto primary = c.primary_base()) {
+        for (BaseClass base : c.virtual_bases()) {
+            uint64_t at = 0;
+            auto ending = primary->primary_virtual_base();
+            bool own = c.primary_base_is_virtual() &&
+                       Declaration(*primary) == Declaration(base.base);
+            if (!own &&
+                !(ending && Declaration(*ending) == Declaration(base.base)))
+                continue;
+            base.place(context, at);
+            if (!own)
+                record_empty(base.base, at, false);
+            place_with(base.base, at);
+        }
+    }
+    for (BaseClass base : c.virtual_bases()) {
+        if (is_placed(base.base))
+            continue;
+        Optional<IndirectPrimary> claimed;
+        for (const IndirectPrimary &known : primaries)
+            if (Declaration(known.of) == Declaration(base.base))
+                claimed = known;
+        if (claimed && !claimed->anchor) {
+            base.place(context, claimed->offset);
+            place_with(base.base, claimed->offset);
+            continue;
+        }
+        /* (with its virtual base, when that one is placed) */
+        if (claimed)
+            continue;
+        shared_primaries.clear();
+        gather_shared(base.base, 0);
+        bool laid_out = place_base(base);
+        shared_primaries.clear();
+        if (!laid_out)
+            return false;
+        place_with(base.base, c.virtual_base(base.base)->offset);
+    }
+    /* (one whose subobject was never placed: as any virtual base) */
+    bool laid_out = true;
+    for (BaseClass base : c.virtual_bases()) {
+        if (is_placed(base.base))
+            continue;
+        laid_out = laid_out && place_base(base);
+        if (laid_out)
+            place_with(base.base, c.virtual_base(base.base)->offset);
+    }
+    return laid_out;
 }
 
 /* "If D is not an empty base class ...: Start at offset dsize(C),
@@ -92,21 +280,34 @@ bool ClassLayout::place_bases()
    indirect) of the same type having the same offset"; "If D is an empty
    proper base class ...: First, attempt to place D at offset zero.  If
    unsuccessful (due to a component type conflict), proceed with attempts
-   at dsize(C) as for non-empty bases" (nvsize is dsize: the model has no
-   virtual base) */
+   at dsize(C) as for non-empty bases" */
 bool ClassLayout::place_base(BaseClass base)
 {
     Class type = base.base;
     /* (a base the model did not lay out leaves this one unlaid too) */
     if (type.alignment() == 0)
         return false;
-    uint32_t nvalign = type.alignment();
+    uint32_t nvalign = limited(type.nonvirtual_alignment());
     alignment = std::max(alignment, nvalign);
     uint64_t start = aligned(data_bytes(), nvalign);
-    if (type.is_empty() && !conflicts(type, 0))
+    bool at_start = type.is_empty() && !conflicts(type, 0, false);
+    for (const Shared &with : shared_primaries)
+        at_start = at_start && !conflicts(with.type, with.offset, false);
+    if (at_start)
         start = 0;
-    uint64_t offset = free_offset(type, start, nvalign, 1, 0);
-    record_empty(type, offset);
+    uint64_t offset = free_offset(type, start, nvalign, 1, 0, false);
+    for (uint32_t i = 0; i < shared_primaries.size(); i++) {
+        Shared with = shared_primaries[i];
+        while (conflicts(with.type, offset + with.offset, false) ||
+               conflicts(type, offset, false)) {
+            offset += nvalign;
+            i = 0;
+            with = shared_primaries[0];
+        }
+    }
+    record_empty(type, offset, false);
+    for (const Shared &with : shared_primaries)
+        record_empty(with.type, offset + with.offset, false);
     holds = holds || type.holds_empty();
     base.place(context, offset);
     if (type.is_empty()) {
@@ -114,10 +315,9 @@ bool ClassLayout::place_base(BaseClass base)
         return true;
     }
     /* "update sizeof(C) to max (sizeof(C), offset(D)+nvsize(D))", "update
-       dsize(C) to offset(D)+nvsize(D)": nvsize is what the base records
-       as its data size (finalize) */
-    data_bits = (offset + type.data_size()) * 8;
-    size = std::max(size, offset + type.data_size());
+       dsize(C) to offset(D)+nvsize(D)" */
+    data_bits = (offset + type.nonvirtual_size()) * 8;
+    size = std::max(size, offset + type.nonvirtual_size());
     return true;
 }
 
@@ -135,48 +335,142 @@ bool ClassLayout::place_members()
 /* "If D is any other data member, update dsize(C) to
    offset(D)+sizeof(D), align(C) to max (align(C), align(D))" (a union's
    all at 0) */
+/* #pragma pack: no more than its limit */
+uint32_t ClassLayout::limited(uint32_t wanted) const
+{
+    if (uint32_t limit = c.symbol_attributes().alignment_limit)
+        return std::min(wanted, limit);
+    return wanted;
+}
+
+/* [dcl.align]/5, [ext:gnu_attributes]: a packed member's or class's
+   members have the alignment 1; alignas and aligned make it stricter.
+   [impl.clang]: a packed class does not pack a member of a class that is
+   no POD for layout and not packed itself */
+ObjectLayout ClassLayout::member_layout(DataMember member,
+                                        ObjectLayout natural) const
+{
+    ObjectLayout layout = natural;
+    SymbolAttributes asked = member.symbol_attributes();
+    bool packed = asked.packed;
+    if (c.symbol_attributes().packed) {
+        auto of = member.type().as_class();
+        packed = packed || !of || of->is_pod_for_layout() ||
+                 of->symbol_attributes().packed;
+    }
+    if (packed)
+        layout.alignment = 1;
+    layout.alignment = limited(std::max(layout.alignment, asked.alignment));
+    return layout;
+}
+
 bool ClassLayout::place_member(DataMember member)
 {
-    auto layout = context.layout(member.type());
-    if (!layout)
+    auto natural = context.layout(member.type());
+    if (!natural)
         return false;
-    alignment = std::max(alignment, layout->alignment);
     pod = pod && member.is_pod_for_layout();
     if (member.bit_width()) {
-        place_bit_field(member, *layout);
+        place_bit_field(member, *natural);
+        return true;
+    }
+    ObjectLayout layout = member_layout(member, *natural);
+    alignment = std::max(alignment, layout.alignment);
+    if (member.is_overlapping()) {
+        place_overlapping(member, layout);
         return true;
     }
     uint64_t offset = 0;
     auto elements = class_elements(member.type());
     if (!union_) {
-        offset = aligned(data_bytes(), layout->alignment);
+        offset = aligned(data_bytes(), layout.alignment);
         if (elements)
-            offset = free_offset(elements->type, offset, layout->alignment,
-                                 elements->count, elements->type.size());
+            offset = free_offset(elements->type, offset, layout.alignment,
+                                 elements->count, elements->type.size(), true);
     }
-    /* (a member's empty subobjects are not recorded: each later member
-       begins past its end, and only the bases, placed before, can share
-       an offset with them) */
+    /* (a member's empty subobjects matter to the members that may share
+       an offset with them alone: each other one begins past its end) */
+    if (elements && c.has_overlapping_members())
+        for (uint64_t i = 0; i < elements->count && !too_many; i++)
+            record_empty(elements->type, offset + i * elements->type.size(),
+                         true);
     holds = holds || (elements && elements->type.holds_empty());
     member.place(context, offset);
-    data_bits = std::max(data_bits, (offset + layout->size) * 8);
-    size = std::max(size, offset + layout->size);
+    data_bits = std::max(data_bits, (offset + layout.size) * 8);
+    size = std::max(size, offset + layout.size);
     return true;
+}
+
+/* "If D is a potentially-overlapping data member of class type ...": an
+   empty one at offset 0 or, on a component type conflict, from dsize(C) on,
+   as an empty base; another from dsize(C) on, which it raises by its own
+   dsize alone (a union's all at 0) */
+void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
+{
+    Class type = *member.type().as_class();
+    uint64_t offset = 0;
+    if (!union_) {
+        offset = aligned(data_bytes(), layout.alignment);
+        if (type.is_empty() && !conflicts(type, 0, true))
+            offset = 0;
+        offset = free_offset(type, offset, layout.alignment, 1, 0, true);
+    }
+    record_empty(type, offset, true);
+    holds = holds || type.holds_empty();
+    member.place(context, offset);
+    if (type.is_empty()) {
+        size = std::max(size, offset + layout.size);
+        /* [impl.clang]: a bit-field after it begins a byte */
+        data_bits = data_bytes() * 8;
+        return;
+    }
+    /* (data_size() counts an empty virtual base past the data, [impl.clang]
+       which does not here) */
+    uint64_t own = type.data_size();
+    if (type.has_virtual_bases())
+        own = type.nonvirtual_size();
+    for (BaseClass base : type.virtual_bases())
+        if (!base.base.is_empty())
+            own = std::max(own, base.offset + base.base.nonvirtual_size());
+    data_bits = std::max(data_bits, (offset + own) * 8);
+    size = std::max(size, data_bytes());
+    padded_size = std::max(padded_size, offset + layout.size);
 }
 
 /* "the bit-field is allocated as required by the base C ABI": "at the
    next available bit" when it fits in a unit of its type's size aligned
    to it, else at the next such unit (its width is at most its type's:
-   [class.bit]) */
-void ClassLayout::place_bit_field(DataMember member, ObjectLayout layout)
+   [class.bit]).  [ext:gnu_attributes], [impl.clang]: a packed one at the
+   next bit, whatever unit it ends in; aligned(N) moves one that fits;
+   under #pragma pack there is no padding but for an N within its limit,
+   and packed changes nothing of what the class is aligned to */
+void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
     uint8_t width = member.bit_width();
-    uint64_t unit = layout.size * 8;
+    uint64_t unit = natural.size * 8;
+    uint32_t asked = member.symbol_attributes().alignment;
+    uint32_t limit = c.symbol_attributes().alignment_limit;
+    bool packed =
+        c.symbol_attributes().packed || member.symbol_attributes().packed;
+    uint64_t of_bits = 1;
+    uint32_t of_class = 1;
+    if (!packed) {
+        of_bits = uint64_t{natural.alignment} * 8;
+        of_class = natural.alignment;
+    }
+    if (limit)
+        of_class = std::min(std::max(natural.alignment, asked), limit);
+    alignment = std::max({alignment, of_class, limited(asked)});
+    of_bits = std::max(of_bits, uint64_t{asked} * 8);
     uint64_t start = 0;
     if (!union_)
         start = data_bits;
-    if (start / unit != (start + width - 1) / unit)
-        start = aligned(start, unit);
+    if (!limit && start % of_bits + width > unit)
+        start = aligned(start, of_bits);
+    else if (asked && (!limit || asked <= limit))
+        start = aligned(start, uint64_t{asked} * 8);
+    if (member.is_packed_bit_field())
+        unit = 8;
     uint64_t unit_start = start / unit * unit;
     member.place_bit_field(context, unit_start / 8,
                            static_cast<uint8_t>(start - unit_start));
@@ -196,20 +490,25 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout layout)
 void ClassLayout::finalize()
 {
     uint64_t data_size = std::max(size, data_bytes());
-    uint64_t total = aligned(data_size, alignment);
+    uint64_t total = aligned(std::max(data_size, padded_size), alignment);
     if (!total)
         total = alignment;
     if (pod)
         data_size = total;
+    if (!c.has_virtual_bases())
+        nonvirtual_size = data_size;
     c.record_layout(context, {.size = total,
                               .alignment = alignment,
                               .data_size = data_size,
                               .pod_for_layout = pod,
-                              .holds_empty = holds || c.is_empty()});
+                              .holds_empty = holds || c.is_empty(),
+                              .nonvirtual_size = nonvirtual_size,
+                              .nonvirtual_alignment = nonvirtual_alignment});
 }
 
 uint64_t ClassLayout::free_offset(Class type, uint64_t start, uint64_t step,
-                                  uint64_t count, uint64_t stride)
+                                  uint64_t count, uint64_t stride,
+                                  bool complete)
 {
     if (!type.holds_empty() || empty.empty())
         return start;
@@ -222,7 +521,7 @@ uint64_t ClassLayout::free_offset(Class type, uint64_t start, uint64_t step,
     for (;;) {
         bool clash = false;
         for (uint64_t i = 0; i < count && !clash; i++)
-            clash = conflicts(type, offset + i * stride);
+            clash = conflicts(type, offset + i * stride, complete);
         if (!clash)
             return offset;
         offset += step;
@@ -230,9 +529,9 @@ uint64_t ClassLayout::free_offset(Class type, uint64_t start, uint64_t step,
 }
 
 /* a component of class `type` at `at` would put an empty subobject where
-   one of the same type already is (its own bases' and members' included;
-   the model has no virtual base) */
-bool ClassLayout::conflicts(Class type, uint64_t at) const
+   one of the same type already is (its own bases' and members' included, and
+   a complete object's virtual bases') */
+bool ClassLayout::conflicts(Class type, uint64_t at, bool complete) const
 {
     /* (nothing recorded past `last`: no conflict there) */
     if (at > last || !type.holds_empty())
@@ -245,8 +544,12 @@ bool ClassLayout::conflicts(Class type, uint64_t at) const
     if (clash)
         return true;
     for (BaseClass base : type.bases())
-        clash = clash || (base.base.holds_empty() &&
-                          conflicts(base.base, at + base.offset));
+        clash = clash || (!base.virtual_ && base.base.holds_empty() &&
+                          conflicts(base.base, at + base.offset, false));
+    if (complete)
+        for (BaseClass base : type.virtual_bases())
+            clash = clash || (base.base.holds_empty() &&
+                              conflicts(base.base, at + base.offset, false));
     if (clash)
         return true;
     for (Declaration d : type.members()) {
@@ -262,13 +565,14 @@ bool ClassLayout::conflicts(Class type, uint64_t at) const
              at + member->offset() + i * elements->type.size() <= last;
              i++)
             if (conflicts(elements->type,
-                          at + member->offset() + i * elements->type.size()))
+                          at + member->offset() + i * elements->type.size(),
+                          true))
                 return true;
     }
     return false;
 }
 
-void ClassLayout::record_empty(Class type, uint64_t at)
+void ClassLayout::record_empty(Class type, uint64_t at, bool complete)
 {
     if (!type.holds_empty())
         return;
@@ -281,8 +585,12 @@ void ClassLayout::record_empty(Class type, uint64_t at)
         last = std::max(last, at);
     }
     for (BaseClass base : type.bases())
-        if (base.base.holds_empty())
-            record_empty(base.base, at + base.offset);
+        if (!base.virtual_ && base.base.holds_empty())
+            record_empty(base.base, at + base.offset, false);
+    if (complete)
+        for (BaseClass base : type.virtual_bases())
+            if (base.base.holds_empty())
+                record_empty(base.base, at + base.offset, false);
     for (Declaration d : type.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -292,7 +600,8 @@ void ClassLayout::record_empty(Class type, uint64_t at)
             continue;
         for (uint64_t i = 0; i < elements->count && i < element_limit; i++)
             record_empty(elements->type,
-                         at + member->offset() + i * elements->type.size());
+                         at + member->offset() + i * elements->type.size(),
+                         true);
     }
 }
 

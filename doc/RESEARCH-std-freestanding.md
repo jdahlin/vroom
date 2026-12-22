@@ -238,6 +238,12 @@ Left alone, and why:
     libc++'s `<ranges>` (`[temp.mem]`, a constrained `auto` constructor
     parameter in `__ranges/subrange.h`).
 
+13. `<string_view>`: a view of text that someone else owns (names from the
+    identifier table, keys of `constexpr` tables).  It never allocates.
+    `at`, `substr` and `copy` throw, which needs the C++ library at the
+    link: use `operator[]`, `find`, `starts_with`, `remove_prefix`.  Include
+    it where it is used: Apple's libc++ only declares it elsewhere.
+
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
 compiles it against libc++.  Not allowed yet: `<span>` (v++ parses it
 since 2026-12; `CheckedSpan` checks its index, span does not),
@@ -245,11 +251,11 @@ since 2026-12; `CheckedSpan` checks its index, span does not),
 "Standard library facilities"), `<numeric>` (nothing uses it, though it
 would be harmless).
 
-Banned: `<vector>`, `<string>`, `<string_view>`, `<map>`, `<set>`,
+Banned: `<vector>`, `<string>`, `<map>`, `<set>`,
 `<unordered_*>`, `<memory>`, `<functional>`, `<variant>` (not
 allocating, but it wants exceptions for `bad_variant_access`), `<iostream>` and
 the streams, `<regex>`, `<filesystem>`, `<thread>`, `<mutex>`, `<chrono>`,
-`<ranges>`, `<coroutine>`, `<stdexcept>`, and `<cstdio>`-style wrappers of C
+`<coroutine>`, `<stdexcept>`, and `<cstdio>`-style wrappers of C
 headers (use `<stdio.h>`).
 
 ## Enforcement

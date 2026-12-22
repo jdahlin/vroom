@@ -1,6 +1,10 @@
-sema2-constexpr-ill-formed.cpp:4:15: error: a constexpr variable without an initializer [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:4:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:5:1: error: a consteval variable [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:7:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:9:15: error: a redeclaration that differs in constexpr or consteval [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:11:5: error: a non-static data member declared constexpr [dcl.constexpr]
 sema2-constexpr-ill-formed.cpp:13:1: error: main declared constexpr or consteval [basic.start.main]
+sema2-constexpr-ill-formed.cpp:20:20: error: constexpr variable 'twice' must be initialized by a constant expression [dcl.constexpr]
+sema2-constexpr-ill-formed.cpp:20:28: note: function parameter 't' with unknown value cannot be used in a constant expression
+sema2-constexpr-ill-formed.cpp:18:34: note: declared here
+sema2-constexpr-ill-formed.cpp:23:11: note: in instantiation of function template specialization 'doubled' requested here

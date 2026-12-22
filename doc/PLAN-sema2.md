@@ -2,7 +2,10 @@
 
 Status: S2-2 done: namespace-scope `int` variables and `int()` functions
 analysed by sema2 alone, compiled and run (`-c`, `-o`) through sema2's
-own lowering; next the rules `vtest sema2` ranks first.
+own lowering, then templates, classes and `std::cout` (Steps).  What is
+left is ported from the old analysis a subsystem at a time:
+`PLAN-sema2-migration.md`, which has the order, the packages and the
+measurements.
 
 ## Why
 
@@ -88,6 +91,9 @@ the check.  The model's handles are defined in
 `storage/model.cpp`, which may read the records.
 
 ## How it grows (very slowly)
+
+(So it did until 2026-12-22; `PLAN-sema2-migration.md` "How a package is
+done" is the way since.)
 
 - One piece at a time: the smallest program that needs one more rule.  The
   piece adds exactly the model, context and storage that rule needs, named
@@ -951,14 +957,43 @@ clang's messages: "value of type '{}' is not contextually convertible to
 'bool'", "invalid operands to binary expression", "right/left operand to
 ? is void, but ...", and -Wunused-value's "left operand of comma
 operator has no effect" (of a literal, a variable or an enumerator).
-Not yet: an operand of class type (a conversion function to bool, an
-overloaded `&&`, `||` or `,` is called when it exists), pointer operands
+Not yet: a class operand of `?:`, pointer operands
 of `?:` (/7.3-/7.5), a temporary of an operand only one path evaluates,
 a condition that declares a variable, `if constexpr`, `switch`.  Tests:
 `src/test/cxx/run/sema2-logical-operators.cpp`,
 `src/test/cxx/run/sema2-if.cpp`,
 `src/test/diag/sema2-logical-operators-ill-formed.cpp`.  vtest sema2:
 15,878 -> 15,611 refusals; 28 -> 31 runs agree with clang.
+
+### Conversion functions
+
+A conversion function ([class.conv.fct]) is a function named
+`Name` "operator" for all of them; `declared_return_type` is the type it
+converts to, and what tells two of a class apart.
+`rules/class/conversion-functions.cpp` declares it.
+`UserConversionRules` (`rules/overload/user-conversion.h`) chooses the
+conversion of an object: to a class ([over.match.copy]), a value
+([over.match.conv]), a reference bound directly ([over.match.ref]), an
+integral type contextually ([conv]/5), a function a call goes through
+([over.call.object]/2).  `BuiltInCandidates`
+(`rules/overload/built-in-candidates.h`) are [over.built]'s candidates of
+an operator, their operand types taken from the conversion functions.
+Conversion function templates are deduced by [temp.deduct.conv].  Not yet:
+`E.B::operator T()`, a class operand of `?:`, a surrogate beside an
+`operator()`, a function template's argument deduced from a base class.
+
+### Anonymous unions and structs
+
+`Class::anonymous_object()` is the unnamed member or variable an anonymous
+union ([class.union.anon]) or struct is of; its members are declared in the
+enclosing scope as introductions, like a using-declaration's
+(`rules/class/anonymous-unions.cpp`).  A member access goes through the
+unnamed object; a constructor initializes the members of one as the class's
+own (`this` in their default member initializers is the unnamed object); an
+aggregate's designator may name such a member.  A union's defaulted copy
+members copy its bytes.  Not yet: a storage class or a base class of an
+anonymous struct, a block's `static` one, a cv-qualified or dependent
+variable.  Programs that compile: 1304 -> 1326.
 
 ### Loops, switch, break, continue, ++ and --
 
@@ -1123,8 +1158,7 @@ Traits (`rules/expression/type-relations.cpp`): `__is_constructible`,
 `__is_layout_compatible` and `__is_pointer_interconvertible_base_of`.
 The first three initialize or assign stand-in operands (declval) with the
 ordinary rules, errors trapped.  A refusal stays one.  Not yet: what
-those rules refuse (conversions to and from class types by constructors
-or conversion functions, a reference bound to a temporary, parenthesized
+those rules refuse (parenthesized
 aggregate initialization, declared assignment operators), and the layout
 compatibility of unions or classes with bases.
 `__make_integer_seq` and `__type_pack_element` wait for variadic

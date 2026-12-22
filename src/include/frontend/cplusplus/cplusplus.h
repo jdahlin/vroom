@@ -144,6 +144,8 @@ struct ImplementationDefinedBehavior {
     bool declspec_keyword = false;
     /* not -fno-exceptions or -fno-cxx-exceptions */
     bool exceptions = true;
+    /* not -fno-rtti */
+    bool rtti = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is
        an error (analysis refuses the construct, an rvalue reference
        before C++11) */
@@ -931,6 +933,9 @@ class SourceFiles
     }
     /* location as the C preprocessor names it */
     SourceLocation c_location(SourceLocation location) const;
+    /* where the #include of the file that has `location` is, by the C
+       preprocessor (0: the file was not included, or there is none) */
+    SourceLocation included_from(SourceLocation location) const;
 
     SourceFiles(const ImplementationDefinedBehavior &behavior,
                 DiagnosticConsumer &diagnostics);

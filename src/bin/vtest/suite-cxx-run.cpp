@@ -14,9 +14,11 @@
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
+ * NAME.clang.symbols: clang's, where NAME.symbols are those of the old analysis: sema2-run takes them.
  */
 #include "collect.h"
 #include "collector.h"
+#include "cxx-programs.h"
 #include "directive.h"
 #include "host-cpu.h"
 #include <host/posix.h>
@@ -267,6 +269,13 @@ void run_declare(Test &test, const RunContext *ctx)
             if (file_exists(arch_symbols))
                 symbols = arch_symbols;
         }
+        /* (sema2-run: where the old analysis's object is not as clang's) */
+        for (const char *flag : flags)
+            if (!strcmp(flag, "-fsema2")) {
+                char *clangs = text_format("%.*s.clang.symbols", stem, path);
+                if (file_exists(clangs))
+                    symbols = clangs;
+            }
         if (o.bless || file_exists(symbols))
             test.symbols(symbols);
     }
@@ -406,7 +415,8 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     }
 }
 
-void collect_cxx_run(const Host &h, const Options &o, Collected *out)
+void collect_programs(const char *suite, const Host &h, const Options &o,
+                      ProgramFilter filter, Collected *out)
 {
     char *dir = text_format("%s/src/test/cxx/run", h.source_root);
     char **names = nullptr;
@@ -436,14 +446,23 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
             continue;
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 4] = 0;
+        if (filter && !filter(stem))
+            continue;
         char *path = text_format("%s/%s", dir, names[i]);
         add_program(h, o, collector, stem, path);
     }
     free(msvc_dir);
-    char *generated = generated_path(h, "generated-macro-parameters");
-    add_program(h, o, collector, "generated-macro-parameters", generated);
-    collector_cases("cxx-run", collector, h, o, out);
+    if (!filter || filter("generated-macro-parameters")) {
+        char *generated = generated_path(h, "generated-macro-parameters");
+        add_program(h, o, collector, "generated-macro-parameters", generated);
+    }
+    collector_cases(suite, collector, h, o, out);
     free(dir);
+}
+
+void collect_cxx_run(const Host &h, const Options &o, Collected *out)
+{
+    collect_programs("cxx-run", h, o, nullptr, out);
 }
 
 Suite cxx_run_suite = {
@@ -691,6 +710,12 @@ Suite cxx_abi_suite = {.name = "cxx-abi",
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace
+
+void cxx_run_collect(const char *suite, const Host &h, const Options &o,
+                     ProgramFilter filter, Collected *out)
+{
+    collect_programs(suite, h, o, filter, out);
+}
 
 void cxx_runtime_add_to(const Host &h, Case *c)
 {

@@ -13,7 +13,9 @@
  *         constinit
  *         inline
  */
+#include "type-transformation.h"
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -24,20 +26,56 @@
 namespace cplusplus::sema2
 {
 
+/* [ext:gnu_complex]: the types _Complex takes (clang's) */
+static bool complex_part(FundamentalType part)
+{
+    switch (part) {
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::LongDouble:
+    case FundamentalType::Float128:
+    case FundamentalType::Float16:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
+   specifiers is of the type they name (the cv-qualifiers the vector's) */
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
-                                     Optional<DeclSpecifiers &> specifiers)
+                                     Optional<DeclSpecifiers &> specifiers,
+                                     Optional<uint32_t &> alias_alignment)
+{
+    AttributeEffects::VectorSize vector;
+    auto type = specified_type(written, declarators, specifiers, vector,
+                               alias_alignment);
+    if (!type)
+        return type;
+    return vector_type(context, vector, *type);
+}
+
+Analysed<Type> DeclarationRules::specified_type(
+    SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
+    AttributeEffects::VectorSize &vector, Optional<uint32_t &> alias_alignment)
 {
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
     CvQualifiers cv;
     SyntaxElement restrict_written;
+    bool decltype_auto = false;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     bool befriends = false;
+    SyntaxElement class_template;
+    bool class_defined = false;
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
         befriends =
             befriends || (specifier.is_token() &&
@@ -50,6 +88,22 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         if (specifier.is_node() &&
             specifier.is(SyntaxKind::AttributeSpecifierSeq,
                          SyntaxKind::AttributeSpecifier)) {
+            AttributeEffects on_type;
+            Optional<AttributeEffects &> effects;
+            if (has_vector_size(context, specifier))
+                effects = on_type;
+            if (Checked checked = attributes(context, specifier,
+                                             AttributeSubject::Type, effects);
+                !checked)
+                return checked.failure();
+            if (effects)
+                vector = on_type.take_vector();
+            if (Checked checked = no_effects(context, on_type); !checked)
+                return checked.failure();
+            continue;
+        }
+        if (specifier.is_node() &&
+            specifier.is(SyntaxKind::AlignmentSpecifier)) {
             if (Checked checked =
                     attributes(context, specifier, AttributeSubject::Type);
                 !checked)
@@ -57,12 +111,46 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         if (specifier.is_node() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier,
-                         SyntaxKind::AlignmentSpecifier)) {
-            if (Checked checked =
-                    attributes(context, specifier, AttributeSubject::Declared);
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            /* (after a class-specifier, the class's alignment:
+               class_specifier) */
+            if (class_defined) {
+                AttributeEffects rest;
+                if (Checked checked = attributes(
+                        context, specifier, AttributeSubject::Declared, rest);
+                    !checked)
+                    return checked.failure();
+                rest.symbol = rest.symbol.without_alignment();
+                if (rest.symbol == SymbolAttributes() && !rest.mode)
+                    continue;
+            }
+            Optional<AttributeEffects &> effects;
+            AttributeEffects on_type;
+            if (specifiers)
+                effects = specifiers->effects;
+            else if (has_vector_size(context, specifier))
+                effects = on_type;
+            if (Checked checked = attributes(
+                    context, specifier, AttributeSubject::Declared, effects);
                 !checked)
                 return checked.failure();
+            if (effects && effects->vector.at)
+                vector = effects->take_vector();
+            if (Checked checked = no_effects(context, on_type); !checked)
+                return checked.failure();
+            continue;
+        }
+        /* [dcl.spec.auto]: type-constraint_opt auto, or
+           type-constraint_opt decltype ( auto ) */
+        if (specifier.is_node() &&
+            PlaceholderTypeSpecifier::accepts(specifier.kind())) {
+            if (!specifiers || !specifiers->placeholder_allowed)
+                return context.not_yet(specifier, "dcl.spec.auto",
+                                       "a placeholder type");
+            PlaceholderTypeSpecifier placeholder(specifier);
+            specifiers->placeholder = specifier;
+            specifiers->type_constraint = placeholder.type_constraint();
+            decltype_auto = syntax::is_decltype_auto(placeholder);
             continue;
         }
         /* [temp.names]/1: a class template's template-id names a class */
@@ -72,6 +160,44 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             if (!specified)
                 return specified.failure();
             named = *specified;
+            continue;
+        }
+        if (specifier.is_node() &&
+            ExplicitSpecifier::accepts(specifier.kind())) {
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'explicit' can only appear on "
+                                          "non-static member functions");
+            if (Checked checked = explicit_specifier(
+                    ExplicitSpecifier(specifier), *specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        }
+        if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
+            auto specified = typeof_specifier(specifier);
+            if (!specified)
+                return specified.failure();
+            named = *specified;
+            continue;
+        }
+        if (specifier.is_identifier() ||
+            (specifier.is_node() &&
+             SimpleTypeName::accepts(specifier.kind()))) {
+            Restore<bool> deduces(
+                deduces_class,
+                specifiers && specifiers->class_template_allowed &&
+                    !specifiers->typedef_ && !specifiers->friend_);
+            Analysed<Type> found = Failed{Failure::Diagnosed};
+            if (specifier.is_identifier())
+                found = type_name(specifier, alias_alignment);
+            else
+                found = qualified_type_name(SimpleTypeName(specifier));
+            if (!found)
+                return found.failure();
+            named = *found;
+            if (named->as_deduced_class())
+                class_template = specifier;
             continue;
         }
         if (specifier.is_node()) {
@@ -84,11 +210,19 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                     /* [class.union.anon]/1: an unnamed union with no
                        declarator is an anonymous union (an unnamed struct
                        so, clang's extension) */
-                    if (!declarators && !s.class_head().identifier() &&
-                        !s.class_head().class_head_name())
+                    bool anonymous = !declarators &&
+                                     !s.class_head().identifier() &&
+                                     !s.class_head().class_head_name();
+                    if (anonymous &&
+                        !(specifiers && specifiers->anonymous_allowed))
                         return context.not_yet(s, "class.union.anon",
-                                               "an anonymous union or "
-                                               "struct");
+                                               "an unnamed class without a "
+                                               "declarator");
+                    if (anonymous)
+                        specifiers->anonymous = s;
+                    Restore<bool> of_anonymous(anonymous_body, anonymous);
+                    Restore<SyntaxElement> among(class_among, written);
+                    class_defined = true;
                     auto c = class_specifier(s);
                     if (!c)
                         return c.failure();
@@ -101,22 +235,19 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                             return befriended.failure();
                         return Type::of_class(*befriended);
                     }
-                    auto c = elaborated_class(s, !declarators);
-                    if (!c)
-                        return c.failure();
-                    return Type::of_class(*c);
+                    return elaborated_class(s, !declarators && specifiers);
                 },
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);
+                },
+                [&](ClangTypeTransformation s) -> Analysed<Type> {
+                    return TypeTransformationRules(context).written(s);
                 },
                 [&](DecltypeSpecifier s) -> Analysed<Type> {
                     return decltype_specifier(s);
                 },
                 [&](ElaboratedEnumSpecifier s) -> Analysed<Type> {
                     return elaborated_enumeration(s);
-                },
-                [&](SimpleTypeName s) -> Analysed<Type> {
-                    return qualified_type_name(s);
                 },
                 [&](TypenameSpecifier s) -> Analysed<Type> {
                     return typename_specifier(s);
@@ -125,13 +256,6 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             if (!specified)
                 return specified.failure();
             named = *specified;
-            continue;
-        }
-        if (specifier.is_identifier()) {
-            auto found = type_name(specifier);
-            if (!found)
-                return found.failure();
-            named = *found;
             continue;
         }
         switch (specifier.keyword()) {
@@ -144,9 +268,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 !checked)
                 return checked.failure();
             continue;
+        /* [dcl.stc]/1: with static or extern, or alone */
         case StandardKeyword::ThreadLocal:
-            return context.not_yet(specifier, "basic.stc.thread",
-                                   "thread_local");
+            if (Checked checked = thread_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
+            continue;
         /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
            since C++17 (an unused keyword, [lex.key]) */
         case StandardKeyword::Register:
@@ -201,7 +328,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 specifiers->constexpr_.kind = ConstexprKind::Consteval;
             continue;
         case StandardKeyword::Constinit:
-            return context.not_yet(specifier, "dcl.constinit", "constinit");
+            /* [dcl.constinit]/1: "applied only to a declaration of a
+               variable with static or thread storage duration" */
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.constinit",
+                                          "function parameter cannot be "
+                                          "constinit");
+            if (specifiers->constinit_)
+                context.warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "constinit");
+            specifiers->constinit_ = specifier;
+            continue;
         /* [dcl.inline]/4: "The inline specifier shall not appear on ...
            the declaration of a function parameter"; /1: where else it is
            applied each declaration's rule checks */
@@ -226,6 +364,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         default:
             break;
         }
+        if (specifier.extension_keyword() == ExtensionKeyword::C11ThreadLocal) {
+            if (Checked checked = thread_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        }
         /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
            the pointer a typedef-name names */
         if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
@@ -234,9 +378,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
-           deduced from an initializer: of a variable's declaration only
-           so far (a function's, a parameter's and decltype(auto) are
-           refused) */
+           deduced from an initializer or from return statements (a
+           parameter's is refused: an invented template parameter,
+           [dcl.fct]/18) */
         if (specifier.is(StandardKeyword::Auto)) {
             if (!specifiers || !specifiers->placeholder_allowed)
                 return context.not_yet(specifier, "dcl.spec.auto",
@@ -272,6 +416,20 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
+    if (specifiers && specifiers->typedef_ && specifiers->thread_)
+        return context.ill_formed(specifiers->thread_, "dcl.typedef",
+                                  "typedef cannot be '{}'",
+                                  thread_word(specifiers->thread_));
+    if (specifiers && specifiers->typedef_ && specifiers->constinit_)
+        return context.ill_formed(specifiers->constinit_, "dcl.constinit",
+                                  "typedef cannot be constinit");
+    /* [dcl.spec]/2: "At most one of the constexpr, consteval, and constinit
+       keywords shall appear in a decl-specifier-seq." */
+    if (specifiers && specifiers->constinit_ &&
+        specifiers->constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(specifiers->constexpr_.at, "dcl.spec",
+                                  "cannot combine with previous 'constinit' "
+                                  "declaration specifier");
     /* (the parser gives no keyword beside a class: [dcl.type]/2);
        [dcl.type.cv]/1: the cv-qualifiers qualify the type the other
        specifiers name, those of a typedef-name kept
@@ -299,8 +457,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             return context.ill_formed(specifiers->placeholder, "dcl.type",
                                       "'auto' cannot be combined with a "
                                       "type-specifier");
+        if (decltype_auto)
+            return context.decltype_auto().qualified(cv);
         return Type::placeholder().qualified(cv);
     }
+    if (class_template)
+        specifiers->placeholder = class_template;
     if (named)
         return context.qualified(*named, cv);
     auto type = keywords.type();
@@ -309,6 +471,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
        alone (the declarator says which it is) */
     if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
+         specifiers->friend_ ||
+         specifiers->storage.kind == StorageClass::Static ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);
@@ -316,15 +480,33 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
+    if (keywords.is_complex()) {
+        /* [ext:gnu_complex]: a typedef-name alone may name a complex type,
+           as glibc's headers declare them; objects of one, their
+           conversions and arithmetic are not analysed */
+        if (!specifiers || !specifiers->typedef_)
+            return context.not_yet(written, "ext:gnu_complex",
+                                   "a complex type");
+        Type part = Type::fundamental(*type);
+        if (!complex_part(*type))
+            return context.not_yet(written, "ext:gnu_complex",
+                                   "a complex type of this type");
+        return context.complex_of(part).qualified(cv);
+    }
     return Type::fundamental(*type).qualified(cv);
 }
 
 /* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
    variable or function of that type that omits the name" */
-Analysed<Type> DeclarationRules::type_id(SyntaxElement written)
+Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
+                                         bool placeholder)
 {
     cplusplus::TypeId view(written);
-    auto type = decl_specifier_seq(view.type_specifier_seq(), false);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    Optional<DeclSpecifiers &> allowed;
+    if (placeholder)
+        allowed = specifiers;
+    auto type = decl_specifier_seq(view.type_specifier_seq(), true, allowed);
     if (!type)
         return type;
     SyntaxElement abstract = view.abstract_declarator();
@@ -344,8 +526,13 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is(SyntaxKind::GnuTypeofSpecifier))
+        return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
+    if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
+        return TypeTransformationRules(context).written(
+            ClangTypeTransformation(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));
@@ -354,7 +541,7 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
     if (written.extension_keyword() != ExtensionKeyword::None)
         added = keywords.add(written.extension_keyword());
     auto type = keywords.type();
-    if (!added || !type)
+    if (!added || !type || keywords.is_complex())
         return context.not_yet(written, "dcl.type.simple",
                                "this type-specifier");
     return Type::fundamental(*type);
@@ -376,9 +563,58 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
+Analysed<Type> DeclarationRules::aliased_type(SyntaxElement identifier,
+                                              Declaration alias,
+                                              Optional<uint32_t &> alignment)
+{
+    if (uint32_t asked = alias.symbol_attributes().alias_alignment) {
+        if (!alignment)
+            return context.not_yet(identifier, "ext:gnu_attributes",
+                                   "this use of a type of another alignment");
+        *alignment = asked;
+    }
+    return *alias.as_type_alias();
+}
+
+/* [dcl.type.simple]/2: "A type-specifier of the form typename_opt
+   nested-name-specifier_opt template-name is a placeholder for a deduced
+   class type" */
+Analysed<Type> DeclarationRules::template_as_type(SyntaxElement identifier,
+                                                  Template of)
+{
+    if (of.is_concept() || (of.templated() != DeclarationKind::Class &&
+                            of.templated() != DeclarationKind::TypeAlias))
+        return context.ill_formed(identifier, "dcl.type.simple",
+                                  "a type-name that names no type");
+    if (deduces_class)
+        return context.deduced_class(of);
+    return context.ill_formed(identifier, "dcl.type.class.deduct",
+                              "use of class template '{}' requires template "
+                              "arguments",
+                              Declaration(of));
+}
+
+Analysed<Type> DeclarationRules::converted_type(SyntaxElement written)
+{
+    Restore<bool> deduces(deduces_class, true);
+    return simple_type_specifier(written);
+}
+
+Checked DeclarationRules::no_deduced_class(SyntaxElement at, Type specified,
+                                           const char *what)
+{
+    if (!specified.as_deduced_class())
+        return done;
+    return context.ill_formed(at, "dcl.type.class.deduct",
+                              "cannot form {} deduced class template "
+                              "specialization type",
+                              what);
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
-Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
+Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
+                                           Optional<uint32_t &> alignment)
 {
     auto looked_up =
         NameLookup(context).unqualified(context.name(identifier), identifier);
@@ -399,6 +635,14 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *looked_up);
+        !checked)
+        return checked.failure();
+    if (Checked one =
+            AccessRules(context).injected_unambiguous(identifier, *looked_up);
+        !one)
+        return one.failure();
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
@@ -413,11 +657,19 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                                    "closing brace");
         return Type::of_enumeration(*enumeration);
     }
-    if (auto aliased = found->as_type_alias())
-        return *aliased;
-    if (found->as_template())
-        return context.not_yet(identifier, "temp.names",
-                               "a template-name as a type");
+    if (auto aliased = found->as_type_alias()) {
+        if (aliased->as_complex())
+            return context.not_yet(identifier, "ext:gnu_complex",
+                                   "a complex type");
+        return aliased_type(identifier, *found, alignment);
+    }
+    /* [namespace.udecl]/20: "the name introduced by the using-declaration is
+       treated as a typedef-name" */
+    if (auto using_ = found->as_base_using(); using_ && using_->typename_)
+        return context.dependent_name_type(using_->qualifier,
+                                           context.name(identifier));
+    if (auto of = found->as_template())
+        return template_as_type(identifier, *of);
     /* [temp.param]/3: a type-parameter's identifier is a typedef-name of
        a type not known until instantiation */
     if (found->as_template_parameter() == TemplateParameterKind::Type)
@@ -522,17 +774,34 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
        or no type */
     Optional<Declaration> found = in->first();
+    /* [temp.dep.type]/6: a member of an unknown specialization, of a
+       dependent base ([namespace.udecl]/20: introduced by a
+       using-declaration or not) */
+    if (region->kind() == QualifiedRegion::Kind::Class && !template_id) {
+        Class of = *region->owner()->as_class();
+        if ((!found && of.is_pattern() && of.dependent_base_count()) ||
+            (found && found->as_base_using()))
+            return context.dependent_name_type(Type::of_class(of), name);
+    }
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");
     if (template_id) {
         auto of = found->as_template();
+        if (in->is_injected())
+            of = injected_template(*found);
         if (!of)
             return context.ill_formed(identifier, "temp.names",
                                       "'{}' is not a template", name);
         return template_id_type(template_id, *of);
     }
-    if (found->as_template() || found->scope().is_template_parameters())
+    if (Checked one =
+            AccessRules(context).injected_unambiguous(identifier, *in);
+        !one)
+        return one.failure();
+    if (auto of = found->as_template())
+        return template_as_type(identifier, *of);
+    if (found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
     if (found->as_class())
@@ -544,8 +813,8 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
                                    "closing brace");
         return Type::of_enumeration(*enumeration);
     }
-    if (auto aliased = found->as_type_alias())
-        return *aliased;
+    if (found->as_type_alias())
+        return aliased_type(identifier, *found, none_value);
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }
@@ -689,6 +958,9 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
         if (((key >> int128_field) & 3) < 3)
             key += 1u << int128_field;
         return true;
+    case ExtensionKeyword::Complex:
+        complexes++;
+        return true;
     case ExtensionKeyword::Float16:
         alone = FundamentalType::Float16;
         alone_count++;
@@ -709,6 +981,12 @@ bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
 
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
+    if (complexes > 1)
+        return none_value;
+    /* [ext:gnu_complex]: _Complex alone is _Complex double (clang's
+       extension) */
+    if (complexes == 1 && alone_count == 0 && key == 0)
+        return FundamentalType::Double;
     /* [ext:clang_float16]: _Float16 and __bf16 combine with no other
        keyword */
     if (alone_count == 1 && key == 0)
@@ -719,6 +997,53 @@ Optional<FundamentalType> SimpleTypeKeywords::type() const
     if (i == table_14.size())
         return none_value;
     return table_14[i].type;
+}
+
+ThreadStorage DeclSpecifiers::thread_storage() const
+{
+    if (!thread_)
+        return ThreadStorage::None;
+    if (thread_.is(StandardKeyword::ThreadLocal))
+        return ThreadStorage::Dynamic;
+    return ThreadStorage::Static;
+}
+
+const char *DeclarationRules::thread_word(SyntaxElement specifier) const
+{
+    if (specifier.is(StandardKeyword::ThreadLocal))
+        return "thread_local";
+    OwnedBuffer written;
+    if (context.spelling(specifier, written.get()) == strlen("__thread"))
+        return "__thread";
+    return "_Thread_local";
+}
+
+/* [dcl.stc]/1: thread_local; [ext:gnu_thread_local],
+   [ext:clang_c11_thread_local]: __thread, _Thread_local (clang's words) */
+Checked
+DeclarationRules::thread_specifier(SyntaxElement specifier,
+                                   Optional<DeclSpecifiers &> specifiers)
+{
+    if (!specifiers)
+        return context.ill_formed(specifier, "dcl.stc",
+                                  "'{}' is only allowed on variable "
+                                  "declarations",
+                                  thread_word(specifier));
+    if (!specifiers->thread_allowed)
+        return context.not_yet(specifier, "basic.stc.thread",
+                               "thread storage duration here");
+    if (specifiers->thread_) {
+        if (strcmp(thread_word(specifiers->thread_), thread_word(specifier)))
+            return context.ill_formed(specifier, "dcl.stc",
+                                      "cannot combine with previous '{}' "
+                                      "declaration specifier",
+                                      thread_word(specifiers->thread_));
+        context.warning(context.location(specifier), "duplicate-decl-specifier",
+                        "duplicate '{}' declaration specifier",
+                        thread_word(specifier));
+    }
+    specifiers->thread_ = specifier;
+    return done;
 }
 
 /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a

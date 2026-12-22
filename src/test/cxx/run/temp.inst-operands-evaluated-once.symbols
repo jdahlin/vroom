@@ -1,0 +1,19 @@
+_Z8assignedIiEiT_ weak comdat
+_Z8capturedIiEiT_ weak comdat
+_Z8identifyI5ShapeEvRT_ weak comdat
+_ZL4copyRK3BoxI4TextE local
+_ZL5asked local
+_ZL5shapeR5Shape local
+_ZN3BoxI4TextEC2ERKS0_ weak comdat
+_ZN3BoxI4TextEC2ERKS1_ weak comdat
+_ZN4TextC2ERKS_ weak comdat
+_ZN4TextC2Ei weak comdat
+_ZN5Shape4areaEv weak comdat
+_ZN5ShapeC2Ev weak comdat
+_ZN6HolderC2IiEERKT_ weak comdat
+_ZTI5Shape weak comdat
+_ZTS5Shape weak comdat
+_ZTV5Shape weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZZ8capturedIiEiT_ENUlvE_clEv weak comdat
+main global

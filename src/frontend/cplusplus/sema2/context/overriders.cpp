@@ -1,0 +1,152 @@
+/*
+ * overriders.cpp: the final overriders of a class (overriders.h).
+ */
+#include "overriders.h"
+
+namespace cplusplus::sema2
+{
+
+Optional<SubobjectPlace> primary_place(const SubobjectPlace &of)
+{
+    auto primary = of.of.primary_base();
+    if (!primary)
+        return none_value;
+    /* (a non-virtual primary base is at offset 0) */
+    if (of.of.primary_base_is_virtual())
+        return SubobjectPlace{.of = *primary, .in = *primary, .within = 0};
+    return SubobjectPlace{.of = *primary, .in = of.in, .within = of.within};
+}
+
+void virtual_members(const SubobjectPlace &at, OwnedArray<VirtualMember> &out)
+{
+    for (Declaration d : at.of.members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual())
+            continue;
+        out.append({.function = f,
+                    .destructor = f->name().is_destructor(),
+                    .slot = f->vtable_slot(),
+                    .at = at});
+    }
+    auto slot = at.of.virtual_destructor_slot();
+    if (slot && !at.of.destructor())
+        out.append({.function = none_value,
+                    .destructor = true,
+                    .slot = *slot,
+                    .at = at});
+}
+
+/* ([class.conv.fct]/1: a conversion function's name is its type too) */
+bool same_virtual_signature(Function a, Function b)
+{
+    if (a.name().is_destructor() || b.name().is_destructor())
+        return a.name().is_destructor() && b.name().is_destructor();
+    CvQualifiers ca = a.object_qualifiers();
+    CvQualifiers cb = b.object_qualifiers();
+    return a.name() == b.name() && a.parameters() == b.parameters() &&
+           ca.const_ == cb.const_ && ca.volatile_ == cb.volatile_ &&
+           (!a.name().is_conversion() || a.return_type() == b.return_type());
+}
+
+/* the class a return type points or refers to */
+static Optional<Class> covariant_class(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return pointer->pointee().as_class();
+    if (auto reference = type.as_reference())
+        return reference->referred().as_class();
+    return none_value;
+}
+
+ReturnAdjustment return_adjustment(Function f, Function overridden)
+{
+    ReturnAdjustment none;
+    if (f.return_type() == overridden.return_type())
+        return none;
+    auto from = covariant_class(f.return_type());
+    auto to = covariant_class(overridden.return_type());
+    if (!from || !to || Declaration(*from) == Declaration(*to))
+        return none;
+    Class::BaseSubobjects found = from->find_base(*to);
+    if (!found.virtual_base && !found.first_offset)
+        return none;
+    return {.needed = true, .from = from, .found = found};
+}
+
+/* the subobject at `inner` is in the one at `outer`, or is it */
+static bool contains(const SubobjectPlace &outer, const SubobjectPlace &inner)
+{
+    bool found = outer == inner;
+    for (BaseClass base : outer.of.bases())
+        found = found || contains(base_place(outer, base), inner);
+    return found;
+}
+
+/* the overrider of `member` in the subobject at `at`, when that one has
+   the subobject of `member`: the declaration of the most derived class on
+   the way; of two along different bases, the one that hides the other */
+static Optional<VirtualMember> overrider_in(const SubobjectPlace &at,
+                                            const VirtualMember &member)
+{
+    if (at == member.at)
+        return member;
+    Optional<VirtualMember> found;
+    for (BaseClass base : at.of.bases()) {
+        auto below = overrider_in(base_place(at, base), member);
+        if (!below)
+            continue;
+        if (!found || contains(below->at, found->at))
+            found = below;
+    }
+    if (!found)
+        return none_value;
+    for (Declaration d : at.of.members()) {
+        auto f = d.as_function();
+        if (f && f->is_virtual() &&
+            same_virtual_signature(*f, *member.function))
+            return VirtualMember{.function = f,
+                                 .destructor = false,
+                                 .slot = f->vtable_slot(),
+                                 .at = at};
+    }
+    return found;
+}
+
+VirtualMember final_overrider(Class most_derived, const VirtualMember &member)
+{
+    SubobjectPlace whole{.of = most_derived, .in = none_value, .within = 0};
+    if (!member.destructor)
+        return *overrider_in(whole, member);
+    /* (each class has a destructor, which overrides its bases') */
+    Optional<Function> declared = most_derived.destructor();
+    return {.function = declared,
+            .destructor = true,
+            .slot = *most_derived.virtual_destructor_slot(),
+            .at = whole};
+}
+
+/* each class subobject of `at`, the virtual ones along every path */
+static bool any_pure(Class most_derived, const SubobjectPlace &at)
+{
+    OwnedArray<VirtualMember> members;
+    virtual_members(at, members);
+    for (const VirtualMember &member : members) {
+        if (!member.function || !member.function->is_pure())
+            continue;
+        auto last = final_overrider(most_derived, member);
+        if (last.function && last.function->is_pure())
+            return true;
+    }
+    bool pure = false;
+    for (BaseClass base : at.of.bases())
+        pure = pure || (base.base.is_polymorphic() &&
+                        any_pure(most_derived, base_place(at, base)));
+    return pure;
+}
+
+bool contains_pure_overrider(Class c)
+{
+    return any_pure(c, {.of = c, .in = none_value, .within = 0});
+}
+
+} // namespace cplusplus::sema2

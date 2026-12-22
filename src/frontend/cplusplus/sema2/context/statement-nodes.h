@@ -71,6 +71,14 @@ struct ExpressionStatementNode : StatementNode {
     }
 };
 
+/* [ext:clang_later_edition_features]: [[assume(operand)]]; */
+struct AssumeNode : StatementNode {
+    AssumeNode(Location at, Expression operand)
+        : StatementNode(at, StatementKind::Assume, {.operand = operand.index()})
+    {
+    }
+};
+
 /* [temp.res]/8: a static_assert-declaration of a value-dependent
    condition, `written` its syntax node */
 struct StaticAssertNode : StatementNode {
@@ -84,10 +92,12 @@ struct StaticAssertNode : StatementNode {
 
 /* [stmt.dcl]: a declaration-statement of these variables */
 struct DeclarationNode : StatementNode {
-    DeclarationNode(Location at, const ScratchFrame<Variable> &declared)
+    DeclarationNode(Location at, const ScratchFrame<Variable> &declared,
+                    Optional<DeclarationIndex> type = none_value)
         : StatementNode(at, StatementKind::Declaration, {.operand = none_value})
     {
-        record.payload.variables = made_in().listed(declared.span());
+        record.payload.declared = {
+            .variables = made_in().listed(declared.span()), .type = type};
     }
 };
 
@@ -114,16 +124,63 @@ struct LoopNode : StatementNode {
     }
 };
 
-/* [stmt.label]: a case label of `value` (none: default) */
+/* [stmt.while], [stmt.for]: a loop (`kind` While or For) whose condition is
+   the declaration `declared`, made by each iteration, of the value
+   `condition` */
+struct ConditionLoopNode : LoopNode {
+    ConditionLoopNode(StatementKind kind, Location at, Statement declared,
+                      Expression condition, Optional<Expression> increment,
+                      Statement body)
+        : LoopNode(kind, at, declared, condition, increment, body)
+    {
+        record.condition_declared = true;
+    }
+};
+
+/* [stmt.ranged]: a template's, of the type-dependent `range`; `written`
+   a DeclaredValue of the type the variable is declared with */
+struct RangeForNode : StatementNode {
+    RangeForNode(Location at, Expression range, Variable variable,
+                 Expression written, Statement body)
+        : StatementNode(at, StatementKind::RangeFor, {.operand = none_value})
+    {
+        record.payload.ranged = {.range = range.index(),
+                                 .variable = variable.index(),
+                                 .declared = written.index(),
+                                 .body = body.index()};
+    }
+};
+
+/* [stmt.label]: a case label of `value` (none: default), to `last` when it
+   is a GNU case range */
 struct CaseNode : StatementNode {
-    CaseNode(Location at, Optional<uint64_t> value, Statement labeled)
-        : StatementNode(
-              at, StatementKind::Case,
-              {.labeled = {.low = static_cast<uint32_t>(value.value_or(0)),
-                           .high =
-                               static_cast<uint32_t>(value.value_or(0) >> 32),
-                           .is_default = !value,
-                           .statement = labeled.index()}})
+    CaseNode(Location at, Optional<Expression> value, Optional<Expression> last,
+             Statement labeled)
+        : StatementNode(at, StatementKind::Case,
+                        {.labeled = {.value = index_of(value),
+                                     .last = index_of(last),
+                                     .statement = labeled.index()}})
+    {
+    }
+};
+
+/* [stmt.label], [ext:gnu_local_labels], [stmt.goto]: `kind` Label or
+   LocalLabel, before `labeled`, or Goto */
+struct LabelNode : StatementNode {
+    LabelNode(StatementKind kind, Location at, Label label,
+              Optional<Statement> labeled)
+        : StatementNode(at, kind,
+                        {.marked = {.label = label.index(),
+                                    .statement = index_of(labeled)}})
+    {
+    }
+};
+
+/* [ext:gnu_labels_as_values]: goto * target */
+struct ComputedGotoNode : StatementNode {
+    ComputedGotoNode(Location at, Expression target)
+        : StatementNode(at, StatementKind::ComputedGoto,
+                        {.operand = target.index()})
     {
     }
 };
@@ -134,6 +191,34 @@ struct JumpNode : StatementNode {
     JumpNode(StatementKind kind, Location at)
         : StatementNode(at, kind, {.operand = none_value})
     {
+    }
+};
+
+/* [except.pre]: a try-block of `body` and its handlers */
+struct TryNode : StatementNode {
+    TryNode(Location at, Statement body,
+            const ScratchFrame<Statement> &handlers)
+        : StatementNode(at, StatementKind::Try, {.operand = none_value})
+    {
+        record.payload.guarded = {.body = body.index(),
+                                  .handlers =
+                                      made_in().listed(handlers.span())};
+    }
+};
+
+/* [except.handle]: a handler for exceptions of type `caught` (none: of
+   every type), `variable` what its exception-declaration declares */
+struct HandlerNode : StatementNode {
+    HandlerNode(Location at, Optional<Type> caught, Optional<Variable> variable,
+                Statement body)
+        : StatementNode(at, StatementKind::Handler, {.operand = none_value})
+    {
+        record.payload.handling = {
+            .body = body.index(), .variable = none_value, .type = {}};
+        if (caught)
+            record.payload.handling.type = caught->stored();
+        if (variable)
+            record.payload.handling.variable = variable->index();
     }
 };
 
@@ -149,6 +234,15 @@ struct IfNode : StatementNode {
                                        .otherwise = index_of(otherwise)}})
     {
         record.constant = is_constexpr;
+    }
+};
+
+/* [ext:gnu_asm_statements] */
+struct AssemblyNode : StatementNode {
+    AssemblyNode(Location at, Assembly assembly)
+        : StatementNode(at, StatementKind::Assembly,
+                        {.assembly = assembly.index()})
+    {
     }
 };
 

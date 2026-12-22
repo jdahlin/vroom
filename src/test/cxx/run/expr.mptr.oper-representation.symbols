@@ -1,0 +1,32 @@
+_Z14dependent_callI6SquareEiRT_i weak comdat
+_Z4callP4BothMS_FiiEi global
+_Z4readRK4BothMS_i global
+_Z6chooseb global
+_Z6memberI4LeftiEMT_T0_S3_ weak comdat
+_Z9dependentI4BothEiRT_ weak comdat
+_ZL5countPi local
+_ZN4Left5firstEi weak comdat
+_ZN5Right5quietEv weak comdat
+_ZN5Shape4areaEi weak comdat
+_ZN5Shape7cornersEv weak comdat
+_ZN5ShapeC2Ev weak comdat
+_ZN6Square4areaEi weak comdat
+_ZN6Square7cornersEv weak comdat
+_ZN6SquareC2Ev weak comdat
+_ZNK5Right6secondEi weak comdat
+_ZNKR5Right8constantEv weak comdat
+_ZNO5Right6rvalueEv weak comdat
+_ZNR5Right6lvalueEv weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+_ZZ4mainE4kept local
+_ZZ4mainE9kept_null local
+global_adjusted global
+global_base global
+global_data global
+global_function global
+global_no_function global
+global_null global
+global_virtual global
+global_zeroed global
+main global

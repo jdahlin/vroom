@@ -67,21 +67,28 @@ static void job_assemble_buffer(driver::Job *job,
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
-    as::debug_directory_set(
-        driver::assembler,
-        job->debug ? driver::debug_directory(job, env, cwd.data(), sizeof cwd)
-                   : nullptr);
-    obj::elf_set_machine(driver::object,
-                         job->target_x64 ? obj::EmX8664 : obj::EmAarch64);
-    obj::set_format(driver::object,
-                    job->target_win64 ? obj::ObjCoff : obj::ObjElf);
+    const char *debug_directory = nullptr;
+    if (job->debug)
+        debug_directory =
+            driver::debug_directory(job, env, cwd.data(), sizeof cwd);
+    as::debug_directory_set(driver::assembler, debug_directory);
+    if (job->target_x64)
+        obj::elf_set_machine(driver::object, obj::EmX8664);
+    else
+        obj::elf_set_machine(driver::object, obj::EmAarch64);
+    if (job->target_win64)
+        obj::set_format(driver::object, obj::ObjCoff);
+    else
+        obj::set_format(driver::object, obj::ObjElf);
     obj::set_coff_msvc(driver::object, job->target_msvc);
 
     char *translated = nullptr;
     size_t asm_len = len;
     if (job->darwin)
         translated = as::macho_dialect_translate(text, len, &asm_len);
-    const char *asm_text = translated ? translated : text;
+    const char *asm_text = text;
+    if (translated)
+        asm_text = translated;
 
     if (as::run(driver::assembler, driver::object, asm_text, asm_len,
                 job->main_file, &msg)) {
@@ -209,6 +216,10 @@ static void job_pp_options_finish(driver::Job *job,
     if (c_preprocessor) {
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
                                  job->cxx_arguments, job->cxx_argument_count);
+        if (job->no_exceptions)
+            job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
+        if (job->no_rtti)
+            job->pp_options.cxx_dialect |= pp::CxxDialectNoRtti;
 
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
@@ -570,8 +581,6 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                                  : 0,
         .default_visibility = job->default_visibility,
         .inlines_hidden = job->inlines_hidden,
-        .xcf = job->target_x64 ? job->x64_hardening_flags : 0,
-        .pfe_n = job->target_x64 ? job->patchable_entry_count : 0,
         .pfe_m = job->patchable_entry_before,
         .sprot = job->stack_protector,
         .sp_gs = job->stack_protector_guard_gs,
@@ -581,20 +590,26 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .sp_off = job->stack_protector_guard_offset,
         .sp_reg = job->stack_protector_guard_register};
 
+    if (job->target_x64) {
+        co.xcf = job->x64_hardening_flags;
+        co.pfe_n = job->patchable_entry_count;
+    }
     memcpy(co.disabled_builtins, job->disabled_builtins,
            sizeof job->disabled_builtins);
     co.vir_aid.dump_fd = job->errfd + 1;
     co.emit = job->emit_assembly;
     if (job->debug) {
-        co.dbg_dir = env->cwd
-                         ? env->cwd
-                         : port::path_current_directory(dbgdir, dbgdir_size);
+        co.dbg_dir = env->cwd;
+        if (!co.dbg_dir)
+            co.dbg_dir = port::path_current_directory(dbgdir, dbgdir_size);
     }
     if (job->codegen_threads > 0) {
         co.nthreads = job->codegen_threads;
     } else {
         const char *threads_env = driver::environment_get(env, "VCC_THREADS");
-        co.nthreads = threads_env ? atoi(threads_env) : 1;
+        co.nthreads = 1;
+        if (threads_env)
+            co.nthreads = atoi(threads_env);
     }
     co.obj = driver::object;
     co.as = driver::assembler;

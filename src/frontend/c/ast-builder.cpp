@@ -420,6 +420,12 @@ void ast_builder_symbol_destructor(cc::Context *c, uint32_t s)
     ast_builder_attributes(c, s)->destructor = 1;
 }
 
+void ast_builder_symbol_retype(cc::Context *c, uint32_t s,
+                               cc::AstQualifiedType type)
+{
+    c->syms[s].ty = type;
+}
+
 void ast_builder_symbol_priority(cc::Context *c, uint32_t s, uint32_t priority)
 {
     ast_builder_attributes(c, s)->prio = static_cast<uint16_t>(priority);
@@ -632,6 +638,22 @@ void ast_builder_symbol_target(cc::Context *c, uint32_t s, const char *features,
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment)
 {
     common::keep_max(c->syms[s].align, alignment);
+}
+
+void ast_builder_symbol_attribute_flags_add(cc::Context *c, uint32_t s,
+                                            uint32_t flags)
+{
+    ast_builder_attributes(c, s)->flags |= flags;
+}
+
+void ast_builder_symbol_tls_model(cc::Context *c, uint32_t s, int model)
+{
+    ast_builder_attributes(c, s)->tlsmodel = static_cast<uint8_t>(model);
+}
+
+int ast_builder_symbol_tls_model(const cc::Context *c, uint32_t s)
+{
+    return c->attr[c->syms[s].attrs].tlsmodel;
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,

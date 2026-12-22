@@ -1,0 +1,30 @@
+sema2-local-class-rules.cpp:17:31: error: default argument references local variable 'plain' of enclosing function [dcl.fct.default]
+sema2-local-class-rules.cpp:15:22: error: reference to local variable 'plain' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:9:9: note: 'plain' declared here
+sema2-local-class-rules.cpp:16:28: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
+sema2-local-class-rules.cpp:35:32: error: reference to local variable 'plain' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:9:9: note: 'plain' declared here
+sema2-local-class-rules.cpp:24:20: error: reference to local variable 'parameter' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:7:19: note: 'parameter' declared here
+sema2-local-class-rules.cpp:28:17: error: reference to local variable 'unknown' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:10:15: note: 'unknown' declared here
+sema2-local-class-rules.cpp:29:19: error: reference to local variable 'array' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:12:19: note: 'array' declared here
+sema2-local-class-rules.cpp:30:13: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
+sema2-local-class-rules.cpp:31:35: error: reference to local variable 'constant' declared in enclosing function 'variables' [class.local]
+sema2-local-class-rules.cpp:11:15: note: 'constant' declared here
+sema2-local-class-rules.cpp:56:32: error: invalid use of non-static data member 'member' [class.mfct.non-static]
+sema2-local-class-rules.cpp:66:20: error: static data member 'object' not allowed in local struct 'Named' [class.static.data]
+sema2-local-class-rules.cpp:67:9: error: templates cannot be declared inside of a local class [temp.mem]
+sema2-local-class-rules.cpp:69:21: error: cannot define friend function in a local class definition [class.friend]
+sema2-local-class-rules.cpp:70:21: error: cannot define friend function in a local class definition [class.friend]
+sema2-local-class-rules.cpp:72:30: error: static data member 'object' not allowed in local struct 'Nested' [class.static.data]
+sema2-local-class-rules.cpp:76:20: error: static data member 'object' not allowed in local class 'Classy' [class.static.data]
+sema2-local-class-rules.cpp:79:20: error: static data member 'object' not allowed in anonymous struct [class.static.data]
+sema2-local-class-rules.cpp:91:23: error: definition or redeclaration of 'Nested' not allowed inside a function [class.nest]
+sema2-local-class-rules.cpp:94:22: error: nested local class 'Nested' must be defined in the same block scope as 'Here' [class.local]
+sema2-local-class-rules.cpp:45:28: error: reference to local variable 'constant' declared in enclosing function 'in_template' [class.local]
+sema2-local-class-rules.cpp:43:13: note: 'constant' declared here
+sema2-local-class-rules.cpp:49:34: note: in instantiation of function template specialization 'in_template' requested here

@@ -31,9 +31,11 @@ using cplusplus::Declarator;
 using cplusplus::DeclSpecifierSeq;
 using cplusplus::DefiningTypeId;
 using cplusplus::ElaboratedClassSpecifier;
+using cplusplus::ExceptionDeclaration;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
+using cplusplus::Handler;
 using cplusplus::InitializerList;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
@@ -193,12 +195,14 @@ inline SelectionParts selection_parts(SelectionStatement s)
  *         do statement while ( expression ) ;
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
- * its parts ({} for those it has not; a range-based for's only `range`
+ * its parts ({} for those it has not; a range-based for's: `range`, the
+ * for-range-declaration and the for-range-initializer;
  * and `body`) */
 struct IterationParts {
     StandardKeyword keyword = StandardKeyword::While;
     bool range = false;
     SyntaxElement init, condition, increment, body;
+    SyntaxElement range_declaration, range_initializer;
 };
 inline IterationParts iteration_parts(IterationStatement s)
 {
@@ -215,11 +219,15 @@ inline IterationParts iteration_parts(IterationStatement s)
         parts.condition = s[2];
         return parts;
     }
-    for (uint32_t i = 2; i < n; i++)
-        if (s[i].is(PreprocessingOpOrPunc::Colon))
+    for (uint32_t i = 3; i < n; i++)
+        if (s[i].is(PreprocessingOpOrPunc::Colon)) {
             parts.range = true;
-    if (parts.range)
-        return parts;
+            parts.range_declaration = s[i - 1];
+            parts.range_initializer = s[i + 1];
+            if (i > 3)
+                parts.init = s[2];
+            return parts;
+        }
     parts.init = s[2];
     uint32_t at = 3;
     if (!s[at].is(PreprocessingOpOrPunc::Semicolon))
@@ -235,12 +243,18 @@ inline IterationParts iteration_parts(IterationStatement s)
 struct LabelKind {
     StandardKeyword keyword = StandardKeyword::Goto;
     bool range = false;
-    /* a case label's constant-expression */
-    SyntaxElement value;
+    /* a case label's constant-expression, and a GNU case range's second */
+    SyntaxElement value, last;
+    /* its attribute-specifier-seq */
+    SyntaxElement attributes;
+    /* a label's identifier */
+    SyntaxElement identifier;
 };
 inline LabelKind label_kind(LabeledStatement s)
 {
     LabelKind kind;
+    kind.attributes = s.attribute_specifier_seq();
+    kind.identifier = s.identifier();
     for (uint32_t i = 0; i < s.size(); i++) {
         if (s[i].is(StandardKeyword::Case, StandardKeyword::Default) &&
             kind.keyword == StandardKeyword::Goto) {
@@ -248,7 +262,10 @@ inline LabelKind label_kind(LabeledStatement s)
             if (kind.keyword == StandardKeyword::Case)
                 kind.value = s[i + 1];
         }
-        kind.range |= s[i].is(PreprocessingOpOrPunc::Ellipsis);
+        if (s[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+            kind.range = true;
+            kind.last = s[i + 1];
+        }
     }
     return kind;
 }
@@ -398,6 +415,14 @@ inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
         return {};
     return arguments[open + 1];
 }
+/* [dcl.align]: the type-id or constant-expression of alignas ( ... ), {}
+   for a pack expansion's */
+inline SyntaxElement alignment_operand(AlignmentSpecifier a)
+{
+    if (a.size() != 4)
+        return {};
+    return a[2];
+}
 /* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
    attribute-specifier-seq (or its one attribute-specifier) and the
    statement */
@@ -419,6 +444,12 @@ inline SyntaxElement deleted_keyword(FunctionBody body)
 {
     return body[1];
 }
+/* [dcl.fct.def.default]/1: the `default` of a function-body
+   `= default ;` */
+inline SyntaxElement defaulted_keyword(FunctionBody body)
+{
+    return body[1];
+}
 /* [ext:clang_deleted_function_message] the string-literal of
    `= delete ( string-literal ) ;`, {} without one */
 inline SyntaxElement deleted_message(FunctionBody body)
@@ -426,6 +457,97 @@ inline SyntaxElement deleted_message(FunctionBody body)
     if (body.size() == 6)
         return body[3];
     return {};
+}
+/* [stmt.goto]/1: the identifier of goto identifier ; */
+inline SyntaxElement goto_label(Jump jump)
+{
+    return jump[1];
+}
+/* [ext:gnu_labels_as_values]: the expression of goto * expression ; */
+inline SyntaxElement computed_goto_operand(GnuComputedGoto s)
+{
+    return s[2];
+}
+/* [ext:gnu_local_labels]: the identifiers of __label__ a, b ; appended to
+   `out` */
+template <typename Out>
+void local_label_identifiers(GnuLocalLabelDeclaration s, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(s).elements())
+        if (e.is_token() && e.is_identifier())
+            out->append(e);
+        else if (!e.is_token())
+            local_label_identifiers(GnuLocalLabelDeclaration(e), out);
+}
+/* [ext:gnu_asm_statements]: what an asm statement is written of */
+struct AssemblyWords {
+    bool volatile_ = false, inline_ = false, extended = false;
+    /* the template's string-literal */
+    SyntaxElement text;
+};
+/* one gnu-asm-operand, clobber or label, of the section `section` (1
+   outputs, 2 inputs, 3 clobbers, 4 labels) */
+struct AssemblyItem {
+    uint32_t section = 0;
+    /* an operand's [name], a label */
+    SyntaxElement name;
+    /* a constraint or clobber's string-literal */
+    SyntaxElement string;
+    SyntaxElement expression;
+};
+/* the statement read, each of its items appended to `out` ("::" begins two
+   sections) */
+template <typename Out>
+AssemblyWords assembly_words(GnuAsmStatement s, Out *out)
+{
+    AssemblyWords words;
+    uint32_t section = 0;
+    bool open = false;
+    for (SyntaxElement e : s.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftParenthesis)) {
+            open = true;
+        } else if (!open) {
+            words.volatile_ =
+                words.volatile_ || e.is(StandardKeyword::Volatile);
+            words.inline_ = words.inline_ || e.is(StandardKeyword::Inline);
+        } else if (e.is(PreprocessingOpOrPunc::RightParenthesis)) {
+            break;
+        } else if (!words.text) {
+            words.text = e;
+        } else if (e.is(PreprocessingOpOrPunc::Colon)) {
+            section++;
+        } else if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            section += 2;
+        } else if (!e.is_token()) {
+            SyntaxRef operand(e);
+            AssemblyItem item{.section = section};
+            uint32_t first = 0;
+            if (operand[0].is(PreprocessingOpOrPunc::LeftBracket)) {
+                item.name = operand[1];
+                first = 3;
+            }
+            item.string = operand[first];
+            item.expression = operand[first + 2];
+            out->append(item);
+        } else if (section == 4 && e.is_identifier()) {
+            out->append({.section = section, .name = e});
+        } else if (section == 3 && !e.is(PreprocessingOpOrPunc::Comma)) {
+            out->append({.section = section, .string = e});
+        }
+    }
+    words.extended = section != 0;
+    return words;
+}
+/* [ext:gnu_labels_as_values]: the identifier of && identifier */
+inline SyntaxElement addressed_label(GnuLabelAddress e)
+{
+    return e[1];
+}
+/* [ext:gnu_statement_expressions]: the compound-statement of
+   ( compound-statement ) */
+inline CompoundStatement statement_expression_body(ParenthesizedOrThis e)
+{
+    return {e[1]};
 }
 /* return's expr-or-braced-init-list, {} without one */
 inline SyntaxElement return_operand(Jump jump)
@@ -438,16 +560,18 @@ inline SyntaxElement return_operand(Jump jump)
 /* [dcl.decl]/4:
  *     ptr-operator:
  *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
  * the tokens after the `*`, in order: the parse keeps one qualifier as a
  * token of the ptr-operator and several in a cv-qualifier-seq node, and
  * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
  * the attribute-specifier-seq, a node of its own, is not among them */
 template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
 {
-    bool star = true;
+    /* (`&` and `&&` have no qualifiers) */
+    bool star = false;
     for (SyntaxElement e : op.elements()) {
-        if (star) {
-            star = false;
+        if (!star) {
+            star = e.is(PreprocessingOpOrPunc::Star);
             continue;
         }
         if (e.is_token())
@@ -494,11 +618,20 @@ inline SyntaxElement abstract_parenthesized(NoptrAbstractDeclarator d)
     return d[1];
 }
 
+/* [dcl.decl]/5: `declarator-id: ..._opt id-expression`: whether the parse
+ * keeps the ellipsis of a pack's in the noptr-declarator itself */
+inline bool declares_pack(SuffixedDeclarator d)
+{
+    return d[0].is(PreprocessingOpOrPunc::Ellipsis);
+}
+
 /* [dcl.decl]/4: the position of a noptr-declarator's first suffix
  * (parameters-and-qualifiers or `[`): after its noptr-declarator, which
  * the parse keeps as three elements when parenthesized */
 inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
 {
+    if (declares_pack(d))
+        return 2;
     if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         return 3;
     return 1;
@@ -512,7 +645,7 @@ inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
  * [dcl.meaning]/6 gives the meaning of the declarator they enclose */
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
-    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || declares_pack(d))
         return d[1];
     return d[0];
 }
@@ -544,23 +677,114 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
-/* [over.oper]/1: a declarator-id that is an operator-function-id */
+/* [ext:gnu_asm_labels], [ext:gnu_attributes]: `declarator gnu-asm-label_opt
+   gnu-attribute-specifier-seq_opt`: the declarator alone, a declarator that
+   is not one as it is */
+inline SyntaxElement declarator_of_gnu(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d[0];
+    return d;
+}
+/* ... the gnu-declarator, {} for another declarator */
+inline SyntaxElement gnu_declarator(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d;
+    return {};
+}
+/* its gnu-attribute-specifiers (or a trailing-return-type declarator's) */
+template <typename Out>
+void gnu_attribute_specifiers(SyntaxElement gnu, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAttributeSpecifier))
+            out->append(e);
+}
+/* the one gnu-declarator of a declaration, {} without one (the parse keeps
+   a list's in the list) */
+inline SyntaxElement declared_gnu_declarator(SyntaxRef declaration)
+{
+    for (SyntaxElement e : declaration.elements())
+        if (SyntaxElement gnu = gnu_declarator(e))
+            return gnu;
+    return {};
+}
+/* its gnu-asm-label, `__asm__ ( string-literal )`, {} without one, and the
+   label's string-literal */
+inline SyntaxElement gnu_asm_label(SyntaxElement gnu)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAsmLabel))
+            return e;
+    return {};
+}
+inline SyntaxElement asm_label_name(SyntaxElement label)
+{
+    return label[2];
+}
+
+/* [over.oper]/1: a declarator-id that is an operator-function-id, alone or
+   after a nested-name-specifier */
 inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
 {
+    if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
     if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
         return {};
     return {id};
 }
 
+/* [class.conv.fct]/1: a declarator-id that is a conversion-function-id,
+   alone or after a nested-name-specifier */
+inline ConversionFunctionId conversion_declarator_id(SyntaxElement id)
+{
+    if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
+    if (!id || id.is_token() || !ConversionFunctionId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
+/*
+ * [class.conv.fct]/1:
+ *
+ *     conversion-type-id:
+ *         type-specifier-seq conversion-declarator_opt
+ *     conversion-declarator:
+ *         ptr-operator conversion-declarator_opt
+ *
+ * its type-specifier-seq, and its ptr-operators in order into `out`
+ */
+template <typename Out>
+TypeSpecifierSeq conversion_type_parts(ConversionFunctionId id, Out *out)
+{
+    SyntaxElement type = id.conversion_type_id();
+    if (!ConversionTypeWithDeclarator::accepts(type.kind()))
+        return {type};
+    ConversionTypeWithDeclarator with(type);
+    SyntaxElement declarator = with.conversion_declarator();
+    while (declarator &&
+           PointerConversionDeclarator::accepts(declarator.kind())) {
+        out->append(declarator[0]);
+        declarator = declarator[1];
+    }
+    if (declarator)
+        out->append(declarator);
+    return with.type_specifier_seq();
+}
+
 /* [over.oper]/1: the operator an operator-function-id names, by its
    primary spelling: the punctuator after `operator` (the first of `()`
-   and `[]`); none for new, delete and co_await */
+   and `[]`; Count: the keyword co_await); none for new and delete */
 inline Optional<PreprocessingOpOrPunc>
 operator_function_operator(OperatorFunctionId id)
 {
     SyntaxElement token = id[1];
     if (!token || !token.is_token())
         return none_value;
+    if (token.is(StandardKeyword::CoAwait))
+        return PreprocessingOpOrPunc::Count;
     for (uint32_t i = 0;
          i < static_cast<uint32_t>(PreprocessingOpOrPunc::Count); i++) {
         auto op = static_cast<PreprocessingOpOrPunc>(i);
@@ -568,6 +792,23 @@ operator_function_operator(OperatorFunctionId id)
             return preprocessing_op_or_punc_primary(op);
     }
     return none_value;
+}
+
+/* [over.oper]/1: operator new, delete, new[] or delete[] (none: another
+   operator's) */
+struct AllocationFunctionWords {
+    bool delete_ = false;
+    bool array = false;
+};
+inline Optional<AllocationFunctionWords>
+allocation_function_words(OperatorFunctionId id)
+{
+    SyntaxElement word = id[1];
+    if (!word.is(StandardKeyword::New) && !word.is(StandardKeyword::Delete))
+        return none_value;
+    return AllocationFunctionWords{
+        .delete_ = word.is(StandardKeyword::Delete),
+        .array = id[2].is(PreprocessingOpOrPunc::LeftBracket)};
 }
 
 /* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
@@ -583,14 +824,95 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [except.pre]/1: a handler-seq's handlers, in order (one handler alone is
+   the node itself) */
+template <class Frame> void handlers(SyntaxElement seq, Frame *out)
+{
+    if (seq.is(SyntaxKind::Handler)) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement one : SyntaxRef(seq).elements())
+        out->append(one);
+}
+/* ... an exception-declaration that is an ellipsis */
+inline bool catches_all(ExceptionDeclaration written)
+{
+    return !written.type_specifier_seq();
+}
+
+/* [expr.await]/1, [expr.yield]: the operand after co_await or co_yield */
+inline SyntaxElement awaited_operand(AwaitExpression written)
+{
+    return written[1];
+}
+inline SyntaxElement yielded_operand(YieldExpression written)
+{
+    return written[1];
+}
+
+/* [stmt.return.coroutine]/1: a coroutine-return-statement's operand ({}
+   without one) */
+inline SyntaxElement co_returned_operand(CoroutineReturnStatement written)
+{
+    if (SyntaxRef(written).size() != 3)
+        return {};
+    return written[1];
+}
+
+/* [expr.throw]/1: a throw-expression's operand ({} without one) */
+inline SyntaxElement thrown_operand(ThrowExpression written)
+{
+    return written[1];
+}
+
+/* [expr.prim.id.dtor]/1: the type named after the ~ of a member access's
+   destructor name, and the nested-name-specifier before it (`type` empty:
+   the member is no destructor's name) */
+struct DestructorName {
+    SyntaxElement type;
+    NestedNameSpecifier qualifier;
+};
+inline DestructorName destructor_name(SyntaxElement member)
+{
+    DestructorName name{};
+    DestructorTypeId id = destructor_declarator_id(member);
+    if (!id)
+        return name;
+    name.type = id[1];
+    if (QualifiedId::accepts(member.kind()))
+        name.qualifier = QualifiedId(member).nested_name_specifier();
+    return name;
+}
+
+/* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
+   another) */
+inline SimpleTemplateId template_declarator_id(QualifiedId id)
+{
+    SyntaxElement last = id.unqualified_id();
+    if (!last || last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+        return {};
+    return {last};
+}
+
+/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
+inline SyntaxElement
+declarator_before_trailing_return(TrailingReturnDeclarator d)
+{
+    return SyntaxElement(d)[0];
+}
+
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
-   ({} for another declarator-id) */
-inline QualifiedId qualified_declarator_id(SyntaxElement d)
+   or a template-id ({} for another declarator-id) */
+inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
 {
     while (d && !d.is_token()) {
-        if (QualifiedId::accepts(d.kind()))
-            return {d};
-        if (SuffixedDeclarator::accepts(d.kind())) {
+        if (QualifiedId::accepts(d.kind()) ||
+            SimpleTemplateId::accepts(d.kind()))
+            return d;
+        if (TrailingReturnDeclarator::accepts(d.kind()))
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        else if (SuffixedDeclarator::accepts(d.kind())) {
             SuffixedDeclarator suffixed(d);
             SyntaxElement inner = parenthesized_declarator(suffixed);
             if (!inner)
@@ -603,6 +925,43 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
         }
     }
     return {};
+}
+/* [dcl.meaning]/1, [dcl.fct]/1: the parameters-and-qualifiers after a
+ * declarator's declarator-id, of the function it declares ({} for a
+ * declarator of another entity) */
+inline ParametersAndQualifiers declared_parameters(SyntaxElement d)
+{
+    d = declarator_of_gnu(d);
+    while (d && !d.is_token()) {
+        if (TrailingReturnDeclarator::accepts(d.kind())) {
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        } else if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            if (!inner.is_token() &&
+                (SuffixedDeclarator::accepts(inner.kind()) ||
+                 PointerDeclarator::accepts(inner.kind()) ||
+                 TrailingReturnDeclarator::accepts(inner.kind())))
+                d = inner;
+            else
+                return suffixed.parameters_and_qualifiers();
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            d = PointerDeclarator(d).ptr_declarator();
+        } else {
+            return {};
+        }
+    }
+    return {};
+}
+/* ... a qualified-id alone */
+inline QualifiedId qualified_declarator_id(SyntaxElement d)
+{
+    SyntaxElement id = qualified_or_template_declarator_id(d);
+    if (!id || !QualifiedId::accepts(id.kind()))
+        return {};
+    return {id};
 }
 
 /*
@@ -626,6 +985,43 @@ inline bool structured_binding(SimpleDeclaration d)
     return bracket;
 }
 
+/* its [, where clang has the unnamed variable */
+template <class Written> SyntaxElement structured_binding_bracket(Written d)
+{
+    for (SyntaxElement e : d.elements())
+        if (e.is(PreprocessingOpOrPunc::LeftBracket))
+            return e;
+    return d;
+}
+
+/* its identifiers, in order, and its ref-qualifier */
+struct StructuredBindingParts {
+    bool lvalue_reference = false, rvalue_reference = false;
+};
+template <class Written, class Out>
+StructuredBindingParts structured_binding_parts(Written d, Out *out)
+{
+    StructuredBindingParts parts;
+    bool inside = false;
+    for (SyntaxElement e : d.elements()) {
+        parts.lvalue_reference =
+            parts.lvalue_reference || e.is(PreprocessingOpOrPunc::Ampersand);
+        parts.rvalue_reference =
+            parts.rvalue_reference ||
+            e.is(PreprocessingOpOrPunc::AmpersandAmpersand);
+        if (e.is(PreprocessingOpOrPunc::RightBracket))
+            break;
+        inside = inside || e.is(PreprocessingOpOrPunc::LeftBracket);
+        if (inside && e.is_identifier())
+            out->append(e);
+    }
+    if (auto list = d.identifier_list())
+        for (SyntaxElement e : list.elements())
+            if (e.is_identifier())
+                out->append(e);
+    return parts;
+}
+
 /* [dcl.decl]/1: a single init-declarator's requires-clause, which the
    parse keeps beside its declarator in the declaration ({} without one) */
 inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
@@ -635,12 +1031,26 @@ inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
             return e;
     return {};
 }
+/* the same of a member-declaration's one member-declarator */
+inline SyntaxElement member_requires_clause(MemberSimpleDeclaration d)
+{
+    for (SyntaxElement e : d.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::RequiresClause)
+            return e;
+    if (SyntaxElement one = d.member_declarator_list();
+        one && !one.is_token() &&
+        MemberDeclaratorWithParts::accepts(one.kind()))
+        return MemberDeclaratorWithParts(one).requires_clause();
+    return {};
+}
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
     if (InitDeclaratorList list = d.init_declarator_list())
         return list;
+    if (SyntaxElement gnu = declared_gnu_declarator(d))
+        return gnu;
     return d.identifier();
 }
 
@@ -673,6 +1083,27 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
         });
     }
     return variadic;
+}
+
+/* [dcl.fct]/22: the ellipsis of a clause that follows the last
+   parameter-declaration without a comma ({}: none) */
+inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
+{
+    SyntaxElement last;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
+            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
+              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
+            return e;
+        last = e;
+    }
+    if (last && !last.is_token() &&
+        ParameterDeclarationClause::accepts(last.kind()) &&
+        !ParameterDeclaration::accepts(last.kind()))
+        return adjoining_ellipsis(SyntaxRef(last));
+    return {};
 }
 
 /*
@@ -709,6 +1140,51 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* [dcl.fct]/21: whether its declarator has the ellipsis of a pack's */
+inline bool declarator_with_ellipsis(SyntaxRef declarator)
+{
+    bool found = false;
+    for (SyntaxElement e : declarator.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            found = true;
+        else if (!e.is_token() && (Declarator::accepts(e.kind()) ||
+                                   PtrAbstractDeclarator::accepts(e.kind())))
+            found = found || declarator_with_ellipsis(SyntaxRef(e));
+    }
+    return found;
+}
+
+inline bool declares_pack(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts = parameter_declaration_parts(d);
+    if (parts.ellipsis)
+        return true;
+    return parts.declarator && !parts.declarator.is_token() &&
+           declarator_with_ellipsis(SyntaxRef(parts.declarator));
+}
+
+/* the `this` of an explicit object parameter, before the
+   decl-specifier-seq ({} for none) */
+inline SyntaxElement explicit_object(ParameterDeclaration d)
+{
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(StandardKeyword::This))
+            return e;
+        if (!e.is_token() && SyntaxRef(e) == d.decl_specifier_seq())
+            break;
+    }
+    return {};
+}
+
+/* a parameter-declaration's identifier ({} for an unnamed one) */
+inline SyntaxElement parameter_id(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts = parameter_declaration_parts(d);
+    if (parts.identifier)
+        return parts.identifier;
+    return declarator_id(parts.declarator);
+}
+
 /* [expr.prim.id.qual]/1: a qualified-id's template-id, where it ends in
    one */
 inline SyntaxElement template_of_qualified_id(QualifiedId written)
@@ -729,7 +1205,8 @@ struct ExpandedTypeId {
 inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
 {
     ExpandedTypeId expanded{};
-    if (type_id.is_token())
+    /* (an expression's own ellipsis, a fold's or a call's, is not it) */
+    if (type_id.is_token() || !TypeId::accepts(type_id.kind()))
         return expanded;
     uint32_t parts = 0;
     for (SyntaxElement part : SyntaxRef(type_id).elements()) {
@@ -752,29 +1229,35 @@ inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
  *         using-declarator ..._opt
  *         using-declarator-list , using-declarator ..._opt
  *
- * a using-declaration's using-declarators, in order; true when one is
- * followed by an ellipsis (a pack expansion)
+ * a using-declaration's using-declarators, in order, and whether an
+ * ellipsis follows each (a pack expansion)
  */
-template <typename Out>
-inline bool using_declarators(SyntaxRef declaration, Out *out)
-{
+struct ListedUsing {
+    UsingDeclarator written;
     bool pack = false;
+};
+template <typename Out>
+inline void using_declarators(SyntaxRef declaration, Out *out)
+{
     for (SyntaxElement e : declaration.elements()) {
         if (e.is_token())
             continue;
         if (e.kind() == SyntaxKind::UsingDeclarator) {
-            out->append(UsingDeclarator(e));
+            out->append(ListedUsing{.written = UsingDeclarator(e)});
             continue;
         }
         if (e.kind() != SyntaxKind::UsingDeclaratorList)
             continue;
         for (SyntaxElement item : e.elements()) {
-            pack = pack || item.is(PreprocessingOpOrPunc::Ellipsis);
+            if (item.is(PreprocessingOpOrPunc::Ellipsis)) {
+                ListedUsing last = (*out)[out->size() - 1];
+                last.pack = true;
+                out->set(out->size() - 1, last);
+            }
             if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
-                out->append(UsingDeclarator(item));
+                out->append(ListedUsing{.written = UsingDeclarator(item)});
         }
     }
-    return pack;
 }
 
 /* [namespace.udecl]/1: a using-declarator's `typename` keyword */
@@ -806,7 +1289,7 @@ template <typename Out> void list_items(SyntaxRef list, Out *out)
  */
 template <typename Out> void init_declarators(SyntaxElement list, Out *out)
 {
-    if (list.is_token()) {
+    if (list.is_token() || gnu_declarator(list)) {
         out->append(list);
         return;
     }
@@ -837,6 +1320,25 @@ template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
         [&](ExpressionList one) { out->append(one); },
         [&](InitializerClauses many) { list_items(many, out); },
     });
+}
+
+/* the elements between an attribute's argument parentheses, without the
+   commas ({}: no arguments) */
+template <typename Out>
+void attribute_argument_items(SyntaxElement arguments, Out *out)
+{
+    if (!arguments)
+        return;
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    for (uint32_t i = open + 1; i + 1 < arguments.size(); i++) {
+        SyntaxElement e = arguments[i];
+        if (InitializerList::accepts(e.kind()))
+            expression_list_items(e, out);
+        else if (!e.is(PreprocessingOpOrPunc::Comma))
+            out->append(e);
+    }
 }
 
 /*
@@ -883,6 +1385,143 @@ bool braced_init_list_items(BracedInitList list, Out *out)
 }
 
 /*
+ * [dcl.init]/1:
+ *
+ *     brace-or-equal-initializer:
+ *         = initializer-clause
+ *         braced-init-list
+ *
+ * the initializer-clause after =, {} for another form
+ */
+inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
+{
+    if (initializer.is_token())
+        return {};
+    return BraceOrEqualInitializer(initializer)
+        .visit(Overloaded{
+            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
+            /* (the clause is the last element: a literal is a token) */
+            [](EqualInitializer equal) -> SyntaxElement {
+                return equal.back();
+            },
+        });
+}
+
+/*
+ * [dcl.init]/1, [dcl.init.aggr]/3.1:
+ *
+ *     braced-init-list:
+ *         '{' initializer-list ','_opt '}'
+ *         '{' designated-initializer-list ','_opt '}'
+ *         '{' '}'
+ *     designated-initializer-clause:
+ *         designator brace-or-equal-initializer
+ *
+ * the clauses of any of them in order, [ext:gnu_designated_initializers]'s
+ * too: each the initializer-clause and, of a designated one, what
+ * designates its element (list_designators reads it)
+ */
+struct ListClause {
+    SyntaxElement item, designation;
+    /* the ellipsis after it */
+    SyntaxElement expansion = {};
+};
+template <typename Out> void list_clauses(SyntaxRef node, Out *out)
+{
+    SyntaxElement designation;
+    for (SyntaxElement e : node.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace) ||
+            e.is(PreprocessingOpOrPunc::RightBrace) ||
+            e.is(PreprocessingOpOrPunc::Comma))
+            continue;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            ListClause expanded = out->back();
+            expanded.expansion = e;
+            out->set(out->size() - 1, expanded);
+            continue;
+        }
+        if (e.is_token()) {
+            out->append({.item = e, .designation = designation});
+            designation = {};
+            continue;
+        }
+        if (InitializerClauses::accepts(e.kind()) ||
+            DesignatedInitializers::accepts(e.kind()) ||
+            GnuInitializerClauses::accepts(e.kind())) {
+            list_clauses(SyntaxRef(e), out);
+            continue;
+        }
+        if (DesignatedInitializerClause::accepts(e.kind())) {
+            DesignatedInitializerClause clause(e);
+            SyntaxElement item = clause.brace_or_equal_initializer();
+            if (SyntaxElement equal = equal_initializer_clause(item))
+                item = equal;
+            out->append({.item = item, .designation = clause.designator()});
+            continue;
+        }
+        if (GnuDesignation::accepts(e.kind()) &&
+            !BracedInitList::accepts(e.kind())) {
+            designation = e;
+            continue;
+        }
+        out->append({.item = e, .designation = designation});
+        designation = {};
+    }
+}
+
+/* [dcl.spec.auto]: a placeholder-type-specifier's decltype ( auto ) */
+inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
+{
+    bool found = false;
+    for (SyntaxElement e : written.elements())
+        found = found || e.is(StandardKeyword::Decltype);
+    return found;
+}
+
+/*
+ * [dcl.init.aggr]:
+ *
+ *     designator:
+ *         . identifier
+ *
+ * [ext:gnu_designated_initializers]: `[ index ]`, `[ first ... last ]`,
+ * several of them, and `identifier :`
+ */
+struct DesignatorParts {
+    SyntaxElement identifier, first, last;
+};
+template <typename Out>
+void list_designators(SyntaxElement designation, Out *out)
+{
+    if (designation.is_identifier()) {
+        out->append({.identifier = designation});
+        return;
+    }
+    if (designation.is_token())
+        return;
+    if (Designator::accepts(designation.kind())) {
+        DesignatorParts parts;
+        for (SyntaxElement e : SyntaxRef(designation).elements()) {
+            if (e.is(PreprocessingOpOrPunc::Dot) ||
+                e.is(PreprocessingOpOrPunc::LeftBracket) ||
+                e.is(PreprocessingOpOrPunc::RightBracket) ||
+                e.is(PreprocessingOpOrPunc::Ellipsis))
+                continue;
+            if (SyntaxRef(designation)[0].is(PreprocessingOpOrPunc::Dot))
+                parts.identifier = e;
+            else if (!parts.first)
+                parts.first = e;
+            else
+                parts.last = e;
+        }
+        out->append(parts);
+        return;
+    }
+    for (SyntaxElement e : SyntaxRef(designation).elements())
+        list_designators(e, out);
+}
+
+/*
  * [class.base.init]/1:
  *
  *     ctor-initializer:
@@ -899,8 +1538,10 @@ bool braced_init_list_items(BracedInitList list, Out *out)
  * mem_initializer_arguments) or braced-init-list
  */
 struct MemInitializerParts {
-    SyntaxElement at, identifier, arguments, braced;
-    bool parenthesized = false, other = false;
+    /* `id`: the mem-initializer-id; `identifier`: one that is a name
+       alone */
+    SyntaxElement at, id, identifier, arguments, braced;
+    bool parenthesized = false, expansion = false, other = false;
 };
 inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
 {
@@ -917,13 +1558,14 @@ inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
     } else {
         parts.other = true;
     }
-    if (id && id.is_identifier())
-        parts.identifier = id;
-    else
+    parts.id = id;
+    if (!id)
         parts.other = true;
+    else if (id.is_identifier())
+        parts.identifier = id;
     for (SyntaxElement k : SyntaxRef(written).elements())
         if (k.is(PreprocessingOpOrPunc::Ellipsis))
-            parts.other = true;
+            parts.expansion = true;
     return parts;
 }
 /* the mem-initializers of a ctor-initializer, in order */
@@ -956,6 +1598,30 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
             return e;
     return {};
 }
+/* what the parse kept as tokens of the block `written` (a template's, whose
+   statements it did not finish), if anything */
+inline SyntaxElement unparsed_statements(CompoundStatement written)
+{
+    for (SyntaxElement e : written.elements())
+        if (e.is(SyntaxKind::Unparsed))
+            return e;
+    return {};
+}
+/* [ext:gnu_statement_expressions]: the last statement of `written` when it
+   is an expression-statement with an expression */
+inline Optional<ExpressionStatement>
+last_expression_statement(CompoundStatement written)
+{
+    Optional<ExpressionStatement> last;
+    for (Statement s : written.statement_seq().statements()) {
+        last = none_value;
+        if (ExpressionStatement::accepts(s.kind()))
+            last = ExpressionStatement(s);
+    }
+    if (last && !expression_statement_operand(*last))
+        return none_value;
+    return last;
+}
 
 /* [dcl.type.simple]/1: "nested-name-specifier 'template'_opt
    simple-template-id": its simple-template-id (none: a type-name) */
@@ -982,10 +1648,129 @@ templated_member_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [temp.pre]/1: the declaration a template-declaration templates, a class's
+   member-declaration too ({} for a concept-definition) */
+inline SyntaxElement templated_declaration(TemplateDeclaration written)
+{
+    if (MemberSimpleDeclaration member = templated_member_declaration(written))
+        return member;
+    if (Declaration declaration = written.declaration())
+        return declaration;
+    return {};
+}
+
+/* [class.mem]/1: the member-declarators of a member-declaration, one that
+   is an identifier alone a token of the declaration */
+template <typename Out>
+void member_declarators(MemberSimpleDeclaration written, Out *out)
+{
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { out->append(one); },
+            [&](MemberDeclarators many) { list_items(many, out); },
+        });
+    else if (SyntaxElement id = written.identifier())
+        out->append(id);
+    else if (SyntaxElement gnu = declared_gnu_declarator(written))
+        out->append(gnu);
+}
+
+/* [dcl.fct.spec]/1: explicit ( constant-expression ) */
+inline SyntaxElement explicit_condition(ExplicitSpecifier e)
+{
+    return e[2];
+}
+
+/* [temp.deduct.guide]/1:
+ *
+ *     deduction-guide:
+ *         explicit-specifier_opt template-name '(' parameter-declaration-clause ')' '->' simple-template-id ';'
+ */
+struct DeductionGuideParts {
+    /* the keyword alone, or an explicit-specifier with a condition */
+    SyntaxElement attributes, explicit_, name;
+    ParametersAndQualifiers parameters;
+    SimpleTemplateId id;
+};
+inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
+{
+    DeductionGuideParts parts{};
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (e.is_identifier())
+            parts.name = e;
+        else if (e.is(StandardKeyword::Explicit) ||
+                 (e.is_node() && ExplicitSpecifier::accepts(e.kind())))
+            parts.explicit_ = e;
+        else if (e.is_node() && ParametersAndQualifiers::accepts(e.kind()))
+            parts.parameters = ParametersAndQualifiers(e);
+        else if (e.is_node() && SimpleTemplateId::accepts(e.kind()))
+            parts.id = SimpleTemplateId(e);
+        else if (e.is_node())
+            parts.attributes = e;
+    }
+    return parts;
+}
+
 /* [ext:gnu_extension_keyword]: what follows __extension__ */
 inline SyntaxElement extended(SyntaxElement written)
 {
     return written[1];
+}
+
+/* [ext:gnu_va_arg]: __builtin_va_arg ( assignment-expression , type-id ) */
+struct GnuVaArgParts {
+    SyntaxElement list, type;
+};
+inline GnuVaArgParts va_arg_parts(SyntaxElement written)
+{
+    return {.list = written[2], .type = written[4]};
+}
+
+/* [ext:clang_bit_cast]: the assignment-expression, a token alone too */
+inline SyntaxElement bit_cast_operand(ClangBitCastExpression written)
+{
+    return written[4];
+}
+
+/* [ext:gnu_compound_literals]: ( type-id ) braced-init-list */
+struct CompoundLiteralParts {
+    SyntaxElement type, list;
+};
+inline CompoundLiteralParts compound_literal(GnuCompoundLiteral written)
+{
+    return {.type = written[1], .list = written[3]};
+}
+
+/* [ext:clang_convertvector]: the assignment-expression, a token alone
+   too */
+inline SyntaxElement converted_vector(ClangConvertvectorExpression written)
+{
+    return written[2];
+}
+
+/* [ext:gnu_offsetof] one step of a member-designator: a member's name, or
+   the expression between brackets */
+struct OffsetofStep {
+    SyntaxElement part;
+    bool subscript = false;
+};
+
+template <class List>
+void offsetof_steps(GnuOffsetofExpression written, List &steps)
+{
+    /* __builtin_offsetof ( type-id , the designator ) */
+    bool in_designator = false;
+    bool subscript = false;
+    for (SyntaxElement part : SyntaxRef(written).elements()) {
+        if (!in_designator)
+            in_designator = part.is(PreprocessingOpOrPunc::Comma);
+        else if (part.is(PreprocessingOpOrPunc::LeftBracket))
+            subscript = true;
+        else if (subscript || part.is_identifier()) {
+            steps.append({.part = part, .subscript = subscript});
+            subscript = false;
+        }
+    }
 }
 
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
@@ -1006,12 +1791,16 @@ inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
  */
 struct InitDeclaratorParts {
     SyntaxElement declarator, initializer, requires_clause;
+    /* the gnu-declarator the declarator is in */
+    SyntaxElement gnu;
 };
 inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
 {
-    InitDeclaratorParts parts{
-        .declarator = d, .initializer = {}, .requires_clause = {}};
-    if (d.is_token())
+    InitDeclaratorParts parts{.declarator = declarator_of_gnu(d),
+                              .initializer = {},
+                              .requires_clause = {},
+                              .gnu = gnu_declarator(d)};
+    if (d.is_token() || parts.gnu)
         return parts;
     InitDeclarator(d).visit(Overloaded{
         [&](InitDeclarator) {},
@@ -1020,34 +1809,15 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
             parts.declarator = with.identifier();
             if (Declarator declarator = with.declarator())
                 parts.declarator = declarator;
+            else if (gnu_declarator(with[0])) {
+                parts.gnu = with[0];
+                parts.declarator = declarator_of_gnu(with[0]);
+            }
             parts.initializer = with.initializer();
             parts.requires_clause = with.requires_clause();
         },
     });
     return parts;
-}
-
-/*
- * [dcl.init]/1:
- *
- *     brace-or-equal-initializer:
- *         = initializer-clause
- *         braced-init-list
- *
- * the initializer-clause after =, {} for another form
- */
-inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
-{
-    if (initializer.is_token())
-        return {};
-    return BraceOrEqualInitializer(initializer)
-        .visit(Overloaded{
-            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
-            /* (the clause is the last element: a literal is a token) */
-            [](EqualInitializer equal) -> SyntaxElement {
-                return equal.back();
-            },
-        });
 }
 
 /*
@@ -1064,6 +1834,38 @@ inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
 inline bool namespace_is_inline(SyntaxRef definition)
 {
     return definition[0].is(StandardKeyword::Inline);
+}
+/* [namespace.unnamed]/1: its attribute-specifier-seq (none: {}) */
+inline SyntaxElement
+unnamed_namespace_attributes(UnnamedNamespaceDefinition definition)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : definition.elements())
+        if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind()))
+            found = e;
+    return found;
+}
+/* [namespace.alias]/1: the identifier a namespace-alias-definition declares */
+inline SyntaxElement namespace_alias(NamespaceAliasDefinition definition)
+{
+    SyntaxElement first;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier() && !first)
+            first = e;
+    return first;
+}
+/* ... and the namespace-name it is a synonym for: a
+   qualified-namespace-specifier without a nested-name-specifier is its
+   identifier alone */
+inline SyntaxElement aliased_namespace(NamespaceAliasDefinition definition)
+{
+    if (auto qualified = definition.qualified_namespace_specifier())
+        return qualified.identifier();
+    SyntaxElement last;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier())
+            last = e;
+    return last;
 }
 /* (a namespace-body is a declaration-seq: one of its kinds) */
 template <class Definition>
@@ -1245,6 +2047,17 @@ inline AssignmentParts assignment_parts(Assignment a)
     return {.left = a[0], .op = a[1], .right = a[2]};
 }
 
+/* [ext:clang_type_traits]: a type transformation's keyword and its
+   type-id ("__remove_cv ( type-id )") */
+struct TypeTransformationParts {
+    SyntaxElement keyword, operand;
+};
+inline TypeTransformationParts
+type_transformation_parts(ClangTypeTransformation e)
+{
+    return {.keyword = e[0], .operand = e[2]};
+}
+
 /* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,
  * the arguments between the parentheses appended to `out`; their count */
 inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)
@@ -1371,13 +2184,6 @@ inline SyntaxElements member_specification_items(MemberSpecification written)
     return written.elements();
 }
 
-/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
-inline SyntaxElement
-declarator_before_trailing_return(TrailingReturnDeclarator d)
-{
-    return SyntaxElement(d)[0];
-}
-
 /*
  * [class.mem]/1:
  *
@@ -1451,6 +2257,8 @@ struct BaseSpecifierParts {
     /* [temp.names]: a class template's simple-template-id, in place of
        the identifier */
     SimpleTemplateId template_id;
+    /* [temp.variadic]/5.2: a pack expansion's */
+    SyntaxElement ellipsis;
     bool virtual_ = false, other = false;
 };
 inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
@@ -1488,7 +2296,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                          k.keyword() == StandardKeyword::Private)
                     parts.access = k;
                 else if (k.is(PreprocessingOpOrPunc::Ellipsis))
-                    parts.other = true;
+                    parts.ellipsis = k;
             }
             parts.identifier = annotated.identifier();
             if (ClassOrDecltype named = annotated.class_or_decltype()) {
@@ -1502,7 +2310,8 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
     });
     return parts;
 }
-/* the base-specifiers of a base-clause, in order */
+/* the base-specifiers of a base-clause, in order, each with the ellipsis
+   after it */
 template <typename Out> void base_specifiers(BaseClause clause, Out *out)
 {
     if (SyntaxElement one = clause.identifier()) {
@@ -1510,13 +2319,23 @@ template <typename Out> void base_specifiers(BaseClause clause, Out *out)
         return;
     }
     BaseSpecifierList list = clause.base_specifier_list();
+    auto in_list = [&](SyntaxRef many) {
+        BaseSpecifierParts parts;
+        for (SyntaxElement e : many.elements()) {
+            if (e.is(PreprocessingOpOrPunc::Comma)) {
+                out->append(parts);
+                parts = {};
+            } else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+                parts.ellipsis = e;
+            } else {
+                parts = base_specifier_parts(e);
+            }
+        }
+        out->append(parts);
+    };
     list.visit(Overloaded{
         [&](BaseSpecifierList one) { out->append(base_specifier_parts(one)); },
-        [&](BaseSpecifiers many) {
-            for (SyntaxElement e : many.elements())
-                if (!e.is(PreprocessingOpOrPunc::Comma))
-                    out->append(base_specifier_parts(e));
-        },
+        [&](BaseSpecifiers many) { in_list(many); },
     });
 }
 
@@ -1567,6 +2386,46 @@ inline SyntaxElement ptr_operator_token(PtrOperator op)
     return op[0];
 }
 
+/* an element of `e` is one of these keywords, or `e` is */
+inline bool has_keyword(SyntaxElement e,
+                        std::initializer_list<StandardKeyword> any)
+{
+    bool found = false;
+    if (e.is_token()) {
+        for (StandardKeyword k : any)
+            found = found || e.keyword() == k;
+        return found;
+    }
+    for (SyntaxElement child : e.elements())
+        found = found || (child.is_token() && has_keyword(child, any));
+    return found;
+}
+inline bool has_parameters(SyntaxElement e)
+{
+    if (e.is_token())
+        return false;
+    if (ParametersAndQualifiers::accepts(e.kind()))
+        return true;
+    bool found = false;
+    for (SyntaxElement child : e.elements())
+        found = found || has_parameters(child);
+    return found;
+}
+/* [class.mem]: whether a member-declaration, which was refused, may
+   declare a non-static data member or a virtual function (a pointer to
+   function is taken for a function) */
+inline bool may_change_layout(MemberSimpleDeclaration written)
+{
+    SyntaxElement specifiers = written.decl_specifier_seq();
+    if (!specifiers || has_keyword(specifiers, {StandardKeyword::Typedef,
+                                                StandardKeyword::Friend,
+                                                StandardKeyword::Static}))
+        return false;
+    if (has_keyword(specifiers, {StandardKeyword::Virtual}))
+        return true;
+    return !has_parameters(written.member_declarator_list());
+}
+
 /*
  * [dcl.decl]/4:
  *
@@ -1581,6 +2440,18 @@ inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
     for (SyntaxElement e : written.elements())
         if (e.is(PreprocessingOpOrPunc::Ampersand) ||
             e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            return e;
+    return {};
+}
+
+/* a function declarator's dynamic-exception-specification (of C++14), {}
+   without one */
+inline SyntaxElement
+dynamic_exception_specification(ParametersAndQualifiers written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() &&
+            e.kind() == SyntaxKind::DynamicExceptionSpecification)
             return e;
     return {};
 }
@@ -1786,6 +2657,12 @@ inline TypeParameterParts type_parameter_parts(TypeParameter written)
             parts.identifier = e;
     }
     return parts;
+}
+
+/* [ext:gnu_typeof]: the operand of typeof ( operand ) */
+inline SyntaxElement typeof_operand(SyntaxElement written)
+{
+    return SyntaxRef(written)[2];
 }
 
 /* [dcl.type.decltype]: decltype ( expression ): the operand, a token when

@@ -1,0 +1,39 @@
+sema2-anonymous-members-ill-formed.cpp:4:44: error: invalid use of non-static data member 'a' [class.mfct.non-static]
+sema2-anonymous-members-ill-formed.cpp:5:44: error: invalid use of non-static data member 'c' [class.mfct.non-static]
+sema2-anonymous-members-ill-formed.cpp:6:42: error: no member named 'e' in 'C::(anonymous struct at sema2-anonymous-members-ill-formed.cpp:6:19)' [expr.ref]
+sema2-anonymous-members-ill-formed.cpp:7:72: error: call to non-static member function without an object argument [class.mfct.non-static]
+sema2-anonymous-members-ill-formed.cpp:8:38: error: invalid use of non-static data member 'e' [class.mfct.non-static]
+sema2-anonymous-members-ill-formed.cpp:11:17: error: cannot bind class type 'R' because it has an anonymous union member [dcl.struct.bind]
+sema2-anonymous-members-ill-formed.cpp:13:19: error: 'a' is a private member of 'P' [class.access]
+sema2-anonymous-members-ill-formed.cpp:12:23: note: implicitly declared private here
+sema2-anonymous-members-ill-formed.cpp:14:28: error: 'c' is a protected member of 'P' [class.access]
+sema2-anonymous-members-ill-formed.cpp:12:88: note: declared protected here
+sema2-anonymous-members-ill-formed.cpp:16:27: error: 'a' is a private member of 'P' [class.access]
+sema2-anonymous-members-ill-formed.cpp:12:23: note: implicitly declared private here
+sema2-anonymous-members-ill-formed.cpp:19:21: error: cannot assign to variable 'q' with const-qualified type 'Q &' [expr.ass]
+sema2-anonymous-members-ill-formed.cpp:19:12: note: variable 'q' declared const here
+sema2-anonymous-members-ill-formed.cpp:20:27: error: cannot assign to variable 'q' with const-qualified type 'const Q &' [expr.ass]
+sema2-anonymous-members-ill-formed.cpp:20:18: note: variable 'q' declared const here
+sema2-anonymous-members-ill-formed.cpp:22:18: error: initializer partially overrides prior initialization of this subobject [dcl.init.aggr]
+sema2-anonymous-members-ill-formed.cpp:23:18: error: -fsema2 does not analyse a designator of an anonymous union's member out of order yet [dcl.init.aggr]
+sema2-anonymous-members-ill-formed.cpp:24:16: error: excess elements in struct initializer [dcl.init.aggr]
+sema2-anonymous-members-ill-formed.cpp:26:116: error: member 'a' found in multiple base classes of different types [class.member.lookup]
+sema2-anonymous-members-ill-formed.cpp:26:25: note: member found by ambiguous name lookup
+sema2-anonymous-members-ill-formed.cpp:26:58: note: member found by ambiguous name lookup
+sema2-anonymous-members-ill-formed.cpp:27:22: error: use of undeclared identifier 'a' [basic.lookup.unqual]
+sema2-anonymous-members-ill-formed.cpp:28:91: error: invalid use of non-static data member 'i' [class.mfct.non-static]
+sema2-anonymous-members-ill-formed.cpp:29:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-anonymous-members-ill-formed.cpp:29:50: note: read of member 'a' of union with active member 'f' is not allowed in a constant expression
+sema2-anonymous-members-ill-formed.cpp:29:71: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-anonymous-members-ill-formed.cpp:29:50: note: read of member 'a' of union with active member 'f' is not allowed in a constant expression
+sema2-anonymous-members-ill-formed.cpp:29:71: note: in call to 'bad()'
+sema2-anonymous-members-ill-formed.cpp:30:93: error: use of undeclared identifier 'nothere' [basic.lookup.unqual]
+sema2-anonymous-members-ill-formed.cpp:30:41: error: union member 'a' has reference type 'int &' [class.union]
+sema2-anonymous-members-ill-formed.cpp:32:95: error: no member named 'b' in 'W<int>' [expr.ref]
+sema2-anonymous-members-ill-formed.cpp:33:39: error: member of anonymous union redeclares 'X' [class.union.anon]
+sema2-anonymous-members-ill-formed.cpp:34:42: error: member of anonymous union redeclares 'En' [class.union.anon]
+sema2-anonymous-members-ill-formed.cpp:34:8: note: previous declaration is here
+sema2-anonymous-members-ill-formed.cpp:35:36: error: initializing multiple members of union [class.union]
+sema2-anonymous-members-ill-formed.cpp:36:52: error: initializing multiple members of union [class.union]
+sema2-anonymous-members-ill-formed.cpp:37:6: error: cannot bind class type 'Rr' because it has an anonymous union member [dcl.struct.bind]
+sema2-anonymous-members-ill-formed.cpp:40:35: error: union member 'r' has reference type 'int &' [class.union]

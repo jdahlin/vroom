@@ -696,7 +696,7 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
         Value made = load_lane(held, s, 0);
         for (uint64_t i = 1; made && i < record(source).bound; i++)
             made = elementwise(builtin, made, load_lane(held, s, i), s);
-        if (made && builtin == 23)
+        if (made && (builtin == 9 || builtin == 23))
             made = b->convert(b->convert(made, s, Scalar::I64), Scalar::I64, s);
         return made;
     }

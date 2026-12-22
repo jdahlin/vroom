@@ -508,6 +508,9 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
                                      jump_region_parents.size());
+        /* [class.copy.elision]/3.2: a parameter thrown is not moved from,
+           the handlers can name it */
+        ScopedValue<size_t> inside(try_entities, entity_table.size());
         result = worse(result, block_items(compound, block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend

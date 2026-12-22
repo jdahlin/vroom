@@ -1,219 +1,86 @@
 /*
- * [temp.over.link]/5: "Two expressions involving template parameters are
- * considered equivalent if two function definitions containing the
- * expressions would satisfy the one-definition rule"; two function
- * templates' signatures are compared by it ([temp.over.link]/7).
- *
- * A template parameter's type is its position ([temp.over.link]/5: names
- * do not matter), so types without dependent expressions are equivalent
- * exactly when they are the same type; the dependent expressions inside
- * (a template argument, an array bound) are compared node by node.  Forms
- * not compared yet are neither equivalent nor different: their
- * declaration is refused, never guessed.
+ * equivalence.cpp: [temp.over.link]/6, /7: two function templates'
+ * signatures compared, their types and expressions as
+ * context/equivalence.h has them.
  */
-
 #include "templates.h"
 
 namespace cplusplus::sema2
 {
 
-static Equivalence both(Equivalence a, Equivalence b)
+Equivalence TemplateRules::equivalent(Type a, Type b)
 {
-    if (a == Equivalence::Different || b == Equivalence::Different)
-        return Equivalence::Different;
-    if (a == Equivalence::Unknown || b == Equivalence::Unknown)
-        return Equivalence::Unknown;
-    return Equivalence::Same;
-}
-
-static Equivalence same_if(bool same)
-{
-    if (same)
-        return Equivalence::Same;
-    return Equivalence::Different;
-}
-
-Equivalence TemplateRules::equivalent_operands(Expression a, Expression b)
-{
-    if (a.operand_count() != b.operand_count())
-        return Equivalence::Different;
-    Equivalence result = Equivalence::Same;
-    for (uint32_t i = 0; i < a.operand_count(); i++)
-        result = both(result, equivalent(a.operand(i), b.operand(i)));
-    return result;
+    return sema2::equivalent(context, a, b);
 }
 
 Equivalence TemplateRules::equivalent(Expression a, Expression b)
 {
-    if (a.kind() != b.kind())
-        return Equivalence::Different;
-    Equivalence types = equivalent(a.type(), b.type());
-    if (types == Equivalence::Different)
-        return types;
-    switch (a.kind()) {
-    case ExpressionKind::Literal:
-        return both(types, same_if(a.value() == b.value()));
-    case ExpressionKind::TemplateParameterValue:
-        return both(types,
-                    same_if(a.template_parameter() == b.template_parameter()));
-    case ExpressionKind::Name:
-    case ExpressionKind::Enumerator:
-        return both(types, same_if(a.declaration() == b.declaration()));
-    case ExpressionKind::Binary:
-        if (a.binary_operator() != b.binary_operator())
-            return Equivalence::Different;
-        return both(types, equivalent_operands(a, b));
-    case ExpressionKind::Unary:
-        if (a.unary_operator() != b.unary_operator())
-            return Equivalence::Different;
-        return both(types, equivalent_operands(a, b));
-    case ExpressionKind::Conversion:
-    case ExpressionKind::LvalueToRvalue:
-        return both(types, equivalent_operands(a, b));
-    case ExpressionKind::Dependent:
-        if (a.dependent_form() != b.dependent_form() ||
-            a.dependent_operator() != b.dependent_operator())
-            return Equivalence::Different;
-        return both(types, equivalent_operands(a, b));
-    /* (a template-id: its template and arguments, as a type) */
-    case ExpressionKind::VariableTemplateId:
-        return both(types, equivalent(a.written_variable_type(),
-                                      b.written_variable_type()));
-    case ExpressionKind::Logical:
-        if (a.is_logical_and() != b.is_logical_and())
-            return Equivalence::Different;
-        return both(types, both(equivalent(a.left(), b.left()),
-                                equivalent(a.right(), b.right())));
-    default:
-        return Equivalence::Unknown;
-    }
+    return sema2::equivalent(context, a, b);
 }
 
-Equivalence TemplateRules::equivalent(Type a, Type b)
+Equivalence TemplateRules::equivalent(TemplateArgument a, TemplateArgument b)
 {
-    if (a == b)
-        return Equivalence::Same;
-    if (!a.is_dependent() || !b.is_dependent() ||
-        !(a.qualifiers() == b.qualifiers()))
+    return sema2::equivalent(context, a, b);
+}
+
+/* [temp.over.link]/6: "Two template-parameters are equivalent under the
+   following conditions": the same kind, both packs or neither, "if they
+   declare non-type template parameters, they have equivalent types", "if
+   they declare template template parameters, their template parameters
+   are equivalent" */
+Equivalence TemplateRules::equivalent(TemplateParameter a, TemplateParameter b)
+{
+    if (a.kind != b.kind || a.pack != b.pack)
         return Equivalence::Different;
-    /* (an array's qualifiers are its elements', [basic.type.qualifier]/3) */
-    if (!a.as_array())
-        a = a.unqualified();
-    if (!b.as_array())
-        b = b.unqualified();
-    if (auto pa = a.as_pointer()) {
-        auto pb = b.as_pointer();
-        if (!pb)
-            return Equivalence::Different;
-        return equivalent(pa->pointee(), pb->pointee());
-    }
-    if (auto ra = a.as_reference()) {
-        auto rb = b.as_reference();
-        if (!rb || ra->is_lvalue() != rb->is_lvalue())
-            return Equivalence::Different;
-        return equivalent(ra->referred(), rb->referred());
-    }
-    if (auto aa = a.as_array()) {
-        auto ab = b.as_array();
-        if (!ab || aa->has_dependent_bound() != ab->has_dependent_bound())
-            return Equivalence::Different;
-        Equivalence bounds =
-            same_if(aa->has_bound() == ab->has_bound() &&
-                    (!aa->has_bound() || aa->has_dependent_bound() ||
-                     aa->bound() == ab->bound()));
-        if (aa->has_dependent_bound())
-            bounds = equivalent(context.expression(aa->dependent_bound()),
-                                context.expression(ab->dependent_bound()));
-        return both(bounds, equivalent(aa->element(), ab->element()));
-    }
-    if (auto fa = a.as_function_type()) {
-        auto fb = b.as_function_type();
-        if (!fb || fa->is_variadic() != fb->is_variadic())
-            return Equivalence::Different;
-        Equivalence result = equivalent(fa->return_type(), fb->return_type());
-        auto pb = fb->parameter_types().begin();
-        auto end = fb->parameter_types().end();
-        for (Type pa : fa->parameter_types()) {
-            if (pb == end)
-                return Equivalence::Different;
-            result = both(result, equivalent(pa, *pb));
-            ++pb;
-        }
-        if (pb != end)
-            return Equivalence::Different;
-        return result;
-    }
-    /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
-        b.as_template_parameter())
-        return Equivalence::Different;
-    /* [temp.dep.type]: typename Q::name, Q and the name */
-    auto na = a.as_dependent_name();
-    auto nb = b.as_dependent_name();
-    if (na && nb) {
-        if (!(na->name == nb->name))
-            return Equivalence::Different;
-        return equivalent(na->qualifier, nb->qualifier);
-    }
-    auto sa = a.as_dependent_specialization();
-    auto sb = b.as_dependent_specialization();
-    if (static_cast<bool>(na) != static_cast<bool>(nb) ||
-        static_cast<bool>(sa) != static_cast<bool>(sb))
-        return Equivalence::Different;
-    if (!sa)
-        return Equivalence::Unknown;
-    Specialization xa = context.specialization(*sa);
-    Specialization xb = context.specialization(*sb);
-    if (!(Declaration(xa.of()) == Declaration(xb.of())) ||
-        xa.argument_count() != xb.argument_count())
+    if (a.template_ && b.template_)
+        return equivalent_parameters(
+            context.named_template(TemplateArgument::of_template(*a.template_)),
+            context.named_template(
+                TemplateArgument::of_template(*b.template_)));
+    if (a.kind == TemplateParameterKind::NonType)
+        return equivalent(context.bound_type(a.type),
+                          context.bound_type(b.type));
+    return Equivalence::Same;
+}
+
+Equivalence TemplateRules::equivalent_parameters(Template a, Template b)
+{
+    if (a.parameter_count() != b.parameter_count())
         return Equivalence::Different;
     Equivalence result = Equivalence::Same;
-    for (uint32_t i = 0; i < xa.argument_count(); i++) {
-        TemplateArgument ta = xa.argument(i);
-        TemplateArgument tb = xb.argument(i);
-        if (ta.kind != tb.kind)
-            return Equivalence::Different;
-        if (ta.kind == TemplateArgumentKind::Type)
-            result = both(result, equivalent(context.bound_type(ta.type),
-                                             context.bound_type(tb.type)));
-        else if (ta.kind == TemplateArgumentKind::Value)
-            result = both(result, same_if(ta == tb));
-        else
-            result =
-                both(result, equivalent(context.expression(*ta.dependent),
-                                        context.expression(*tb.dependent)));
-    }
+    for (uint32_t i = 0; i < a.parameter_count(); i++)
+        result = both(result, equivalent(a.parameter(i), b.parameter(i)));
     return result;
 }
 
 /* [temp.over.link]/7: "Two function templates are equivalent if they are
    declared in the same scope, have the same name, have equivalent
    template-heads, and have return types, parameter lists, and trailing
-   requires-clauses (if any) that are equivalent"; /6: a template-head's
-   parameters by kind and pack (a non-type parameter's type is int) */
+   requires-clauses (if any) that are equivalent" */
 Equivalence TemplateRules::equivalent(Template a, Template b)
 {
-    if (a.parameter_count() != b.parameter_count())
-        return Equivalence::Different;
-    for (uint32_t i = 0; i < a.parameter_count(); i++)
-        if (a.parameter(i).kind != b.parameter(i).kind ||
-            a.parameter(i).pack != b.parameter(i).pack)
-            return Equivalence::Different;
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (a.depth() != b.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = a.depth(), .b = b.depth()};
+    Equivalence heads = equivalent_parameters(a, b);
+    if (heads == Equivalence::Different)
+        return heads;
     Optional<Declaration> pa = a.pattern();
     Optional<Declaration> pb = b.pattern();
     if (!pa || !pb || !pa->as_function() || !pb->as_function())
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
-    return equivalent(FunctionSignature{.returns = fa.return_type(),
-                                        .parameters = fa.parameters(),
-                                        .object = fa.object_qualifiers(),
-                                        .constraints = a.constraints()},
-                      FunctionSignature{.returns = fb.return_type(),
-                                        .parameters = fb.parameters(),
-                                        .object = fb.object_qualifiers(),
-                                        .constraints = b.constraints()});
+    return both(
+        heads,
+        equivalent(FunctionSignature{.returns = fa.declared_return_type(),
+                                     .parameters = fa.parameters(),
+                                     .constraints = origin(a).constraints()},
+                   FunctionSignature{.returns = fb.declared_return_type(),
+                                     .parameters = fb.parameters(),
+                                     .constraints = origin(b).constraints()}));
 }
 
 /* [temp.over.link]/6: "if either template-head has a requires-clause,
@@ -243,13 +110,18 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.object == b.object))
+        !(a.parameters.object_qualifiers() ==
+          b.parameters.object_qualifiers()) ||
+        !a.parameters.same_conditions(b.parameters))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));
     auto other = b.parameters.begin();
+    /* ([dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter type
+       are deleted when forming the function type") */
     for (Parameter parameter : a.parameters) {
-        result = both(result, equivalent(parameter.type, (*other).type));
+        result = both(result, equivalent(parameter.type.unqualified(),
+                                         (*other).type.unqualified()));
         ++other;
     }
     return result;

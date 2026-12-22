@@ -33,6 +33,7 @@ file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/third_party/clang-builtins/clang/
 set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.inc ${GEN}/frontend/stdc-builtins.inc
   ${GEN}/frontend/cxx-builtins.inc ${GEN}/frontend/sema2-builtins.h
+  ${GEN}/frontend/sema2-x86-builtins.h
   ${GEN}/frontend/c/target-builtins.inc
   ${GEN}/frontend/c/builtin-stubs.inc ${GEN}/frontend/x86-instructions.inc)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -41,6 +42,8 @@ add_custom_command(OUTPUT ${BUILTIN_GENERATED}
           --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
   DEPENDS ${reader_target} tools/gen-builtin-registrations.py ${builtin_td}
           frontend/c/builtins-registry.cpp
+          include/frontend/x86-stencil-names.inc
+          include/frontend/builtin-fold.inc
   WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")
 add_custom_target(builtin-registrations DEPENDS ${BUILTIN_GENERATED})
 add_custom_target(clang-builtin-reader-check

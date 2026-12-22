@@ -7,7 +7,10 @@
  * function-body.cpp).
  */
 #include "lowering.h"
+#include "vectors.h"
 #include "../model/class.h"
+
+#include <algorithm>
 
 namespace cplusplus::sema2
 {
@@ -28,6 +31,26 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = *scalar});
         return true;
     }
+    /* [abi:member-pointers]: {ptr, adj} */
+    if (points_to_member_function(type) && held_in_memory(type)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
+    /* [ext:gnu_vector_size]: a whole register ([abi:calls]) */
+    if (auto vector = type.as_vector()) {
+        auto layout = context.layout(type);
+        bool wide = back_end.target() == vir::Target::X8664linux && layout &&
+                    (layout->size == 32 || layout->size == 64);
+        if (!layout || is_bool_vector(*vector) ||
+            !scalar_of(vector->element()) ||
+            (layout->size != 16 && layout->size != 8 && !wide))
+            return false;
+        out.append({.offset = base,
+                    .scalar = Scalar::I64,
+                    .vector = static_cast<uint8_t>(layout->size)});
+        return true;
+    }
     if (auto array = type.as_array()) {
         auto element = context.layout(array->element());
         auto whole = context.layout(type);
@@ -41,8 +64,22 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
+    for (BaseClass b : class_->bases())
+        if (!fields_of(Type::of_class(b.base), base + b.offset, out))
+            return false;
     for (Declaration d : class_->members()) {
         auto member = d.as_data_member();
+        /* (an unnamed bit-field is ignored, as clang does) */
+        if (member && member->bit_width() && member->name() == Name(0))
+            continue;
+        /* (the bytes that hold its bits, not its type's) */
+        if (member && member->is_packed_bit_field()) {
+            uint32_t bits = uint32_t{member->bit_shift()} + member->bit_width();
+            for (uint32_t byte = 0; byte * 8 < bits; byte++)
+                out.append({.offset = base + member->offset() + byte,
+                            .scalar = Scalar::U8});
+            continue;
+        }
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
     }
@@ -55,16 +92,37 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out = {.aggregate = false, .scalar = *scalar, .passing = {}};
         return true;
     }
-    if (!type.as_class())
+    if (!held_in_memory(type))
         return false;
-    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
-       is passed and returned through memory, not lowered yet */
-    if (type.as_class()->is_nontrivial_for_calls())
+    /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
+       calls is passed by the address of the caller's temporary, returned in
+       an object the caller provides (known: the analysis asked of each
+       function's and call's types) */
+    if (auto vector = type.as_vector()) {
+        out.aggregate = true;
+        return vector_passed_as(*vector, result, out.passing);
+    }
+    Optional<bool> nontrivial = false;
+    if (auto c = type.as_class())
+        nontrivial = c->is_nontrivial_for_calls();
+    if (!nontrivial)
         return false;
     auto layout = context.layout(type);
     if (!layout)
         return false;
     out.aggregate = true;
+    if (*nontrivial) {
+        /* (Microsoft's rules not yet) */
+        if (back_end.windows())
+            return false;
+        out.by_address = !result;
+        out.passing = {.kind = Passing::Kind::Memory,
+                       .size = layout->size,
+                       .align = layout->alignment};
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
     /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
        integer register, any other by the address of a copy (a result
        through a pointer in rcx), whatever its members (ported from
@@ -103,15 +161,17 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             fields[j] = fields[j - 1];
             fields[j - 1] = moved;
         }
-    return codegen::gen::classify(back_end.target(), fields.data(),
-                                  fields.size(), layout->size,
-                                  layout->alignment, result, out.passing);
+    return codegen::gen::classify(
+        back_end.target(), fields.data(), fields.size(), layout->size,
+        layout->alignment, result, out.passing, vectors.bytes);
 }
 
 void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                             bool variadic, bool member,
-                             AbiSignature &out) const
+                             bool variadic, bool member, AbiSignature &out,
+                             uint32_t named) const
 {
+    /* [expr.call]/12: `parameters` past the first `named` are a call's
+       arguments passed through the ellipsis */
     out.has_result = !returns.is_void();
     out.result_passed = !out.has_result || passed_as(returns, true, out.result);
     if (out.has_result && out.result.aggregate)
@@ -120,7 +180,9 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
         out.signature.result(out.result.scalar);
     if (member)
         out.signature.parameter(Scalar::Ptr);
-    out.parameters_passed = !variadic;
+    if (variadic)
+        out.signature.variadic();
+    out.parameters_passed = true;
     for (Type parameter : parameters) {
         Passed p;
         out.parameters_passed =
@@ -129,18 +191,40 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     }
     if (!out.parameters_passed)
         return;
+    uint32_t i = 0;
     for (const Passed &p : out.parameters) {
-        if (p.aggregate)
-            out.signature.parameter(p.passing);
+        bool unnamed = i++ >= named;
+        if (p.by_address)
+            out.signature.parameter(Scalar::Ptr, unnamed);
+        else if (p.aggregate)
+            out.signature.parameter(p.passing, unnamed);
         else
-            out.signature.parameter(p.scalar);
+            out.signature.parameter(p.scalar, unnamed);
     }
+}
+
+/* (SPEC-vir.md 6.8: slots whose proposed places overlap may share bytes) */
+Value Lowering::block_slot(uint64_t size, uint32_t alignment,
+                           FunctionBuilder &b)
+{
+    uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
+    block_bytes = at + size;
+    stack_object = true;
+    return b.slot(size, alignment, static_cast<int64_t>(at));
+}
+
+Value Lowering::object_slot(Variable v, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(v.type());
+    return block_slot(
+        layout.size,
+        std::max(layout.alignment, v.symbol_attributes().alignment), b);
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
-    return b.slot(layout.size, layout.alignment);
+    return block_slot(layout.size, layout.alignment, b);
 }
 
 /* [dcl.init]/17.6.1: "If the initializer is a prvalue and the
@@ -149,35 +233,134 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    the destination object" (a call's result is made there, [stmt.return]);
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
-                                 FunctionBuilder &b)
+                                 bool extended, FunctionBuilder &b,
+                                 Optional<BaseSubobject> base, bool overlapping)
 {
-    ObjectLayout layout = *context.layout(initializer.type());
-    if (initializer.is_call() ||
-        initializer.kind() == ExpressionKind::Construct) {
+    if (points_to_member_function(initializer.type())) {
+        member_function_pointer(initializer, at, b);
+        return;
+    }
+    Type type = initializer.type();
+    if (type.as_vector()) {
+        /* (an assignment's operands, emitted before its object) */
+        Optional<Value> held;
+        if (assignment && assignment->operand == initializer)
+            held = assignment->right;
+        else if (initializer.kind() == ExpressionKind::Assigned && assignment)
+            held = assignment->old_left;
+        uint32_t alignment = context.layout(type)->alignment;
+        VectorLowering code(*this, b);
+        if (held) {
+            code.copy(at, alignment, *held, alignment,
+                      context.layout(type)->size);
+            return;
+        }
+        if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
+            Expression from = initializer.operand();
+            if (from.type().is_volatile())
+                refuse(initializer.where(), "ext:gnu_vector_size",
+                       "lowering a read of a volatile vector");
+            Value source = address(from, b);
+            code.copy(at, alignment, source, alignment_of(from, alignment),
+                      context.layout(type)->size);
+            return;
+        }
+        if (code.initialize(initializer, at))
+            return;
+    }
+    ObjectLayout layout = *context.layout(type);
+    if (initializer.kind() == ExpressionKind::Construct) {
+        (void)call(initializer, b, at, base);
+        return;
+    }
+    auto c = type.as_class();
+    /* [class.mi]/4: any other expression makes a complete object, whose
+       virtual bases are not where the most derived object's are */
+    if (base && c->has_virtual_bases()) {
+        refuse(initializer.where(), "class.base.init",
+               "lowering this initializer of a base class with virtual bases");
+        return;
+    }
+    /* a base's tail padding may hold what comes after it
+       ([abi:class-types], its nvsize), as an overlapping member's (its
+       dsize) */
+    uint64_t whole = layout.size;
+    if (base)
+        layout.size = c->nonvirtual_size();
+    else if (overlapping)
+        layout.size = c->data_size();
+    if (initializer.is_call()) {
         (void)call(initializer, b, at);
         return;
     }
     switch (initializer.kind()) {
     case ExpressionKind::Aggregate:
-        initialize_aggregate(initializer, at, b);
+        if (type.as_array())
+            initialize_array(initializer, at, extended, b);
+        else
+            initialize_aggregate(initializer, at, extended, b);
         return;
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
-    case ExpressionKind::ValueInitialize: {
-        b.fill(at, layout.alignment, 0, layout.size);
-        default_initialize(*initializer.type().as_class(), at, b);
+    case ExpressionKind::ValueInitialize:
+        zero_initialize(type, layout.size, at, b);
+        if (base) {
+            default_initialize(*c, at, b, base);
+            return;
+        }
+        default_initialize(type, at, b);
         return;
-    }
+    case ExpressionKind::BitCast:
+        if (layout.size != whole) {
+            Value made = temporary(type, b);
+            bit_cast_object(initializer, made, b);
+            b.copy(at, layout.alignment, made, layout.alignment, layout.size);
+            return;
+        }
+        bit_cast_object(initializer, at, b);
+        return;
+    /* [expr.const]/13: an immediate invocation's object */
+    case ExpressionKind::Constant:
+        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+                      initializer.where(), b, layout.size);
+        return;
+    case ExpressionKind::StatementExpression:
+        if (layout.size != whole) {
+            refuse(initializer.where(), "ext:gnu_statement_expression",
+                   "lowering a statement expression that makes a "
+                   "potentially-overlapping subobject");
+            return;
+        }
+        (void)statement_expression(initializer, b, at);
+        return;
     case ExpressionKind::LvalueToRvalue: {
+        if (type.as_array()) {
+            copy_array(initializer, at, b);
+            return;
+        }
         Value from = address(initializer.operand(), b);
-        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        /* (an empty one's byte may be another subobject's) */
+        if (!c || !c->is_empty())
+            b.copy(at, layout.alignment, from,
+                   alignment_of(initializer.operand(), layout.alignment),
+                   layout.size);
+        else if (back_end.is_unoptimized())
+            object_named(initializer.operand());
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
-           table pointer is the new object's class's (a base subobject's
-           copy, [class.cdtor]/4) */
-        if (auto c = initializer.type().as_class(); c && c->is_polymorphic())
-            store_vtable_pointer(*c, at, b);
+           table pointer is the new object's class's */
+        if (c && !base && c->is_polymorphic())
+            store_vtable_pointers(*c, at, none_value, b);
         return;
     }
+    /* [expr.comma]/1: "The type and value of the result are the type and
+       value of the right operand" */
+    case ExpressionKind::Comma:
+        discarded(initializer.left(), b);
+        initialize_object(initializer.right(), at, false, b, base, overlapping);
+        return;
+    case ExpressionKind::Conditional:
+        initialize_conditional(initializer, at, b, base, overlapping);
+        return;
     default:
         refuse(initializer.where(), "dcl.init",
                "lowering this initializer of an object of class type");

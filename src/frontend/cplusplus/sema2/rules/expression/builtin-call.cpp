@@ -4,81 +4,126 @@
  * __builtin_is_constant_evaluated are rules here; the others are functions
  * declared on first use, so that arguments convert as of any call.
  */
+#include <bit>
+#include <limits>
+#include <string_view>
 #include "expressions.h"
+#include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../initialization/initialization.h"
+#include "../conversion/standard-conversions.h"
 #include "../../context/expression-nodes.h"
 #include "../overload/overload-resolution.h"
+#include "frontend/sema2-x86-builtins.h"
 
 namespace cplusplus::sema2
 {
+
+/* (the table is in order of the spellings) */
+static Optional<const BuiltinDescriptor &>
+spelled_builtin(CheckedSpan<const BuiltinDescriptor> table, const char *spelled,
+                size_t length)
+{
+    size_t low = 0;
+    size_t high = table.size();
+    while (low < high) {
+        size_t middle = (low + high) / 2;
+        const BuiltinDescriptor &entry = table[middle];
+        int order = strncmp(entry.spelling, spelled, length);
+        /* (one that the name begins is after it) */
+        if (order == 0 && entry.spelling[length])
+            order = 1;
+        if (order == 0)
+            return entry;
+        if (order < 0)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return none_value;
+}
 
 static Optional<const BuiltinDescriptor &>
 spelled_builtin(const Context &context, Name name)
 {
     size_t length = 0;
     const char *spelled = context.spelling(name, &length);
-    for (const BuiltinDescriptor &entry : builtin_table)
-        if (length == strlen(entry.spelling) &&
-            memcmp(spelled, entry.spelling, length) == 0)
-            return entry;
-    return none_value;
+    if (length < 3 || spelled[0] != '_' || spelled[1] != '_')
+        return none_value;
+    std::string_view whole(spelled, length);
+    if (whole.starts_with("__builtin_ia32_") && context.is_x86_64())
+        return spelled_builtin(
+            {x86_builtin_table.data(), x86_builtin_table.size()}, spelled,
+            length);
+    return spelled_builtin({builtin_table.data(), builtin_table.size()},
+                           spelled, length);
 }
 
-static bool is_int128(Type type)
+bool ExpressionRules::builtin_waits(Name name,
+                                    const ScratchFrame<Expression> &arguments)
 {
-    return type.is_integral() &&
-           (type.representation() == FundamentalType::Int128 ||
-            type.representation() == FundamentalType::UnsignedInt128);
+    bool waits = false;
+    for (Expression argument : arguments)
+        waits = waits || argument.is_value_dependent();
+    if (!waits)
+        return false;
+    auto builtin = spelled_builtin(context, name);
+    return builtin && builtin->id == BuiltinId::ShuffleVector;
 }
 
-static Type builtin_type(Context &context, BuiltinType type)
+static FundamentalType builtin_base(const Context &context, BuiltinBase base)
 {
-    switch (type) {
-    case BuiltinType::Bool:
-        return Type::fundamental(FundamentalType::Bool);
-    case BuiltinType::Int:
-        return Type::fundamental(FundamentalType::Int);
-    case BuiltinType::LongInt:
-        return Type::fundamental(FundamentalType::LongInt);
-    case BuiltinType::LongLongInt:
-        return Type::fundamental(FundamentalType::LongLongInt);
-    case BuiltinType::Float:
-        return Type::fundamental(FundamentalType::Float);
-    case BuiltinType::Double:
-        return Type::fundamental(FundamentalType::Double);
-    case BuiltinType::LongDouble:
-        return Type::fundamental(FundamentalType::LongDouble);
-    case BuiltinType::Size:
-        return Type::fundamental(context.size_type());
-    case BuiltinType::VoidPointer:
-        return context.pointer_to(Type::fundamental(FundamentalType::Void));
-    case BuiltinType::ConstVoidPointer:
-        return context.pointer_to(Type::fundamental(FundamentalType::Void)
-                                      .qualified({.const_ = true}));
-    case BuiltinType::ConstCharPointer:
-        return context.pointer_to(Type::fundamental(FundamentalType::Char)
-                                      .qualified({.const_ = true}));
-    case BuiltinType::None:
-        break;
+    switch (base) {
+    case BuiltinBase::Void:
+        return FundamentalType::Void;
+    case BuiltinBase::Bool:
+        return FundamentalType::Bool;
+    case BuiltinBase::Char:
+        return FundamentalType::Char;
+    case BuiltinBase::SignedChar:
+        return FundamentalType::SignedChar;
+    case BuiltinBase::UnsignedChar:
+        return FundamentalType::UnsignedChar;
+    case BuiltinBase::ShortInt:
+        return FundamentalType::ShortInt;
+    case BuiltinBase::UnsignedShortInt:
+        return FundamentalType::UnsignedShortInt;
+    case BuiltinBase::Int:
+        return FundamentalType::Int;
+    case BuiltinBase::UnsignedInt:
+        return FundamentalType::UnsignedInt;
+    case BuiltinBase::LongInt:
+        return FundamentalType::LongInt;
+    case BuiltinBase::UnsignedLongInt:
+        return FundamentalType::UnsignedLongInt;
+    case BuiltinBase::LongLongInt:
+        return FundamentalType::LongLongInt;
+    case BuiltinBase::UnsignedLongLongInt:
+        return FundamentalType::UnsignedLongLongInt;
+    case BuiltinBase::Wchar:
+        return FundamentalType::WcharT;
+    case BuiltinBase::Float:
+        return FundamentalType::Float;
+    case BuiltinBase::Double:
+        return FundamentalType::Double;
+    case BuiltinBase::LongDouble:
+        return FundamentalType::LongDouble;
+    case BuiltinBase::Size:
+        return context.size_type();
+    case BuiltinBase::UnsignedInt64:
+        return context.uint64_type();
     }
-    VBUG("a custom-checked builtin's type");
+    VBUG("a builtin's type outside its table");
 }
 
-/* [impl.clang]: clang folds some reads of a const variable that no
-   constant expression may read ([expr.const]/4), so an operand with one
-   that has no value here is not decided */
-static bool reads_const_variable(Expression e)
+static Type builtin_type(Context &context, BuiltinType written)
 {
-    uint32_t reads = 0;
-    if (e.kind() == ExpressionKind::Name) {
-        auto variable = e.named().as_variable();
-        if (variable && variable->type().is_const())
-            reads++;
-    }
-    for (Expression operand : e.operands())
-        if (reads_const_variable(operand))
-            reads++;
-    return reads != 0;
+    Type type = Type::fundamental(builtin_base(context, written.base))
+                    .qualified({.const_ = written.const_,
+                                .volatile_ = written.volatile_});
+    for (uint32_t i = 0; i < written.pointers; i++)
+        type = context.pointer_to(type);
+    return type;
 }
 
 Analysed<Expression> ExpressionRules::constant_probe(Location place,
@@ -92,21 +137,131 @@ Analysed<Expression> ExpressionRules::constant_probe(Location place,
     bool constant = operand.kind() == ExpressionKind::StringLiteral;
     if (scalar && !operand.is_value_dependent()) {
         ConstantExpressionRules rules(context);
-        auto value =
-            rules.evaluate(operand, ConstantExpressionRules::Report::Nothing);
-        if (!value)
-            return value.failure();
-        constant = static_cast<bool>(*value);
+        constant = rules.probe(operand);
         if (!constant && rules.refused_quietly())
             return context.not_yet(place, "expr.const",
                                    "__builtin_constant_p of this operand");
-        if (!constant && reads_const_variable(operand))
-            return context.not_yet(place, "expr.const",
-                                   "__builtin_constant_p of a const "
-                                   "variable's value");
     }
     return Expression(new (context) ConstantProbeNode(
         place, Type::fundamental(FundamentalType::Int), operand, constant));
+}
+
+/* the string-literal a NaN's payload is written in, or none */
+static Optional<uint64_t> nan_payload(const Context &context, Expression text)
+{
+    while (text.kind() == ExpressionKind::Conversion)
+        text = text.operand();
+    if (text.kind() != ExpressionKind::StringLiteral)
+        return none_value;
+    return context.nan_payload(text.string_units());
+}
+
+/* clang's __builtin_classify_type, GCC's typeclass.h: the class of a type
+   once passed */
+static Optional<uint32_t> type_class(Type type)
+{
+    if (type.is_void())
+        return 0u;
+    if (type.is_enumeration())
+        return 3u;
+    if (type.is_floating_point())
+        return 8u;
+    if (type.is_integral()) {
+        if (type.fundamental_type() == FundamentalType::Bool)
+            return 4u;
+        return 1u;
+    }
+    if (type.as_pointer() || type.as_array() || type.as_function_type() ||
+        type.fundamental_type() == FundamentalType::StdNullptrT)
+        return 5u;
+    if (auto of = type.as_class()) {
+        if (of->key() == ClassKey::Union)
+            return 13u;
+        return 12u;
+    }
+    return none_value;
+}
+
+Analysed<Optional<Expression>>
+ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
+                                  Location place,
+                                  const ScratchFrame<Expression> &arguments)
+{
+    Optional<Expression> none;
+    Type type = builtin_type(context, builtin.returns);
+    auto value =
+        std::bit_cast<uint64_t>(std::numeric_limits<double>::infinity());
+    switch (builtin.id) {
+    case BuiltinId::QuietNan: {
+        auto payload = nan_payload(context, arguments[0]);
+        if (!payload)
+            return none;
+        /* (a float's 22 bits at the top of a double's 51) */
+        uint64_t bits = *payload & ((uint64_t{1} << 51) - 1);
+        if (type.fundamental_type() == FundamentalType::Float)
+            bits = (*payload & 0x3fffff) << 29;
+        value = 0x7ff8000000000000 | bits;
+        break;
+    }
+    case BuiltinId::Infinity:
+        break;
+    case BuiltinId::ClassifyType: {
+        auto of = type_class(
+            context.adjusted_parameter(arguments[0].type()).unqualified());
+        if (!of || arguments[0].is_type_dependent())
+            return context.not_yet(place, "expr.call",
+                                   "__builtin_classify_type of this type");
+        return Optional<Expression>(new (context) LiteralExpression(
+            place, Type::fundamental(FundamentalType::Int), *of,
+            LiteralCategory::Integer));
+    }
+    default:
+        return none;
+    }
+    /* (a long double's value is not in the model) */
+    if (type.fundamental_type() == FundamentalType::LongDouble)
+        return none;
+    return Optional<Expression>(new (context) LiteralExpression(
+        place, type, value, LiteralCategory::Floating));
+}
+
+/* the levels of __builtin_return_address and __builtin_frame_address and
+   the kind of __builtin_object_size are constants */
+Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
+                                           Location place, Expression argument,
+                                           uint64_t most)
+{
+    if (argument.is_value_dependent())
+        return done;
+    if (!argument.is_prvalue())
+        argument = new (context) LvalueToRvalue{argument};
+    ConstantExpressionRules rules(context);
+    auto value =
+        rules.evaluate(argument, ConstantExpressionRules::Report::Refusals);
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(place, "expr.const",
+                                  "argument to '{}' must be a constant integer",
+                                  builtin.spelling);
+    if (**value > most)
+        return context.ill_formed(place, "expr.call",
+                                  "argument value {} is outside the valid "
+                                  "range [0, {}]",
+                                  **value, most);
+    return done;
+}
+
+/* a string literal without a $ */
+static bool is_plain_string(const Context &context, Expression e)
+{
+    if (e.kind() != ExpressionKind::StringLiteral)
+        return false;
+    StringUnits units = e.string_units();
+    bool plain = true;
+    for (uint32_t i = 0; i < units.count; i++)
+        plain = plain && context.code_unit(units, i) != '$';
+    return plain;
 }
 
 Analysed<Optional<Expression>>
@@ -118,18 +273,50 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         spelled_builtin(context, name);
     if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() != builtin->arguments)
+    if (arguments.size() < builtin->least)
         return context.ill_formed(place, "expr.call",
-                                  "a builtin called with {} arguments, not "
-                                  "{}",
-                                  arguments.size(),
-                                  static_cast<uint32_t>(builtin->arguments));
+                                  "too few arguments to '{}': {}, expected {}",
+                                  builtin->spelling, arguments.size(),
+                                  static_cast<uint32_t>(builtin->least));
+    if (arguments.size() > builtin->most)
+        return context.ill_formed(place, "expr.call",
+                                  "too many arguments to '{}': {}, expected {}",
+                                  builtin->spelling, arguments.size(),
+                                  static_cast<uint32_t>(builtin->most));
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
+    if (auto op = builtin_vector_operator(builtin->id)) {
+        auto made = lane_builtin(*builtin, place, *op, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     switch (builtin->id) {
+    case BuiltinId::ShuffleVector: {
+        auto made = shuffle_builtin(place, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
+    case BuiltinId::NontemporalLoad:
+    case BuiltinId::NontemporalStore: {
+        auto made = nontemporal_builtin(
+            place, builtin->id == BuiltinId::NontemporalStore, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
+    /* ("a valid but unspecified value" of the operand's type: its own) */
+    case BuiltinId::NondeterministicValue: {
+        auto made = InitializationRules(context).pointer_value(arguments[0]);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::AddressOf: {
         /* (the built-in &, whatever the operand's class overloads) */
-        auto address = address_or_indirection(place, false, arguments[0]);
+        auto address =
+            built_in_address_or_indirection(place, false, arguments[0]);
         if (!address)
             return address.failure();
         return Optional<Expression>(*address);
@@ -145,80 +332,61 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
             TypeTraitKind::IsConstantEvaluated, {}));
-    case BuiltinId::Popcountg: {
-        Type operand = arguments[0].type();
-        if (operand.is_dependent() || operand.as_enumeration() ||
-            is_int128(operand))
-            return context.not_yet(place, "expr.call",
-                                   "__builtin_popcountg of this type");
-        if (!operand.is_integral() ||
-            context.is_signed(operand.representation()))
-            return context.ill_formed(place, "expr.call",
-                                      "__builtin_popcountg of '{}', no "
-                                      "unsigned integer type",
-                                      operand);
-        types.append(operand.unqualified());
-        returns = Type::fundamental(FundamentalType::Int);
+    case BuiltinId::ReturnAddress:
+    case BuiltinId::FrameAddress: {
+        auto level = constant_argument(*builtin, place, arguments[0], 0xffff);
+        if (!level)
+            return level.failure();
         break;
     }
-    case BuiltinId::MulOverflow: {
-        for (uint32_t i = 0; i < 2; i++) {
-            Type operand = arguments[i].type();
-            if (operand.is_dependent() || operand.as_enumeration() ||
-                is_int128(operand))
-                return context.not_yet(place, "expr.call",
-                                       "__builtin_mul_overflow of this type");
-            if (!operand.is_integral())
-                return context.ill_formed(place, "expr.call",
-                                          "__builtin_mul_overflow of '{}', "
-                                          "no integer type",
-                                          operand);
-            types.append(operand.unqualified());
-        }
-        /* [conv.array]/1: an array is its first element's address */
-        Optional<Type> pointee;
-        if (auto pointer = arguments[2].type().as_pointer())
-            pointee = pointer->pointee();
-        else if (auto array = arguments[2].type().as_array())
-            pointee = array->element();
-        if (!pointee || !pointee->is_integral() || pointee->is_const())
-            return context.ill_formed(place, "expr.call",
-                                      "__builtin_mul_overflow's result in "
-                                      "'{}', no pointer to a non-const "
-                                      "integer",
-                                      arguments[2].type());
-        if (is_int128(*pointee) ||
-            pointee->representation() == FundamentalType::Bool)
-            return context.not_yet(place, "expr.call",
-                                   "__builtin_mul_overflow into this type");
-        types.append(context.pointer_to(*pointee));
-        returns = Type::fundamental(FundamentalType::Bool);
+    case BuiltinId::ObjectSize: {
+        auto kind = constant_argument(*builtin, place, arguments[1], 3);
+        if (!kind)
+            return kind.failure();
         break;
     }
-    case BuiltinId::Expect:
-    case BuiltinId::Alloca:
-    case BuiltinId::MemCmp:
-    case BuiltinId::MemChr:
-    case BuiltinId::MemCpy:
-    case BuiltinId::MemMove:
-    case BuiltinId::MemSet:
-    case BuiltinId::StrCmp:
-    case BuiltinId::StrLen:
-    case BuiltinId::LAbs:
-    case BuiltinId::LLAbs:
-    case BuiltinId::Fabs:
-    case BuiltinId::Fabsf:
-    case BuiltinId::Fabsl:
-        for (uint32_t i = 0; i < builtin->arguments; i++)
+    /* the alignment and the direction are part of the operation */
+    case BuiltinId::CoroutinePromise:
+        for (uint32_t i : {1U, 2U})
+            if (Checked constant = constant_argument(*builtin, place,
+                                                     arguments[i], UINT64_MAX);
+                !constant)
+                return constant.failure();
+        break;
+    case BuiltinId::Infinity:
+    case BuiltinId::QuietNan:
+    case BuiltinId::ClassifyType: {
+        auto value = constant_builtin(*builtin, place, arguments);
+        if (!value || *value)
+            return value;
+        break;
+    }
+    default:
+        break;
+    }
+    if (builtin->custom_checked) {
+        auto result =
+            BuiltinSignatures(context, *builtin, place, arguments, types)
+                .signature();
+        if (!result)
+            return result.failure();
+        returns = *result;
+    } else if (*builtin->signature) {
+        returns = x86_builtin_signature(*builtin, types);
+    } else {
+        for (uint32_t i = 0; i < builtin->least; i++)
             types.append(builtin_type(context, builtin->parameters[i]));
         returns = builtin_type(context, builtin->returns);
-        break;
-    case BuiltinId::None:
-        VBUG("no builtin in the table");
     }
     Function function =
         context.builtin_function(*builtin, place, name, returns, types.span());
-    OverloadResolution resolution(context, place, name, arguments);
+    /* (va_start's last parameter and what follows a __sync_ builtin's
+       operands are no arguments of the function) */
+    ScratchFrame<Expression> given(context.scratch);
+    for (Expression argument : arguments)
+        if (!builtin->custom_checked || given.size() < types.size())
+            given.append(argument);
+    OverloadResolution resolution(context, place, name, given);
     resolution.consider(function);
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
@@ -228,10 +396,18 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(callee, place, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, given, written,
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
+    /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
+       information names its strings, each a constant one without a $) */
+    if (builtin->id == BuiltinId::Trap)
+        for (Expression argument : arguments)
+            if (!is_plain_string(context, argument))
+                return context.not_yet(place, "ext:builtins",
+                                       "__builtin_verbose_trap of this "
+                                       "argument");
     return Optional<Expression>(new (context)
                                     CallExpression(place, *best, converted));
 }

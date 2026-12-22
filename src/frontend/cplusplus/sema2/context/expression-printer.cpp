@@ -43,6 +43,8 @@ constexpr std::array binary_spellings{
         .op = BinaryOperator::NotEqual, .text = "!=", .precedence = 9},
     BinarySpelling{.op = BinaryOperator::BitAnd, .text = "&", .precedence = 10},
     BinarySpelling{.op = BinaryOperator::BitXor, .text = "^", .precedence = 11},
+    BinarySpelling{
+        .op = BinaryOperator::ThreeWay, .text = "<=>", .precedence = 7},
     BinarySpelling{.op = BinaryOperator::BitOr, .text = "|", .precedence = 12},
 };
 
@@ -239,6 +241,40 @@ void ExpressionPrinter::print(Expression e, unsigned allowed)
         out.append(")");
 }
 
+/* [ext:gnu_offsetof]: the class, then the members and subscripts */
+void ExpressionPrinter::designator(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Assigned:
+        context.format(out, "{}", e.type());
+        return;
+    case ExpressionKind::Conversion:
+        designator(e.operand());
+        return;
+    case ExpressionKind::Member: {
+        Expression object = e.object();
+        while (object.kind() == ExpressionKind::Conversion)
+            object = object.operand();
+        designator(object);
+        const char *separator = ".";
+        if (object.kind() == ExpressionKind::Assigned)
+            separator = ", ";
+        context.format(out, "{}{}", separator,
+                       Declaration(e.accessed_member()).name());
+        return;
+    }
+    case ExpressionKind::Indirection:
+        designator(e.operand().left());
+        out.append("[");
+        print(e.operand().right());
+        out.append("]");
+        return;
+    default:
+        print(e);
+        return;
+    }
+}
+
 void ExpressionPrinter::print_written(Expression e, unsigned allowed)
 {
     switch (e.kind()) {
@@ -258,6 +294,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::ValueInitialize:
         out.append("{}");
         return;
+    case ExpressionKind::Designated:
+        print_written(e.operand(), allowed);
+        return;
+    case ExpressionKind::BracedList:
     case ExpressionKind::Aggregate: {
         out.append("{");
         bool first = true;
@@ -327,8 +367,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         switch (e.written_cast()) {
         case WrittenCast::Static:
         case WrittenCast::Reinterpret:
+        case WrittenCast::Const:
             if (e.written_cast() == WrittenCast::Static)
                 out.append("static_cast<");
+            else if (e.written_cast() == WrittenCast::Const)
+                out.append("const_cast<");
             else
                 out.append("reinterpret_cast<");
             context.append_type(out, e.type());
@@ -343,13 +386,33 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
             return;
         case WrittenCast::Notation:
+        case WrittenCast::Dynamic:
         case WrittenCast::Implicit:
+        case WrittenCast::ConvertVector:
             out.append("(");
             context.append_type(out, e.type());
             out.append(")");
             print(e.operand(), 3);
             return;
         }
+        return;
+    case ExpressionKind::MemberAddress:
+        context.format(out, "&{}", *e.declaration());
+        return;
+    case ExpressionKind::MemberPointerAccess:
+        print(e.left(), 3);
+        out.append(".*");
+        print(e.right(), 3);
+        return;
+    case ExpressionKind::VectorElement:
+        print(e.left(), 2);
+        out.append("[");
+        print(e.right());
+        out.append("]");
+        return;
+    /* (no message of clang's shows one) */
+    case ExpressionKind::VectorOperation:
+        out.append("(vector)");
         return;
     case ExpressionKind::AddressOf:
         out.append("&");
@@ -420,6 +483,20 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         context.format(out, "{}", Declaration(e.accessed_member()).name());
         return;
+    case ExpressionKind::Constant:
+        print(e.operand());
+        return;
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof] */
+    case ExpressionKind::BitCast:
+        context.format(out, "__builtin_bit_cast({}, ", e.type());
+        print(e.operand());
+        out.append(")");
+        return;
+    case ExpressionKind::OffsetOf:
+        out.append("__builtin_offsetof(");
+        designator(e.operand());
+        out.append(")");
+        return;
     case ExpressionKind::ConstantProbe:
         out.append("__builtin_constant_p(");
         print(e.operand());
@@ -483,9 +560,65 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    case ExpressionKind::Caught:
+        return;
+    /* [expr.new], [expr.delete], [except.handle]: named by what they do,
+       not printed as written */
+    case ExpressionKind::New:
+        out.append("new ");
+        context.append_type(out, e.type().as_pointer()->pointee());
+        return;
+    case ExpressionKind::Delete:
+        out.append("delete ");
+        if (e.delete_form().array)
+            out.append("[] ");
+        print(e.operand(), 3);
+        return;
+    case ExpressionKind::Destroy:
+        print(e.operand());
+        out.append(".~");
+        context.append_type(out, e.destroyed_type());
+        out.append("()");
+        return;
+    case ExpressionKind::Await:
+        out.append("co_await ");
+        print(e.argument(0), 3);
+        return;
+    case ExpressionKind::Throw:
+        out.append("throw");
+        if (auto thrown = e.thrown()) {
+            out.append(" ");
+            print(*thrown, 15);
+        }
+        return;
+    case ExpressionKind::TypeId:
+        out.append("typeid(");
+        if (auto object = e.identified_object())
+            print(*object);
+        else
+            context.append_type(out, e.identified_type());
+        out.append(")");
+        return;
+    case ExpressionKind::DynamicCast:
+        out.append("dynamic_cast<");
+        context.append_type(out, e.type());
+        if (!e.is_prvalue())
+            out.append(" &");
+        out.append(">(");
+        print(e.operand());
+        out.append(")");
+        return;
+    /* (clang prints the statements too) */
+    case ExpressionKind::StatementExpression:
+        out.append("({ ... })");
+        return;
+    case ExpressionKind::LabelAddress:
+        context.format(out, "&&{}", e.label().name());
+        return;
     /* [temp.dep.expr]: what an instantiation decides (printed only in
        a template's own diagnostics) */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -493,6 +626,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         out.append("<dependent>");
+        return;
+    case ExpressionKind::OverloadSet:
+        if (e.overload_address())
+            out.append("&");
+        context.format(out, "{}", e.unresolved_name());
         return;
     /* clang: the template-id as written */
     case ExpressionKind::VariableTemplateId:

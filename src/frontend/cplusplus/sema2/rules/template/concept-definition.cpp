@@ -8,7 +8,11 @@
  * Their satisfaction is rules/template/constraints.cpp's.
  */
 #include "templates.h"
+
+#include <array>
+
 #include "../declaration/declarations.h"
+#include "../../syntax/lambda-expression.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
@@ -34,8 +38,8 @@ void DeclarationRules::concept_definition(
         return;
     }
     /* [temp.concept]/2: "A concept-definition declares a concept." */
-    auto constraint = ExpressionRules(context).expression(
-        syntax::concept_constraint(written));
+    auto constraint = ExpressionRules(context, true)
+                          .expression(syntax::concept_constraint(written));
     if (!constraint)
         return;
     /* (an invalid one is still a concept, of no pattern: each concept-id
@@ -104,6 +108,12 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
     if (!concept_ || !concept_->is_concept())
         return context.ill_formed(id, "temp.param",
                                   "'{}' does not name a concept", name);
+    /* [temp.concept]/7: "A type concept is a concept whose prototype
+       parameter is a type template-parameter" */
+    if (concept_->parameter(0).kind != TemplateParameterKind::Type)
+        return context.ill_formed(id, "temp.param",
+                                  "concept named in type constraint is not a "
+                                  "type concept");
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = named.arguments())
         template_argument_items(list, &items);
@@ -143,7 +153,7 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
     if (!syntax::constraint_operands(written, &and_, &operands))
-        return ExpressionRules(context).expression(written);
+        return ExpressionRules(context, true).expression(written);
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
         auto operand = clause_expression(e);
@@ -162,6 +172,48 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     return *joined;
 }
 
+/* [temp.param]/4: the constraint-expression that the type-constraint of
+   template parameter `i` introduces, added to `constraints` */
+Checked DeclarationRules::parameter_constraint(
+    TypeConstraint written, uint32_t i,
+    ScratchFrame<TemplateParameter> &parameters,
+    TemplateConstraints &constraints)
+{
+    TemplateParameter parameter = parameters[i];
+    Type constrained = context.template_parameter_type(parameter.position);
+    if (parameter.kind == TemplateParameterKind::NonType) {
+        /* [temp.param]/11: "the immediately-declared constraint of the
+           type-constraint for the invented type parameter corresponding to
+           the placeholder", the type deduced: decltype(V) where that is
+           all of V's type ([impl.clang] too refuses another) */
+        if (!context.bound_type(parameter.type).unqualified().is_placeholder())
+            return context.not_yet(written, "temp.param",
+                                   "a constrained placeholder in a template "
+                                   "parameter's type");
+        Expression value = new (context) TemplateParameterValueNode(
+            parameter.where, parameter, context.value_type(parameter));
+        constrained = context.dependent_decltype(value);
+    }
+    auto constraint = type_constraint(written, constrained);
+    if (!constraint)
+        return constraint.failure();
+    if (!encodable(context, *constraint))
+        return context.not_yet(written, "abi:mangle.template-arg",
+                               "a type-constraint with this argument");
+    parameter.type_constraint = constraint->index();
+    parameters.set(i, parameter);
+    /* "If T is not a pack, then E is E', otherwise E is (E' && ...)." */
+    Expression introduced = *constraint;
+    if (parameter.pack) {
+        std::array<const Expression, 1> repeated{*constraint};
+        introduced = ExpressionRules(context).made_dependent(
+            constraint->where(), DependentForm::Fold,
+            FoldOperator{.form = DependentForm::Logical, .op = 1}.packed(),
+            {repeated.data(), repeated.size()}, none_value);
+    }
+    return conjoin(constraints, introduced);
+}
+
 /* [temp.constr.decl]/3: "Otherwise, the associated constraints are the
    normal form of a logical AND expression ([expr.log.and]) whose operands
    are in the following order: the constraint-expression introduced by
@@ -171,37 +223,31 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
    template-parameter-list ([temp.pre])" (a function's later ones not
    yet) */
 Checked
-DeclarationRules::head_constraints(syntax::TemplateHead written,
+DeclarationRules::head_constraints(TemplateParameterList list,
+                                   RequiresClause clause,
                                    ScratchFrame<TemplateParameter> &parameters,
                                    TemplateConstraints &constraints)
 {
     uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
-        TemplateParameter parameter = parameters[i++];
-        if (!TypeParameter::accepts(p.kind()))
+    for (syntax::TemplateParameter p : list.template_parameters()) {
+        i++;
+        TypeConstraint written;
+        if (TypeParameter::accepts(p.kind())) {
+            written = TypeParameter(p).type_constraint();
+        } else if (syntax::ParameterDeclaration::accepts(p.kind())) {
+            SyntaxElement placeholder =
+                syntax::placeholder_parameter(syntax::ParameterDeclaration(p));
+            if (placeholder && !placeholder.is_token())
+                written =
+                    PlaceholderTypeSpecifier(placeholder).type_constraint();
+        }
+        if (!written)
             continue;
-        TypeParameter type(p);
-        if (!type.type_constraint())
-            continue;
-        if (parameter.pack)
-            return context.not_yet(type.type_constraint(), "temp.param",
-                                   "a type-constraint of a parameter pack");
-        auto constraint = type_constraint(
-            type.type_constraint(),
-            context.template_parameter_type(parameter.position));
-        if (!constraint)
-            return constraint.failure();
-        if (!encodable_constraint(context, *constraint))
-            return context.not_yet(type.type_constraint(),
-                                   "abi:mangle.template-arg",
-                                   "a type-constraint with this argument");
-        parameter.type_constraint = constraint->index();
-        parameters.set(i - 1, parameter);
-        if (Checked joined = conjoin(constraints, *constraint); !joined)
-            return joined;
+        if (Checked checked =
+                parameter_constraint(written, i - 1, parameters, constraints);
+            !checked)
+            return checked.failure();
     }
-    RequiresClause clause = written.requires_clause();
     if (!clause)
         return done;
     auto constraint =
@@ -214,27 +260,96 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
 
 /* [temp.constr.decl]/3: "the constraint-expression introduced by a
    trailing requires-clause ([dcl.decl]) of a function declaration
-   ([dcl.fct])", the
-   last; analysed in the template parameters' scope (one naming a
-   function parameter is refused) */
-Checked DeclarationRules::trailing_constraint(RequiresClause clause,
+   ([dcl.fct])", the last; analysed in the scope of the function's
+   parameters ([basic.scope.param]/1), which are dropped with a declaration
+   that fails */
+Checked DeclarationRules::trailing_constraint(SyntaxElement written,
+                                              const DeclaratorMeaning &meaning,
                                               TemplateConstraints &constraints)
 {
-    Optional<Expression> constraint;
-    {
-        Diagnostics::Trap trap(context);
-        auto analysed =
-            clause_expression(syntax::requires_clause_expression(clause));
-        if (!analysed && trap.sprung())
-            return context.not_yet(clause, "temp.constr.decl",
-                                   "a trailing requires-clause naming a "
-                                   "function parameter");
-        if (!analysed)
-            return analysed.failure();
-        constraint = *analysed;
+    if (auto head = abbreviated_head) {
+        /* (a type-constraint may name the parameters before it) */
+        abbreviated_head = none_value;
+        Scope region = context.scope();
+        if (auto declared =
+                context.parameter_list(meaning.parameters).declarator_scope())
+            region = *declared;
+        DeclaratorScope in(context, region,
+                           declarator_object(meaning.parameters));
+        if (Checked checked = invented_constraints(
+                head->placeholders, head->parameters, constraints);
+            !checked) {
+            context.drop_parameters(meaning.parameters);
+            return checked;
+        }
     }
-    constraints.trailing = *constraint;
-    return conjoin(constraints, *constraint);
+    if (!written)
+        return done;
+    RequiresClause clause(written);
+    /* [dcl.decl]/4: "The optional requires-clause ([temp.pre]) in an
+       init-declarator or member-declarator shall be present only if the
+       declarator declares a templated function ([dcl.fct])." */
+    if (!meaning.function)
+        return context.ill_formed(clause, "dcl.decl",
+                                  "trailing requires clause can only be used "
+                                  "when declaring a function");
+    auto analysed = [&] {
+        Scope region = context.scope();
+        if (auto declared =
+                context.parameter_list(meaning.parameters).declarator_scope())
+            region = *declared;
+        DeclaratorScope in(context, region,
+                           declarator_object(meaning.parameters));
+        return clause_expression(syntax::requires_clause_expression(clause));
+    }();
+    if (!analysed) {
+        context.drop_parameters(meaning.parameters);
+        return analysed.failure();
+    }
+    constraints.trailing = *analysed;
+    return conjoin(constraints, *analysed);
+}
+
+Analysed<DeclaratorMeaning>
+DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
+{
+    if (!written)
+        return meaning;
+    TemplateConstraints constraints;
+    if (Checked analysed = trailing_constraint(written, meaning, constraints);
+        !analysed)
+        return analysed.failure();
+    /* [dcl.decl]/4 (clang's words) */
+    if (!context.scope().is_templated()) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(
+            syntax::requires_clause_expression(RequiresClause(written)),
+            "dcl.decl",
+            "non-templated function cannot have a "
+            "requires clause");
+    }
+    meaning.trailing_requires_clause = constraints.trailing;
+    return meaning;
+}
+
+/* [over.load]/1 with [temp.over.link]/7: functions of one
+   parameter-type-list are one only when their trailing requires-clauses are
+   equivalent */
+Analysed<bool>
+DeclarationRules::same_constraint(Function earlier,
+                                  const DeclaratorMeaning &meaning)
+{
+    switch (TemplateRules(context).equivalent(
+        earlier.trailing_requires_clause(), meaning.trailing_requires_clause)) {
+    case Equivalence::Same:
+        return true;
+    case Equivalence::Different:
+        return false;
+    default:
+        return context.not_yet(meaning.id, "temp.over.link",
+                               "a redeclaration whose requires-clause has "
+                               "this dependent expression");
+    }
 }
 
 } // namespace cplusplus::sema2

@@ -251,12 +251,14 @@ ITANIUM_TERMINAL(PParameterOfLevel, "p")
  *     <template-arg> ::= X <expression> E
  *                    ::= J <template-arg>* E
  *
- * and [impl.clang]'s Q <requires-clause expression> before the E.
+ * and [impl.clang]'s Q <requires-clause expression> before the E, and its
+ * F before the name of a constrained friend.
  */
 ITANIUM_TERMINAL(ITemplateArgs, "I")
 ITANIUM_TERMINAL(XTemplateArgExpression, "X")
 ITANIUM_TERMINAL(JTemplateArgPack, "J")
 ITANIUM_TERMINAL(QRequiresClause, "Q")
+ITANIUM_TERMINAL(FMemberLikeFriend, "F")
 /*
  * [abi:expressions]:
  *
@@ -270,6 +272,7 @@ ITANIUM_TERMINAL(QRequiresClause, "Q")
  *                  ::= sz <expression>
  *                  ::= at <type>
  *                  ::= az <expression>
+ *                  ::= nx <expression>
  *                  ::= dt <expression> <unresolved-name>
  *                  ::= sZ <template-param>
  *                  ::= sp <expression>
@@ -286,10 +289,12 @@ ITANIUM_TERMINAL(ScStaticCast, "sc")
 ITANIUM_TERMINAL(CcConstCast, "cc")
 ITANIUM_TERMINAL(RcReinterpretCast, "rc")
 ITANIUM_TERMINAL(TlBracedCast, "tl")
+ITANIUM_TERMINAL(IlBracedList, "il")
 ITANIUM_TERMINAL(StSizeofType, "st")
 ITANIUM_TERMINAL(SzSizeofExpression, "sz")
 ITANIUM_TERMINAL(AtAlignofType, "at")
 ITANIUM_TERMINAL(AzAlignofExpression, "az")
+ITANIUM_TERMINAL(NxNoexcept, "nx")
 ITANIUM_TERMINAL(DtMemberAccess, "dt")
 ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
 ITANIUM_TERMINAL(SZSizeofPack, "sZ")
@@ -297,6 +302,9 @@ ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
 ITANIUM_TERMINAL(FlLeftFold, "fl")
 ITANIUM_TERMINAL(FrRightFold, "fr")
+/* a binary fold: left and right */
+ITANIUM_TERMINAL(FLBinaryLeftFold, "fL")
+ITANIUM_TERMINAL(FRBinaryRightFold, "fR")
 ITANIUM_TERMINAL(GsGlobalScope, "gs")
 ITANIUM_TERMINAL(PiParenthesizedInitializer, "pi")
 ITANIUM_TERMINAL(SrUnresolvedScope, "sr")

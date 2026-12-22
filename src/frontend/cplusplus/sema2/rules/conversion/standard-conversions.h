@@ -34,7 +34,14 @@ Optional<bool> qualification_convertible(Type from, Type to);
 
 /* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated
    rank (Exact Match, Promotion, or Conversion)" */
-enum class ConversionRank : uint8_t { ExactMatch, Promotion, Conversion };
+enum class ConversionRank : uint8_t {
+    ExactMatch,
+    Promotion,
+    Conversion,
+    /* [impl.clang]: a scalar to an extended vector, worse than any
+       conversion to a scalar */
+    VectorSplat,
+};
 
 /* [over.ics.scs] Table 17: a conversion's rank, the one table overload
    resolution reads */
@@ -43,6 +50,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     switch (kind) {
     case ConversionKind::Identity:
     case ConversionKind::ArrayToPointer:
+    case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
     case ConversionKind::Qualification:
     case ConversionKind::FunctionPointer:
@@ -58,7 +66,18 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FloatingIntegral:
     case ConversionKind::ToVoid:
     case ConversionKind::DerivedToBase:
+    /* (casts' alone, never ranked) */
+    case ConversionKind::BaseToDerived:
+    case ConversionKind::Pointer:
+    case ConversionKind::PointerFromVoid:
+    case ConversionKind::IntegralToPointer:
+    case ConversionKind::PointerToIntegral:
+    case ConversionKind::MemberOfBase:
+    case ConversionKind::MemberOfDerived:
+    case ConversionKind::VectorBits:
         return ConversionRank::Conversion;
+    case ConversionKind::VectorSplat:
+        return ConversionRank::VectorSplat;
     }
     return ConversionRank::Conversion;
 }
@@ -75,8 +94,12 @@ struct StandardConversion {
     /* [conv.ptr]/2's conversion to cv void* with cv-qualifiers added
        after it ([over.ics.rank]/3.2.1) */
     bool qualification_after = false;
-    /* [conv.bool] of a pointer ([over.ics.rank]/4.1) */
+    /* [conv.bool] of a pointer or a pointer to member
+       ([over.ics.rank]/4.1) */
     bool pointer_to_bool = false;
+    /* [impl.clang] a vector_size vector and an ext_vector_type of the same
+       lanes, better than another conversion of vectors */
+    bool compatible_vectors = false;
 };
 
 class ConversionRules
@@ -109,6 +132,10 @@ class ConversionRules
        conversion converts it */
     Analysed<Optional<StandardConversion>>
     classify_pointer(Expression value, Type source, Type destination);
+    /* [conv.mem], [conv.qual], [conv.fctptr]: the same to the
+       pointer-to-member type `destination` */
+    Analysed<Optional<StandardConversion>>
+    classify_member_pointer(Expression value, Type source, Type destination);
     Analysed<Optional<Expression>> arithmetic(Expression value,
                                               Type destination);
     /* [over.ics.scs]/1, [conv]/1: the standard conversion sequence that
@@ -121,8 +148,11 @@ class ConversionRules
                                                     Type destination);
     /* the conversion `classified` applied to `prvalue` (the value after
        the lvalue transformations), to the cv-unqualified `destination` */
-    Expression apply(Expression prvalue, Type destination,
-                     StandardConversion classified);
+    Analysed<Expression> apply(Expression prvalue, Type destination,
+                               StandardConversion classified);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the conversion
+       between two different types, one a vector */
+    Optional<StandardConversion> vector_sequence(Type from, Type destination);
     /* [expr.call]/12: an argument passed through an ellipsis after the
        lvalue-to-rvalue, array-to-pointer and function-to-pointer
        conversions: "If the argument has integral or enumeration type that

@@ -1,4 +1,1 @@
-sema2-trailing-return.cpp:3:1: error: -fsema2 does not analyse a function's placeholder return type yet [dcl.spec.auto]
 sema2-trailing-return.cpp:4:5: error: a function with a trailing-return-type whose decl-specifier-seq is not auto [dcl.fct]
-sema2-trailing-return.cpp:5:27: error: -fsema2 does not analyse a parameter's name before the body yet [basic.scope.param]
-sema2-trailing-return.cpp:7:5: error: -fsema2 does not analyse a placeholder type yet [dcl.spec.auto]

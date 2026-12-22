@@ -13,6 +13,7 @@
 #include <array>
 
 #include "../model/expression.h"
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -54,6 +55,11 @@ struct OperationValue {
     common::Int128 exact;
 };
 
+/* constant-arithmetic.h's name of an operator (one that is no comparison) */
+common::IntegerOperation integer_operation(BinaryOperator op);
+/* the comparison of a relational or equality operator, or none */
+Optional<common::Comparison> comparison(BinaryOperator op);
+
 /* [impl.clang]: __builtin_va_list by target: struct __va_list_tag[1]
    (x86-64 System V), struct std::__va_list (AAPCS64) or char *
    (Windows) */
@@ -66,8 +72,26 @@ class SourceReader
     {
     }
     /* where the syntax was written (a node: its first token) */
+    /* clang's extension `id` is an error at `at`: no -W option, pragma or
+       system header makes it less */
+    bool is_error(DiagnosticId id, Location at) const;
+    bool in_system_header(Location at) const;
+    void severities_from(DiagnosticConsumer &consumer)
+    {
+        severities = consumer;
+    }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* [cpp.pragma]: the N of the #pragma pack(N) `written` begins under
+       (0: none; other_layout_pragma: another layout pragma) */
+    static constexpr uint8_t other_layout_pragma = 255;
+    uint8_t alignment_limit(SyntaxRef written) const;
+    /* a literal at `at` with a base prefix: 0xff, 0377 or 0b1 */
+    bool writes_bits(Location at) const;
+    /* [ext:clang_pragma_attribute]: the target("...") features of the
+       #pragma clang attribute regions `written` begins in, then `own`, the
+       function's own attribute's */
+    Optional<Name> target_features(SyntaxRef written, Optional<Name> own);
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {
@@ -77,8 +101,17 @@ class SourceReader
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
     Location last_location(SyntaxRef written) const;
+    /* `a` is written before `b` in the translation unit */
+    static bool precedes(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
+    SourcePosition position(SourceLocation at) const;
+    /* where the #include of the place's file is (0: it was not included) */
+    SourceLocation included_from(Location at) const;
+    SourceLocation included_from(SourceLocation at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
@@ -104,6 +137,10 @@ class SourceReader
         }
     };
     AttributeToken attribute_token(const syntax::SyntaxAttribute &a);
+    /* [ext:gnu_attributes]: the first attribute of a __attribute__ after a
+       node which the parser left out of the tree (it changes nothing vcc
+       generates) */
+    Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a
@@ -120,7 +157,17 @@ class SourceReader
        i-th of those units */
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
+    /* the characters of an ordinary string-literal, escape sequences
+       decoded, appended to `out` */
+    void characters(StringUnits units, common::Buffer *out) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
+    /* the payload __builtin_nan's string gives, an integer as strtoull
+       reads it; none: another string, the C library's to read */
+    Optional<uint64_t> nan_payload(StringUnits units) const;
+    /* an ordinary string-literal's characters as a name (an asm label's,
+       a section's); none for another literal, or one with a null
+       character or longer than a symbol may be here */
+    Optional<Name> string_name(SyntaxElement literal);
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
        is exactly a double's); none for a long double literal or one the
@@ -146,6 +193,8 @@ class SourceReader
        implementation-defined signed integer type": long, or long long
        where long is narrower than 64 bits (Windows) */
     FundamentalType difference_type() const;
+    /* [cstdint.syn]: the target's uint64_t */
+    FundamentalType uint64_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
        targets have them); none for void, _BitInt and the va_list types that
@@ -153,8 +202,15 @@ class SourceReader
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
+    bool is_x86_64() const;
+    bool is_windows() const;
     /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
     bool has_float128() const;
+    /* [ext:gnu_vector_size]: a vector larger than 16 bytes is aligned to
+       its size (not on AArch64) */
+    bool vector_alignment_uncapped() const;
+    /* -fexceptions: a handler runs */
+    bool exceptions() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the
@@ -179,6 +235,7 @@ class SourceReader
 
   private:
     TokenStream &tokens;
+    Optional<DiagnosticConsumer &> severities;
 };
 
 } // namespace cplusplus::sema2

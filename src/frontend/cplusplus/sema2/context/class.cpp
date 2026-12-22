@@ -9,6 +9,112 @@
 namespace cplusplus::sema2
 {
 
+void Context::member_refused(Class c)
+{
+    get_record(c).member_refused = true;
+}
+
+void DataMember::mark_overlapping(Context &context) const
+{
+    SymbolAttributes asked;
+    asked.no_unique_address = true;
+    add_symbol_attributes(context, asked);
+    context.mark_overlapping_member(*scope().owner()->as_class());
+}
+
+void Context::mark_overlapping_member(Class c)
+{
+    get_record(c).overlapping_members = true;
+}
+
+void Context::mark_member_initialized(Class c)
+{
+    get_record(c).member_initialized = true;
+}
+
+bool Context::mark_copies_declared(Class c)
+{
+    bool known = get_record(c).copies_declared;
+    get_record(c).copies_declared = true;
+    return !known;
+}
+
+void Context::set_class_calls(Class c, ClassCalls calls)
+{
+    get_record(c).calls = calls;
+}
+
+void Context::set_plain(Class c, bool plain)
+{
+    get_record(c).plain_known = true;
+    get_record(c).plain = plain;
+}
+
+void Context::mark_constructed(Class c, Location at, bool destroyed)
+{
+    if (!c.is_defined())
+        return;
+    bool constructed = get_record(c).constructed;
+    if (constructed && (get_record(c).destroyed || !destroyed))
+        return;
+    get_record(c).constructed = true;
+    get_record(c).destroyed = destroyed;
+    constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
+    /* (a constructor potentially invokes its subobjects' destructors,
+       [class.base.init]/12: they are marked with the first) */
+    if (constructed)
+        return;
+    for (BaseClass base : c.bases())
+        mark_constructed(base.base, Declaration(c).where());
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto inner = type.as_class())
+            mark_constructed(*inner, Declaration(c).where());
+    }
+}
+
+bool Context::mark_default_constructed(Class c)
+{
+    bool known = get_record(c).default_constructed;
+    get_record(c).default_constructed = true;
+    return !known;
+}
+
+void Context::set_default_construction(Class c, Expression call)
+{
+    get_record(c).default_construction = call.index();
+}
+
+void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
+{
+    Storage::ClassRecord &record = get_record(c);
+    record.deallocation_chosen = true;
+    record.deallocation_parameters = chosen.parameters;
+    if (chosen.function)
+        record.deallocation = chosen.function->index();
+}
+
+void Context::mark_deallocation_missing(Class c)
+{
+    get_record(c).deallocation_missing = true;
+    get_record(c).restricted_destructor = true;
+}
+
+uint32_t Context::constructed_count() const
+{
+    return constructed_classes.size();
+}
+
+ConstructedClass Context::constructed(uint32_t i) const
+{
+    return constructed_classes[i];
+}
+
 /* (the records to change in place: the owner checked by the context) */
 auto &Class::mutable_record(Context &context)
 {
@@ -28,12 +134,32 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.data_size = laid_out.data_size;
     record.pod_for_layout = laid_out.pod_for_layout;
     record.holds_empty = laid_out.holds_empty;
+    record.nonvirtual_size = laid_out.nonvirtual_size;
+    record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
 }
 
-void Class::instantiate_from(Context &context, Class pattern)
+void Class::instantiate_from(Context &context, Class pattern,
+                             Optional<Specialization> arguments)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    if (arguments)
+        record.instantiation_arguments = arguments->index();
+    /* (its template perhaps only declared when it was named) */
+    record.key = pattern.key();
+    /* (a member the template lacks, every instantiation lacks) */
+    record.member_refused = context.get_record(pattern).member_refused;
+    record.member_initialized = context.get_record(pattern).member_initialized;
+}
+
+void Class::become_anonymous(Context &context, Declaration object) const
+{
+    context.get_record(*this).anonymous_object = object.index();
+}
+
+void Class::defined_with(Context &context, ClassKey key)
+{
+    mutable_record(context).key = key;
 }
 
 void Class::add_dependent_bases(

@@ -1,0 +1,36 @@
+_Z5call2IZ4mainE3$_3EiT_ local
+_Z5outerIiEiT_ weak comdat
+_Z5outerIlEiT_ weak comdat
+_ZL1PPKcii local
+_ZL6numberi local
+_ZN1S2goEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZN1VIiE2goEi weak comdat
+_ZZ4mainENK3$_0clIiiEEDaT_T0_ local
+_ZZ4mainENK3$_1clIiEEDaT_ local
+_ZZ4mainENK3$_1clIlEEDaT_ local
+_ZZ4mainENK3$_2clIiEEDaT_ local
+_ZZ4mainENK3$_2clIlEEDaT_ local
+_ZZ4mainENK3$_3clIdEEDaT_ local
+_ZZ4mainENK3$_3clIiEEDaT_ local
+_ZZ4mainENK3$_4clIiEEDaT_PS1_ local
+_ZZ4mainENK3$_5clILi3EEEDaRAT__i local
+_ZZ4mainENK3$_6clIRiEEDaOT_ local
+_ZZ4mainENK3$_7clIiiEEDaRKT_PT0_ local
+_ZZ4mainENK3$_8clIiEEDaT_ local
+_ZZ4mainENK3$_9clIS_EEiT_i local
+_ZZ4mainENK4$_10clIiEEDaT_ local
+_ZZ5outerIiEiT_ENKUlS0_E0_clIiEEDaS0_ weak comdat
+_ZZ5outerIiEiT_ENKUlS0_E_clIiEEDaS0_ weak comdat
+_ZZ5outerIiEiT_ENKUlS0_E_clIlEEDaS0_ weak comdat
+_ZZ5outerIlEiT_ENKUlS0_E0_clIiEEDaS0_ weak comdat
+_ZZ5outerIlEiT_ENKUlS0_E_clIiEEDaS0_ weak comdat
+_ZZ5outerIlEiT_ENKUlS0_E_clIlEEDaS0_ weak comdat
+_ZZN1S2goEvENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZN1S2goEvENKUlT_E_clIlEEDaS0_ weak comdat
+_ZZN1VIiE2goEiENKUlT_E0_clIlEEDaS1_ weak comdat
+_ZZN1VIiE2goEiENKUlT_E_clIiEEDaS1_ weak comdat
+_ZZZ4mainENK3$_8clIiEEDaT_ENKUlS1_E_clIiEEDaS1_ local
+_ZZZ4mainENK4$_10clIiEEDaT_ENKUlS1_E_clIiEEDaS1_ local
+_ZZZZ4mainENK4$_10clIiEEDaT_ENKUlS1_E_clIiEEDaS1_ENKUlS1_E_clIiEEDaS1_ local
+main global

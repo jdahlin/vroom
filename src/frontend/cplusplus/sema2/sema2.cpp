@@ -9,6 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/declaration/declarations.h"
+#include "rules/template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -16,13 +17,14 @@ namespace cplusplus::sema2
 struct Analysis::State {
     State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
           int errfd, bool statistics)
-        : tree(tree), tokens(tokens), syntax(tree, tokens, parser),
-          errfd(errfd), statistics(statistics), context(tokens, errfd),
-          declarations(context)
+        : tree(tree), tokens(tokens), parser(parser),
+          syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
+          context(tokens, errfd), declarations(context)
     {
     }
     const SyntaxTree &tree;
     TokenStream &tokens;
+    const Parser &parser;
     /* the tree is complete when the analysis is made: its arrays no
        longer move */
     SyntaxContext syntax;
@@ -32,21 +34,35 @@ struct Analysis::State {
     DeclarationRules declarations;
 };
 
+/* Context::define_function */
+static Checked define_function(Context &context, Function function)
+{
+    return TemplateRules(context).define(function);
+}
+
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
-                   const Parser &parser, int errfd, bool statistics)
+                   const Parser &parser, DiagnosticConsumer &diagnostics,
+                   int errfd, bool statistics)
     : state(tree, tokens, parser, errfd, statistics)
 {
+    (*state).context.define_function = define_function;
+    (*state).context.severities_from(diagnostics);
 }
 
 Analysis::~Analysis() = default;
 
-uint32_t Analysis::finish(Optional<cc::Context &> unit)
+uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
 {
     State &s = *state;
     SyntaxScope views(s.syntax);
     Measurement analysis(s.statistics);
     s.declarations.translation_unit(
         syntax::TranslationUnit(SyntaxRef(s.tree.root)));
+    if (auto unread = s.parser.unread_attribute)
+        s.context.not_yet(SyntaxElement::from_token(*unread),
+                          "dcl.attr.grammar",
+                          "the arguments of an attribute the parser passes "
+                          "over");
     analysis.stop();
     if (s.statistics)
         s.context.print_statistics(s.errfd, analysis);
@@ -54,11 +70,30 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit)
         return s.context.errors();
     BackEnd back_end(*unit);
     Lowering lowering(s.context, back_end);
-    lowering.translation_unit();
+    lowering.translation_unit(main_path);
     if (s.statistics)
         dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));
     return s.context.errors();
+}
+
+void Analysis::write_claims(Claims wanted, common::Buffer *out)
+{
+    Context &context = (*state).context;
+    if (wanted.declarations) {
+        common::buffer_string_append(out, "#cxx-dump declaration-claims\n");
+        context.write_declaration_claims(out);
+    }
+    if (wanted.lookups) {
+        common::buffer_string_append(out, "#cxx-dump lookup-claims\n");
+        context.write_lookup_claims(out);
+        common::buffer_string_append(out, "#cxx-dump declared-places\n");
+        context.write_declared_places(out);
+    }
+    if (wanted.layouts) {
+        common::buffer_string_append(out, "#cxx-dump layout-claims\n");
+        context.write_layout_claims(out);
+    }
 }
 
 } // namespace cplusplus::sema2

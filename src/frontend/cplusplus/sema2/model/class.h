@@ -15,6 +15,11 @@
 namespace cplusplus::sema2
 {
 
+/* [abi:non-trivial-parameters]: how an object of a class is passed and
+   returned: by its bytes or through memory; Unsettled: its copy and move
+   members were not looked at; Unknown: no rule here says ([impl.clang]) */
+enum class ClassCalls : uint8_t { Unsettled, Trivial, Nontrivial, Unknown };
+
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
     Class,
@@ -23,6 +28,7 @@ enum class ClassKey : uint8_t {
 };
 
 class Class;
+class Closure;
 
 /* [class.derived]/2: a direct base class of a class, its access
    ([class.access.base]) and its offset ([abi:class-types]) */
@@ -39,6 +45,17 @@ struct LaidOutClass {
     bool pod_for_layout = false;
     /* an empty class subobject in it (itself included) */
     bool holds_empty = false;
+    /* nvsize(C), nvalign(C): without its virtual bases */
+    uint64_t nonvirtual_size = 0;
+    uint32_t nonvirtual_alignment = 0;
+};
+
+/* [class.dtor]/16: what a virtual destructor calls to free the object.  No
+   `function`: the implicitly declared global one with these parameters,
+   which takes a std::align_val_t the program has not declared */
+struct DestructorDeallocation {
+    Optional<Function> function;
+    UsualParameters parameters;
 };
 
 /* a class's direct base classes, in the order of its base-clause (a range
@@ -109,27 +126,46 @@ class Class : public Declaration
     }
     /* [class.mem]/1: the region of its member-specification */
     Scope members() const;
+    /* [expr.prim.lambda.closure]/1: the lambda-expression's record, of a
+       closure type (closure.h) */
+    Optional<Closure> closure() const;
+    bool is_closure() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/1: a specialization's: the class its definition was
        instantiated from, the primary's or a partial specialization's
        (none: not instantiated) */
     Optional<Class> instantiation_pattern() const;
+    /* [temp.class.spec.mfunc]/1: the arguments of the template that class
+       is the pattern of: a partial specialization's deduced ones, else the
+       specialization's own */
+    Specialization instantiation_arguments() const;
     /* [temp.inst]/2: its instantiated definition's state */
     Instantiation instantiation() const;
     Explicitly explicitly() const;
     /* [class.friend]/1: `d` is a friend of it */
     bool is_friend(Declaration d) const;
+    /* a friend is a specialization of the class template of pattern `c` */
+    bool befriends_specialization_of(Class c) const;
     /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
        Context::next_hidden_friend) */
     Optional<FriendIndex> first_friend() const;
+    /* the friend at `cursor` (first_friend() to begin with), which moves to
+       the next */
+    Optional<Declaration> next_friend(Optional<FriendIndex> &cursor) const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
+    /* whether a member-declaration failed: a name not found in the class may
+       be its (no second error then) */
+    bool has_lost_members() const;
     /* [class.access]: the accesses its non-static data members have, as
        MemberAccess bits */
     uint8_t data_member_access() const;
     /* [class.prop]/3: a standard-layout class (once it is complete) */
     bool is_standard_layout() const;
+    /* [class.mem]/10: a non-static data member of it has a default member
+       initializer (analysed or not) */
+    bool has_default_member_initializer() const;
     /* [class.default.ctor]/3: its default constructor is trivial: no
        default member initializer, in it or in a member of class type */
     bool has_trivial_default_constructor() const;
@@ -142,6 +178,7 @@ class Class : public Declaration
         Type type;
         Location where;
         MemberAccess access{};
+        bool virtual_ = false;
         uint32_t position = 0;
     };
     DependentBase dependent_base(uint32_t i) const;
@@ -153,60 +190,113 @@ class Class : public Declaration
     struct BaseSubobjects {
         uint32_t count = 0;
         uint64_t first_offset = 0;
+        /* [class.mi]/4: the virtual base class the first one is in (or
+           is): `first_offset` is then its offset within that base, whose
+           own place the most derived class decides */
+        Optional<DeclarationIndex> virtual_base;
     };
     BaseSubobjects find_base(Class base) const;
+    /* [class.mi]/4: its virtual base classes, direct and indirect, each
+       once, depth first; their offsets are a complete object's */
+    BaseList virtual_bases() const;
+    /* ... `base` among them */
+    Optional<BaseClass> virtual_base(Class base) const;
+    bool has_virtual_bases() const
+    {
+        return !virtual_bases().empty();
+    }
+    /* [abi:definitions]: a dynamic class: its objects have a virtual table
+       pointer, for a virtual function or a virtual base class of it or of
+       its bases */
+    bool is_dynamic() const
+    {
+        return is_polymorphic() || has_virtual_bases();
+    }
     bool derives_from(Class base) const
     {
         return find_base(base).count != 0;
     }
     /* [class.ctor]: it declares a constructor (and so no implicit default
        constructor, [class.default.ctor]/1) */
+    /* (inherited ones too, [class.inhctor.init]) */
     bool has_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
+    /* [over.match]: it declares more than one: which is called, if any, is
+       overload resolution's to say
+       (SpecialMemberRules::selected_default_constructor) */
+    bool has_several_default_constructors() const;
     /* [class.default.ctor]/4: default-initialization does what the
        implicit default constructor does: none is declared, or the declared
        one is defaulted ([dcl.fct.def.default]/5) */
     bool default_constructor_is_implicit() const;
+    /* the call of its default constructor, analysed where an object is
+       default-initialized, with its default arguments
+       ([dcl.fct.default]); none: no use of it was, or it does what the
+       implicit one does */
+    Optional<Expression> default_construction() const;
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
     bool declares_copy_constructor() const;
     /* [dcl.init.aggr]/1: an aggregate class (no virtual function is
        analysed yet) */
     bool is_aggregate() const;
-    /* [class.copy.ctor]/6: "If the class definition declares a move
-       constructor ..., the implicitly declared copy constructor is defined
-       as deleted": that move constructor, when it declares no copy
-       constructor */
-    Optional<Function> deleting_move_constructor() const;
-    /* [class.copy.ctor]/11: its copy constructor is not trivial */
+    /* [over.ass]/1: it declares an operator= or a template of one */
+    bool declares_assignment() const;
+    /* its destructor or one it calls is deleted or not public */
+    bool has_restricted_destructor() const;
+    /* SpecialMemberRules::is_plain's answer, once asked */
+    Optional<bool> is_plain() const;
+    /* [special]/1: its implicit copy and move members are declared
+       (SpecialMemberRules::declare_copies) */
+    bool copies_declared() const;
+    /* [class.copy.ctor]/11: its copy constructor may be other than
+       trivial: it declares one, or a base's or member's may be */
     bool has_nontrivial_copy() const;
     /* [class.dtor]: its declared destructor */
     Optional<Function> destructor() const;
     /* [class.dtor]/10: its declared destructor when user-provided (none:
        the implicit one is called, or the defaulted one, defined as it) */
     Optional<Function> provided_destructor() const;
+    /* [class.dtor]/16: the deallocation function its virtual destructor
+       calls for a delete-expression, chosen where the destructor is defined
+       (none: no virtual destructor of it is defined here) */
+    Optional<DestructorDeallocation> deallocation() const;
+    /* [class.dtor]/7: its defaulted virtual destructor is deleted, for want
+       of a deallocation function to call */
+    bool lacks_deallocation() const;
+    /* [abi:rtti-layout]: the run-time library's __fundamental_type_info */
+    bool is_fundamental_type_info() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual
        function is called a polymorphic class" */
     bool is_polymorphic() const;
+    /* [class.abstract]/4: an abstract class (once it is complete) */
+    bool is_abstract() const;
+    /* [class.dtor]/13: its virtual destructor's first slot, of a declared
+       one or of the implicit one a base's makes virtual (once it is
+       complete) */
+    Optional<uint32_t> virtual_destructor_slot() const;
     /* [class.pre]/5: marked with the class-virt-specifier final */
     bool is_final() const;
     /* [dcl.init]/7: a const object of it may be default-initialized */
     bool is_const_default_constructible() const;
+    bool has_default_constructor_template() const;
     /* [abi:vtable-components]: the virtual function pointers its virtual
        table has */
     uint32_t vtable_functions() const;
-    /* [abi:class-types]: its primary base class, the first base when that
-       one is polymorphic (sema2 refuses a polymorphic base after it) */
+    /* [abi:class-types]: its primary base class, whose virtual table
+       pointer is its own: the first non-virtual dynamic base, or a nearly
+       empty virtual one */
     Optional<Class> primary_base() const;
+    bool primary_base_is_virtual() const;
+    /* ... the virtual base class its chain of primary bases ends in */
+    Optional<Class> primary_virtual_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
-       purposes of calls: passed and returned through memory */
-    bool is_nontrivial_for_calls() const
-    {
-        return has_nontrivial_copy() || has_nontrivial_destructor();
-    }
+       purposes of calls: passed and returned through memory; none: its
+       copy and move members were not looked at */
+    Optional<bool> is_nontrivial_for_calls() const;
     /* [abi:class-types]: its data size (dsize: its size less tail padding
        another class may reuse; its size when a POD for layout) */
     uint64_t data_size() const;
@@ -215,17 +305,43 @@ class Class : public Declaration
     /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
        member, and only empty base classes */
     bool is_empty() const;
+    bool has_overlapping_members() const;
+    /* [class.union]: how many union objects one of it has, itself, its
+       bases' and its members' (constant evaluation keeps the active member
+       of each) */
+    uint32_t union_objects() const;
+    /* [class.union.anon]/1: "it defines an unnamed type and an unnamed
+       object of that type called an anonymous union object" (or an
+       anonymous struct's, [impl.clang]): the non-static data
+       member or variable that is; none for another class */
+    Optional<Declaration> anonymous_object() const;
+    /* the class whose member a member of it is by name: itself, or, of an
+       anonymous union that is a member, the enclosing class; the offset of
+       an object of it in one of that class */
+    Class enclosing_named() const;
+    uint64_t offset_in_named() const;
+    /* [class.union.anon]/1: it is the anonymous union (or struct) `object`,
+       declared after it */
+    void become_anonymous(Context &context, Declaration object) const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+    /* [abi:class-types]: nvsize and nvalign: what it takes as a base class
+       subobject, its virtual bases being the most derived class's */
+    uint64_t nonvirtual_size() const;
+    uint32_t nonvirtual_alignment() const;
     /* [abi:class-types]: an empty class subobject in it, itself included
        (once laid out) */
     bool holds_empty() const;
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
-    void instantiate_from(Context &context, Class pattern);
+    void instantiate_from(Context &context, Class pattern,
+                          Optional<Specialization> arguments);
+    /* [temp.expl.spec]/5: the class-key of an explicit specialization's
+       definition, of a class named before it */
+    void defined_with(Context &context, ClassKey key);
     /* [temp.dep.type]: a pattern's dependent bases, one run */
     void
     add_dependent_bases(Context &context,
@@ -244,6 +360,9 @@ struct BaseClass {
     Class base;
     Location where;
     MemberAccess access{};
+    /* [class.mi]/4: a virtual base class (its offset is in the class's
+       virtual_bases(), not here) */
+    bool virtual_ = false;
     uint64_t offset = 0;
     /* (its record: for the context's placement alone) */
     BaseIndex record;
@@ -253,6 +372,25 @@ struct BaseClass {
 };
 
 /* [class.mem]/3: a non-static data member */
+/* [dcl.pre]/6: a static_assert kept in a class template: its condition and
+   its declaration's syntax node */
+struct MemberAssertion {
+    Expression condition;
+    uint32_t written = 0;
+};
+
+/* [namespace.udecl]/1: a class template's `using typename_opt Q::name` */
+struct BaseUsing {
+    /* the class Q names, a dependent type or one known in the template */
+    Type qualifier;
+    /* /20: with the keyword typename: the name is a typedef-name's */
+    bool typename_ = false;
+    /* /16: it names Q's constructors ([class.inhctor.init]) */
+    bool constructors = false;
+    /* the base was known: what it introduces is in the scope already */
+    bool resolved = false;
+};
+
 class DataMember : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(DataMember)
@@ -272,8 +410,30 @@ class DataMember : public Declaration
        bit) */
     uint8_t bit_width() const;
     uint8_t bit_shift() const;
+    /* [class.union.anon]/1: the anonymous union (or struct) it is the object
+       of */
+    Optional<Class> anonymous_class() const;
+    /* [intro.object]/7: "a non-static data member of class type declared
+       with the no_unique_address attribute" is potentially-overlapping:
+       others may lie in its tail padding, or in all of an empty one */
+    bool is_overlapping() const;
+    void mark_overlapping(Context &context) const;
+    /* [ext:gnu_attributes]: a bit-field of a packed class, packed or aligned
+       itself, or under #pragma pack: at any bit, so that its bits may be in more
+       bytes than its type's; offset() is its first byte then */
+    bool is_packed_bit_field() const;
+    /* [class.dtor]/14: a destructor destroys the "non-variant" members:
+       nothing of an anonymous union */
+    bool is_anonymous_union() const;
+    /* [class.union.anon]/4: it, or a member of the anonymous union or struct it
+       is, has a default member initializer */
+    bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [temp.inst]/3: of a specialization's member, whether it is still its
+       template's (Used), made when an initialization first uses it
+       (TemplateRules::member_initializer) */
+    Instantiation initializer_instantiation() const;
     /* [dcl.array]/1: its type with every array bound taken off: what each
        of its elements is (its type itself when not an array) */
     Type element_type() const;
@@ -297,5 +457,12 @@ class DataMember : public Declaration
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */
 Optional<DataMember> designated_bit_field(Expression lvalue);
+/* ... a data member declared with a typedef-name of another alignment than
+   its type's (SymbolAttributes::alias_alignment) */
+bool designates_realigned(Expression lvalue);
+
+/* [ext:gnu_vector_size]: the glvalue designates a lane, which no reference
+   is bound to */
+bool designates_lane(Expression glvalue);
 
 } // namespace cplusplus::sema2

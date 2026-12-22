@@ -1,3 +1,1 @@
-sema2-address-indirection-not-yet.cpp:6:18: error: -fsema2 does not analyse a name of anything but a variable or one function yet [expr.prim.id.unqual]
-sema2-address-indirection-not-yet.cpp:7:21: error: -fsema2 does not analyse an address constant yet [expr.const]
-sema2-address-indirection-not-yet.cpp:9:22: error: -fsema2 does not analyse a qualification conversion through an array yet [conv.qual]
+sema2-address-indirection-not-yet.cpp:8:22: error: -fsema2 does not analyse a qualification conversion through an array yet [conv.qual]

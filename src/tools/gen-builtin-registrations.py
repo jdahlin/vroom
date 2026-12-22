@@ -256,6 +256,7 @@ SEMA2_BUILTINS = (
      {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'}, 1),
     ('MulOverflow', 'MulOverflow', '__builtin_mul_overflow', 'bool(...)',
      {'NoThrow', 'CustomTypeChecking', 'Constexpr'}, 3),
+    ('Abs', 'Abs', '__builtin_abs', 'int(int)', {'NoThrow', 'Const'}, None),
     ('Abs', 'LAbs', '__builtin_labs', 'long int(long int)',
      {'NoThrow', 'Const'}, None),
     ('Abs', 'LLAbs', '__builtin_llabs', 'long long int(long long int)',
@@ -266,35 +267,281 @@ SEMA2_BUILTINS = (
      None),
     ('Fabs', 'Fabsl', '__builtin_fabsl', 'long double(long double)',
      {'NoThrow', 'Const'}, None),
+    ('CoroResume', 'CoroutineResume', '__builtin_coro_resume', 'void(void*)',
+     set(), None),
+    ('CoroDestroy', 'CoroutineDestroy', '__builtin_coro_destroy',
+     'void(void*)', set(), None),
+    ('CoroDone', 'CoroutineDone', '__builtin_coro_done', 'bool(void*)',
+     {'NoThrow'}, None),
+    ('CoroPromise', 'CoroutinePromise', '__builtin_coro_promise',
+     'void*(void*, _Constant int, _Constant bool)', {'NoThrow'}, None),
+    ('CoroNoop', 'CoroutineNoop', '__builtin_coro_noop', 'void*()',
+     {'NoThrow'}, None),
 )
 # the records that alias a library function, and its header
 SEMA2_ALIASES = {
-    'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
+    'abs': 'stdlib.h', 'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
     'fabs': 'math.h', 'fabsf': 'math.h', 'fabsl': 'math.h',
 }
 # the builtins that are calls of the C library's function of the same name
 SEMA2_ALIASES |= dict.fromkeys(
     ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
-                 'strlen', 'labs', 'llabs')
-SEMA2_TYPES = {
-    'bool': 'Bool',
-    'int': 'Int',
-    'long int': 'LongInt',
-    'long long int': 'LongLongInt',
-    'float': 'Float',
-    'double': 'Double',
-    'long double': 'LongDouble',
-    'size_t': 'Size',
-    'void*': 'VoidPointer',
-    'void const*': 'ConstVoidPointer',
-    'char const*': 'ConstCharPointer',
+                 'strlen', 'abs', 'labs', 'llabs')
+SEMA2_BASES = {
+    'void': 'Void', 'bool': 'Bool', 'char': 'Char',
+    'signed char': 'SignedChar', 'unsigned char': 'UnsignedChar',
+    'short': 'ShortInt', 'unsigned short': 'UnsignedShortInt',
+    'int': 'Int', 'unsigned int': 'UnsignedInt', 'long int': 'LongInt',
+    'unsigned long int': 'UnsignedLongInt', 'long long int': 'LongLongInt',
+    'unsigned long long int': 'UnsignedLongLongInt',
+    'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
+    'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
+    'long double': 'LongDouble', 'size_t': 'Size',
 }
+# The rest of what sema2 implements: Clang's record and the BuiltinId of its
+# rule and lowering.  The signature is the record's; of a custom-checked one
+# the least and most arguments follow.
+SEMA2_FAMILIES = {
+    'Clz': ('Clz',), 'Ctz': ('Ctz',), 'Popcount': ('Popcount',),
+    'Parity': ('Parity',), 'FFS': ('Ffs',), 'Clrsb': ('Clrsb',),
+    'BSwap': ('Bswap',), 'Bitreverse': ('Bitreverse',),
+    'RotateLeft': ('RotateLeft',), 'RotateRight': ('RotateRight',),
+    'Trap': ('Trap',), 'Unreachable': ('Trap',), 'VerboseTrap': ('Trap',),
+    'Debugtrap': ('Debugtrap',), 'Assume': ('Assume',),
+    'AssumeSeparateStorage': ('Discard',),
+    'BuiltinAssumeDereferenceable': ('Discard',), 'Prefetch': ('Discard',),
+    'ExpectWithProbability': ('Expect',),
+    'BuiltinReturnAddress': ('ReturnAddress',),
+    'FrameAddress': ('FrameAddress',), 'ExtractReturnAddr': ('Expect',),
+    'BuiltinSetjmp': ('Setjmp',), 'BuiltinLongjmp': ('Longjmp',),
+    'HugeVal': ('Infinity',), 'Inf': ('Infinity',),
+    'Nan': ('QuietNan',), 'Nans': ('SignalingNan',),
+    'Addc': ('AddCarry',), 'Subc': ('SubCarry',),
+    'SaddOverflow': ('AddOverflow',), 'UaddOverflow': ('AddOverflow',),
+    'SsubOverflow': ('SubOverflow',), 'UsubOverflow': ('SubOverflow',),
+    'SmulOverflow': ('MulOverflow',), 'UmulOverflow': ('MulOverflow',),
+    'AddOverflow': ('AddOverflow', 3, 3), 'SubOverflow': ('SubOverflow', 3, 3),
+    'Clzg': ('Clzg', 1, 2), 'Ctzg': ('Ctzg', 1, 2),
+    'BSwapg': ('Bswapg', 1, 1), 'Bitreverseg': ('Bitreverseg', 1, 1),
+    'IsNan': ('IsNan', 1, 1), 'IsInf': ('IsInf', 1, 1),
+    'IsFinite': ('IsFinite', 1, 1), 'IsNormal': ('IsNormal', 1, 1),
+    'IsSubnormal': ('IsSubnormal', 1, 1), 'IsZero': ('IsZero', 1, 1),
+    'IsSignaling': ('IsSignaling', 1, 1), 'IsInfSign': ('IsInfSign', 1, 1),
+    'Signbit': ('Signbit', 1, 1), 'IsFPClass': ('IsFpClass', 2, 2),
+    'FPClassify': ('FpClassify', 6, 6),
+    'IsGreater': ('IsGreater', 2, 2),
+    'IsGreaterEqual': ('IsGreaterEqual', 2, 2), 'IsLess': ('IsLess', 2, 2),
+    'IsLessEqual': ('IsLessEqual', 2, 2),
+    'IsLessGreater': ('IsLessGreater', 2, 2),
+    'IsUnordered': ('IsUnordered', 2, 2),
+    'AlignUp': ('AlignUp', 2, 2), 'AlignDown': ('AlignDown', 2, 2),
+    'IsAligned': ('IsAligned', 2, 2), 'Launder': ('Launder', 1, 1),
+    'ClearPadding': ('ClearPadding', 1, 1),
+    'BuiltinAssumeAligned': ('AssumeAligned', 2, 3),
+    'BuiltinClassifyType': ('ClassifyType', 1, 1),
+    'GetVtablePointer': ('GetVtablePointer', 1, 1),
+    'ObjectSize': ('ObjectSize',), 'DynamicObjectSize': ('ObjectSize',),
+    'VaStart': ('VaStart', 1, 2), 'BuiltinVaStart': ('VaStart', 1, 2),
+    'BuiltinStdargStart': ('VaStart', 1, 2),
+    'BuiltinC23VaStart': ('VaStart', 1, 255),
+    'VaEnd': ('VaEnd', 1, 1), 'VaCopy': ('VaCopy', 2, 2),
+    'AtomicThreadFence': ('ThreadFence',), 'SyncSynchronize': ('ThreadFence',),
+    'AtomicSignalFence': ('ThreadFence',),
+    'C11AtomicThreadFence': ('ThreadFence',),
+    'C11AtomicSignalFence': ('ThreadFence',),
+    'AtomicAlwaysLockFree': ('AlwaysLockFree',),
+    'AtomicIsLockFree': ('IsLockFree',),
+    'C11AtomicIsLockFree': ('IsLockFree',),
+}
+SEMA2_FAMILIES |= {
+    'Stdc' + name: ('Stdc' + name, 1, 1)
+    for name in ('BitCeil', 'BitFloor', 'BitWidth', 'CountOnes', 'CountZeros',
+                 'FirstLeadingOne', 'FirstLeadingZero', 'FirstTrailingOne',
+                 'FirstTrailingZero', 'HasSingleBit', 'LeadingOnes',
+                 'LeadingZeros', 'TrailingOnes', 'TrailingZeros')
+}
+SEMA2_FAMILIES |= {'StdcRotateLeft': ('StdcRotateLeft', 2, 2),
+                   'StdcRotateRight': ('StdcRotateRight', 2, 2)}
+# the atomics: their operations by record, and which argument is what
+# (atomic-builtins.cpp): GNU's of a plain object, by value or through
+# pointers, C11's of an _Atomic one, the older __sync_ ones
+SEMA2_FAMILIES |= {
+    f'AtomicFetch{op}': (f'AtomicFetch{op}', 3, 3)
+    for op in ('Add', 'Sub', 'And', 'Or', 'Xor', 'Nand', 'Min', 'Max')
+}
+SEMA2_FAMILIES |= {
+    f'Atomic{op}Fetch': (f'Atomic{op}Fetch', 3, 3)
+    for op in ('Add', 'Sub', 'And', 'Or', 'Xor', 'Nand', 'Min', 'Max')
+}
+SEMA2_FAMILIES |= {
+    'AtomicLoadN': ('AtomicLoadN', 2, 2), 'AtomicLoad': ('AtomicLoad', 3, 3),
+    'AtomicStoreN': ('AtomicStoreN', 3, 3),
+    'AtomicStore': ('AtomicStore', 3, 3),
+    'AtomicExchangeN': ('AtomicExchangeN', 3, 3),
+    'AtomicExchange': ('AtomicExchange', 4, 4),
+    'AtomicCompareExchangeN': ('AtomicCompareExchangeN', 6, 6),
+    'AtomicCompareExchange': ('AtomicCompareExchange', 6, 6),
+    'AtomicTestAndSet': ('AtomicTestAndSet', 2, 2),
+    'AtomicClear': ('AtomicClear', 2, 2),
+    'SyncSwap': ('SyncSwap', 2, 255),
+    'SyncValCompareAndSwap': ('SyncValCompareAndSwap', 3, 255),
+    'SyncBoolCompareAndSwap': ('SyncBoolCompareAndSwap', 3, 255),
+    'SyncLockTestAndSet': ('SyncLockTestAndSet', 2, 255),
+    'SyncLockRelease': ('SyncLockRelease', 1, 255),
+}
+SEMA2_FAMILIES |= {
+    record: (record, 2, 255)
+    for op in ('Add', 'Sub', 'And', 'Or', 'Xor', 'Nand')
+    for record in (f'SyncFetchAnd{op}', f'Sync{op}AndFetch')
+}
+SEMA2_FAMILIES |= {'SyncFetchAndMin': ('SyncFetchAndMin',),
+                   'SyncFetchAndMax': ('SyncFetchAndMax',),
+                   'SyncFetchAndUMin': ('SyncFetchAndMin',),
+                   'SyncFetchAndUMax': ('SyncFetchAndMax',)}
+# clang's operations on vectors, lane by lane or over the lanes, most of them
+# of scalars too (vector-builtins.cpp)
+SEMA2_FAMILIES |= {
+    'ShuffleVector': ('ShuffleVector', 2, 255),
+    'NontemporalStore': ('NontemporalStore', 2, 2),
+    'NontemporalLoad': ('NontemporalLoad', 1, 1),
+    'NondetermenisticValue': ('NondeterministicValue', 1, 1),
+    'ElementwiseFma': ('ElementwiseFma', 3, 3),
+    'ElementwiseFshl': ('ElementwiseFshl', 3, 3),
+    'ElementwiseFshr': ('ElementwiseFshr', 3, 3),
+    'ElementwiseCtlz': ('ElementwiseClzg', 1, 2),
+    'ElementwiseCttz': ('ElementwiseCtzg', 1, 2),
+}
+SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 1, 1)
+                   for op in ('Abs', 'Bitreverse', 'Popcount', 'Sqrt')}
+SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 2, 2)
+                   for op in ('Max', 'Min', 'AddSat', 'SubSat')}
+SEMA2_FAMILIES |= {f'Reduce{op}': (f'Reduce{op}', 1, 1)
+                   for op in ('Add', 'Mul', 'And', 'Or', 'Xor', 'Max', 'Min')}
+# (a sized form's record is the generic one's name and N; the size is in the
+# spelling's end)
+SEMA2_SIZED = {'Sync' + name for name in (
+    'Swap', 'ValCompareAndSwap', 'BoolCompareAndSwap', 'LockTestAndSet',
+    'LockRelease')} | {
+    record for record in SEMA2_FAMILIES if record.startswith('Sync')}
+# the library's functions of a name of their own
+SEMA2_LIBRARY_NAMES = {'BuiltinCharMemchr': 'memchr',
+                       'BuiltinMemcpyInline': 'memcpy',
+                       'BuiltinMemsetInline': 'memset'}
+SEMA2_MOST_PARAMETERS = 6
+
+
+def sema2_type(text):
+    """a type of a prototype: BuiltinType's initializer, None: one sema2 does
+    not declare"""
+    text = re.sub(r'\b(restrict|_Constant)\b', '', text).strip()
+    match = re.fullmatch(r'([a-z_0-9 ]*?)((?: const| volatile)*)\s*(\**)'
+                         r'( const)?', ' '.join(text.split()))
+    if not match or match[1].strip() not in SEMA2_BASES:
+        return None
+    base = SEMA2_BASES[match[1].strip()]
+    pointee = [f'.{word}_ = true' for word in ('const', 'volatile')
+               if word in match[2] and match[3]]
+    fields = [f'.base = BuiltinBase::{base}']
+    if match[3]:
+        fields.append(f'.pointers = {len(match[3])}')
+    return 'BuiltinType{' + ', '.join(fields + pointee) + '}'
+
+
+def sema2_signature(prototype):
+    """the result, the parameters and whether an ellipsis ends them"""
+    result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
+                                      prototype).groups()
+    parameters = [p.strip() for p in parameters.split(',') if p.strip()]
+    variadic = parameters[-1:] == ['...']
+    if variadic:
+        parameters.pop()
+    types = [sema2_type(p) for p in (result, *parameters)]
+    if None in types or len(parameters) > SEMA2_MOST_PARAMETERS:
+        return None
+    return types[0], types[1:], variadic
+
+
+def sema2_folded(reader):
+    """the spellings whose calls C++'s constant expressions evaluate"""
+    text = (SRC / 'include/frontend/builtin-fold.inc').read_text()
+    return (set(re.findall(r'^BUILTIN_FOLD\("(\w+)", \w+, '
+                           r'VFOLD_(?:CXX|BOTH)\)', text, re.M)) |
+            set(re.findall(r'INTEGER_BUILTIN\("(\w+)"',
+                           generate_integer(reader))))
+
+
+def sema2_row(row, id_, custom, library):
+    attributes = row['attributes']
+    prototype = row['prototype_template']
+    if row['type_substitution']:
+        prototype = re.sub(r'\bT\b', row['type_substitution'], prototype)
+    if custom:
+        fields = [f'.least = {custom[0]}', f'.most = {custom[1]}']
+    else:
+        signature = sema2_signature(prototype)
+        if not signature:
+            return None
+        returns, types, variadic = signature
+        most = 255 if variadic else len(types)
+        fields = [f'.returns = {returns}']
+        if types:
+            fields.append('.parameters = {{' + ', '.join(types) + '}}')
+        fields += [f'.least = {len(types)}', f'.most = {most}']
+    for attribute, field in (('NoThrow', 'nothrow'),
+                             ('Constexpr', 'constexpr_'),
+                             ('CustomTypeChecking', 'custom_checked'),
+                             ('UnevaluatedArguments', 'unevaluated'),
+                             ('NoReturn', 'noreturn_')):
+        if (attribute in attributes or
+                (custom and field == 'custom_checked')):
+            fields.append(f'.{field} = true')
+    if library:
+        fields.append(f'.library = "{library}"')
+    return (row['spelling'],
+            f'    BuiltinDescriptor{{.spelling = "{row["spelling"]}", '
+            f'.id = BuiltinId::{id_}, ' + ', '.join(fields) + '},')
+
+
+def sema2_families(rows, taken):
+    """the rows of SEMA2_FAMILIES and of the C library's functions"""
+    made = {}
+    for row in rows:
+        name = row['spelling']
+        record = row['record']
+        if (name in taken or name in made or row['features'] or
+                not re.match('__(builtin|atomic|sync|c11_atomic)_', name)):
+            continue
+        library = ''
+        if record.startswith('Sync') and record[:-1] in SEMA2_SIZED:
+            record = record[:-1]
+        if record.startswith('C11AtomicFetch') or record in (
+                'C11AtomicLoad', 'C11AtomicStore', 'C11AtomicExchange',
+                'C11AtomicInit', 'C11AtomicCompareExchangeStrong',
+                'C11AtomicCompareExchangeWeak'):
+            continue
+        if record in SEMA2_FAMILIES:
+            id_, *custom = SEMA2_FAMILIES[record]
+        elif 'CustomTypeChecking' in row['attributes']:
+            continue
+        else:
+            library = row['alias_of'] or SEMA2_LIBRARY_NAMES.get(record, '')
+            if (not library and
+                    'FunctionWithBuiltinPrefix' in row['attributes']):
+                library = name.removeprefix('__builtin_')
+            if not library:
+                continue
+            id_, custom = 'Library', []
+        entry = sema2_row(row, id_, custom, library)
+        if entry:
+            made[name] = entry
+    return list(made.values())
 
 
 def generate_sema2(reader):
     by_record = {}
-    for row in read_table(reader, 'Builtins.td'):
+    records = read_table(reader, 'Builtins.td')
+    for row in records:
         by_record.setdefault(row['record'], []).append(row)
     rows = []
     for record, id_, name, prototype, attributes, custom in SEMA2_BUILTINS:
@@ -317,33 +564,38 @@ def generate_sema2(reader):
             raise ValueError(f'{record}: its contract changed')
         if (custom is not None) != ('CustomTypeChecking' in row['attributes']):
             raise ValueError(f'{record}: arity and CustomTypeChecking disagree')
-        result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
-                                          prototype).groups()
-        parameters = [p.strip() for p in parameters.split(',') if p.strip()]
-        if custom is None:
-            returns = SEMA2_TYPES[result.strip()]
-            types = [SEMA2_TYPES[p] for p in parameters]
-            count = len(types)
-        else:
-            returns, types, count = 'None', [], custom
-        # (BuiltinDescriptor holds three)
-        if len(types) > 3:
-            raise ValueError(f'{record}: more than three parameters')
-        types += ['None'] * (3 - len(types))
-        flags = [str(a in attributes).lower() for a in
-                 ('NoThrow', 'Constexpr', 'CustomTypeChecking',
-                  'UnevaluatedArguments')]
-        rows.append(
-            f'    BuiltinDescriptor{{"{name}", BuiltinId::{id_}, '
-            f'BuiltinType::{returns},\n'
-            f'                      {{BuiltinType::{types[0]}, '
-            f'BuiltinType::{types[1]}, BuiltinType::{types[2]}}},\n'
-            f'                      {count}, {", ".join(flags)}, "{library}"}},')
+        arity = None if custom is None else (custom, custom)
+        entry = sema2_row(row, id_, arity, library)
+        if not entry:
+            raise ValueError(f'{record}: a type sema2 does not declare')
+        rows.append(entry)
+    # (a keyword's operator, a function of the va_list to the lowering)
+    rows.append(('__builtin_va_arg',
+                 '    BuiltinDescriptor{.spelling = "__builtin_va_arg", '
+                 '.id = BuiltinId::VaArg, .least = 1, .most = 1, '
+                 '.custom_checked = true},'))
+    rows += sema2_families(records, {name for name, _ in rows})
+    x86_rows = sema2_x86_rows(reader)
+    # (in order of their spellings, which a call's name is looked up by)
+    folded = sema2_folded(reader)
+    rows = [text.removesuffix('},') +
+            (', .folded = true' if name in folded else '') +
+            (', .atomic = true' if re.match('__(atomic|sync)_', name) and
+             'LockFree' not in text else '') + '},'
+            for name, text in sorted(rows)]
+    operations = ''.join(f'    {name},\n' for name in dict.fromkeys(
+        (*SEMA2_X86_OPERATIONS.values(), 'ExtractLane', 'InsertLane',
+         *SEMA2_X86_HEADER_OPERATIONS)))
+    ids = ['Library', *(entry[1] for entry in SEMA2_BUILTINS)]
+    ids += ['VaArg', 'X86']
+    ids += (family[0] for family in SEMA2_FAMILIES.values())
+    ids = list(dict.fromkeys(ids))
     # (BuiltinId is uint8_t, None its first)
-    if len(SEMA2_BUILTINS) > 255:
+    if len(ids) > 255:
         raise ValueError('more builtins than BuiltinId holds')
-    ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
-    types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
+    ids = ''.join(f'    {name},\n' for name in ids)
+    bases = ''.join(f'    {name},\n'
+                    for name in dict.fromkeys(SEMA2_BASES.values()))
     return f'''{GENERATED}
 /* sema2's builtins, from Clang's records: identity, signature and
    attributes.  Checking, evaluation and lowering are handwritten. */
@@ -355,36 +607,173 @@ def generate_sema2(reader):
 namespace cplusplus::sema2
 {{
 
-/* None: a function the program declares; the rest in builtin_table's order */
+/* what a builtin is: its rule, evaluation and lowering, of one or several
+   spellings.  None: a function the program declares; Library: the C
+   library's function `library` */
 enum class BuiltinId : uint8_t {{
     None,
 {ids}}};
 
-/* None: of a custom-checked builtin */
-enum class BuiltinType : uint8_t {{
+/* UnsignedInt64: the target's uint64_t */
+enum class BuiltinBase : uint8_t {{
+{bases}}};
+
+struct BuiltinType {{
+    BuiltinBase base = BuiltinBase::Void;
+    uint8_t pointers = 0;
+    /* of what a pointer points to */
+    bool const_ = false;
+    bool volatile_ = false;
+}};
+
+/* what the lowering makes of an x86-64 instruction's builtin, or of a
+   function <immintrin.h> only declares.  None: no operation of its own, the
+   back end's code for the builtin's spelling */
+enum class X86Operation : uint8_t {{
     None,
-{types}}};
+{operations}}};
 
 struct BuiltinDescriptor {{
     const char *spelling;
     BuiltinId id;
-    BuiltinType returns;
-    std::array<BuiltinType, 3> parameters;
-    uint8_t arguments;
-    bool nothrow;
-    bool constexpr_;
-    bool custom_checked;
-    bool unevaluated;
+    /* (of a custom-checked one the rule's) */
+    BuiltinType returns = {{}};
+    std::array<BuiltinType, {SEMA2_MOST_PARAMETERS}> parameters = {{}};
+    /* its arguments: more than `least` are passed to an ellipsis */
+    uint8_t least = 0;
+    uint8_t most = 0;
+    bool nothrow = false;
+    bool constexpr_ = false;
+    bool custom_checked = false;
+    bool unevaluated = false;
+    bool noreturn_ = false;
     /* the C library's function it calls, or "" */
-    const char *library;
+    const char *library = "";
+    /* an x86-64 instruction's builtin (X86): its result and parameters in
+       the letters of frontend/x86-instructions.inc */
+    const char *signature = "";
+    X86Operation x86 = X86Operation::None;
+    /* [impl.clang]: a constant expression may call it, though Clang's
+       record does not say so (constexpr_) */
+    bool folded = false;
+    /* an operation on an atomic object */
+    bool atomic = false;
 }};
 
+/* in order of the spellings */
 inline constexpr std::array builtin_table = {{
 {chr(10).join(rows)}
 }};
+/* x86-64's (sema2-x86-builtins.h) */
+inline constexpr uint32_t x86_builtin_count = {len(x86_rows)};
 
-/* (the ids, None's with them) */
-inline constexpr uint32_t builtin_id_count = builtin_table.size() + 1;
+}} // namespace cplusplus::sema2
+'''
+
+
+# the x86 fences, which clang's records give no operand
+# ... made by the front end's lowering, and the two <immintrin.h> calls that
+# have no code yet (refused where a function that is emitted calls them)
+SEMA2_X86_MORE = {
+    'crc32qi': 'uuC', 'crc32hi': 'uuh', 'crc32si': 'uuu', 'crc32di': 'WWW',
+    'addcarryx_u64': 'CCWW*W', 'xbegin': 'i', 'prefetchi': 'vPu',
+}
+SEMA2_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
+                    '__builtin_ia32_sfence')
+
+
+# the builtins the lowering makes itself, or by an instruction's template: the
+# X86Operation of each (the others': the back end's code for the spelling)
+SEMA2_X86_OPERATIONS = {
+    'pause': 'Pause', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
+    'addcarryx_u64': 'AddCarry', 'pblendvb128': 'BlendBytes',
+    'pshufd': 'ShuffleWords', 'pshuflw': 'ShuffleLowHalves',
+    'pshufhw': 'ShuffleHighHalves', 'shufps': 'ShuffleFloats',
+    'pslldqi128_byteshift': 'ShiftBytesLeft',
+    'psrldqi128_byteshift': 'ShiftBytesRight',
+    'cvttps2dq': 'ToIntegers', 'cvttpd2dq': 'ToIntegers',
+    'psllwi128': 'ShiftLeft16', 'pslldi128': 'ShiftLeft32',
+    'psllqi128': 'ShiftLeft64', 'psrlwi128': 'ShiftRight16',
+    'psrldi128': 'ShiftRight32', 'psrlqi128': 'ShiftRight64',
+    'psrawi128': 'ShiftSigned16', 'psradi128': 'ShiftSigned32',
+    'maxps': 'MaxFloats', 'minps': 'MinFloats', 'cmpnleps': 'NotLessEqual',
+    'undef128': 'Undefined',
+    **{f'crc32{size}': 'Crc32' for size in ('qi', 'hi', 'si', 'di')},
+    # pcmp{i,e}str{i,m}128 and pcmp{i,e}stri{a,c,o,s,z}128, by their result
+    **{f'pcmp{lengths}str{result}128': f'String{name}'
+       for lengths in 'ie' for result, name in (
+           ('i', 'Index'), ('m', 'Mask'), ('ia', 'Above'), ('ic', 'Carry'),
+           ('io', 'Overflow'), ('is', 'Sign'), ('iz', 'Zero'))},
+}
+# ... and the functions <immintrin.h> declares and defines nowhere
+# (context/x86-header-functions.h)
+SEMA2_X86_HEADER_OPERATIONS = (
+    'Lfence', 'Mfence', 'Sfence', 'Clflush', 'Prefetch', 'PrefetchWrite',
+    'SetMxcsr', 'GetMxcsr', 'Cpuid', 'Xgetbv')
+
+
+def sema2_x86_operation(name):
+    short = name.removeprefix('__builtin_ia32_')
+    if short.startswith('vec_ext_'):
+        return 'ExtractLane'
+    if short.startswith('vec_set_'):
+        return 'InsertLane'
+    return SEMA2_X86_OPERATIONS.get(short)
+
+
+def sema2_x86_rows(reader):
+    """x86-64's builtins the back end has code for: the instructions of
+    generate_x86, the stencils and the registry's own"""
+    signatures = dict(re.findall(
+        r'X86_INSTRUCTION\("(\w+)", "([^"]*)"', generate_x86(reader)))
+    names = (SRC / 'include/frontend/x86-stencil-names.inc').read_text()
+    signatures |= {'__builtin_' + name: signature_ for name, signature_ in
+                   re.findall(r'X86_STENCIL\("(\w+)", "([^"]*)"', names)}
+    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    signatures |= dict(re.findall(
+        r'\.name = "(__builtin_ia32_\w+)",[^{}]*?\.sig = "([^"]*)"', registry))
+    signatures |= {'__builtin_ia32_' + name: signature_
+                   for name, signature_ in SEMA2_X86_MORE.items()}
+    constant = {row['spelling']
+                for filename in ('BuiltinsX86.td', 'BuiltinsX86_64.td')
+                for row in read_table(reader, filename)
+                if 'Constexpr' in row['attributes']}
+    rows = []
+    for name, signature_ in sorted(signatures.items()):
+        if name in SEMA2_X86_FENCES:
+            rows.append(f'    BuiltinDescriptor{{.spelling = "{name}", '
+                        '.id = BuiltinId::ThreadFence, .nothrow = true, '
+                        '.signature = "v"},')
+            continue
+        # (a letter each, but for * and ^, a pointer to the next, and the
+        # digits, a vector of the next's lanes)
+        count = len(re.sub(r'[*^0-9]', '', signature_)) - 1
+        constexpr = '.constexpr_ = true, ' if name in constant else ''
+        operation = sema2_x86_operation(name)
+        operation = (f', .x86 = X86Operation::{operation}' if operation
+                     else '')
+        rows.append(f'    BuiltinDescriptor{{.spelling = "{name}", '
+                    f'.id = BuiltinId::X86, .least = {count}, '
+                    f'.most = {count}, .nothrow = true, {constexpr}'
+                    f'.signature = "{signature_}"{operation}}},')
+    return rows
+
+
+def generate_sema2_x86(reader):
+    return f'''{GENERATED}
+/* sema2's builtins that are x86-64 instructions, in order of the
+   spellings: what the back end has code for. */
+#pragma once
+
+#include "frontend/sema2-builtins.h"
+
+namespace cplusplus::sema2
+{{
+
+inline constexpr std::array x86_builtin_table = {{
+{chr(10).join(sema2_x86_rows(reader))}
+}};
+static_assert(x86_builtin_table.size() == x86_builtin_count);
 
 }} // namespace cplusplus::sema2
 '''
@@ -617,6 +1006,8 @@ def main():
             args.output_root / 'frontend/stdc-builtins.inc': generate_stdc(args.reader),
             args.output_root / 'frontend/cxx-builtins.inc': generate_cxx(args.reader),
             args.output_root / 'frontend/sema2-builtins.h': generate_sema2(args.reader),
+            args.output_root / 'frontend/sema2-x86-builtins.h':
+                generate_sema2_x86(args.reader),
             args.output_root / 'frontend/c/target-builtins.inc': generate_targets(args.reader),
             args.output_root / 'frontend/c/builtin-stubs.inc': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.inc': generate_x86(args.reader),

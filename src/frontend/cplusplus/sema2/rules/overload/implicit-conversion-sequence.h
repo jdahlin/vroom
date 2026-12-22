@@ -17,18 +17,24 @@ namespace cplusplus::sema2
    class `from` */
 bool derived_to_base(Type from, Type to);
 
+/* [dcl.init.ref]/4: `t1` an array of unknown bound and `t2` an array of the
+   same elements but for cv */
+bool similar_arrays(Context &context, Type t1, Type t2);
+
 /* [impl.clang]: a string-literal converted to a pointer to
    its character type without const, which no standard conversion does and
    clang allows with a warning */
 bool writable_string(Expression argument, Type to);
 
+struct UserConversion;
+
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
-       [over.match.viable]/3), a standard conversion sequence or an
-       ellipsis conversion sequence ([over.ics.ellipsis]); user-defined
-       ones need what the model's classes cannot declare yet (converting
-       constructors, conversion functions) */
-    enum class Form : uint8_t { Bad, Standard, Ellipsis };
+       [over.match.viable]/3), a standard conversion sequence, a
+       user-defined one ([over.ics.user]: by a constructor or an
+       aggregate's initialization; the ambiguous conversion sequence too)
+       or an ellipsis conversion sequence ([over.ics.ellipsis]) */
+    enum class Form : uint8_t { Bad, Standard, User, Ellipsis };
     Form form = Form::Bad;
     /* the conversion the sequence makes and its rank, as the conversion
        rules classified it: what initialization applies to the argument
@@ -40,9 +46,20 @@ struct ConversionSequence {
     bool rvalue_reference = false;
     bool binds_rvalue = false;
     bool function_lvalue = false;
+    /* [over.ics.rank]/3.2.3: an implicit object parameter of a function
+       declared without a ref-qualifier */
+    bool plain_object = false;
     /* [dcl.init.ref]/5.4.2: the reference is bound to a temporary of the
        converted argument, not directly to it */
     bool temporary = false;
+    /* [over.ics.user]/1: the constructor (none: an aggregate initialized,
+       or an ambiguous conversion sequence) */
+    Optional<Function> by;
+    bool ambiguous = false;
+    /* [over.ics.rank]/3.1: a list converted to a std::initializer_list */
+    bool to_initializer_list = false;
+    /* ... converted to an array: how many elements it initializes */
+    Optional<uint32_t> listed;
     /* the type converted to: the parameter's, cv-unqualified, or the
        type a reference refers to */
     Type target = Type::fundamental(FundamentalType::Void);
@@ -70,13 +87,28 @@ class ConversionSequenceRules
     Checked complete_inspected(Type from, Type to);
     /* [over.match.funcs]/4: the implied object argument `object` (a
        glvalue of class type) to the implicit object parameter of the
-       non-static member function `function`, "lvalue reference to cv X" */
+       non-static member function `function`, "lvalue reference to cv X" or
+       of the ref-qualifier && "rvalue reference to cv X" */
     ConversionSequence implicit_object(Expression object, Function function);
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */
     int compare(const ConversionSequence &a, const ConversionSequence &b);
+    /* [over.best.ics]/4: user-defined conversion sequences are considered */
+    bool user_defined = true;
 
   private:
+    /* [over.ics.list]: `list`, a BracedList, to `to`, no reference
+       (list-conversion-sequence.cpp) */
+    Analysed<ConversionSequence> list(Expression list, Type to);
+    Analysed<ConversionSequence> list_elements(Expression list, Type to,
+                                               Type element, bool with_empty);
+    Analysed<ConversionSequence> list_object(Expression list, Type to);
+    /* [over.ics.user]: `argument` to `to` by a constructor or a conversion
+       function; to a reference, one bound directly to the result of a
+       conversion function */
+    Analysed<ConversionSequence> user(Expression argument, Type to);
+    static Analysed<ConversionSequence>
+    by_user(const Analysed<UserConversion> &chosen);
     Analysed<ConversionSequence> standard(Expression argument, Type to);
     Analysed<ConversionSequence> reference(Expression argument,
                                            ReferenceType reference);
@@ -86,6 +118,9 @@ class ConversionSequenceRules
        `to` the pointer to the potentially-throwing one */
     bool function_pointer_convertible(Type from, Type to);
     Context &context;
+    /* [over.best.ics]/4: inside a user-defined conversion, where another
+       is not considered */
+    bool nested = false;
 };
 
 } // namespace cplusplus::sema2

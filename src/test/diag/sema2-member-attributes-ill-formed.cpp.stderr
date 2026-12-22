@@ -1,0 +1,4 @@
+sema2-member-attributes-ill-formed.cpp:6:7: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+sema2-member-attributes-ill-formed.cpp:7:5: error: 'alignas' attribute cannot be applied to a bit-field [dcl.align]
+sema2-member-attributes-ill-formed.cpp:8:17: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+sema2-member-attributes-ill-formed.cpp:10:3: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]

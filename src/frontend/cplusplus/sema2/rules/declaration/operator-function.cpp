@@ -34,6 +34,8 @@ static OperatorForm operator_form(PreprocessingOpOrPunc op)
                 .any_count = false};
     case PreprocessingOpOrPunc::Tilde:
     case PreprocessingOpOrPunc::Exclamation:
+    /* (co_await) */
+    case PreprocessingOpOrPunc::Count:
         return {.unary = true,
                 .binary = false,
                 .member_only = false,
@@ -70,17 +72,32 @@ static bool class_or_enumeration(Type type)
     return type.as_class() || type.as_enumeration();
 }
 
+bool DeclarationRules::has_class_operand(ParameterList parameters)
+{
+    bool typed = false;
+    for (Parameter parameter : parameters)
+        typed = typed || class_or_enumeration(parameter.type);
+    return typed;
+}
+
 /* [over.oper]/7: "An operator function shall either be a non-static
    member function or be a non-member function that has at least one
    parameter whose type is a class, a reference to a class, an
    enumeration, or a reference to an enumeration"; /10: "Operator
    functions cannot have more or fewer parameters than the number
    required for the corresponding operator"; the messages are clang's */
-Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
+Checked DeclarationRules::operator_function(Location id, Name name,
                                             ParameterList parameters,
                                             bool member, bool static_)
 {
     OperatorForm form = operator_form(name.operator_token());
+    /* [impl.clang]: a static operator() or operator[] is a C++23
+       extension */
+    if (member && static_ &&
+        (name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
+         name.operator_token() == PreprocessingOpOrPunc::LeftBracket))
+        return context.not_yet(id, "over.oper",
+                               "a static operator() or operator[] (C++23)");
     if (member && static_)
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be a static member "
@@ -95,16 +112,22 @@ Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be variadic", name);
     if (!member) {
-        bool typed = false;
-        for (Parameter parameter : parameters)
-            typed = typed || class_or_enumeration(parameter.type);
-        if (!typed)
+        if (!has_class_operand(parameters))
             return context.ill_formed(id, "over.oper",
                                       "overloaded '{}' must have at least one "
                                       "parameter of class or enumeration "
                                       "type",
                                       name);
     }
+    /* /10: "An operator function cannot have default arguments
+       ([dcl.fct.default]), except where explicitly stated below" */
+    if (name.operator_token() != PreprocessingOpOrPunc::LeftParenthesis)
+        for (Parameter parameter : parameters)
+            if (parameter.has_default)
+                return context.ill_formed(parameter.where, "over.oper",
+                                          "parameter of overloaded '{}' "
+                                          "cannot have a default argument",
+                                          name);
     if (form.any_count)
         return done;
     /* (clang counts the object parameter) */

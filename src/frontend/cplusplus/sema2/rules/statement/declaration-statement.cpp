@@ -7,6 +7,7 @@
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
+#include "../expression/literal-type.h"
 
 namespace cplusplus::sema2
 {
@@ -24,15 +25,44 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     uint32_t refusals = context.refusals();
     if (Checked declared = declarations.simple_declaration(written);
         !declared) {
-        if (context.refusals() != refusals)
+        /* (the names of one ill-formed too: the statements after it are
+           analysed for their own errors, compound-statement.cpp) */
+        if (context.refusals() != refusals ||
+            declared.failure().why == Failure::Diagnosed)
             context.names_refused(written);
         return declared.failure();
     }
     ScratchFrame<Variable> declared(context.scratch);
-    for (Declaration member : block.members_after(before))
+    Optional<DeclarationIndex> type;
+    for (Declaration member : block.members_after(before)) {
         if (auto variable = member.as_variable())
             declared.append(*variable);
-    return new (context) DeclarationNode(context.location(written), declared);
+        else if (!type && (member.as_class() || member.as_enumeration()))
+            type = member.index();
+    }
+    /* [dcl.constexpr]/3: the function-body shall not enclose "a definition
+       of a variable of non-literal type" (clang's words) */
+    auto function = context.enclosing_function();
+    /* ([expr.prim.lambda.closure]/4: a lambda-expression not written
+       constexpr is then no constexpr function) */
+    Optional<Class> owner;
+    if (function)
+        owner = function->member_of();
+    auto lambda = context.active_lambda();
+    bool implied =
+        owner && owner->is_closure() && !(lambda && lambda->constexpr_);
+    if (function && !implied &&
+        function->constexpr_kind() != ConstexprKind::None &&
+        !function->is_templated())
+        for (Variable variable : declared)
+            if (!variable.type().is_dependent() && !is_literal(variable.type()))
+                return context.ill_formed(
+                    variable.where(), "dcl.constexpr",
+                    "variable of non-literal type '{}' cannot be defined in "
+                    "a constexpr function before C++23",
+                    variable.type());
+    return new (context)
+        DeclarationNode(context.location(written), declared, type);
 }
 
 /* [stmt.dcl]/1: an alias-declaration in a block, its typedef-name the
@@ -43,6 +73,12 @@ StatementRules::alias_statement(syntax::AliasDeclaration written)
     DeclarationRules declarations(context);
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
+    return declares_no_variable(written);
+}
+
+/* [stmt.dcl]/1: a block-declaration that introduces only names */
+Statement StatementRules::declares_no_variable(SyntaxElement written)
+{
     ScratchFrame<Variable> none(context.scratch);
     return new (context) DeclarationNode(context.location(written), none);
 }

@@ -20,8 +20,10 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
-class NameIndex;
+template <typename Declared> class RegionNames;
 class TypeInterner;
+struct TemplateArgument;
+class ConstantAddress;
 
 template <typename Tag> class Index
 {
@@ -57,9 +59,12 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
-    friend class NameIndex;
+    template <typename Declared> friend class RegionNames;
     friend class TypeInterner;
     friend class SpecializationKeys;
+    friend struct TemplateArgument;
+    friend struct MemberPointerValue;
+    friend class ConstantAddress;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */
@@ -84,24 +89,36 @@ using DeclarationIndex = Index<struct DeclarationTag>;
 using ScopeIndex = Index<struct ScopeTag>;
 using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
+using LabelIndex = Index<struct LabelTag>;
+using AssemblyIndex = Index<struct AssemblyTag>;
+struct AssemblyPartTag;
+using AssemblyPartIndex = Index<AssemblyPartTag>;
 struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;
 using BaseIndex = Index<BaseTag>;
 using FriendIndex = Index<struct FriendTag>;
+using UsingDirectiveIndex = Index<struct UsingDirectiveTag>;
 struct DependentBaseTag;
 using DependentBaseIndex = Index<DependentBaseTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
+struct ObligationTag;
+using ObligationIndex = Index<ObligationTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
 using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
+using SymbolAttributesIndex = Index<struct SymbolAttributesTag>;
+using ExceptionSpecificationIndex = Index<struct ExceptionSpecificationTag>;
+using EnableIfIndex = Index<struct EnableIfTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
 using SpecializationIndex = Index<struct SpecializationTag>;
+using ClosureIndex = Index<struct ClosureTag>;
+using CaptureIndex = Index<struct CaptureTag>;
 using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 
 /* a list's elements, indexes of Element's table, kept in a table of their
@@ -112,8 +129,10 @@ template <typename Element>
 inline constexpr bool made_in_runs<ListTag<Element>> = true;
 template <> inline constexpr bool made_in_runs<ParameterTag> = true;
 template <> inline constexpr bool made_in_runs<BaseTag> = true;
+template <> inline constexpr bool made_in_runs<AssemblyPartTag> = true;
 template <> inline constexpr bool made_in_runs<DependentBaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
+template <> inline constexpr bool made_in_runs<ObligationTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;

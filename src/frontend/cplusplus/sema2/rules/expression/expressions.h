@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include <array>
@@ -12,7 +13,10 @@ namespace cplusplus::sema2
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
+class ArgumentDependentLookup;
 class OverloadResolution;
+struct Candidate;
+struct ConversionSequence;
 class TemplateRules;
 struct ConversionSequence;
 
@@ -33,7 +37,32 @@ struct MemberLookup {
     /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
        until instantiation */
     bool dependent = false;
+    /* [class.virtual]/15: named by a qualified-id, whose virtual function
+       is called directly */
+    bool qualified = false;
 };
+
+/* [expr.new]: a new-expression's analysed parts, as written or as an
+   instantiation substituted them */
+struct NewParts {
+    /* the new-expression as written (empty in an instantiation) and its
+       place */
+    SyntaxElement written;
+    Location at;
+    bool global = false;
+    /* the type of the object, or of the array's elements when `count` is
+       given (/5: "the array's first dimension") */
+    Type allocated;
+    Optional<Expression> count;
+    NewInitializerForm form = NewInitializerForm::None;
+    /* a braced-init-list as written, which its rule reads */
+    SyntaxElement braced;
+};
+
+/* a non-static member function, or a template of one, among `found` */
+bool names_non_static_member(LookupResult found);
+/* the state of an exception specification whose analysis failed */
+ExceptionState failed_exception(Failed failed);
 
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
@@ -43,23 +72,50 @@ struct Destruction {
     /* declared, or implicitly, public */
     bool public_ = true;
     bool nothrow = true;
+    /* a destructor whose exception specification is not known */
+    Optional<Function> unknown;
     bool accessible() const
     {
         return !subobject_deleted && public_;
     }
 };
-Destruction destruction(Class c);
+Destruction destruction(Context &context, Class c);
+
+/* [expr.cast]/4: the casts a written one may perform the conversions of */
+bool cast_by_static(WrittenCast kinds);
+bool cast_by_const(WrittenCast kinds);
+bool cast_by_reinterpret(WrittenCast kinds);
+const char *cast_spelling(WrittenCast kinds);
 
 class ExpressionRules
 {
   public:
+    /* a call of `f` is its argument (library-identity.cpp) */
+    static bool is_library_identity(Context &context, Function f);
+    /* &C::m, a pointer to the member */
+    Expression pointer_to(Location at, Declaration member);
+    /* [expr.prim.id]/4 */
+    Failed unsatisfied(Location at, Function f);
     explicit ExpressionRules(Context &context) : context(context)
+    {
+    }
+    /* [temp.constr.normal]/1: of a constraint-expression: a concept-id
+       stays one, whether its arguments depend on a parameter or not */
+    ExpressionRules(Context &context, bool of_constraint)
+        : context(context), in_constraint(of_constraint)
     {
     }
     /* [expr.pre]: an expression as written (a node, or a token that stands
        for a primary-expression) */
     Analysed<Expression> expression(SyntaxElement written);
+    /* [over.over]/1: the same where a target type may choose of an
+       overload set: an operand of an initialization, an assignment, a
+       call, a return, an explicit conversion or a template argument */
+    Analysed<Expression> operand_of_target(SyntaxElement written);
 
+    /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
+       whose one use is a call */
+    Checked not_member_function(Expression e);
     /* [conv]/5: `e` contextually converted to bool; none when it is not */
     Analysed<Optional<Expression>> contextually_converted(Location at,
                                                           Expression e);
@@ -68,8 +124,45 @@ class ExpressionRules
     {
         return contextually_converted(context.location(at), e);
     }
-    Failed not_contextually_bool(SyntaxElement at, Expression e);
+    Failed not_contextually_bool(Location at, Expression e);
 
+    /* [except.spec]/6 */
+    Analysed<bool> potentially_throwing(Expression e);
+    /* [except.spec]/2: what a noexcept-specifier's constant-expression
+       specifies */
+    Analysed<ExceptionSpecification>
+    exception_specification(Location at, Expression argument,
+                            const char *what = "noexcept specifier argument");
+    /* the error of `needed`'s not known yet */
+    Failed exception_unknown(Location at, Function needed);
+    /* [expr.call]/1: a call of `target`, no function's name, at `place`
+       (`callee` when it is written); the parentheses at `parenthesis` and
+       `end` */
+    Analysed<Expression> call_of(SyntaxElement callee, Location place,
+                                 Location parenthesis, Location end,
+                                 Expression target,
+                                 const ScratchFrame<Expression> &arguments,
+                                 const ScratchFrame<SyntaxElement> &written);
+    /* noexcept(operand), its operand analysed */
+    Analysed<Expression> noexcept_of(Location at, Expression operand);
+    /* [impl.clang]: `e` has a side effect or calls a function, which may */
+    static bool may_have_side_effects(Context &context, Expression e);
+
+    /* whether a non-member function may be the operator, of a class (none
+       of the members' own: [over.ass], [over.sub]; & and simple
+       assignment have a built-in meaning of any class) */
+    static bool overloads_by_argument(DependentForm form, uint8_t op)
+    {
+        return form == DependentForm::Binary || form == DependentForm::Unary ||
+               form == DependentForm::Indirection ||
+               form == DependentForm::Increment ||
+               form == DependentForm::Logical || form == DependentForm::Comma ||
+               form == DependentForm::MemberPointer ||
+               (form == DependentForm::Assignment && op != 0);
+    }
+    /* [temp.dep.type]/1: the class of the current instantiation, which is
+       dependent, by its place in its template's parameters */
+    static bool of_current_instantiation(Type type);
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
        none is, for the rule to decide now */
@@ -77,41 +170,99 @@ class ExpressionRules
     Optional<Expression> dependent_operation(At at, DependentForm form,
                                              uint8_t op, Operands... operands)
     {
-        if (!(operands.is_type_dependent() || ...))
+        bool dependent = (operands.is_type_dependent() || ...);
+        /* [temp.dep]/2: "the operator name is dependent if any of its
+           operands is a type-dependent expression": argument-dependent
+           lookup finds the specialization's friends */
+        if (overloads_by_argument(form, op))
+            dependent =
+                dependent || (of_current_instantiation(operands.type()) || ...);
+        if (!dependent)
             return none_value;
         const std::array<Expression, sizeof...(Operands)> all{operands...};
         return made_dependent(
             context.location(at), form, op,
             CheckedSpan<const Expression>(all.data(), all.size()), none_value);
     }
+    /* the operators of a fold-expression ([expr.prim.fold]/1) */
+    static Optional<BinaryOperator> binary_operator(SyntaxElement op);
+    static Optional<FoldOperator> assignment_fold(SyntaxElement op);
+    static PreprocessingOpOrPunc binary_token(BinaryOperator op);
     /* (one made of a dependent operation, of `type` when it is known) */
     Expression made_dependent(Location at, DependentForm form, uint8_t op,
                               CheckedSpan<const Expression> operands,
                               Optional<Type> type);
 
+    /* the size or alignment of `operand` (of the expression `measured`) */
+    Analysed<Expression> measure(Location at, Location written, bool alignof_,
+                                 Type operand, Optional<Expression> measured);
+
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class ClassDeduction;
+    friend class SpecialMemberRules;
     friend class Substitution;
+    friend class LambdaRules;
+    /* [stmt.ranged]: the operators and calls it is written with */
+    friend class RangeForRules;
+    /* [expr.await]/3, [dcl.fct.def.coroutine]/5: the calls they imply */
+    friend class CoroutineRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
+    friend class StatementRules;
+    friend class ComparisonRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
+    Expression dependent_base_member(SyntaxElement id);
     /* (unqualified: its access is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
                                       LookupResult found,
                                       bool unqualified = false);
+    bool names_function(SyntaxElement id);
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    /* [over.over]: the function templates and functions `found` as a
+       template-id `written` names them, or a name with no arguments */
+    /* ... (`address_of_member`: where &C::f is, which may name non-static
+       members) */
+    Analysed<Expression>
+    overload_set(SyntaxElement at, LookupResult found,
+                 Optional<SimpleTemplateId> written,
+                 Optional<Location> address_of_member = {});
+    Failed non_static_named(SyntaxElement at);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    /* [expr.unary.op]/3, /4: &C::m (pointer-to-member.cpp) */
+    Analysed<Optional<Expression>> address_of_member(UnaryOperation written);
+    /* (`at` the &, `name` the member's name, `naming` the class the
+       qualifier names) */
+    Analysed<Optional<Expression>> member_address(Location at, Location name,
+                                                  const LookupResult &found,
+                                                  Class naming);
+    /* [expr.mptr.oper] */
+    Analysed<Expression>
+    pointer_to_member_operation(PointerToMemberOperation written);
+    Analysed<Expression> member_pointer_values(Location at, bool arrow,
+                                               Expression left,
+                                               Expression right);
+    Failed incompatible_object(Location at, const char *spelling, bool arrow,
+                               Type pointer, Type object);
+    Analysed<Optional<Type>>
+    composite_member_pointer(Location at, Expression &left, Expression &right);
+    Optional<Type> common_class(Type a, Type b);
+    Analysed<Expression> member_pointer_comparison(Location at,
+                                                   BinaryOperator op,
+                                                   Expression left,
+                                                   Expression right);
+    Analysed<Expression> member_pointer_cast(Location at, Type result,
+                                             Expression value,
+                                             WrittenCast kinds);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
-    Analysed<Expression> measure(Location at, Location written, bool alignof_,
-                                 Type operand, Optional<Expression> measured);
     [[gnu::cold, gnu::noinline]] Failed incomplete_operand(Location at,
                                                            const char *label,
                                                            const char *spelled,
@@ -120,6 +271,8 @@ class ExpressionRules
                                           UnaryOperator op);
     Analysed<Expression> address_or_indirection(Location at, bool star,
                                                 Expression operand);
+    Analysed<Expression> built_in_address_or_indirection(Location at, bool star,
+                                                         Expression operand);
     /* [expr.sub]/1: E1[E2], the built-in operator */
     Analysed<Expression> subscript_values(Location at, Expression left,
                                           Expression right);
@@ -149,15 +302,58 @@ class ExpressionRules
     /* the operator `op`, written at `at`, of two analysed operands */
     Analysed<Expression> binary_values(Location at, BinaryOperator op,
                                        Expression left, Expression right);
-    /* (of class operands, the operator function's call: the syntax
-       written names it in diagnostics) */
-    Analysed<Expression> binary_values(SyntaxElement at, BinaryOperator op,
-                                       Expression left, Expression right);
+    /* the built-in operator */
+    /* [expr.spaceship]: the built-in <=> (three-way-comparison.cpp) */
+    Analysed<Expression> three_way(Location at, Expression left,
+                                   Expression right);
+    Analysed<Expression> built_in_binary(Location at, BinaryOperator op,
+                                         Expression left, Expression right);
     Failed invalid_operands(Location op, Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left, Expression right)
     {
         return invalid_operands(context.location(op), left, right);
     }
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the operators on
+       vectors (vector-operators.cpp), of prvalues one of which is a
+       vector */
+    Analysed<Expression> vector_binary(Location at, BinaryOperator op,
+                                       Expression left, Expression right);
+    Analysed<Expression> vector_shift(Location at, BinaryOperator op,
+                                      Expression left, Expression right);
+    Analysed<Expression> vector_unary(Location at, UnaryOperator op,
+                                      Expression operand);
+    Analysed<Expression> vector_logical(Location at, bool and_, Expression left,
+                                        Expression right);
+    Analysed<Expression> vector_conditional(Location at, Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
+    /* v[index], and v.xyzw of an extended vector */
+    Analysed<Expression> vector_element(Location at, Expression vector,
+                                        Expression index);
+    Analysed<Expression> vector_component(Location at, Expression object,
+                                          Name name);
+    Failed illegal_component(Location at, Name name);
+    /* the operands of an operator brought to one vector type, a scalar in
+       every lane */
+    Analysed<Optional<VectorType>>
+    vector_operands(Location at, Expression &left, Expression &right);
+    Analysed<Expression> vector_operand(Location at, Expression scalar,
+                                        VectorType vector, bool may_lose);
+    /* "a vector of the same width and number of elements as the comparison
+       operands with a signed integral element type" */
+    Type vector_mask(VectorType vector);
+    Expression vector_zero(Location at, VectorType vector);
+    /* the lanes' type is one whose operations the model has */
+    Checked vector_lanes_known(Location at, VectorType vector);
+    /* the casts to and from vectors, __builtin_convertvector
+       (vector-conversions.cpp) */
+    Analysed<Expression> vector_cast(Location at, Type to, Expression value,
+                                     WrittenCast kinds);
+    /* [ext:gnu_compound_literals] */
+    Analysed<Expression> compound_literal(GnuCompoundLiteral written);
+    Analysed<Expression> convert_vector(ClangConvertvectorExpression written);
+    Analysed<Expression> convert_vector(Location at, Type to,
+                                        Expression operand);
     /* [expr.log.and], [expr.log.or] */
     template <class Operation>
     Analysed<Expression> logical_operation(Operation written, bool and_)
@@ -171,27 +367,156 @@ class ExpressionRules
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);
     /* [expr.comma] */
+    /* (pack-expressions.cpp) */
+    Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
+                                        Expression pattern);
+    Analysed<Expression> fold_expression(FoldExpression written);
+    Analysed<Expression> sizeof_pack(SyntaxElement written,
+                                     SyntaxElement identifier);
+    Analysed<Expression> comma_values(Location at, Expression left,
+                                      Expression right);
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    /* [over.match.oper]/3: which functions are candidates, and how: named
+       operator `name`, as rewritten candidates (/3.4), of the operands
+       reversed; members of class `of` or none */
+    struct OperatorForm {
+        PreprocessingOpOrPunc name = PreprocessingOpOrPunc::Equal;
+        bool rewritten = false;
+        bool reversed = false;
+        Optional<Class> of;
+    };
+    /* the operands in the order of a candidate's parameters, and those
+       after the object of a member's */
+    struct OperandOrder {
+        const ScratchFrame<Expression> &all;
+        const ScratchFrame<Expression> &after_object;
+        const ScratchFrame<Expression> &arguments(bool member) const
+        {
+            if (member)
+                return after_object;
+            return all;
+        }
+    };
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
-                              const ScratchFrame<Expression> &operands);
+                              OperatorForm form, const OperandOrder &operands);
+    Checked consider_member_operators(OverloadResolution &resolution,
+                                      OperatorForm form,
+                                      const OperandOrder &operands);
+    Analysed<Expression>
+    operator_call(Location at, Function f,
+                  const ScratchFrame<Expression> &operands,
+                  const ScratchFrame<ConversionSequence> &sequences);
+    Analysed<Expression> rewritten_comparison(Location at,
+                                              PreprocessingOpOrPunc op,
+                                              Candidate chosen,
+                                              Expression called);
+    /* the binary operator a punctuator spells */
+    static Optional<BinaryOperator>
+    binary_operator_of(PreprocessingOpOrPunc op);
+    Analysed<Expression> conditional_values(Location at, Location question,
+                                            Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
-       resolution chooses; none when there is no candidate */
+       or enumeration type, as the call of the operator function overload
+       resolution chooses; none when there is no candidate or a built-in
+       one is chosen */
+    Analysed<Optional<Expression>>
+    overloaded_operator(Location at, PreprocessingOpOrPunc op, Expression left,
+                        Optional<Expression> right);
     Analysed<Optional<Expression>>
     overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
-                        Expression left, Optional<Expression> right);
+                        Expression left, Optional<Expression> right)
+    {
+        return overloaded_operator(context.location(at), op, left, right);
+    }
+    /* [over.match.oper]/11: the operands of the built-in operator chosen,
+       no operator function (overloaded_operator() gave none), those of class
+       type converted by their conversion functions; left as they are when no
+       built-in candidate is viable */
+    bool has_conversions(Expression operand);
+    Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
+                               Expression &left, Optional<Expression> &right);
+    Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
+                               Expression &left, Expression &right);
+    /* [over.match.oper]/1: "If no operand of an operator in an expression
+       has a type that is a class or an enumeration, the operator is
+       assumed to be a built-in operator" */
+    static bool overloadable(Expression operand)
+    {
+        Type type = operand.type();
+        return type.as_class() || type.is_enumeration();
+    }
+    Analysed<LookupResult> operator_lookup(Location at, Name name);
+    Checked consider_operators(OverloadResolution &resolution,
+                               OperatorForm form, bool reversed,
+                               const LookupResult &unqualified,
+                               ArgumentDependentLookup &dependent,
+                               const OperandOrder &forwards,
+                               const OperandOrder &backwards);
+    std::array<Type, 2> built_in_operands(PreprocessingOpOrPunc op,
+                                          Expression left,
+                                          Optional<Expression> right);
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof] (object-representation.cpp) */
+    Analysed<Expression> bit_cast(ClangBitCastExpression written);
+    Analysed<Expression> bit_cast(Location at, Type to, Expression operand);
+    Analysed<Expression> offset_of(GnuOffsetofExpression written);
+    Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
-    /* [except.spec]/6 */
-    static bool potentially_throwing(Expression e);
+    /* [except.spec]/6 of an initialization, whose object is not destroyed by
+       it */
+    Analysed<bool> initialization_throws(Expression e);
+    /* [expr.prim.this]: the type of `*this`, where there is one */
+    Optional<Type> this_object();
+    /* [expr.new] (new-expression.cpp): `placement` the new-placement's
+       arguments, `clauses` the new-initializer's */
+    Analysed<Expression> new_expression(NewExpression written);
+    Analysed<Expression> new_values(NewParts parts,
+                                    const ScratchFrame<Expression> &placement,
+                                    const ScratchFrame<Expression> &clauses);
+    Analysed<Expression> array_bound(Location at, Expression bound,
+                                     Type element);
+    Analysed<Optional<Expression>>
+    new_initializer(const NewParts &parts,
+                    const ScratchFrame<Expression> &clauses);
+    Analysed<Optional<Function>>
+    allocation_for(const NewParts &parts, bool aligned,
+                   const ScratchFrame<Expression> &placement,
+                   ScratchFrame<Expression> *converted);
+    Analysed<Optional<Function>> placement_deallocation(const NewParts &parts,
+                                                        Function allocation);
+    /* [expr.delete] (delete-expression.cpp) */
+    Analysed<Expression> delete_expression(DeleteExpression written);
+    Analysed<Expression> delete_value(Location at, bool global, bool array,
+                                      Expression operand);
+    /* [expr.typeid]; ... of a type, or of the analysed operand's */
+    Analysed<Expression>
+    type_identification(PostfixOperationTypeidOperation written);
+    Analysed<Expression> typeid_value(Location at, Type type,
+                                      Optional<Expression> operand);
+    /* [expr.dynamic.cast] */
+    Analysed<Expression> dynamic_cast_value(Location at, Type to,
+                                            Expression operand);
+    /* [expr.throw]; ... of the analysed operand */
+    Analysed<Expression> throw_expression(ThrowExpression written);
+    Analysed<Expression> throw_value(Location at, Expression operand);
+    /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
+       no destructor */
+    Analysed<Optional<Expression>>
+    destructor_call(PostfixOperationCall written,
+                    PostfixOperationMemberAccess access);
+    Analysed<Expression> destructor_values(Location at, Expression object,
+                                           Type named, bool qualified);
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);
@@ -222,7 +547,7 @@ class ExpressionRules
     Analysed<Expression> subscript_operation(PostfixOperation at,
                                              PostfixOperationSubscript written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */
-    Checked not_deleted(SyntaxElement at, Function function);
+    Checked not_deleted(Location at, Function function);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */
@@ -236,6 +561,9 @@ class ExpressionRules
                                          SyntaxElement list);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
                                                         Type result);
+    /* [over.over]/1: an overload set `set` cast to `to` */
+    Analysed<Expression> overloaded_operand(Location at, Type to,
+                                            Expression set, WrittenCast kinds);
     Analysed<Expression> explicit_conversion(Location at, Type to,
                                              Expression operand,
                                              WrittenCast kinds);
@@ -247,20 +575,69 @@ class ExpressionRules
     }
     [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
                                                 Expression operand, Type to);
+    /* the casts that convert a pointer or a glvalue (pointer-casts.cpp) */
+    enum class ClassRelation : uint8_t { None, ToBase, ToDerived };
+    Analysed<ClassRelation> class_relation(Location at, Type from, Type to);
+    Checked upcast(Location at, WrittenCast kinds, Class derived, Class base);
+    Checked downcast(Location at, WrittenCast kinds, Class base, Class derived);
+    Analysed<Expression> pointer_cast(Location at, Type to, Expression value,
+                                      WrittenCast kinds);
+    Analysed<Expression> pointer_integer_cast(Location at, Type to,
+                                              Expression value,
+                                              WrittenCast kinds);
+    Expression glvalue_cast(Location at, ReferenceType to, Expression operand,
+                            ConversionKind conversion, WrittenCast kinds);
+    Analysed<Expression> reference_cast(Location at, ReferenceType to,
+                                        Expression operand, WrittenCast kinds);
+    Analysed<Optional<Expression>> reference_conversion(Location at,
+                                                        ReferenceType to,
+                                                        Expression operand,
+                                                        WrittenCast kinds);
+    Analysed<Expression> class_cast(Location at, Type to, Class c,
+                                    Expression operand);
+    Analysed<Expression> bound_temporary(Location at, ReferenceType to,
+                                         Expression operand);
+    Type pointer_type(Type pointee);
+    [[gnu::cold, gnu::noinline]] Failed
+    casts_away(Location at, WrittenCast kinds, Type from, Type to);
+    [[gnu::cold, gnu::noinline]] Failed no_reference_cast(Location at,
+                                                          WrittenCast kinds,
+                                                          Expression operand,
+                                                          ReferenceType to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
-    Expression dependent_call(SyntaxElement at, Expression callee,
+    Expression
+    dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
+                             Name name, const QualifiedRegion &region,
+                             const ScratchFrame<Expression> &arguments);
+    Expression dependent_call(Location at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
+    Expression dependent_call(SyntaxElement at, Expression callee,
+                              const ScratchFrame<Expression> &arguments)
+    {
+        return dependent_call(context.location(at), callee, arguments);
+    }
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    Analysed<Class> object_qualifier(NestedNameSpecifier written,
+                                     Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    Expression variable_name(Expression name, Variable variable);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
-    Expression to_member_class(Expression object, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
+    /* [over.call.func]/3: `functions`, a class's, called by their name
+       have an implied object (none: no non-static one among them, or no
+       `this` of their class: a contrived object, that only a non-static
+       one chosen reports) */
+    Analysed<Optional<Expression>>
+    implied_object(Location at, const LookupResult &functions);
+    /* there is such an object: `this`, of the class of `member` or one
+       derived from it */
+    bool implies_object(Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
     /* (`callee` empty and `place` its place: an instantiation's call) */
@@ -268,8 +645,19 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
+        bool qualified = false);
     using ExplicitEnds = std::array<uint32_t, 16>;
+    /* (in an end: the arguments are none of this template's,
+       [temp.deduct]/2) */
+    static constexpr uint32_t invalid_arguments = 1u << 31;
+    /* a function template argument-dependent lookup finds, called by a
+       template-id or an instantiation's explicit arguments */
+    Analysed<Optional<Function>>
+    argument_dependent_template(Template t,
+                                const ScratchFrame<Expression> &arguments,
+                                Optional<SyntaxElement> template_id);
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
     Analysed<bool> type_relation(Location at, TypeTraitKind trait,
@@ -289,6 +677,34 @@ class ExpressionRules
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* the builtins of vectors and of x86-64 (vector-builtins.cpp) */
+    static Optional<VectorOperator> builtin_vector_operator(BuiltinId id);
+    Checked vector_builtin_operands(Location place,
+                                    const ScratchFrame<Expression> &arguments,
+                                    ScratchFrame<Expression> &values);
+    Analysed<Expression>
+    lane_builtin(const BuiltinDescriptor &builtin, Location place,
+                 VectorOperator op, const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    shuffle_builtin(Location place, const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    nontemporal_builtin(Location place, bool store,
+                        const ScratchFrame<Expression> &arguments);
+    Type x86_builtin_signature(const BuiltinDescriptor &builtin,
+                               ScratchFrame<Type> &parameters);
+    /* a call of the builtin `name` names whose value-dependent argument
+       says its type: made by the instantiation */
+    bool builtin_waits(Name name, const ScratchFrame<Expression> &arguments);
+    /* [ext:gnu_va_arg] */
+    Analysed<Expression> va_arg_expression(GnuVaArgExpression written);
+    /* ... of a builtin that is a constant, whatever its arguments are;
+       none: this call is not */
+    Analysed<Optional<Expression>>
+    constant_builtin(const BuiltinDescriptor &builtin, Location place,
+                     const ScratchFrame<Expression> &arguments);
+    /* `argument` shall be a constant expression, at most `most` */
+    Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
+                              Expression argument, uint64_t most);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,
@@ -304,6 +720,9 @@ class ExpressionRules
         /* (the frame, not its span: the scratch may move) */
         Optional<const ScratchFrame<TemplateArgument> &> given;
         ExplicitEnds ends;
+        /* the template-id, read again for a template of
+           argument-dependent lookup */
+        SyntaxElement written;
     };
     Checked
     consider_found(OverloadResolution &resolution, const LookupResult &found,
@@ -319,16 +738,28 @@ class ExpressionRules
                                     object, found, arguments, written, closing);
     }
     /* [expr.ref]: E1.name or E1->name of an analysed object, looked up in
-       its class (an instantiation's, [temp.dep.expr]/5) */
-    Analysed<MemberLookup> member_lookup(Location op, SyntaxElement written,
-                                         Location member, Expression object,
-                                         Name name, bool arrow);
+       its class (an instantiation's, [temp.dep.expr]/5) or in `naming`,
+       the class a qualified-id names */
+    Analysed<MemberLookup>
+    member_lookup(Location op, SyntaxElement written, Location member,
+                  Expression object, Name name, bool arrow,
+                  Optional<Class> naming = none_value,
+                  Optional<Type> conversion = none_value);
+    /* the conversion function to `type` of the class of the object looked up
+       in (E1.operator T) */
+    Analysed<LookupResult> conversion_lookup(Location at, Class c, Type type);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
+    Analysed<Expression> trivial_assignment(Location at, Expression left,
+                                            Expression right, Type parameter);
+    /* (`qualified`: "as if by explicit qualification", a subobject's of a
+       defaulted operator, [class.copy.assign]/12) */
     Analysed<Expression> class_assignment(Location at, Expression left,
-                                          Expression right);
+                                          Expression right,
+                                          bool qualified = false,
+                                          Optional<Class> base_of = none_value);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,
@@ -337,7 +768,8 @@ class ExpressionRules
     template_id_call(PostfixOperationCall written, SyntaxElement template_id,
                      LookupResult found, bool argument_dependent, Scope scope,
                      const ScratchFrame<Expression> &arguments,
-                     const ScratchFrame<SyntaxElement> &written_arguments);
+                     const ScratchFrame<SyntaxElement> &written_arguments,
+                     WrittenQualifier qualifier = {});
     Analysed<Expression> named_call(
         SyntaxElement callee, Location place, Name name, LookupResult found,
         bool argument_dependent, const ScratchFrame<Expression> &arguments,
@@ -352,16 +784,56 @@ class ExpressionRules
         return named_call(callee, context.location(callee), name, found,
                           argument_dependent, arguments, written);
     }
+    Analysed<Expression>
+    overload_set_call(SyntaxElement callee, Expression set,
+                      const ScratchFrame<Expression> &arguments,
+                      const ScratchFrame<SyntaxElement> &written);
+    /* [over.match.best]/3: the call of the function `resolution` chooses */
+    Analysed<Expression>
+    resolved_call(OverloadResolution &resolution, SyntaxElement callee,
+                  Location place, const ScratchFrame<Expression> &arguments,
+                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:
        each expression is analysed once) */
+    /* where a call is written (no syntax of an instantiation's) */
+    struct CallPlace {
+        SyntaxElement callee;
+        Location at;
+        Location parenthesis;
+        Location closing;
+    };
+    /* a call through the value or object `target` */
+    Analysed<Expression>
+    called_value(const CallPlace &place, Expression target,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
+    /* [over.call], [over.sub], [over.ref]: object-operators.cpp */
+    Analysed<LookupResult> member_operators(Location at, Name name,
+                                            Expression object);
+    Analysed<Optional<Function>>
+    chosen_surrogate(Location at, Expression object, LookupResult operators,
+                     const OwnedArray<Function> &surrogates,
+                     const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    object_call(const CallPlace &place, Expression object,
+                const ScratchFrame<Expression> &arguments,
+                const ScratchFrame<SyntaxElement> &written);
+    Analysed<Expression> object_subscript(Location at, Expression object,
+                                          Expression index);
+    Analysed<Expression> arrow_operand(Location op, Expression object);
     Analysed<Expression>
     call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
     Analysed<Expression> member_expression(const MemberLookup &member);
+    bool is_unknown_specialization(QualifiedRegion region) const;
+    /* (library-identity.cpp) */
+    bool library_identity_signature(Function f);
+    Optional<Expression> library_identity(Location place, Function f,
+                                          Expression argument);
     /* [expr.call]/7, /12: each argument passed to its parameter, of
        `parameters`, or through the ellipsis, appended to `converted` */
     Analysed<bool>
@@ -386,10 +858,14 @@ class ExpressionRules
     }
 
   public:
+    /* [expr.call]/12: an argument there is no parameter for */
+    Analysed<Expression> ellipsis_argument(Location place, Expression argument);
     /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
        parameter `i`, which the call does not give: its default, before
        the conversion to the parameter's type */
     Analysed<Expression> default_argument_of(Function called, uint32_t i);
+    /* [expr.ref]/4: `object` as one of the class `member` is of */
+    Expression to_member_class(Expression object, Declaration member);
 
   private:
     /* [expr.prim.literal] */
@@ -401,6 +877,11 @@ class ExpressionRules
     Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;
+    bool in_constraint = false;
+    /* [temp.dep.candidate]/1: in an instantiation, the declaration the
+       template's definition precedes: unqualified lookup finds the operator
+       functions declared before it */
+    Optional<DeclarationIndex> definition;
 };
 
 } // namespace cplusplus::sema2

@@ -33,6 +33,12 @@ template <typename I, typename Record> class Table
     {
         return I::at(records.size());
     }
+    /* the index of the record made after the one at i (next()'s, after the
+       last): a walk of what was made since one */
+    I following(I i) const
+    {
+        return I::at(i.position() + 1);
+    }
     uint32_t size() const
     {
         return records.size();
@@ -71,6 +77,51 @@ template <typename I, typename Record> class Table
         check_element(first.position() + count <= records.size());
         const Record *at = records.data() + first.position();
         return {at, at + count};
+    }
+
+    /* every record's index, in order, of the records there are when a walk
+       starts */
+    class Indexes
+    {
+      public:
+        class Iterator
+        {
+          public:
+            explicit Iterator(uint32_t at) : at(at)
+            {
+            }
+            I operator*() const
+            {
+                return I::at(at);
+            }
+            Iterator &operator++()
+            {
+                at++;
+                return *this;
+            }
+            friend bool operator==(Iterator, Iterator) = default;
+
+          private:
+            uint32_t at;
+        };
+        explicit Indexes(uint32_t count) : count(count)
+        {
+        }
+        Iterator begin() const
+        {
+            return Iterator(0);
+        }
+        Iterator end() const
+        {
+            return Iterator(count);
+        }
+
+      private:
+        uint32_t count;
+    };
+    Indexes indexes() const
+    {
+        return Indexes(records.size());
     }
 
     /* every record, in order (a table read as a whole) */

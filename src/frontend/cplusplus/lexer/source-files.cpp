@@ -476,6 +476,13 @@ SourceFiles::find(SourceLocation location) const
     return from->files[lo];
 }
 
+SourceLocation SourceFiles::included_from(SourceLocation location) const
+{
+    if (!c_preprocessor)
+        return 0;
+    return pp::location_included_from(&*c_preprocessor, c_location(location));
+}
+
 SourcePosition SourceFiles::position(SourceLocation location) const
 {
     if (c_preprocessor) {

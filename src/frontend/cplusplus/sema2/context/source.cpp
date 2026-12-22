@@ -17,9 +17,43 @@
 namespace cplusplus::sema2
 {
 
+bool SourceReader::is_error(DiagnosticId id, Location at) const
+{
+    if (!severities)
+        return true;
+    if (severities->system_header_suppressed(id, tokens.location(at.token)))
+        return false;
+    DiagnosticSeverity severity =
+        severities->severity_at_token(id, at.token.index());
+    return severity == DiagnosticSeverity::Error ||
+           severity == DiagnosticSeverity::Fatal;
+}
+
+bool SourceReader::in_system_header(Location at) const
+{
+    return severities && severities->files &&
+           severities->files->in_system_header(tokens.location(at.token) +
+                                               severities->location_base);
+}
+
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
+}
+
+SourcePosition SourceReader::position(SourceLocation at) const
+{
+    return tokens.files.position(at);
+}
+
+SourceLocation SourceReader::included_from(Location at) const
+{
+    return included_from(tokens.location(at.token));
+}
+
+SourceLocation SourceReader::included_from(SourceLocation at) const
+{
+    return tokens.files.included_from(at);
 }
 
 /* [over.oper]/1: an operator-function-id's spelling, operator and the
@@ -33,6 +67,8 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 #include "../../lexer/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
+    if (op == PreprocessingOpOrPunc::Count)
+        return "operator co_await";
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         return "operator()";
     if (op == PreprocessingOpOrPunc::LeftBracket)
@@ -42,10 +78,36 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 
 const char *SourceReader::spelling(Name name, size_t *length) const
 {
+    if (name.is_conversion()) {
+        const char *text = "operator";
+        *length = strlen(text);
+        return text;
+    }
+    if (name.is_allocation()) {
+        const char *text = "operator new";
+        if (name.is_deallocation() && name.is_array_allocation())
+            text = "operator delete[]";
+        else if (name.is_deallocation())
+            text = "operator delete";
+        else if (name.is_array_allocation())
+            text = "operator new[]";
+        *length = strlen(text);
+        return text;
+    }
     if (name.is_operator()) {
         const char *text = operator_spelling(name.operator_token());
         *length = strlen(text);
         return text;
+    }
+    /* (the member of a closure type a capture makes has no name) */
+    if (name == Name(0)) {
+        *length = 0;
+        return "";
+    }
+    /* (the type is the function's: Diagnostics::append_function_name) */
+    if (name.is_conversion()) {
+        *length = strlen("operator");
+        return "operator";
     }
     /* (the table's number is one less than the token's, 0 being none) */
     return tokens.files.identifiers.spelling(
@@ -71,6 +133,39 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
+uint8_t SourceReader::alignment_limit(SyntaxRef written) const
+{
+    return tokens.layout_pragma_at(written.first_token());
+}
+
+bool SourceReader::writes_bits(Location at) const
+{
+    std::array<char, 64> text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, text.data(), text.size());
+    (void)tokens.spelling(at.token, &spelled);
+    return text[0] == '0' && text[1];
+}
+
+Optional<Name> SourceReader::target_features(SyntaxRef written,
+                                             Optional<Name> own)
+{
+    uint32_t pragma = tokens.target_pragma_at(written.first_token());
+    if (!pragma)
+        return own;
+    OwnedBuffer features;
+    const char *text = tokens.files.target_strings.data() + pragma - 1;
+    common::buffer_append(features.get(), text, strlen(text));
+    if (own) {
+        size_t length = 0;
+        const char *asked = spelling(*own, &length);
+        common::buffer_append(features.get(), ",", 1);
+        common::buffer_append(features.get(), asked, length);
+    }
+    common::buffer_append(features.get(), "", 1);
+    return name_of(features.data());
+}
+
 Location SourceReader::location(SyntaxRef written) const
 {
     return Location(written.first_token());
@@ -88,12 +183,12 @@ Location SourceReader::last_location(SyntaxRef written) const
 
 /* a token's spelling without the __ before and after it ([lex.name]/3
    reserves such names to the implementation), into `out` */
-static size_t unreserved_spelling(TokenStream &tokens, SyntaxElement token,
+static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
                                   std::array<char, 64> &out)
 {
     common::Buffer spelled{};
     buffer_fixed(&spelled, out.data(), out.size() - 1);
-    size_t n = tokens.spelling(token.token(), &spelled);
+    size_t n = tokens.spelling(token, &spelled);
     if (spelled.failed)
         return 0;
     if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
@@ -109,13 +204,14 @@ SourceReader::AttributeToken
 SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 {
     AttributeToken made;
-    made.length = unreserved_spelling(tokens, a.name, made.identifier);
+    made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
     if (a.gnu)
         made.scope = AttributeNamespace::Gnu;
     if (!a.scope)
         return made;
     AttributeToken scope;
-    scope.length = unreserved_spelling(tokens, a.scope, scope.identifier);
+    scope.length =
+        unreserved_spelling(tokens, a.scope.token(), scope.identifier);
     made.scope = AttributeNamespace::Other;
     if (scope.names("gnu"))
         made.scope = AttributeNamespace::Gnu;
@@ -124,14 +220,44 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
     return made;
 }
 
+Optional<SourceReader::AttributeToken>
+SourceReader::dropped_attribute_after(SyntaxRef written)
+{
+    /* (such an attribute may be among the node's tokens, after its last
+       child) */
+    SyntaxElement last = written;
+    while (!last.is_token()) {
+        SyntaxElement within = last;
+        for (SyntaxElement child : within.elements())
+            last = child;
+        if (last == within)
+            return none_value;
+    }
+    TokenIndex after = last.token() + 1;
+    AttributeToken keyword;
+    keyword.length = unreserved_spelling(tokens, after, keyword.identifier);
+    if (!keyword.names("attribute"))
+        return none_value;
+    /* __attribute__ ( ( NAME */
+    AttributeToken made;
+    made.length = unreserved_spelling(tokens, after + 3, made.identifier);
+    made.scope = AttributeNamespace::Gnu;
+    return made;
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
-    /* [over.oper]/1: operator @ (refused before for new, delete and
-       co_await) */
+    /* [over.oper]/1: operator @ */
     if (!identifier.is_token() &&
-        OperatorFunctionId::accepts(identifier.kind()))
-        return Name::operator_of(*syntax::operator_function_operator(
-            OperatorFunctionId(identifier)));
+        OperatorFunctionId::accepts(identifier.kind())) {
+        OperatorFunctionId written(identifier);
+        if (auto allocation = syntax::allocation_function_words(written))
+            return Name::allocation(allocation->delete_, allocation->array);
+        return Name::operator_of(*syntax::operator_function_operator(written));
+    }
+    if (!identifier.is_token() &&
+        ConversionFunctionId::accepts(identifier.kind()))
+        return Name::conversion_function();
     /* [class.dtor]/1: ~ class-name, a destructor's name */
     if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
         return Name::destructor_of(
@@ -185,9 +311,38 @@ StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
     return {.first = value.string_offset, .count = value.string_length};
 }
 
+void SourceReader::characters(StringUnits units, common::Buffer *out) const
+{
+    for (uint32_t i = 0; i < units.count; i++) {
+        char c = static_cast<char>(code_unit(units, i));
+        common::buffer_append(out, &c, 1);
+    }
+}
+
 uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
 {
     return tokens.files.phase7().string_code_units()[units.first + i];
+}
+
+Optional<Name> SourceReader::string_name(SyntaxElement literal)
+{
+    if (!literal || !literal.is_token() ||
+        literal_kind(literal) != LiteralKind::StringLiteral ||
+        string_literal_type(literal) != FundamentalType::Char)
+        return none_value;
+    StringUnits units = string_literal_units(literal);
+    std::array<char, 1024> text{};
+    size_t length = 0;
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = code_unit(units, i);
+        /* (the terminating null character, if the units have it) */
+        if (unit == 0 && i + 1 == units.count)
+            break;
+        if (unit == 0 || length + 32 > text.size())
+            return none_value;
+        text[length++] = static_cast<char>(unit);
+    }
+    return Name(tokens.files.identifiers.intern(text.data(), length) + 1);
 }
 
 Optional<uint64_t> SourceReader::floating_literal_value(SyntaxElement literal)
@@ -299,6 +454,28 @@ bool SourceReader::has_float128() const
     return tokens.files.behavior.long_double_fraction_bits == 63;
 }
 
+bool SourceReader::vector_alignment_uncapped() const
+{
+    return tokens.files.behavior.vector_alignment_uncapped;
+}
+
+bool SourceReader::is_x86_64() const
+{
+    return tokens.files.behavior.x86_64;
+}
+
+/* (of the targets, the one whose long is narrower than a pointer) */
+bool SourceReader::is_windows() const
+{
+    return tokens.files.behavior.long_width <
+           tokens.files.behavior.pointer_width;
+}
+
+bool SourceReader::exceptions() const
+{
+    return tokens.files.behavior.exceptions;
+}
+
 VaListForm SourceReader::va_list_form() const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
@@ -317,11 +494,51 @@ ObjectLayout SourceReader::pointer_layout() const
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
+Optional<uint64_t> SourceReader::nan_payload(StringUnits units) const
+{
+    uint64_t base = 10;
+    uint64_t value = 0;
+    uint32_t digits = 0;
+    uint32_t i = 0;
+    if (units.count != 0 && code_unit(units, 0) == '0') {
+        base = 8;
+        digits = 1;
+        i = 1;
+        if (units.count > 1 && (code_unit(units, 1) | 0x20) == 'x') {
+            base = 16;
+            digits = 0;
+            i = 2;
+        }
+    }
+    for (; i < units.count; i++, digits++) {
+        uint32_t unit = code_unit(units, i);
+        uint64_t digit = base;
+        if (unit >= '0' && unit <= '9')
+            digit = unit - '0';
+        else if ((unit | 0x20) >= 'a' && (unit | 0x20) <= 'f')
+            digit = (unit | 0x20) - 'a' + 10;
+        if (digit >= base)
+            return none_value;
+        value = value * base + digit;
+    }
+    if (units.count != 0 && digits == 0)
+        return none_value;
+    return value;
+}
+
 FundamentalType SourceReader::size_type() const
 {
     if (width(FundamentalType::UnsignedLongInt) < 64)
         return FundamentalType::UnsignedLongLongInt;
     return FundamentalType::UnsignedLongInt;
+}
+
+/* (Apple's is unsigned long long, though its long has 64 bits) */
+FundamentalType SourceReader::uint64_type() const
+{
+    if (tokens.files.behavior.va_list_is_pointer)
+        return FundamentalType::UnsignedLongLongInt;
+    return size_type();
 }
 
 FundamentalType SourceReader::difference_type() const
@@ -375,7 +592,7 @@ static common::Int128 wide(uint64_t value, bool is_signed)
     return value;
 }
 
-static common::IntegerOperation integer_operation(BinaryOperator op)
+common::IntegerOperation integer_operation(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Multiply:
@@ -402,8 +619,7 @@ static common::IntegerOperation integer_operation(BinaryOperator op)
     }
 }
 
-/* the comparison of a relational or equality operator, or none */
-static Optional<common::Comparison> comparison(BinaryOperator op)
+Optional<common::Comparison> comparison(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Less:

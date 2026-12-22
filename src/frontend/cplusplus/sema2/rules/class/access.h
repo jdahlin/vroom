@@ -14,12 +14,58 @@
 namespace cplusplus::sema2
 {
 
+/* [class.access]/6: "All access controls ... affect the ability to access
+   a class member name from the declaration of a particular entity, including
+   parts of the declaration preceding the name of the entity being
+   declared": while a declaration's decl-specifiers and declarator are read, up to `collected`, the uses of inaccessible names are kept, and
+   checked at its end as the entity's `Context::access_as` and `access_from`
+   say it declares */
+class DeferredAccessCheck
+{
+  public:
+    explicit DeferredAccessCheck(Context &context);
+    DeferredAccessCheck(const DeferredAccessCheck &) = delete;
+    DeferredAccessCheck &operator=(const DeferredAccessCheck &) = delete;
+    ~DeferredAccessCheck();
+    void collected();
+    /* ... not checked at all ([temp.spec]/6) */
+    void waived();
+
+  private:
+    Context &context;
+    bool deferring;
+    uint32_t first;
+    Optional<Declaration> as;
+    Optional<Scope> from;
+};
+
+/* a class's members and an instantiation made while a declaration's names
+   are deferred have their own context: their names are checked where they
+   are */
+class ImmediateAccess
+{
+  public:
+    explicit ImmediateAccess(Context &context)
+        : deferring(context.defer_access, false)
+    {
+    }
+
+  private:
+    Restore<bool> deferring;
+};
+
 class AccessRules
 {
   public:
     explicit AccessRules(Context &context) : context(context)
     {
     }
+    /* the uses `DeferredAccessCheck` kept from `first` on, checked as the
+       declared entity's */
+    void check_deferred(uint32_t first);
+    /* `made`, being instantiated from `pattern`: the uses only some of the
+       template's specializations are allowed */
+    Checked check_specialization(Function made, Function pattern);
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
        [namespace.udecl]/19) named at `at` from the scope of the use, in
@@ -41,20 +87,33 @@ class AccessRules
     {
         return accessible(context.location(at), member, naming);
     }
+    /* class `c` by its injected-class-name, found in `naming` */
+    Checked injected_accessible(Location at, Class c, Class naming);
+    /* the same of a using-declarator, which names no object
+       ([class.protected]/1 is not asked) */
+    Checked nameable(Location at, Declaration member, Class naming);
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
-    Checked accessible_found(SyntaxElement at, const LookupResult &found);
+    Checked accessible_found(Location at, const LookupResult &found);
+    Checked accessible_found(SyntaxElement at, const LookupResult &found)
+    {
+        return accessible_found(context.location(at), found);
+    }
+    /* the same where the name is used as a type's or a class's: an
+       injected-class-name of several bases is ambiguous ([temp.local]/4) */
+    Checked injected_unambiguous(SyntaxElement at, const LookupResult &found);
     /* [class.access.base]/4, /5: "If a base class is accessible, one can
        implicitly convert a pointer to a derived class to a pointer to that
        base class": the conversion at `at` from `derived` to `base`, with
        clang's error when it is not */
-    Checked base_accessible(Location at, Class derived, Class base);
+    Checked base_accessible(Location at, Class derived, Class base,
+                            bool downward = false);
     /* [class.dtor]/15: "A program is ill-formed if a destructor that is
        potentially invoked is deleted or not accessible from the context
        of the invocation": of a variable, a member subobject or a base
        class subobject (whose protected destructor a derived class's may
        call, [class.protected]) of class `c`, at `at` */
-    enum class Destroyed : uint8_t { Variable, Field, Base };
+    enum class Destroyed : uint8_t { Variable, Temporary, Field, Base };
     Checked destructor_accessible(SyntaxElement at, Class c, Destroyed what);
     Checked destructor_accessible(Location at, Class c, Destroyed what);
     /* [class.default.ctor]/2.8, [class.base.init]/9: a subobject's special
@@ -64,11 +123,20 @@ class AccessRules
     bool subobject_member_usable(Class of, Declaration member, bool base);
 
   private:
+    bool of_declared = false;
+    /* [namespace.udecl]/19: `member`, found by its name in `naming`, or the
+       using-declaration of a class on the way that introduced it, whose
+       access counts */
+    Declaration introduced(Class naming, Declaration member);
     /* where the name is used: the scopes it is in, and the function
        whose body it is in (a friend of a class, [class.friend]/1) */
     struct Site {
         Optional<Scope> scope;
+        /* (an instantiation is analysed in its template's scope: that of
+           the member made) */
+        Optional<Scope> instance;
         Optional<Function> function;
+        Optional<Declaration> template_ = none_value;
     };
     Site here() const;
     /* [class.access.base]/1: the access of `declared`, a member of
@@ -79,6 +147,9 @@ class AccessRules
     /* R occurs in a member or friend of class `n`
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
+    static bool within_member_or_friend(Optional<Scope> from, Class n);
+    static bool within_derived(Optional<Scope> from, Class n,
+                               Optional<Class> object);
     /* [class.access]/1: `access` as a member of `n` permits a use at `r`;
        a protected one from a class P derived from `n` (when `object`: an
        object of P or of a class derived from it, [class.protected]/1) */

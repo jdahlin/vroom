@@ -2,6 +2,6 @@ sema2-string-literals.cpp:4:6: error: cannot initialize a variable of type 'int 
 sema2-string-literals.cpp:5:13: error: cannot initialize a variable of type 'const char *' with an lvalue of type 'const wchar_t[5]' [dcl.init]
 sema2-string-literals.cpp:6:5: error: cannot initialize a variable of type 'int' with an lvalue of type 'const char[6]' [dcl.init]
 sema2-string-literals.cpp:8:6: error: cannot initialize a variable of type 'Enum' with an lvalue of type 'const char[2]' [dcl.init]
-sema2-string-literals.cpp:12:15: error: -fsema2 does not analyse a conversion to or from a class type yet [dcl.init]
+sema2-string-literals.cpp:12:7: error: no viable conversion from 'const char[2]' to 'Named' [dcl.init]
 sema2-string-literals.cpp:13:18: error: -fsema2 does not analyse a string-literal converted to a pointer to a non-const character yet [conv.qual]
 sema2-string-literals.cpp:16:11: error: cannot initialize a variable of type 'int **' with an lvalue of type 'int *__restrict *' [dcl.init]

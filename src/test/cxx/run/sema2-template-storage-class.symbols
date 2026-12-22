@@ -1,0 +1,14 @@
+_Z10size_classIiEiPKv weak comdat
+_Z2evIiE weak comdat
+_Z3locIiET_v weak comdat
+_Z5useskIiEiT_ weak comdat
+_ZL1fIcEiT_ local
+_ZL1fIiEiT_ local
+_ZL1kl local
+_ZL2loIiET_v local
+_ZL2svIiE local
+_ZL4zeroIiET_v local
+_ZN1S1gIiEEiT_ weak comdat
+_ZZ3locIiET_vE1x weak comdat
+_ZZL2loIiET_vE1x local
+main global

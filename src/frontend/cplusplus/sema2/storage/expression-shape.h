@@ -45,11 +45,41 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Assigned:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
+    case ExpressionKind::OffsetOf:
+    case ExpressionKind::Constant:
     case ExpressionKind::SizeOf:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Caught:
+        break;
+    case ExpressionKind::New:
+        shape.list = p.allocating.operands;
+        if (!p.allocating.form.dependent)
+            shape.declaration = p.allocating.allocation;
+        break;
+    case ExpressionKind::Delete:
+        shape.field(p.deallocating.operand);
+        if (!p.deallocating.form.dependent)
+            shape.declaration = p.deallocating.deallocation;
+        break;
+    case ExpressionKind::Destroy:
+        shape.field(p.destroying.object);
+        break;
+    case ExpressionKind::Throw:
+        if (p.throwing.given)
+            shape.field(p.throwing.operand);
+        break;
+    case ExpressionKind::TypeId:
+        if (p.identified.of_expression)
+            shape.field(p.identified.operand);
+        break;
+    /* (its captures' initializers are its closure type's) */
+    case ExpressionKind::Lambda:
+    case ExpressionKind::StatementExpression:
+    case ExpressionKind::LabelAddress:
         break;
     case ExpressionKind::Name:
+    case ExpressionKind::MemberAddress:
         shape.declaration = p.name.declaration;
         break;
     case ExpressionKind::LvalueToRvalue:
@@ -61,7 +91,9 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
     case ExpressionKind::PostIncrement:
+    case ExpressionKind::DynamicCast:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:
@@ -85,7 +117,20 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate:
         shape.list = p.call.arguments;
-        shape.declaration = p.call.function;
+        /* (an array's aggregate names no declaration) */
+        if (record.kind != ExpressionKind::Aggregate ||
+            record.type.form == TypeForm::Class)
+            shape.declaration = p.call.function;
+        break;
+    case ExpressionKind::VectorOperation:
+        shape.list = p.vector.operands;
+        break;
+    case ExpressionKind::BracedList:
+    case ExpressionKind::Await:
+        shape.list = p.call.arguments;
+        break;
+    case ExpressionKind::Designated:
+        shape.field(p.designated.clause);
         break;
     case ExpressionKind::IndirectCall:
         shape.field(p.call_through.callee);
@@ -93,6 +138,8 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         break;
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
+    case ExpressionKind::MemberPointerAccess:
+    case ExpressionKind::VectorElement:
         shape.field(p.sequenced.left);
         shape.field(p.sequenced.right);
         break;
@@ -109,6 +156,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         break;
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
         break;
     case ExpressionKind::Requires:
         shape.list = p.requires_.list;

@@ -5,7 +5,8 @@
  * literal-operator-id, or conversion-function-id": an identifier, the
  * preprocessor's number for it (equal spellings, equal numbers), or an
  * operator-function-id's operator; the names of constructors and
- * destructors are made from their class's.
+ * destructors are made from their class's; the conversion functions of a
+ * class share one, told apart by their types.
  */
 #pragma once
 
@@ -52,6 +53,11 @@ class Name
     {
         return Name(operator_bit | static_cast<uint32_t>(op));
     }
+    /* operator co_await, whose operator is a keyword: the operator Count */
+    static constexpr Name operator_co_await()
+    {
+        return operator_of(PreprocessingOpOrPunc::Count);
+    }
     constexpr bool is_operator() const
     {
         return (identifier & operator_bit) != 0;
@@ -60,6 +66,44 @@ class Name
     constexpr PreprocessingOpOrPunc operator_token() const
     {
         return static_cast<PreprocessingOpOrPunc>(identifier & 0xff);
+    }
+    /* an identifier's own: of no special member or operator function */
+    constexpr bool is_identifier() const
+    {
+        return (identifier & (constructor_bit | destructor_bit | operator_bit |
+                              conversion_bit | allocation_bit)) == 0;
+    }
+    /* [basic.stc.dynamic]/2: the names of the allocation and deallocation
+       functions, operator new and operator delete, and of the arrays'
+       operator new[] and operator delete[] */
+    static constexpr Name allocation(bool delete_, bool array)
+    {
+        return Name(allocation_bit |
+                    (static_cast<uint32_t>(delete_) * delete_bit) |
+                    static_cast<uint32_t>(array));
+    }
+    constexpr bool is_allocation() const
+    {
+        return (identifier & allocation_bit) != 0;
+    }
+    constexpr bool is_deallocation() const
+    {
+        return is_allocation() && (identifier & delete_bit) != 0;
+    }
+    constexpr bool is_array_allocation() const
+    {
+        return is_allocation() && (identifier & 1) != 0;
+    }
+    /* [class.conv.fct]/1: the name the conversion functions of a class are
+       declared and looked up by in its scope, of whatever type each
+       converts to: that is its return type */
+    static constexpr Name conversion_function()
+    {
+        return Name(conversion_bit);
+    }
+    constexpr bool is_conversion() const
+    {
+        return identifier == conversion_bit;
     }
     /* the class name a constructor's or destructor's name is made from,
        or itself */
@@ -79,12 +123,15 @@ class Name
 
   private:
     friend class SourceReader;
-    friend class NameIndex;
+    template <typename Declared> friend class RegionNames;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
     static constexpr uint32_t constructor_bit = 0x80000000U;
     static constexpr uint32_t destructor_bit = 0x40000000U;
     static constexpr uint32_t operator_bit = 0x20000000U;
+    static constexpr uint32_t allocation_bit = 0x10000000U;
+    static constexpr uint32_t conversion_bit = 0x08000000U;
+    static constexpr uint32_t delete_bit = 2;
     uint32_t identifier = 0;
 };
 

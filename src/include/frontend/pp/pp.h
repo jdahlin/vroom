@@ -134,6 +134,8 @@ enum CxxDialect : unsigned {
     CxxDialectMicrosoft = 2,
     CxxDialectChar8 = 4,   /* -fchar8_t */
     CxxDialectNoChar8 = 8, /* -fno-char8_t */
+    CxxDialectNoExceptions = 16,
+    CxxDialectNoRtti = 32,
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
@@ -231,6 +233,8 @@ const uint32_t *diag_warning_enabled_count_reference(
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
+/* where the file loc is in was included, 0 if it was not */
+uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* presumed file name, line and column of a location; 0 if it has none */
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);

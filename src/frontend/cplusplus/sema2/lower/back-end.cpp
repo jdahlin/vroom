@@ -5,6 +5,8 @@
  */
 #include "back-end.h"
 
+#include <algorithm>
+
 #include <array>
 #include <bit>
 
@@ -13,6 +15,7 @@
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
 #include "frontend/lex/lex.h"
+#include "obj/obj.h"
 
 namespace cplusplus::sema2
 {
@@ -35,9 +38,44 @@ bool BackEnd::rtti() const
     return cc::ast_builder_options(&unit)->rtti != 0;
 }
 
+bool BackEnd::exceptions() const
+{
+    return cc::ast_builder_exceptions_enabled(&unit) &&
+           !cc::ast_builder_exceptions_ms(&unit);
+}
+
+bool BackEnd::instruments_functions() const
+{
+    return cc::ast_builder_options(&unit)->instrument != 0;
+}
+
+bool BackEnd::zeroes_variables() const
+{
+    return cc::ast_builder_options(&unit)->autozero != 0;
+}
+
+BackEnd::ExceptionSymbols BackEnd::exception_symbols()
+{
+    cc::ast_builder_exceptions_ready(&unit, true);
+    uint32_t personality = 0;
+    uint32_t begin_catch = 0;
+    uint32_t terminate = 0;
+    cc::ast_builder_exception_symbols(&unit, &personality, &begin_catch,
+                                      &terminate);
+    return {.personality = Symbol(personality),
+            .begin_catch = Symbol(begin_catch),
+            .terminate = Symbol(terminate)};
+}
+
 bool BackEnd::windows() const
 {
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
+}
+
+bool BackEnd::thread_runtime() const
+{
+    int target = cc::ast_builder_options(&unit)->target;
+    return target != pp::PpWin64 && target != pp::PpDarwin;
 }
 
 /* a defined symbol's storage and flags: global, or local to the object */
@@ -53,10 +91,34 @@ static void linkage_flags_of(bool internal, int &storage, uint32_t &flags)
 
 static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
 {
-    linkage_flags_of(linkage == ObjectLinkage::Internal, storage, flags);
-    if (linkage == ObjectLinkage::Vague)
+    bool internal = linkage == ObjectLinkage::Internal ||
+                    linkage == ObjectLinkage::InternalThread;
+    linkage_flags_of(internal, storage, flags);
+    if (is_per_thread(linkage))
+        flags |= cc::AstSymbolFlagThread;
+    if (is_vague(linkage))
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
+    if (linkage == ObjectLinkage::Instantiated ||
+        linkage == ObjectLinkage::InstantiatedThread)
+        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
+}
+
+/* VIR has the signature.  From a function's C type the CPUs' lowerings read
+   one thing, whether its result is a 32-bit integer, whose register's upper
+   half nobody may read: `void` says no (returns_int32 says yes) */
+static cc::AstQualifiedType untold_function_type(cc::Context &unit)
+{
+    return cc::ast_builder_type_function(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+}
+
+void BackEnd::returns_int32(Symbol function)
+{
+    cc::ast_builder_symbol_retype(
+        &unit, function.reference(),
+        cc::ast_builder_type_function(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
 }
 
 bool BackEnd::has_popcount(Symbol function)
@@ -64,13 +126,19 @@ bool BackEnd::has_popcount(Symbol function)
     return cc::ast_builder_has_popcount(&unit, function.reference());
 }
 
+BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
+{
+    uint32_t s = function.reference();
+    return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
+            .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s)};
+}
+
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 {
     int storage = 0;
     uint32_t flags = 0;
     linkage_flags_of(internal, storage, flags);
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name,
                                         length, type, storage, flags, 0);
     cc::ast_builder_symbol_define(&unit, s);
@@ -78,10 +146,11 @@ Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
     return Symbol(s);
 }
 
-Symbol BackEnd::inline_function(const char *name, size_t length)
+Symbol BackEnd::inline_function(const char *name, size_t length, bool internal)
 {
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    if (internal)
+        return defined_function(name, length, true);
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageNone,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined |
@@ -96,8 +165,7 @@ Symbol BackEnd::inline_function(const char *name, size_t length)
 Symbol BackEnd::explicitly_instantiated_function(const char *name,
                                                  size_t length)
 {
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageNone,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined |
@@ -110,13 +178,75 @@ Symbol BackEnd::explicitly_instantiated_function(const char *name,
 
 Symbol BackEnd::declared_function(const char *name, size_t length)
 {
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageExtern,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+Symbol BackEnd::weak_function(const char *name, size_t length)
+{
+    Symbol made = declared_function(name, length);
+    cc::ast_builder_symbol_flags_add(&unit, made.reference(),
+                                     cc::AstSymbolFlagWeak |
+                                         cc::AstSymbolFlagAddressTaken);
+    return made;
+}
+
+uint32_t BackEnd::label(const char *name, size_t length)
+{
+    return cc::ast_builder_label(&unit, name, length);
+}
+
+Symbol BackEnd::label_address(uint32_t label)
+{
+    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+}
+
+static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
+{
+    cc::AstBuilderAsmText made;
+    made.text = text.data();
+    made.length = text.size();
+    return made;
+}
+
+static cc::AstQualifiedType object_type(cc::Context &unit,
+                                        codegen::gen::Scalar scalar);
+
+uint32_t BackEnd::assembly(const AssemblyText &text,
+                           const OwnedArray<AssemblyOperand> &operands,
+                           const OwnedArray<CheckedSpan<const char>> &clobbers,
+                           const OwnedArray<uint32_t> &labels)
+{
+    OwnedArray<cc::AstBuilderAsmOperand> operand_texts;
+    for (const AssemblyOperand &operand : operands) {
+        cc::AstBuilderAsmOperand made;
+        if (!operand.name.empty())
+            made.name = assembly_text(operand.name);
+        made.constraint = assembly_text(operand.constraint);
+        made.type = object_type(unit, operand.scalar);
+        if (operand.vector)
+            made.type = cc::ast_builder_type_vector(
+                &unit, cc::ast_builder_type_basic(cc::AstTypeLongLong), 2);
+        operand_texts.append(made);
+    }
+    OwnedArray<cc::AstBuilderAsmText> clobber_texts;
+    for (CheckedSpan<const char> clobber : clobbers)
+        clobber_texts.append(assembly_text(clobber));
+    uint32_t node = cc::ast_builder_asm(
+        &unit, assembly_text(text.text), text.volatile_, text.inline_,
+        text.extended, operand_texts.data(), text.outputs, operand_texts.size(),
+        clobber_texts.data(), clobber_texts.size(), labels.data(),
+        labels.size());
+    return cc::ast_builder_ast(&unit)->nodes[node].a;
+}
+
+void BackEnd::file_assembly(CheckedSpan<const char> text)
+{
+    cc::ast_builder_file_asm(&unit, assembly_text(text));
 }
 
 void BackEnd::function_body(Symbol function, const vir::Function &body,
@@ -175,9 +305,197 @@ static cc::AstQualifiedType object_type(cc::Context &unit,
     return cc::ast_builder_type_basic(basic);
 }
 
+bool BackEnd::has_x86_feature(Symbol function, const char *name)
+{
+    return cc::ast_builder_symbol_has_x86_feature(&unit, function.reference(),
+                                                  name);
+}
+
+/* (a half's lane is told by its size alone) */
+static cc::AstQualifiedType instruction_type(cc::Context &unit,
+                                             BackEnd::InstructionType type)
+{
+    if (!type.lane)
+        return cc::ast_builder_type_basic(cc::AstTypeVoid);
+    cc::AstQualifiedType lane = object_type(unit, *type.lane);
+    if (!type.lanes)
+        return lane;
+    return cc::ast_builder_type_vector(&unit, lane, type.lanes);
+}
+
+static Optional<BackEnd::Stencil> recorded(cc::Context &unit, uint32_t record,
+                                           Symbol function)
+{
+    BackEnd::Stencil made{.record = record};
+    if (!record ||
+        !::codegen::x64_stencil_operands(&unit, record, &made.in_block))
+        return none_value;
+    made.op = ::codegen::x64_operator_of(&unit, record, function.reference());
+    return made;
+}
+
+static OwnedArray<cc::AstBuilderOperand>
+builtin_operands(cc::Context &unit,
+                 const OwnedArray<BackEnd::InstructionOperand> &operands)
+{
+    OwnedArray<cc::AstBuilderOperand> made;
+    for (const BackEnd::InstructionOperand &operand : operands)
+        made.append({.type = instruction_type(unit, operand.type),
+                     .constant = operand.constant.has_value(),
+                     .value = operand.constant.value_or(0)});
+    return made;
+}
+
+Optional<BackEnd::Stencil>
+BackEnd::stencil(const char *name, InstructionType result,
+                 const OwnedArray<InstructionOperand> &operands,
+                 Symbol function)
+{
+    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
+    return recorded(
+        unit,
+        cc::ast_builder_x86_operands_call(&unit, name, strlen(name),
+                                          instruction_type(unit, result),
+                                          made.data(), made.size()),
+        function);
+}
+
+Optional<BackEnd::Stencil>
+BackEnd::generic_stencil(const char *name,
+                         const OwnedArray<InstructionOperand> &operands,
+                         Symbol function)
+{
+    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
+    return recorded(unit,
+                    cc::ast_builder_x86_generic_operands(
+                        &unit, name, made.data(), made.size()),
+                    function);
+}
+
 void BackEnd::keep(Symbol object)
 {
     cc::ast_builder_symbol_keep(&unit, object.reference());
+}
+
+void BackEnd::weak(Symbol symbol)
+{
+    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                     cc::AstSymbolFlagWeak);
+}
+
+void BackEnd::visibility(Symbol symbol, const char *name)
+{
+    cc::ast_builder_symbol_visibility(&unit, symbol.reference(), name,
+                                      strlen(name));
+}
+
+void BackEnd::section(Symbol symbol, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
+}
+
+void BackEnd::target_features(Symbol function, const char *features,
+                              size_t length)
+{
+    cc::ast_builder_symbol_target(&unit, function.reference(), features,
+                                  length);
+}
+
+void BackEnd::always_inline(Symbol function)
+{
+    cc::ast_builder_symbol_flags_add(&unit, function.reference(),
+                                     cc::AstSymbolFlagAlwaysInline);
+    cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+}
+
+void BackEnd::in_group(Symbol member, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_comdat(&unit, member.reference(), name, length);
+}
+
+bool BackEnd::elf() const
+{
+    int target = cc::ast_builder_options(&unit)->target;
+    return target != pp::PpDarwin && target != pp::PpWin64;
+}
+
+void BackEnd::named(Symbol object)
+{
+    if (is_unoptimized())
+        keep(object);
+}
+
+SymbolVisibility BackEnd::default_visibility() const
+{
+    switch (cc::ast_builder_options(&unit)->default_visibility) {
+    case obj::StvHidden:
+        return SymbolVisibility::Hidden;
+    case obj::StvProtected:
+        return SymbolVisibility::Protected;
+    default:
+        return SymbolVisibility::Default;
+    }
+}
+
+bool BackEnd::hides_inlines() const
+{
+    return cc::ast_builder_options(&unit)->inlines_hidden != 0;
+}
+
+bool BackEnd::is_unoptimized() const
+{
+    return !cc::ast_builder_options(&unit)->opt;
+}
+
+void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
+{
+    struct Row {
+        SymbolRequest request;
+        uint32_t flag;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.request = SymbolRequest::Optnone, .flag = CcAttributeFlagOptnone},
+        {.request = SymbolRequest::ReturnsTwice,
+         .flag = CcAttributeFlagTailReturnsTwice},
+        {.request = SymbolRequest::NotTailCalled,
+         .flag = CcAttributeFlagTailNotCalled},
+        {.request = SymbolRequest::DisableTailCalls,
+         .flag = CcAttributeFlagTailDisable},
+        {.request = SymbolRequest::Retain, .flag = CcAttributeFlagRetain},
+    });
+    uint32_t flags = 0;
+    for (const Row &row : rows)
+        if (asked.asks(row.request))
+            flags |= row.flag;
+    if (flags)
+        cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
+                                                   flags);
+    /* ([impl.clang]: optnone is not inlined either) */
+    if (asked.asks(SymbolRequest::Noinline) ||
+        asked.asks(SymbolRequest::Optnone))
+        cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                         cc::AstSymbolFlagNoinline);
+}
+
+void BackEnd::thread_model(Symbol object, ThreadModel model)
+{
+    /* (numbered as the back end's CcTls*) */
+    static_assert(static_cast<int>(ThreadModel::GlobalDynamic) ==
+                      cc::CcTlsGlobalDynamic &&
+                  static_cast<int>(ThreadModel::LocalExec) ==
+                      cc::CcTlsLocalExec);
+    cc::ast_builder_symbol_tls_model(&unit, object.reference(),
+                                     static_cast<int>(model));
+}
+
+void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
+{
+    if (first)
+        cc::ast_builder_symbol_constructor(&unit, function.reference());
+    if (last)
+        cc::ast_builder_symbol_destructor(&unit, function.reference());
+    if (priority)
+        cc::ast_builder_symbol_priority(&unit, function.reference(), priority);
 }
 
 Symbol BackEnd::declared_object(const char *name, size_t length,
@@ -193,14 +511,17 @@ Symbol BackEnd::declared_object(const char *name, size_t length,
 
 Symbol BackEnd::defined_object(const char *name, size_t length,
                                codegen::gen::Scalar scalar, int64_t value,
-                               ObjectLinkage linkage)
+                               bool read_only, ObjectLinkage linkage)
 {
+    cc::AstQualifiedType type = object_type(unit, scalar);
+    if (read_only)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               object_type(unit, scalar), storage, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     /* a float's bytes are its own 32 bits (the model keeps the double of
        the same value) */
     if (scalar == codegen::gen::Scalar::F32)
@@ -227,35 +548,103 @@ static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
 }
 
-Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
-                              uint32_t alignment, ObjectLinkage linkage)
+Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
+                       uint32_t alignment, bool constant, ObjectLinkage linkage)
 {
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               bytes_type(unit, size), storage, flags, 0);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+codegen::gen::Value
+BackEnd::thread_address(Symbol object, bool defined,
+                        codegen::gen::FunctionBuilder &b) const
+{
+    /* (the default model for the output, or its tls_model, else
+       -ftls-model=, if stronger; of
+       FunctionBuilder::thread_address: 0 local-exec, 1 initial-exec, 2
+       general dynamic) */
+    const cc::Options *options = cc::ast_builder_options(&unit);
+    int model = cc::CcTlsInitialExec;
+    if (defined)
+        model = cc::CcTlsLocalExec;
+    if (options->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    int asked = cc::ast_builder_symbol_tls_model(&unit, object.reference());
+    if (!asked)
+        asked = options->tlsmodel;
+    model = std::max(asked, model);
+    int numbered = 2;
+    if (model == cc::CcTlsLocalExec)
+        numbered = 0;
+    else if (model == cc::CcTlsInitialExec)
+        numbered = 1;
+    return b.thread_address(object.reference(), numbered);
+}
+
+void BackEnd::align(Symbol object, uint32_t alignment)
+{
+    cc::ast_builder_symbol_align(&unit, object.reference(), alignment);
+}
+
+void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                       CheckedSpan<const cc::RawRelocation> relocations)
+{
+    /* (zeros need no bytes: .bss) */
+    bool zero = relocations.empty();
+    for (uint32_t i = 0; zero && i < size; i++)
+        zero = bytes[i] == 0;
+    if (!zero)
+        cc::ast_builder_symbol_raw_data(&unit, object.reference(), bytes, size,
+                                        relocations.data(), relocations.size());
 }
 
 Symbol BackEnd::defined_data(const char *name, size_t length,
                              const uint8_t *bytes, uint32_t size,
                              uint32_t alignment,
                              CheckedSpan<const cc::RawRelocation> relocations,
-                             bool vague)
+                             ObjectLinkage linkage, bool kept)
 {
-    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
-    if (vague)
-        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
-                 cc::AstSymbolFlagComdat;
+    int storage = 0;
+    uint32_t flags = 0;
+    object_linkage(linkage, storage, flags);
+    if (kept)
+        flags &= ~static_cast<uint32_t>(cc::AstSymbolFlagLinkonce);
     cc::AstQualifiedType type = cc::ast_builder_type_qualified(
         &unit, bytes_type(unit, size), cc::AstQualifierConst);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length, type,
-                               cc::AstStorageNone, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
+                                    relocations.size());
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+Symbol
+BackEnd::defined_contents(const char *name, size_t length, const uint8_t *bytes,
+                          uint32_t size, uint32_t alignment,
+                          CheckedSpan<const cc::RawRelocation> relocations,
+                          bool constant, ObjectLinkage linkage)
+{
+    int storage = 0;
+    uint32_t flags = 0;
+    object_linkage(linkage, storage, flags);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
                                     relocations.size());
@@ -275,40 +664,25 @@ Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
         cc::ast_builder_string_data(&unit, bytes, count, size, kind)));
 }
 
-Symbol BackEnd::defined_pointer(const char *name, size_t length, Symbol target,
-                                bool constant, ObjectLinkage linkage)
+Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
+                               uint32_t alignment, bool thread)
 {
-    int storage = 0;
-    uint32_t flags = 0;
-    object_linkage(linkage, storage, flags);
-    cc::AstQualifiedType type = object_type(unit, codegen::gen::Scalar::Ptr);
-    if (constant)
-        type =
-            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
+    if (thread)
+        flags |= cc::AstSymbolFlagThread;
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
-                                        length, type, storage, flags, 0);
-    std::array<uint8_t, 8> bytes{};
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target.reference(),
-                                 .addend = 0,
-                                 .size = 8,
-                                 .image_relative = false};
-    cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), bytes.size(),
-                                    &relocation, 1);
+                                        length, bytes_type(unit, size),
+                                        cc::AstStorageExtern, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
 }
 
-Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
-                               uint32_t alignment)
+Symbol BackEnd::start_function(const char *name, size_t length)
 {
-    uint32_t s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolVariable, name, length, bytes_type(unit, size),
-        cc::AstStorageExtern, cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed,
-        0);
-    cc::ast_builder_symbol_align(&unit, s, alignment);
-    cc::ast_builder_toplevel(&unit, s);
-    return Symbol(s);
+    Symbol made = defined_function(name, length, true);
+    cc::ast_builder_symbol_constructor(&unit, made.reference());
+    return made;
 }
 
 } // namespace cplusplus::sema2

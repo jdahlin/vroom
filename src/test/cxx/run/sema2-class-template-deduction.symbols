@@ -1,0 +1,31 @@
+_GLOBAL__sub_I_sema2_class_template_deduction.cpp local
+_Z4convIiEDaT_ weak comdat
+_Z5boxedIcEDaT_ weak comdat
+_Z9aggregateIiEiT_ weak comdat
+_ZN3ArrIiLi3EE4sizeEv weak comdat
+_ZN3BoxIPKcEC2ES1_ weak comdat
+_ZN3BoxIdEC2Ed weak comdat
+_ZN3BoxIdEC2IdEET_ii weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIiEC2Eii weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN3ConIiEC2EiiQnt4WideIT_E weak comdat
+_ZN3ConIlEC2ElQ4WideIT_E weak comdat
+_ZN3SeqIiEC2IPiEET_S3_ weak comdat
+_ZN4PairIdiEC2Ed weak comdat
+_ZN4PairIilEC2ERKiRKl weak comdat
+_ZN4WrapIiEC2Ei weak comdat
+_ZN5CountIJEEC2Ev weak comdat
+_ZN5CountIJiEEC2Ei weak comdat
+_ZN5CountIJicdEEC2Eicd weak comdat
+_ZNK3BoxIPKcE2isEv weak comdat
+_ZNK3BoxIdE2isEv weak comdat
+_ZNK3BoxIiE2isEv weak comdat
+_ZNK3BoxIlE2isEv weak comdat
+_ZNK4PairIdiE2isEv weak comdat
+_ZNK4PairIilE2isEv weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEPKc local
+__cxx_global_var_init local
+global global
+main global

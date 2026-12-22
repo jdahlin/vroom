@@ -1,0 +1,21 @@
+_Z10implicitlyIJiiEEiDpT_ weak comdat
+_Z12by_referenceIJiiiEEiDpT_ weak comdat
+_Z3sumIJEEiDpT_ weak comdat
+_Z3sumIJiiEEiDpT_ weak comdat
+_Z3sumIJiiiEEiDpT_ weak comdat
+_Z4initIJEEiDpT_ weak comdat
+_Z4initIJiiiEEiDpT_ weak comdat
+_Z4picki global
+_Z5value1D global
+_Z7by_copyIJiiiEEiDpT_ weak comdat
+_Z7narrowsIcEDTcmtlcfp_ELi1EET_i weak comdat
+_Z7narrowsIiEiT_l weak comdat
+_ZN1DD2Ev weak comdat
+_ZZ10implicitlyIJiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ12by_referenceIJiiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ4initIJEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ4initIJiiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ7by_copyIJiiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZZ10implicitlyIJiiEEiDpT_ENKUlvE_clEvENKUlvE_clEv weak comdat
+destroyed global
+main global

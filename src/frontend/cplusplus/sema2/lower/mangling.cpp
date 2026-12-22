@@ -2,15 +2,42 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
+#include "linkage.h"
 #include "../context/encodable.h"
+#include "../context/equivalence.h"
+#include "../context/restore.h"
+#include "../context/specializations.h"
 #include "../model/type-trait.h"
 
 #include "common/fail.h"
+#include "frontend/cplusplus/print.h"
 
+#include <array>
+#include <ranges>
 #include <string.h>
 
 namespace cplusplus::sema2
 {
+
+/* its `i`th argument is char */
+static bool is_char(Specialization s, uint32_t i)
+{
+    return s.argument(i).kind == TemplateArgumentKind::Type &&
+           s.argument_type(i) == Type::fundamental(FundamentalType::Char);
+}
+
+/* the arguments written after the name of `entity`: `dependent`'s, or a
+   class template specialization's */
+static Optional<Specialization>
+written_specialization(Declaration entity, Optional<Specialization> dependent)
+{
+    if (dependent)
+        return dependent;
+    if (auto c = entity.as_class())
+        return c->specialization();
+    return none_value;
+}
+static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 
 /*
  * [abi:mangling-structure]: the section exempts the names of entities with
@@ -22,7 +49,8 @@ namespace cplusplus::sema2
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage())
+    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
+        !entity.symbol_attributes().overloadable)
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
@@ -30,44 +58,126 @@ bool Mangler::is_exempt(Declaration entity) const
     if (auto variable = entity.as_variable();
         variable && variable->specialization())
         return false;
-    return entity.scope().is_global() && !entity.has_internal_linkage();
-}
-
-void Mangler::implicit_member_symbol(Class c, bool destructor)
-{
-    if (destructor)
-        implicit_member_symbol(c, itanium::Terminal::D2BaseDestructor);
-    else
-        implicit_member_symbol(c, itanium::Terminal::C2BaseConstructor);
+    /* (a structured binding declaration's variable has no name) */
+    if (auto variable = entity.as_variable();
+        variable && !variable->binding()) {
+        auto after = entity.scope().members_after(entity);
+        if (!(after.begin() == after.end()))
+            if (auto next = (*after.begin()).as_variable();
+                next && next->binding())
+                return false;
+    }
+    return entity.scope().is_global() && !entity.declared_internal();
 }
 
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
+    implicit_member_encoding(c, variant);
+}
+
+/* the class or enumeration of a block that `entity` is or is in; a closure
+   type is named by its context */
+static Optional<Declaration> local_class(Declaration entity)
+{
+    auto local = entity.local_type();
+    if (local)
+        if (auto c = local->as_class(); c && c->is_closure())
+            return none_value;
+    return local;
+}
+
+void Mangler::implicit_member_encoding(Class c, itanium::Terminal variant)
+{
+    auto local = local_class(c);
+    if (auto closure = local_closure(c)) {
+        function_scope(*closure->context()->as_function());
+        local = none_value;
+    } else if (local) {
+        local_function(*local);
+    }
     writer.write(itanium::Terminal::NNestedName);
     prefix(c);
     writer.write(variant);
     writer.write(itanium::Terminal::EEnd);
+    if (local)
+        local_discriminator(*local);
     writer.write(itanium::Builtin::Void);
+}
+
+void Mangler::call_offset(int64_t constant, int64_t entry)
+{
+    if (entry)
+        writer.write(itanium::Terminal::VVirtualOffset);
+    else
+        writer.write(itanium::Terminal::HNonVirtualOffset);
+    writer.signed_number(constant);
+    writer.write(itanium::Terminal::Underscore);
+    if (!entry)
+        return;
+    writer.signed_number(entry);
+    writer.write(itanium::Terminal::Underscore);
+}
+
+/* a covariant thunk's adjustments of `this`, then of the result */
+void Mangler::thunk_symbol(Optional<Function> function, Class of,
+                           itanium::Terminal variant, const Thunk &thunk)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TThunk);
+    if (thunk.adjusts_result())
+        writer.write(itanium::Terminal::CCovariant);
+    call_offset(thunk.this_constant, thunk.this_entry);
+    if (thunk.adjusts_result())
+        call_offset(thunk.result_constant, thunk.result_entry);
+    if (!function) {
+        implicit_member_encoding(of, variant);
+        return;
+    }
+    deleting_destructor = variant == itanium::Terminal::D0DeletingDestructor;
+    complete_constructor = variant == itanium::Terminal::D1CompleteDestructor;
+    encoding(*function);
+}
+
+void Mangler::construction_vtable_symbol(Class c, uint64_t offset, Class base)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TCConstructionVirtualTable);
+    type(Type::of_class(c));
+    writer.number(offset);
+    writer.write(itanium::Terminal::Underscore);
+    type(Type::of_class(base));
 }
 
 /* [abi:mangling-special-vtables]: the <special-name> of a virtual table
    (TV <type>), a typeinfo structure (TI <type>) and a typeinfo name (TS
    <type>) */
-void Mangler::special_symbol(itanium::Terminal which, Class c)
+void Mangler::special_symbol(itanium::Terminal which, Type of)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(which);
-    type(Type::of_class(c));
+    type(of);
 }
 
-void Mangler::type_name(Class c)
+void Mangler::type_name(Type of)
 {
-    type(Type::of_class(c));
+    type(of);
 }
 
 void Mangler::symbol(Declaration entity)
 {
+    if (auto variable = entity.as_variable();
+        variable && variable->parameter_object()) {
+        parameter_object_symbol(*variable);
+        return;
+    }
+    /* [ext:gnu_asm_labels]: the name given, as it is */
+    if (auto label = entity.symbol_attributes().asm_label) {
+        size_t length = 0;
+        const char *given = context.spelling(*label, &length);
+        common::buffer_append(out, given, length);
+        return;
+    }
     if (is_exempt(entity)) {
         size_t length = 0;
         const char *identifier = context.spelling(entity.name(), &length);
@@ -91,17 +201,229 @@ void Mangler::local_symbol(Function function, Declaration entity,
                            uint32_t earlier)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
-    writer.write(itanium::Terminal::ZLocalName);
-    /* [impl.clang] (and GCC): main's encoding is its name alone, as its
-       symbol is ([abi:mangling-structure] exempts it): _ZZ4mainE1k */
-    if (function.is_main())
-        name(function);
-    else
-        encoding(function);
-    writer.write(itanium::Terminal::EEnd);
-    source_name(entity.name());
+    function_scope(function);
+    unqualified_name(entity);
     if (earlier)
         writer.discriminator(earlier - 1);
+}
+
+/* Z <function encoding> E */
+void Mangler::function_scope(Function function)
+{
+    writer.write(itanium::Terminal::ZLocalName);
+    function_encoding(function);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/* whether two types are written alike: the same type, or template
+   parameters of one index ([abi:mangle.template-param]: <template-param>
+   has no depth, and the parameters of a generic lambda in a template's
+   instantiation follow none of the template's), through pointers,
+   references and arrays */
+static bool written_alike(Type a, Type b)
+{
+    if (a == b)
+        return true;
+    if (!(a.qualifiers() == b.qualifiers()) || !a.is_dependent() ||
+        !b.is_dependent())
+        return false;
+    if (auto x = a.as_reference()) {
+        auto y = b.as_reference();
+        return y && x->is_lvalue() == y->is_lvalue() &&
+               written_alike(x->referred(), y->referred());
+    }
+    if (auto x = a.as_pointer()) {
+        auto y = b.as_pointer();
+        return y && written_alike(x->pointee(), y->pointee());
+    }
+    if (auto x = a.as_array()) {
+        auto y = b.as_array();
+        return y && x->has_bound() && y->has_bound() &&
+               x->bound() == y->bound() &&
+               written_alike(x->element(), y->element());
+    }
+    /* (an array's cv-qualifiers are its elements') */
+    if (b.as_array())
+        return false;
+    auto p = a.unqualified().as_template_parameter();
+    auto q = b.unqualified().as_template_parameter();
+    return p && q && p->index == q->index;
+}
+
+Optional<Closure> Mangler::local_closure(Declaration entity)
+{
+    Optional<Declaration> at = entity;
+    while (at) {
+        if (auto c = at->as_class(); c && c->is_closure()) {
+            Closure closure = *c->closure();
+            auto context = closure.context();
+            if (context && context->as_function())
+                return closure;
+        }
+        Scope region = at->scope();
+        while (region.is_template_parameters())
+            region = *region.enclosing();
+        at = region.owner();
+    }
+    return none_value;
+}
+
+/*
+ * [abi:mangling-scope]:
+ *
+ *     <local-name> ::= Z <function encoding> E <entity name> [<discriminator>]
+ *
+ * [abi:closure-types]:
+ *
+ *     <local-name> ::= Z <function encoding> Ed [ <parameter number> ] _ <entity name>
+ *
+ * of a closure type of the function, or a member of one
+ */
+void Mangler::local_name(Closure closure, Declaration entity,
+                         Optional<Specialization> dependent)
+{
+    function_scope(*closure.context()->as_function());
+    if (uint32_t parameter = closure.default_argument_of()) {
+        writer.write(itanium::Terminal::DDefaultArgument);
+        if (parameter > 1)
+            writer.number(parameter - 2);
+        writer.write(itanium::Terminal::Underscore);
+    }
+    if (entity == Declaration(closure.type()))
+        entity_name(entity, dependent);
+    else
+        nested_name(entity, dependent);
+}
+
+static bool same_signature(Closure a, Closure b)
+{
+    ParameterList x = a.call_function()->parameters();
+    ParameterList y = b.call_function()->parameters();
+    if (x.size() != y.size() || x.variadic() != y.variadic())
+        return false;
+    bool alike = true;
+    for (auto [p, q] : std::views::zip(x, y))
+        alike =
+            alike && written_alike(p.type.unqualified(), q.type.unqualified());
+    return alike;
+}
+
+/*
+ * [abi:closure-types]:
+ *
+ *     <closure-type-name> ::= Ul <lambda-sig> E [ <nonnegative number> ] _
+ *     <lambda-sig> ::= <parameter type>+
+ *
+ * "The number is omitted for the first closure type with a given
+ * <lambda-sig> in a given context; it is n-2 for the nth closure type (in
+ * lexical order) with that same <lambda-sig> and context."; [impl.clang]:
+ * one unique to the translation unit is the <source-name> $_N, and a
+ * generic lambda's <lambda-sig> begins with its written template
+ * parameters' <template-param-decl>s
+ */
+void Mangler::closure_type_name(Closure closure)
+{
+    if (!context.closure_numbered(closure)) {
+        names_unit_local = true;
+        OwnedBuffer written;
+        print(written.get(), "$_",
+              static_cast<unsigned long long>(
+                  context.unit_closure_number(closure)));
+        writer.source_name(written.data(), written.size());
+        return;
+    }
+    /* [impl.clang] (the ABI's later <closure-prefix>): in the initializer of
+       a variable or data member, its name and M */
+    if (auto entity = closure.context(); !entity->as_function()) {
+        source_name(entity->name());
+        writer.write(itanium::Terminal::MClosurePrefix);
+        candidates.append({.declaration = entity->index()});
+    }
+    writer.write(itanium::Terminal::UlClosureType);
+    if (auto generic = closure.call_operator()->as_template())
+        for (uint32_t i = 0; i < generic->parameter_count(); i++) {
+            TemplateParameter parameter = generic->parameter(i);
+            if (parameter.invented)
+                continue;
+            if (parameter.pack)
+                writer.write(itanium::Terminal::TpPackParameterDecl);
+            if (parameter.kind == TemplateParameterKind::Type) {
+                writer.write(itanium::Terminal::TyTypeParameterDecl);
+            } else {
+                writer.write(itanium::Terminal::TnNonTypeParameterDecl);
+                non_type_parameter_type(parameter);
+            }
+        }
+    bare_function_type(*closure.call_function());
+    writer.write(itanium::Terminal::EEnd);
+    uint64_t earlier = 0;
+    for (auto other = closure.previous(); other; other = other->previous())
+        if (other->default_argument_of() == closure.default_argument_of() &&
+            other->call_operator() && same_signature(*other, closure))
+            earlier++;
+    if (earlier)
+        writer.number(earlier - 1);
+    writer.write(itanium::Terminal::Underscore);
+}
+
+/* the <function encoding> of a <local-name> */
+void Mangler::function_encoding(Function function)
+{
+    /* [impl.clang] (and GCC): the encoding of main, and of a function of C
+       language linkage, is its name alone, as its symbol is
+       ([abi:mangling-structure] exempts it): _ZZ4mainE1k; of a constructor
+       or destructor, the complete object one's */
+    if (is_exempt(function)) {
+        name(function);
+        return;
+    }
+    Restore<bool> complete(complete_constructor, true);
+    Restore<bool> deleting(deleting_destructor, false);
+    encoding(function);
+}
+
+/* [abi:mangling-scope]: a <local-name>: the entity relative to the
+   closest function around it */
+void Mangler::local_name(Declaration entity, Declaration local,
+                         Optional<Specialization> dependent)
+{
+    local_function(local);
+    if (entity == local)
+        unqualified_name(entity);
+    else
+        nested_name(entity, dependent);
+    local_discriminator(local);
+}
+
+/* ... Z <function encoding> E, of the function `local` is a class or
+   enumeration of */
+void Mangler::local_function(Declaration local)
+{
+    auto function = local.scope().function();
+    if (!function || function->is_templated()) {
+        context.not_yet(local.where(), "abi:mangling-scope",
+                        "a local class of a template in a mangled name");
+        return;
+    }
+    function_scope(*function);
+}
+
+/* ... its <discriminator> (an unnamed one's number is in its name) */
+void Mangler::local_discriminator(Declaration local)
+{
+    if (local.name() == Name(0))
+        return;
+    /* [impl.clang]: one of this translation unit alone, which no other names,
+       is numbered as its members are met: of a function of external linkage
+       by its body's uses, of another by the classes' definitions */
+    uint32_t number = 0;
+    bool unit = has_local_symbol(local);
+    if (unit && !has_local_symbol(*local.scope().function()))
+        number = context.local_unit_number(local);
+    else
+        number = context.local_number(local, unit);
+    if (number)
+        writer.discriminator(number - 1);
 }
 
 /*
@@ -124,11 +446,27 @@ void Mangler::mangled_name(Declaration entity)
  */
 void Mangler::encoding(Declaration entity)
 {
-    if (auto function = entity.as_function())
+    /* [impl.clang] (and GCC): the encoding of a function that the section
+       exempts, in another's symbol, is its name alone */
+    if (entity.as_function() && is_exempt(entity)) {
+        name(entity);
+        return;
+    }
+    if (auto function = entity.as_function()) {
         if (auto specialization = function->specialization()) {
-            specialization_encoding(*specialization);
+            specialization_encoding(*specialization, *function);
             return;
         }
+        /* a constructor template's specialization inherited: as the
+           template, of the derived class */
+        Function inherited = *function;
+        while (auto from = inherited.inherited_from())
+            inherited = *from;
+        if (auto specialization = inherited.specialization()) {
+            specialization_encoding(*specialization, inherited, function);
+            return;
+        }
+    }
     /* (a variable template's specialization: its template's name and
        arguments) */
     if (auto variable = entity.as_variable())
@@ -137,8 +475,11 @@ void Mangler::encoding(Declaration entity)
             return;
         }
     name(entity);
-    if (auto function = entity.as_function())
+    if (auto function = entity.as_function()) {
+        enable_if_qualifier(*function);
         bare_function_type(*function);
+        requires_clause(function->trailing_requires_clause());
+    }
 }
 
 /*
@@ -154,45 +495,78 @@ void Mangler::encoding(Declaration entity)
  * signature is the template's, its parameters written T_, T0_, ...
  * ([abi:mangle.template-param])
  */
-void Mangler::specialization_encoding(Specialization specialization)
+void Mangler::specialization_encoding(Specialization specialization,
+                                      Function made,
+                                      Optional<Function> inheriting)
 {
     Template of = specialization.of();
     Function pattern = *of.pattern()->as_function();
+    /* [impl.clang]: a generic closure type's static __invoke and its
+       conversion function are written as specializations of its
+       operator() */
+    Function named = pattern;
+    if (!(made.name() == pattern.name()))
+        named = made;
+    Restore<uint16_t> signature(signature_depth, of.depth());
+    Restore<Optional<Function>> own(signature_of, pattern);
     Scope region = of.scope();
+    if (inheriting)
+        region = inheriting->scope();
+    /* (a generic lambda's operator() in a function) */
+    if (auto closure = local_closure(of))
+        function_scope(*closure->context()->as_function());
     bool nested = !region.is_global() && !is_std(region);
     if (nested) {
         writer.write(itanium::Terminal::NNestedName);
         /* [abi:mangle.name]: a member function template's
            <CV-qualifiers> */
-        if (pattern.object_class()) {
-            CvQualifiers cv = pattern.object_qualifiers();
-            if (cv.volatile_)
-                writer.write(itanium::Terminal::VVolatileQualifier);
-            if (cv.const_)
-                writer.write(itanium::Terminal::KConstQualifier);
+        if (named.object_class()) {
+            cv_qualifiers(named.object_qualifiers());
+            ref_qualifier(named.ref_qualifier());
         }
         prefix(*region.owner());
     } else if (is_std(region)) {
         writer.write(itanium::Terminal::StStdPrefix);
     }
-    unqualified_name(pattern);
+    unqualified_name(inheriting.value_or(named));
     /* [abi:mangling-compression]: "<unscoped-template-name>" and
        "<template-prefix>" are substitution candidates */
     candidates.append({.declaration = of.index()});
-    template_args(specialization, of);
+    /* [impl.clang]: the constraints of a generic lambda's head are part of
+       its closure type's name alone */
+    Optional<Template> constrained = of;
+    if (auto c = pattern.object_class(); c && c->is_closure())
+        constrained = none_value;
+    template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    /* [abi:mangling-type]: a constructor template's specialization
-       encodes no return type */
-    if (!pattern.is_constructor())
-        type(pattern.return_type());
-    bare_function_type(pattern);
+    enable_if_qualifier(made);
+    /* (a generic closure type's: its pattern is the operator()'s) */
+    if (named.name().is_conversion() && !pattern.name().is_conversion()) {
+        bare_function_type(named);
+        return;
+    }
+    /* [abi:mangle.function-type]: "The exceptions mentioned in (1) and (2)
+       above, for which the return type is never included, are":
+       "Constructors.", conversion operator functions */
+    if (!pattern.is_constructor() && !pattern.name().is_conversion())
+        type(pattern.declared_return_type());
+    {
+        Restore<bool> parameters(in_parameters, true);
+        bare_function_type(pattern);
+    }
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
-    if (Optional<Expression> trailing = of.trailing_requires_clause()) {
-        writer.write(itanium::Terminal::QRequiresClause);
-        expression(*trailing);
-    }
+    requires_clause(of.origin().trailing_requires_clause());
+}
+
+void Mangler::requires_clause(Optional<Expression> trailing)
+{
+    if (!trailing)
+        return;
+    Restore<bool> levels(in_constraint, true);
+    writer.write(itanium::Terminal::QRequiresClause);
+    expression(*trailing);
 }
 
 /*
@@ -205,58 +579,317 @@ void Mangler::specialization_encoding(Specialization specialization)
  * [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E",
  * "false and true ... are encoded as 0 and 1"
  */
+/* its encoding is an <expr-primary>, "<template-arg> ::= <expr-primary>" */
+static bool is_primary(Expression e)
+{
+    while (e.kind() == ExpressionKind::LvalueToRvalue ||
+           (e.kind() == ExpressionKind::Conversion && !e.is_explicit()))
+        e = e.operand();
+    return e.kind() == ExpressionKind::Literal ||
+           e.kind() == ExpressionKind::Enumerator ||
+           (e.kind() == ExpressionKind::Name && e.named().as_variable() &&
+            e.named().scope().kind() != ScopeKind::Block);
+}
+
+void Mangler::template_arg(TemplateArgument argument, bool exact)
+{
+    /* [abi:mangling-type]: "<type> ::= Dp <type>  # pack expansion" */
+    if (argument.expansion && argument.kind == TemplateArgumentKind::Type) {
+        type(context.pack_expansion(context.bound_type(argument.type)));
+        return;
+    }
+    if (argument.expansion && argument.kind != TemplateArgumentKind::Expression)
+        writer.write(itanium::Terminal::DpPackExpansion);
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        type(context.bound_type(argument.type));
+        return;
+    case TemplateArgumentKind::Value:
+        value_argument(context.bound_type(argument.type), argument.value(),
+                       exact);
+        return;
+    /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
+       E", of a template parameter its <template-param> */
+    case TemplateArgumentKind::Expression:
+        if (!argument.expansion &&
+            is_primary(context.expression(*argument.dependent))) {
+            expression(context.expression(*argument.dependent));
+            return;
+        }
+        writer.write(itanium::Terminal::XTemplateArgExpression);
+        if (argument.expansion)
+            writer.write(itanium::Terminal::SpPackExpansionExpression);
+        expression(context.expression(*argument.dependent));
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    case TemplateArgumentKind::Template:
+        template_name(context.named_template(argument));
+        return;
+    /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
+       E", an argument pack */
+    case TemplateArgumentKind::Pack:
+        writer.write(itanium::Terminal::JTemplateArgPack);
+        for (TemplateArgument element : context.elements(argument).arguments())
+            template_arg(element, exact);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+}
+
+/* [abi:mangle.template-arg]: a template template-argument, the <name> of
+   its template, a <type> ([abi:mangling-type]: "<class-enum-type> ::=
+   <name>", "<type> ::= <template-param>") and a substitution candidate */
+void Mangler::template_name(Template of)
+{
+    if (auto position = of.parameter_position()) {
+        template_parameter(*position);
+        return;
+    }
+    if (substitution(of))
+        return;
+    Scope region = of.scope();
+    if (region.is_global() || is_std(region)) {
+        if (is_std(region))
+            writer.write(itanium::Terminal::StStdPrefix);
+        unqualified_name(of);
+    } else {
+        writer.write(itanium::Terminal::NNestedName);
+        prefix(*region.owner());
+        unqualified_name(of);
+        writer.write(itanium::Terminal::EEnd);
+    }
+    candidates.append({.declaration = of.index()});
+}
+
+/* [abi:mangle.template-param]: "<template-param> ::= T_  # first template
+   parameter", "::= T <parameter-2 non-negative number> _", a template
+   template-parameter's a substitution candidate */
+void Mangler::template_parameter(TemplateParameterPosition position)
+{
+    TemplateParameterPosition encoded = encoded_position(position);
+    /* [abi:mangling-compression]: a pack of an enclosing class template in
+       an expansion of the function template's own packs too, which its
+       class's arguments do not expand (an extension of clang's and GCC's:
+       _SUBSTPACK_) */
+    bool enclosing =
+        !in_constraint && position.pack && position.depth < signature_depth;
+    if (enclosing)
+        encoded = position;
+    for (uint32_t i = 0; i < candidates.size(); i++)
+        if (candidates[i].parameter == encoded) {
+            writer.substitution(i);
+            return;
+        }
+    if (enclosing)
+        writer.write(itanium::Terminal::UnderscoreSUBSTPACKSubstitutedPack);
+    else
+        write_parameter(position);
+    candidates.append({.parameter = encoded});
+}
+
+/* the parameter's place in its own template-head alone, but in a
+   constraint */
+TemplateParameterPosition
+Mangler::encoded_position(TemplateParameterPosition position) const
+{
+    TemplateParameterPosition encoded{.index = position.index};
+    if (in_constraint)
+        encoded.depth = position.depth;
+    return encoded;
+}
+
+/* [abi:mangle.template-param]:
+ *
+ *     <template-param> ::= T_                                     # first template parameter
+ *                      ::= T <parameter-2 non-negative number> _
+ *
+ * and in a constraint, [impl.clang], TL <L-1> __ or TL <L-1> _ <index-2> _ of
+ * a parameter of level L
+ */
+void Mangler::write_parameter(TemplateParameterPosition position)
+{
+    TemplateParameterPosition encoded = encoded_position(position);
+    if (encoded.depth) {
+        writer.write(itanium::Terminal::TLLeveledTemplateParam);
+        writer.number(encoded.depth - 1U);
+        writer.write(itanium::Terminal::Underscore);
+    } else {
+        writer.write(itanium::Terminal::TTemplateParam);
+    }
+    writer.ordinal_underscore(encoded.index);
+}
+
+bool Mangler::same_constraint(Optional<Expression> a,
+                              Optional<Expression> b) const
+{
+    if (!a || !b)
+        return !a && !b;
+    return equivalent(context, *a, *b) == Equivalence::Same;
+}
+
+Optional<Expression>
+Mangler::constraint_of(const TemplateParameter &parameter) const
+{
+    if (!parameter.type_constraint)
+        return none_value;
+    return context.expression(*parameter.type_constraint);
+}
+
+/* whether the template template-parameter `parameter` declares the same
+   parameters as its argument's template ([impl.clang]: the first of a
+   pack's) */
+bool Mangler::takes_parameters_of(Template parameter,
+                                  const TemplateArgument &argument) const
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        Specialization elements = context.elements(argument);
+        return elements.argument_count() &&
+               takes_parameters_of(parameter, elements.argument(0));
+    }
+    Template given = context.named_template(argument);
+    if (parameter.parameter_count() != given.parameter_count())
+        return false;
+    /* (their constraints too, each written with its own parameters) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (parameter.depth() != given.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = parameter.depth(), .b = given.depth()};
+    if (!same_constraint(parameter.requires_clause(),
+                         given.origin().requires_clause()))
+        return false;
+    for (uint32_t i = 0; i < parameter.parameter_count(); i++) {
+        TemplateParameter a = parameter.parameter(i);
+        TemplateParameter b = given.parameter(i);
+        if (a.kind != b.kind || a.pack != b.pack ||
+            (a.kind == TemplateParameterKind::NonType && a.type != b.type))
+            return false;
+        if (!same_constraint(constraint_of(a), constraint_of(b)))
+            return false;
+        if (a.kind == TemplateParameterKind::Template &&
+            !takes_parameters_of(context.parameter_template(a),
+                                 TemplateArgument::of_template(
+                                     context.parameter_template(b).index())))
+            return false;
+    }
+    return true;
+}
+
+/* [impl.clang] a <template-param-decl>: Ty of a type parameter, or Tk
+   <type-constraint> of a constrained one, Tn <type> of a non-type one, Tt
+   <template-param-decl>* [Q <requires-clause expression>] E of a template
+   one, each Tp before it of a pack */
+void Mangler::template_param_decl(const TemplateParameter &parameter)
+{
+    if (parameter.pack)
+        writer.write(itanium::Terminal::TpPackParameterDecl);
+    switch (parameter.kind) {
+    case TemplateParameterKind::Type:
+        if (auto constraint = constraint_of(parameter)) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::TkConstrainedParameterDecl);
+            concept_name(*constraint);
+            return;
+        }
+        writer.write(itanium::Terminal::TyTypeParameterDecl);
+        return;
+    case TemplateParameterKind::NonType:
+        writer.write(itanium::Terminal::TnNonTypeParameterDecl);
+        non_type_parameter_type(parameter);
+        return;
+    case TemplateParameterKind::Template:
+        writer.write(itanium::Terminal::TtTemplateParameterDecl);
+        for (TemplateParameter own :
+             context.parameter_template(parameter).parameters())
+            template_param_decl(own);
+        if (auto clause =
+                context.parameter_template(parameter).requires_clause()) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::QRequiresClause);
+            Restore<bool> head(in_template_head, true);
+            expression(*clause);
+        }
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+}
+
+/* the type a non-type template-parameter is declared with */
+void Mangler::non_type_parameter_type(const TemplateParameter &parameter)
+{
+    Restore<Optional<Expression>> constrained(placeholder_constraint,
+                                              none_value);
+    if (parameter.type_constraint)
+        placeholder_constraint = context.expression(*parameter.type_constraint);
+    type(context.bound_type(parameter.type));
+}
+
+void Mangler::written_args(Specialization written, uint32_t from,
+                           uint32_t count)
+{
+    common::keep_min(count, written.argument_count());
+    writer.write(itanium::Terminal::ITemplateArgs);
+    for (uint32_t i = from; i < count; i++) {
+        TemplateArgument argument = written.argument(i);
+        if (argument.kind != TemplateArgumentKind::Pack) {
+            template_arg(argument);
+            continue;
+        }
+        for (TemplateArgument element : written.elements(i).arguments())
+            template_arg(element);
+    }
+    writer.write(itanium::Terminal::EEnd);
+}
+
 void Mangler::template_args(Specialization specialization,
                             Optional<Template> constrained, uint32_t from)
 {
+    /* (a member template's constraints are its declaration's in the class
+       template, [temp.constr.decl]) */
+    Optional<Template> declared;
+    if (constrained)
+        declared = constrained->origin();
     writer.write(itanium::Terminal::ITemplateArgs);
-    /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
-       E", an argument pack */
-    Optional<uint32_t> pack = specialization.of().trailing_pack();
-    uint32_t i = 0;
-    for (TemplateArgument argument : specialization.arguments()) {
-        if (pack && i == *pack)
-            writer.write(itanium::Terminal::JTemplateArgPack);
-        i++;
-        if (i <= from)
-            continue;
+    for (uint32_t i = from; i < specialization.argument_count(); i++) {
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
            a parameter declared with a type-constraint */
-        if (constrained)
-            if (auto constraint =
-                    constrained
-                        ->parameter(
-                            std::min(i - 1, constrained->parameter_count() - 1))
-                        .type_constraint)
-                type_constraint(context.expression(*constraint));
-        Type argument_type = context.bound_type(argument.type);
-        if (argument.kind == TemplateArgumentKind::Type) {
-            /* [abi:mangling-type]: Dp of a pack expansion */
-            if (argument.expansion)
-                writer.write(itanium::Terminal::DpPackExpansion);
-            type(argument_type);
-            continue;
+        if (constrained &&
+            declared->parameter(i).kind != TemplateParameterKind::NonType)
+            if (auto constraint = declared->parameter(i).type_constraint) {
+                Restore<bool> levels(in_constraint, true);
+                if (declared->parameter(i).pack)
+                    writer.write(itanium::Terminal::TpPackParameterDecl);
+                writer.write(itanium::Terminal::TkConstrainedParameterDecl);
+                concept_name(context.expression(*constraint));
+            }
+        /* [impl.clang]: <template-arg> ::= Tn <type> <template-arg>, of a
+           function template's non-type parameter whose type depends on
+           others (Tp before it: of a pack), or that is a pack of no
+           arguments; a template template-parameter unlike its argument */
+        if (constrained) {
+            TemplateParameter parameter = constrained->parameter(i);
+            TemplateArgument argument = specialization.argument(i);
+            if (parameter.kind == TemplateParameterKind::NonType &&
+                (parameter.type_written_dependent ||
+                 context.value_type(parameter).is_dependent() ||
+                 (argument.kind == TemplateArgumentKind::Pack &&
+                  !context.elements(argument).argument_count())))
+                template_param_decl(parameter);
+            if (parameter.kind == TemplateParameterKind::Template &&
+                !takes_parameters_of(context.parameter_template(parameter),
+                                     argument))
+                template_param_decl(parameter);
         }
-        /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
-           E", of a template parameter its <template-param> */
-        if (argument.kind == TemplateArgumentKind::Expression) {
-            Expression e = context.expression(*argument.dependent);
-            writer.write(itanium::Terminal::XTemplateArgExpression);
-            expression(e);
-            writer.write(itanium::Terminal::EEnd);
-            continue;
-        }
-        expr_primary(argument_type, argument.value());
-    }
-    if (pack) {
-        if (i == *pack)
-            writer.write(itanium::Terminal::JTemplateArgPack);
-        writer.write(itanium::Terminal::EEnd);
+        template_arg(specialization.argument(i),
+                     static_cast<bool>(constrained));
     }
     /* [impl.clang]: <template-args> ::= I <template-arg>+ Q
        <requires-clause expression> E */
     if (constrained)
-        if (Optional<Expression> clause = constrained->requires_clause()) {
+        if (Optional<Expression> clause = declared->requires_clause()) {
+            Restore<bool> levels(in_constraint, true);
             writer.write(itanium::Terminal::QRequiresClause);
+            Restore<bool> head(in_template_head, true);
             expression(*clause);
         }
     writer.write(itanium::Terminal::EEnd);
@@ -265,9 +898,8 @@ void Mangler::template_args(Specialization specialization,
 /* [impl.clang]: <type-constraint> ::= <name> [<template-args>]: the
    concept's name (resolved: St of ::std's, else a <nested-name> of a
    namespace's), the arguments after the constrained parameter */
-void Mangler::type_constraint(Expression constraint)
+void Mangler::concept_name(Expression constraint)
 {
-    writer.write(itanium::Terminal::TkConstrainedParameterDecl);
     Specialization written =
         context.specialization(constraint.written_variable());
     Template concept_ = written.of();
@@ -281,22 +913,15 @@ void Mangler::type_constraint(Expression constraint)
         writer.write(itanium::Terminal::NNestedName);
         prefix(*region.owner());
         source_name(concept_.name());
-        writer.write(itanium::Terminal::EEnd);
     }
-    if (written.argument_count() > 1)
-        template_args(written, none_value, 1);
-}
-
-/* [impl.clang]: a concept-id written with a nested-name-specifier,
-   [gs] sr <unresolved-qualifier-level>+ E: the `levels` namespaces around
-   the concept that were written, outermost first */
-void Mangler::qualifier_levels(Scope region, uint8_t levels)
-{
-    if (levels == 0 || region.is_global())
-        return;
-    Declaration owner = *region.owner();
-    qualifier_levels(owner.scope(), static_cast<uint8_t>(levels - 1));
-    source_name(owner.name());
+    bool any = false;
+    for (uint32_t i = 1; i < written.argument_count(); i++)
+        any = any || written.argument(i).kind != TemplateArgumentKind::Pack ||
+              written.elements(i).argument_count() != 0;
+    if (any)
+        written_args(written, 1);
+    if (!is_std(region) && !region.is_global())
+        writer.write(itanium::Terminal::EEnd);
 }
 
 /* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
@@ -317,131 +942,6 @@ void Mangler::expr_primary(Type of, uint64_t value)
 }
 
 /*
- * [abi:expressions]:
- *
- *     <expression> ::= <unary operator-name> <expression>
- *                  ::= <binary operator-name> <expression> <expression>
- *                  ::= <template-param>
- *                  ::= <expr-primary>
- *
- * and the ternary operator's (qu, then its three operands), of the expressions encodable_expression accepts (context/encodable.h)
- */
-void Mangler::expression(Expression e)
-{
-    /* [impl.clang]: the expressions of a constraint (encodable_constraint):
-       a concept-id as its <unresolved-name>, sizeof of a type, a type
-       trait as a vendor extended expression, && and || */
-    switch (e.kind()) {
-    case ExpressionKind::VariableTemplateId: {
-        Specialization written = context.specialization(e.written_variable());
-        WrittenQualifier qualifier = e.written_qualifier();
-        if (qualifier.global)
-            writer.write(itanium::Terminal::GsGlobalScope);
-        if (qualifier.levels != 0) {
-            writer.write(itanium::Terminal::SrUnresolvedScope);
-            qualifier_levels(written.of().scope(), qualifier.levels);
-            writer.write(itanium::Terminal::EEnd);
-        }
-        source_name(written.of().name());
-        template_args(written);
-        return;
-    }
-    case ExpressionKind::SizeOf:
-        writer.write(itanium::Terminal::StSizeofType);
-        type(e.measured_type());
-        return;
-    case ExpressionKind::TypeTrait:
-        writer.write(itanium::Terminal::UVendorType);
-        writer.source_name(type_trait_keyword(e.trait()));
-        for (Type argument : e.trait_arguments())
-            type(argument);
-        writer.write(itanium::Terminal::EEnd);
-        return;
-    case ExpressionKind::Logical:
-        if (e.is_logical_and())
-            writer.write(itanium::OperatorName::AaLogicalAnd);
-        else
-            writer.write(itanium::OperatorName::OoLogicalOr);
-        expression(e.left());
-        expression(e.right());
-        return;
-    default:
-        break;
-    }
-    if (e.kind() == ExpressionKind::TemplateParameterValue) {
-        writer.write(itanium::Terminal::TTemplateParam);
-        writer.ordinal_underscore(e.template_parameter().index);
-        return;
-    }
-    if (e.kind() == ExpressionKind::Literal) {
-        expr_primary(e.type(), e.value());
-        return;
-    }
-    if (e.kind() == ExpressionKind::Conversion) {
-        expression(e.operand());
-        return;
-    }
-    if (!encodable_expression(e) && !encodable_constraint(context, e))
-        VBUG("an expression the analysis lets into a signature has no "
-             "production");
-    static constexpr auto binary = std::to_array<itanium::OperatorName>({
-        itanium::OperatorName::MlMultiply,
-        itanium::OperatorName::DvDivide,
-        itanium::OperatorName::RmRemainder,
-        itanium::OperatorName::PlPlus,
-        itanium::OperatorName::MiMinus,
-        itanium::OperatorName::LsLeftShift,
-        itanium::OperatorName::RsRightShift,
-        itanium::OperatorName::LtLess,
-        itanium::OperatorName::GtGreater,
-        itanium::OperatorName::LeLessEqual,
-        itanium::OperatorName::GeGreaterEqual,
-        itanium::OperatorName::EqEqual,
-        itanium::OperatorName::NeNotEqual,
-        itanium::OperatorName::AnBitwiseAnd,
-        itanium::OperatorName::EoExclusiveOr,
-        itanium::OperatorName::OrBitwiseOr,
-    });
-    static constexpr auto unary = std::to_array<itanium::OperatorName>({
-        itanium::OperatorName::PsUnaryPlus,
-        itanium::OperatorName::NgNegate,
-        itanium::OperatorName::NtLogicalNot,
-        itanium::OperatorName::CoComplement,
-    });
-    if (e.kind() == ExpressionKind::Binary) {
-        writer.write(binary[static_cast<uint32_t>(e.binary_operator())]);
-        for (Expression operand : e.operands())
-            expression(operand);
-        return;
-    }
-    if (e.kind() == ExpressionKind::Unary) {
-        writer.write(unary[static_cast<uint32_t>(e.unary_operator())]);
-        for (Expression operand : e.operands())
-            expression(operand);
-        return;
-    }
-    switch (e.dependent_form()) {
-    case DependentForm::Binary:
-        writer.write(binary[e.dependent_operator()]);
-        break;
-    case DependentForm::Unary:
-        writer.write(unary[e.dependent_operator()]);
-        break;
-    case DependentForm::Logical:
-        if (e.dependent_operator() == 1)
-            writer.write(itanium::OperatorName::AaLogicalAnd);
-        else
-            writer.write(itanium::OperatorName::OoLogicalOr);
-        break;
-    default:
-        writer.write(itanium::OperatorName::QuConditional);
-        break;
-    }
-    for (Expression operand : e.operands())
-        expression(operand);
-}
-
-/*
  * [abi:mangle.name]:
  *
  *     <name> ::= <nested-name>
@@ -449,13 +949,39 @@ void Mangler::expression(Expression e)
  *            ::= <unscoped-template-name> <template-args>
  *            ::= <local-name>
  *
- * no template, no local entity yet: a member of the global namespace or of
- * ::std is an <unscoped-name>, of another namespace a <nested-name>
+ * a member of the global namespace or of ::std is an <unscoped-name>, of
+ * another namespace a <nested-name>
  */
 void Mangler::name(Declaration entity, Optional<Specialization> dependent)
 {
+    if (auto closure = local_closure(entity)) {
+        local_name(*closure, entity, dependent);
+        return;
+    }
     Scope region = entity.scope();
-    if (region.is_global() || is_std(region))
+    /* [impl.clang]: a constrained friend, "member-like"
+       ([temp.friend]/9), is F <unqualified-name> of its class */
+    if (auto function = entity.as_function();
+        function && function->trailing_requires_clause())
+        if (auto befriending = function->friend_of_instance()) {
+            writer.write(itanium::Terminal::NNestedName);
+            prefix(*befriending);
+            writer.write(itanium::Terminal::FMemberLikeFriend);
+            entity_name(entity, dependent);
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    if (auto c = entity.as_class(); c && c->is_closure()) {
+        /* (an inline variable's is a member of the <closure-prefix>) */
+        auto within = c->closure()->context();
+        if (within) {
+            nested_name(entity, dependent);
+            return;
+        }
+    }
+    if (auto local = local_class(entity))
+        local_name(entity, *local, dependent);
+    else if (region.is_global() || is_std(region))
         unscoped_name(entity, dependent);
     else
         nested_name(entity, dependent);
@@ -470,7 +996,8 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
 void Mangler::unscoped_name(Declaration entity,
                             Optional<Specialization> dependent)
 {
-    if (is_std(entity.scope()))
+    auto with = written_specialization(entity, dependent);
+    if (is_std(entity.scope()) && (!with || !is_candidate(with->of())))
         writer.write(itanium::Terminal::StStdPrefix);
     entity_name(entity, dependent);
 }
@@ -488,9 +1015,7 @@ void Mangler::unscoped_name(Declaration entity,
 void Mangler::entity_name(Declaration entity,
                           Optional<Specialization> dependent)
 {
-    Optional<Specialization> specialization = dependent;
-    if (auto c = entity.as_class(); c && !specialization)
-        specialization = c->specialization();
+    auto specialization = written_specialization(entity, dependent);
     if (!specialization) {
         unqualified_name(entity);
         return;
@@ -503,13 +1028,30 @@ void Mangler::entity_name(Declaration entity,
     template_args(*specialization);
 }
 
+/* the region whose owner is the <prefix> of `entity`: of a closure type in
+   the initializer of a variable or data member, that one's
+   (<closure-prefix>) */
+static Scope enclosing_region(Declaration entity)
+{
+    auto c = entity.as_class();
+    if (!c || !c->is_closure())
+        return entity.scope();
+    auto within = c->closure()->context();
+    if (within && !within->as_function())
+        return within->scope();
+    /* (in a default argument outside a class: no context of its own, so the
+       namespace the function's parameters are in) */
+    if (entity.scope().kind() == ScopeKind::FunctionParameters)
+        return entity.scope().namespace_or_block();
+    return entity.scope();
+}
+
 /*
  * [abi:mangle.name]:
  *
  *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
  *
- * the <CV-qualifiers> of a non-static member function ("<CV-qualifiers> ::=
- * [r] [V] [K]"), no ref-qualifier yet
+ * the <CV-qualifiers> and <ref-qualifier> of a non-static member function
  */
 void Mangler::nested_name(Declaration entity,
                           Optional<Specialization> dependent)
@@ -517,13 +1059,19 @@ void Mangler::nested_name(Declaration entity,
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
         function && function->object_class()) {
-        CvQualifiers cv = function->object_qualifiers();
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(function->object_qualifiers());
+        ref_qualifier(function->ref_qualifier());
     }
-    prefix(*entity.scope().owner());
+    Scope region = enclosing_region(entity);
+    /* (a <template-prefix> written before stands for the whole of it) */
+    if (auto with = written_specialization(entity, dependent);
+        with && is_candidate(with->of())) {
+        entity_name(entity, dependent);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    if (auto owner = region.owner())
+        prefix(*owner);
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
@@ -542,15 +1090,27 @@ void Mangler::nested_name(Declaration entity,
  */
 void Mangler::prefix(Declaration enclosing)
 {
-    Scope region = enclosing.scope();
+    Scope region = enclosing_region(enclosing);
+    /* ([impl.clang]: the name alone of a template a member of whose own
+       class is named) */
+    if (region.is_template_parameters())
+        region = *region.enclosing();
     if (is_std(enclosing)) {
         writer.write(itanium::Terminal::StStdPrefix);
         return;
     }
     if (substitution(enclosing))
         return;
-    if (!region.is_global())
-        prefix(*region.owner());
+    /* (a closure type or a class of a function: the <local-name>'s first) */
+    bool local = false;
+    if (auto c = enclosing.as_class(); c && c->is_closure()) {
+        auto within = c->closure()->context();
+        local = within && within->as_function();
+    }
+    auto with = written_specialization(enclosing, none_value);
+    if (auto owner = region.owner(); owner && !region.is_global() && !local &&
+                                     (!with || !is_candidate(with->of())))
+        prefix(*owner);
     entity_name(enclosing);
     candidates.append({.declaration = enclosing.index()});
 }
@@ -565,12 +1125,84 @@ void Mangler::prefix(Declaration enclosing)
  * considered left-to-right ... each component is numbered": the first is
  * S_, the next S0_
  */
+/* [abi:mangling-compression]:
+ *
+ *     <substitution> ::= Sa # ::std::allocator
+ *     <substitution> ::= Sb # ::std::basic_string
+ *     <substitution> ::= Ss # ::std::basic_string < char, ::std::char_traits<char>, ::std::allocator<char> >
+ *     <substitution> ::= Si # ::std::basic_istream<char,  std::char_traits<char> >
+ *     <substitution> ::= So # ::std::basic_ostream<char,  std::char_traits<char> >
+ *     <substitution> ::= Sd # ::std::basic_iostream<char, std::char_traits<char> >
+ */
+Optional<itanium::Terminal> Mangler::abbreviation(Declaration entity) const
+{
+    if (!is_std(entity.scope()))
+        return none_value;
+    if (entity.as_template()) {
+        if (is_named(entity, "allocator"))
+            return itanium::Terminal::SaStdAllocator;
+        if (is_named(entity, "basic_string"))
+            return itanium::Terminal::SbStdBasicString;
+        return none_value;
+    }
+    auto c = entity.as_class();
+    if (!c || !c->specialization())
+        return none_value;
+    Specialization s = *c->specialization();
+    static constexpr std::array traits = {"char_traits", "allocator"};
+    uint32_t count = s.argument_count();
+    if (count < 2 || count > 3 || !is_char(s, 0))
+        return none_value;
+    for (uint32_t i = 1; i < count; i++) {
+        if (s.argument(i).kind != TemplateArgumentKind::Type)
+            return none_value;
+        auto of = s.argument_type(i).as_class();
+        if (!of || !of->specialization() || !is_std(of->scope()) ||
+            !is_named(*of, traits[i - 1]) ||
+            of->specialization()->argument_count() != 1 ||
+            !is_char(*of->specialization(), 0))
+            return none_value;
+    }
+    if (count == 3 && is_named(*c, "basic_string"))
+        return itanium::Terminal::SsStdString;
+    if (count == 3)
+        return none_value;
+    if (is_named(*c, "basic_istream"))
+        return itanium::Terminal::SiStdIstream;
+    if (is_named(*c, "basic_ostream"))
+        return itanium::Terminal::SoStdOstream;
+    if (is_named(*c, "basic_iostream"))
+        return itanium::Terminal::SdStdIostream;
+    return none_value;
+}
+
+bool Mangler::is_named(Declaration entity, const char *spelled) const
+{
+    size_t length = 0;
+    const char *own = context.spelling(entity.name(), &length);
+    return length == strlen(spelled) && !memcmp(own, spelled, length);
+}
+
+bool Mangler::is_candidate(Declaration entity) const
+{
+    bool found = abbreviation(entity).has_value();
+    for (const Candidate &candidate : candidates)
+        found = found || (!candidate.is_type && !candidate.parameter &&
+                          candidate.declaration == entity.index());
+    return found;
+}
+
 bool Mangler::substitution(Declaration entity)
 {
+    if (auto standard = abbreviation(entity)) {
+        writer.write(*standard);
+        return true;
+    }
     /* (its number: the candidates before it) */
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (!candidate.is_type && candidate.declaration == entity.index()) {
+        if (!candidate.is_type && !candidate.parameter &&
+            candidate.declaration == entity.index()) {
             writer.substitution(number);
             return true;
         }
@@ -579,15 +1211,85 @@ bool Mangler::substitution(Declaration entity)
     return false;
 }
 
+/* a type made of a dependent expression, or that may be: an array's bound,
+   a vector's size, a template argument */
+static bool may_name_expression(Type type)
+{
+    while (!type.as_array()) {
+        type = type.unqualified();
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto reference = type.as_reference())
+            type = reference->referred();
+        else
+            break;
+    }
+    return type.is_instantiation_dependent() && !type.as_template_parameter();
+}
+
+/* `written` without <substitution>s, as part of the signature this mangler
+   writes: its expressions name that function's parameters */
+void Mangler::write_in_full(Type written, common::Buffer *to)
+{
+    Mangler full(context, to);
+    full.in_full = true;
+    full.signature_of = signature_of;
+    full.signature_depth = signature_depth;
+    full.in_parameters = in_parameters;
+    full.prototypes = prototypes;
+    full.in_constraint = in_constraint;
+    full.in_template_head = in_template_head;
+    for (Expression requires_ : requirements)
+        full.requirements.append(requires_);
+    full.type(written);
+}
+
+bool Mangler::same_encoding(Type a, Type b)
+{
+    if (a.qualifiers() != b.qualifiers() || a.form() != b.form())
+        return false;
+    OwnedBuffer of_a, of_b;
+    write_in_full(a, of_a.get());
+    write_in_full(b, of_b.get());
+    return of_a.size() == of_b.size() &&
+           !memcmp(of_a.data(), of_b.data(), of_a.size());
+}
+
 /* (the types of one storage are interned: equal types are one stored
-   value) */
+   value, but for the expressions in a dependent one, [temp.type]/1) */
 bool Mangler::substitution(Type written)
 {
+    if (in_full)
+        return false;
+    bool dependent = written.is_dependent();
+    /* (T_ in a member template's constraint is another parameter than in
+       its type) */
+    bool levels = dependent && signature_depth > 0;
+    Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type && candidate.type == written.stored()) {
+        if (candidate.is_type &&
+            (!levels || candidate.leveled == in_constraint) &&
+            (candidate.type == written.stored() ||
+             (dependent &&
+              equivalent(context, context.bound_type(candidate.type),
+                         written) == Equivalence::Same))) {
             writer.substitution(number);
             return true;
+        }
+        number++;
+    }
+    if (!may_name_expression(written))
+        return false;
+    number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.is_type) {
+            Type earlier = context.bound_type(candidate.type);
+            if (may_name_expression(earlier) &&
+                same_encoding(earlier, written)) {
+                writer.substitution(number);
+                return true;
+            }
         }
         number++;
     }
@@ -603,11 +1305,25 @@ bool Mangler::is_std(Scope region) const
 
 bool Mangler::is_std(Declaration entity) const
 {
-    if (!entity.as_namespace() || !entity.scope().is_global())
-        return false;
-    size_t length = 0;
-    const char *spelled = context.spelling(entity.name(), &length);
-    return length == 3 && !memcmp(spelled, "std", 3);
+    auto region = entity.as_namespace();
+    return region && region->is_std();
+}
+
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
 }
 
 /*
@@ -628,6 +1344,22 @@ void Mangler::unqualified_name(Declaration entity)
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */
     if (entity.name().is_constructor()) {
+        Function inherited = *entity.as_function();
+        while (auto from = inherited.inherited_from())
+            inherited = *from;
+        /* "::= CI1 <base class type>", "::= CI2 <base class type>": the
+           class that declares the inherited one */
+        if (Declaration(inherited) != entity) {
+            if (complete_constructor)
+                writer.write(
+                    itanium::Terminal::CI1CompleteInheritingConstructor);
+            else
+                writer.write(itanium::Terminal::CI2BaseInheritingConstructor);
+            /* ([impl.clang]: its name, never a <substitution>, nor one
+               later) */
+            name(*inherited.object_class());
+            return;
+        }
         if (complete_constructor)
             writer.write(itanium::Terminal::C1CompleteConstructor);
         else
@@ -645,22 +1377,162 @@ void Mangler::unqualified_name(Declaration entity)
             writer.write(itanium::Terminal::D2BaseDestructor);
         return;
     }
-    if (entity.has_internal_linkage())
-        writer.write(itanium::Terminal::LInternalLinkage);
+    if (auto c = entity.as_class(); c && c->is_closure()) {
+        closure_type_name(*c->closure());
+        return;
+    }
+    /* [abi:mangle.name], [impl.clang]: an unnamed namespace's name */
+    if (entity.as_namespace() && entity.name() == Name(0)) {
+        names_unit_local = true;
+        writer.source_name(unnamed_namespace.data(),
+                           unnamed_namespace.size() - 1);
+        return;
+    }
+    if ((entity.as_class() || entity.as_enumeration()) &&
+        entity.name() == Name(0)) {
+        unnamed_type_name(entity);
+        return;
+    }
+    /* ([basic.link]: a name this translation unit alone has) */
+    bool internal = entity.declared_internal();
+    if (auto t = entity.as_template())
+        if (auto pattern = t->pattern())
+            internal = pattern->declared_internal();
+    if (internal && !entity.scope().in_unnamed_namespace())
+        names_unit_local = true;
+    if (entity.name().is_allocation()) {
+        itanium::OperatorName name = itanium::OperatorName::NwNew;
+        if (entity.name().is_deallocation() &&
+            entity.name().is_array_allocation())
+            name = itanium::OperatorName::DaDeleteArray;
+        else if (entity.name().is_deallocation())
+            name = itanium::OperatorName::DlDelete;
+        else if (entity.name().is_array_allocation())
+            name = itanium::OperatorName::NaNewArray;
+        writer.write(name);
+        return;
+    }
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
-        writer.write(operator_name(*entity.as_function()));
+        Function f = *entity.as_function();
+        uint32_t operands = f.parameters().size();
+        if (f.member_of() && !f.is_static_member())
+            operands++;
+        writer.write(operator_name(f.name(), operands));
+        return;
+    }
+    /* "::= cv <type>  # (cast)", a conversion function's */
+    if (entity.name().is_conversion()) {
+        writer.write(itanium::Terminal::CvCast);
+        type(converted_type(*entity.as_function()));
+        return;
+    }
+    /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
+       variable of a structured binding declaration: its bindings' names,
+       declared after it */
+    if (entity.as_variable() && !entity.as_variable()->binding()) {
+        bool bindings = false;
+        for (Declaration next : entity.scope().members_after(entity)) {
+            auto variable = next.as_variable();
+            if (!variable || !variable->binding())
+                break;
+            if (!bindings)
+                writer.write(itanium::Terminal::DCStructuredBinding);
+            bindings = true;
+            source_name(next.name());
+        }
+        if (bindings) {
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    }
+    /* [impl.clang]: L for one declared so, not for a member of an unnamed
+       namespace, an anonymous union's variable nor one without a
+       source-name */
+    bool plain = !(entity.as_variable() && entity.name() == Name(0));
+    if (internal && plain && !entity.scope().in_unnamed_namespace())
+        writer.write(itanium::Terminal::LInternalLinkage);
+    /* [impl.clang]: an anonymous union variable has its first named member's
+       name */
+    if (auto variable = entity.as_variable();
+        variable && entity.name() == Name(0)) {
+        auto union_ = variable->type().as_class();
+        Optional<Name> first;
+        if (union_ && union_->anonymous_object())
+            first = first_member_name(*union_);
+        if (first) {
+            source_name(*first);
+            return;
+        }
+    }
+    if (entity.name() == Name(0)) {
+        context.not_yet(entity.where(), "abi:mangling-unnamed",
+                        "an unnamed class or enumeration in a mangled name");
         return;
     }
     source_name(entity.name());
+}
+
+/* the <type> of a conversion function's name; of a template's specialization
+   the template's, of a generic closure type's its operator()'s */
+Type Mangler::converted_type(Function f)
+{
+    auto specialization = f.specialization();
+    auto of = f.object_class();
+    if (!specialization || !of || !of->is_closure())
+        return f.declared_return_type();
+    Function pattern = *specialization->of().pattern()->as_function();
+    /* (a pointer to the function alone: no const of the operator()) */
+    FunctionParameters parameters = pattern.declared_parameters();
+    parameters.object_cv = {};
+    return context.pointer_to(
+        context.function_type(pattern.declared_return_type(), parameters));
+}
+
+/* [abi:mangling.named]: "<unnamed-type-name> ::= Ut [ <nonnegative number> ]
+   _", numbered in its class or function; [impl.clang]: one of this
+   translation unit alone is $_N, in the order symbols name them */
+void Mangler::unnamed_type_name(Declaration entity)
+{
+    Scope in = entity.scope();
+    if (in.kind() == ScopeKind::Namespace ||
+        (in.is_block() && has_local_symbol(entity))) {
+        names_unit_local = true;
+        /* (`$_` and at most ten digits) */
+        std::array<char, 16> spelled{'$', '_'};
+        size_t length = 2;
+        uint32_t number = context.unit_number(entity);
+        uint32_t scale = 1;
+        while (number / scale >= 10)
+            scale *= 10;
+        for (; scale; scale /= 10)
+            spelled[length++] = static_cast<char>('0' + number / scale % 10);
+        writer.source_name(spelled.data(), length);
+        return;
+    }
+    uint64_t before = 0;
+    if (in.is_block()) {
+        writer.write(itanium::Terminal::UtUnnamedType);
+        writer.ordinal_underscore(context.local_number(entity, false));
+        return;
+    }
+    for (Declaration other : in) {
+        if (other == entity)
+            break;
+        if (other.name() == Name(0) &&
+            (other.as_class() || other.as_enumeration()))
+            before++;
+    }
+    writer.write(itanium::Terminal::UtUnnamedType);
+    writer.ordinal_underscore(before);
 }
 
 /* the <operator-name> of the operator function `f`: the row of
    operators.inc of its operator and operand count (the object operand of
    a non-static member function counted); () and [] by their first
    token */
-itanium::OperatorName Mangler::operator_name(Function f)
+itanium::OperatorName Mangler::operator_name(Name name, uint32_t operands)
 {
     struct Row {
         itanium::OperatorName name;
@@ -674,10 +1546,7 @@ itanium::OperatorName Mangler::operator_name(Function f)
 #include "frontend/itanium/operators.inc"
 #undef ITANIUM_OPERATOR
     });
-    uint32_t operands = f.parameters().size();
-    if (f.member_of() && !f.is_static_member())
-        operands++;
-    PreprocessingOpOrPunc token = f.name().operator_token();
+    PreprocessingOpOrPunc token = name.operator_token();
     Optional<itanium::OperatorName> any;
     for (const Row &row : rows) {
         if (row.token != token)
@@ -700,9 +1569,31 @@ itanium::OperatorName Mangler::operator_name(Function f)
 void Mangler::nested_prefix(Type qualifier)
 {
     if (auto inner = qualifier.as_dependent_name()) {
+        if (substitution(qualifier))
+            return;
         nested_prefix(inner->qualifier);
         source_name(inner->name);
+        candidates.append({.is_type = true,
+                           .type = qualifier.stored(),
+                           .leveled = in_constraint});
         return;
+    }
+    /* (a member template's template-id: within the N ... E around it) */
+    if (auto written = qualifier.as_dependent_specialization()) {
+        Specialization s = context.specialization(*written);
+        Scope region = s.of().scope();
+        if (!s.of().parameter_position() && !region.is_global() &&
+            !is_std(region)) {
+            if (substitution(qualifier))
+                return;
+            if (!is_candidate(s.of()))
+                prefix(*region.owner());
+            entity_name(s.of(), s);
+            candidates.append({.is_type = true,
+                               .type = qualifier.stored(),
+                               .leveled = in_constraint});
+            return;
+        }
     }
     type(qualifier);
 }
@@ -833,6 +1724,22 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
+    /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
+    if (written.is_placeholder() && !qualified) {
+        /* [impl.clang]: Dk <type-constraint> of a constrained one */
+        if (placeholder_constraint) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::DkConstrainedAutoType);
+            concept_name(*placeholder_constraint);
+            return;
+        }
+        writer.write(itanium::Terminal::DaAutoType);
+        return;
+    }
+    if (written.is_decltype_auto() && !qualified) {
+        writer.write(itanium::Terminal::DcDecltypeAutoType);
+        return;
+    }
     if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;
@@ -841,8 +1748,18 @@ void Mangler::type(Type written)
          written.form() == TypeForm::Enumeration) &&
         !qualified) {
         Optional<Declaration> named;
-        if (auto class_ = written.as_class())
+        if (auto class_ = written.as_class()) {
+            /* [impl.clang]: a class template's class within itself is a
+               candidate after the template-id it is */
+            if (auto own = Specializations(context).within_itself(*class_)) {
+                if (substitution(*class_))
+                    return;
+                type(*own);
+                candidates.append({.declaration = class_->index()});
+                return;
+            }
             named = *class_;
+        }
         if (auto enumeration = written.as_enumeration())
             named = *enumeration;
         if (substitution(*named))
@@ -851,21 +1768,21 @@ void Mangler::type(Type written)
         candidates.append({.declaration = named->index()});
         return;
     }
+    if (!qualified)
+        if (auto position = written.as_template_parameter()) {
+            template_parameter(*position);
+            return;
+        }
     if (substitution(written))
         return;
     if (qualified) {
-        /* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
-        if (cv.restrict_)
-            writer.write(itanium::Terminal::RRestrictQualifier);
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(cv);
         type(written.unqualified());
     } else {
         compound_type(written);
     }
-    candidates.append({.is_type = true, .type = written.stored()});
+    candidates.append(
+        {.is_type = true, .type = written.stored(), .leveled = in_constraint});
 }
 
 /* the <type> of an unqualified compound type, its own production */
@@ -874,6 +1791,43 @@ void Mangler::compound_type(Type written)
     if (auto pointer = written.as_pointer()) {
         writer.write(itanium::Terminal::PPointer);
         type(pointer->pointee());
+        return;
+    }
+    /* [abi:mangle.pointer-to-member-type]:
+     *
+     *     <pointer-to-member-type> ::= M <class type> <member type>
+     */
+    if (auto member = written.as_member_pointer()) {
+        writer.write(itanium::Terminal::MPointerToMember);
+        type(member->class_type());
+        /* [abi:mangling-compression]: a non-static member function's type
+           is another component than a function's that looks the same: it is
+           numbered, and never written as a substitution ([impl.clang]) */
+        if (member->member_type().as_function_type()) {
+            compound_type(member->member_type());
+            candidates.append({});
+            return;
+        }
+        type(member->member_type());
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= C <type>  # complex pair (C99)" */
+    if (auto complex = written.as_complex()) {
+        writer.write(itanium::Terminal::CComplexPair);
+        type(complex->part());
+        return;
+    }
+    /* [abi:mangling-type], [impl.clang]: a vector is Dv, its number of
+       elements (or an expression between underscores), _ and the element
+       type; either kind of vector the same */
+    if (auto vector = written.as_vector()) {
+        writer.write(itanium::Terminal::DvVector);
+        if (vector->has_dependent_size())
+            expression(context.expression(vector->dependent_size()));
+        else
+            writer.number(vector->lanes());
+        writer.write(itanium::Terminal::Underscore);
+        type(vector->element());
         return;
     }
     if (auto reference = written.as_reference()) {
@@ -906,20 +1860,16 @@ void Mangler::compound_type(Type written)
         function_type(*function);
         return;
     }
-    /* [abi:mangle.template-param]:
-     *
-     *     <template-param> ::= T_       # first template parameter
-     *                      ::= T <parameter-2 non-negative number> _
-     */
-    if (auto position = written.as_template_parameter()) {
-        writer.write(itanium::Terminal::TTemplateParam);
-        writer.ordinal_underscore(position->index);
-        return;
-    }
     /* [abi:mangling.named]: "<class-enum-type> ::= <name>", a dependent
        simple-template-id's the template's name and its arguments */
     if (auto specialization = written.as_dependent_specialization()) {
         Specialization s = context.specialization(*specialization);
+        /* ("<template-template-param> <template-args>") */
+        if (auto position = s.of().parameter_position()) {
+            template_parameter(*position);
+            template_args(s);
+            return;
+        }
         name(s.of(), s);
         return;
     }
@@ -931,6 +1881,34 @@ void Mangler::compound_type(Type written)
         writer.write(itanium::Terminal::NNestedName);
         nested_prefix(dependent->qualifier);
         source_name(dependent->name);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= Dp <type>  # pack expansion" */
+    if (auto pattern = written.as_pack_expansion()) {
+        writer.write(itanium::Terminal::DpPackExpansion);
+        type(*pattern);
+        return;
+    }
+    /* [impl.clang]: a placeholder for a deduced class type as the class
+       template's <name> */
+    if (auto of = written.as_deduced_class()) {
+        template_name(*of);
+        return;
+    }
+    if (auto operand = written.as_dependent_decltype()) {
+        decltype_type(context.expression(*operand));
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= u <source-name> [<template-args>]"
+       (clang's, of a transformation) */
+    if (auto made = written.as_transformation()) {
+        writer.write(itanium::Terminal::UVendorType);
+        const char *keyword =
+            type_transformation_names[static_cast<size_t>(made->which)];
+        writer.source_name(keyword, strlen(keyword));
+        writer.write(itanium::Terminal::ITemplateArgs);
+        type(made->operand);
         writer.write(itanium::Terminal::EEnd);
         return;
     }
@@ -949,18 +1927,45 @@ void Mangler::compound_type(Type written)
  */
 void Mangler::function_type(FunctionType function)
 {
-    if (function.is_noexcept())
+    /* [abi:mangle.function-type]: "<CV-qualifiers>, if present, are ...
+       of the implicit object parameter's", and the ref-qualifier last */
+    FunctionQualifiers of = function.qualifiers();
+    cv_qualifiers(of.cv);
+    if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
+    Restore<uint32_t> nested(prototypes, prototypes + 1);
     type(function.return_type());
     FunctionType::ParameterTypes parameters = function.parameter_types();
     if (parameters.empty() && !function.is_variadic())
         writer.write(itanium::Builtin::Void);
     for (Type parameter : parameters)
         type(parameter);
-    if (function.is_variadic())
+    if (of.variadic)
         writer.write(itanium::Terminal::ZEllipsis);
+    ref_qualifier(of.ref);
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
+void Mangler::cv_qualifiers(CvQualifiers cv)
+{
+    if (cv.restrict_)
+        writer.write(itanium::Terminal::RRestrictQualifier);
+    if (cv.volatile_)
+        writer.write(itanium::Terminal::VVolatileQualifier);
+    if (cv.const_)
+        writer.write(itanium::Terminal::KConstQualifier);
+}
+
+/* [abi:mangle.name]: "<ref-qualifier> ::= R # & ref-qualifier ::= O #
+   && ref-qualifier" */
+void Mangler::ref_qualifier(RefQualifier ref)
+{
+    if (ref == RefQualifier::Lvalue)
+        writer.write(itanium::Terminal::RLvalueReference);
+    if (ref == RefQualifier::Rvalue)
+        writer.write(itanium::Terminal::ORvalueReference);
 }
 
 } // namespace cplusplus::sema2

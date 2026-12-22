@@ -47,6 +47,48 @@ struct Parameter {
     Optional<Expression> default_argument;
 };
 
+/* what is known of a noexcept-specifier whose constant-expression was not
+   evaluated where it was written */
+enum class ExceptionState : uint8_t {
+    /* [class.mem]/6: a complete-class context, the class not complete */
+    Unparsed,
+    /* [temp.dep.constexpr]: value-dependent, a template's */
+    Dependent,
+    /* [temp.inst]/15: a specialization's, not needed yet */
+    Uninstantiated,
+    /* it is being found: a need of it now is a cycle */
+    Finding,
+    Known,
+    /* reported, or refused */
+    Diagnosed,
+    Unsupported,
+};
+
+struct ExceptionSpecification {
+    ExceptionState state = ExceptionState::Unparsed;
+    /* (Known) */
+    bool non_throwing = false;
+    /* (Dependent) */
+    Optional<ExpressionIndex> expression;
+};
+
+/* [ext:gnu_attributes] enable_if(condition, "message"): what a call's
+   arguments shall satisfy for the function to be viable */
+struct EnableIf {
+    ExpressionIndex condition;
+    Optional<Name> message;
+    /* the first one written with an equivalent condition: two functions that
+       differ in theirs are overloads */
+    EnableIfIndex same;
+    /* (of a first one: the first one before it of another condition) */
+    Optional<EnableIfIndex> other;
+    /* the scope of the parameters it names (none: written before them) */
+    Optional<ScopeIndex> parameters;
+    /* a template's, substituted when a call needs it */
+    bool dependent = false;
+    Optional<EnableIfIndex> next;
+};
+
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of
    parameters, and whether the parameter-declaration-clause ends in an
    ellipsis */
@@ -60,10 +102,50 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* its constant-expression, when it could not be evaluated there */
+    Optional<ExceptionSpecificationIndex> exception;
+    /* the first of its enable_if attributes */
+    Optional<EnableIfIndex> conditions;
+    /* [basic.scope.param]/1: the declarator's function parameter scope */
+    Optional<ScopeIndex> scope;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
        its implicit object parameter's ([over.match.funcs]/4) and `this`'s
        pointee's cv ([class.this]/1) */
     CvQualifiers object_cv;
+    /* [dcl.fct]/1: its ref-qualifier, the kind of reference its implicit
+       object parameter is ([over.match.funcs]/4) */
+    RefQualifier object_ref = RefQualifier::None;
+
+    /* [dcl.fct]/1: everything beside the parameters of `other`'s, for the
+       list of its parameters substituted or renamed */
+    void qualify_as(const FunctionParameters &other)
+    {
+        variadic = other.variadic;
+        non_throwing = other.non_throwing;
+        noexcept_written = other.noexcept_written;
+        exception = other.exception;
+        conditions = other.conditions;
+        object_cv = other.object_cv;
+        object_ref = other.object_ref;
+        scope = other.scope;
+    }
+    void set_qualifiers(FunctionQualifiers given)
+    {
+        object_cv = given.cv;
+        object_ref = given.ref;
+        variadic = given.variadic;
+        non_throwing = given.non_throwing;
+    }
+    /* [dcl.fct]/6: a cv-qualifier-seq or a ref-qualifier */
+    bool of_object() const
+    {
+        return object_cv.any() || object_ref != RefQualifier::None;
+    }
+    /* (these two alone, for a message) */
+    FunctionQualifiers object_qualifiers() const
+    {
+        return FunctionQualifiers{.cv = object_cv, .ref = object_ref};
+    }
 };
 
 /* [dcl.fct]/3: a function's parameters, in order.  Like every range of
@@ -121,10 +203,16 @@ class ParameterList
         return list.count;
     }
     /* [except.spec]/1: a non-throwing exception specification */
-    [[nodiscard]] bool non_throwing() const
+    [[nodiscard]] bool non_throwing() const;
+    /* what is known of it (Known: non_throwing() answers) */
+    [[nodiscard]] ExceptionState exception_state() const;
+    /* (to make the list again) */
+    [[nodiscard]] const FunctionParameters &declared() const
     {
-        return list.non_throwing;
+        return list;
     }
+    /* (Dependent) its constant-expression */
+    [[nodiscard]] Expression dependent_exception() const;
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;
@@ -139,8 +227,30 @@ class ParameterList
     }
     /* [dcl.fct]/5: "The resulting list of transformed parameter types and
        the presence or absence of the ellipsis ... is the function's
-       parameter-type-list": the two lists are the same */
+       parameter-type-list": the two lists are the same, and the implicit
+       object parameters of the same cv-qualifiers and ref-qualifier */
     friend bool operator==(ParameterList a, ParameterList b);
+    /* the parameter-type-lists alone are ([over.load]/2.2, /2.3; with
+       clang's enable_if conditions, which make overloads too) */
+    [[nodiscard]] bool same_types(ParameterList b) const;
+    /* [dcl.fct]/1: the cv-qualifier-seq, ref-qualifier, ellipsis and
+       exception specification beside them */
+    [[nodiscard]] FunctionQualifiers qualifiers() const
+    {
+        return FunctionQualifiers{.cv = list.object_cv,
+                                  .ref = list.object_ref,
+                                  .variadic = list.variadic,
+                                  .non_throwing = non_throwing()};
+    }
+    [[nodiscard]] FunctionQualifiers object_qualifiers() const
+    {
+        return list.object_qualifiers();
+    }
+    /* [ext:gnu_attributes]: the enable_if conditions are equivalent */
+    [[nodiscard]] bool same_conditions(ParameterList b) const;
+    /* [basic.scope.param]/1: the function parameter scope of the
+       declarator (none of a type's parameters, or a builtin's) */
+    [[nodiscard]] Optional<Scope> declarator_scope() const;
 
   private:
     const Storage *home;
@@ -166,6 +276,14 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [dcl.spec.auto]/3, /13: the declared return type, with the
+       placeholder return_type() was deduced for; and whether it still is
+       to be deduced */
+    Type declared_return_type() const;
+    bool has_undeduced_return() const;
+    /* [temp.res]/8: a template's pattern, or a member of one's: made again
+       by each instantiation */
+    bool is_templated() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/4: its instantiated definition's state (of a
@@ -194,6 +312,9 @@ class Function : public Declaration
        ([basic.scope.param]/1), once it is defined */
     ParameterList definition_parameters() const;
     Optional<Scope> parameter_scope() const;
+    /* [temp.dep.candidate]/1: the first declaration its definition cannot
+       name */
+    Optional<DeclarationIndex> defined_before() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;
@@ -207,15 +328,37 @@ class Function : public Declaration
        declaration": a special member function defaulted there, defined
        as the implicit one would be */
     bool is_defaulted() const;
+    /* a class template's copy or move member defaulted after its first
+       declaration ([dcl.fct.def.default]/5) */
+    bool is_defaulted_later() const;
+    Optional<Name> deleted_message() const;
+    /* [special]/1: implicitly declared, as defaulted */
+    bool is_implicit() const;
+    /* [class.inhctor.init]: the base class's constructor it is, inherited */
+    Optional<Function> inherited_from() const;
+    /* of a defaulted copy or move member whose class's are declared
+       (SpecialMemberRules::declare_copies): [class.copy.ctor]/11,
+       [class.copy.assign]/9: trivial; [over.match.funcs]/8: a defaulted
+       move member "defined as deleted", ignored; its analysis refused */
+    bool is_trivial() const;
+    bool is_ignored() const;
+    bool is_refused() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
     BuiltinId builtin() const;
+    /* ... its row of builtin_table */
+    Optional<const BuiltinDescriptor &> builtin_descriptor() const;
+    /* [impl.clang]: the instruction a function of the x86 headers is, which
+       they declare and nothing defines (None: another function) */
+    X86Operation header_instruction() const;
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
        function is declared with */
     CvQualifiers object_qualifiers() const;
+    /* [dcl.fct]/1: its ref-qualifier */
+    RefQualifier ref_qualifier() const;
     /* [dcl.inline]/2: an inline function (of sema2's: a member function
        defined in its class, [class.mfct]/1) */
     bool is_inline() const;
@@ -226,12 +369,17 @@ class Function : public Declaration
     bool is_virtual() const;
     uint32_t vtable_slot() const;
     bool is_final() const;
+    /* [class.abstract]/2: a pure virtual function */
+    bool is_pure() const;
     /* [class.ctor]/1: a constructor */
     bool is_constructor() const;
     /* [class.base.init]/9: the initializer a constructor's
        mem-initializer gives the base class or data member `target`, if
        one does */
     Optional<Expression> member_initializer(Declaration target) const;
+    /* a mem-initializer designates a member of `c`, or one of an anonymous
+       union or struct in it */
+    bool initializes_member_of(Class c) const;
     /* [class.mfct.non-static]: the class of a non-static member function,
        whose object it is called for; none of another function */
     Optional<Class> object_class() const;
@@ -241,30 +389,59 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* P2564R3: an immediate-escalating function found to be immediate */
+    void mark_immediate(Context &context);
     /* [dcl.fct.spec]/3 */
     void mark_explicit(Context &context);
     bool is_explicit() const;
+    /* [dcl.fct.spec]/4: the value-dependent condition it is explicit by,
+       its specializations' to be known */
+    void explicit_if(Context &context, Expression condition);
+    Optional<Expression> explicit_condition() const;
+    /* [dcl.decl]/4: the trailing requires-clause it was declared with, or
+       the template's member it was instantiated from; and what is known of
+       it with the instantiation's arguments */
+    void constrain(Context &context, Expression trailing);
+    Optional<Expression> trailing_requires_clause() const;
+    void set_satisfied(Context &context, bool satisfied);
+    Optional<bool> satisfied() const;
+    /* [special]/6: a special member constraints leave out: overload
+       resolution alone considers it */
+    void mark_ineligible(Context &context);
+    bool is_ineligible() const;
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;
+    /* [dcl.fct.def.coroutine]/1: "A function is a coroutine if its
+       function-body encloses a coroutine-return-statement, an
+       await-expression, or a yield-expression"; [dcl.constexpr]/3: then no
+       constexpr function (a lambda's operator()) */
+    void mark_coroutine(Context &context);
+    bool is_coroutine() const;
     /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
        argument is not a constant expression */
     void mark_nonnull(Context &context);
     bool is_nonnull() const;
     /* [class.static.mfct]: a static member */
+    /* [temp.expl.spec]/14: an explicit specialization's own inline */
+    void declare_inline(Context &context, bool inline_);
     void mark_static_member(Context &context);
-    /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
-       its virtual table (a new one past the last when none:
-       [abi:vtable-components]); /4: final */
-    void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
-                      bool final_);
+    /* [class.virtual]/1: virtual, a member of `of` (its slot in the
+       virtual table is given when the class is complete); /4: final;
+       [class.abstract]/2: pure */
+    void mark_virtual(Context &context, Class of, bool final_, bool pure);
+    /* [abi:vtable-components]: its function slot in its class's virtual
+       table */
+    void assign_vtable_slot(Context &context, uint32_t given);
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);
     /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
-    void mark_deleted(Context &context);
+    /* `message`: [ext:clang_deleted_function_message] its text after ": " */
+    void mark_deleted(Context &context, Optional<Name> message = none_value);
+    void mark_defaulted_later(Context &context);
     /* [class.ctor]: a constructor of `of` */
-    void mark_constructor_of(Context &context, Class of);
+    void mark_constructor_of(Context &context, Class of, bool eligible = true);
     /* [temp.mem]: the pattern of a constructor template of `of`, a
        user-declared constructor that is never a default, copy or move
        constructor of the model ([class.copy.ctor]/1) */
@@ -283,11 +460,37 @@ class Function : public Declaration
        implicit one would be ([class.default.ctor]/3, [class.dtor]/8,
        decided with the class's subobjects) */
     void mark_defaulted_in(Context &context, Class of);
+    /* [class.compare.default]/1: a comparison operator function defaulted
+       (inline when on its `first` declaration); /4: once defined, implicitly constexpr or
+       not; [except.spec]/7: implicitly non-throwing when no
+       noexcept-specifier is written */
+    void mark_defaulted_comparison(Context &context, bool first);
+    void define_comparison(Context &context, bool constexpr_,
+                           bool non_throwing);
+    /* [dcl.spec.auto]/10: its return type deduced from its return
+       statements */
+    void deduce_return_type(Context &context, Type deduced);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void set_member_initializers(Context &context,
                                  CheckedSpan<const Declaration> initialized,
                                  CheckedSpan<const Expression> initializers);
+
+    /* [special]/1: implicitly declared: defaulted, inline */
+    void mark_implicit(Context &context, bool constructor);
+    /* [class.inhctor.init]: a constructor of `of`: `constructor`, a base
+       class's, inherited */
+    void mark_inherited(Context &context, Class of, Function constructor);
+    /* what a defaulted copy or move member was found to be */
+    struct Defaulted {
+        bool defined_deleted = false;
+        bool trivial = true;
+        bool throwing = false;
+        bool constexpr_ = true;
+        bool ignored = false;
+        bool refused = false;
+    };
+    void settle_defaulted(Context &context, const Defaulted &found);
 
   private:
     /* its record, to change in place (context/function.cpp: the context

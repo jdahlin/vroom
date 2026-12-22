@@ -4,7 +4,14 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../class/access.h"
+#include "../class/defaulted-comparison.h"
+#include "../class/special-members.h"
 #include "best-choice.h"
+#include "enable-if.h"
+#include "../declaration/declarations.h"
+#include "../expression/expressions.h"
+#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -17,6 +24,8 @@ namespace cplusplus::sema2
    parameters have default arguments (/2.3) */
 bool OverloadResolution::viable_by_count(Function f) const
 {
+    if (!f.satisfied().value_or(true))
+        return false;
     ParameterList parameters = f.parameters();
     uint32_t count = parameters.size() + object_operand(f);
     if (arguments.size() <= count &&
@@ -32,53 +41,73 @@ uint32_t OverloadResolution::object_operand(Function f) const
     return 0;
 }
 
-Optional<Expression> OverloadResolution::object_of(Function f) const
+Optional<Expression> OverloadResolution::object_of(const Candidate &c) const
 {
-    if (object_operand(f))
-        return arguments[0];
+    if (object_operand(c.function))
+        return arguments[operand_of(c, 0)];
     return object;
 }
 
 void OverloadResolution::consider(Function candidate)
 {
-    candidates.append(candidate);
+    consider(Candidate{.function = candidate});
 }
 
-Checked
-OverloadResolution::count_matches(Context &context, Location closing,
-                                  const ScratchFrame<SyntaxElement> &written,
-                                  uint32_t required, uint32_t parameters,
-                                  bool variadic, Optional<Function> declared)
+void OverloadResolution::consider(Candidate candidate)
+{
+    /* [over.match.funcs]/8: "A defaulted move special member function that
+       is defined as deleted is excluded from the set of candidate functions
+       in all contexts." */
+    if (!candidate.function.is_ignored())
+        candidates.append(candidate);
+}
+
+bool OverloadResolution::takes_the_arguments() const
+{
+    bool found = false;
+    for (Candidate c : candidates)
+        found = found || viable_by_count(c.function);
+    return found;
+}
+
+Checked OverloadResolution::count_matches(
+    Context &context, Location closing, uint32_t given,
+    const ScratchFrame<SyntaxElement> &written, uint32_t required,
+    uint32_t parameters, bool variadic, Optional<Function> declared)
 {
     ModelInteger expected{.value = parameters, .is_signed = false};
-    ModelInteger have{.value = written.size(), .is_signed = false};
+    ModelInteger have{.value = given, .is_signed = false};
     Optional<Failed> failed;
+    /* (an instantiation's arguments have no syntax) */
+    Location extra = closing;
+    if (written.size() > parameters)
+        extra = context.location(written[parameters]);
     ModelInteger least{.value = required, .is_signed = false};
     Optional<Name> single;
-    if (declared && required == 1 && written.empty())
+    if (declared && required == 1 && given == 0)
         single = (*declared->parameters().begin()).name;
     if (single && !variadic && required < parameters)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, at "
                                     "least argument '{}' must be specified",
                                     *single);
-    else if (written.size() < required && (variadic || required < parameters))
+    else if (given < required && (variadic || required < parameters))
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected at least {}, have {}",
                                     least, have);
-    else if (written.size() < required)
+    else if (given < required)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic && required < parameters)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic && required < parameters)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected at most {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
@@ -91,6 +120,12 @@ OverloadResolution::count_matches(Context &context, Location closing,
 
 void OverloadResolution::count_note(Function f)
 {
+    if (!f.satisfied().value_or(true)) {
+        context.note(f.where(),
+                     "candidate {} not viable: constraints not satisfied",
+                     candidate_kind());
+        return;
+    }
     ParameterList parameters = f.parameters();
     ModelInteger have{.value = arguments.size() - object_operand(f),
                       .is_signed = false};
@@ -146,18 +181,31 @@ void OverloadResolution::count_note(Function f)
 }
 
 void OverloadResolution::conversion_note(
-    Function f, const ScratchFrame<ConversionSequence> &sequences, uint32_t row)
+    const Candidate &c, const ScratchFrame<ConversionSequence> &sequences,
+    uint32_t row)
 {
+    Function f = c.function;
     uint32_t width = this->width();
     uint32_t i = 0;
-    while (sequences[row * width + i].form != ConversionSequence::Form::Bad)
+    while (sequences[row * width + operand_of(c, i)].form !=
+           ConversionSequence::Form::Bad)
         i++;
-    Optional<Expression> implied = object_of(f);
+    Optional<Expression> implied = object_of(c);
     if (implied && i == 0) {
         CvQualifiers missing = implied->type().qualifiers();
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        if (!missing.any()) {
+            const char *expected = "lvalue";
+            if (f.ref_qualifier() == RefQualifier::Rvalue)
+                expected = "rvalue";
+            context.note(f.where(),
+                         "candidate function not viable: expects an {} for "
+                         "object argument",
+                         expected);
+            return;
+        }
         context.note(f.where(),
                      "candidate function not viable: 'this' argument has "
                      "type '{}', but method is not marked {}",
@@ -166,7 +214,7 @@ void OverloadResolution::conversion_note(
     }
     /* (of an operator, the argument among the operands; the ordinal is
        of the parameters) */
-    uint32_t argument = i;
+    uint32_t argument = operand_of(c, i);
     uint32_t parameter_index = i - object_operand(f);
     if (object)
         argument--;
@@ -212,7 +260,7 @@ void OverloadResolution::conversion_note(
 
 /* [expr.ass]/1: = and the compound assignment operators (clang names the
    operator when none is viable) */
-static bool is_assignment_operator(PreprocessingOpOrPunc op)
+bool is_assignment_operator(PreprocessingOpOrPunc op)
 {
     switch (op) {
     case PreprocessingOpOrPunc::Equal:
@@ -232,9 +280,18 @@ static bool is_assignment_operator(PreprocessingOpOrPunc op)
     }
 }
 
+/* an operator function's operator as the expression writes it */
+static const char *operator_symbol(Name name)
+{
+    if (name == Name::operator_co_await())
+        return "co_await";
+    return preprocessing_op_or_punc_spelling(name.operator_token());
+}
+
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
+    context.none_chosen();
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
     if (operator_form && arguments.size() == 2 &&
@@ -252,16 +309,31 @@ Failed OverloadResolution::none_viable(
             context.ill_formed(at, "over.match.oper",
                                "invalid argument type '{}' to unary expression",
                                arguments[0].type());
+    else if (object && name.is_operator() &&
+             name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis)
+        operator_failed = context.ill_formed(
+            at, "over.call.object",
+            "no matching function for call to object of type '{}'",
+            object->type());
+    else if (object && name.is_operator() &&
+             name.operator_token() == PreprocessingOpOrPunc::LeftBracket)
+        operator_failed = context.ill_formed(
+            at, "over.sub", "no viable overloaded operator[] for type '{}'",
+            object->type());
     else
         operator_failed =
             context.ill_formed(at, "over.match.viable", message, name);
     Failed failed = *operator_failed;
     uint32_t row = 0;
-    for (Function f : candidates) {
-        if (!viable_by_count(f))
-            count_note(f);
-        else if (!sequences.empty())
-            conversion_note(f, sequences, row++);
+    for (Candidate c : candidates) {
+        if (!viable_by_count(c.function)) {
+            count_note(c.function);
+        } else if (c.disabled) {
+            disabled_note(c);
+            row++;
+        } else if (!sequences.empty()) {
+            conversion_note(c, sequences, row++);
+        }
     }
     return failed;
 }
@@ -273,7 +345,39 @@ bool OverloadResolution::has_sequences(
     for (uint32_t i = 0; i < width; i++)
         if (sequences[f * width + i].form == ConversionSequence::Form::Bad)
             return false;
-    return true;
+    return !conditional || !viable(f).disabled;
+}
+
+/* /2.7: "F1 is a constructor for a class D, F2 is a constructor for a base
+   class B of D, and for all arguments the corresponding parameters of F1 and
+   F2 have the same type": 1; F2 of F1: -1; 0: neither */
+int OverloadResolution::inherited_order(Function f1, Function f2) const
+{
+    if (!f1.is_constructor() || !f2.is_constructor())
+        return 0;
+    while (auto from = f1.inherited_from())
+        f1 = *from;
+    while (auto from = f2.inherited_from())
+        f2 = *from;
+    Class d = *f1.object_class();
+    Class b = *f2.object_class();
+    int order = 0;
+    if (d.derives_from(b))
+        order = 1;
+    else if (b.derives_from(d))
+        order = -1;
+    ParameterList parameters = f2.parameters();
+    auto other = parameters.begin();
+    uint32_t argument = 0;
+    for (Parameter parameter : f1.parameters()) {
+        if (argument == arguments.size() || argument == parameters.size())
+            break;
+        if (!(parameter.type == (*other).type))
+            return 0;
+        ++other;
+        argument++;
+    }
+    return order;
 }
 
 /* [over.match.best]/2: "a viable function F1 is defined to be a better
@@ -288,30 +392,143 @@ bool OverloadResolution::better(
 {
     uint32_t width = this->width();
     bool some = false;
+    /* [impl.clang]: an operator function and one of the same parameters
+       reversed, ambiguous by /2.1, are ordered by /2.8 and /2.9, with a
+       warning (warn_ambiguous_reversed) */
+    const Candidate first = viable(f1);
+    const Candidate second = viable(f2);
+    bool worse = false;
+    bool preferred = first.reversed != second.reversed &&
+                     same_parameters(first.function, second.function);
     for (uint32_t i = 0; i < width; i++) {
         int c = ranking.compare(sequences[f1 * width + i],
                                 sequences[f2 * width + i]);
-        if (c > 0)
+        if (c > 0 && !preferred)
             return false;
-        if (c < 0)
-            some = true;
+        some = some || c < 0;
+        worse = worse || c > 0;
     }
-    if (some)
+    if (some && !worse)
         return true;
     /* /2.4: "F1 is not a function template specialization and F2 is a
        function template specialization"; /2.5: "F1 and F2 are function
        template specializations, and the function template for F1 is more
        specialized than the template for F2 according to the partial
        ordering rules described in [temp.func.order]" */
-    Optional<Template> t1 = template_of(viable(f1));
-    Optional<Template> t2 = template_of(viable(f2));
-    if (!t2)
-        return false;
-    if (!t1)
+    Optional<Template> t1 = template_of(first.function);
+    Optional<Template> t2 = template_of(second.function);
+    if (static_cast<bool>(t1) != static_cast<bool>(t2))
+        return !t1;
+    if (t1) {
+        TemplateRules templates(context);
+        bool reversed = first.reversed != second.reversed;
+        if (templates.more_specialized(*t1, *t2, arguments.size(), reversed))
+            return true;
+        if (templates.more_specialized(*t2, *t1, arguments.size(), reversed))
+            return false;
+    }
+    /* /2.6: "F1 and F2 are non-template functions with the same
+       parameter-type-lists, and F1 is more constrained than F2 according to
+       the partial ordering of constraints described in
+       [temp.constr.order]" */
+    bool constrained = first.function.trailing_requires_clause().has_value() ||
+                       second.function.trailing_requires_clause().has_value();
+    if (!t1 && constrained &&
+        first.function.parameters().same_types(second.function.parameters())) {
+        if (ConstraintOrder(context).more_constrained(first.function,
+                                                      second.function))
+            return true;
+        if (ConstraintOrder(context).more_constrained(second.function,
+                                                      first.function))
+            return false;
+    }
+    if (int c = inherited_order(first.function, second.function))
+        return c > 0;
+    /* /2.8: "F2 is a rewritten candidate ([over.match.oper]) and F1 is
+       not"; /2.9: "F1 and F2 are rewritten candidates, and F2 is a
+       synthesized candidate with reversed order of parameters and F1 is
+       not" */
+    if (first.rewritten != second.rewritten)
+        return second.rewritten;
+    /* /2.10: "F1 is generated from a deduction-guide
+       ([over.match.class.deduct]) and F2 is not"; /2.11: "F1 is the copy
+       deduction candidate ([over.match.class.deduct]) and F2 is not";
+       /2.12: "F1 is generated from a non-template constructor and F2 is
+       generated from a constructor template" */
+    if (first.guide != second.guide)
+        return first.guide > second.guide;
+    if (first.reversed != second.reversed)
+        return second.reversed;
+    return EnableIfRules(context).order(first.function, second.function) > 0;
+}
+
+/* the same function, or two of the same parameter types, the object
+   parameter's too */
+bool OverloadResolution::same_parameters(Function a, Function b)
+{
+    if (a == b)
         return true;
-    TemplateRules templates(context);
-    return templates.at_least_as_specialized(*t1, *t2, arguments.size()) &&
-           !templates.at_least_as_specialized(*t2, *t1, arguments.size());
+    auto of_a = a.object_class();
+    auto of_b = b.object_class();
+    if (static_cast<bool>(of_a) != static_cast<bool>(of_b))
+        return false;
+    if (of_a && !(*of_a == *of_b))
+        return false;
+    if (of_a && !(a.object_qualifiers() == b.object_qualifiers()))
+        return false;
+    ParameterList pa = a.parameters();
+    ParameterList pb = b.parameters();
+    if (pa.size() != pb.size())
+        return false;
+    bool same = true;
+    auto other = pb.begin();
+    for (Parameter parameter : pa) {
+        same = same && parameter.type == (*other).type;
+        ++other;
+    }
+    return same;
+}
+
+/* [impl.clang]: "ISO C++20 considers use of overloaded operator '==' (with
+   operand types 'A' and 'B') to be ambiguous despite there being a unique
+   best viable function" */
+void OverloadResolution::warn_ambiguous_reversed(
+    uint32_t best, uint32_t count,
+    const ScratchFrame<ConversionSequence> &sequences)
+{
+    Candidate chosen_one = viable(best);
+    if (chosen_one.reversed)
+        return;
+    uint32_t width = this->width();
+    for (uint32_t row = 0; row < count; row++) {
+        Candidate other = viable(row);
+        if (!other.reversed || !has_sequences(sequences, row) ||
+            !same_parameters(other.function, chosen_one.function))
+            continue;
+        bool better_somewhere = false;
+        for (uint32_t i = 0; i < width; i++)
+            better_somewhere = better_somewhere ||
+                               ranking.compare(sequences[row * width + i],
+                                               sequences[best * width + i]) < 0;
+        if (!better_somewhere)
+            continue;
+        const char *which = "";
+        if (other.function == chosen_one.function)
+            which = " with non-reversed arguments";
+        context.warning(
+            at, "ambiguous-reversed-operator",
+            "ISO C++20 considers use of overloaded operator '{}' (with "
+            "operand types '{}' and '{}') to be ambiguous despite there "
+            "being a unique best viable function{}",
+            preprocessing_op_or_punc_spelling(name.operator_token()),
+            arguments[0].type(), arguments[1].type(), which);
+        return;
+    }
+}
+
+void OverloadResolution::disabled_note(const Candidate &c)
+{
+    context.note(c.function.where(), "candidate disabled: {}", *c.disabled);
 }
 
 /* clang's "candidate function", of a template's specialization with its
@@ -349,6 +566,21 @@ Failed OverloadResolution::object_not_bound(Function f)
     CvQualifiers declared = f.object_qualifiers();
     missing.const_ = missing.const_ && !declared.const_;
     missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    if (!missing.any()) {
+        const char *category = "an rvalue";
+        const char *takes = "non-const lvalue";
+        if (f.ref_qualifier() == RefQualifier::Rvalue) {
+            category = "an lvalue";
+            takes = "rvalue";
+        }
+        Failed wrong = context.ill_formed(
+            object->where(), "over.match.funcs",
+            "'this' argument to member function '{}' is {}, but function has "
+            "{} ref-qualifier",
+            f.name(), category, takes);
+        context.note(f.where(), "'{}' declared here", f.name());
+        return wrong;
+    }
     Failed failed = context.ill_formed(
         object->where(), "over.match.funcs",
         "'this' argument to member function '{}' has type '{}', but "
@@ -364,40 +596,106 @@ Failed OverloadResolution::object_not_bound(Function f)
 Failed OverloadResolution::deleted_chosen(
     Function chosen, const ScratchFrame<ConversionSequence> &sequences)
 {
-    const char *message = "call to deleted function '{}'";
+    context.deleted_chosen();
+    /* (a defaulted copy or move member: clang says which) */
+    if (chosen.is_defaulted() && SpecialMemberRules::is_copy_member(chosen))
+        return SpecialMemberRules(context).deleted_used(at, chosen);
+    /* (a defaulted comparison) */
+    if (chosen.is_defaulted() && chosen.object_class() &&
+        ComparisonRules::is_comparison(chosen.name())) {
+        Type compared = (*chosen.parameters().begin()).type;
+        if (auto reference = compared.as_reference())
+            compared = reference->referred();
+        Failed failed = context.ill_formed(
+            at, "class.compare.default",
+            "object of type '{}' cannot be compared because its '{}' is "
+            "implicitly deleted",
+            compared.unqualified(), chosen.name());
+        context.note(chosen.where(), "explicitly defaulted function was "
+                                     "implicitly deleted here");
+        return failed;
+    }
+    if (chosen.is_constructor()) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'{}",
+            Declaration(*chosen.object_class()), context.deleted_text(chosen));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
+    /* (clang's words of a member function that is the only one named) */
+    if (chosen.object_class() && candidates.size() == 1 &&
+        !chosen.specialization() && !operator_form) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "attempt to use a deleted function{}",
+            context.deleted_text(chosen));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here",
+                     chosen.name());
+        return failed;
+    }
+    const char *message = "call to deleted function '{}'{}";
     if (object)
-        message = "call to deleted member function '{}'";
-    Failed failed = context.ill_formed(at, "dcl.fct.def.delete", message, name);
+        message = "call to deleted member function '{}'{}";
+    Optional<Failed> stated;
+    if (operator_form)
+        stated = context.ill_formed(
+            at, "dcl.fct.def.delete",
+            "overload resolution selected deleted operator '{}'{}",
+            preprocessing_op_or_punc_spelling(chosen.name().operator_token()),
+            context.deleted_text(chosen));
+    else
+        stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
+                                    context.deleted_text(chosen));
+    Failed failed = *stated;
     context.note(chosen.where(),
                  "candidate function has been explicitly deleted");
     uint32_t row = 0;
-    for (Function f : candidates) {
-        if (!viable_by_count(f))
+    for (Candidate c : candidates) {
+        if (!viable_by_count(c.function))
             continue;
-        bool converts = sequences.empty() || has_sequences(sequences, row);
-        if (!(f == chosen) && converts)
-            context.note(f.where(), "candidate function");
+        bool converts =
+            !c.disabled && (sequences.empty() || has_sequences(sequences, row));
+        if (!(c.function == chosen) && converts)
+            context.note(c.function.where(), "candidate function");
         row++;
     }
     row = 0;
-    for (Function f : candidates) {
-        if (!viable_by_count(f))
+    for (Candidate c : candidates) {
+        if (!viable_by_count(c.function))
             continue;
-        if (!sequences.empty() && !has_sequences(sequences, row))
-            conversion_note(f, sequences, row);
+        if (c.disabled)
+            disabled_note(c);
+        else if (!sequences.empty() && !has_sequences(sequences, row))
+            conversion_note(c, sequences, row);
         row++;
     }
-    for (Function f : candidates)
-        if (!viable_by_count(f))
-            count_note(f);
+    for (Candidate c : candidates)
+        if (!viable_by_count(c.function))
+            count_note(c.function);
     return failed;
 }
 
-Function OverloadResolution::viable(uint32_t row) const
+/* [over.match.viable]/3: "for a function to be viable, if it has
+   associated constraints ([temp.constr.decl]), those constraints shall be
+   satisfied": asked of those with a parameter for each argument, whose
+   answer viable_by_count() reads */
+Checked OverloadResolution::check_constraints()
 {
-    for (Function f : candidates)
-        if (viable_by_count(f) && row-- == 0)
-            return f;
+    for (Candidate c : candidates)
+        if (viable_by_count(c.function) &&
+            c.function.trailing_requires_clause())
+            if (auto known = TemplateRules(context).satisfies(c.function, at);
+                !known)
+                return known.failure();
+    return done;
+}
+
+Candidate OverloadResolution::viable(uint32_t row) const
+{
+    for (Candidate c : candidates)
+        if (viable_by_count(c.function) && row-- == 0)
+            return c;
     VBUG("a row past the viable functions");
 }
 
@@ -415,18 +713,265 @@ struct ViableOrder {
     }
 };
 
+Analysed<OverloadResolution::Taken> OverloadResolution::operands_taken()
+{
+    Taken taken = Taken::Not;
+    if (Checked checked = check_constraints(); !checked)
+        return checked.failure();
+    for (Candidate c : candidates) {
+        Function f = c.function;
+        if (!viable_by_count(f))
+            continue;
+        bool viable = true;
+        bool exact = true;
+        uint32_t i = 0;
+        for (Parameter parameter : f.parameters()) {
+            if (i == arguments.size())
+                break;
+            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            viable = viable && sequence->form != ConversionSequence::Form::Bad;
+            exact = exact && sequence->identity();
+        }
+        if (viable && exact)
+            return Taken::AsWritten;
+        if (viable)
+            taken = Taken::Converted;
+    }
+    return taken;
+}
+
+/* [over.match.viable]/3: "for F to be a viable function, there shall
+   exist for each argument an implicit conversion sequence
+   ([over.best.ics]) that converts that argument to the corresponding
+   parameter of F"; [over.ics.ellipsis]/1: an argument past the
+   parameters is matched by the ellipsis.  One row of sequences per
+   viable candidate */
+Checked OverloadResolution::rank(ScratchFrame<ConversionSequence> &sequences)
+{
+    for (Candidate c : candidates) {
+        if (!viable_by_count(c.function))
+            continue;
+        if (Checked appended = append_sequences(c, sequences); !appended)
+            return appended;
+        conditional = conditional || EnableIfRules::has_conditions(c.function);
+    }
+    if (conditional)
+        return check_conditions(sequences);
+    return done;
+}
+
+Checked OverloadResolution::check_conditions(
+    const ScratchFrame<ConversionSequence> &sequences)
+{
+    uint32_t row = 0;
+    for (uint32_t i = 0; i < candidates.size(); i++) {
+        Candidate c = candidates[i];
+        if (!viable_by_count(c.function))
+            continue;
+        if (!has_sequences(sequences, row++) ||
+            !EnableIfRules::has_conditions(c.function))
+            continue;
+        ScratchFrame<Expression> given(context.scratch);
+        for (uint32_t k = object_operand(c.function); k < arguments.size(); k++)
+            given.append(arguments[operand_of(c, k)]);
+        auto failed = EnableIfRules(context).unsatisfied(at, c.function, given);
+        if (!failed)
+            return failed.failure();
+        if (*failed) {
+            c.disabled = *(*failed)->message;
+            candidates.set(i, c);
+        }
+    }
+    return done;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
-    auto chosen = choose(sequences);
+    auto chosen = best_operator(sequences);
     if (!chosen)
-        return chosen;
-    if (Checked defined = TemplateRules(context).define(*chosen); !defined)
-        return defined.failure();
-    return chosen;
+        return chosen.failure();
+    return **chosen;
 }
 
-Analysed<Function>
+Analysed<bool> OverloadResolution::any_viable()
+{
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
+    uint32_t row = 0;
+    for (Candidate candidate : candidates)
+        if (viable_by_count(candidate.function) &&
+            has_sequences(sequences, row++))
+            return true;
+    return false;
+}
+
+/* [impl.clang]: a specialization a call instantiates at once, for its return
+   type or its value; another is at the end of the translation unit */
+static bool defined_where_named(Function f)
+{
+    return f.declared_return_type().has_placeholder() ||
+           f.constexpr_kind() != ConstexprKind::None;
+}
+
+Analysed<Optional<Function>>
+OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
+{
+    auto found = choose(sequences);
+    if (!found || !*found)
+        return found;
+    Function chosen = **found;
+    if (Checked usable = available(context, at, chosen); !usable)
+        return usable.failure();
+    /* [impl.sema2]: what a defaulted member is was refused */
+    if (chosen.is_refused())
+        return context.refused_quietly();
+    /* (a comparison's body is defined with its class) */
+    if (SpecialMemberRules::is_copy_member(chosen) && chosen.is_defaulted())
+        if (Checked defined =
+                SpecialMemberRules(context).define_defaulted(chosen);
+            !defined)
+            return defined.failure();
+    if (chosen.inherited_from())
+        if (Checked defined =
+                SpecialMemberRules(context).define_inherited(chosen);
+            !defined)
+            return defined.failure();
+    SpecialMemberRules(context).prepare_calls(chosen);
+    /* [class.dtor]/15: the result object, a temporary, and the parameters
+       are destroyed */
+    if (!context.unevaluated) {
+        AccessRules access(context);
+        /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
+           function with a return type or argument type of type T is
+           defined ... or called" */
+        if (auto c = chosen.return_type().as_class()) {
+            if (Checked made = TemplateRules(context).complete(*c); !made)
+                return made.failure();
+            if (!c->is_defined()) {
+                Failed failed = context.ill_formed(
+                    at, "expr.call",
+                    "calling '{}' with incomplete return type '{}'",
+                    chosen.name(), chosen.return_type());
+                context.note(chosen.where(), "'{}' declared here",
+                             chosen.name());
+                /* (used all the same: its definition's errors follow) */
+                (void)TemplateRules(context).use(chosen, at);
+                return failed;
+            }
+            if (Checked checked = access.destructor_accessible(
+                    at, *c, AccessRules::Destroyed::Temporary);
+                !checked)
+                return checked.failure();
+        }
+        for (Parameter parameter : chosen.parameters())
+            if (auto c = parameter.type.as_class())
+                if (Checked checked = access.destructor_accessible(
+                        at, *c, AccessRules::Destroyed::Variable);
+                    !checked)
+                    return checked.failure();
+    }
+    /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
+       the one constant evaluation runs) */
+    /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
+    if (context.unevaluated && chosen.constexpr_kind() == ConstexprKind::None &&
+        !chosen.has_undeduced_return())
+        return found;
+    /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
+       virtual call (one of a qualified-id defines it itself) */
+    if (chosen.is_pure())
+        return found;
+    /* (one that a call may be the argument of: the call's to decide) */
+    if (!chosen.has_undeduced_return() &&
+        ExpressionRules::is_library_identity(context, chosen))
+        return found;
+    bool first = chosen.instantiation() == Instantiation::NotBegun;
+    /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
+    if (Checked defined = TemplateRules(context).use(chosen, at);
+        !defined && defined.failure().why != Failure::Diagnosed)
+        return defined.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
+        !deduced)
+        return deduced.failure();
+    auto of = chosen.object_class();
+    auto in = context.enclosing_function();
+    bool in_deferred = in &&
+                       (in->specialization() || in->instantiated_from()) &&
+                       !defined_where_named(*in);
+    if (first && of && of->is_closure() && chosen.specialization() &&
+        defined_where_named(chosen) && !in_deferred)
+        context.named_early.append({.closure = of->index(), .at = at});
+    return found;
+}
+
+Analysed<bool> OverloadResolution::built_in_is_better(
+    Function best, const ScratchFrame<ConversionSequence> &sequences)
+{
+    if ((*built_in_types)[0].is_void())
+        return false;
+    bool best_better = false;
+    bool other_better = false;
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        auto converted = ranking.implicit(arguments[i], (*built_in_types)[i]);
+        if (!converted)
+            return converted.failure();
+        if (converted->form == ConversionSequence::Form::Bad)
+            return false;
+        int c = ranking.compare(sequences[i], *converted);
+        best_better = best_better || c < 0;
+        other_better = other_better || c > 0;
+    }
+    if (best_better && other_better)
+        return context.not_yet(at, "over.match.oper",
+                               "an operator ambiguous with a built-in one");
+    if (best_better || other_better)
+        return other_better;
+    /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
+       same parameter-type-list as any non-member candidate that is not a
+       function template specialization"; [over.match.best]/2.4: of
+       another, the function that is no specialization is better */
+    return static_cast<bool>(template_of(best));
+}
+
+Checked OverloadResolution::append_sequences(
+    const Candidate &c, ScratchFrame<ConversionSequence> &sequences)
+{
+    Function f = c.function;
+    if (object)
+        sequences.append(ranking.implicit_object(*object, f));
+    uint32_t row = sequences.size();
+    uint32_t i = object_operand(f);
+    if (i)
+        sequences.append(
+            ranking.implicit_object(arguments[operand_of(c, 0)], f));
+    for (Parameter parameter : f.parameters()) {
+        /* (the rest are default arguments) */
+        if (i == arguments.size())
+            break;
+        auto sequence =
+            ranking.implicit(arguments[operand_of(c, i++)], parameter.type);
+        if (!sequence)
+            return sequence.failure();
+        sequences.append(*sequence);
+    }
+    for (; i < arguments.size(); i++) {
+        ConversionSequence ellipsis;
+        ellipsis.form = ConversionSequence::Form::Ellipsis;
+        sequences.append(ellipsis);
+    }
+    /* (in the order of the operands, as every other row) */
+    if (c.reversed) {
+        ConversionSequence first = sequences[row];
+        sequences.set(row, sequences[row + 1]);
+        sequences.set(row + 1, first);
+    }
+    return done;
+}
+
+Analysed<Optional<Function>>
 OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
     /* [over.match]/3: with no viable function the call is ill-formed
@@ -441,20 +986,34 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         none_viable = "no matching constructor for initialization of '{}'";
         ambiguous = "call to constructor of '{}' is ambiguous";
     }
+    if (of_guides) {
+        none_viable = "no viable constructor or deduction guide for deduction "
+                      "of template arguments of '{}'";
+        ambiguous = "ambiguous deduction for template arguments of '{}'";
+    }
+    if (Checked checked = check_constraints(); !checked)
+        return checked.failure();
     uint32_t viable_count = 0;
-    for (Function f : candidates)
-        if (viable_by_count(f))
+    for (Candidate c : candidates)
+        if (viable_by_count(c.function))
             viable_count++;
+    if (!viable_count && !of_guides && !name.is_constructor() &&
+        !name.is_operator() && candidates.size() == 1 &&
+        !candidates[0].function.satisfied().value_or(true))
+        return ExpressionRules(context).unsatisfied(at, candidates[0].function);
     /* (clang: a lone member function, by its argument count) */
     if (!viable_count && !operator_form && object && candidates.size() == 1 &&
-        closing && written_arguments) {
-        ParameterList parameters = candidates[0].parameters();
+        closing && !name.is_operator()) {
+        ParameterList parameters = candidates[0].function.parameters();
         if (Checked counted = count_matches(
-                context, *closing, *written_arguments, parameters.required(),
-                parameters.size(), parameters.variadic(), candidates[0]);
+                context, *closing, arguments.size(), *written_arguments,
+                parameters.required(), parameters.size(), parameters.variadic(),
+                candidates[0].function);
             !counted)
             return counted.failure();
     }
+    if (!viable_count && built_in_types)
+        return Optional<Function>();
     if (!viable_count)
         return this->none_viable(none_viable, sequences);
     /* [over.match.best]/3: one viable function alone has no rival, by
@@ -466,45 +1025,42 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
        and reports why none is viable) */
     /* (an operator's are always ranked: a member's implied object is one
        of the operands) */
-    if (viable_count == 1 && !operator_form &&
-        (!object || candidates.size() == 1)) {
-        Function only = viable(0);
+    /* ([ext:gnu_attributes]: nor one that may be disabled) */
+    if (viable_count == 1 && !operator_form && !of_guides &&
+        (!object || candidates.size() == 1) &&
+        !EnableIfRules::has_conditions(viable(0).function)) {
+        Function only = viable(0).function;
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
-        if (only.is_deleted())
-            return deleted_chosen(only, sequences);
-        return only;
-    }
-    /* [over.match.viable]/3: "for F to be a viable function, there shall
-       exist for each argument an implicit conversion sequence
-       ([over.best.ics]) that converts that argument to the corresponding
-       parameter of F"; [over.ics.ellipsis]/1: an argument past the
-       parameters is matched by the ellipsis.  One row of sequences per
-       viable candidate */
-    for (Function f : candidates) {
-        if (!viable_by_count(f))
-            continue;
-        if (object)
-            sequences.append(ranking.implicit_object(*object, f));
-        uint32_t i = object_operand(f);
-        if (i)
-            sequences.append(ranking.implicit_object(arguments[0], f));
-        for (Parameter parameter : f.parameters()) {
-            /* (the rest are default arguments) */
-            if (i == arguments.size())
+        /* [over.ics.list]/6: an array from a list needs a conversion of each
+           element, which initializing it (brace elision) would not ask for */
+        uint32_t position = 0;
+        for (Parameter declared_as : only.parameters()) {
+            Type declared = declared_as.type;
+            if (position == arguments.size())
                 break;
-            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            Expression argument = arguments[position++];
+            Type parameter = declared;
+            if (auto reference = declared.as_reference())
+                parameter = reference->referred();
+            if (argument.kind() != ExpressionKind::BracedList ||
+                !parameter.as_array())
+                continue;
+            auto sequence = ranking.implicit(argument, declared);
             if (!sequence)
                 return sequence.failure();
-            sequences.append(*sequence);
+            if (sequence->form == ConversionSequence::Form::Bad)
+                return context.ill_formed(at, "over.match.viable", none_viable,
+                                          name);
         }
-        for (; i < arguments.size(); i++) {
-            ConversionSequence ellipsis;
-            ellipsis.form = ConversionSequence::Form::Ellipsis;
-            sequences.append(ellipsis);
-        }
+        if (only.is_deleted())
+            return deleted_chosen(only, sequences);
+        selected = Candidate{.function = only};
+        return Optional<Function>(only);
     }
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is
@@ -514,18 +1070,35 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!choice)
         return choice.failure();
     Optional<uint32_t> best = choice->best;
+    if (!best && built_in_types)
+        return Optional<Function>();
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = choice->unique;
-    if (unique && viable(*best).is_deleted())
-        return deleted_chosen(viable(*best), sequences);
+    /* (chosen only when it is better than the built-in one) */
+    if (unique && built_in_types) {
+        uint32_t width = this->width();
+        ScratchFrame<ConversionSequence> row(context.scratch);
+        for (uint32_t i = 0; i < width; i++)
+            row.append(sequences[*best * width + i]);
+        auto other = built_in_is_better(viable(*best).function, row);
+        if (!other)
+            return other.failure();
+        if (*other)
+            return Optional<Function>();
+    }
+    if (unique && operator_form)
+        warn_ambiguous_reversed(*best, viable_count, sequences);
+    if (unique && viable(*best).function.is_deleted())
+        return deleted_chosen(viable(*best).function, sequences);
     if (unique) {
+        selected = viable(*best);
         /* the chosen row alone is kept, for initialization */
         uint32_t width = this->width();
         for (uint32_t i = 0; i < width; i++)
             sequences.set(i, sequences[*best * width + i]);
         sequences.truncate(width);
-        return viable(*best);
+        return Optional<Function>(selected->function);
     }
     /* (clang notes the candidates the best is not better than, itself
        among them) */
@@ -542,15 +1115,14 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
             at, "over.match.best",
             "use of overloaded operator '{}' is ambiguous (operand type "
             "'{}')",
-            preprocessing_op_or_punc_spelling(name.operator_token()),
-            arguments[0].type());
+            operator_symbol(name), arguments[0].type());
     else
         ambiguity = context.ill_formed(at, "over.match.best", ambiguous, name);
     Failed failed = *ambiguity;
     for (uint32_t f = 0; f < viable_count; f++)
         if (f == *best ||
             (has_sequences(sequences, f) && !better(sequences, *best, f)))
-            candidate_note(viable(f));
+            candidate_note(viable(f).function);
     return failed;
 }
 

@@ -5,17 +5,23 @@
  */
 #pragma once
 
+#include "vtable-layout.h"
 #include "../context/context.h"
+#include "../model/closure.h"
 #include "common/buffer.h"
 #include "frontend/itanium/writer.h"
 
 namespace cplusplus::sema2
 {
 
+/* [abi:mangling-operator]: the code of a built-in operator */
+itanium::OperatorName operator_of(BinaryOperator op);
+itanium::OperatorName operator_of(UnaryOperator op);
+
 class Mangler
 {
   public:
-    Mangler(const Context &context, common::Buffer *out)
+    Mangler(Context &context, common::Buffer *out)
         : context(context), out(out), writer(out)
     {
     }
@@ -34,10 +40,8 @@ class Mangler
         symbol(constructor);
     }
     /* [class.default.ctor]/4, [class.dtor]/10: the implicitly-defined
-       default constructor or destructor of `c`, its base object one:
-       _ZN <prefix> C2 E v, _ZN <prefix> D2 E v */
-    void implicit_member_symbol(Class c, bool destructor);
-    /* ... of `variant`: C2, D2, D1 or D0 */
+       default constructor or destructor of `c`, _ZN <prefix> C2 E v or
+       _ZN <prefix> D2 E v by its `variant` (C1, C2, D0, D1, D2) */
     void implicit_member_symbol(Class c, itanium::Terminal variant);
     /* [abi:mangling-special-ctor-dtor]: a virtual destructor's deleting
        destructor (D0) symbol */
@@ -46,43 +50,167 @@ class Mangler
         deleting_destructor = true;
         symbol(destructor);
     }
+    /* [abi:mangling-special-thunks]: the symbol of the thunk `thunk` of
+       `function`, or (`of` alone) of the implicit destructor of `of`; a
+       destructor's `variant` D1 or D0 */
+    void thunk_symbol(Optional<Function> function, Class of,
+                      itanium::Terminal variant, const Thunk &thunk);
+    /* [impl.clang]: the construction virtual table of the base class
+       subobject of class `base` at `offset` in `c`: _Z TC <type> <offset>
+       _ <base type> */
+    void construction_vtable_symbol(Class c, uint64_t offset, Class base);
     /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
        <type> of class `c` (`which` TV, TI or TS) */
-    void special_symbol(itanium::Terminal which, Class c);
+    void special_symbol(itanium::Terminal which, Class c)
+    {
+        special_symbol(which, Type::of_class(c));
+    }
     /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
-    void type_name(Class c);
+    void type_name(Class c)
+    {
+        type_name(Type::of_class(c));
+    }
+    /* ... of any type */
+    void special_symbol(itanium::Terminal which, Type of);
+    void type_name(Type of);
+
+    /* the symbol written names an entity unique to the translation unit
+       ([basic.link]): it is local to the object file */
+    bool unit_local() const
+    {
+        return names_unit_local;
+    }
 
   private:
+    bool names_unit_local = false;
+    /* [abi:mangling-scope]: the closure type around `entity`, or itself,
+       written in a function (the innermost; none: `entity` is of no
+       function's scope) */
+    static Optional<Closure> local_closure(Declaration entity);
+    void local_name(Closure closure, Declaration entity,
+                    Optional<Specialization> dependent);
+    void function_scope(Function function);
+    /* [abi:closure-types] */
+    void closure_type_name(Closure closure);
+    /* [abi:mangling-special-thunks]: h <offset> _, or v <offset> _
+       <virtual offset> _ */
+    void call_offset(int64_t constant, int64_t entry);
+    void implicit_member_encoding(Class c, itanium::Terminal variant);
     /* [abi:mangling-structure] */
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
-    void specialization_encoding(Specialization specialization);
+    void specialization_encoding(Specialization specialization, Function made,
+                                 Optional<Function> inheriting = {});
+    /* [impl.clang]: a function's trailing requires-clause, Q <expression>
+       after its type */
+    void requires_clause(Optional<Expression> trailing);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */
     void template_args(Specialization specialization,
                        Optional<Template> constrained = none_value,
                        uint32_t from = 0);
-    /* [impl.clang]: a type-constraint's concept: Tk <name> [<template-args>] */
-    void type_constraint(Expression constraint);
-    void qualifier_levels(Scope region, uint8_t levels);
+    /* [impl.clang]: of a template-id in an expression, the arguments as
+       written, those of a pack not J <template-arg>* E */
+    /* (`count`: those written, the rest default arguments) */
+    void written_args(Specialization written, uint32_t from = 0,
+                      uint32_t count = UINT32_MAX);
+    void template_arg(TemplateArgument argument, bool exact = false);
+    /* (mangling-value.cpp) */
+    void value_argument(Type of, uint64_t value, bool exact);
+    void scalar_value(Type of, uint64_t value, bool exact);
+    void object_value(Type of, Specialization values, uint32_t first);
+    void parameter_object_symbol(Variable object);
+    struct Referent {
+        Type type;
+        bool whole = true;
+        bool same_type = false;
+    };
+    Referent referent(ConstantAddress address, Type referent) const;
+    /* a template template-argument's or -parameter's name */
+    void template_name(Template of);
+    void template_parameter(TemplateParameterPosition position);
+    void write_parameter(TemplateParameterPosition position);
+    void non_type_parameter_type(const TemplateParameter &parameter);
+    void template_param_decl(const TemplateParameter &parameter);
+    bool same_constraint(Optional<Expression> a, Optional<Expression> b) const;
+    Optional<Expression>
+    constraint_of(const TemplateParameter &parameter) const;
+    bool takes_parameters_of(Template parameter,
+                             const TemplateArgument &argument) const;
+    TemplateParameterPosition
+    encoded_position(TemplateParameterPosition position) const;
+    /* a constraint, of the template declared and not of the member template
+       its class's specialization has: its parameters are written with
+       their levels ([abi:mangle.template-param]) */
+    bool in_constraint = false;
+    /* the constraint of the placeholder in the type written */
+    Optional<Expression> placeholder_constraint;
+    /* the depth of the function template whose signature is written */
+    uint16_t signature_depth = 0;
+    /* [impl.clang]: a type-constraint: <name> [<template-args>] */
+    void concept_name(Expression constraint);
     void expr_primary(Type of, uint64_t value);
+    /* [abi:expressions] (mangling-expression.cpp) */
     void expression(Expression e);
+    void operands(Expression e);
+    void literal(Expression e);
+    void floating(Type of, uint64_t value);
+    void entity_reference(Declaration named);
+    bool requirement_parameter(Variable variable);
+    void function_parameter(Variable variable);
+    void parameter_number(uint32_t level, uint32_t position, Type type);
+    void unresolved_scope(Type qualifier, WrittenQualifier before);
+    void written_scope(Scope region, WrittenQualifier written);
+    void qualifier_levels(Scope region, uint8_t levels);
+    void member_access(Expression object, Name name, bool arrow);
+    void dependent(Expression e);
+    void fold(Expression e);
+    void written_cast(WrittenCast written, Type to);
+    void requires_expression(Expression e);
+    void measured(Expression e);
+    void decltype_type(Expression operand);
+    /* the requires-expressions around the expression being written,
+       outermost first */
+    OwnedArray<Expression> requirements;
+    /* a template-head's requires-clause, before the function's type */
+    bool in_template_head = false;
+    /* the function template whose signature is written, whether one of its
+       parameters' types is, and the function types around */
+    Optional<Function> signature_of;
+    bool in_parameters = false;
+    uint32_t prototypes = 0;
+    /* [impl.clang]: clang's enable_if */
+    void enable_if_qualifier(Function f);
+    static bool is_condition_primary(Expression e);
+    void condition(Expression converted);
+    void sizeof_value(Expression e, Type type);
+    void parameter(Variable of);
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
     void name(Declaration entity,
               Optional<Specialization> dependent = none_value);
+    void local_name(Declaration entity, Declaration local,
+                    Optional<Specialization> dependent);
+    void local_function(Declaration local);
+    void local_discriminator(Declaration local);
+    void function_encoding(Function function);
     void unscoped_name(Declaration entity, Optional<Specialization> dependent);
     void nested_name(Declaration entity, Optional<Specialization> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    void unnamed_type_name(Declaration entity);
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
-    itanium::OperatorName operator_name(Function f);
+    Type converted_type(Function f);
+    itanium::OperatorName operator_name(Name name, uint32_t operands);
     void source_name(Name identifier);
+    void base_unresolved_name(Name name);
+    /* how many arguments the dependent call has whose callee is written */
+    uint32_t callee_arguments = 0;
     /* a DependentName's qualifier as a <prefix>: a template parameter, a
        dependent template-id, or another DependentName's parts */
     void nested_prefix(Type qualifier);
@@ -95,17 +223,26 @@ class Mangler
     void compound_type(Type written);
     /* [abi:mangle.function-type]: F <return type> <bare-function-type> E */
     void function_type(FunctionType function);
+    void cv_qualifiers(CvQualifiers cv);
+    void ref_qualifier(RefQualifier ref);
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
+    /* whether two types of dependent expressions are one, written apart */
+    bool same_encoding(Type a, Type b);
+    void write_in_full(Type written, common::Buffer *to);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Declaration entity);
+    bool is_candidate(Declaration entity) const;
+    bool is_named(Declaration entity, const char *spelled) const;
+    /* "<substitution> ::= Sa # ::std::allocator" and the others */
+    Optional<itanium::Terminal> abbreviation(Declaration entity) const;
     /* [abi:mangling-compression]: the region is ::std's, written St */
     bool is_std(Scope region) const;
     bool is_std(Declaration entity) const;
 
-    const Context &context;
+    Context &context;
     common::Buffer *out;
     itanium::Writer writer;
     /* [abi:mangling-compression]: the substitution candidates, in the order
@@ -113,10 +250,19 @@ class Mangler
        and the other types but the builtin ones */
     struct Candidate {
         bool is_type = false;
-        DeclarationIndex declaration;
+        /* (none: a component that is no candidate for another) */
+        Optional<DeclarationIndex> declaration;
         StoredType type;
+        /* (written in a constraint, where parameters have levels) */
+        bool leveled = false;
+        /* a template template-parameter's name */
+        Optional<TemplateParameterPosition> parameter;
     };
     OwnedArray<Candidate> candidates;
+    /* same_encoding's: no <substitution> is written */
+    bool in_full = false;
+    /* the function whose enable_if is written */
+    Optional<Function> condition_of;
 };
 
 } // namespace cplusplus::sema2

@@ -23,6 +23,11 @@ class ConstantExpressionRules
     enum class Report : uint8_t { Refusals, Nothing, Notes };
     /* [expr.const]: the value of a constant expression */
     Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
+    /* ... of any constant expression ([expr.const]/11): a glvalue's is the
+       ConstantAddress it designates, a class prvalue's its kept object */
+    Analysed<Optional<uint64_t>> result(Expression e, Report report);
+    /* [impl.clang]: whether __builtin_constant_p's operand has a value */
+    bool probe(Expression operand);
     /* clang's notes of why `prvalue`, initializing a `declared`, is no
        constant expression (no `declared`: not a variable's initializer) */
     void explain(Expression prvalue, Optional<Type> declared);
@@ -35,12 +40,16 @@ class ConstantExpressionRules
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);
-    /* [dcl.constexpr]/10: whether a class object's initialization is
-       constant (explain() says why not) */
-    Analysed<bool> object(Type type, Expression init, bool destroyed = true);
+    /* [dcl.constexpr]/10, [expr.const]/2: whether the initialization of
+       `variable` with `init` is constant (explain() says why not); its
+       value is then the variable's */
+    Analysed<bool> variable(Variable variable, Expression init);
     /* [expr.const]/13: `call` of the consteval function `f`: its value in
        its place, or the call itself in an immediate function context */
     Analysed<Expression> immediate(Location place, Expression call, Function f);
+    /* `member`'s default member initializer is used in the function `in`:
+       its immediate invocations without a value are ill-formed there */
+    Checked default_initialized(DataMember member, Optional<Function> in);
     /* a refusal was left unreported (Report::Nothing or Notes) since it was
        last forgotten: "not constant" was then not the whole answer */
     bool refused_quietly() const
@@ -53,8 +62,20 @@ class ConstantExpressionRules
     }
 
   private:
+    Analysed<Optional<uint64_t>>
+    answered(Expression e, const EvaluationResult &result, Report report);
+    Failed not_constant(Location place, Function f,
+                        const EvaluationResult &result);
+    /* the function `enclosing` takes an immediate-escalating expression,
+       and is an immediate one then */
+    bool escalates(Optional<Function> enclosing);
+    Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);
+    template <typename... Arguments>
+    void note_at(const EvaluationResult &result, const char *pattern,
+                 const Arguments &...arguments);
+    void note_calls();
     [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,
                                                  Optional<Type> declared);
     [[gnu::cold, gnu::noinline]] void

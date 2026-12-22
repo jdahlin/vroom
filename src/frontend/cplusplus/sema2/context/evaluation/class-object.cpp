@@ -1,365 +1,659 @@
 /*
- * class-object.cpp: objects of class type: their initialization by
- * aggregates, copies, constructors and calls ([dcl.init]), and their
- * destruction ([class.dtor]) (evaluator.h).
+ * class-object.cpp: objects made: their initialization, by aggregates,
+ * copies, constructors and calls ([dcl.init]), and their destruction
+ * ([class.dtor]) (evaluator.h).
  */
+#include <ranges>
 #include "evaluator.h"
-#include "layout.h"
-#include "../restore.h"
 
 namespace cplusplus::sema2
 {
 
-static EvaluationResult unsupported_class(Location at, const char *what)
+static bool may_need_destruction(Type type)
 {
-    return {.status = EvaluationStatus::Unsupported,
-            .unsupported_at = at,
-            .subclause = "expr.const",
-            .what = what};
+    auto c = innermost_element(type).as_class();
+    return c && c->has_nontrivial_destructor();
 }
 
-static bool failed(const EvaluationResult &result)
+/* the bytes of `type` that are its own: a base class subobject's tail
+   padding may be another's ([abi:class-types]), and an empty object's
+   byte */
+static uint32_t own_size(const Context &context, Type type)
 {
-    return result.status != EvaluationStatus::Value;
+    if (auto c = type.as_class(); c && c->is_empty())
+        return 0;
+    if (auto c = type.as_class())
+        return static_cast<uint32_t>(c->data_size());
+    if (auto layout = context.layout(type))
+        return static_cast<uint32_t>(layout->size);
+    return 0;
 }
 
-void Evaluator::set_value(uint32_t slot, uint64_t value)
+bool Evaluator::has_virtual_base(Type type)
 {
-    Binding binding = (*bindings)[slot];
-    binding.initialized = true;
-    binding.value = value;
-    bindings->set(slot, binding);
+    auto c = innermost_element(type).as_class();
+    return c && c->has_virtual_bases();
 }
 
-/* the values of `count` slots, and which have one */
-void Evaluator::copy_slots(uint32_t to, uint32_t from, uint32_t count)
+/* [dcl.constexpr]/3.4: a constexpr constructor's "class shall not have any
+   virtual base classes": none makes this object */
+Evaluated Evaluator::virtual_base_object(Expression init)
 {
-    for (uint32_t i = 0; i < count; i++) {
-        Binding binding = (*bindings)[to + i];
-        Binding source = (*bindings)[from + i];
-        binding.initialized = source.initialized;
-        binding.value = source.value;
-        bindings->set(to + i, binding);
+    return stated(init, "a class with a virtual base class has no constexpr "
+                        "constructor");
+}
+
+Evaluated Evaluator::make(Location at, Type type,
+                          Optional<DeclarationIndex> name)
+{
+    uint64_t size = 0;
+    uint32_t unions = 0;
+    if (type.as_reference()) {
+        size = context.pointer_layout().size;
+    } else {
+        auto layout = context.layout(type);
+        auto counted = union_objects(type);
+        if (!layout || !counted || has_virtual_base(type) ||
+            layout->size > object_size_limit)
+            return unsupported(at, "expr.const", "an object of this type");
+        size = layout->size;
+        unions = *counted;
     }
+    auto made =
+        memory.push(type.stored(), static_cast<uint32_t>(size), unions, name);
+    if (!made)
+        return unsupported(at, "expr.const", "so many objects");
+    return value(*made);
 }
 
-void Evaluator::end_lifetime(uint32_t slot, uint32_t count)
+/* [class.dtor]/14: an object whose destructor is not trivial is destroyed
+   where its scope or full-expression ends */
+void Evaluator::destroyed_later(ConstantAddress object, Type type)
 {
-    for (uint32_t i = 0; i < count; i++) {
-        Binding binding = (*bindings)[slot + i];
-        binding.initialized = false;
-        bindings->set(slot + i, binding);
+    auto place = memory.find(object.number());
+    if (place && may_need_destruction(type))
+        memory[*place].destroyed = true;
+}
+
+/* [dcl.type.cv]/4: a const object keeps its value once it has one */
+void Evaluator::seal(ConstantAddress object, Type type)
+{
+    if (auto place = memory.find(object.number()))
+        memory[*place].read_only = type.is_const();
+}
+
+/* [dcl.init]: the object at `place`, of `type`, given `init` */
+bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
+                           bool extend, Optional<DataMember> bit_field)
+{
+    if (type.as_reference()) {
+        Evaluated bound = locate(init, extend);
+        return bound && store(init, place, type, bound.value);
     }
-}
-
-void Evaluator::mark_union(uint32_t slot, Class c)
-{
-    if (c.key() != ClassKey::Union)
-        return;
-    auto count = class_slot_count(c);
-    for (uint32_t i = 0; count && i < *count; i++) {
-        Binding binding = (*bindings)[slot + i];
-        binding.union_member = true;
-        bindings->set(slot + i, binding);
-    }
-}
-
-/* [class.union]/5: the other members' lifetimes end */
-void Evaluator::activate(uint32_t object, Class c, Declaration member)
-{
-    for (Declaration d : c.members()) {
-        auto other = d.as_data_member();
-        if (!other || Declaration(*other) == member)
-            continue;
-        auto at = member_slot(c, d);
-        auto count = slot_count(other->type());
-        if (at && count)
-            end_lifetime(object + *at, *count);
-    }
-}
-
-EvaluationResult Evaluator::object(Type type, Expression init, bool destroyed)
-{
-    auto count = slot_count(type);
     auto c = type.as_class();
-    if (!count || (destroyed && c && c->has_nontrivial_destructor()))
-        return unsupported_class(init.where(),
-                                 "a constexpr object of this class");
-    return with_objects([&] {
-        uint32_t slot = bindings->size();
-        push_object(*count, {}, false);
-        EvaluationResult result = initialize(slot, type, init);
-        bindings->truncate(slot);
-        return result;
-    });
-}
-
-EvaluationResult Evaluator::initialize(uint32_t slot, Type type,
-                                       Expression init)
-{
-    auto c = type.as_class();
-    if (!c) {
-        EvaluationResult value = evaluate(init);
-        if (!failed(value))
-            set_value(slot, value.value);
-        return value;
+    auto array = type.as_array();
+    auto vector = type.as_vector();
+    if (vector) {
+        bool made = false;
+        bool whole = vector_lanes(place, *vector, init, made);
+        if (made)
+            return whole;
+    }
+    if (!c && !array && !vector) {
+        /* ([dcl.init.list]/6: the array lives as long as the object) */
+        Evaluated scalar;
+        if (init.kind() == ExpressionKind::Conversion &&
+            init.conversion() == ConversionKind::BackingArray)
+            scalar = locate(init.operand(), extend);
+        else
+            scalar = prvalue(init);
+        return scalar && store(init, place, type, scalar.value, bit_field);
     }
     switch (init.kind()) {
     case ExpressionKind::Aggregate:
-        return aggregate(slot, *c, init);
+        if (array)
+            return array_elements(place, *array, init, extend);
+        return aggregate(place, *c, init, extend);
+    case ExpressionKind::StringLiteral:
+        if (array)
+            return string_elements(place, *array, init);
+        break;
     /* [class.copy.ctor]/14: a trivial copy */
     case ExpressionKind::LvalueToRvalue: {
-        Located source = locate(init.operand());
-        if (!source.slot)
-            return source.failure;
-        auto count = class_slot_count(*c);
-        if (!count)
-            break;
-        copy_slots(slot, *source.slot, *count);
-        return {};
+        Expression from = init.operand();
+        if (array && from.kind() == ExpressionKind::StringLiteral)
+            return string_elements(place, *array, from);
+        Evaluated source = locate(from);
+        return source && copy(place, source.address(), type, init);
     }
+    case ExpressionKind::Constant:
+        return copy(place,
+                    ConstantAddress::of_temporary(
+                        static_cast<uint32_t>(init.constant())),
+                    type, init);
+    case ExpressionKind::BitCast:
+        return bit_cast(place, init);
     case ExpressionKind::Construct:
-        return construct(slot, init);
+        return static_cast<bool>(invoke(init, init.called(), place, {}, true));
     /* [dcl.init]/8: zero-initialized, then default-initialized */
-    case ExpressionKind::ValueInitialize: {
-        auto count = class_slot_count(*c);
-        if (!count)
-            break;
-        for (uint32_t i = 0; i < *count; i++)
-            set_value(slot + i, 0);
-        return default_initialize(slot, *c, init);
-    }
+    case ExpressionKind::ValueInitialize:
+        return zero_initialize(place, type, init) &&
+               default_initialize(place, type, init);
     case ExpressionKind::Call:
-    case ExpressionKind::MemberCall: {
-        Restore<Optional<uint64_t>> result(result_object, designator(slot));
-        return evaluate(init);
-    }
-    case ExpressionKind::Comma: {
-        EvaluationResult left = discard(init.left());
-        if (failed(left))
-            return left;
-        return initialize(slot, type, init.right());
-    }
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
+        return static_cast<bool>(call(init, place));
+    case ExpressionKind::Comma:
+        return discard(init.left()) &&
+               initialize(place, type, init.right(), extend);
+    case ExpressionKind::StatementExpression:
+        return static_cast<bool>(statement_expression(init, place));
     case ExpressionKind::Conditional: {
-        EvaluationResult condition = evaluate(init.condition());
-        if (failed(condition))
-            return condition;
+        Evaluated condition = prvalue(init.condition());
+        if (!condition)
+            return false;
         if (condition.value)
-            return initialize(slot, type, init.if_true());
-        return initialize(slot, type, init.if_false());
+            return initialize(place, type, init.if_true(), extend);
+        return initialize(place, type, init.if_false(), extend);
     }
     default:
         break;
     }
-    return unsupported_class(init.where(),
-                             "this initialization of a class object");
+    (void)unsupported(init, "this initialization of an object");
+    return false;
 }
 
-/* [dcl.init.aggr]: each member of an aggregate from its element (of a
-   union, one member from the first) */
-EvaluationResult Evaluator::aggregate(uint32_t slot, Class c, Expression init)
+/* [dcl.init.aggr]/4: each element of an aggregate from its initializer:
+   the direct bases, then the members (of a union, one member from the
+   first) */
+bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
+                          bool extend)
 {
-    if (c.bases().begin() != c.bases().end())
-        return unsupported_class(init.where(),
-                                 "aggregate initialization with base classes");
-    bool union_ = c.key() == ClassKey::Union;
-    mark_union(slot, c);
-    /* (a default member initializer's `this` is the aggregate's,
-       [class.mem]/9) */
-    uint64_t object = designator(slot);
     Expression::Arguments elements = init.arguments();
     auto element = elements.begin();
+    if (!elements.empty())
+        for (BaseClass base : c.bases()) {
+            if (element == elements.end())
+                break;
+            ConstantAddress at =
+                place.moved(static_cast<uint32_t>(base.offset));
+            if (!initialize(at, Type::of_class(base.base), *element, extend))
+                return false;
+            ++element;
+        }
+    bool union_ = c.key() == ClassKey::Union;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member)
+        if (!member || (member->bit_width() && member->name() == Name(0)))
             continue;
         if (element == elements.end())
             break;
         if (union_ && init.declaration() && !(*init.declaration() == d))
             continue;
-        Restore<Optional<uint64_t>> outer(this_value);
+        if (union_)
+            activate(place, c, d);
+        /* (a default member initializer's `this` is the aggregate's,
+           [class.mem]/9) */
+        Restore<ConstantAddress> outer(frame.object);
         auto by_default = member->default_initializer();
         if (by_default && *by_default == *element)
-            this_value = object;
-        auto at = member_slot(c, d);
-        if (!at)
-            return unsupported_class(init.where(), "a member of this class");
-        EvaluationResult result =
-            initialize(slot + *at, member->type(), *element);
-        if (failed(result))
-            return result;
+            frame.object = place;
+        if (!initialize_member(place, *member, *element, extend))
+            return false;
         if (union_)
             break;
         ++element;
     }
-    return {};
+    return true;
+}
+
+bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
+                                  Expression init, bool extend)
+{
+    ConstantAddress place = member_place(object, member);
+    Optional<DataMember> bit_field;
+    if (member.bit_width())
+        bit_field = member;
+    return initialize(place, member.type(), init, extend, bit_field);
+}
+
+/* [dcl.init.aggr]/5: an array's elements in order, the last initializer
+   every one from its place on */
+bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
+                               Expression init, bool extend)
+{
+    Type element = array.element();
+    auto layout = context.layout(element);
+    Expression::Arguments elements = init.arguments();
+    if (!layout || !array.has_bound() || elements.empty())
+        return array.has_bound() && !array.bound();
+    auto size = static_cast<uint32_t>(layout->size);
+    uint32_t count = elements.size();
+    uint32_t i = 0;
+    for (Expression given : elements) {
+        if (i == array.bound())
+            return true;
+        if (!initialize(place.moved(i * size), element, given, extend))
+            return false;
+        i++;
+    }
+    Expression last = *std::ranges::prev(elements.end());
+    bool constant = last.kind() == ExpressionKind::Literal;
+    for (; i < array.bound(); i++) {
+        ConstantAddress at = place.moved(i * size);
+        /* (a constant's bytes again) */
+        if (constant) {
+            ConstantView in = *view(place);
+            uint8_t *to = in.bytes + at.offset();
+            memcpy(to, in.bytes + place.offset() + (count - 1) * size, size);
+            memset(in.mask + at.offset(), 0xff, size);
+            continue;
+        }
+        if (++steps > step_limit) {
+            (void)out_of_steps();
+            return false;
+        }
+        if (!initialize(at, element, last, extend))
+            return false;
+    }
+    return true;
+}
+
+/* [dcl.init.string]/1: "Successive characters of the value of the
+   string-literal initialize the elements of the array"; /3: "each element
+   not explicitly initialized shall be zero-initialized" */
+bool Evaluator::string_elements(ConstantAddress place, ArrayType array,
+                                Expression literal)
+{
+    StringUnits units = literal.string_units();
+    auto layout = context.layout(array.element());
+    auto in = view(place);
+    if (!in || !layout || !array.has_bound()) {
+        (void)unsupported(literal, "this initialization of an object");
+        return false;
+    }
+    auto size = static_cast<uint32_t>(layout->size);
+    uint8_t *to = in->bytes + place.offset();
+    memset(to, 0, size_t{size} * array.bound());
+    memset(in->mask + place.offset(), 0xff, size_t{size} * array.bound());
+    for (uint32_t i = 0; i < units.count && i < array.bound(); i++) {
+        uint32_t unit = context.code_unit(units, i);
+        memcpy(to + size_t{i} * size, &unit, size);
+    }
+    return true;
+}
+
+/* [dcl.init]/6; "the first non-static named data member" of a union is
+   its active one */
+bool Evaluator::zero_initialize(ConstantAddress place, Type type, Expression at)
+{
+    auto in = view(place);
+    if (!in) {
+        (void)violated(Violation::OutsideLifetime, at);
+        return false;
+    }
+    uint32_t size = own_size(context, type);
+    memset(in->bytes + place.offset(), 0, size);
+    memset(in->mask + place.offset(), 0xff, size);
+    uint32_t unions = union_objects(type).value_or(0);
+    if (!unions)
+        return true;
+    FoundSubobject found;
+    if (find_subobject(context, context.bound_type(in->type), place.offset(),
+                       type, none_value, found))
+        for (uint32_t i = 0; i < unions; i++)
+            in->active[found.union_ + i] = 1;
+    return true;
 }
 
 /* [dcl.init]/7: by the default constructor, or each subobject
    default-initialized (a scalar is left without a value) */
-EvaluationResult Evaluator::default_initialize(uint32_t slot, Class c,
-                                               Expression at)
+bool Evaluator::default_initialize(ConstantAddress place, Type type,
+                                   Expression at)
 {
-    if (auto constructor = c.default_constructor();
-        constructor && !c.default_constructor_is_implicit()) {
-        auto body = constructor->body();
-        if (!body || constructor->constexpr_kind() == ConstexprKind::None)
-            return unsupported_class(at.where(), "this default constructor");
-        Restore<Optional<uint64_t>> self(constructing, designator(slot));
-        return invoke(at, *constructor, *body, false);
-    }
-    for (BaseClass base : c.bases()) {
-        auto offset = base_slot(c, base.base);
-        if (!offset)
-            return unsupported_class(at.where(), "a base of this class");
-        EvaluationResult result =
-            default_initialize(slot + *offset, base.base, at);
-        if (failed(result))
-            return result;
-    }
-    bool union_ = c.key() == ClassKey::Union;
-    mark_union(slot, c);
-    uint64_t object = designator(slot);
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto offset = member_slot(c, d);
-        if (!offset)
-            return unsupported_class(at.where(), "a member of this class");
-        EvaluationResult result;
-        if (auto initializer = member->default_initializer()) {
-            Restore<Optional<uint64_t>> self(this_value, object);
-            result = initialize(slot + *offset, member->type(), *initializer);
-            /* [class.union]/2: the one member with one is active */
-            if (union_ && !failed(result)) {
-                activate(slot, c, d);
-                return result;
+    if (auto array = type.as_array()) {
+        auto layout = context.layout(array->element());
+        auto c = innermost_element(type).as_class();
+        if (!c || !layout || !array->has_bound() ||
+            (c->has_trivial_default_constructor() && !c->is_polymorphic()))
+            return true;
+        for (uint32_t i = 0; i < array->bound(); i++) {
+            if (++steps > step_limit) {
+                (void)out_of_steps();
+                return false;
             }
-        } else if (auto inner = member->type().as_class(); inner && !union_) {
-            result = default_initialize(slot + *offset, *inner, at);
+            if (!default_initialize(
+                    place.moved(i * static_cast<uint32_t>(layout->size)),
+                    array->element(), at))
+                return false;
         }
-        if (failed(result))
-            return result;
+        return true;
     }
-    return {};
+    auto c = type.as_class();
+    if (!c)
+        return true;
+    if (!c->default_constructor_is_implicit()) {
+        auto construction = c->default_construction();
+        if (!construction) {
+            (void)unsupported(at, "this default-initialization");
+            return false;
+        }
+        /* (its default arguments are its operands) */
+        if (construction->operands().empty())
+            return static_cast<bool>(
+                invoke(at, construction->called(), place, {}, false));
+        return static_cast<bool>(
+            invoke(*construction, construction->called(), place, {}, true));
+    }
+    if (c->has_trivial_default_constructor() && !c->is_polymorphic())
+        return true;
+    Restore<ConstantAddress> self(frame.object, place);
+    return default_members(place, *c, none_value, at);
 }
 
 /* [class.base.init]/13: the bases, then the members, in order, each from
-   its mem-initializer, else its default member initializer */
-EvaluationResult Evaluator::member_initializers(Function f, Class c,
-                                                uint32_t slot, Expression at)
+   its mem-initializer (of `constructor`), else its default member
+   initializer, else default-initialized */
+bool Evaluator::default_members(ConstantAddress place, Class c,
+                                Optional<Function> constructor, Expression at)
 {
+    bool written = constructor && !constructor->initializers().empty();
+    /* /6: a delegating constructor's target makes the whole object */
+    if (written)
+        if (auto target = constructor->member_initializer(c))
+            return initialize(place, Type::of_class(c), *target);
     for (BaseClass base : c.bases()) {
-        auto offset = base_slot(c, base.base);
-        if (!offset)
-            return unsupported_class(at.where(), "a base of this class");
-        EvaluationResult result;
-        if (auto initializer = f.member_initializer(base.base))
-            result =
-                initialize(slot + *offset, initializer->type(), *initializer);
+        ConstantAddress there = place.moved(static_cast<uint32_t>(base.offset));
+        Type type = Type::of_class(base.base);
+        Optional<Expression> initializer;
+        if (written)
+            initializer = constructor->member_initializer(base.base);
+        bool made = false;
+        if (initializer)
+            made = initialize(there, type, *initializer);
         else
-            result = default_initialize(slot + *offset, base.base, at);
-        if (failed(result))
-            return result;
+            made = default_initialize(there, type, at);
+        if (!made)
+            return false;
     }
+    if (c.is_polymorphic())
+        set_virtual_tables(place, c, c, 0);
+    return initialize_members(place, c, constructor, at);
+}
+
+/* the non-static data members of `c`, those of an anonymous union or struct
+   as `c`'s own ([class.union.anon]/1) */
+bool Evaluator::initialize_members(ConstantAddress place, Class c,
+                                   Optional<Function> constructor,
+                                   Expression at)
+{
     bool union_ = c.key() == ClassKey::Union;
+    /* (/9.1: of a union, the member a mem-initializer names, else the one
+       with a default member initializer) */
+    bool designated = constructor && constructor->initializes_member_of(c);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
-        auto offset = member_slot(c, d);
-        if (!offset)
-            return unsupported_class(at.where(), "a member of this class");
-        auto initializer = f.member_initializer(d);
-        if (!initializer && !union_)
+        Optional<Expression> initializer;
+        if (constructor)
+            initializer = constructor->member_initializer(d);
+        if (!initializer &&
+            member->initializer_instantiation() == Instantiation::Used) {
+            (void)unsupported(at.where(), "temp.inst",
+                              "a default member initializer not instantiated");
+            return false;
+        }
+        auto inner = member->anonymous_class();
+        bool chosen = !union_ || initializer ||
+                      (!designated && member->has_variant_initializer());
+        if (union_ && designated && inner)
+            chosen = chosen || constructor->initializes_member_of(*inner);
+        if (!chosen)
+            continue;
+        if (union_)
+            activate(place, c, d);
+        if (!initializer && !(union_ && designated && !inner))
             initializer = member->default_initializer();
-        EvaluationResult result;
+        ConstantAddress there =
+            place.moved(static_cast<uint32_t>(member->offset()));
+        /* [expr.prim.this]/3: `this` in a default member initializer is of
+           the class the member is of, an anonymous one too */
+        Restore<ConstantAddress> constructed(frame.object);
+        if (initializer == member->default_initializer())
+            frame.object = place;
+        bool made = false;
         if (initializer)
-            result = initialize(slot + *offset, member->type(), *initializer);
-        else if (auto inner = member->type().as_class(); inner && !union_)
-            result = default_initialize(slot + *offset, *inner, at);
-        if (failed(result))
-            return result;
+            made = initialize_member(place, *member, *initializer, false);
+        else if (inner)
+            made = initialize_members(there, *inner, constructor, at);
+        else
+            made = default_initialize(there, member->type(), at);
+        if (!made)
+            return false;
     }
-    return {};
+    return true;
 }
 
-/* [class.ctor]: the object in `slot` made by the constructor `init`
-   calls */
-EvaluationResult Evaluator::construct(uint32_t slot, Expression init)
+/* [class.copy.ctor]/14, [class.copy.assign]/12: `to` given the value of
+   `from`, of a class or an array of them: its bytes, which of them have a
+   value, and its unions' active members */
+bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
+                     Expression at)
 {
-    Function f = init.called();
-    if (f.constexpr_kind() == ConstexprKind::None)
-        return {.status = EvaluationStatus::NotConstant,
-                .violation = Violation::NonConstexprCall,
-                .at = init};
-    auto body = f.body();
-    /* /5.3: an undefined constexpr constructor */
-    if (!body && !f.is_defaulted() && !f.specialization() &&
-        !f.instantiated_from())
-        return {.status = EvaluationStatus::NotConstant,
-                .violation = Violation::UndefinedFunction,
-                .at = init};
-    if (!body || f.parameters().variadic())
-        return unsupported_class(init.where(), "this constructor");
-    if (depth == depth_limit)
-        return {.status = EvaluationStatus::NotConstant,
-                .violation = Violation::DepthExceeded,
-                .at = init};
-    Restore<Optional<uint64_t>> self(constructing, designator(slot));
-    return invoke(init, f, *body, true);
+    /* (nothing is read of an object without members, whatever is known of
+       it) */
+    if (auto c = type.as_class(); c && c->is_empty())
+        return true;
+    if (!ready(from, at))
+        return false;
+    Optional<ConstantView> source = view(from);
+    if (from.base() == Base::Temporary && source &&
+        reads_mutable(context, context.bound_type(source->type), from.offset(),
+                      type)) {
+        (void)mutable_read(at);
+        return false;
+    }
+    if (from.base() == Base::Variable) {
+        Variable variable =
+            *context.declaration(from.declaration()).as_variable();
+        Evaluated known = variable_value(at, variable);
+        if (!known)
+            return false;
+        if (reads_mutable(context, variable.type(), from.offset(), type)) {
+            (void)mutable_read(at);
+            return false;
+        }
+        source = memory.kept(static_cast<uint32_t>(known.value));
+    }
+    auto target = view(to);
+    if (!source || !target) {
+        (void)violated(Violation::OutsideLifetime, at);
+        return false;
+    }
+    FoundSubobject read, written;
+    uint32_t unions = union_objects(type).value_or(0);
+    if (source->unions &&
+        (!active(*source, from, type) ||
+         !find_subobject(context, context.bound_type(source->type),
+                         from.offset(), type, *source->active, read))) {
+        (void)inactive(at, *source, from);
+        return false;
+    }
+    if (unions && !find_subobject(context, context.bound_type(target->type),
+                                  to.offset(), type, none_value, written)) {
+        (void)unsupported(at, "a copy of this object");
+        return false;
+    }
+    uint32_t size = own_size(context, type);
+    memmove(target->bytes + to.offset(), source->bytes + from.offset(), size);
+    memmove(target->mask + to.offset(), source->mask + from.offset(), size);
+    if (unions)
+        memmove(target->active + written.union_, source->active + read.union_,
+                size_t{unions} * sizeof(uint16_t));
+    if (auto c = type.as_class(); c && c->is_polymorphic())
+        set_virtual_tables(to, *c, *c, 0);
+    return true;
+}
+
+uint16_t Evaluator::union_position(Class c, Declaration member)
+{
+    uint16_t position = 0;
+    for (Declaration d : c.members()) {
+        if (!d.as_data_member())
+            continue;
+        position++;
+        if (d == member)
+            break;
+    }
+    return position;
+}
+
+/* [class.union]/2: `member` becomes the active one, and another's
+   lifetime ends */
+void Evaluator::activate(ConstantAddress union_, Class c, Declaration member)
+{
+    uint16_t position = union_position(c, member);
+    auto in = view(union_);
+    FoundSubobject found;
+    if (!in ||
+        !find_subobject(context, context.bound_type(in->type), union_.offset(),
+                        Type::of_class(c), none_value, found))
+        return;
+    uint16_t *member_of = in->active + found.union_;
+    if (*member_of == position)
+        return;
+    /* (zeros, as padding is: static data has the bytes as they are) */
+    uint32_t size = own_size(context, Type::of_class(c));
+    memset(in->bytes + union_.offset(), 0, size);
+    memset(in->mask + union_.offset(), 0, size);
+    memset(member_of, 0, size_t{c.union_objects()} * sizeof(uint16_t));
+    *member_of = position;
+}
+
+/* [class.cdtor]/4: while `most_derived` is constructed or destroyed, and
+   after, it is the dynamic type of each of its base class subobjects */
+void Evaluator::set_virtual_tables(ConstantAddress place, Class c,
+                                   Class most_derived, uint32_t offset)
+{
+    if (!c.is_polymorphic())
+        return;
+    if (!c.primary_base()) {
+        auto in = view(place);
+        if (!in)
+            return;
+        uint64_t table =
+            ConstantAddress::of_virtual_table(most_derived.index(), offset)
+                .value();
+        memcpy(in->bytes + place.offset(), &table, sizeof table);
+        memset(in->mask + place.offset(), 0xff, sizeof table);
+    }
+    for (BaseClass base : c.bases()) {
+        auto by = static_cast<uint32_t>(base.offset);
+        set_virtual_tables(place.moved(by), base.base, most_derived,
+                           offset + by);
+    }
 }
 
 /* [class.dtor]/9: the destructor's body, then the members and bases in
-   the reverse order of their construction */
-EvaluationResult Evaluator::destroy(uint32_t slot, Class c)
+   the reverse order of their construction; an array's elements in reverse
+   ([class.dtor]/14) */
+bool Evaluator::destroy(ConstantAddress place, Type type, Expression at)
 {
-    if (auto destructor = c.provided_destructor()) {
-        auto body = destructor->body();
-        if (!body || destructor->constexpr_kind() == ConstexprKind::None)
-            return unsupported_class(destructor->where(),
-                                     "the evaluation of this destructor");
-        Restore<uint32_t> frame(frame_base, bindings->size());
-        Restore<Optional<uint64_t>> self(this_value, designator(slot));
-        Restore<Optional<uint64_t>> result(result_object, none_value);
-        Restore<uint32_t> deeper(depth, depth + 1);
-        Restore<bool> referring(returns_reference, false);
-        Restore<Optional<Statement>> label(seeking, none_value);
-        Restore<Optional<Assignment>> assignment(assigning, none_value);
-        Flow flow = execute(*body);
-        if (flow.jump == Jump::Done && failed(flow.result))
-            return flow.result;
+    if (!may_need_destruction(type))
+        return true;
+    /* (the value of the expression or the call that ends is kept) */
+    Restore<uint64_t> kept(high_half, high_half);
+    if (auto array = type.as_array()) {
+        auto layout = context.layout(array->element());
+        for (uint32_t i = array->bound(); layout && i-- > 0;) {
+            if (++steps > step_limit) {
+                (void)out_of_steps();
+                return false;
+            }
+            if (!destroy(place.moved(i * static_cast<uint32_t>(layout->size)),
+                         array->element(), at))
+                return false;
+        }
+        return true;
     }
-    /* (a member's or a base's destructor is not run yet) */
-    bool subobjects = false;
+    Class c = *type.as_class();
+    set_virtual_tables(place, c, c, 0);
+    if (auto destructor = c.provided_destructor())
+        if (!invoke(at, *destructor, place, {}, false))
+            return false;
+    /* [class.dtor]/9: "A destructor is not invoked for a variant member" */
+    if (c.key() == ClassKey::Union)
+        return true;
+    ScratchFrame<DataMember> members(context.scratch);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = member->type().as_class())
-                subobjects = subobjects || inner->has_nontrivial_destructor();
-    for (BaseClass base : c.bases())
-        subobjects = subobjects || base.base.has_nontrivial_destructor();
-    if (subobjects)
-        return unsupported_class(Declaration(c).where(),
-                                 "the destruction of this class");
-    return {};
+        if (auto member = d.as_data_member();
+            member && may_need_destruction(member->type()))
+            members.append(*member);
+    for (uint32_t i = members.size(); i-- > 0;)
+        if (!destroy(place.moved(static_cast<uint32_t>(members[i].offset())),
+                     members[i].type(), at))
+            return false;
+    BaseList bases = c.bases();
+    for (auto at_base = bases.end(); !(at_base == bases.begin());) {
+        BaseClass base = *--at_base;
+        if (!destroy(place.moved(static_cast<uint32_t>(base.offset)),
+                     Type::of_class(base.base), at))
+            return false;
+    }
+    return true;
+}
+
+/* [class.temporary]/4: "Temporary objects are destroyed as the last step
+   in evaluating the full-expression"; the ones whose lifetime a reference
+   extends stay on the stack */
+bool Evaluator::end_full_expression(uint32_t mark, Expression at)
+{
+    if (memory.top() == mark) [[likely]]
+        return true;
+    bool extended = false;
+    for (uint32_t i = memory.top(); i-- > mark;) {
+        if (memory[i].extended) {
+            extended = true;
+            continue;
+        }
+        if (memory[i].destroyed) {
+            memory[i].destroyed = false;
+            memory[i].read_only = false;
+            if (!destroy(memory.address(i),
+                         context.bound_type(memory[i].block.type), at))
+                return false;
+        }
+        memory.end(i);
+    }
+    if (!extended)
+        memory.truncate(mark);
+    return true;
 }
 
 /* [stmt.jump]/2: the objects a scope declared end with it, in reverse */
 Evaluator::Flow Evaluator::leave(uint32_t mark, Flow flow)
 {
-    bool complete = flow.jump != Jump::Done || !failed(flow.result);
-    for (uint32_t i = bindings->size(); complete && i-- > mark;) {
-        Binding binding = (*bindings)[i];
-        if (!binding.destroyed_class)
+    for (uint32_t i = memory.top(); flow.jump != Jump::Failed && i-- > mark;) {
+        if (!memory[i].destroyed)
             continue;
-        EvaluationResult result = destroy(i, *binding.destroyed_class);
-        if (failed(result)) {
-            flow = failed_flow(result);
-            break;
-        }
+        memory[i].destroyed = false;
+        memory[i].read_only = false;
+        if (!frame.call && !frame.function) {
+            /* (a statement expression's variable, folded) */
+            failure = {.status = EvaluationStatus::NotConstant};
+            flow = failed();
+        } else if (!frame.call) {
+            /* (a definition's own evaluation claims no more) */
+            (void)unsupported(frame.function->where(), "expr.const",
+                              "a destructor's call outside a call");
+            flow = failed();
+        } else if (!destroy(memory.address(i),
+                            context.bound_type(memory[i].block.type),
+                            *frame.call))
+            flow = failed();
     }
-    bindings->truncate(mark);
+    memory.truncate(mark);
     return flow;
 }
 

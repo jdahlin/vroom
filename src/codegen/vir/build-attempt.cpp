@@ -203,8 +203,14 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
        the one definition's copies, as the walker's rule */
     bool declared =
         y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    /* (always_inline, noted by the front end: whatever its size and the
+       level, a weak one too) */
+    bool always = c->prebuilt_functions->has_always_inline() &&
+                  (y.flags & cc::AstSymbolFlagAlwaysInline);
+    if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
+        return nullptr;
     if ((y.flags & cc::AstSymbolFlagNoinline) ||
-        (!declared && (y.flags & cc::AstSymbolFlagWeak)))
+        (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
     if (y.attributes->alias)
         return nullptr;
@@ -218,7 +224,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
-    if (c->prebuilt_functions->inline_cost(s) > max)
+    if (!always && c->prebuilt_functions->inline_cost(s) > max)
         return nullptr;
     /* a callee that calls setjmp is not inlined, as the walker's rule and
        LLVM's: in the caller, promotion would keep in registers what a
@@ -329,7 +335,8 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     context->indirect_count = 0;
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
-    if (e->unit->options->opt >= 1 && !e->vir_local_variable_max) {
+    if ((e->unit->options->opt >= 1 && !e->vir_local_variable_max) ||
+        c->prebuilt_functions->has_always_inline()) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .caller_max = INLINE_CALLER_MAX,
