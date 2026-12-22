@@ -345,7 +345,7 @@ SemaCXX/ctad.cpp	not-yet	over.match.class.deduct
 SemaCXX/cxx-deprecated.cpp	not-yet	dcl.pre
 SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	ext:clang_vla
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
-SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.copy.ctor
+SemaCXX/cxx11-default-member-initializers.cpp	not-yet	class.mem
 SemaCXX/cxx17-compat.cpp	not-yet	basic.stc.thread
 SemaCXX/cxx1y-generic-lambdas-capturing.cpp	not-yet	ext:clang_blocks
 SemaCXX/cxx1y-variable-templates_top_level.cpp	not-parsed

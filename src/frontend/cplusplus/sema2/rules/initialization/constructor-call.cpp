@@ -225,9 +225,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
     TemplateRules templates(context);
-    /* (the implicit copy constructor's parameter from a list: below) */
-    bool braced = arguments.size() == 1 &&
-                  arguments[0].kind() == ExpressionKind::BracedList;
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
             /* [temp.over]/1: its specialization of the arguments */
@@ -246,7 +243,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!SpecialMemberRules::is_inherited_specialization(
                 *d.as_function()) &&
             !takes_itself_by_value(*d.as_function(), c) &&
-            !(d.as_function()->is_implicit() && braced) &&
             !(arguments.size() == 1 &&
               copies_through_base(*d.as_function(), c)))
             resolution.consider(*d.as_function());
@@ -265,10 +261,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         arguments[0].kind() == ExpressionKind::BracedList) {
         if (!resolution.takes_the_arguments())
             return list_initialize(type, arguments[0], true);
-        if (!c.declares_copy_constructor())
-            return context.not_yet(at, "class.copy.ctor",
-                                   "a braced-init-list for a constructor "
-                                   "or the implicit copy constructor");
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);

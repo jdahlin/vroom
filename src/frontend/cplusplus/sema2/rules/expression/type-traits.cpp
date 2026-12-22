@@ -288,6 +288,26 @@ static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
     return none_value;
 }
 
+/* [class.mem]/7: a member class template's specialization named while the
+   class around it is being defined, whose default member initializers are
+   not yet usable */
+static bool within_incomplete_class(Type t)
+{
+    if (t.as_array())
+        return false;
+    auto c = t.unqualified().as_class();
+    if (!c || !c->specialization())
+        return false;
+    Class within = *c;
+    while (auto outer = within.scope().owner()) {
+        auto around = outer->as_class();
+        if (!around)
+            break;
+        within = *around;
+    }
+    return within != *c && !within.is_pattern() && !within.is_defined();
+}
+
 /* the answer of a trait of one type */
 
 static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
@@ -592,6 +612,11 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
     TraitShape shape = trait_shape(which);
+    if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
+        within_incomplete_class(types[0]))
+        return context.not_yet(at, "class.mem",
+                               "constructing a member template's "
+                               "specialization within the enclosing class");
     if (types.size() < shape.arity ||
         (types.size() != shape.arity && !shape.variadic))
         return context.ill_formed(at, "ext:clang_type_traits",

@@ -378,7 +378,7 @@ class.base.init-anonymous-struct-member-template	compiles
 class.base.init-anonymous-struct-member	compiles
 class.base.init-anonymous-struct-members	compiles
 class.base.init-array-member-of-calls	compiles
-class.base.init-braced-argument-after-default-constructor	not-yet	class.copy.ctor
+class.base.init-braced-argument-after-default-constructor	compiles
 class.base.init-braced-prvalue	compiles
 class.base.init-copy-from-derived	compiles
 class.base.init-default-initializer-prvalue	compiles
@@ -730,7 +730,7 @@ constrained-placeholder	not-yet	dcl.type.auto.deduct
 constrained-special-member-declared	compiles
 constraint-call-in-unevaluated-operand	compiles
 constraint-lookup-in-class-definition	compiles
-constructor-braced-argument-copy-list	not-yet	class.copy.ctor
+constructor-braced-argument-copy-list	compiles
 constructor-default-arguments	compiles
 constructor-defined-after-specialization	compiles
 constructor-definition-requires-clause	compiles
@@ -851,7 +851,7 @@ dcl.init-value-braces-implicit	compiles
 dcl.init-zeroed-array-element	compiles
 dcl.init.aggr-constructible-array-member	compiles
 dcl.init.aggr-designated-argument	compiles
-dcl.init.aggr-empty-aggregate-not-a-candidate	not-yet	class.copy.ctor
+dcl.init.aggr-empty-aggregate-not-a-candidate	compiles
 dcl.init.aggr-empty-overlapping-member-copy	compiles
 dcl.init.aggr-member-default-call	compiles
 dcl.init.aggr-member-default-names-member	compiles
@@ -940,7 +940,7 @@ decltype-of-captured-variable	compiles
 decltype-specifier	compiles
 decltype-static-member-through-object	compiles
 decltype	compiles
-deduce-array-cv	not-yet	class.copy.ctor
+deduce-array-cv	compiles
 deduce-call-base	compiles
 deduce-noexcept-function-pointer	compiles
 deduce-pack-after-explicit-pack	compiles
@@ -1367,7 +1367,7 @@ function-template-redeclared-decltype	compiles
 function-template-redeclared-renamed	compiles
 function-template-typedef-declarator	compiles
 function-templates	compiles
-functional-cast-braced-constructor-template	compiles
+functional-cast-braced-constructor-template	not-yet	class.copy.ctor
 functional-cast-overload-target	compiles
 functional-cast-reference	compiles
 functional-cast-through-conversion-function	compiles
@@ -1820,7 +1820,7 @@ new-from-prvalue-call	compiles
 new-multidimensional-scalar-array	compiles
 new-multidimensional-trivial-class-array	compiles
 new-parenthesized-array-type	not-yet	ext:clang_vla
-new-parenthesized-lone-braced-argument	not-yet	class.copy.ctor
+new-parenthesized-lone-braced-argument	compiles
 new-placement-copy	compiles
 no-unique-address-layout	compiles
 no-unique-address	compiles
@@ -2079,7 +2079,7 @@ over.ics.list-element-rank	compiles
 over.ics.list-initializer-list-no-brace-elision	compiles
 over.ics.list-narrowing-reference-candidate	compiles
 over.ics.list-new-argument	compiles
-over.ics.list-string-to-char-list	not-yet	class.copy.ctor
+over.ics.list-string-to-char-list	compiles
 over.ics.list-unchosen-constructor-not-used	compiles
 over.ics.list.template-call	compiles
 over.ics.rank-array-reference-cv	compiles
@@ -2104,7 +2104,7 @@ over.match.best.implicit-move-beside-template	compiles
 over.match.class-deduct-guide-lvalue-not-viable	compiles
 over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
-over.match.class.deduct-braced-list-argument	not-yet	class.copy.ctor
+over.match.class.deduct-braced-list-argument	compiles
 over.match.class.deduct-constrained-guide	compiles
 over.match.class.deduct-copy-candidate-beside-guides	compiles
 over.match.class.deduct-copy-candidate-beside-other-templates	compiles
@@ -2122,7 +2122,7 @@ over.match.copy-conversion-function-beside-unrelated-constructor-templates	compi
 over.match.copy-conversion-to-derived-reference	compiles
 over.match.copy-ref-qualified-conversion	compiles
 over.match.copy.explicit-conv-is-convertible	compiles
-over.match.ctor-braced-argument	not-yet	class.copy.ctor
+over.match.ctor-braced-argument	compiles
 over.match.funcs-member-template-by-using	compiles
 over.match.funcs.static-with-this	compiles
 over.match.list-initializer-list-constructor-template	compiles
