@@ -9,16 +9,6 @@
 namespace cplusplus::sema2
 {
 
-/* [impl.clang]: an object larger than this is not evaluated */
-static constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
-
-static Type innermost_element(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 static bool may_need_destruction(Type type)
 {
     auto c = innermost_element(type).as_class();
@@ -370,6 +360,12 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
         if (written)
             initializer = constructor->member_initializer(d);
         bool named = static_cast<bool>(initializer);
+        if (!initializer &&
+            member->initializer_instantiation() == Instantiation::Used) {
+            (void)unsupported(at.where(), "temp.inst",
+                              "a default member initializer not instantiated");
+            return false;
+        }
         if (!initializer)
             initializer = member->default_initializer();
         if (union_) {

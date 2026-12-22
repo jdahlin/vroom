@@ -12,6 +12,15 @@
 namespace cplusplus::sema2
 {
 
+/* a candidate function of [over.match]: of a comparison operator perhaps a
+   rewritten one ([over.match.oper]/3.4), or a synthesized one "with
+   reversed order of parameters" (/3.4.2) */
+struct Candidate {
+    Function function;
+    bool rewritten = false;
+    bool reversed = false;
+};
+
 class OverloadResolution
 {
     friend struct ViableOrder;
@@ -69,6 +78,8 @@ class OverloadResolution
     /* [over.match.viable]/2: a candidate has parameters for the arguments */
     bool takes_the_arguments() const;
     void consider(Function candidate);
+    void consider(Candidate candidate);
+    /* [expr.ass]/1: = and the compound assignment operators */
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
        the parameters, `written`: empty of an instantiation's) */
@@ -93,16 +104,21 @@ class OverloadResolution
        built-in one is chosen, or no candidate considered is viable */
     Analysed<Optional<Function>>
     best_operator(ScratchFrame<ConversionSequence> &sequences);
+    /* the candidate best_operator() chose */
+    Candidate chosen() const
+    {
+        return *selected;
+    }
 
   private:
     Analysed<Optional<Function>>
     choose(ScratchFrame<ConversionSequence> &sequences);
+    Checked rank(ScratchFrame<ConversionSequence> &sequences);
     /* [over.match.best]/2: the built-in candidate against the best of
        those considered, whose sequences are `sequences`' first row */
     Analysed<bool>
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
-    Checked rank(ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
@@ -112,10 +128,27 @@ class OverloadResolution
         return "function";
     }
     /* the viable function of row `row` of the sequences */
-    Function viable(uint32_t row) const;
+    Candidate viable(uint32_t row) const;
+    /* the operand candidate `c`'s parameter `i` takes, its implicit object
+       parameter counted ([over.match.oper]/3.4.2: the other one of a
+       reversed candidate's) */
+    static uint32_t operand_of(const Candidate &c, uint32_t i)
+    {
+        if (c.reversed)
+            return 1 - i;
+        return i;
+    }
+    /* the sequences of `c`'s row, appended to `sequences` */
+    Checked append_sequences(const Candidate &c,
+                             ScratchFrame<ConversionSequence> &sequences);
+    static bool same_parameters(Function a, Function b);
+    void
+    warn_ambiguous_reversed(uint32_t best, uint32_t count,
+                            const ScratchFrame<ConversionSequence> &sequences);
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
     static Optional<Template> template_of(Function f);
+    int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);
@@ -129,7 +162,7 @@ class OverloadResolution
        operand is its implied object), else 0 */
     uint32_t object_operand(Function f) const;
     /* the implied object argument of `f`, if it has one */
-    Optional<Expression> object_of(Function f) const;
+    Optional<Expression> object_of(const Candidate &c) const;
     /* clang: "'this' argument to member function 'f' has type 'const S',
        but function is not marked const" */
     [[gnu::cold, gnu::noinline]] Failed object_not_bound(Function f);
@@ -139,7 +172,7 @@ class OverloadResolution
     /* clang: "candidate function not viable: no known conversion from
        'float *' to 'int *' for 1st argument", of row `row` */
     [[gnu::cold, gnu::noinline]] void
-    conversion_note(Function f,
+    conversion_note(const Candidate &c,
                     const ScratchFrame<ConversionSequence> &sequences,
                     uint32_t row);
     /* [dcl.fct.def.delete]/2: the best viable function is deleted */
@@ -161,9 +194,10 @@ class OverloadResolution
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
     Optional<std::array<Type, 2>> built_in_types;
+    Optional<Candidate> selected;
     /* every candidate considered (the viable ones are chosen from them
        when the best is asked for) */
-    ScratchFrame<Function> candidates;
+    ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
 };
 

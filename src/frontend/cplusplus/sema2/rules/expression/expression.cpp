@@ -13,12 +13,22 @@
 #include "../declaration/declarations.h"
 #include "../statement/statements.h"
 #include "../template/templates.h"
+#include "../overload/overloaded-address.h"
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
 {
 
 Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
+{
+    auto analysed = operand_of_target(written);
+    if (analysed && analysed->kind() == ExpressionKind::OverloadSet &&
+        !analysed->is_type_dependent())
+        return OverloadedAddress(context).without_target(*analysed);
+    return analysed;
+}
+
+Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
     using Result = Analysed<sema2::Expression>;
     if (written.is_token())
@@ -33,7 +43,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
            identical to those of E." */
         [&](ParenthesizedOrThis e) -> Result {
             if (auto inner = e.parenthesized()) {
-                auto analysed = expression(inner.expression());
+                auto analysed = operand_of_target(inner.expression());
                 if (analysed)
                     context.parenthesized(*analysed);
                 return analysed;
@@ -46,7 +56,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                                    "an unqualified-id");
         },
         [&](OperatorFunctionId e) -> Result {
-            return context.not_yet(e, "over.oper", "an operator-function-id");
+            if (!names_function(e))
+                return context.not_yet(e, "over.oper",
+                                       "this operator-function-id");
+            return id_expression(e);
         },
         [&](LiteralOperatorId e) -> Result {
             return context.not_yet(e, "over.literal", "a literal-operator-id");
@@ -86,9 +99,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         [&](AdditiveOperation e) -> Result { return binary_operation(e); },
         [&](ShiftOperation e) -> Result { return binary_operation(e); },
-        [&](ThreeWayComparison e) -> Result {
-            return context.not_yet(e, "expr.spaceship", "<=>");
-        },
+        [&](ThreeWayComparison e) -> Result { return binary_operation(e); },
         [&](RelationalOperation e) -> Result { return binary_operation(e); },
         [&](EqualityOperation e) -> Result { return binary_operation(e); },
         [&](AndOperation e) -> Result { return binary_operation(e); },
@@ -118,7 +129,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         /* extensions */
         [&](GnuExtensionExpression e) -> Result {
-            return expression(syntax::extended(e));
+            return operand_of_target(syntax::extended(e));
         },
         [&](GnuCompoundLiteral e) -> Result {
             return context.not_yet(e, "ext:gnu_compound_literal",
@@ -128,9 +139,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return StatementRules(context).label_address(e);
         },
         [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
-        [&](GnuVaArgExpression e) -> Result {
-            return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
-        },
+        [&](GnuVaArgExpression e) -> Result { return va_arg_expression(e); },
         [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
         [&](ClangBitCastExpression e) -> Result { return bit_cast(e); },
         [&](ClangConvertvectorExpression e) -> Result {
@@ -176,7 +185,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (auto first = found.first())
         of = first->as_template();
     if (!of || of->templated() != DeclarationKind::Variable)
-        return context.not_yet(written, "temp.names", "a template-id");
+        return overload_set(written, found, written);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = written.template_id().arguments())
         template_argument_items(list, &items);
@@ -218,6 +227,19 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (!variable)
         return variable.failure();
     return new (context) VariableName(written, *variable);
+}
+
+/* [over.oper]/1: an identifier, or the operator-function-id of an
+   overloadable operator, whose name looks its functions up as an
+   identifier's does ([over.oper]/4: "Operator functions ... can be
+   explicitly called, though, using the operator-function-id as the name
+   of the function in the function call syntax") */
+bool ExpressionRules::names_function(SyntaxElement id)
+{
+    if (id.is_token())
+        return id.is_identifier();
+    return OperatorFunctionId::accepts(id.kind()) &&
+           syntax::operator_function_operator(OperatorFunctionId(id));
 }
 
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
@@ -352,10 +374,12 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         (void)d;
         declarations++;
     }
-    if (!function || declarations != 1 || function->object_class())
+    if (declarations != 1 || !function)
+        return overload_set(identifier, found, none_value);
+    if (function->object_class())
         return context.not_yet(identifier, "expr.prim.id.unqual",
-                               "a name of anything but a variable or one "
-                               "function");
+                               "a name of a non-static member function "
+                               "outside a call");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
     /* [except.spec]/13.1: "in an expression, the function is the unique
@@ -370,6 +394,68 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         !deduced)
         return deduced.failure();
     return new (context) FunctionName(identifier, *function);
+}
+
+/* [over.over]/1: "A use of a function name without arguments is resolved
+   to a function, a pointer to function, or a pointer to member function
+   for a specific function that is chosen from a set of selected functions
+   determined based on the target type required in the context (if any)" */
+Analysed<Expression>
+ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
+                              Optional<SimpleTemplateId> written)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (written)
+        if (SyntaxElement list = written->template_id().arguments())
+            template_argument_items(list, &items);
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    ExplicitEnds ends{};
+    Optional<SyntaxElement> specified;
+    if (written)
+        specified = at;
+    if (Checked checked = explicit_arguments(context.location(at), specified,
+                                             found, items, given, ends);
+        !checked)
+        return checked.failure();
+    ScratchFrame<Declaration> candidates(context.scratch);
+    Optional<Type> arguments;
+    bool dependent = false;
+    uint32_t templates = 0;
+    for (Declaration d : found) {
+        auto function = d.as_function();
+        if (auto t = d.as_template()) {
+            if (auto pattern = t->pattern())
+                function = pattern->as_function();
+            uint32_t i = templates++;
+            if (written && (ends[i] & invalid_arguments))
+                continue;
+            /* (the templates of one name that take the list read it alike) */
+            if (written && !arguments) {
+                auto mine = explicit_of(given.span(), ends, i);
+                for (TemplateArgument argument : mine)
+                    dependent = dependent || context.is_dependent(argument);
+                arguments = Specializations(context).written(*t, mine);
+            }
+        } else if (written) {
+            continue;
+        }
+        if (!function)
+            return context.not_yet(at, "expr.prim.id.unqual",
+                                   "a name of anything but a variable or "
+                                   "functions");
+        if (function->object_class())
+            return context.not_yet(at, "expr.prim.id.unqual",
+                                   "a name of a non-static member function "
+                                   "outside a call");
+        candidates.append(d);
+    }
+    if (candidates.empty())
+        return context.not_yet(at, "temp.names", "a template-id");
+    Expression set = new (context)
+        OverloadSetNode(at, candidates.span(), arguments, false, dependent);
+    if (dependent)
+        return set;
+    return OverloadedAddress(context).alone(set);
 }
 
 /*
@@ -388,6 +474,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     SyntaxElement identifier = written.identifier();
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement unqualified = written.unqualified_id();
+    if (!identifier && unqualified && names_function(unqualified))
+        identifier = unqualified;
     if (!identifier && unqualified &&
         unqualified.kind() == SyntaxKind::SimpleTemplateId) {
         SimpleTemplateId id(unqualified);
@@ -538,9 +626,18 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         if (*member)
             return **member;
     }
-    auto operand = expression(syntax::unary_operand(written));
+    Analysed<Expression> operand =
+        operand_of_target(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
+    /* [over.over]/1: "The overloaded function name can be preceded by the
+       & operator." */
+    if (operand->kind() == ExpressionKind::OverloadSet) {
+        if (star)
+            return OverloadedAddress(context).without_target(*operand);
+        return OverloadedAddress(context).with_address(
+            context.location(written), *operand);
+    }
     DependentForm form = DependentForm::AddressOf;
     if (star)
         form = DependentForm::Indirection;

@@ -162,6 +162,30 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
                                                            relocations.size()));
 }
 
+/* [expr.reinterpret.cast]/5: the pointer an integer constant makes, a
+   number with no object */
+Optional<uint64_t> Lowering::numbered_address(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion &&
+           (e.conversion() == ConversionKind::Qualification ||
+            e.conversion() == ConversionKind::Identity ||
+            e.conversion() == ConversionKind::Pointer ||
+            e.conversion() == ConversionKind::PointerFromVoid ||
+            e.conversion() == ConversionKind::PointerToVoid))
+        e = e.operand();
+    if (e.kind() != ExpressionKind::Conversion ||
+        e.conversion() != ConversionKind::IntegralToPointer)
+        return none_value;
+    auto number = constant(e.operand());
+    if (!number)
+        return none_value;
+    return context
+        .converted_value(static_cast<uint64_t>(*number),
+                         e.operand().type().representation(),
+                         FundamentalType::UnsignedLongLongInt)
+        .value;
+}
+
 /* [basic.start.static]/2: "Constant initialization is performed if a
    variable or temporary object with static or thread storage duration is
    constant-initialized"; "If constant initialization is not performed, a
@@ -193,6 +217,13 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
+    if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
+        if (auto number = numbered_address(*initializer)) {
+            symbols[v.index()] =
+                back_end.defined_object(name.data(), name.size(), *scalar,
+                                        static_cast<int64_t>(*number), linkage);
+            return StaticInitialization::Constant;
+        }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
        not trivial; one that leaves a member without a value is no constant
        initialization, though the storage is zeros ([impl.clang]) */

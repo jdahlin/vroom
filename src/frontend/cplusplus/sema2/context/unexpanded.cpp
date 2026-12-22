@@ -102,6 +102,8 @@ void unexpanded_packs(const Context &context, Type pattern,
         in_template_id(context, *written, packs);
     else if (auto name = unqualified.as_dependent_name())
         unexpanded_packs(context, name->qualifier, packs);
+    else if (auto made = unqualified.as_transformation())
+        unexpanded_packs(context, made->operand, packs);
     else if (auto operand = unqualified.as_dependent_decltype())
         unexpanded_packs(context, context.expression(*operand), packs);
 }

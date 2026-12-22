@@ -1,93 +1,122 @@
 /*
- * linkage.cpp: [basic.link], [abi:vague]: the instantiated entities whose
- * symbols are this translation unit's alone.
+ * linkage.cpp: which symbols are local to the object file, see linkage.h.
  */
 #include "linkage.h"
+#include "../storage/constant-address.h"
+#include "../model/class.h"
+#include "../model/enumeration.h"
+#include "../model/function.h"
+#include "../model/scope.h"
+#include "../model/template.h"
+#include "../model/variable.h"
 
 namespace cplusplus::sema2
 {
-namespace
+
+/* `type` names a class or enumeration of this translation unit alone */
+static bool local_type(Type type)
 {
+    if (auto pointer = type.as_pointer())
+        return local_type(pointer->pointee());
+    if (auto reference = type.as_reference())
+        return local_type(reference->referred());
+    if (auto array = type.as_array())
+        return local_type(array->element());
+    if (auto function = type.as_function_type()) {
+        for (Type parameter : function->parameter_types())
+            if (local_type(parameter))
+                return true;
+        return local_type(function->return_type());
+    }
+    if (auto class_ = type.as_class())
+        return has_local_symbol(*class_);
+    if (auto enumeration = type.as_enumeration())
+        return has_local_symbol(*enumeration);
+    return false;
+}
 
-bool named_here(const Context &context, Type type);
-bool named_here(const Context &context, Specialization s);
+static bool local_arguments(Specialization of);
 
-bool named_here(const Context &context, Specialization of, uint32_t i)
+/* ([impl.clang]: the least linkage of a specialization's arguments) */
+static bool local_argument(Specialization of, uint32_t i)
 {
     TemplateArgument argument = of.argument(i);
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
-        return named_here(context, of.argument_type(i));
+        return local_type(of.argument_type(i));
     case TemplateArgumentKind::Value: {
         Type type = of.argument_type(i);
         if (type.as_enumeration())
-            return named_here(context, type);
+            return local_type(type);
         if (!type.as_pointer() && !type.as_reference())
             return false;
         ConstantAddress address = ConstantAddress::from_value(argument.value());
         if (address.base() != ConstantAddress::Base::Variable &&
             address.base() != ConstantAddress::Base::Function)
             return false;
-        return unit_local(context, of.argument_referent(i));
+        return has_local_symbol(of.argument_referent(i));
     }
     case TemplateArgumentKind::Template:
-        return unit_local(context, of.argument_template(i));
+        return has_local_symbol(of.argument_template(i));
     case TemplateArgumentKind::Pack:
-        return named_here(context, context.specialization(argument.pack()));
+        return local_arguments(of.elements(i));
     case TemplateArgumentKind::Expression:
         break;
     }
     return false;
 }
 
-bool named_here(const Context &context, Specialization s)
+static bool local_arguments(Specialization of)
 {
-    for (uint32_t i = 0; i < s.argument_count(); i++)
-        if (named_here(context, s, i))
+    for (uint32_t i = 0; i < of.argument_count(); i++)
+        if (local_argument(of, i))
             return true;
     return false;
 }
 
-bool named_here(const Context &context, Type type)
+/* a specialization of a template, or with an argument, of this translation
+   unit alone */
+static bool local_specialization(Optional<Specialization> specialization)
 {
-    if (auto pointer = type.as_pointer())
-        return named_here(context, pointer->pointee());
-    if (auto reference = type.as_reference())
-        return named_here(context, reference->referred());
-    if (auto array = type.as_array())
-        return named_here(context, array->element());
-    if (auto function = type.as_function_type()) {
-        for (Type parameter : function->parameter_types())
-            if (named_here(context, parameter))
+    return specialization && (local_arguments(*specialization) ||
+                              has_local_symbol(specialization->of()));
+}
+
+bool has_local_symbol(Declaration entity)
+{
+    /* [dcl.link]/6: a name with C language linkage is the same entity
+       whatever its namespace */
+    if (entity.has_internal_linkage())
+        return true;
+    if (entity.has_c_language_linkage())
+        return false;
+    Scope in = entity.scope();
+    auto owner = in.owner();
+    if (auto class_ = entity.as_class()) {
+        /* [basic.link]/4.3, /8: an unnamed class of a namespace, with no
+           typedef-name for linkage purposes, has no linkage */
+        if (class_->name() == Name(0) && in.kind() == ScopeKind::Namespace)
+            return true;
+        if (local_specialization(class_->specialization()))
+            return true;
+    }
+    if (entity.as_enumeration() && entity.name() == Name(0) &&
+        in.kind() == ScopeKind::Namespace)
+        return true;
+    if (auto function = entity.as_function()) {
+        if (local_specialization(function->specialization()))
+            return true;
+        if (local_type(function->return_type()))
+            return true;
+        for (Parameter parameter : function->parameters())
+            if (local_type(parameter.type))
                 return true;
-        return named_here(context, function->return_type());
     }
-    if (auto class_ = type.as_class())
-        return unit_local(context, *class_);
-    if (auto enumeration = type.as_enumeration())
-        return unit_local(context, *enumeration);
-    return false;
-}
-
-} // namespace
-
-bool unit_local(const Context &context, Declaration d)
-{
-    for (Optional<Declaration> entity = d; entity;) {
-        if (entity->has_internal_linkage())
-            return true;
-        Optional<Specialization> s;
-        if (auto function = entity->as_function())
-            s = function->specialization();
-        else if (auto variable = entity->as_variable())
-            s = variable->specialization();
-        else if (auto class_ = entity->as_class())
-            s = class_->specialization();
-        if (s && (named_here(context, *s) || unit_local(context, s->of())))
-            return true;
-        entity = entity->scope().owner();
-    }
-    return false;
+    if (auto variable = entity.as_variable();
+        variable && (local_specialization(variable->specialization()) ||
+                     local_type(variable->type())))
+        return true;
+    return owner && owner->as_class() && has_local_symbol(*owner);
 }
 
 } // namespace cplusplus::sema2

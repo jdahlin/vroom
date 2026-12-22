@@ -11,23 +11,12 @@
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
+#include "../class/special-members.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
-
-/* [expr.const]/13: an overloaded operator's call may be immediate */
-static Analysed<Optional<Expression>>
-called_operator(Context &context, Location at, Expression call, Function f)
-{
-    if (f.constexpr_kind() != ConstexprKind::Consteval)
-        return Optional<Expression>(call);
-    auto value = ConstantExpressionRules(context).immediate(at, call, f);
-    if (!value)
-        return value.failure();
-    return Optional<Expression>(*value);
-}
 
 /* [over.match.oper]/3.2: "However, if no operand has a class type, only
    those non-member functions in the lookup set that have a first parameter
@@ -55,23 +44,78 @@ static bool of_enumeration_operand(Function f,
     return false;
 }
 
-/* [over.match.oper]/3.2: a non-member candidate: a function, or
-   ([temp.over]/1) a template's specialization of the operands */
-Checked
-ExpressionRules::consider_operator(OverloadResolution &resolution,
-                                   TemplateRules &templates, Declaration d,
-                                   const ScratchFrame<Expression> &operands)
+/* two operator functions or function templates of the same parameters */
+static bool corresponds(TemplateRules &templates, Declaration a, Declaration b)
 {
+    auto t = a.as_template();
+    auto u = b.as_template();
+    if (static_cast<bool>(t) != static_cast<bool>(u))
+        return false;
+    if (t && templates.equivalent_parameters(*t, *u) != Equivalence::Same)
+        return false;
+    Optional<Function> f = a.as_function();
+    Optional<Function> g = b.as_function();
+    if (t && t->pattern())
+        f = t->pattern()->as_function();
+    if (u && u->pattern())
+        g = u->pattern()->as_function();
+    if (!f || !g || !(f->object_qualifiers() == g->object_qualifiers()))
+        return false;
+    ParameterList x = f->parameters();
+    ParameterList y = g->parameters();
+    if (x.size() != y.size())
+        return false;
+    bool same = true;
+    auto other = y.begin();
+    for (Parameter parameter : x) {
+        same = same && templates.equivalent(parameter.type, (*other).type) ==
+                           Equivalence::Same;
+        ++other;
+    }
+    return same;
+}
+
+/* [impl.clang] (P2468, which clang applies in C++20 too): an operator== is
+   no candidate with reversed parameters when an operator!= of the same
+   parameters is declared where it is */
+static bool matched_by_not_equal(Context &context, TemplateRules &templates,
+                                 Declaration equal)
+{
+    Name name = Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+    bool matched = false;
+    for (Declaration d : context.lookup_in(equal.scope(), name))
+        matched = matched || corresponds(templates, equal, d);
+    return matched;
+}
+
+/* [over.match.oper]/3: a candidate `d` of the operator in the form
+   `form` (rewritten, or of the operands reversed: `operands` are in the
+   order of its parameters): a function, or ([temp.over]/1) a template's
+   specialization of the operands */
+Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
+                                           TemplateRules &templates,
+                                           Declaration d, OperatorForm form,
+                                           const OperandOrder &operands)
+{
+    Optional<Function> f = d.as_function();
+    /* (a member's object is the first operand: [temp.deduct.call] of the
+       others) */
+    bool member = static_cast<bool>(form.of);
     if (auto t = d.as_template()) {
-        auto candidate = templates.call_candidate(*t, operands);
+        auto candidate =
+            templates.call_candidate(*t, operands.arguments(member));
         if (!candidate)
             return candidate.failure();
-        if (*candidate && of_enumeration_operand(**candidate, operands))
-            resolution.consider(**candidate);
-        return done;
+        f = *candidate;
     }
-    if (of_enumeration_operand(*d.as_function(), operands))
-        resolution.consider(*d.as_function());
+    if (!f || (!member && !of_enumeration_operand(*f, operands.all)))
+        return done;
+    if (form.reversed && form.name == PreprocessingOpOrPunc::EqualEqual &&
+        matched_by_not_equal(context, templates, d))
+        return done;
+    resolution.consider(Candidate{.function = *f,
+                                  .rewritten = form.rewritten,
+                                  .reversed = form.reversed});
     return done;
 }
 
@@ -155,32 +199,25 @@ ExpressionRules::built_in_operands(PreprocessingOpOrPunc op, Expression left,
     return types;
 }
 
-/* [over.match.oper]/3.4: the rewritten candidates of a comparison, those
-   of operator== and operator<=>, for
-   an operand of enumeration type and one of another type (of two of the
-   same type the built-in candidate, not rewritten, is as good) */
-Checked ExpressionRules::no_rewritten_candidate(
-    Location at, const ScratchFrame<Expression> &operands)
+/* [over.match.oper]/3.4: the operator whose functions are a comparison's
+   rewritten candidates: operator<=> for a relational operator or <=>
+   itself, operator== for an equality operator */
+static Optional<PreprocessingOpOrPunc>
+rewritten_operator(PreprocessingOpOrPunc op)
 {
-    for (PreprocessingOpOrPunc op : {PreprocessingOpOrPunc::EqualEqual,
-                                     PreprocessingOpOrPunc::Spaceship}) {
-        Name name = Name::operator_of(op);
-        auto unqualified = operator_lookup(at, name);
-        if (!unqualified)
-            return unqualified.failure();
-        ArgumentDependentLookup dependent(context, name, *unqualified, operands,
-                                          true);
-        OverloadResolution rewritten(context, at, name, operands);
-        if (Checked considered = consider_operators(rewritten, *unqualified,
-                                                    dependent, operands);
-            !considered)
-            return considered.failure();
-        if (rewritten.has_candidates())
-            return context.not_yet(at, "over.match.oper",
-                                   "a rewritten comparison of an operand of "
-                                   "enumeration type");
+    switch (op) {
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        return PreprocessingOpOrPunc::EqualEqual;
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+    case PreprocessingOpOrPunc::Spaceship:
+        return PreprocessingOpOrPunc::Spaceship;
+    default:
+        return none_value;
     }
-    return done;
 }
 
 /* [over.match.oper]/3.2: the unqualified lookup of operator `name`,
@@ -217,28 +254,76 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
     return unqualified;
 }
 
-/* [over.match.oper]/3.2: the non-member candidates of an operator:
-   `unqualified` and those of argument-dependent lookup */
+/* [over.match.oper]/3.1: the member candidates, of the first operand's
+   class */
 Checked
-ExpressionRules::consider_operators(OverloadResolution &resolution,
-                                    const LookupResult &unqualified,
-                                    ArgumentDependentLookup &dependent,
-                                    const ScratchFrame<Expression> &operands)
+ExpressionRules::consider_member_operators(OverloadResolution &resolution,
+                                           OperatorForm form,
+                                           const OperandOrder &operands)
 {
+    Expression object = operands.all[0];
+    form.of = object.type().as_class();
+    if (!form.of)
+        return done;
+    auto found = MemberLookupRules(context).lookup(
+        *form.of, Name::operator_of(form.name), object.where());
+    if (!found)
+        return found.failure();
     TemplateRules templates(context);
-    for (Declaration d : unqualified) {
+    for (Declaration d : found->found)
         if (Checked considered =
-                consider_operator(resolution, templates, d, operands);
+                consider_operator(resolution, templates, d, form, operands);
             !considered)
             return considered.failure();
-    }
-    while (Optional<Declaration> d = dependent.next()) {
-        if (Checked considered =
-                consider_operator(resolution, templates, *d, operands);
-            !considered)
-            return considered.failure();
-    }
     return done;
+}
+
+/* [over.match.oper]/3: the candidates of the operator functions named
+   `form.name`: the members of the first operand's class, `unqualified`,
+   and those of argument-dependent lookup; for each a synthesized one of
+   the operands reversed too when `reversed` (/3.4) */
+Checked ExpressionRules::consider_operators(OverloadResolution &resolution,
+                                            OperatorForm form, bool reversed,
+                                            const LookupResult &unqualified,
+                                            ArgumentDependentLookup &dependent,
+                                            const OperandOrder &forwards,
+                                            const OperandOrder &backwards)
+{
+    OperatorForm other = form;
+    other.rewritten = true;
+    other.reversed = true;
+    if (Checked considered =
+            consider_member_operators(resolution, form, forwards);
+        !considered)
+        return considered.failure();
+    if (reversed)
+        if (Checked considered =
+                consider_member_operators(resolution, other, backwards);
+            !considered)
+            return considered.failure();
+    TemplateRules templates(context);
+    LookupResult::Iterator found = unqualified.begin();
+    for (;;) {
+        Optional<Declaration> d;
+        if (found == unqualified.end())
+            d = dependent.next();
+        else
+            d = *found;
+        if (!d)
+            return done;
+        if (!(found == unqualified.end()))
+            ++found;
+        if (Checked considered =
+                consider_operator(resolution, templates, *d, form, forwards);
+            !considered)
+            return considered.failure();
+        if (!reversed)
+            continue;
+        if (Checked considered =
+                consider_operator(resolution, templates, *d, other, backwards);
+            !considered)
+            return considered.failure();
+    }
 }
 
 /* [over.match.oper]/3: "If T1 is a complete class type or a class
@@ -254,8 +339,7 @@ ExpressionRules::consider_operators(OverloadResolution &resolution,
    operand, and sema2 has no conversion function that could make one:
    with no candidate the result is none, and the built-in operator's rules
    say why the operands are invalid.  Of operands of enumeration type the
-   built-in candidates compete (built_in_operands).  The rewritten
-   candidates of the comparisons (/3.4) are not here yet */
+   built-in candidates compete (built_in_operands) */
 Analysed<Optional<Expression>>
 ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                                      Expression left,
@@ -264,52 +348,68 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
     bool of_class =
         left.type().as_class() || (right && right->type().as_class());
-    if (of_class && is_comparison(primary))
-        return context.not_yet(at, "over.match.oper",
-                               "a comparison of an operand of class type");
     Name name = Name::operator_of(primary);
     ScratchFrame<Expression> operands(context.scratch);
     operands.append(left);
     if (right)
         operands.append(*right);
-    /* (a member's arguments: the operands after the object) */
-    ScratchFrame<Expression> rest(context.scratch);
+    /* (the operands of a candidate's parameters after its object, and those
+       of a reversed candidate, /3.4.2: before the resolution, whose
+       candidates grow) */
+    ScratchFrame<Expression> after_left(context.scratch);
     if (right)
-        rest.append(*right);
-    LookupResult members;
-    if (auto c = left.type().as_class()) {
-        auto found = MemberLookupRules(context).lookup(*c, name, at);
-        if (!found)
-            return found.failure();
-        members = found->found;
-    }
+        after_left.append(*right);
+    ScratchFrame<Expression> reversed(context.scratch);
+    if (right)
+        reversed.append(*right);
+    reversed.append(left);
+    ScratchFrame<Expression> after_right(context.scratch);
+    after_right.append(left);
+    OperandOrder forwards{.all = operands, .after_object = after_left};
+    OperandOrder backwards{.all = reversed, .after_object = after_right};
+    /* [temp.inst]/2: the members and bases of an operand's class */
+    for (Expression operand : operands)
+        if (operand.type().as_class())
+            if (Checked made = TemplateRules(context).complete(operand.type());
+                !made)
+                return made.failure();
+    bool searched = primary != PreprocessingOpOrPunc::Equal;
     auto unqualified = operator_lookup(at, name);
     if (!unqualified)
         return unqualified.failure();
     ArgumentDependentLookup dependent(context, name, *unqualified, operands,
-                                      primary != PreprocessingOpOrPunc::Equal);
+                                      searched);
+    /* (/3.4: the rewritten candidates' functions, of another name for all
+       but == and <=>) */
+    Optional<PreprocessingOpOrPunc> rewritten;
+    if (right)
+        rewritten = rewritten_operator(primary);
+    bool of_another_name = rewritten && *rewritten != primary;
+    Name rewritten_name = Name::operator_of(rewritten.value_or(primary));
+    LookupResult rewritten_found;
+    if (of_another_name) {
+        auto found = operator_lookup(at, rewritten_name);
+        if (!found)
+            return found.failure();
+        rewritten_found = *found;
+    }
+    ArgumentDependentLookup rewritten_dependent(
+        context, rewritten_name, rewritten_found, operands, of_another_name);
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
-    for (Declaration d : members) {
-        Optional<Function> member = d.as_function();
-        /* [temp.over]/1: deduced from the operands after the object */
-        if (auto t = d.as_template()) {
-            auto candidate = TemplateRules(context).call_candidate(*t, rest);
-            if (!candidate)
-                return candidate.failure();
-            member = *candidate;
-        }
-        if (member)
-            resolution.consider(*member);
-    }
     if (Checked considered =
-            consider_operators(resolution, *unqualified, dependent, operands);
+            consider_operators(resolution, {.name = primary, .of = {}},
+                               rewritten && !of_another_name, *unqualified,
+                               dependent, forwards, backwards);
         !considered)
         return considered.failure();
-    if (!of_class && is_comparison(primary) && right &&
-        !(left.type().unqualified() == right->type().unqualified()))
-        if (Checked none = no_rewritten_candidate(at, operands); !none)
-            return none.failure();
+    if (of_another_name)
+        if (Checked considered = consider_operators(
+                resolution, {.name = *rewritten, .rewritten = true, .of = {}},
+                true, rewritten_found, rewritten_dependent, forwards,
+                backwards);
+            !considered)
+            return considered.failure();
     if (!resolution.has_candidates())
         return Optional<Expression>();
     /* (12: "If the operator is the operator ,, the unary operator &, or
@@ -319,57 +419,139 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         (primary == PreprocessingOpOrPunc::Ampersand && !right))
         resolution.built_in(built_in_operands(primary, left, right));
     ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto chosen = resolution.best_operator(sequences);
-    if (!chosen)
-        return chosen.failure();
-    Optional<Function> best = *chosen;
+    auto best = resolution.best_operator(sequences);
     if (!best)
+        return best.failure();
+    if (!*best)
         return Optional<Expression>();
-    if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(at, "expr.const", "an immediate invocation");
+    Candidate chosen = resolution.chosen();
+    /* (the reversed candidate's operands in the order of its parameters) */
+    if (chosen.reversed) {
+        ConversionSequence first = sequences[0];
+        sequences.set(0, sequences[1]);
+        sequences.set(1, first);
+        operands.set(0, *right);
+        operands.set(1, left);
+    }
+    auto called = operator_call(at, chosen.function, operands, sequences);
+    if (!called)
+        return called.failure();
+    if (!chosen.rewritten)
+        return Optional<Expression>(*called);
+    auto result = rewritten_comparison(at, primary, chosen, *called);
+    if (!result)
+        return result.failure();
+    return Optional<Expression>(*result);
+}
+
+/* the call of operator function `f` chosen for `operands`, whose
+   conversions are `sequences` */
+Analysed<Expression> ExpressionRules::operator_call(
+    Location at, Function f, const ScratchFrame<Expression> &operands,
+    const ScratchFrame<ConversionSequence> &sequences)
+{
     ScratchFrame<Type> parameters(context.scratch);
-    for (Parameter parameter : best->parameters())
+    for (Parameter parameter : f.parameters())
         parameters.append(parameter.type);
     /* (an operator function has no ellipsis, [over.oper]/8: nothing is
        reported at an argument as written) */
     ScratchFrame<SyntaxElement> written(context.scratch);
+    /* (a member's arguments: the operands after the object) */
+    ScratchFrame<Expression> rest(context.scratch);
+    if (operands.size() == 2)
+        rest.append(operands[1]);
     ScratchFrame<Expression> converted(context.scratch);
+    Optional<Expression> call;
+    /* [over.match.oper]/2: "the operands are sequenced in the order
+       prescribed for the built-in operator" */
+    bool assigns = operands.size() == 2 &&
+                   is_assignment_operator(f.name().operator_token());
     /* [over.binary]/1: "If a member function is selected, the expression
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
-    if (best->member_of()) {
+    if (f.member_of()) {
         if (Checked checked = AccessRules(context).accessible(
-                at, *best, *left.type().as_class());
+                at, f, *operands[0].type().as_class());
             !checked)
             return checked.failure();
+        context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, rest,
                                      written, sequences, 1, &converted);
         if (!passed)
             return passed.failure();
-        Expression object = left;
+        Expression object = operands[0];
         /* [class.temporary]/2: a class prvalue's member is called on its
            materialized temporary */
         if (object.category() == ValueCategory::Prvalue)
             object = new (context) Materialize(object);
-        object = to_member_class(object, *best);
+        object = to_member_class(object, f);
         Expression pointer = new (context) AddressOf(object.where(), object);
-        return called_operator(
-            context, at,
-            new (context) MemberCall(at, *best, pointer, converted, false,
-                                     is_assignment_operator(primary)),
-            *best);
+        call = Expression(new (context) MemberCall(at, f, pointer, converted,
+                                                   false, assigns));
+    } else {
+        /* "Otherwise, if a non-member function is selected, the expression
+           is interpreted as operator @ ( x , y )" */
+        context.operators_chosen++;
+        auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
+                                     written, sequences, 0, &converted);
+        if (!passed)
+            return passed.failure();
+        call =
+            Expression(new (context) CallExpression(at, f, converted, assigns));
     }
-    /* "Otherwise, if a non-member function is selected, the expression is
-       interpreted as operator @ ( x , y )" */
-    auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
-                                 written, sequences, 0, &converted);
-    if (!passed)
-        return passed.failure();
-    return called_operator(context, at,
-                           new (context)
-                               CallExpression(at, *best, converted,
-                                              is_assignment_operator(primary)),
-                           *best);
+    /* [expr.const]/13: an overloaded operator's call may be immediate */
+    if (f.constexpr_kind() != ConstexprKind::Consteval)
+        return *call;
+    return ConstantExpressionRules(context).immediate(at, *call, f);
+}
+
+/* [over.match.oper]/8: "If a rewritten operator<=> candidate is selected
+   by overload resolution for an operator @, x @ y is interpreted as
+   0 @ (y <=> x) if the selected candidate is a synthesized candidate with
+   reversed order of parameters, or (x <=> y) @ 0 otherwise, using the
+   selected rewritten operator<=> candidate"; /9: "If a rewritten
+   operator== candidate is selected by overload resolution for an
+   operator @, its return type shall be cv bool, and x @ y is interpreted
+   as" its negation for != (`called`: the candidate's call) */
+Analysed<Expression>
+ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
+                                      Candidate chosen, Expression called)
+{
+    if (*rewritten_operator(op) == PreprocessingOpOrPunc::EqualEqual) {
+        Type returned = called.type().unqualified();
+        bool boolean = returned == Type::fundamental(FundamentalType::Bool);
+        bool extension =
+            returned.is_integral() || returned.is_unscoped_enumeration();
+        /* [impl.clang]: an integral or unscoped enumeration type with a
+           warning, but in a substitution ([temp.deduct]/8) a failure */
+        if (!boolean && extension && !context.is_trapping()) {
+            context.warning(at, "rewrite-not-bool",
+                            "ISO C++20 requires return type of selected "
+                            "'operator==' function for rewritten '{}' "
+                            "comparison to be 'bool', not '{}'",
+                            preprocessing_op_or_punc_spelling(op),
+                            called.type());
+            context.note(chosen.function.where(), "declared here");
+        } else if (!boolean) {
+            Failed failed = context.ill_formed(
+                at, "over.match.oper",
+                "return type '{}' of selected 'operator==' function for "
+                "rewritten '{}' comparison is not 'bool'",
+                called.type(), preprocessing_op_or_punc_spelling(op));
+            context.note(chosen.function.where(), "declared here");
+            return failed;
+        }
+        if (op == PreprocessingOpOrPunc::EqualEqual)
+            return called;
+        return unary_values(at, UnaryOperator::Not, called);
+    }
+    Expression zero = new (context)
+        LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
+                          LiteralCategory::Integer);
+    Optional<BinaryOperator> comparison = binary_operator_of(op);
+    if (chosen.reversed)
+        return binary_values(at, *comparison, zero, called);
+    return binary_values(at, *comparison, called, zero);
 }
 
 } // namespace cplusplus::sema2

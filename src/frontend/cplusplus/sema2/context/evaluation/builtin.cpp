@@ -2,7 +2,9 @@
  * builtin.cpp: [impl.clang] the builtins clang evaluates in constant
  * expressions (evaluator.h).
  */
+#include "frontend/builtin-fold.h"
 #include "common/int128.h"
+#include <array>
 #include <bit>
 #include "evaluator.h"
 
@@ -191,9 +193,9 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
     return to;
 }
 
-/* whether the product, of infinite precision, is one of the result's
-   type, which gets it wrapped */
-Evaluated Evaluator::multiplied(Expression call)
+/* whether the sum, difference or product, of infinite precision, is none
+   of the result's type, which gets it wrapped */
+Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
 {
     Expression::Arguments arguments = call.arguments();
     auto next = arguments.begin();
@@ -212,7 +214,7 @@ Evaluated Evaluator::multiplied(Expression call)
     Type type = result.type().as_pointer()->pointee();
     if (is_wide(a.type()) || is_wide(b.type()) || is_wide(type))
         return unsupported(call, "this builtin on 128-bit integers");
-    /* (as sign and magnitude: two of 64 bits make 128) */
+    /* (as sign and magnitude: a product of two of 64 bits has 128) */
     bool negative = false;
     common::UInt128 product = 1;
     for (auto [operand, bits] :
@@ -223,6 +225,22 @@ Evaluated Evaluator::multiplied(Expression call)
             negative = !negative;
         }
         product *= magnitude;
+    }
+    if (id != BuiltinId::MulOverflow) {
+        auto wide = [&](Expression operand, uint64_t bits) {
+            if (context.is_signed(operand.type().representation()))
+                return common::Int128{static_cast<int64_t>(bits)};
+            return common::Int128{bits};
+        };
+        common::Int128 sum = wide(a, left.value);
+        if (id == BuiltinId::AddOverflow)
+            sum += wide(b, right.value);
+        else
+            sum -= wide(b, right.value);
+        negative = sum < 0;
+        product = static_cast<common::UInt128>(sum);
+        if (negative)
+            product = 0 - product;
     }
     FundamentalType which = type.representation();
     unsigned width = context.width(which);
@@ -245,6 +263,59 @@ Evaluated Evaluator::multiplied(Expression call)
     return value(static_cast<uint64_t>(overflows));
 }
 
+/* __builtin_addc and __builtin_subc: of one unsigned type, the carry
+   through the last operand */
+Evaluated Evaluator::carried(Expression call, bool subtract)
+{
+    std::array<uint64_t, 4> operands = {};
+    uint32_t count = 0;
+    for (Expression argument : call.arguments()) {
+        Evaluated operand = prvalue(argument);
+        if (!operand)
+            return operand;
+        operands[count++] = operand.value;
+    }
+    Type type = call.type();
+    unsigned width = context.width(type.representation());
+    common::UInt128 whole = operands[0];
+    if (subtract)
+        whole = whole - operands[1] - operands[2];
+    else
+        whole = whole + operands[1] + operands[2];
+    auto carry = static_cast<uint64_t>(whole >> width) & 1;
+    auto to = ConstantAddress::from_value(operands[3]);
+    if (!modifiable(call, to) || !store(call, to, type, carry))
+        return {};
+    return value(context.integral_value(static_cast<uint64_t>(whole),
+                                        type.representation()));
+}
+
+/* a builtin of numbers alone: its operands' values, then its own */
+Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
+{
+    std::array<uint64_t, 6> operands = {};
+    uint32_t count = 0;
+    for (Expression argument : call.arguments()) {
+        /* (the value of an address is not known) */
+        if (is_wide(argument.type()) || argument.type().as_pointer() ||
+            count == operands.size())
+            return unsupported(call, "the constant evaluation of this "
+                                     "builtin");
+        Evaluated operand = prvalue(argument);
+        if (!operand)
+            return operand;
+        operands[count++] = operand.value;
+    }
+    /* (the infinity of a long double) */
+    if (!count)
+        return unsupported(call, "the value of this builtin");
+    auto made = arithmetic_builtin(
+        call, id, CheckedSpan<const uint64_t>(operands.data(), count));
+    if (!made)
+        return violated(Violation::None, call);
+    return value(*made);
+}
+
 Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
 {
     switch (builtin) {
@@ -263,7 +334,7 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
             return second;
         return first;
     }
-    case BuiltinId::Popcountg:
+    case BuiltinId::Abs:
     case BuiltinId::LAbs:
     case BuiltinId::LLAbs:
     case BuiltinId::Fabs:
@@ -271,8 +342,6 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         Evaluated operand = prvalue(*call.arguments().begin());
         if (!operand)
             return operand;
-        if (builtin == BuiltinId::Popcountg)
-            return value(static_cast<uint64_t>(std::popcount(operand.value)));
         /* (a double's bits, of a float too) */
         if (builtin == BuiltinId::Fabs || builtin == BuiltinId::Fabsf)
             return value(operand.value & ~(uint64_t{1} << 63));
@@ -283,6 +352,11 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
                                             call.type().representation()),
                         0);
     }
+    case BuiltinId::ObjectSize:
+        return object_size(call);
+    /* (its operand is not evaluated) */
+    case BuiltinId::Assume:
+        return value(0);
     case BuiltinId::MemCmp:
     case BuiltinId::StrCmp:
         if (folding())
@@ -299,10 +373,21 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         if (folding())
             break;
         return copied_bytes(call, builtin == BuiltinId::MemMove);
+    case BuiltinId::AddOverflow:
+    case BuiltinId::SubOverflow:
     case BuiltinId::MulOverflow:
         if (folding())
             break;
-        return multiplied(call);
+        return overflowing(call, builtin);
+    case BuiltinId::AddCarry:
+    case BuiltinId::SubCarry:
+        if (folding())
+            break;
+        return carried(call, builtin == BuiltinId::SubCarry);
+    /* [ptr.launder]: "A pointer of type T* that points to an object of
+       type T" */
+    case BuiltinId::Launder:
+        return prvalue(*call.arguments().begin());
     case BuiltinId::Fabsl:
         return unsupported(call.where(), "lex.fcon",
                            "the value of a long double");
@@ -312,6 +397,23 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     case BuiltinId::ConstantP:
     case BuiltinId::IsConstantEvaluated:
         break;
+    default:
+        /* (clang evaluates abs, though it is not marked, and those of the
+           shared table that no case above does) */
+        if (!call.called().builtin_descriptor()->constexpr_) {
+            size_t length = 0;
+            const char *name = context.spelling(call.called().name(), &length);
+            if (vfold_in_language(vfold_find(name, length), 1))
+                return unsupported(call, "the constant evaluation of this "
+                                         "builtin");
+            return violated(Violation::NonConstexprCall, call, call.called());
+        }
+        if (call.called().builtin_descriptor()->unevaluated ||
+            builtin == BuiltinId::Library ||
+            builtin == BuiltinId::AssumeAligned)
+            return unsupported(call, "the constant evaluation of this "
+                                     "builtin");
+        return arithmetic(call, builtin);
     }
     return violated(Violation::None, call);
 }

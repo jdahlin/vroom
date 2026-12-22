@@ -420,7 +420,9 @@ Analysed<Variable> TemplateRules::variable_specialization(
     /* (a template defined after this use: [temp.point]/7) */
     if (!made.is_defined()) {
         context.used_instantiations.append(
-            {.function = made.index(), .depth = context.instantiation_depth});
+            {.function = made.index(),
+             .depth = context.instantiation_depth,
+             .at = made.where()});
         if (!pattern.initializer())
             return made;
     }

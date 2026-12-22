@@ -51,6 +51,14 @@ class Scope : public Handle<ScopeIndex>
     bool is_global() const;
     /* [namespace.def]/7: a member is an inline namespace */
     bool has_inline_namespaces() const;
+    /* ... the first of them; the others by Namespace::next_inline */
+    Optional<Namespace> first_inline_namespace() const;
+    /* [namespace.unnamed]/1: an unnamed namespace's region, or one in it
+       ([basic.link]/4: its members have internal linkage) */
+    bool in_unnamed_namespace() const;
+    /* [namespace.udir]/1: the last using-directive in it, for
+       Context::next_directive */
+    Optional<UsingDirectiveIndex> first_directive() const;
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     bool is_template_parameters() const;
@@ -83,6 +91,10 @@ class Scope : public Handle<ScopeIndex>
        entity's own, or a using-declaration's ([namespace.udecl]/1,
        [enum.udecl]/2), which find() resolves to its target */
     Optional<Declaration> introduction(Name name) const;
+    /* [basic.scope.hiding]/2: the class or enumeration of this name
+       declared here, found also where a variable, function or enumerator
+       hides it ([basic.lookup.elab]) */
+    Optional<Declaration> class_or_enumeration(Name name) const;
 
     /* [basic.scope.namespace]/1: its members, in the order of their first
        declarations: for (Declaration d : scope) */

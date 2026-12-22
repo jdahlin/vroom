@@ -471,9 +471,17 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
 {
     TemplateRules templates(context);
     /* [temp.explicit]/12: the class instantiated first */
-    if (definition)
-        if (Checked made = templates.complete(c); !made)
+    if (definition) {
+        uint32_t errors = context.errors();
+        Checked made = templates.complete(c);
+        if (context.errors() != errors)
+            context.note(context.location(at),
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(c));
+        if (!made)
             return made.failure();
+    }
     /* (a class not needed complete yet: its members when it is) */
     if (!definition && c.instantiation() == Instantiation::NotBegun &&
         c.explicitly() == Explicitly::No) {

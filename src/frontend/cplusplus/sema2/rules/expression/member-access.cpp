@@ -97,7 +97,7 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         specified = member;
         id = SimpleTemplateId(member).template_id().name();
     }
-    if (!id.is_identifier())
+    if (!names_function(id))
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
@@ -151,14 +151,12 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
-        /* [over.ref]: a class's operator-> (its own or a base's) is not
-           analysed yet */
-        if (auto c = type.as_class()) {
-            bool overloaded = c->bases().begin() != c->bases().end();
-            for (Declaration d : c->members())
-                overloaded = overloaded || d.name().is_operator();
-            if (overloaded)
-                return context.not_yet(op, "over.ref", "operator-> of a class");
+        if (type.as_class()) {
+            auto pointed = arrow_operand(op, object);
+            if (!pointed)
+                return pointed.failure();
+            object = *pointed;
+            type = object.type();
         }
         if (type.as_class())
             return context.ill_formed(

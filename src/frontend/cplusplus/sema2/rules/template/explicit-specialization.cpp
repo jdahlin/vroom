@@ -148,6 +148,7 @@ Checked DeclarationRules::explicit_class_specialization(
         published.explicitly(made, Explicitly::Specialized);
         if (!written)
             return done;
+        made.defined_with(context, *key);
         auto defined = class_body(*written, made);
         if (!defined)
             return defined.failure();

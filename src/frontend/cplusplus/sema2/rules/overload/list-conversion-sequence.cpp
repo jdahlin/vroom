@@ -95,6 +95,9 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
         context,
         {.kind = InitializedEntity::Kind::Parameter, .place = list.where()});
     initialization.tried = true;
+    /* (nothing it finds is used: [basic.def.odr]/8 is of the chosen
+       function's own conversions) */
+    Restore<uint32_t> unused(context.unevaluated, context.unevaluated + 1);
     auto made = initialization.list_initialize(to, list, false);
     if (!made && !trap.sprung())
         return made.failure();

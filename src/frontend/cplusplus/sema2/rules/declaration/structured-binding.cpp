@@ -420,11 +420,13 @@ Optional<Template> DeclarationRules::std_class_template(const char *name)
     auto region = found->as_namespace();
     if (!region)
         return none_value;
-    auto member =
-        context.lookup_in(region->members(), context.name_of(name)).first();
-    if (!member)
+    /* ([namespace.qual]/2: one of an inline namespace of std too) */
+    auto members = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_namespace(*region), context.name_of(name),
+        SyntaxElement());
+    if (!members || !members->first())
         return none_value;
-    return member->as_template();
+    return members->first()->as_template();
 }
 
 /* the member `name` of the specialization of std's `trait` with

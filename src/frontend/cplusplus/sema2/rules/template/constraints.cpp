@@ -21,6 +21,7 @@
 
 #include "templates.h"
 #include "constraint-order.h"
+#include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -89,6 +90,14 @@ TemplateRules::concept_satisfied(Template concept_,
                                 concept_, arguments, at);
 }
 
+static bool names_diagnosed(Expression e)
+{
+    if (e.kind() != ExpressionKind::Name || !e.declaration())
+        return false;
+    auto v = e.declaration()->as_variable();
+    return v && v->is_constexpr() && !v->initializer();
+}
+
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
@@ -155,6 +164,11 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     auto constant = initialization.constant_value(*value);
     if (!constant)
         return constant.failure();
+    /* [impl.clang]: one that names a variable whose initializer was
+       ill-formed leaves no candidate viable, however many others are */
+    if (!*constant && names_diagnosed(**substituted))
+        return context.not_yet(point, "temp.constr.atomic",
+                               "a constraint on an ill-formed variable");
     if (!*constant)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
@@ -166,6 +180,8 @@ Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
+    if (made)
+        made = OverloadedAddress(context).settled(*made);
     if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
         return Optional<Expression>();
     if (!made)

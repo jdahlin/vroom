@@ -208,6 +208,9 @@ class Declaration : public Handle<DeclarationIndex>
     bool has_internal_linkage() const;
     /* ... declared so by static ([basic.link]/3.1; context/function.cpp) */
     void mark_internal(Context &context) const;
+    /* [basic.link]/3: ... by its own declaration (static, or a constant),
+       not by the unnamed namespace it is in or the types it is made of */
+    bool declared_internal() const;
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;

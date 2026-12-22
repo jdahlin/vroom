@@ -7,6 +7,7 @@
  */
 
 #include "lowering.h"
+#include "linkage.h"
 
 #include <array>
 #include <string.h>
@@ -116,6 +117,15 @@ Symbol Lowering::entry_symbol(const VtableComponent &entry)
     return function_symbol(*entry.function);
 }
 
+ObjectLinkage Lowering::table_linkage(Class c, TableHome home)
+{
+    if (has_local_symbol(c))
+        return ObjectLinkage::Internal;
+    if (home == TableHome::Vague)
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
+}
+
 /* the data of a virtual table group: a construction one when `asked` is
    ([abi:vtable-ctor]) */
 Symbol Lowering::vtable_data(const VtableRequest &asked,
@@ -151,7 +161,7 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
                                  8,
                                  CheckedSpan<const cc::RawRelocation>(
                                      relocations.data(), relocations.size()),
-                                 home == TableHome::Vague);
+                                 table_linkage(asked.of, home));
 }
 
 /* [abi:vague-vtable]: in the unit of the key function's definition, else
@@ -224,7 +234,7 @@ Symbol Lowering::vtt_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              home == TableHome::Vague, true);
+                              table_linkage(c, home), true);
     symbols_of(c).vtt = made;
     return made;
 }
@@ -321,7 +331,6 @@ Symbol Lowering::typeinfo_symbol(Class c)
         symbols_of(c).typeinfo = declared;
         return declared;
     }
-    bool vague = home == TableHome::Vague;
     /* the name: the class's <type> */
     OwnedBuffer type_name;
     Mangler(context, type_name.get()).type_name(c);
@@ -332,9 +341,9 @@ Symbol Lowering::typeinfo_symbol(Class c)
     OwnedBuffer name_symbol;
     Mangler(context, name_symbol.get())
         .special_symbol(itanium::Terminal::TSTypeinfoName, c);
-    Symbol name_made =
-        back_end.defined_data(name_symbol.data(), name_symbol.size(),
-                              text.data(), text.size(), 1, {}, vague);
+    Symbol name_made = back_end.defined_data(
+        name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
+        table_linkage(c, home));
     /* the type_info class's virtual table, defined by the C++ library */
     static constexpr std::array<const char *, 3> library_names = {
         "_ZTVN10__cxxabiv117__class_type_infoE",
@@ -384,7 +393,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              vague);
+                              table_linkage(c, home));
     symbols_of(c).typeinfo = made;
     return made;
 }
@@ -530,7 +539,7 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
         Mangler(context, name.get())
             .implicit_member_symbol(c, itanium::Terminal::D1CompleteDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, name, emitted);
+    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
     symbols_of(c).complete = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -556,7 +565,7 @@ Symbol Lowering::deleting_destructor(Class c)
         Mangler(context, name.get())
             .implicit_member_symbol(c, itanium::Terminal::D0DeletingDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, name, emitted);
+    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
@@ -639,7 +648,10 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
     Mangler(context, name.get())
         .thunk_symbol(target, *entry.of, variant, entry.thunk);
     bool emitted = false;
-    Symbol symbol = variant_symbol(target, name, emitted);
+    bool local = has_local_symbol(*entry.of);
+    if (target)
+        local = has_local_symbol(*target);
+    Symbol symbol = variant_symbol(target, local, name, emitted);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
 }

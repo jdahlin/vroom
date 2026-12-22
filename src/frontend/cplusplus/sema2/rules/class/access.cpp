@@ -370,6 +370,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
         return done;
+    if (context.access_exempt)
+        return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
     auto called = member.as_function();
@@ -382,6 +384,15 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
             {.at = at, .member = member, .naming = naming});
         return done;
     }
+    /* [class.friend]: a specialization of the template whose pattern this is
+       may be a friend, which its instantiation would find: the pattern's
+       names are checked once, here */
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        if (auto c = scope_class(*s);
+            c && owner.befriends_specialization_of(*c))
+            return context.not_yet(at, "temp.friend",
+                                   "an access in a class template one of "
+                                   "whose specializations is a friend");
     if (auto f = context.enclosing_function();
         f && specialization_befriended(context, naming, *f)) {
         context.specialization_access.append(
@@ -452,7 +463,8 @@ Checked AccessRules::injected_accessible(Location at, Class c, Class naming)
     return failed;
 }
 
-Checked AccessRules::base_accessible(Location at, Class derived, Class base)
+Checked AccessRules::base_accessible(Location at, Class derived, Class base,
+                                     bool downward)
 {
     if (is_base_accessible(here(), derived, base))
         return done;
@@ -461,11 +473,16 @@ Checked AccessRules::base_accessible(Location at, Class derived, Class base)
     if (invented)
         effective = *invented;
     /* (clang's) */
-    Failed failed = context.ill_formed(at, "class.access.base",
-                                       "cannot cast '{}' to its {} base "
-                                       "class '{}'",
-                                       Declaration(derived), spelled(effective),
-                                       Declaration(base));
+    Failed failed{Failure::Diagnosed};
+    if (downward)
+        failed = context.ill_formed(
+            at, "class.access.base", "cannot cast {} base class '{}' to '{}'",
+            spelled(effective), Declaration(base), Declaration(derived));
+    else
+        failed = context.ill_formed(
+            at, "class.access.base",
+            "cannot cast '{}' to its {} base class '{}'", Declaration(derived),
+            spelled(effective), Declaration(base));
     for (BaseClass edge : derived.bases())
         if (Declaration(edge.base) == Declaration(base) &&
             edge.access != MemberAccess::Public) {
@@ -506,7 +523,9 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     if (what != Destroyed::Base)
         object = c;
     if (auto provided = c.provided_destructor())
-        if (Checked used = TemplateRules(context).use(*provided); !used)
+        if (Checked used =
+                TemplateRules(context).use(*provided, context.location(at));
+            !used)
             return used;
     if (!destructor || named_accessible(here(), *destructor, c, object))
         return done;

@@ -111,6 +111,8 @@ static OperandEffects subobject_construction(Context &context, Class c,
         auto member = d.as_data_member();
         if (!member)
             continue;
+        /* (an ill-formed one is reported: [except.spec]/8 needs it) */
+        (void)TemplateRules(context).member_initializer(*member);
         if (auto initializer = member->default_initializer()) {
             found.add(effects(context, *initializer));
             continue;
@@ -199,6 +201,7 @@ static OperandEffects effects(Context &context, Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         return found;

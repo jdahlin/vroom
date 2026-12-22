@@ -22,7 +22,7 @@ Analysed<Expression> InitializationRules::clause(SyntaxElement written)
 {
     if (!written.is_token() && BracedInitList::accepts(written.kind()))
         return braced_list(BracedInitList(written));
-    return ExpressionRules(context).expression(written);
+    return ExpressionRules(context).operand_of_target(written);
 }
 
 /* [ext:gnu_designated_initializers]: an array designator's index */

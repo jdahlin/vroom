@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
@@ -137,20 +138,79 @@ Checked TemplateRules::instantiation_state(Instantiation state) const
    the declaration-seq of the translation-unit ... is also considered a
    point of instantiation"; [impl.clang]: the one taken, but for a constexpr
    function, whose definition a constant expression may need at once */
-Checked TemplateRules::use(Function used)
+Checked TemplateRules::use(Function used, Location at)
 {
+    Context::UsedInstantiation use{.function = used.index(),
+                                   .depth = context.instantiation_depth,
+                                   .at = at};
+    if (used.is_defaulted() && !context.unevaluated) {
+        /* ([dcl.fct.def.default]/5: a defaulted function is implicitly
+           defined when it is odr-used: so are the functions it calls) */
+        if (context.comparing)
+            context.comparison_uses.append(
+                {.comparison = *context.comparing, .of = use});
+        else
+            use_compared(used);
+    }
     if (used.constexpr_kind() != ConstexprKind::None ||
         used.has_undeduced_return())
-        if (Checked defined = define(used); !defined || used.body())
+        if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
     if (context.unevaluated || used.body() ||
         used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()))
         return done;
+    if (context.comparing) {
+        context.comparison_uses.append(
+            {.comparison = *context.comparing, .of = use});
+        return done;
+    }
     Specializations(context).instantiation(used, Instantiation::Used);
-    context.used_instantiations.append(
-        {.function = used.index(), .depth = context.instantiation_depth});
+    context.used_instantiations.append(use);
     return done;
+}
+
+/* the functions a defaulted comparison calls, used now that it is (one
+   itself a defaulted comparison uses its own) */
+void TemplateRules::use_compared(Function comparison)
+{
+    OwnedArray<DeclarationIndex> used;
+    used.append(comparison.index());
+    for (uint32_t next = 0; next < used.size(); next++)
+        for (Context::ComparisonUse &one : context.comparison_uses) {
+            if (!(one.comparison == used[next]) || one.taken)
+                continue;
+            one.taken = true;
+            Function called =
+                *context.declaration(one.of.function).as_function();
+            if (called.is_defaulted())
+                used.append(called.index());
+            if (called.body() ||
+                called.instantiation() != Instantiation::NotBegun)
+                continue;
+            Specializations(context).instantiation(called, Instantiation::Used);
+            context.used_instantiations.append(one.of);
+        }
+}
+
+Checked TemplateRules::define_at(Function used, Location at)
+{
+    /* (reported once, with the use that instantiated it) */
+    Instantiation before = used.instantiation();
+    Checked defined = define(used);
+    if (defined || defined.failure().why != Failure::Diagnosed ||
+        (before != Instantiation::NotBegun && before != Instantiation::Used))
+        return defined;
+    if (used.specialization())
+        context.note(at,
+                     "in instantiation of function template specialization "
+                     "'{}' requested here",
+                     Declaration(used));
+    else
+        context.note(at,
+                     "in instantiation of member function '{}' requested here",
+                     Declaration(used));
+    return defined;
 }
 
 void TemplateRules::define_used()
@@ -167,7 +227,7 @@ void TemplateRules::define_used()
             if (auto variable = entity.as_variable())
                 (void)define(*variable);
             else
-                (void)define(*entity.as_function());
+                (void)define_at(*entity.as_function(), used.at);
         }
         define_constructed_members(next_class);
     } while (next < context.used_instantiations.size());
@@ -265,7 +325,8 @@ Checked TemplateRules::define(Variable used)
         if (before == Instantiation::NotBegun)
             context.used_instantiations.append(
                 {.function = used.index(),
-                 .depth = context.instantiation_depth});
+                 .depth = context.instantiation_depth,
+                 .at = used.where()});
         published.instantiation(used, Instantiation::Used);
         return done;
     }
@@ -939,6 +1000,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             function->scope(), function->where(), function->name(), *returns,
             *parameters, function->constexpr_kind());
         declared.mark_inline(context);
+        if (function->is_defaulted())
+            (void)ComparisonRules(context, made).declared(declared, made);
         declared.mark_friend_of_instance(context, made);
         context.instantiated_from(declared, *function);
         context.befriend(made, declared);
@@ -1102,7 +1165,9 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
                           Type::of_class(made));
         !aligned)
         return aligned.failure();
-    /* [class.mem]/10: the default member initializers, substituted */
+    /* [class.mem]/10: the default member initializers, the template's until
+       an initialization uses them ([temp.inst]/3: "declarations, but not of
+       the definitions"; [impl.clang]) */
     for (Declaration member : made.members()) {
         auto data = member.as_data_member();
         if (!data)
@@ -1114,13 +1179,57 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
             origin->as_data_member()->default_initializer();
         if (!initializer)
             continue;
-        MemberInitializerScope scope(context, made);
-        auto value = substitution.expression(*initializer);
-        if (!value)
-            return value.failure();
-        context.default_member_initializer(*data, *value);
+        context.default_member_initializer(*data, *initializer);
+        Specializations(context).instantiation(*data, Instantiation::Used);
     }
+    if (Checked compared = ComparisonRules(context, made).define(made);
+        !compared)
+        return compared;
+    /* (a constexpr destructor's body now, for constant evaluation; another
+       one's when an object is known to be made, [temp.inst]/4) */
+    if (auto destructor = made.provided_destructor();
+        destructor && destructor->constexpr_kind() != ConstexprKind::None)
+        if (Checked defined = define(*destructor); !defined)
+            return defined.failure();
     return done;
+}
+
+Checked TemplateRules::member_initializer(DataMember member)
+{
+    Instantiation state = member.initializer_instantiation();
+    if (state == Instantiation::NotBegun || state == Instantiation::Defined)
+        return done;
+    if (state == Instantiation::Defining)
+        return context.not_yet(member.where(), "class.mem",
+                               "a default member initializer that uses "
+                               "itself");
+    if (state != Instantiation::Used)
+        return instantiation_state(state);
+    Class of = *member.scope().owner()->as_class();
+    Specializations(context).instantiation(member, Instantiation::Defining);
+    Diagnostics::Reported outside_immediate_context(context);
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Substitution substitution(context, member.where());
+    Checked made = done;
+    if (enclose(of, substitution)) {
+        EnteredScope body(context, of.members());
+        MemberInitializerScope scope(context, of);
+        auto value = substitution.expression(*member.default_initializer());
+        if (value)
+            context.default_member_initializer(member, *value);
+        else
+            made = value.failure();
+    } else {
+        made = context.not_yet(member.where(), "temp.inst",
+                               "this default member initializer");
+    }
+    state = Instantiation::Defined;
+    if (!made)
+        state = Instantiation::Unsupported;
+    if (!made && made.failure().why == Failure::Diagnosed)
+        state = Instantiation::Diagnosed;
+    Specializations(context).instantiation(member, state);
+    return made;
 }
 
 Checked TemplateRules::instantiate_explicit(Substitution &substitution,
@@ -1303,7 +1412,12 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                         context, declared, made, *function);
                 !checked)
                 return checked.failure();
-        if (function->is_defaulted())
+        if (function->is_explicit())
+            declared.mark_explicit(context);
+        if (function->is_defaulted() &&
+            ComparisonRules::is_comparison(function->name()))
+            (void)ComparisonRules(context, made).declared(declared, made);
+        else if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
             declared.mark_deleted(context);

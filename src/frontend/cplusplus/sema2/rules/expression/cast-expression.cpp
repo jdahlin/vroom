@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -36,9 +37,14 @@ Failed ExpressionRules::no_cast(Location at, WrittenCast kinds,
                                   "reinterpret_cast from '{}' to '{}' is not "
                                   "allowed",
                                   operand.type(), to);
+    if (kinds == WrittenCast::Const)
+        return context.ill_formed(at, "expr.const.cast",
+                                  "const_cast from '{}' to '{}' is not "
+                                  "allowed",
+                                  operand.type(), to);
     return context.ill_formed(at, "expr.cast",
-                              "cannot cast from type '{}' to '{}'",
-                              operand.type(), to);
+                              "{} from '{}' to '{}' is not allowed",
+                              cast_spelling(kinds), operand.type(), to);
 }
 
 /* the conversion a static_cast of a value of enumeration type, or to one,
@@ -117,11 +123,26 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
-    bool by_static = kinds != WrittenCast::Reinterpret;
-    /* (the cast notation and the functional one may perform either) */
-    if (to.as_reference())
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast to a reference type");
+    /* [over.over]/1: the target can be "an explicit type conversion" */
+    if (OverloadedAddress::to_resolve(operand, to)) {
+        auto chosen = OverloadedAddress(context).resolved(operand, to);
+        if (!chosen)
+            return chosen.failure();
+        operand = *chosen;
+    }
+    bool by_static = cast_by_static(kinds);
+    if (auto reference = to.as_reference())
+        return reference_cast(at, *reference, operand, kinds);
+    /* [expr.const.cast]/1, /3, /9 (clang's words) */
+    if (kinds == WrittenCast::Const) {
+        auto pointer = to.as_pointer();
+        if (!pointer || pointer->pointee().as_function_type())
+            return context.ill_formed(
+                at, "expr.const.cast",
+                "const_cast to '{}', which is not a reference, "
+                "pointer-to-object, or pointer-to-data-member",
+                to);
+    }
     /* [expr.static.cast]/6: "Any expression can be explicitly converted
        to type cv void, in which case it becomes a discarded-value
        expression." */
@@ -138,9 +159,18 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (to.as_array() || to.as_function_type())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to an array or function type");
-    if (to.as_class() || operand.type().as_class())
+    if (auto c = to.as_class()) {
+        if (!by_static)
+            return no_cast(at, kinds, operand, to);
+        return class_cast(at, to, *c, operand);
+    }
+    /* [expr.static.cast]/4: by a conversion function ([class.conv.fct]) */
+    if (operand.type().as_class()) {
+        if (!by_static)
+            return no_cast(at, kinds, operand, to);
         return context.not_yet(at, "expr.static.cast",
-                               "a cast to or from a class type");
+                               "a cast from a class type");
+    }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(operand);
     if (!value)
@@ -155,7 +185,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         (from.is_integral() || from.is_enumeration() || from.as_pointer()))
         return new (context) ConversionExpression(
             at, *value, result, ConversionKind::Identity, kinds);
-    if (result.is_enumeration() || from.is_enumeration()) {
+    if (kinds == WrittenCast::Const && !from.as_pointer())
+        return no_cast(at, kinds, *value, to);
+    if (result.is_enumeration() ||
+        (from.is_enumeration() && !result.as_pointer())) {
         auto kind = enumeration_cast(*value, result);
         if (!kind)
             return kind.failure();
@@ -188,7 +221,32 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */
     if (result.as_pointer() && by_static && value->is_null_pointer_constant())
-        return initialization.copy_initialize(result, *value);
+        return new (context) ConversionExpression(
+            at, *value, result, ConversionKind::NullPointer, kinds);
+    /* [expr.reinterpret.cast]/4: "A value of type std::nullptr_t can be
+       converted to an integral type; the conversion has the same meaning
+       and validity as a conversion of (void*)0 to the integral type"; /9:
+       to no pointer type */
+    bool null = from.fundamental_type() == FundamentalType::StdNullptrT;
+    if (null && result.as_pointer())
+        return no_cast(at, kinds, *value, to);
+    /* [conv.bool]/1 note, [dcl.init]/17.8: "if the initialization is
+       direct-initialization, the source type is std::nullptr_t, and the
+       destination type is bool, the initial value of the object being
+       initialized is false" */
+    if (null && by_static && result == Type::fundamental(FundamentalType::Bool))
+        return new (context) ConversionExpression(
+            at,
+            new (context) ConversionExpression(
+                *value, pointer_type(Type::fundamental(FundamentalType::Void)),
+                ConversionKind::NullPointer),
+            result, ConversionKind::Boolean, kinds);
+    if (null && result.is_integral()) {
+        Expression address = new (context) ConversionExpression(
+            *value, pointer_type(Type::fundamental(FundamentalType::Void)),
+            ConversionKind::NullPointer);
+        return pointer_integer_cast(at, to, address, kinds);
+    }
     /* [expr.static.cast]: no conversion of an arithmetic value other
        than a null pointer constant to a pointer; [expr.reinterpret.cast]/5
        converts an integer, never a floating-point value ([impl.clang]'s
@@ -204,18 +262,45 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     }
     /* [expr.reinterpret.cast]/4, /5: between a pointer and an integer by
        a reinterpret_cast alone */
-    if ((result.as_pointer() && from.is_integral()) ||
-        (from.as_pointer() && result.is_integral())) {
-        if (kinds == WrittenCast::Static)
+    if ((result.as_pointer() &&
+         (from.is_integral() || from.is_enumeration())) ||
+        (from.as_pointer() && result.is_integral()))
+        return pointer_integer_cast(at, to, *value, kinds);
+    if (result.as_pointer() && from.as_pointer())
+        return pointer_cast(at, to, *value, kinds);
+    if (from.as_pointer() && result.is_floating_point())
+        return no_cast(at, kinds, *value, to);
+    /* [conv.ptr]/1: a null pointer constant to std::nullptr_t */
+    if (result.fundamental_type() == FundamentalType::StdNullptrT) {
+        if (!by_static)
             return no_cast(at, kinds, *value, to);
-        return context.not_yet(at, "expr.reinterpret.cast",
-                               "a cast between a pointer and an integer");
+        return initialization.copy_initialize(result, *value);
     }
-    if (result.as_pointer() || from.as_pointer())
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast to or from a pointer type");
     return context.not_yet(at, "expr.cast",
                            "a cast to a type that has no rules");
+}
+
+/* [expr.static.cast]/4: "An expression E can be explicitly converted to a
+   type T ... if overload resolution for a direct-initialization of an
+   object or reference of type T from E would find at least one viable
+   function": T t(E); of the class `c` */
+Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
+                                                 Expression operand)
+{
+    if (Checked made = TemplateRules(context).complete(to); !made)
+        return made.failure();
+    if (!to.is_complete()) {
+        Failed failed = context.ill_formed(at, "expr.static.cast",
+                                           "'{}' is an incomplete type", to);
+        context.note(c.where(), "forward declaration of '{}'", Declaration(c));
+        return failed;
+    }
+    ScratchFrame<Expression> arguments(context.scratch);
+    arguments.append(operand);
+    return InitializationRules(
+               context,
+               {.kind = InitializedEntity::Kind::Temporary, .place = at})
+        .construct({}, at, c, arguments);
 }
 
 /* [expr.cast]/1: "The result of the expression (T) cast-expression is of
@@ -226,7 +311,7 @@ Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
     auto to = DeclarationRules(context).type_id(cast.type());
     if (!to)
         return to.failure();
-    auto operand = expression(cast.operand());
+    auto operand = operand_of_target(cast.operand());
     if (!operand)
         return operand.failure();
     return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
@@ -244,13 +329,13 @@ ExpressionRules::named_cast(PostfixOperation at,
     if (keyword.is(StandardKeyword::ReinterpretCast))
         kinds = WrittenCast::Reinterpret;
     else if (keyword.is(StandardKeyword::ConstCast))
-        return context.not_yet(keyword, "expr.const.cast", "const_cast");
+        kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         return context.not_yet(keyword, "expr.dynamic.cast", "dynamic_cast");
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
         return to.failure();
-    auto operand = expression(written.operand());
+    auto operand = operand_of_target(written.operand());
     if (!operand)
         return operand.failure();
     return explicit_conversion(at, *to, *operand, kinds);

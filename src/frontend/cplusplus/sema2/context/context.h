@@ -108,8 +108,8 @@ class Context : public Diagnostics
     void braced(Expression e, uint32_t clauses);
     /* A failed lowering fold says nothing about constant-expression eligibility. */
     void mark_lowering_nonconstant(Expression e);
-    /* [expr.ass]/1: the call `e` is an assignment operator's */
-    void mark_right_first(Expression e);
+    /* how many operator functions overload resolution has chosen */
+    uint32_t operators_chosen = 0;
     /* [dcl.fct]/1: a function's type */
     Type type_of(Function function);
     /* how many operators (binary, unary or assignment) were applied: a
@@ -129,6 +129,7 @@ class Context : public Diagnostics
     Statement append(const Storage::StatementRecord &record);
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
+    Run<DeclarationIndex> listed(CheckedSpan<const Declaration> declarations);
     TypeTraitIndex asked(TypeTraitKind trait,
                          CheckedSpan<const Type> arguments);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
@@ -162,6 +163,11 @@ class Context : public Diagnostics
     Type dependent_decltype(Expression operand)
     {
         return Type::dependent_decltype(storage, operand.index());
+    }
+    /* [ext:clang_type_traits]: `which` of the dependent type `operand` */
+    Type type_transformation(TypeTransformation which, Type operand)
+    {
+        return Type::transformation(storage, which, operand);
     }
     Type pointer_to(Type pointee)
     {
@@ -379,8 +385,19 @@ class Context : public Diagnostics
     struct UsedInstantiation {
         DeclarationIndex function;
         uint32_t depth = 0;
+        Location at;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
+    /* [class.compare.default]: what the definition of a defaulted
+       comparison (`comparing`, while it is made) calls is used when the
+       comparison itself is */
+    struct ComparisonUse {
+        DeclarationIndex comparison;
+        UsedInstantiation of;
+        bool taken = false;
+    };
+    OwnedArray<ComparisonUse> comparison_uses;
+    Optional<DeclarationIndex> comparing;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
@@ -464,8 +481,13 @@ class Context : public Diagnostics
     void befriend(Class of, Declaration friend_);
     /* [namespace.memdef]/3: the hidden function of `target` named `name`
        of these parameters, if a friend declaration declared one */
+    /* a function template of `target` a friend definition declared */
+    Optional<Template> hidden_template(Scope target, Name name) const;
     Optional<Function> hidden_friend(Scope target, Name name,
                                      ParameterList parameters) const;
+    /* [basic.link]/6: ... the variable a block-scope extern declaration
+       first declared */
+    Optional<Variable> hidden_variable(Scope target, Name name) const;
     /* ... a class a friend declaration first declared */
     Class declare_hidden_class(Scope target, Location at, Name name,
                                ClassKey key);
@@ -485,6 +507,14 @@ class Context : public Diagnostics
     /* a template of `region` declared by friend declarations only */
     Optional<Template> friend_template(Scope region, Name name,
                                        DeclarationKind templated) const;
+    /* [namespace.udir]/1: a using-directive in the current scope */
+    void nominate(Namespace nominated);
+    /* the namespace the using-directive at `cursor` (from
+       Scope::first_directive) nominates; `cursor` moves to the next */
+    Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
+    /* a lookup's result of declarations found in several namespaces
+       (introductions, two or more) */
+    LookupResult found_together(CheckedSpan<const Declaration> found);
     /* the friend at `cursor` (from first_friend(a class)), which moves
        past it */
     Declaration next_friend(Optional<FriendIndex> &cursor) const;
@@ -509,14 +539,15 @@ class Context : public Diagnostics
     {
         get_record(of).lost_members = true;
     }
-    /* [dcl.pre]/11: a variable declared before (extern), defined */
     /* [temp.static]/1: outside its class template */
     void define_outside(Variable variable, bool initialized);
-    /* [temp.expl.spec]/14: an explicit specialization's own inline */
+    /* [dcl.pre]/11: a variable declared before (extern), defined */
+    void define_variable(Variable variable, Location at, bool inline_);
+    /* [dcl.inline]/5: declared inline by a later declaration;
+       [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Variable variable, bool inline_);
     /* [dcl.constexpr]/1: its definition is constexpr */
     void declare_constexpr(Variable variable);
-    void define_variable(Variable variable, Location at, bool inline_);
     /* [dcl.spec.auto]/1: its declared type, deduced by each instantiation */
     void deduced_when_instantiated(Variable variable, Type declared);
     /* [dcl.spec.auto]/3: the return type deduced for the function being
@@ -648,6 +679,10 @@ class Context : public Diagnostics
     void redeclare_template(Template declared,
                             const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
+    /* [impl.clang]: the number of an unnamed class or enumeration of a
+       namespace among those a symbol names, in the order they are asked
+       for ($_0, $_1, ...) */
+    uint32_t unit_number(Declaration unnamed) const;
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
@@ -667,6 +702,11 @@ class Context : public Diagnostics
     /* [namespace.udecl]/1: `target`'s name in the current scope, which
        lookup finds as `target` */
     Declaration declare_using(Location at, Declaration target);
+    /* [namespace.alias]/1: `name` a synonym for the namespace `target` */
+    Declaration declare_using(Location at, Declaration target, Name name);
+    /* [basic.link]/6: `target`, a member of the innermost enclosing
+       namespace, named by a block-scope declaration in the current scope */
+    Declaration declare_in_block(Location at, Declaration target);
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
     /* ... of a template's definition: what gave it its value, and whether
@@ -834,6 +874,36 @@ class Context : public Diagnostics
     };
     OwnedArray<PendingInvocation> pending_invocations;
 
+    /* [impl.clang]: the names of the library's functions that are builtins
+       (library-identity.cpp), made at the first question */
+    struct LibraryNames {
+        Name std_{0};
+        Name move{0};
+        Name move_if_noexcept{0};
+        Name forward{0};
+        Name forward_like{0};
+        Name as_const{0};
+        Name addressof_{0};
+        Name addressof2{0};
+    };
+    const LibraryNames &library_names()
+    {
+        if (!library_names_known) {
+            library_names_known = true;
+            library_names_made = {
+                .std_ = name_of("std"),
+                .move = name_of("move"),
+                .move_if_noexcept = name_of("move_if_noexcept"),
+                .forward = name_of("forward"),
+                .forward_like = name_of("forward_like"),
+                .as_const = name_of("as_const"),
+                .addressof_ = name_of("addressof"),
+                .addressof2 = name_of("__addressof"),
+            };
+        }
+        return library_names_made;
+    }
+
   private:
     struct RefusedName {
         ScopeIndex scope;
@@ -902,6 +972,8 @@ class Context : public Diagnostics
     /* ... or kept from lookup on its scope's hidden list */
     void hide(DeclarationIndex made);
     void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    bool names_type(DeclarationIndex introduction) const;
+    bool hides_types(DeclarationIndex introduction) const;
     FunctionRecordIndex function_record(Type returns,
                                         FunctionParameters parameters,
                                         bool main,
@@ -927,14 +999,29 @@ class Context : public Diagnostics
     Optional<Class> initializer_class;
     Optional<Type> object;
     Optional<Class> va_list_class;
-    std::array<Optional<Function>, builtin_id_count> builtin_functions;
+    /* (in step with builtin_table) */
+    std::array<Optional<Function>, builtin_table.size()> builtin_functions;
+    LibraryNames library_names_made;
+    bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */
     OwnedArray<Function> builtin_overloads;
     /* std, declared for std::__va_list alone: a namespace-definition of
        std reveals it */
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
+    /* (mutable: a cache of the order the lowering's symbols ask in) */
+    mutable OwnedArray<DeclarationIndex> unit_numbers;
     uint32_t binaries = 0;
+
+  public:
+    /* [temp.spec]/6: "The usual access checking rules do not apply to names
+       in a declaration of an explicit instantiation or explicit
+       specialization, with the exception of names appearing in a function
+       body, default argument, base-clause, member-specification,
+       enumerator-list" */
+    bool access_exempt = false;
+
+  private:
     bool c_language = false;
     bool linkage_direct = false;
 };

@@ -6,6 +6,7 @@
 
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
+#include "name-lookup.h"
 
 #include <type_traits>
 
@@ -72,8 +73,7 @@ static_assert(!std::is_default_constructible_v<QualifiedRegion>);
 
 /* [basic.lookup.qual]/1: the declarations of a name in a region, an
    overload set among them; of a namespace with its inline namespace set
-   ([namespace.qual]/2), ported from the old analysis's lookup_in_namespace
-   (sema/basic/name-lookup.cpp) */
+   ([namespace.qual]/2) */
 class QualifiedNameRules
 {
   public:
@@ -85,7 +85,8 @@ class QualifiedNameRules
        set); empty when there are none ([namespace.qual]/3's error is the
        caller's: what it names differs, not_found_in) */
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
-                                  SyntaxElement at);
+                                  SyntaxElement at,
+                                  LookupFor which = LookupFor::Any);
 
   private:
     Context &context;

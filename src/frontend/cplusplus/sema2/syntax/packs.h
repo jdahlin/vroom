@@ -48,13 +48,16 @@ inline SyntaxElement id_expression_in(SyntaxElement written)
 {
     SyntaxElement at = written;
     while (!at.is_token() && !QualifiedId::accepts(at.kind()) &&
-           !SimpleTypeName::accepts(at.kind())) {
+           !SimpleTypeName::accepts(at.kind()) &&
+           !SimpleTemplateId::accepts(at.kind())) {
         SyntaxElement only;
+        uint32_t count = 0;
         for (SyntaxElement e : SyntaxRef(at).elements())
-            if (!only && !e.is(PreprocessingOpOrPunc::Ellipsis))
+            if (!e.is(PreprocessingOpOrPunc::Ellipsis) && count++ == 0)
                 only = e;
-        if (!only)
-            return written;
+        /* (a type-id `arg::Holder` is its specifier's two elements) */
+        if (count != 1)
+            return at;
         at = only;
     }
     return at;

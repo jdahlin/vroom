@@ -437,14 +437,15 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                 codegen_type_is_integer(c, ft->base) &&
                                 codegen_type_size(c, ft->base) == 4;
         a64_vir_context.tail =
-            !(ft->flags & cc::AstTypeFlagVariadic) && em_tail_caller_ok(e, s) &&
+            !(f->flags & vir::VirFunctionFlagVariadic) &&
+            em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
                 static_cast<uint8_t *>(memset(
                     a64_vir_thread_state_instance.low32, 0, f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
-            (ft->flags & cc::AstTypeFlagVariadic) && !CODEGEN_IS_DARWIN(c);
+            (f->flags & vir::VirFunctionFlagVariadic) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
@@ -564,7 +565,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                             codegen_type_is_integer(c, ft->base) &&
                             codegen_type_size(c, ft->base) == 4;
     a64_vir_context.tail =
-        !(ft->flags & cc::AstTypeFlagVariadic) && em_tail_caller_ok(e, s) &&
+        !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(
             e, f,
             static_cast<uint8_t *>(
@@ -599,7 +600,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->is_reachable = true;
     e->top_symbol = s;
     e->asm_statement_count = 0;
-    e->is_variadic = (ft->flags & cc::AstTypeFlagVariadic) != 0;
+    e->is_variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
     e->vir_failure_reason = nullptr;
     e->vir_try = true; /* efatal, eerror: back here */
     switch (VSETJMP(e->bail_jump)) {

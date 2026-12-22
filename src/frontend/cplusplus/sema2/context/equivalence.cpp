@@ -310,6 +310,13 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return equivalent(context, na->qualifier, nb->qualifier);
     }
+    /* [ext:clang_type_traits]: the same transformation of one type */
+    auto ta = a.as_transformation();
+    auto tb = b.as_transformation();
+    if (ta && tb && ta->which == tb->which)
+        return equivalent(context, ta->operand, tb->operand);
+    if (ta || tb)
+        return Equivalence::Different;
     auto ea = a.as_pack_expansion();
     auto eb = b.as_pack_expansion();
     if (ea && eb)

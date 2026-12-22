@@ -373,8 +373,7 @@ void SpecialMemberRules::declare_copy(Class of, CopyMember kind, bool deleted)
    /4 of the operators */
 void SpecialMemberRules::declare_copies(Class c)
 {
-    if (!c.is_defined() || Type::of_class(c).is_dependent() ||
-        !context.mark_copies_declared(c))
+    if (!c.is_defined() || c.is_pattern() || !context.mark_copies_declared(c))
         return;
     std::array<bool, 4> declared{};
     OwnedArray<Function> defaulted;

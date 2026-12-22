@@ -109,9 +109,16 @@ void Class::instantiate_from(Context &context, Class pattern,
     record.instantiation_pattern = pattern.index();
     if (arguments)
         record.instantiation_arguments = arguments->index();
+    /* (its template perhaps only declared when it was named) */
+    record.key = pattern.key();
     /* (a member the template lacks, every instantiation lacks) */
     record.member_refused = context.get_record(pattern).member_refused;
     record.member_initialized = context.get_record(pattern).member_initialized;
+}
+
+void Class::defined_with(Context &context, ClassKey key)
+{
+    mutable_record(context).key = key;
 }
 
 void Class::add_dependent_bases(

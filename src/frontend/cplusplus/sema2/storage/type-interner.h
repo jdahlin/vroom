@@ -127,6 +127,7 @@ class TypeInterner
             record.kind == CompoundKind::DependentName ||
             record.kind == CompoundKind::DependentDecltype ||
             record.kind == CompoundKind::PackExpansion ||
+            record.kind == CompoundKind::Transformation ||
             record.kind == CompoundKind::DependentBoundArray)
             return true;
         if (auto element = record.element.compound_record())

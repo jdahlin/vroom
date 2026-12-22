@@ -310,7 +310,9 @@ EnumerationDefinition::declare(Location id, Name name,
     /* [basic.scope.declarative]/4: no other declaration of the name in
        the scope it is declared in (clang: "redefinition of enumerator"
        of another enumerator) */
-    if (auto earlier = context.scope().find(name)) {
+    /* ([basic.scope.hiding]/2: it hides a class's or enumeration's) */
+    if (auto earlier = context.scope().find(name);
+        earlier && !earlier->as_class() && !earlier->as_enumeration()) {
         if (earlier->as_enumerator())
             return context.ill_formed(id, "basic.scope.declarative",
                                       "redefinition of enumerator '{}'", name);
@@ -612,6 +614,13 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
                                            promotion);
     Name name = context.name(head.name);
     auto previous = context.scope().find(name);
+    /* [basic.scope.hiding]/2: another name of the scope hides the
+       enumeration's */
+    if (previous && NameLookup::hides(*previous)) {
+        previous = none_value;
+        if (auto type = context.scope().class_or_enumeration(name))
+            previous = LookupEntry(*type).target();
+    }
     if (!previous)
         return context.declare_enumeration(where, name, head.scoped, *fixed,
                                            promotion);
@@ -764,14 +773,19 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
         auto region = nested_name_specifier(context, parts.nested);
         if (!region)
             return region.failure();
-        found = region->lookup(name);
+        auto looked_up = QualifiedNameRules(context).lookup(*region, name, id,
+                                                            LookupFor::Type);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->first();
         if (!found && using_enum)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "unknown type name {}", name);
         if (!found)
             return not_found_in(context, id, *region, "enum");
     } else {
-        auto looked_up = NameLookup(context).unqualified(name, id);
+        auto looked_up =
+            NameLookup(context, LookupFor::Type).unqualified(name, id);
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->first();
@@ -849,7 +863,8 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
         /* [namespace.udecl]/12: a using-declarator's target conflicts with
            another declaration of its name in the scope (clang's words; the
            same enumerator again is a redeclaration) */
-        if (auto earlier = context.scope().find(e.name())) {
+        auto earlier = context.scope().find(e.name());
+        if (earlier && !NameLookup::hides(e, *earlier)) {
             if (*earlier == e)
                 continue;
             Failed failed = context.ill_formed(

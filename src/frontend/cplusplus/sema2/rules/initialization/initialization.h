@@ -237,8 +237,9 @@ class InitializationRules
         const ScratchFrame<Expression> &arguments,
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
-  private:
     Checked use_default_constructor(Class c, Location at);
+
+  private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
     Checked complete(Type type);
     Analysed<Expression> designated_clause(SyntaxElement designation,

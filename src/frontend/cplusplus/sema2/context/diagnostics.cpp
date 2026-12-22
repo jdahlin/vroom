@@ -340,6 +340,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("...");
     } else if (type.as_dependent_decltype()) {
         out.append("decltype(<dependent>)");
+    } else if (auto made = type.as_transformation()) {
+        out.append(type_transformation_names[static_cast<size_t>(made->which)]);
+        out.append("(");
+        spell(d, out, made->operand, DiagnosticText());
+        out.append(")");
     } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
@@ -381,6 +386,10 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     }
     /* clang: an unnamed class or enumeration is "(unnamed struct at
        FILE:LINE:COL)" */
+    if (d.name() == Name(0) && d.as_namespace()) {
+        out.append("(anonymous namespace)");
+        return;
+    }
     if (d.name() == Name(0)) {
         const char *kind = "enum";
         if (auto class_ = d.as_class()) {

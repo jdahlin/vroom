@@ -179,6 +179,15 @@ void Specializations::instantiation(Variable v, Instantiation state)
         .instantiation = state;
 }
 
+void Specializations::instantiation(DataMember member, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage
+        .variables[storage.declarations[member.index()]
+                       .detail.variable_record()]
+        .instantiation = state;
+}
+
 void Specializations::explicitly(Function f, Explicitly declared)
 {
     Storage &storage = context.storage;

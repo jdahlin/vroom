@@ -76,7 +76,8 @@ Optional<Function> Evaluator::member_pointer_callee(Expression call,
     return f;
 }
 
-/* (the call's order is left to right here) */
+/* whether the left operand's evaluation has no effect the right one's could
+   see, nor the other way round */
 static bool order_free(Expression e)
 {
     Expression left = e;
@@ -105,6 +106,12 @@ static bool order_free(Expression e)
     }
 }
 
+/* [expr.ass]/1, where the order shows */
+static bool right_first(Expression e)
+{
+    return e.right_first() && !order_free(e);
+}
+
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
@@ -120,9 +127,6 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
             f = dynamic_overrider(e, *f, object);
         if (!f)
             return {};
-    } else if (e.right_first() && !order_free(e)) {
-        return unsupported(e, "an assignment operator's operands with side "
-                              "effects");
     } else if (e.kind() == ExpressionKind::IndirectCall) {
         Evaluated callee = prvalue(e.callee());
         if (!callee)
@@ -141,6 +145,15 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
        initialization asks a call's value) */
     if (folding())
         return violated(Violation::None, e);
+    /* [expr.ass]/1: "The right operand is sequenced before the left
+       operand" */
+    Optional<uint32_t> bound;
+    if (e.kind() == ExpressionKind::MemberCall && right_first(e) &&
+        f->constexpr_kind() != ConstexprKind::None) {
+        bound = memory.top();
+        if (!bind_parameters(e, *f))
+            return {};
+    }
     if (e.kind() == ExpressionKind::MemberCall) {
         Evaluated pointer = prvalue(e.object_pointer());
         if (!pointer)
@@ -161,7 +174,7 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
                 return {};
         }
     }
-    return invoke(e, *f, object, into, true);
+    return invoke(e, *f, object, into, true, bound);
 }
 
 /* [expr.call]/7: each parameter initialized with its argument, then each
@@ -173,6 +186,14 @@ bool Evaluator::bind_parameters(Expression call, Function f)
     ParameterList parameters = f.definition_parameters();
     Expression::Arguments passed = call.arguments();
     auto parameter = parameters.begin();
+    /* (an assignment's operator function: of two operands) */
+    if (passed.size() == 2 && parameters.size() == 2 && right_first(call)) {
+        Parameter left = *parameter;
+        ++parameter;
+        return bind_parameter(call, f, (*parameter).type,
+                              *std::next(passed.begin())) &&
+               bind_parameter(call, f, left.type, *passed.begin());
+    }
     for (Expression argument : passed) {
         if (parameter == parameters.end()) {
             /* (through an ellipsis: evaluated, and no va_arg reads it in a
@@ -181,28 +202,36 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                 return false;
             continue;
         }
-        Type type = (*parameter).type;
-        Evaluated made = make(argument.where(), type);
-        if (!made || !initialize(made.address(), type, argument))
+        if (!bind_parameter(call, f, (*parameter).type, argument))
             return false;
-        /* (a call of a nonnull function) */
-        if (f.is_nonnull() && type.as_pointer()) {
-            uint64_t given = 0;
-            memcpy(&given, view(made.address())->bytes, sizeof given);
-            if (!given)
-                return static_cast<bool>(
-                    stated(call, "null passed to a callee that requires a "
-                                 "non-null argument"));
-        }
-        seal(made.address(), type);
-        destroyed_later(made.address(), type);
         ++parameter;
     }
     return true;
 }
 
+bool Evaluator::bind_parameter(Expression call, Function f, Type type,
+                               Expression argument)
+{
+    Evaluated made = make(argument.where(), type);
+    if (!made || !initialize(made.address(), type, argument))
+        return false;
+    /* (a call of a nonnull function) */
+    if (f.is_nonnull() && type.as_pointer()) {
+        uint64_t given = 0;
+        memcpy(&given, view(made.address())->bytes, sizeof given);
+        if (!given)
+            return static_cast<bool>(
+                stated(call, "null passed to a callee that requires a "
+                             "non-null argument"));
+    }
+    seal(made.address(), type);
+    destroyed_later(made.address(), type);
+    return true;
+}
+
 Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
-                            ConstantAddress into, bool arguments)
+                            ConstantAddress into, bool arguments,
+                            Optional<uint32_t> bound)
 {
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
@@ -239,10 +268,12 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     if (++steps > step_limit)
         return out_of_steps();
     uint32_t first = memory.top();
+    if (bound)
+        first = *bound;
     ParameterList parameters = f.definition_parameters();
     uint32_t given = 0;
     if (arguments) {
-        if (!bind_parameters(call, f))
+        if (!bound && !bind_parameters(call, f))
             return {};
         given = std::min(call.arguments().size(), parameters.size());
     }
@@ -251,17 +282,24 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     /* (an argument's temporaries, which live until the call's
        full-expression ends, are between the parameters) */
     bool temporaries = memory.top() != first + given;
+    bool reversed = given == 2 && right_first(call);
+    /* (the first parameter is then the last made) */
+    uint32_t step = 1;
+    if (reversed)
+        step = ~0U;
     if (given) {
         Scope::Members variable = f.parameter_scope()->begin();
         uint32_t at = first;
+        if (reversed)
+            at = memory.top() - 1;
         for (Parameter declared : parameters) {
             while (memory[at].temporary)
-                at++;
+                at += step;
             if (declared.name) {
                 memory.name(at, (*variable).index());
                 ++variable;
             }
-            at++;
+            at += step;
         }
     }
     Flow flow;
@@ -286,10 +324,10 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         if (flow.jump == Jump::Failed && failure.violation != Violation::None) {
             /* (with temporaries between them, they are not in a row) */
             uint32_t shown = given;
-            if (temporaries)
+            if (temporaries || reversed)
                 shown = 0;
             failed_in(call, f, first, shown);
-            trace[trace.size() - 1].spelled &= !temporaries;
+            trace[trace.size() - 1].spelled &= !temporaries && !reversed;
         }
         if (!temporaries)
             flow = leave(first, flow);

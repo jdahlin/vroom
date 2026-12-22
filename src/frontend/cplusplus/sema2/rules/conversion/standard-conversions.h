@@ -59,6 +59,12 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FloatingIntegral:
     case ConversionKind::ToVoid:
     case ConversionKind::DerivedToBase:
+    /* (casts' alone, never ranked) */
+    case ConversionKind::BaseToDerived:
+    case ConversionKind::Pointer:
+    case ConversionKind::PointerFromVoid:
+    case ConversionKind::IntegralToPointer:
+    case ConversionKind::PointerToIntegral:
     case ConversionKind::MemberOfBase:
     case ConversionKind::MemberOfDerived:
         return ConversionRank::Conversion;

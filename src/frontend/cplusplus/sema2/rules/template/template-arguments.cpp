@@ -371,7 +371,8 @@ Checked DeclarationRules::template_argument(Template of, uint32_t i,
                                       "template argument for non-type "
                                       "template parameter must be an "
                                       "expression");
-        auto value = ExpressionRules(context).expression(argument);
+        /* ([over.over]/1.8: "a non-type template-parameter" is a target) */
+        auto value = ExpressionRules(context).operand_of_target(argument);
         if (!value)
             return value.failure();
         if (unknown) {

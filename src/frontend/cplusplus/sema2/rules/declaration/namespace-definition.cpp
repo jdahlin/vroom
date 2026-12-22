@@ -92,7 +92,8 @@ Analysed<Namespace> DeclarationRules::namespace_named(SyntaxElement identifier,
        the declarative region in which the named-namespace-definition
        appears."  [basic.scope.declarative]/4: no other entity of that
        name may be declared there */
-    if (context.scope().find(name))
+    if (context.scope().find(name) ||
+        context.scope().class_or_enumeration(name))
         return context.ill_formed(at, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
@@ -108,14 +109,13 @@ Optional<Namespace> DeclarationRules::previous_namespace(Scope region,
                                                          Name name)
 {
     if (auto found = region.find(name))
-        if (auto named = found->as_namespace())
+        if (auto named = found->as_namespace();
+            named && named->scope() == region)
             return named;
-    for (Declaration member : region)
-        if (auto inline_member = member.as_namespace())
-            if (inline_member->is_inline())
-                if (auto found =
-                        previous_namespace(inline_member->members(), name))
-                    return found;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        if (auto found = previous_namespace(inner->members(), name))
+            return found;
     return none_value;
 }
 

@@ -67,6 +67,8 @@ bool encodable(const Context &context, Type type)
         return encodable(context, name->qualifier);
     if (auto pattern = unqualified.as_pack_expansion())
         return encodable(context, *pattern);
+    if (auto made = unqualified.as_transformation())
+        return encodable(context, made->operand);
     if (auto operand = unqualified.as_dependent_decltype())
         return encodable(context, context.expression(*operand));
     return false;

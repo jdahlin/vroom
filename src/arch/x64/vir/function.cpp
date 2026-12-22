@@ -320,10 +320,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             break;
         }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
-    bool variadic = (T(e->compile_context,
-                       SymbolInfo::of(e->compile_context, sym, false).type)
-                         ->flags &
-                     cc::AstTypeFlagVariadic) != 0;
+    bool variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);

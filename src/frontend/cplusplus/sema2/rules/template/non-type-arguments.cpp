@@ -10,6 +10,7 @@
  * bits are the same.
  */
 #include "templates.h"
+#include "../overload/overloaded-address.h"
 #include "../../context/evaluation/subobject.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
@@ -289,6 +290,12 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
     if (value.is_type_dependent() || value.is_value_dependent() ||
         type.is_dependent())
         return TemplateArgument::of_expression(type, value.index());
+    if (OverloadedAddress::to_resolve(value, type)) {
+        auto chosen = OverloadedAddress(context).resolved(value, type);
+        if (!chosen)
+            return chosen.failure();
+        value = *chosen;
+    }
     Type to = type.unqualified();
     InitializationRules initialization(context);
     static constexpr const char *not_constant =

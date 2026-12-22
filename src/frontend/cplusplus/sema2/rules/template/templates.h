@@ -145,12 +145,25 @@ class TemplateRules
     declared_specialization(Template of, Type returns, ParameterList declared,
                             CheckedSpan<const TemplateArgument> specified,
                             Optional<SpecializationDeclared> own = {});
+    /* [temp.deduct.funcaddr]/1: the specialization of `of` whose type is
+       `target`'s, "using the function template's type as P and the
+       specified type as A" (no target: of the arguments specified alone,
+       [over.over]) */
+    Analysed<Optional<Function>>
+    addressed_specialization(Template of, Optional<FunctionType> target,
+                             CheckedSpan<const TemplateArgument> specified);
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
-    /* ... or at the end of the translation unit (define_used) */
-    Checked use(Function used);
+    void use_compared(Function comparison);
+    /* [class.mem]/10: the default member initializer of a specialization's
+       member, used by an initialization: made now from the template's */
+    Checked member_initializer(DataMember member);
+    /* ... or at the end of the translation unit (define_used); used
+       `at`, which an ill-formed definition's note names */
+    Checked use(Function used, Location at);
+    Checked define_at(Function used, Location at);
     void define_used();
     /* [temp.inst]/11: the destructors and virtual functions of the class template
        specializations the program makes objects of */
@@ -257,7 +270,12 @@ class TemplateRules
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
        of `count` arguments */
-    bool at_least_as_specialized(Template a, Template b, uint32_t count);
+    bool at_least_as_specialized(Template a, Template b, uint32_t count,
+                                 bool reversed = false);
+    /* [temp.func.order]/3: the types ordering compares, a member's object
+       parameter first when `with_object` */
+    void ordered_parameters(Template of, bool with_object, bool reversed,
+                            ScratchFrame<Type> &types);
     /* [temp.over.link]/5 (equivalence.cpp) */
     Equivalence equivalent(Type a, Type b);
     Equivalence equivalent(Expression a, Expression b);
@@ -277,9 +295,14 @@ class TemplateRules
     /* [temp.func.order]/2: whether the function template `a` is more
        specialized than `b` for a call of `count` arguments: by its types,
        then by its constraints */
-    bool more_specialized(Template a, Template b, uint32_t count);
-    /* (... for no call, the whole function types) */
+    /* (whole_type: for no call; [temp.deduct.partial]/3.3: "In other
+       contexts the function template's function type is used", the return
+       types compared too) */
     static constexpr uint32_t whole_type = UINT32_MAX;
+    /* (`reversed`: one of the two is a synthesized candidate with reversed
+       order of parameters, [over.match.oper]/3.4) */
+    bool more_specialized(Template a, Template b, uint32_t count,
+                          bool reversed = false);
 
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization, or of its member class: the class's arguments, and
@@ -443,6 +466,8 @@ class TemplateRules
                                ScratchFrame<Deduced> &deduced);
     bool order_parameter(Type parameter, Type argument,
                          ScratchFrame<Deduced> &deduced);
+    bool deduce_from_overloads(Type parameter, Expression set,
+                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
     bool deduce_argument(TemplateArgument p, TemplateArgument a,
                          ScratchFrame<Deduced> &deduced);
@@ -675,6 +700,15 @@ class Substitution
   private:
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
+    [[gnu::noinline]] Analysed<Expression> overload_set(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    variable_template_id(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    statement_expression(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    of_operands(Expression pattern, const ScratchFrame<Expression> &substituted,
+                bool changed);
     Analysed<Expression> scoped_name(Expression pattern);
     Analysed<Optional<Expression>> scoped_member_address(Location at,
                                                          Expression named);

@@ -127,6 +127,8 @@ class Class : public Declaration
     Explicitly explicitly() const;
     /* [class.friend]/1: `d` is a friend of it */
     bool is_friend(Declaration d) const;
+    /* a friend is a specialization of the class template of pattern `c` */
+    bool befriends_specialization_of(Class c) const;
     /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
        Context::next_hidden_friend) */
     Optional<FriendIndex> first_friend() const;
@@ -291,6 +293,9 @@ class Class : public Declaration
     void record_layout(Context &context, const LaidOutClass &laid_out);
     void instantiate_from(Context &context, Class pattern,
                           Optional<Specialization> arguments);
+    /* [temp.expl.spec]/5: the class-key of an explicit specialization's
+       definition, of a class named before it */
+    void defined_with(Context &context, ClassKey key);
     /* [temp.dep.type]: a pattern's dependent bases, one run */
     void
     add_dependent_bases(Context &context,
@@ -361,6 +366,10 @@ class DataMember : public Declaration
     uint8_t bit_shift() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [temp.inst]/3: of a specialization's member, whether it is still its
+       template's (Used), made when an initialization first uses it
+       (TemplateRules::member_initializer) */
+    Instantiation initializer_instantiation() const;
     /* [dcl.array]/1: its type with every array bound taken off: what each
        of its elements is (its type itself when not an array) */
     Type element_type() const;

@@ -176,6 +176,36 @@ struct StoredType {
     }
 };
 
+/* [ext:clang_type_traits]: clang's type transformations, and the keywords
+   that spell them, in step */
+enum class TypeTransformation : uint8_t {
+    RemoveCv,
+    RemoveConst,
+    RemoveVolatile,
+    RemoveRestrict,
+    RemoveCvref,
+    RemoveReference,
+    RemovePointer,
+    RemoveExtent,
+    RemoveAllExtents,
+    AddPointer,
+    AddLvalueReference,
+    AddRvalueReference,
+    Decay,
+    MakeSigned,
+    MakeUnsigned,
+    UnderlyingType,
+};
+inline constexpr std::array type_transformation_names{
+    "__remove_cv",       "__remove_const",         "__remove_volatile",
+    "__remove_restrict", "__remove_cvref",         "__remove_reference_t",
+    "__remove_pointer",  "__remove_extent",        "__remove_all_extents",
+    "__add_pointer",     "__add_lvalue_reference", "__add_rvalue_reference",
+    "__decay",           "__make_signed",          "__make_unsigned",
+    "__underlying_type"};
+static_assert(type_transformation_names.size() ==
+              static_cast<size_t>(TypeTransformation::UnderlyingType) + 1);
+
 /* [basic.compound]/1: the kinds of compound type interned so far */
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
@@ -231,6 +261,9 @@ enum class CompoundKind : uint8_t {
     /* [temp.variadic]/5: a pack expansion, `element` its pattern: a
        function parameter pack's type ([dcl.fct]/21) */
     PackExpansion,
+    /* [ext:clang_type_traits]: a type transformation of the dependent type
+       `element`, `bound` which (TypeTransformation) */
+    Transformation,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -331,6 +364,11 @@ class Type
     /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
     static Type pack_expansion(Storage &storage, Type pattern);
     Optional<Type> as_pack_expansion() const;
+    /* [ext:clang_type_traits]: __remove_cv(T), ... of a dependent T */
+    static Type transformation(Storage &storage, TypeTransformation which,
+                               Type operand);
+    struct TransformationParts;
+    Optional<TransformationParts> as_transformation() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
@@ -848,6 +886,10 @@ constexpr bool Type::is_scalar() const
     return as_pointer() || as_member_pointer();
 }
 
+struct Type::TransformationParts {
+    Type operand;
+    TypeTransformation which = TypeTransformation::RemoveCv;
+};
 /* the parts of a DependentName type */
 struct Type::DependentNameParts {
     Type qualifier;

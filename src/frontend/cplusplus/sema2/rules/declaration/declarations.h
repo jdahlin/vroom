@@ -327,6 +327,8 @@ class DeclarationRules
     };
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
+    Checked using_directive(UsingDirective written);
+    Checked namespace_alias_definition(NamespaceAliasDefinition written);
     /* ... in a member-specification */
     Checked member_using_declaration(UsingDeclaration written,
                                      MemberAccessGiven access);
@@ -626,6 +628,7 @@ class DeclarationRules
                                           Function function, bool redeclared);
     /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
        its class */
+    Analysed<Function> defaulted_comparison(Function function);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
                                             Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */
@@ -644,6 +647,18 @@ class DeclarationRules
        declared in the current scope of a specialization */
 
   private:
+    /* [namespace.udir], [namespace.alias], [namespace.unnamed]
+       (using-directive.cpp) */
+    Analysed<Namespace> namespace_name(NestedNameSpecifier qualifier,
+                                       SyntaxElement identifier);
+    void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
+    /* [basic.link]/6: the member of the innermost enclosing namespace a
+       block-scope declaration names (block-declaration.cpp) */
+    Analysed<Function> block_function(const DeclaratorMeaning &meaning,
+                                      Type returns,
+                                      const DeclSpecifiers &specifiers);
+    Analysed<Variable> block_variable(SyntaxElement id, Type type);
+    Checked block_name(SyntaxElement id, Declaration entity);
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */
     Analysed<Namespace> namespace_named(SyntaxElement identifier, bool inline_);
@@ -673,8 +688,11 @@ class DeclarationRules
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
                                            AttributeEffects &effects);
-    Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
-                                     bool declaration_alone);
+    Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                    bool declaration_alone);
+    Analysed<Optional<Type>>
+    elaborated_class_found(syntax::ElaboratedClassSpecifier written,
+                           ClassKey key);
     /* [dcl.enum]: the enumeration an enum-specifier defines, an
        opaque-enum-declaration declares or an elaborated-enum-specifier
        names */

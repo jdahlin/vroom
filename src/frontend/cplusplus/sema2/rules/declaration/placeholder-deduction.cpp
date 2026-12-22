@@ -11,6 +11,7 @@
  * that depends on a template parameter is refused.
  */
 #include "declarations.h"
+#include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -90,7 +91,10 @@ Analysed<Expression> DeclarationRules::placeholder_initializer(
             });
     if (!written)
         return written.failure();
-    return InitializationRules(context).clause(*written);
+    auto analysed = InitializationRules(context).clause(*written);
+    if (!analysed)
+        return analysed;
+    return OverloadedAddress(context).settled(*analysed);
 }
 
 /* [temp.deduct.call]/2: "If P is not a reference type: If A is an array
@@ -144,6 +148,13 @@ static Optional<Type> placeholder_part(Context &context, Type p, Type a)
             return none_value;
         return placeholder_part(context, array->element(), from->element());
     }
+    if (auto member = p.as_member_pointer()) {
+        auto from = a.as_member_pointer();
+        if (!from || !(from->class_type() == member->class_type()))
+            return none_value;
+        return placeholder_part(context, member->member_type(),
+                                from->member_type());
+    }
     auto function = p.as_function_type();
     auto from = a.as_function_type();
     if (!function || !from)
@@ -174,8 +185,16 @@ static Type replaced(Context &context, Location at, Type p, Type u)
             return context.array_of(element, array->bound());
         return context.array_of(element, none_value);
     }
+    if (auto member = p.as_member_pointer())
+        return context.qualified(
+            context.member_pointer_to(
+                member->class_type(),
+                replaced(context, at, member->member_type(), u)),
+            p.qualifiers());
     FunctionType function = *p.as_function_type();
     FunctionParameters list = context.parameters_start();
+    list.object_cv = function.qualifiers().cv;
+    list.object_ref = function.qualifiers().ref;
     list.variadic = function.is_variadic();
     list.non_throwing = function.is_noexcept();
     for (Type parameter : function.parameter_types())

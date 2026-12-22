@@ -17,6 +17,14 @@
 namespace cplusplus::sema2
 {
 
+static Failed no_class_template(Context &context, SyntaxElement written)
+{
+    return context.ill_formed(written, "temp.arg.template",
+                              "template argument for template template "
+                              "parameter must be a class template or type "
+                              "alias template");
+}
+
 /* [temp.arg.template]/1: "A template-argument for a template
    template-parameter shall be the name of a class template or an alias
    template, expressed as id-expression." */
@@ -35,9 +43,11 @@ DeclarationRules::template_template_argument(SyntaxElement written)
             return context.not_yet(name, "lex.name",
                                    "a builtin template of the "
                                    "implementation");
-    } else if (!name.is_token()) {
+    } else if (!name.is_token() && !SimpleTemplateId::accepts(name.kind())) {
         auto [nested, identifier] = syntax::qualified_name(name);
-        if (!nested || !identifier)
+        if (!nested)
+            return no_class_template(context, written);
+        if (!identifier)
             return context.not_yet(written, "temp.arg.template",
                                    "this template template-argument");
         auto region = qualifier(context, NestedNameSpecifier(nested));
@@ -61,10 +71,7 @@ DeclarationRules::template_template_argument(SyntaxElement written)
     if (!of || of->is_concept() ||
         (of->templated() != DeclarationKind::Class &&
          of->templated() != DeclarationKind::TypeAlias))
-        return context.ill_formed(written, "temp.arg.template",
-                                  "template argument for template template "
-                                  "parameter must be a class template or "
-                                  "type alias template");
+        return no_class_template(context, written);
     return *of;
 }
 
