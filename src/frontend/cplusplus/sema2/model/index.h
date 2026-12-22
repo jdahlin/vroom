@@ -22,6 +22,7 @@ template <typename I, typename Record> class Table;
 class DeclarationDetail;
 template <typename Declared> class RegionNames;
 class TypeInterner;
+struct TemplateArgument;
 class ConstantAddress;
 
 template <typename Tag> class Index
@@ -61,6 +62,7 @@ template <typename Tag> class Index
     template <typename Declared> friend class RegionNames;
     friend class TypeInterner;
     friend class SpecializationKeys;
+    friend struct TemplateArgument;
     friend struct MemberPointerValue;
     friend class ConstantAddress;
     template <typename T> friend class cplusplus::Optional;
@@ -101,6 +103,8 @@ struct DependentBaseTag;
 using DependentBaseIndex = Index<DependentBaseTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
+struct ObligationTag;
+using ObligationIndex = Index<ObligationTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
@@ -127,6 +131,7 @@ template <> inline constexpr bool made_in_runs<BaseTag> = true;
 template <> inline constexpr bool made_in_runs<AssemblyPartTag> = true;
 template <> inline constexpr bool made_in_runs<DependentBaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
+template <> inline constexpr bool made_in_runs<ObligationTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;

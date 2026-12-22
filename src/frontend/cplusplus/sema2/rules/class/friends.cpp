@@ -248,141 +248,6 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
         Function(*chosen).mark_inline(context);
     Function(*chosen).add_symbol_attributes(context, meaning->effects.symbol);
 }
-
-void DeclarationRules::friend_class_template(
-    syntax::DeclSpecifierSeq specifiers,
-    const ScratchFrame<TemplateParameter> &parameters)
-{
-    Optional<syntax::ElaboratedClassSpecifier> elaborated;
-    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers))
-        if (!specifier.is_token() &&
-            syntax::ElaboratedClassSpecifier::accepts(specifier.kind()))
-            elaborated = syntax::ElaboratedClassSpecifier(specifier);
-    if (!elaborated || !elaborated->identifier() ||
-        elaborated->nested_name_specifier() ||
-        elaborated->simple_template_id()) {
-        context.not_yet(specifiers, "temp.friend",
-                        "this friend template declaration");
-        return;
-    }
-    record_friend_template(context.name(elaborated->identifier()),
-                           context.location(elaborated->identifier()),
-                           DeclarationKind::Class, parameters);
-}
-
-/* [temp.friend]/1: a friend template that is no definition: its name is
-   recorded, the friendship of whatever template of the namespace has it
-   (Class::is_friend); no lookup finds it ([namespace.memdef]/3) */
-void DeclarationRules::record_friend_template(
-    Name name, Location at, DeclarationKind templated,
-    const ScratchFrame<TemplateParameter> &parameters)
-{
-    Class befriending = *context.scope().enclosing()->owner()->as_class();
-    context.befriend(befriending, context.declare_hidden_template(
-                                      befriended_scope(context.scope()), at,
-                                      name, templated, parameters));
-}
-
-Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
-    const DeclaratorMeaning &meaning, Optional<Scope> region,
-    const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints, const DeclSpecifiers &specifiers,
-    bool definition)
-{
-    Class befriending = *context.scope().enclosing()->owner()->as_class();
-    Scope target = befriended_scope(context.scope());
-    Name name = declared_name(meaning.id);
-    /* [temp.friend]/1: a function template of the class or namespace it
-       names (of a class template's member, `friend void A<T>::f();`, not
-       analysed yet) */
-    if (region) {
-        if (befriending.scope().is_template_parameters()) {
-            context.drop_parameters(meaning.parameters);
-            context.not_yet(meaning.id, "temp.friend",
-                            "a friend template naming a member in a class "
-                            "template");
-            return none_value;
-        }
-        if (definition && region->owner()) {
-            context.drop_parameters(meaning.parameters);
-            context.ill_formed(meaning.id, "class.friend",
-                               "friend function definition cannot be "
-                               "qualified with '{}::'",
-                               *region->owner());
-            return none_value;
-        }
-        auto found = NameLookup(context).in_scope(*region, name, meaning.id);
-        if (!found)
-            return none_value;
-        Optional<Template> matched;
-        for (Declaration d : *found) {
-            auto t = d.as_template();
-            if (!t || t->templated() != DeclarationKind::Function)
-                continue;
-            Equivalence same = equivalent_function_template(
-                *t, meaning, parameters, constraints);
-            if (same == Equivalence::Unknown) {
-                context.drop_parameters(meaning.parameters);
-                context.not_yet(meaning.id, "temp.over.link",
-                                "a friend template whose signature has this "
-                                "dependent expression");
-                return none_value;
-            }
-            if (same == Equivalence::Same)
-                matched = t;
-        }
-        context.drop_parameters(meaning.parameters);
-        EnteredScope in(context, *region);
-        if (matched)
-            context.befriend(befriending, *matched);
-        else
-            (void)unmatched_friend(meaning.id, name);
-        return none_value;
-    }
-    /* [temp.friend]/9: one whose constraint depends on the enclosing
-       template's parameters must be a definition: not checked yet */
-    if (!definition && constraints.joined &&
-        befriending.scope().is_template_parameters()) {
-        context.drop_parameters(meaning.parameters);
-        context.not_yet(meaning.id, "temp.friend",
-                        "a constrained friend template of a class template");
-        return none_value;
-    }
-    if (!definition) {
-        context.drop_parameters(meaning.parameters);
-        record_friend_template(name, context.location(meaning.id),
-                               DeclarationKind::Function, parameters);
-        return none_value;
-    }
-    /* [temp.friend]/2: a definition: a template of the namespace, hidden
-       ([namespace.memdef]/3).  One of a class template's ([temp.friend]/4)
-       and one of a declared template are not analysed yet */
-    Optional<FriendIndex> cursor = befriending.first_friend();
-    if (befriending.scope().is_template_parameters() ||
-        context.lookup_in(target, name).begin() != LookupResult().end() ||
-        context.next_hidden_friend(name, cursor)) {
-        context.drop_parameters(meaning.parameters);
-        context.not_yet(meaning.id, "temp.friend",
-                        "this friend function template definition");
-        return none_value;
-    }
-    Template declared = context.declare_hidden_template(
-        target, context.location(meaning.id), name, DeclarationKind::Function,
-        parameters);
-    declared.constrain(context, constraints);
-    context.redeclare_template(declared, parameters, true);
-    context.collecting_obligations = false;
-    context.set_obligations(declared);
-    Function pattern =
-        function_pattern(declared, meaning, specifiers.constexpr_.kind, true);
-    pattern.mark_inline(context);
-    pattern.mark_befriended_pattern(context);
-    context.befriend(befriending, declared);
-    return MemberFunctionBody{.function = pattern,
-                              .parameters = meaning.parameters,
-                              .body = syntax::FunctionBody()};
-}
-
 /* [class.friend]/5: "When a friend declaration refers to an overloaded
    name or operator, only the function specified by the parameter types
    becomes a friend"; [namespace.memdef]/3: a function not declared before
@@ -408,12 +273,35 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         return context.not_yet(id, "class.free",
                                "a friend allocation function");
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, false, false);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, false, false);
             !checked)
             return checked.failure();
     Scope target = befriended_scope(context.scope());
     Optional<Function> earlier;
+    /* [temp.friend]/9: "A non-template friend declaration with a
+       requires-clause shall be a definition"; "Such a constrained friend
+       function ... does not declare the same function ... as a declaration
+       in any other scope" */
+    if (meaning.trailing_requires_clause) {
+        for (Optional<FriendIndex> f = befriending.first_friend(); f;) {
+            Optional<Function> other = context.next_friend(f).as_function();
+            if (!other || !(other->name() == name) ||
+                !(other->parameters() == parameters))
+                continue;
+            auto same = same_constraint(*other, meaning);
+            if (!same)
+                return same.failure();
+            if (*same)
+                return *other;
+        }
+        Function declared = context.declare_hidden_function(
+            target, context.location(id), name, meaning.type,
+            meaning.parameters, flags.constexpr_.kind);
+        declared.constrain(context, *meaning.trailing_requires_clause);
+        context.befriend(befriending, declared);
+        return declared;
+    }
     for (Declaration previous : context.lookup_in(target, name))
         if (auto function = previous.as_function();
             function && function->parameters() == parameters)

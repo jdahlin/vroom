@@ -36,15 +36,28 @@ class OverloadedAddress
     /* [over.over] with no target: a template-id that "identifies a single
        function template specialization" is that one; any other set stays */
     Analysed<Expression> alone(Expression set);
+    /* `e`, of a set the one it identifies, where no target can come */
+    Analysed<Expression> settled(Expression e)
+    {
+        if (e.kind() != ExpressionKind::OverloadSet || e.is_type_dependent())
+            return e;
+        return without_target(e);
+    }
+    /* ... where none can come: any other set is an error */
+    Analysed<Expression> without_target(Expression set);
+    /* the specialization a template-id identifies, a pack its explicit
+       arguments alone ([temp.arg.explicit]/4); any other set stays */
+    Analysed<Expression> single_specialization(Expression set);
     /* /1: & before the set */
     Analysed<Expression> with_address(Location at, Expression set);
     /* [conv.fctptr]/1, [dcl.init.ref]/4: a function of type `from` is one
        of type `to`: the same, or but for `from`'s noexcept */
     bool compatible(Type from, Type to);
-    /* a set where no target chooses of it */
-    [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
 
   private:
+    Analysed<Expression> most_constrained(Expression set);
+    /* a set where no target chooses of it */
+    [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
     /* the function type a target of that type asks for */
     static Optional<FunctionType> function_of(Type target);
     /* the set's explicit arguments */

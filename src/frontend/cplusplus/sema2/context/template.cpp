@@ -23,6 +23,12 @@ void Template::set_pattern(Context &context, Declaration pattern) const
     record.pattern = pattern.index();
 }
 
+void Template::define_by(Context &context, Template friend_) const
+{
+    auto &record = mutable_record(context);
+    record.defined_by = friend_.index();
+}
+
 void Template::mark_concept(Context &context) const
 {
     auto &record = mutable_record(context);
@@ -39,6 +45,79 @@ void Template::constrain(Context &context,
         record.requires_clause = head.requires_clause->index();
     if (head.trailing)
         record.trailing_requires_clause = head.trailing->index();
+}
+
+void Template::mark_guide_of(Context &context, Declaration constructor) const
+{
+    mutable_record(context).guide_of = constructor.index();
+}
+
+void Context::add_guide(Template of, Declaration guide, GuideKind kind)
+{
+    Storage::TemplateRecord &record = get_record(of);
+    guides.append(
+        {.declared = guide.index(), .kind = kind, .earlier = record.guides});
+    record.guides = guides.size();
+}
+
+bool Context::begin_implicit_guides(Template of)
+{
+    Storage::TemplateRecord &record = get_record(of);
+    bool begun = record.implicit_guides;
+    record.implicit_guides = true;
+    return !begun;
+}
+
+uint32_t Context::last_guide(Template of)
+{
+    return get_record(of).guides;
+}
+
+/* [temp.dep.type]/1, /7.1: whether `type`, itself not dependent in the
+   model, is made of a class of the current instantiation */
+static bool of_current_instantiation(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return of_current_instantiation(pointer->pointee());
+    if (auto reference = type.as_reference())
+        return of_current_instantiation(reference->referred());
+    if (auto array = type.as_array())
+        return of_current_instantiation(array->element());
+    if (auto pointer = type.as_member_pointer())
+        return of_current_instantiation(pointer->class_type()) ||
+               of_current_instantiation(pointer->member_type());
+    if (auto function = type.as_function_type()) {
+        bool found = of_current_instantiation(function->return_type());
+        for (Type parameter : function->parameter_types())
+            found = found || of_current_instantiation(parameter);
+        return found;
+    }
+    /* (a closure type of an instantiation is in the template's scope) */
+    auto c = type.as_class();
+    return c && c->is_pattern();
+}
+
+bool Context::is_dependent(const TemplateArgument &argument) const
+{
+    if (argument.expansion)
+        return true;
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        return bound_type(argument.type).is_dependent() ||
+               of_current_instantiation(bound_type(argument.type));
+    case TemplateArgumentKind::Value:
+        return false;
+    case TemplateArgumentKind::Expression:
+        return true;
+    case TemplateArgumentKind::Template:
+        return named_template(argument).parameter_position().has_value();
+    case TemplateArgumentKind::Pack:
+        break;
+    }
+    bool dependent = false;
+    for (TemplateArgument element : elements(argument).arguments())
+        dependent = dependent || is_dependent(element);
+    return dependent;
 }
 
 } // namespace cplusplus::sema2

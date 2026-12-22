@@ -125,10 +125,13 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
 }
 
-void Class::instantiate_from(Context &context, Class pattern)
+void Class::instantiate_from(Context &context, Class pattern,
+                             Optional<Specialization> arguments)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    if (arguments)
+        record.instantiation_arguments = arguments->index();
     /* (its template perhaps only declared when it was named) */
     record.key = pattern.key();
     /* (a member the template lacks, every instantiation lacks) */

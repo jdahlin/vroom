@@ -218,6 +218,7 @@ class InitializationRules
     Analysed<Expression> clause(SyntaxElement written);
     /* [support.initlist]: E of std::initializer_list<E> */
     Optional<Type> initializer_list_element(Type type) const;
+    bool is_initializer_list(Template of) const;
     /* [dcl.init]/7: an object of type `type`, a class's or an array's */
     Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
                                                       Location at, Type type);
@@ -270,8 +271,9 @@ class InitializationRules
         const ScratchFrame<Expression> &arguments,
         const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
-  private:
     Checked use_default_constructor(Class c, Location at);
+
+  private:
     /* [temp.inst]/2: the class `type` is (of) needs to be complete */
     Checked complete(Type type);
     Analysed<Expression> designated_clause(SyntaxElement designation,
@@ -346,6 +348,7 @@ class InitializationRules
        after); refused only where whether `source` is a constant
        expression decides and is not known */
     Checked check_narrowing(Type destination, Expression source);
+    Checked narrowing_failed(Failed failed);
     /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
        what is initialized */
     [[gnu::cold, gnu::noinline]] Failed excess_elements(Location at);

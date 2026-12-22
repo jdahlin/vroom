@@ -67,6 +67,12 @@ class Name
     {
         return static_cast<PreprocessingOpOrPunc>(identifier & 0xff);
     }
+    /* an identifier's own: of no special member or operator function */
+    constexpr bool is_identifier() const
+    {
+        return (identifier & (constructor_bit | destructor_bit | operator_bit |
+                              conversion_bit | allocation_bit)) == 0;
+    }
     /* [basic.stc.dynamic]/2: the names of the allocation and deallocation
        functions, operator new and operator delete, and of the arrays'
        operator new[] and operator delete[] */

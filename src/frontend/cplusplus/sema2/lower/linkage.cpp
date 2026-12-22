@@ -2,6 +2,7 @@
  * linkage.cpp: which symbols are local to the object file, see linkage.h.
  */
 #include "linkage.h"
+#include "../storage/constant-address.h"
 #include "../context/context.h"
 #include "../model/class.h"
 #include "../model/closure.h"
@@ -22,7 +23,9 @@ struct LocalNames {
 
     bool entity(Declaration of);
     bool local_type(Type type);
-    bool local_arguments(Optional<Specialization> specialization);
+    bool local_argument(Specialization of, uint32_t i);
+    bool local_arguments(Specialization of);
+    bool local_specialization(Optional<Specialization> specialization);
     bool local_closure(Closure closure);
 };
 
@@ -48,15 +51,49 @@ bool LocalNames::local_type(Type type)
     return false;
 }
 
-bool LocalNames::local_arguments(Optional<Specialization> specialization)
+/* ([impl.clang]: the least linkage of a specialization's arguments) */
+bool LocalNames::local_argument(Specialization of, uint32_t i)
 {
-    if (!specialization)
-        return false;
-    for (uint32_t i = 0; i < specialization->argument_count(); i++)
-        if (specialization->argument(i).kind == TemplateArgumentKind::Type &&
-            local_type(specialization->argument_type(i)))
+    TemplateArgument argument = of.argument(i);
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        return local_type(of.argument_type(i));
+    case TemplateArgumentKind::Value: {
+        Type type = of.argument_type(i);
+        if (type.as_enumeration())
+            return local_type(type);
+        if (!type.as_pointer() && !type.as_reference())
+            return false;
+        ConstantAddress address = ConstantAddress::from_value(argument.value());
+        if (address.base() != ConstantAddress::Base::Variable &&
+            address.base() != ConstantAddress::Base::Function)
+            return false;
+        return entity(of.argument_referent(i));
+    }
+    case TemplateArgumentKind::Template:
+        return entity(of.argument_template(i));
+    case TemplateArgumentKind::Pack:
+        return local_arguments(of.elements(i));
+    case TemplateArgumentKind::Expression:
+        break;
+    }
+    return false;
+}
+
+bool LocalNames::local_arguments(Specialization of)
+{
+    for (uint32_t i = 0; i < of.argument_count(); i++)
+        if (local_argument(of, i))
             return true;
     return false;
+}
+
+/* a specialization of a template, or with an argument, of this translation
+   unit alone */
+bool LocalNames::local_specialization(Optional<Specialization> specialization)
+{
+    return specialization &&
+           (local_arguments(*specialization) || entity(specialization->of()));
 }
 
 /* [abi:closure-types]: a closure type the units do not name alike, or of a
@@ -70,10 +107,10 @@ bool LocalNames::local_closure(Closure closure)
     if (in.has_internal_linkage())
         return true;
     if (auto function = in.as_function())
-        if (local_arguments(function->specialization()))
+        if (local_specialization(function->specialization()))
             return true;
     if (auto variable = in.as_variable())
-        if (local_arguments(variable->specialization()))
+        if (local_specialization(variable->specialization()))
             return true;
     auto owner = in.scope().owner();
     return owner && owner->as_class() && entity(*owner);
@@ -112,7 +149,7 @@ bool LocalNames::entity(Declaration of)
            typedef-name for linkage purposes, has no linkage */
         if (class_->name() == Name(0) && in.kind() == ScopeKind::Namespace)
             return true;
-        if (local_arguments(class_->specialization()))
+        if (local_specialization(class_->specialization()))
             return true;
     }
     /* [basic.link]/8: a class or enumeration of a block has no linkage */
@@ -124,7 +161,7 @@ bool LocalNames::entity(Declaration of)
         in.kind() == ScopeKind::Namespace)
         return true;
     if (auto function = of.as_function()) {
-        if (local_arguments(function->specialization()))
+        if (local_specialization(function->specialization()))
             return true;
         /* (a deduced one may be a class of the function itself: [impl.clang],
            no part of what names it) */
@@ -136,7 +173,7 @@ bool LocalNames::entity(Declaration of)
                 return true;
     }
     if (auto variable = of.as_variable();
-        variable && (local_arguments(variable->specialization()) ||
+        variable && (local_specialization(variable->specialization()) ||
                      local_type(variable->type())))
         return true;
     return owner && owner->as_class() && entity(*owner);

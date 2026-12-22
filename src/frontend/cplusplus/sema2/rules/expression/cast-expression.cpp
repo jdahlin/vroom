@@ -119,7 +119,12 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
 {
     /* [temp.dep.expr]/3: a cast to a dependent type, or of a
        type-dependent operand, is made at instantiation */
-    if (to.is_dependent() || operand.is_type_dependent()) {
+    /* ([temp.dep]/3: a dependent base may have the conversion function) */
+    auto from_class = operand.type().as_class();
+    bool unknown_bases = from_class && from_class->is_pattern() &&
+                         from_class->dependent_base_count() != 0 &&
+                         !to.is_void() && !to.as_reference();
+    if (to.is_dependent() || operand.is_type_dependent() || unknown_bases) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
@@ -358,6 +363,7 @@ ExpressionRules::named_cast(PostfixOperation at,
     return explicit_conversion(at, *to, *operand, kinds);
 }
 
+/* whether `here` is within a template-declaration ([temp.res]) */
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
    specified type whose result object is direct-initialized ([dcl.init])
    with the initializer.": T{...}, list-initialization ([dcl.init.list]) */
@@ -365,14 +371,19 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                                                              SyntaxElement type,
                                                              SyntaxElement list)
 {
-    auto to = DeclarationRules(context).simple_type_specifier(type);
+    auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return to.failure();
     if (to->is_void())
         return context.not_yet(at, "expr.type.conv", "void{}");
-    if (Checked made = TemplateRules(context).complete(*to); !made)
+    if (Checked made =
+            TemplateRules(context).complete(*to, context.location(at));
+        !made)
         return made.failure();
-    if (auto c = to->as_class(); c && !to->is_complete()) {
+    /* (a member class of a class template may be defined after it,
+       [temp.mem.class]/1: each specialization's is asked) */
+    if (auto c = to->as_class();
+        c && !to->is_complete() && !Declaration(*c).is_pattern()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",
@@ -381,8 +392,15 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
-    return initialization.of_type(
-        initialization.list_initialize(*to, BracedInitList(list)), *to);
+    auto clauses = initialization.clause(list);
+    if (!clauses)
+        return clauses.failure();
+    uint32_t count = clauses->operand_count();
+    auto made = initialization.of_type(
+        initialization.list_initialize(*to, *clauses, false), *to);
+    if (made)
+        context.braced(*made, count);
+    return made;
 }
 
 /* [ext:gnu_compound_literals]: ( T ) { ... }: "In C++, a compound literal
@@ -418,18 +436,18 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                                                       SyntaxElement type,
                                                       SyntaxElement list)
 {
-    auto to = DeclarationRules(context).simple_type_specifier(type);
+    auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return to.failure();
     ScratchFrame<SyntaxElement> arguments(context.scratch);
     syntax::expression_list_items(list, &arguments);
+    bool expands = false;
     for (SyntaxElement argument : arguments)
-        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
-            return context.not_yet(argument, "temp.variadic",
-                                   "a pack expansion");
+        expands = expands || argument.is(PreprocessingOpOrPunc::Ellipsis);
     /* [temp.dep.expr]/3: T(...) of a dependent T other than one
        expression's cast, made at instantiation */
-    if (to->is_dependent() && arguments.size() != 1) {
+    if (expands || (to->is_dependent() && !to->as_deduced_class() &&
+                    arguments.size() != 1)) {
         ScratchFrame<Expression> values(context.scratch);
         if (Checked analysed = call_arguments(arguments, &values); !analysed)
             return analysed.failure();
@@ -440,9 +458,14 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        object is direct-initialized ([dcl.init]) with the initializer": of
        a class, by its constructors ([dcl.init]/17.6.2; one expression's
        cast notation is the same, [expr.static.cast]/4) */
-    if (Checked made = TemplateRules(context).complete(*to); !made)
+    if (Checked made =
+            TemplateRules(context).complete(*to, context.location(at));
+        !made)
         return made.failure();
-    if (auto c = to->as_class(); c && !to->is_complete()) {
+    /* (a member class of a class template may be defined after it,
+       [temp.mem.class]/1: each specialization's is asked) */
+    if (auto c = to->as_class();
+        c && !to->is_complete() && !Declaration(*c).is_pattern()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",
@@ -454,14 +477,14 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        specified type that performs no initialization" */
     if (to->is_void() && arguments.empty())
         return new (context) LiteralExpression(context.location(at), *to, 0,
-                                               LiteralCategory::Integer);
+                                               LiteralCategory::Initialized);
     ScratchFrame<Expression> values(context.scratch);
     if (Checked analysed = call_arguments(arguments, &values); !analysed)
         return analysed.failure();
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
        initializer" */
-    if (to->as_class() || values.size() != 1 ||
+    if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(
             context,

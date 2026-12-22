@@ -90,7 +90,19 @@ const char *cast_spelling(WrittenCast kinds);
 class ExpressionRules
 {
   public:
+    /* a call of `f` is its argument (library-identity.cpp) */
+    static bool is_library_identity(Context &context, Function f);
+    /* &C::m, a pointer to the member */
+    Expression pointer_to(Location at, Declaration member);
+    /* [expr.prim.id]/4 */
+    Failed unsatisfied(Location at, Function f);
     explicit ExpressionRules(Context &context) : context(context)
+    {
+    }
+    /* [temp.constr.normal]/1: of a constraint-expression: a concept-id
+       stays one, whether its arguments depend on a parameter or not */
+    ExpressionRules(Context &context, bool of_constraint)
+        : context(context), in_constraint(of_constraint)
     {
     }
     /* [expr.pre]: an expression as written (a node, or a token that stands
@@ -136,6 +148,21 @@ class ExpressionRules
     /* [impl.clang]: `e` has a side effect or calls a function, which may */
     static bool may_have_side_effects(Context &context, Expression e);
 
+    /* whether a non-member function may be the operator, of a class (none
+       of the members' own: [over.ass], [over.sub]; & and simple
+       assignment have a built-in meaning of any class) */
+    static bool overloads_by_argument(DependentForm form, uint8_t op)
+    {
+        return form == DependentForm::Binary || form == DependentForm::Unary ||
+               form == DependentForm::Indirection ||
+               form == DependentForm::Increment ||
+               form == DependentForm::Logical || form == DependentForm::Comma ||
+               form == DependentForm::MemberPointer ||
+               (form == DependentForm::Assignment && op != 0);
+    }
+    /* [temp.dep.type]/1: the class of the current instantiation, which is
+       dependent, by its place in its template's parameters */
+    static bool of_current_instantiation(Type type);
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
        none is, for the rule to decide now */
@@ -143,13 +170,24 @@ class ExpressionRules
     Optional<Expression> dependent_operation(At at, DependentForm form,
                                              uint8_t op, Operands... operands)
     {
-        if (!(operands.is_type_dependent() || ...))
+        bool dependent = (operands.is_type_dependent() || ...);
+        /* [temp.dep]/2: "the operator name is dependent if any of its
+           operands is a type-dependent expression": argument-dependent
+           lookup finds the specialization's friends */
+        if (overloads_by_argument(form, op))
+            dependent =
+                dependent || (of_current_instantiation(operands.type()) || ...);
+        if (!dependent)
             return none_value;
         const std::array<Expression, sizeof...(Operands)> all{operands...};
         return made_dependent(
             context.location(at), form, op,
             CheckedSpan<const Expression>(all.data(), all.size()), none_value);
     }
+    /* the operators of a fold-expression ([expr.prim.fold]/1) */
+    static Optional<BinaryOperator> binary_operator(SyntaxElement op);
+    static Optional<FoldOperator> assignment_fold(SyntaxElement op);
+    static PreprocessingOpOrPunc binary_token(BinaryOperator op);
     /* (one made of a dependent operation, of `type` when it is known) */
     Expression made_dependent(Location at, DependentForm form, uint8_t op,
                               CheckedSpan<const Expression> operands,
@@ -161,6 +199,7 @@ class ExpressionRules
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class ClassDeduction;
     friend class SpecialMemberRules;
     friend class Substitution;
     friend class LambdaRules;
@@ -187,8 +226,13 @@ class ExpressionRules
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
        template-id `written` names them, or a name with no arguments */
-    Analysed<Expression> overload_set(SyntaxElement at, LookupResult found,
-                                      Optional<SimpleTemplateId> written);
+    /* ... (`address_of_member`: where &C::f is, which may name non-static
+       members) */
+    Analysed<Expression>
+    overload_set(SyntaxElement at, LookupResult found,
+                 Optional<SimpleTemplateId> written,
+                 Optional<Location> address_of_member = {});
+    Failed non_static_named(SyntaxElement at);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
@@ -199,7 +243,6 @@ class ExpressionRules
     Analysed<Optional<Expression>> member_address(Location at, Location name,
                                                   const LookupResult &found,
                                                   Class naming);
-    Expression pointer_to(Location at, Declaration member);
     /* [expr.mptr.oper] */
     Analysed<Expression>
     pointer_to_member_operation(PointerToMemberOperation written);
@@ -324,6 +367,14 @@ class ExpressionRules
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);
     /* [expr.comma] */
+    /* (pack-expressions.cpp) */
+    Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
+                                        Expression pattern);
+    Analysed<Expression> fold_expression(FoldExpression written);
+    Analysed<Expression> sizeof_pack(SyntaxElement written,
+                                     SyntaxElement identifier);
+    Analysed<Expression> comma_values(Location at, Expression left,
+                                      Expression right);
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
     /* [expr.cond] */
@@ -567,6 +618,7 @@ class ExpressionRules
     Analysed<Class> object_qualifier(NestedNameSpecifier written,
                                      Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    Expression variable_name(Expression name, Variable variable);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
@@ -574,6 +626,12 @@ class ExpressionRules
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
     Analysed<Expression> implicit_object(Location at, Declaration member);
+    /* [over.call.func]/3: `functions`, a class's, called by their name
+       have an implied object (none: no non-static one among them, or no
+       `this` of their class: a contrived object, that only a non-static
+       one chosen reports) */
+    Analysed<Optional<Expression>>
+    implied_object(Location at, const LookupResult &functions);
     /* there is such an object: `this`, of the class of `member` or one
        derived from it */
     bool implies_object(Declaration member);
@@ -707,7 +765,8 @@ class ExpressionRules
     template_id_call(PostfixOperationCall written, SyntaxElement template_id,
                      LookupResult found, bool argument_dependent, Scope scope,
                      const ScratchFrame<Expression> &arguments,
-                     const ScratchFrame<SyntaxElement> &written_arguments);
+                     const ScratchFrame<SyntaxElement> &written_arguments,
+                     WrittenQualifier qualifier = {});
     Analysed<Expression> named_call(
         SyntaxElement callee, Location place, Name name, LookupResult found,
         bool argument_dependent, const ScratchFrame<Expression> &arguments,
@@ -722,6 +781,15 @@ class ExpressionRules
         return named_call(callee, context.location(callee), name, found,
                           argument_dependent, arguments, written);
     }
+    Analysed<Expression>
+    overload_set_call(SyntaxElement callee, Expression set,
+                      const ScratchFrame<Expression> &arguments,
+                      const ScratchFrame<SyntaxElement> &written);
+    /* [over.match.best]/3: the call of the function `resolution` chooses */
+    Analysed<Expression>
+    resolved_call(OverloadResolution &resolution, SyntaxElement callee,
+                  Location place, const ScratchFrame<Expression> &arguments,
+                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:
@@ -741,6 +809,10 @@ class ExpressionRules
     /* [over.call], [over.sub], [over.ref]: object-operators.cpp */
     Analysed<LookupResult> member_operators(Location at, Name name,
                                             Expression object);
+    Analysed<Optional<Function>>
+    chosen_surrogate(Location at, Expression object, LookupResult operators,
+                     const OwnedArray<Function> &surrogates,
+                     const ScratchFrame<Expression> &arguments);
     Analysed<Expression>
     object_call(const CallPlace &place, Expression object,
                 const ScratchFrame<Expression> &arguments,
@@ -754,7 +826,9 @@ class ExpressionRules
                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
     Analysed<Expression> member_expression(const MemberLookup &member);
+    bool is_unknown_specialization(QualifiedRegion region) const;
     /* (library-identity.cpp) */
+    bool library_identity_signature(Function f);
     Optional<Expression> library_identity(Location place, Function f,
                                           Expression argument);
     /* [expr.call]/7, /12: each argument passed to its parameter, of
@@ -800,6 +874,11 @@ class ExpressionRules
     Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;
+    bool in_constraint = false;
+    /* [temp.dep.candidate]/1: in an instantiation, the declaration the
+       template's definition precedes: unqualified lookup finds the operator
+       functions declared before it */
+    Optional<DeclarationIndex> definition;
 };
 
 } // namespace cplusplus::sema2

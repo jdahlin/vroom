@@ -10,4 +10,5 @@ sema2-returned-variable-ill-formed.cpp:14:25: error: conversion function from 'C
 sema2-returned-variable-ill-formed.cpp:16:4: error: incomplete result type 'a1' in function definition [dcl.fct.def.general]
 sema2-returned-variable-ill-formed.cpp:23:58: error: conversion function from 'M ()' to 'T' invokes a deleted function [dcl.fct.def.delete]
 sema2-returned-variable-ill-formed.cpp:17:33: error: variable has incomplete type 'a1' [basic.def]
+sema2-returned-variable-ill-formed.cpp:19:11: note: in instantiation of function template specialization 'f' requested here
 sema2-returned-variable-ill-formed.cpp:18:22: error: incomplete result type 'a1' in function definition [dcl.fct.def.general]

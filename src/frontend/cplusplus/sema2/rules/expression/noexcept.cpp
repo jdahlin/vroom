@@ -27,6 +27,13 @@ static OperandEffects known_effects(Context &context, Expression e,
             found = temporary_effects(e);
         else
             found = operand_effects(e);
+        /* (a failure is diagnosed) */
+        if (found.uninstantiated) {
+            if (!TemplateRules(context).member_initializer(
+                    *found.uninstantiated))
+                return found;
+            continue;
+        }
         if (!found.unknown || found.unknown->parameters().exception_state() !=
                                   ExceptionState::Uninstantiated)
             return found;

@@ -5,6 +5,9 @@
  */
 #include "overloaded-address.h"
 #include "../../context/expression-nodes.h"
+#include "../class/access.h"
+#include "../expression/expressions.h"
+#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
 
@@ -18,6 +21,8 @@ Optional<FunctionType> OverloadedAddress::function_of(Type target)
         t = reference->referred();
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
+    if (auto pointer = t.as_member_pointer())
+        t = pointer->member_type();
     return t.as_function_type();
 }
 
@@ -51,26 +56,20 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
                      Declaration(f));
         return failed;
     }
-    /* (a member template of a partial specialization: its class's
-       arguments are not kept yet) */
-    if (auto specialization = f.specialization())
-        if (auto owner = specialization->of().scope().owner())
-            if (auto c = owner->as_class(); c && c->specialization())
-                if (!c->specialization()->of().pattern())
-                    return context.not_yet(set.where(), "temp.class.spec",
-                                           "a member template of a partial "
-                                           "specialization");
     /* [temp.inst]/4: used, so defined (an ill-formed definition is
        reported once; the name is not, [impl.clang]) */
-    bool first = f.instantiation() == Instantiation::NotBegun;
-    if (Checked defined = TemplateRules(context).define(f); !defined) {
-        if (defined.failure().why != Failure::Diagnosed)
-            return defined.failure();
-        if (first)
-            context.note(set.where(),
-                         "in instantiation of function template "
-                         "specialization '{}' requested here",
-                         Declaration(f));
+    if (Checked defined = TemplateRules(context).use(f, set.where());
+        !defined && defined.failure().why != Failure::Diagnosed)
+        return defined.failure();
+    /* [expr.const]/13: an immediate function's address waits */
+    if (f.object_class() && f.constexpr_kind() == ConstexprKind::Consteval)
+        return context.not_yet(set.where(), "expr.const",
+                               "a pointer to a consteval member function");
+    if (f.object_class()) {
+        if (Checked checked = AccessRules(context).accessible(set.where(), f);
+            !checked)
+            return checked.failure();
+        return ExpressionRules(context).pointer_to(set.where(), f);
     }
     Expression name = new (context) FunctionName(set.where(), f);
     if (!set.overload_address())
@@ -85,22 +84,41 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     Optional<FunctionType> wanted = function_of(target);
     if (!wanted)
         return Result();
+    /* /4: "Non-member functions and static member functions match targets of
+       function pointer type or reference to function type.  Non-static
+       member functions match targets of pointer-to-member-function type" */
+    Type wanted_type = target;
+    if (auto reference = target.as_reference())
+        wanted_type = reference->referred();
+    bool of_object = wanted_type.as_member_pointer().has_value();
+    if (of_object && !set.overload_address())
+        return Result();
     /* /2: "a non-template function with type F is selected for the function
        type FT of the target type if F ... is identical to FT"; /5: "all
        function template specializations in the set are eliminated if the
        set also contains a function that is not a function template
        specialization" (one name declares one function of a type, but for
        two namespaces' in one set) */
-    Optional<Function> found;
-    bool ambiguous = false;
+    /* /5: "All functions with associated constraints that are not satisfied
+       are eliminated"; "Any given non-template function F0 is eliminated if
+       the set contains a second non-template function that is more
+       constrained than F0" */
+    OwnedArray<Function> left;
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto f = set.overload(i).as_function();
-        if (!f || !compatible(context.type_of(*f), wanted->type()))
+        if (!f || f->object_class().has_value() != of_object ||
+            !compatible(context.type_of(*f), wanted->type()))
             continue;
-        ambiguous = static_cast<bool>(found);
-        found = f;
+        auto satisfied = TemplateRules(context).satisfies(*f, set.where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            continue;
+        left.append(*f);
     }
-    if (ambiguous)
+    auto found =
+        ConstraintOrder(context).most_constrained({left.data(), left.size()});
+    if (!found && !left.empty())
         return Result();
     if (found) {
         auto made = named(set, *found);
@@ -115,7 +133,9 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     OwnedArray<Function> selected;
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto t = set.overload(i).as_template();
-        if (!t)
+        if (!t || !t->pattern() || !t->pattern()->as_function() ||
+            t->pattern()->as_function()->object_class().has_value() !=
+                of_object)
             continue;
         auto made = TemplateRules(context).addressed_specialization(
             *t, wanted, {specified.data(), specified.size()});
@@ -153,6 +173,9 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
 
 Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
 {
+    /* [dcl.type.auto.deduct]/4: auto is no target that chooses */
+    if (target.has_placeholder())
+        return without_target(set);
     auto found = chosen(set, target);
     if (!found)
         return found.failure();
@@ -164,6 +187,8 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
         wanted = reference->referred();
     if (auto pointer = wanted.as_pointer())
         wanted = pointer->pointee();
+    if (auto pointer = wanted.as_member_pointer())
+        wanted = pointer->member_type();
     Failed failed = context.ill_formed(set.where(), "over.over",
                                        "address of overloaded function '{}' "
                                        "does not match required type '{}'",
@@ -179,6 +204,48 @@ Analysed<Expression> OverloadedAddress::alone(Expression set)
        identifies a single function template specialization.  If it does,
        the template-id is considered to be an lvalue for that function
        template specialization." */
+    /* (a pack may be deduced longer by a target) */
+    for (uint32_t i = 0; i < set.overload_count(); i++)
+        if (auto t = set.overload(i).as_template(); t && t->first_pack())
+            return set;
+    return single_specialization(set);
+}
+
+Analysed<Expression> OverloadedAddress::without_target(Expression set)
+{
+    auto single = single_specialization(set);
+    if (single && single->kind() == ExpressionKind::OverloadSet)
+        single = most_constrained(set);
+    if (single && single->kind() == ExpressionKind::OverloadSet)
+        return unresolved(set);
+    return single;
+}
+
+/* /2: "If there is no target, all non-template functions named are
+   selected"; /5: those whose constraints are not satisfied, and those
+   another is more constrained than, are eliminated: the one left */
+Analysed<Expression> OverloadedAddress::most_constrained(Expression set)
+{
+    OwnedArray<Function> left;
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        auto f = set.overload(i).as_function();
+        if (!f)
+            return set;
+        auto satisfied = TemplateRules(context).satisfies(*f, set.where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (*satisfied)
+            left.append(*f);
+    }
+    auto best =
+        ConstraintOrder(context).most_constrained({left.data(), left.size()});
+    if (!best)
+        return set;
+    return named(set, *best);
+}
+
+Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
+{
     if (!set.overload_arguments())
         return set;
     OwnedArray<TemplateArgument> specified;
@@ -187,9 +254,6 @@ Analysed<Expression> OverloadedAddress::alone(Expression set)
     for (uint32_t i = 0; i < set.overload_count(); i++) {
         auto t = set.overload(i).as_template();
         if (!t)
-            return set;
-        /* (a pack may be deduced longer by a target) */
-        if (t->trailing_pack())
             return set;
         auto made = TemplateRules(context).addressed_specialization(
             *t, none_value, {specified.data(), specified.size()});
@@ -209,8 +273,15 @@ Analysed<Expression> OverloadedAddress::with_address(Location at,
                                                      Expression set)
 {
     ScratchFrame<Declaration> candidates(context.scratch);
-    for (uint32_t i = 0; i < set.overload_count(); i++)
-        candidates.append(set.overload(i));
+    /* ([expr.unary.op]/4: a pointer to member is of a qualified-id "not
+       enclosed in parentheses", which member_address() reads) */
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        auto f = set.overload(i).as_function();
+        if (auto t = set.overload(i).as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || !f->object_class())
+            candidates.append(set.overload(i));
+    }
     Optional<Type> arguments;
     if (auto written = set.overload_arguments()) {
         OwnedArray<TemplateArgument> specified;

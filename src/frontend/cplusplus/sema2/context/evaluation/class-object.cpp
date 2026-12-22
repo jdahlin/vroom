@@ -395,6 +395,12 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
         Optional<Expression> initializer;
         if (constructor)
             initializer = constructor->member_initializer(d);
+        if (!initializer &&
+            member->initializer_instantiation() == Instantiation::Used) {
+            (void)unsupported(at.where(), "temp.inst",
+                              "a default member initializer not instantiated");
+            return false;
+        }
         auto inner = member->anonymous_class();
         bool chosen = !union_ || initializer ||
                       (!designated && member->has_variant_initializer());

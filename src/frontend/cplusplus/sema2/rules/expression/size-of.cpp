@@ -30,6 +30,8 @@ namespace cplusplus::sema2
  */
 Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
 {
+    if (auto of_pack = written.sizeof_pack())
+        return sizeof_pack(written, of_pack.pack());
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     SyntaxElement keyword;
     SyntaxElement at = written;

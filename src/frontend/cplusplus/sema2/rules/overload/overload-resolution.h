@@ -19,6 +19,8 @@ struct Candidate {
     Function function;
     bool rewritten = false;
     bool reversed = false;
+    /* [over.match.class.deduct]: it is a guide */
+    GuideKind guide = GuideKind::None;
 };
 
 class OverloadResolution
@@ -59,10 +61,29 @@ class OverloadResolution
     {
         built_in_types = types;
     }
+    /* [over.match.class.deduct]/4: the candidates are the guides of a class
+       template, which are never called */
+    void guides()
+    {
+        of_guides = true;
+    }
+    Analysed<Optional<Function>>
+    best_guide(ScratchFrame<ConversionSequence> &sequences)
+    {
+        return choose(sequences);
+    }
+    Location where() const
+    {
+        return at;
+    }
     bool has_candidates() const
     {
         return !candidates.empty();
     }
+    /* [over.match.oper]/3.3: whether a candidate takes the operands (of
+       no class): none does, one as they are, or converted alone */
+    enum class Taken : uint8_t { Not, Converted, AsWritten };
+    Analysed<Taken> operands_taken();
     /* the call's closing parenthesis and its arguments as written, where
        clang reports a lone member function's argument count */
     void written(Location parenthesis, const ScratchFrame<SyntaxElement> &list)
@@ -122,6 +143,7 @@ class OverloadResolution
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
+    Checked check_constraints();
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
     {
@@ -143,7 +165,11 @@ class OverloadResolution
     /* the sequences of `c`'s row, appended to `sequences` */
     Checked append_sequences(const Candidate &c,
                              ScratchFrame<ConversionSequence> &sequences);
+
+  public:
     static bool same_parameters(Function a, Function b);
+
+  private:
     void
     warn_ambiguous_reversed(uint32_t best, uint32_t count,
                             const ScratchFrame<ConversionSequence> &sequences);
@@ -194,6 +220,7 @@ class OverloadResolution
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
+    bool of_guides = false;
     Optional<std::array<Type, 2>> built_in_types;
     Optional<Candidate> selected;
     /* every candidate considered (the viable ones are chosen from them

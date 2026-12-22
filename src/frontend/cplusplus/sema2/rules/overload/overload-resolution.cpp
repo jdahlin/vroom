@@ -9,6 +9,8 @@
 #include "../class/special-members.h"
 #include "best-choice.h"
 #include "../declaration/declarations.h"
+#include "../expression/expressions.h"
+#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -21,6 +23,8 @@ namespace cplusplus::sema2
    parameters have default arguments (/2.3) */
 bool OverloadResolution::viable_by_count(Function f) const
 {
+    if (!f.satisfied().value_or(true))
+        return false;
     ParameterList parameters = f.parameters();
     uint32_t count = parameters.size() + object_operand(f);
     if (arguments.size() <= count &&
@@ -115,6 +119,12 @@ Checked OverloadResolution::count_matches(
 
 void OverloadResolution::count_note(Function f)
 {
+    if (!f.satisfied().value_or(true)) {
+        context.note(f.where(),
+                     "candidate {} not viable: constraints not satisfied",
+                     candidate_kind());
+        return;
+    }
     ParameterList parameters = f.parameters();
     ModelInteger have{.value = arguments.size() - object_operand(f),
                       .is_signed = false};
@@ -280,6 +290,7 @@ static const char *operator_symbol(Name name)
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
+    context.none_chosen();
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
     if (operator_form && arguments.size() == 2 &&
@@ -411,6 +422,21 @@ bool OverloadResolution::better(
         if (templates.more_specialized(*t2, *t1, arguments.size(), reversed))
             return false;
     }
+    /* /2.6: "F1 and F2 are non-template functions with the same
+       parameter-type-lists, and F1 is more constrained than F2 according to
+       the partial ordering of constraints described in
+       [temp.constr.order]" */
+    bool constrained = first.function.trailing_requires_clause().has_value() ||
+                       second.function.trailing_requires_clause().has_value();
+    if (!t1 && constrained &&
+        first.function.parameters().same_types(second.function.parameters())) {
+        if (ConstraintOrder(context).more_constrained(first.function,
+                                                      second.function))
+            return true;
+        if (ConstraintOrder(context).more_constrained(second.function,
+                                                      first.function))
+            return false;
+    }
     if (int c = inherited_order(first.function, second.function))
         return c > 0;
     /* /2.8: "F2 is a rewritten candidate ([over.match.oper]) and F1 is
@@ -419,6 +445,13 @@ bool OverloadResolution::better(
        not" */
     if (first.rewritten != second.rewritten)
         return second.rewritten;
+    /* /2.10: "F1 is generated from a deduction-guide
+       ([over.match.class.deduct]) and F2 is not"; /2.11: "F1 is the copy
+       deduction candidate ([over.match.class.deduct]) and F2 is not";
+       /2.12: "F1 is generated from a non-template constructor and F2 is
+       generated from a constructor template" */
+    if (first.guide != second.guide)
+        return first.guide > second.guide;
     return second.reversed && !first.reversed;
 }
 
@@ -628,6 +661,21 @@ Failed OverloadResolution::deleted_chosen(
     return failed;
 }
 
+/* [over.match.viable]/3: "for a function to be viable, if it has
+   associated constraints ([temp.constr.decl]), those constraints shall be
+   satisfied": asked of those with a parameter for each argument, whose
+   answer viable_by_count() reads */
+Checked OverloadResolution::check_constraints()
+{
+    for (Candidate c : candidates)
+        if (viable_by_count(c.function) &&
+            c.function.trailing_requires_clause())
+            if (auto known = TemplateRules(context).satisfies(c.function, at);
+                !known)
+                return known.failure();
+    return done;
+}
+
 Candidate OverloadResolution::viable(uint32_t row) const
 {
     for (Candidate c : candidates)
@@ -649,6 +697,35 @@ struct ViableOrder {
         return resolution.better(sequences, f1, f2);
     }
 };
+
+Analysed<OverloadResolution::Taken> OverloadResolution::operands_taken()
+{
+    Taken taken = Taken::Not;
+    if (Checked checked = check_constraints(); !checked)
+        return checked.failure();
+    for (Candidate c : candidates) {
+        Function f = c.function;
+        if (!viable_by_count(f))
+            continue;
+        bool viable = true;
+        bool exact = true;
+        uint32_t i = 0;
+        for (Parameter parameter : f.parameters()) {
+            if (i == arguments.size())
+                break;
+            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            viable = viable && sequence->form != ConversionSequence::Form::Bad;
+            exact = exact && sequence->identity();
+        }
+        if (viable && exact)
+            return Taken::AsWritten;
+        if (viable)
+            taken = Taken::Converted;
+    }
+    return taken;
+}
 
 /* [over.match.viable]/3: "for F to be a viable function, there shall
    exist for each argument an implicit conversion sequence
@@ -745,23 +822,15 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
        virtual call (one of a qualified-id defines it itself) */
     if (chosen.is_pure())
         return found;
-    /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
+    /* (one that a call may be the argument of: the call's to decide) */
+    if (!chosen.has_undeduced_return() &&
+        ExpressionRules::is_library_identity(context, chosen))
+        return found;
     bool first = chosen.instantiation() == Instantiation::NotBegun;
-    if (Checked defined = TemplateRules(context).function_named(chosen);
-        !defined) {
-        if (defined.failure().why != Failure::Diagnosed)
-            return defined.failure();
-        if (first && chosen.specialization())
-            context.note(at,
-                         "in instantiation of function template "
-                         "specialization '{}' requested here",
-                         Declaration(chosen));
-        else if (first)
-            context.note(at,
-                         "in instantiation of member function '{}' requested "
-                         "here",
-                         Declaration(chosen));
-    }
+    /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
+    if (Checked defined = TemplateRules(context).use(chosen, at);
+        !defined && defined.failure().why != Failure::Diagnosed)
+        return defined.failure();
     if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
@@ -855,10 +924,21 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         none_viable = "no matching constructor for initialization of '{}'";
         ambiguous = "call to constructor of '{}' is ambiguous";
     }
+    if (of_guides) {
+        none_viable = "no viable constructor or deduction guide for deduction "
+                      "of template arguments of '{}'";
+        ambiguous = "ambiguous deduction for template arguments of '{}'";
+    }
+    if (Checked checked = check_constraints(); !checked)
+        return checked.failure();
     uint32_t viable_count = 0;
     for (Candidate c : candidates)
         if (viable_by_count(c.function))
             viable_count++;
+    if (!viable_count && !of_guides && !name.is_constructor() &&
+        !name.is_operator() && candidates.size() == 1 &&
+        !candidates[0].function.satisfied().value_or(true))
+        return ExpressionRules(context).unsatisfied(at, candidates[0].function);
     /* (clang: a lone member function, by its argument count) */
     if (!viable_count && !operator_form && object && candidates.size() == 1 &&
         closing && !name.is_operator()) {
@@ -883,7 +963,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
        and reports why none is viable) */
     /* (an operator's are always ranked: a member's implied object is one
        of the operands) */
-    if (viable_count == 1 && !operator_form &&
+    if (viable_count == 1 && !operator_form && !of_guides &&
         (!object || candidates.size() == 1)) {
         Function only = viable(0).function;
         if (object && ranking.implicit_object(*object, only).form ==

@@ -3,6 +3,7 @@
  * of class type initialized by a constructor.
  */
 #include "../overload/user-conversion.h"
+#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
@@ -94,6 +95,16 @@ Checked InitializationRules::object_made(Location at, Class c)
                               Declaration(c));
 }
 
+static bool has_constrained_constructor(Context &context, Class c)
+{
+    bool constrained = false;
+    for (Declaration d : context.lookup_in(
+             c.members(), Name::constructor_of(Declaration(c).name())))
+        if (auto f = d.as_function())
+            constrained = constrained || f->trailing_requires_clause();
+    return constrained;
+}
+
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
    direct-initialization, or if it is copy-initialization where the
    cv-unqualified version of the source type is the same class as, or a
@@ -132,8 +143,12 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         (arguments[0].is_prvalue() ||
          (special.is_plain(c) && !arguments[0].type().is_volatile())))
         return copy_initialize(type, arguments[0]);
-    if (arguments.size() == 1 && arguments[0].type().as_class() &&
-        c.is_pattern()) {
+    /* ([temp.dep]/3: its dependent bases may have constructors to inherit;
+       constraints of the arguments choose among its own) */
+    if (c.is_pattern() &&
+        (has_constrained_constructor(context, c) ||
+         c.dependent_base_count() != 0 || !Type::of_class(c).is_complete() ||
+         (arguments.size() == 1 && arguments[0].type().as_class()))) {
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;
@@ -330,6 +345,10 @@ Analysed<Expression> InitializationRules::constructor_call(
             return value.failure();
         converted.append(*value);
     }
+    if (constructor.is_defaulted() && constructor.parameters().empty() &&
+        context.unevaluated == 0)
+        if (Checked used = use_default_constructor(c, at); !used)
+            return used.failure();
     Expression construction =
         new (context) Construction(at, constructor, c, converted);
     if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
@@ -363,6 +382,9 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         return done;
     if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
+    if (constructor->is_defaulted())
+        if (Checked made = default_initialize_subobjects(c, {}, at); !made)
+            return made;
     ScratchFrame<Expression> none(context.scratch);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     InitializationRules initialization(context,
@@ -381,6 +403,13 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
 Checked InitializationRules::default_initialize_subobjects(
     Class of, CheckedSpan<const Declaration> initialized, Location at)
 {
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member();
+            member && !named_in(initialized, d))
+            if (Checked used =
+                    TemplateRules(context).member_initializer(*member);
+                !used)
+                return used;
     ScratchFrame<Class> made(context.scratch);
     for (BaseClass base : of.bases())
         if (!named_in(initialized, base.base))
@@ -388,26 +417,27 @@ Checked InitializationRules::default_initialize_subobjects(
     for (BaseClass base : of.virtual_bases())
         if (!named_in(initialized, base.base))
             made.append(base.base);
-    if (of.key() != ClassKey::Union)
-        for (Declaration d : of.members()) {
-            auto member = d.as_data_member();
-            if (!member || member->default_initializer() ||
-                named_in(initialized, d))
-                continue;
-            /* [class.union.anon]/1: its members are the class's */
-            if (auto inner = member->anonymous_class()) {
-                if (Checked used =
-                        default_initialize_subobjects(*inner, initialized, at);
-                    !used)
-                    return used;
-                continue;
-            }
-            Type type = member->type();
-            while (auto array = type.as_array())
-                type = array->element();
-            if (auto inner = type.as_class())
-                made.append(*inner);
+    bool union_ = of.key() == ClassKey::Union;
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->default_initializer() ||
+            named_in(initialized, d) ||
+            (union_ && !member->has_variant_initializer()))
+            continue;
+        /* [class.union.anon]/1: its members are the class's */
+        if (auto inner = member->anonymous_class()) {
+            if (Checked used =
+                    default_initialize_subobjects(*inner, initialized, at);
+                !used)
+                return used;
+            continue;
         }
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto inner = type.as_class())
+            made.append(*inner);
+    }
     for (Class c : made)
         if (Checked used = use_default_constructor(c, at); !used)
             return used;
@@ -458,13 +488,26 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                 return made.failure();
             candidate = *made;
         }
-        if (!candidate || candidate->parameters().empty() ||
-            candidate->parameters().required() > 1 ||
+        if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        Type parameter = (*candidate->parameters().begin()).type;
         if (which == OneArgument::Converting && candidate->is_explicit())
             continue;
+        /* [over.match.viable]/3 */
+        auto satisfied = templates.satisfies(*candidate, argument.where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            continue;
+        /* [over.ics.ellipsis]/1: an argument that matches the ellipsis
+           alone */
+        bool ellipsis = candidate->parameters().empty();
+        if (ellipsis && (!candidate->parameters().variadic() ||
+                         which == OneArgument::InitializerList))
+            continue;
+        Type parameter = argument.type();
+        if (!ellipsis)
+            parameter = (*candidate->parameters().begin()).type;
         if (which == OneArgument::InitializerList) {
             Type taken = parameter;
             if (auto reference = parameter.as_reference())
@@ -472,7 +515,11 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             if (!initializer_list_element(taken))
                 continue;
         }
-        auto sequence = ranking.implicit(argument, parameter);
+        ConversionSequence through_ellipsis;
+        through_ellipsis.form = ConversionSequence::Form::Ellipsis;
+        Analysed<ConversionSequence> sequence = through_ellipsis;
+        if (!ellipsis)
+            sequence = ranking.implicit(argument, parameter);
         if (!sequence)
             return sequence.failure();
         if (sequence->form == ConversionSequence::Form::Bad)
@@ -491,6 +538,9 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                 order = 1;
             else if (order == 0 && other)
                 order = -1;
+            else if (order == 0)
+                order =
+                    ConstraintOrder(context).compare(*candidate, *chosen.best);
         }
         if (order < 0) {
             chosen = {.best = *candidate, .sequence = *sequence};
@@ -638,8 +688,15 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         at = context.location(written);
     ScratchFrame<Expression> arguments(context.scratch);
     if (list.argument_count() == 0 &&
-        (!c.has_constructors() || c.default_constructor()))
+        (!c.has_constructors() || c.default_constructor())) {
+        /* [over.match.list]/1, as below */
+        if (auto constructor = c.default_constructor();
+            copy && constructor && constructor->is_explicit())
+            return context.ill_formed(at, "over.match.list",
+                                      "chosen constructor is explicit in "
+                                      "copy-initialization");
         return value_initialize(Type::of_class(c), at);
+    }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */
     auto from_list =
@@ -750,6 +807,20 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
             return context.not_yet(at, "class.default.ctor",
                                    "an implicitly-defined constructor that is "
                                    "an immediate function");
+    /* [expr.const]/13: the call of a defaulted consteval one is an
+       immediate invocation (/7 of [dcl.init]: a scalar it leaves without a
+       value makes it no constant) */
+    if (!declared || tried ||
+        declared->constexpr_kind() != ConstexprKind::Consteval)
+        return Optional<Expression>();
+    if (!c.is_const_default_constructible())
+        return context.not_yet(at, "class.default.ctor",
+                               "an implicitly-defined constructor that is "
+                               "an immediate function");
+    auto invoked = ConstantExpressionRules(context).immediate_construction(
+        at, new (context) ValueInitialized(at, Type::of_class(c)), *declared);
+    if (!invoked)
+        return invoked.failure();
     return Optional<Expression>();
 }
 

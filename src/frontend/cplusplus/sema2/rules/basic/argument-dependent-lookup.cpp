@@ -91,6 +91,14 @@ void ArgumentDependentLookup::associate(Type type)
         associate_namespace_of(*enumeration);
 }
 
+bool ArgumentDependentLookup::associated(Scope region) const
+{
+    bool found = false;
+    for (Scope known : namespaces)
+        found = found || known == region;
+    return found;
+}
+
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
    "All names except those of (possibly overloaded) functions and
    function templates are ignored." */
@@ -103,26 +111,21 @@ void ArgumentDependentLookup::associate_class(Class c)
     if (associate_members(c)) {
         bool bases = true;
         for (BaseClass base : c.bases())
-            bases = bases && namespaces.contains(base.base.members());
+            bases = bases && associated(base.base.members());
         if (bases)
             return;
     }
     for (BaseClass base : c.bases())
         associate_class(base.base);
     associate_namespace_of(c);
-    /* "if T is a class template specialization, its associated namespaces
-       and entities also include those associated with the types of the
-       template type arguments provided for template type parameters" */
     if (auto specialization = c.specialization())
-        for (uint32_t i = 0; i < specialization->argument_count(); i++)
-            if (specialization->argument(i).kind == TemplateArgumentKind::Type)
-                associate(specialization->argument_type(i));
+        associate_arguments(*specialization);
 }
 
 bool ArgumentDependentLookup::associate_members(Class c)
 {
     Scope members = c.members();
-    if (namespaces.contains(members))
+    if (associated(members))
         return true;
     namespaces.append(members);
     return false;
@@ -140,6 +143,35 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity)
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+}
+
+/* [basic.lookup.argdep]/2: a class template specialization's associated
+   namespaces and entities also include "the namespaces and entities
+   associated with the types of the template arguments provided for
+   template type parameters (excluding template template parameters)",
+   "the namespaces of which any template template arguments are members;
+   and the classes of which any member templates used as template
+   template arguments are members" */
+void ArgumentDependentLookup::associate_arguments(Specialization list)
+{
+    for (uint32_t i = 0; i < list.argument_count(); i++) {
+        TemplateArgument argument = list.argument(i);
+        if (argument.kind == TemplateArgumentKind::Type) {
+            associate(context.bound_type(argument.type));
+        } else if (argument.kind == TemplateArgumentKind::Pack) {
+            associate_arguments(context.elements(argument));
+        } else if (argument.kind == TemplateArgumentKind::Template) {
+            Scope region = context.named_template(argument).scope();
+            if (region.kind() == ScopeKind::Class) {
+                if (auto of = region.owner()->as_class())
+                    associate_class(*of);
+                continue;
+            }
+            while (region.kind() != ScopeKind::Namespace)
+                region = *region.enclosing();
+            NameLookup::associated_namespace(region, namespaces);
+        }
+    }
 }
 
 bool ArgumentDependentLookup::found_before(Declaration d) const

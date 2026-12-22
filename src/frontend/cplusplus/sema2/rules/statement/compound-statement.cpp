@@ -29,6 +29,10 @@ Analysed<Statement>
 StatementRules::compound_statement(syntax::CompoundStatement written,
                                    bool value, ScopeEntry entry)
 {
+    /* (a template's body the parse did not finish) */
+    if (SyntaxElement kept = syntax::unparsed_statements(written))
+        return context.not_yet(kept, "stmt.block",
+                               "statements the parser kept as tokens");
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);

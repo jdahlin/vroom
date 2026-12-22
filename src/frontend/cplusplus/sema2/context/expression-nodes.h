@@ -294,6 +294,15 @@ struct ConstantResult : ExpressionNode {
                              .high = static_cast<uint32_t>(value >> 32)}})
     {
     }
+    /* [temp.param]/8: a non-type template-parameter's argument, `value`
+       the address of (a subobject of) what `named` names */
+    ConstantResult(Expression named, Type type, ValueCategory category,
+                   uint64_t value)
+        : ConstantResult(named, value)
+    {
+        typed(type);
+        record.category = category;
+    }
 };
 
 /* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
@@ -325,6 +334,10 @@ class VariableName : public ExpressionNode
   private:
     static Type referred(Type type)
     {
+        /* ([temp.variadic]/5: a function parameter pack's name is of its
+           pattern's type) */
+        if (auto pattern = type.as_pack_expansion())
+            type = *pattern;
         if (auto reference = type.as_reference())
             return reference->referred();
         return type;
@@ -581,6 +594,27 @@ struct SizeOf : ExpressionNode {
     }
 };
 
+/* [expr.sizeof]/5: the elements of a pack counted, at instantiation: a
+   template parameter pack's `measured`, or a function parameter pack's or
+   non-type template parameter pack's name `operand` */
+struct PackCount : SizeOf {
+    template <class At>
+    PackCount(At at, Type result, Optional<Expression> operand, Type measured)
+        : SizeOf(at, result, 0, false, operand, measured)
+    {
+        record.payload.measured.pack = true;
+    }
+    /* `pattern`, its pack one of `count` elements */
+    template <class At>
+    PackCount(At at, Expression pattern, uint32_t count)
+        : SizeOf(at, pattern.type(), count, false, pattern.measured_operand(),
+                 pattern.measured_type())
+    {
+        record.payload.measured.pack = true;
+        record.payload.measured.counted = true;
+    }
+};
+
 /* [class.ctor]/2, [dcl.init]/17.6.2: the constructor `constructor` of
    class `of` called with `arguments`, each converted, for the object the
    prvalue initializes */
@@ -802,15 +836,25 @@ struct LabelAddressNode : ExpressionNode {
 };
 
 /* [temp.param]/8: the value of the non-type template parameter
-   `parameter`, a prvalue of its type, known at instantiation */
+   `parameter`, a prvalue of its type (an lvalue of the type a reference
+   refers to, [expr.type]/1, or of const T of a class type T), known at
+   instantiation */
 struct TemplateParameterValueNode : ExpressionNode {
     template <class At>
     TemplateParameterValueNode(At at, TemplateParameter parameter, Type type)
-        : ExpressionNode(
-              at, type, ValueCategory::Prvalue,
-              ExpressionKind::TemplateParameterValue,
-              {.parameter = {.position = parameter.position.packed()}})
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::TemplateParameterValue,
+                         {.parameter = {.position = parameter.position.packed(),
+                                        .reference = static_cast<bool>(
+                                            type.as_reference())}})
     {
+        if (auto reference = type.as_reference()) {
+            typed(reference->referred());
+            record.category = ValueCategory::Lvalue;
+        } else if (type.as_class()) {
+            typed(type.qualified({.const_ = true}));
+            record.category = ValueCategory::Lvalue;
+        }
     }
 };
 
@@ -840,18 +884,16 @@ struct DependentOperationNode : ExpressionNode {
 struct UnresolvedNameNode : ExpressionNode {
     /* ([basic.lookup.argdep]/1: a qualified name, `scope` the namespace or
        class it names, is not looked up by the arguments) */
-    enum class Written : uint8_t { Unqualified, Qualified };
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       Written written = Written::Unqualified)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Lvalue,
-              ExpressionKind::UnresolvedName,
-              {.unresolved = {.name = name,
-                              .in = {.scope = scope.index()},
-                              .arrow = false,
-                              .qualified = written == Written::Qualified,
-                              .before = before}})
+                       WrittenQualifier written = {})
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::UnresolvedName,
+                         {.unresolved = {.name = name,
+                                         .in = {.scope = scope.index()},
+                                         .arrow = false,
+                                         .written = written,
+                                         .before = before}})
     {
         typed(made_in().dependent_type());
     }
@@ -860,8 +902,8 @@ struct UnresolvedNameNode : ExpressionNode {
        found */
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       Type specified)
-        : UnresolvedNameNode(at, name, scope, before)
+                       Type specified, WrittenQualifier written = {})
+        : UnresolvedNameNode(at, name, scope, before, written)
     {
         typed(specified);
     }
@@ -911,11 +953,13 @@ struct DependentMemberNode : ExpressionNode {
    at instantiation */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type qualifier, Name name)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Lvalue,
-              ExpressionKind::DependentScopeName,
-              {.scoped = {.name = name, .qualifier = qualifier.stored()}})
+    DependentScopeNameNode(At at, Type qualifier, Name name,
+                           WrittenQualifier written)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentScopeName,
+                         {.scoped = {.name = name,
+                                     .qualifier = qualifier.stored(),
+                                     .written = written}})
     {
         typed(made_in().dependent_type());
     }

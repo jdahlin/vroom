@@ -133,19 +133,25 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
     }
-    if (head.class_head_name())
+    if (head.class_head_name() && !pattern_of)
         return member_class_definition(written, *key, effects);
     /* [class.pre]/1: "A class-specifier whose class-head omits the
        class-head-name defines an unnamed class"; a typedef may name it for
        linkage ([dcl.typedef]/9) */
-    if (!head.identifier()) {
+    if (!head.identifier() && !head.class_head_name()) {
         Class unnamed =
             context.declare_class(context.location(head), Name(0), *key);
         unnamed.add_symbol_attributes(context, effects.symbol);
         return class_body(written, unnamed);
     }
-    auto defined =
-        class_named(syntax::class_key(head), head.identifier(), *key, true);
+    SyntaxElement id = head.identifier();
+    /* ([temp.mem]: a member class template's definition outside its class,
+       in its parameters' region) */
+    if (!id)
+        id = syntax::qualified_class_head_name(
+                 ClassHeadName(head.class_head_name()))
+                 .class_name;
+    auto defined = class_named(syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
     /* [temp.dep.type]/1: its members name the current instantiation */
@@ -224,7 +230,14 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
                                   "class's declaration");
     /* [basic.scope.class]/1: its definition is in the region that declares
        it */
-    EnteredScope in(context, declared->scope());
+    Scope around = declared->scope();
+    /* [temp.mem.class]/1: the names of its template-heads are its class
+       template's parameters' */
+    if (heads) {
+        around = head_scope(around);
+        context.enclose_members(*declared, around);
+    }
+    EnteredScope in(context, around);
     declared->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *declared);
 }
@@ -261,6 +274,7 @@ void DeclarationRules::overriders_no_laxer(Class of)
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
+    Restore<Optional<const TemplateHeads &>> outside(heads, none_value);
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
     /* (of a class's member, not a namespace's or a block's) */
@@ -278,8 +292,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
     if (BaseClause clause = head.base_clause())
-        if (Checked checked = base_clause(defined, clause); !checked)
+        if (Checked checked = base_clause(defined, clause); !checked) {
+            context.definition_refused(defined);
             return checked.failure();
+        }
     EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
@@ -672,6 +688,19 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         auto base_type = base_class_type(parts);
         if (!base_type)
             return base_type.failure();
+        /* [temp.variadic]/5.2: "In a base-specifier-list; the pattern is a
+           base-specifier." */
+        bool packs = has_unexpanded_pack(context, *base_type);
+        if (parts.ellipsis && !packs)
+            return context.ill_formed(parts.ellipsis, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        if (!parts.ellipsis && packs)
+            return context.ill_formed(named_at, "temp.variadic",
+                                      "base type contains an unexpanded "
+                                      "parameter pack");
+        if (parts.ellipsis)
+            base_type = context.pack_expansion(*base_type);
         if (base_type->is_dependent()) {
             dependent.append({.type = base_type->stored(),
                               .where = context.location(parts.at),
@@ -742,12 +771,20 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
 Analysed<Type>
 DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
-    if (parts.template_id) {
-        if (parts.nested_name_specifier)
-            return type_named_in(
-                NestedNameSpecifier(parts.nested_name_specifier),
-                parts.template_id.template_id().name(), parts.template_id,
-                true);
+    SyntaxElement identifier = parts.identifier;
+    if (parts.template_id)
+        identifier = parts.template_id.template_id().name();
+    /* [temp.res]/5: "A qualified name used as the name in a
+       class-or-decltype ... is implicitly assumed to name a type" */
+    if (parts.nested_name_specifier) {
+        auto named =
+            type_named_in(NestedNameSpecifier(parts.nested_name_specifier),
+                          identifier, parts.template_id, true);
+        if (!named)
+            return named.failure();
+        if (named->is_dependent() || parts.template_id)
+            return *named;
+    } else if (parts.template_id) {
         return template_id_type(parts.template_id);
     }
     return base_class(parts);
@@ -847,12 +884,16 @@ void DeclarationRules::member_specification(
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
         uint32_t errors = context.errors();
+        guide_access = access;
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
                                 syntax_kind_name(d.kind()));
             },
-            [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            [&](MemberSimpleDeclaration d) {
+                if (!abbreviated_template(d).declared)
+                    member_declaration(d);
+            },
             /* [dcl.pre]/7: "An empty-declaration has no effect." */
             [&](EmptyDeclaration) {},
             [&](StaticAssertDeclaration d) {
@@ -876,8 +917,17 @@ void DeclarationRules::member_specification(
                     d, MemberAccessGiven{.access = access,
                                          .written = access_written});
             },
+            /* [temp.deduct.guide]/3: "for a member class template" */
+            [&](DeductionGuide d) {
+                ScratchFrame<TemplateParameter> none(context.scratch);
+                deduction_guide(d, none, {});
+            },
             [&](FunctionDefinition d) {
-                member_function_definition(d, bodies);
+                AbbreviatedTemplate template_ = abbreviated_template(d);
+                if (template_.body)
+                    bodies->append(*template_.body);
+                if (!template_.declared)
+                    member_function_definition(d, bodies);
             },
             [&](syntax::TemplateDeclaration d) {
                 /* [temp.mem]/2: "A local class of non-closure type shall not
@@ -930,19 +980,10 @@ void DeclarationRules::member_declaration(
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
     ScratchFrame<SyntaxElement> declarators(context.scratch);
-    if (MemberDeclaratorList list = written.member_declarator_list())
-        list.visit(Overloaded{
-            [&](MemberDeclaratorList one) { declarators.append(one); },
-            [&](MemberDeclarators many) {
-                syntax::list_items(many, &declarators);
-            },
-        });
-    else if (SyntaxElement id = written.identifier())
-        declarators.append(id);
-    else if (SyntaxElement gnu = syntax::declared_gnu_declarator(written))
-        declarators.append(gnu);
+    syntax::member_declarators(written, &declarators);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true,
+                         .class_template_allowed = true,
                          .anonymous_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
@@ -979,6 +1020,13 @@ void DeclarationRules::member_declaration(
     if (flags.friend_) {
         if (!attributes(context, flags.attributes, AttributeSubject::Declared))
             return;
+        /* [temp.friend]/9 (clang's words) */
+        if (SyntaxElement clause = syntax::member_requires_clause(written)) {
+            context.ill_formed(clause, "temp.friend",
+                               "non-template friend declaration with a "
+                               "requires clause must be a definition");
+            return;
+        }
         friend_declaration(written, *type, flags, declarators);
         return;
     }
@@ -996,7 +1044,8 @@ void DeclarationRules::member_declaration(
         return;
     }
     for (SyntaxElement member : declarators)
-        member_declarator(member, *type, flags);
+        member_declarator(member, syntax::member_requires_clause(written),
+                          *type, flags);
 }
 
 /*
@@ -1008,13 +1057,13 @@ void DeclarationRules::member_declaration(
  *         declarator brace-or-equal-initializer_opt
  *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
  */
-void DeclarationRules::member_declarator(SyntaxElement member, Type type,
-                                         const DeclSpecifiers &flags)
+void DeclarationRules::member_declarator(SyntaxElement member,
+                                         SyntaxElement requires_clause,
+                                         Type type, const DeclSpecifiers &flags)
 {
     SyntaxElement gnu = syntax::gnu_declarator(member);
     member = syntax::declarator_of_gnu(member);
     syntax::MemberDeclaratorParts parts{.declarator = member};
-    bool other = false;
     /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
        identifier, appertains to it */
     SyntaxElement own_attributes;
@@ -1025,17 +1074,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
                 parts = syntax::member_declarator_parts(with);
-                other = static_cast<bool>(with.requires_clause());
+                if (!requires_clause)
+                    requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
                 own_attributes = with.attribute_specifier_seq();
                 virt_specifiers(parts.virt_specifiers, virtuals);
             },
         });
-    if (other) {
-        context.not_yet(member, "class.mem",
-                        "a member-declarator with a requires-clause");
-        return;
-    }
     if (parts.bit_field && flags.placeholder) {
         context.not_yet(flags.placeholder, "dcl.spec.auto",
                         "a placeholder type");
@@ -1083,6 +1128,9 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(flags.storage, meaning->function))
+        return;
+    meaning = constrained(requires_clause, *meaning);
+    if (!meaning)
         return;
     meaning = entity_attributes(
         context, flags.attributes, flags.effects, gnu, *meaning,
@@ -1166,6 +1214,14 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
        explicitly allowed in this subclause is ill-formed." */
+    if (type.as_deduced_class()) {
+        context.ill_formed(flags.placeholder, "dcl.type.class.deduct",
+                           "use of class template '{}' requires template "
+                           "arguments; argument deduction not allowed in "
+                           "non-static class member",
+                           type);
+        return;
+    }
     if (type.has_placeholder()) {
         context.ill_formed(flags.placeholder, "dcl.spec.auto",
                            "'auto' not allowed in non-static class member");
@@ -1318,11 +1374,6 @@ void DeclarationRules::member_function_definition(
     syntax::FunctionDefinition written,
     ScratchFrame<MemberFunctionBody> *bodies)
 {
-    if (written.requires_clause()) {
-        context.not_yet(written, "class.mfct",
-                        "this member function definition");
-        return;
-    }
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
     DeclSpecifiers specifiers{.placeholder_allowed = true};
@@ -1345,6 +1396,9 @@ void DeclarationRules::member_function_definition(
         declared_name(meaning->id) ==
             Name::operator_of(PreprocessingOpOrPunc::Spaceship);
     if (!deduced_order && !return_placeholder(specifiers, *meaning))
+        return;
+    meaning = constrained(written.requires_clause(), *meaning);
+    if (!meaning)
         return;
     /* [dcl.fct.def.general]/1: they appertain to the function */
     meaning = entity_attributes(context, written.attribute_specifier_seq(),
@@ -1550,8 +1604,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             return checked.failure();
         }
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, true, static_);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, true, static_);
             !checked) {
             context.drop_parameters(meaning.parameters);
             return checked.failure();
@@ -1574,6 +1628,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             continue;
         if (function && !function->parameters().same_types(parameters))
             continue;
+        if (function) {
+            auto same = same_constraint(*function, meaning);
+            if (!same) {
+                context.drop_parameters(meaning.parameters);
+                return same.failure();
+            }
+            if (!*same)
+                continue;
+        }
         if (function && !(function->parameters() == parameters)) {
             if (Checked overloads =
                     overloads_by_object(id, *function, parameters, static_);
@@ -1602,6 +1665,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  false, constexpr_.kind, false);
     if (static_)
         declared.mark_static_member(context);
+    if (meaning.trailing_requires_clause)
+        declared.constrain(context, *meaning.trailing_requires_clause);
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
@@ -1695,6 +1760,7 @@ void DeclarationRules::constructor_declaration(
     Restore<bool> constructor(constructor_declarator, true);
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
+        SyntaxElement requires_clause = syntax::member_requires_clause(written);
         constructor_declarator = true;
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
@@ -1706,8 +1772,7 @@ void DeclarationRules::constructor_declaration(
             MemberDeclaratorWithParts with(member);
             syntax::MemberDeclaratorParts parts =
                 syntax::member_declarator_parts(with);
-            if (with.pure_specifier() || with.requires_clause() ||
-                parts.initializer || parts.bit_field) {
+            if (with.pure_specifier() || parts.initializer || parts.bit_field) {
                 context.not_yet(member, "class.ctor",
                                 "a constructor's declarator with an "
                                 "initializer");
@@ -1729,6 +1794,9 @@ void DeclarationRules::constructor_declaration(
                             "that declares no constructor");
             continue;
         }
+        meaning = constrained(requires_clause, *meaning);
+        if (!meaning)
+            continue;
         meaning = entity_attributes(context, {}, {}, gnu, *meaning,
                                     AttributeSubject::Function);
         if (!meaning)
@@ -1768,7 +1836,16 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     /* (a dependent type is complete or not in each specialization) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete() && !type.is_instantiation_dependent())
+    /* (a member class's member of the class template around it, whose
+       specialization is complete where the member class's is) */
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    bool around = false;
+    if (auto c = element.as_class())
+        around = Declaration(*c).scope().is_template_parameters() &&
+                 !(context.scope().owner() == Declaration(*c));
+    if (!type.is_complete() && !type.is_instantiation_dependent() && !around)
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     if (Checked checked = not_abstract(context, context.location(id), type,

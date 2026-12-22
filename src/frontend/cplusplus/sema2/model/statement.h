@@ -161,6 +161,8 @@ class Statement : public Handle<StatementIndex>
     {
         return Variables(*this);
     }
+    /* ... and the class or enumeration its specifiers declare */
+    Optional<Declaration> declared_type() const;
 };
 
 /* the statements directly in `s`, in the order their code is made in, to

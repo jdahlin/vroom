@@ -213,7 +213,8 @@ struct CaptureRecord {
     DeclarationIndex member;
     ExpressionIndex initializer;
     bool by_copy = false, object = false, declared = false;
-    Optional<CaptureIndex> next;
+    bool pack = false, expansion = false;
+    Optional<CaptureIndex> next, from;
 };
 
 /* [namespace.udir]/1: a using-directive of a scope: the namespace it
@@ -277,6 +278,9 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
+            /* a Construct's or an Aggregate's written T{...}: one more
+               than its clauses (0: written otherwise) */
+            uint8_t clauses = 0;
         };
         /* IndirectCall: the function pointer and the arguments */
         struct CalledThrough {
@@ -323,6 +327,10 @@ struct Storage {
             } of;
             bool alignof_;
             bool of_expression;
+            /* [expr.sizeof]/5: sizeof...(what), a pack */
+            bool pack = false;
+            /* ... whose elements are counted, `value` */
+            bool counted = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
@@ -362,9 +370,8 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
-            /* (an UnresolvedName: found in `scope` by a qualified name,
-               which argument-dependent lookup does not follow) */
-            bool qualified;
+            /* UnresolvedName: its nested-name-specifier as written */
+            WrittenQualifier written = {};
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
@@ -382,7 +389,8 @@ struct Storage {
         struct ScopedName {
             Name name;
             StoredType qualifier;
-            /* VariableTemplateId: its nested-name-specifier as written */
+            /* its nested-name-specifier as written (a DependentScopeName's:
+               what comes before the dependent type) */
             WrittenQualifier written;
         };
         /* Requires: its requirements and its parameters' scope */
@@ -412,9 +420,11 @@ struct Storage {
             StatementIndex body;
             bool templated;
         };
-        /* TemplateParameterValue: the parameter's position, packed */
+        /* TemplateParameterValue: the parameter's position, packed, and
+           whether it is of reference type */
         struct ParameterValue {
             uint32_t position;
+            bool reference;
         };
         /* New: its operands (model/expression.h's NewForm says which),
            and its functions */
@@ -517,8 +527,12 @@ struct Storage {
             Optional<ExpressionIndex> operand;
             /* Compound: its statements */
             Run<StatementIndex> statements;
-            /* Declaration: its variables */
-            Run<DeclarationIndex> variables;
+            /* Declaration: its variables, and the class or enumeration it
+               declares */
+            struct Declared {
+                Run<DeclarationIndex> variables;
+                Optional<DeclarationIndex> type;
+            } declared;
             /* If: its parts */
             struct Selection {
                 Optional<StatementIndex> init;
@@ -618,6 +632,8 @@ struct Storage {
         Optional<DeclarationIndex> owner;
         Optional<ScopeIndex> enclosing;
         ScopeKind kind{};
+        /* [temp.mem]: the template-heads around what it declares */
+        uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
         /* its hidden members ([namespace.memdef]/3), a list through
@@ -686,11 +702,14 @@ struct Storage {
         Optional<SymbolAttributesIndex> attributes;
         /* [temp.inst]/1: the class its definition was instantiated from */
         Optional<DeclarationIndex> instantiation_pattern;
+        /* ... and of one from a partial specialization, the arguments
+           deduced for its parameters, a list ([temp.class.spec.mfunc]/1) */
+        Optional<SpecializationIndex> instantiation_arguments;
+        /* [class.friend]: its friends, a list through FriendRecord::next */
+        Optional<FriendIndex> friends;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
-        /* [class.friend]: its friends, a list through FriendRecord::next */
-        Optional<FriendIndex> friends;
         /* a member-declaration was diagnosed or refused: a member may be
            missing */
         bool lost_members = false;
@@ -855,6 +874,9 @@ struct Storage {
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.friend]/1: the friend declaration's template that defines
+           this one, declared elsewhere */
+        Optional<DeclarationIndex> defined_by;
         /* [temp.class.spec]/1: a class template's partial
            specializations, from first_partial on, chained through
            next_partial; a partial specialization's arguments as the
@@ -865,6 +887,12 @@ struct Storage {
         /* [temp.concept]/1: a concept (its pattern a bool variable whose
            initializer is the constraint-expression) */
         bool concept_ = false;
+        /* [temp.param]/1: a template template-parameter; `position` its
+           own, packed */
+        bool is_parameter = false;
+        /* [over.match.class.deduct]/1: `guides` has its constructors' */
+        bool implicit_guides = false;
+        uint32_t position = 0;
         /* [temp.constr.decl]/3: its associated constraints, one
            expression (a requires-clause's and type-constraints' joined by
            &&) */
@@ -874,6 +902,15 @@ struct Storage {
            requires-clause's after the template-parameter-list, a function
            declaration's trailing one */
         Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
+        /* its run of `obligations` */
+        ObligationIndex first_obligation;
+        uint32_t obligation_count = 0;
+        /* [over.match.class.deduct]/1: a class template's guides, the last
+           one's place in Context::guides plus one (0: none) */
+        uint32_t guides = 0;
+        /* a guide's own: the constructor, or constructor template, whose
+           constraints are its too */
+        Optional<DeclarationIndex> guide_of;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -888,6 +925,9 @@ struct Storage {
            (the same arguments may name one of each: f<int>(x), x
            dependent) */
         bool written = false;
+        /* [temp.constr.constr]: whether the constraints of its template
+           are satisfied by its arguments, once asked */
+        Optional<bool> satisfied;
         uint32_t hash = 0;
     };
     struct FunctionRecord {
@@ -897,6 +937,8 @@ struct Storage {
         Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
+        /* the first declaration after its definition */
+        Optional<DeclarationIndex> defined_before;
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main : 1 = false;
@@ -911,6 +953,12 @@ struct Storage {
         bool explicit_ : 1 = false;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;
+        /* [dcl.decl]/4: a templated function's trailing requires-clause;
+           [temp.constr.decl]/3: whether an instantiated member satisfies
+           it, once asked */
+        Optional<ExpressionIndex> trailing_requires_clause;
+        Optional<bool> satisfied;
+        bool ineligible : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
@@ -1005,6 +1053,8 @@ struct Storage {
         Explicitly explicitly{};
         /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
         Optional<SymbolAttributesIndex> symbol;
+        /* [temp.param]/8: a template parameter object's value */
+        Optional<SpecializationIndex> parameter_object;
         uint64_t value = 0;
         /* [dcl.spec.auto]/1: the declared type of a templated variable that
            each instantiation deduces (`type` is dependent) */
@@ -1060,12 +1110,11 @@ struct Storage {
        alias template arguments the alias leaves out of the type, which must
        still be valid with the deduced arguments (void_t's) */
     struct Obligation {
-        DeclarationIndex partial;
         StoredType type;
         /* the parameter whose default template argument has it */
         Optional<uint32_t> default_of;
     };
-    List<Obligation> obligations;
+    Table<ObligationIndex, Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
        (storage/specialization-keys.h), open hashing: the first record of

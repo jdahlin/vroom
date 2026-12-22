@@ -29,6 +29,11 @@ struct FunctionParameters;
 struct WrittenQualifier {
     uint8_t levels = 0;
     bool global = false;
+    /* the template arguments written in the last name (the others are
+       default arguments) */
+    uint8_t arguments = 0xff;
+    /* (one that names its type otherwise, by a typedef-name) */
+    static constexpr uint8_t Unnamed = 0xff;
 };
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
@@ -296,6 +301,48 @@ enum class DependentForm : uint8_t {
                     DependentConstruct */
     Initialize,    /* (in a statement) operands[0] given to an object of the
                     expression's type ([dcl.init]) */
+    Expansion,     /* [temp.variadic]/5: operands[0]..., in a list */
+    Fold,          /* [expr.prim.fold]: operands[0] the pattern, operands[1] a
+                    binary fold's other operand; `op` a FoldOperator */
+};
+
+/* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
+   and whether the fold is a left one ((... op pattern)) */
+struct FoldOperator {
+    DependentForm form{};
+    uint8_t op = 0;
+    bool left = false;
+    constexpr uint8_t packed() const
+    {
+        uint8_t group = 0;
+        if (form == DependentForm::Assignment)
+            group = 1;
+        else if (form == DependentForm::Logical)
+            group = 2;
+        else if (form == DependentForm::Comma)
+            group = 3;
+        return static_cast<uint8_t>(uint32_t{left} << 7 | uint32_t{group} << 5 |
+                                    op);
+    }
+    static constexpr FoldOperator unpacked(uint8_t packed)
+    {
+        FoldOperator made{.op = static_cast<uint8_t>(packed & 31),
+                          .left = packed >> 7 != 0};
+        switch (packed >> 5 & 3) {
+        case 1:
+            made.form = DependentForm::Assignment;
+            break;
+        case 2:
+            made.form = DependentForm::Logical;
+            break;
+        case 3:
+            made.form = DependentForm::Comma;
+            break;
+        default:
+            break;
+        }
+        return made;
+    }
 };
 
 /* how a dependent T(operands...) is written, or that it initializes a base
@@ -346,6 +393,7 @@ enum class LiteralCategory : uint8_t {
     Boolean,
     Floating,
     Pointer,
+    Initialized, /* [dcl.init]/8: no literal: T() of scalar type T */
 };
 
 /* [lex.string]/12: a string-literal's code units without the '\0'
@@ -550,6 +598,12 @@ class Expression : public Handle<ExpressionIndex>
     /* SizeOf: an alignof; the unevaluated operand of an expression's
        (none of a type-id's); the type measured */
     bool measures_alignment() const;
+    /* [expr.sizeof]/5: sizeof..., of the pack `measured_type` or
+       `measured_operand` names */
+    bool counts_pack() const;
+    /* ... of a pack an enclosing template's arguments made known, kept for
+       the symbols that name it ([impl.clang]) */
+    bool counted_pack() const;
     Optional<Expression> measured_operand() const;
     /* a StatementExpression's block; a LabelAddress's label */
     Statement body() const;
@@ -609,10 +663,17 @@ class Expression : public Handle<ExpressionIndex>
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */
     bool is_value_dependent() const;
+    /* [temp.over.link]/5: an expression "involving a template parameter",
+       whether its type or value depends on it or not (a walk of its
+       operands, unevaluated ones too) */
+    bool involves_template_parameter() const;
     /* a function it calls has a value-dependent exception specification */
     bool has_dependent_exception() const;
     /* a TemplateParameterValue's parameter */
     TemplateParameterPosition template_parameter() const;
+    /* ... and whether the parameter is of reference type (type() is then
+       the type referred to, [expr.type]/1) */
+    bool names_reference_parameter() const;
     /* a Dependent's form, its operator (as DependentForm says), its
        operands */
     DependentForm dependent_form() const;
@@ -624,8 +685,6 @@ class Expression : public Handle<ExpressionIndex>
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
     DeclarationIndex unresolved_before() const;
-    /* (written with a nested-name-specifier) */
-    bool unresolved_qualified() const;
     Expression dependent_object() const;
     /* an OverloadSet's functions and function templates, the explicit
        template arguments (the first template's written specialization),
@@ -639,7 +698,8 @@ class Expression : public Handle<ExpressionIndex>
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
-    /* ... written with a nested-name-specifier */
+    /* a VariableTemplateId's, an UnresolvedName's or a
+       DependentScopeName's nested-name-specifier */
     WrittenQualifier written_qualifier() const;
     /* Requires: its local parameters in order, and the scope that
        declares the named ones as variables */
@@ -679,6 +739,9 @@ class Expression : public Handle<ExpressionIndex>
        operand" */
     Expression assigned_operand() const;
     Optional<BinaryOperator> compound_operator() const;
+    /* the clauses of the braced-init-list a Construct or an Aggregate was
+       written with, T{...} */
+    Optional<uint32_t> written_clauses() const;
     /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value

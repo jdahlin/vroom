@@ -119,7 +119,10 @@ void Context::add_capture(Closure closure, const Capture &capture)
                          .initializer = capture.initializer.index(),
                          .by_copy = capture.kind.by_copy,
                          .object = capture.kind.object,
-                         .declared = capture.kind.declared};
+                         .declared = capture.kind.declared,
+                         .pack = capture.kind.pack,
+                         .expansion = capture.kind.expansion,
+                         .from = capture.kind.from};
     if (capture.kind.entity)
         record.entity = capture.kind.entity->index();
     CaptureIndex index = storage.captures.append(record);
@@ -131,6 +134,11 @@ void Context::add_capture(Closure closure, const Capture &capture)
     of.last = index;
     /* (clang's are private) */
     data_member_accessed(Class(storage, of.type), MemberAccess::Private);
+}
+
+void Context::capture_expands(CaptureIndex at)
+{
+    storage.captures[at].expansion = true;
 }
 
 ClosureIndex Context::next_closure() const

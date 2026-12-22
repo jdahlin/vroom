@@ -332,6 +332,18 @@ ExpressionRules::member_expression(const MemberLookup &member)
     else if (auto enumerator = member.found.first()->as_enumerator())
         named =
             Expression(new (context) EnumeratorName(member.place, *enumerator));
+    /* /6.3.1: "If E1.E2 refers to a static member function and the type of
+       E2 is “function of parameter-type-list returning T”, then E1.E2 is an
+       lvalue"; /6.3.2: of a non-static one, "The expression can be used only
+       as the left-hand operand of a member function call" */
+    if (auto f = member.found.first()->as_function();
+        f && member.member && !named) {
+        auto function = named_entity(member.member, member.found);
+        if (!function)
+            return function.failure();
+        if (function->kind() == ExpressionKind::Name)
+            named = *function;
+    }
     if (named) {
         /* (in an instantiation its definition's access held, [temp.res]) */
         if (member.member)
@@ -376,14 +388,18 @@ Expression ExpressionRules::data_member_access(Location at, Expression object,
     object = to_member_class(object, member);
     /* /6: "If E2 is declared to have type “reference to T”, then E1.E2
        is an lvalue; the type of E1.E2 is T." */
-    if (auto reference = member.type().as_reference())
+    /* (a closure type's that captures a pack: of its pattern's type) */
+    Type declared = member.type();
+    if (auto pattern = declared.as_pack_expansion())
+        declared = *pattern;
+    if (auto reference = declared.as_reference())
         return new (context)
             DataMemberAccess(at, object, member, reference->referred(),
                              ValueCategory::Lvalue, arrow);
     CvQualifiers object_cv = object.type().qualifiers();
     if (member.is_mutable())
         object_cv.const_ = false;
-    Type result = context.qualified(member.type(), object_cv);
+    Type result = context.qualified(declared, object_cv);
     ValueCategory category = ValueCategory::Xvalue;
     if (object.is_lvalue())
         category = ValueCategory::Lvalue;
@@ -498,6 +514,12 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "
                                       "without an object argument");
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand" */
+        if (context.unevaluated)
+            return context.not_yet(at, "expr.prim.id",
+                                   "a non-static data member named without "
+                                   "an object in an unevaluated operand");
         return context.ill_formed(at, "class.mfct.non-static",
                                   "invalid use of non-static data member "
                                   "'{}'",
@@ -508,6 +530,27 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
         return pointer.failure();
     return new (context)
         Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+}
+
+Analysed<Optional<Expression>>
+ExpressionRules::implied_object(Location at, const LookupResult &functions)
+{
+    Optional<Declaration> non_static;
+    for (Declaration d : functions) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            non_static = d;
+    }
+    if (!non_static || !implies_object(*non_static))
+        return Optional<Expression>();
+    auto object = implicit_object(at, *non_static);
+    if (!object)
+        return object.failure();
+    return Optional<Expression>(*object);
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */

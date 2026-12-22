@@ -70,6 +70,11 @@ class LambdaRules
                                                   Optional<LambdaBody &> outer);
 
   private:
+    using Placeholders = ScratchFrame<DeclarationRules::PlaceholderParameter>;
+    Analysed<DataMember> instantiated_capture(const Capture &capture,
+                                              Expression value,
+                                              const LambdaBody &lambda,
+                                              Substitution &substitution);
     Analysed<Function> invoker(Closure closure, Function call);
     Function conversion(Class of, Function call);
     Checked captures(LambdaIntroducer written, LambdaBody &lambda);
@@ -103,8 +108,11 @@ class LambdaRules
                           const ScratchFrame<TemplateParameter> &parameters);
     Checked operator_constraints(LambdaExpression written,
                                  const LambdaBody &lambda,
+                                 const Placeholders &auto_,
                                  ScratchFrame<TemplateParameter> &parameters,
+                                 const FunctionParameters &declared_parameters,
                                  TemplateConstraints &constraints);
+    void implicit_packs(Closure closure, Function call, uint32_t written);
     Checked body(LambdaExpression written, LambdaBody &lambda, Type returns,
                  FunctionParameters parameters);
 

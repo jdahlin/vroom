@@ -289,6 +289,9 @@ class Function : public Declaration
        ([basic.scope.param]/1), once it is defined */
     ParameterList definition_parameters() const;
     Optional<Scope> parameter_scope() const;
+    /* [temp.dep.candidate]/1: the first declaration its definition cannot
+       name */
+    Optional<DeclarationIndex> defined_before() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;
@@ -372,6 +375,17 @@ class Function : public Declaration
        its specializations' to be known */
     void explicit_if(Context &context, Expression condition);
     Optional<Expression> explicit_condition() const;
+    /* [dcl.decl]/4: the trailing requires-clause it was declared with, or
+       the template's member it was instantiated from; and what is known of
+       it with the instantiation's arguments */
+    void constrain(Context &context, Expression trailing);
+    Optional<Expression> trailing_requires_clause() const;
+    void set_satisfied(Context &context, bool satisfied);
+    Optional<bool> satisfied() const;
+    /* [special]/6: a special member constraints leave out: overload
+       resolution alone considers it */
+    void mark_ineligible(Context &context);
+    bool is_ineligible() const;
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;
@@ -404,7 +418,7 @@ class Function : public Declaration
     void mark_deleted(Context &context, Optional<Name> message = none_value);
     void mark_defaulted_later(Context &context);
     /* [class.ctor]: a constructor of `of` */
-    void mark_constructor_of(Context &context, Class of);
+    void mark_constructor_of(Context &context, Class of, bool eligible = true);
     /* [temp.mem]: the pattern of a constructor template of `of`, a
        user-declared constructor that is never a default, copy or move
        constructor of the model ([class.copy.ctor]/1) */

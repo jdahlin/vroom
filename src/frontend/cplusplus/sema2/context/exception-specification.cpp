@@ -10,7 +10,7 @@ static OperandEffects destruction_effects(Class c);
 
 static bool may_throw(const OperandEffects &found)
 {
-    return found.throwing || found.unknown;
+    return found.throwing || found.unknown || found.uninstantiated;
 }
 
 bool potentially_throwing(Expression e)
@@ -32,7 +32,10 @@ static OperandEffects subobject_construction(Class c, Optional<Class> but)
         auto member = d.as_data_member();
         if (!member)
             continue;
-        if (auto initializer = member->default_initializer())
+        /* ([temp.inst]/3: instantiated when it is needed) */
+        if (member->initializer_instantiation() == Instantiation::Used)
+            found.uninstantiated = member;
+        else if (auto initializer = member->default_initializer())
             found.add(operand_effects(*initializer));
         else if (auto inner = member->element_type().as_class())
             found.add(construction_effects(*inner));

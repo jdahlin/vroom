@@ -251,6 +251,18 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
     return done;
 }
 
+/* a string literal without a $ */
+static bool is_plain_string(const Context &context, Expression e)
+{
+    if (e.kind() != ExpressionKind::StringLiteral)
+        return false;
+    StringUnits units = e.string_units();
+    bool plain = true;
+    for (uint32_t i = 0; i < units.count; i++)
+        plain = plain && context.code_unit(units, i) != '$';
+    return plain;
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -387,6 +399,14 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                  sequences, 0, &converted);
     if (!passed)
         return passed.failure();
+    /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
+       information names its strings, each a constant one without a $) */
+    if (builtin->id == BuiltinId::Trap)
+        for (Expression argument : arguments)
+            if (!is_plain_string(context, argument))
+                return context.not_yet(place, "ext:builtins",
+                                       "__builtin_verbose_trap of this "
+                                       "argument");
     return Optional<Expression>(new (context)
                                     CallExpression(place, *best, converted));
 }

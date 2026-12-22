@@ -8,6 +8,7 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
+#include "../overload/overloaded-address.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
@@ -71,6 +72,13 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
     Type returns = *context.enclosing_return_type();
     auto f = context.enclosing_function();
     if (f && f->declared_return_type().has_placeholder()) {
+        /* ([over.over]: no target chooses of a set) */
+        if (value) {
+            auto one = OverloadedAddress(context).settled(*value);
+            if (!one)
+                return one.failure();
+            value = *one;
+        }
         /* [dcl.spec.auto]/12: "Return type deduction for a templated entity
            that is a function or function template with a placeholder in its
            declared type occurs when the definition is instantiated even if

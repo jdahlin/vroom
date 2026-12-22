@@ -7,6 +7,8 @@
 #include "member-lookup.h"
 #include "special-members.h"
 
+#include "../template/templates.h"
+
 #include <algorithm>
 
 namespace cplusplus::sema2
@@ -35,6 +37,9 @@ DeferredAccessCheck::DeferredAccessCheck(Context &context)
       first(context.deferred_access.size()), as(context.access_as),
       from(context.access_from)
 {
+    if (context.head_access)
+        first = *context.head_access;
+    context.head_access = none_value;
     context.defer_access = true;
     context.access_as = none_value;
     context.access_from = none_value;
@@ -78,11 +83,13 @@ AccessRules::Site AccessRules::here() const
             function = context.access_as->as_function();
         return {.scope = context.access_from.value_or(context.scope()),
                 .instance = none_value,
-                .function = function};
+                .function = function,
+                .template_ = context.access_as};
     }
     Site site{.scope = context.scope(),
               .instance = none_value,
-              .function = context.enclosing_function()};
+              .function = context.enclosing_function(),
+              .template_ = context.access_as};
     if (site.function)
         site.instance = site.function->scope();
     else if (auto class_ = context.enclosing_initializer_class())
@@ -112,6 +119,8 @@ static bool befriends(Class n, Declaration d)
    from the region of a class it befriends ([class.friend]/2) */
 bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
+    if (r.template_ && befriends(n, *r.template_))
+        return true;
     /* (an instantiated member's body is analysed in its template's scope,
        but the function is the specialization's) */
     return within_member_or_friend(r.scope, n) ||
@@ -531,6 +540,11 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     Optional<Class> object;
     if (what != Destroyed::Base)
         object = c;
+    if (auto provided = c.provided_destructor())
+        if (Checked used =
+                TemplateRules(context).use(*provided, context.location(at));
+            !used)
+            return used;
     if (!destructor || named_accessible(here(), *destructor, c, object))
         return done;
     MemberAccess access = destructor->member_access();
@@ -579,19 +593,33 @@ Checked AccessRules::accessible(SyntaxElement at, LookupEntry found)
     return accessible(at, found.introduction());
 }
 
-Checked AccessRules::accessible_found(SyntaxElement at,
-                                      const LookupResult &found)
+Checked AccessRules::accessible_found(Location at, const LookupResult &found)
 {
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
         return done;
     auto naming = found.naming();
     if (found.is_injected())
-        return injected_accessible(context.location(at),
-                                   *entry->target().as_class(), *naming);
+        return injected_accessible(at, *entry->target().as_class(), *naming);
     if (naming)
         return accessible(at, entry->target(), *naming);
-    return accessible(at, *entry);
+    return accessible(at, entry->introduction());
+}
+
+Checked AccessRules::injected_unambiguous(SyntaxElement at,
+                                          const LookupResult &found)
+{
+    auto other = found.other_injected();
+    if (!other)
+        return done;
+    Declaration first = *found.first();
+    Failed failed = context.ill_formed(
+        at, "class.member.lookup",
+        "member '{}' found in multiple base classes of different types",
+        first.name());
+    context.note(first.where(), "member found by ambiguous name lookup");
+    context.note(other->where(), "member found by ambiguous name lookup");
+    return failed;
 }
 
 } // namespace cplusplus::sema2

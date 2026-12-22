@@ -34,6 +34,14 @@ void Context::parenthesized(Expression e)
         count++;
 }
 
+void Context::braced(Expression e, uint32_t clauses)
+{
+    Storage::ExpressionRecord &r = storage.expressions[e.index()];
+    if (clauses < UINT8_MAX && (r.kind == ExpressionKind::Construct ||
+                                r.kind == ExpressionKind::Aggregate))
+        r.payload.call.clauses = static_cast<uint8_t>(clauses + 1);
+}
+
 Type Context::type_of(Function function)
 {
     ScratchFrame<Type> types(scratch);
@@ -331,8 +339,11 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
 {
     /* (the first region is the global namespace's, in none) */
     Optional<ScopeIndex> enclosing;
-    if (storage.scopes.size())
+    uint16_t levels = 0;
+    if (storage.scopes.size()) {
         enclosing = current.index();
+        levels = current.template_levels();
+    }
     /* [basic.link]/4: "An unnamed namespace or a namespace declared
        directly or indirectly within an unnamed namespace has internal
        linkage", and so has what they contain */
@@ -342,6 +353,7 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
     return storage.scopes.append({.owner = owner,
                                   .enclosing = enclosing,
                                   .kind = kind,
+                                  .template_levels = levels,
                                   .first = none_value,
                                   .last = none_value,
                                   .unnamed = unnamed});
@@ -544,6 +556,12 @@ void Context::set_default_argument(Function function, uint32_t i,
         record.default_argument = value->index();
 }
 
+void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].type = type.stored();
+}
+
 void Context::drop_parameters(FunctionParameters list)
 {
     /* (an empty list may have no first record) */
@@ -691,8 +709,10 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
         auto function = Declaration(storage, *d).as_function();
+        /* ([temp.friend]/9: a constrained one is its class's alone) */
         if (function && function->name() == name &&
-            function->parameters() == parameters)
+            function->parameters() == parameters &&
+            !function->trailing_requires_clause())
             return function;
     }
     return none_value;
@@ -987,28 +1007,58 @@ Template Context::declare_hidden_template(
     return {storage, declared};
 }
 
+void Context::enclose_members(Class c, Scope around)
+{
+    storage.scopes[c.members().index()].enclosing = around.index();
+}
+
 Scope Context::template_parameter_scope(
-    const ScratchFrame<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters,
+    Optional<uint16_t> levels)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
+    storage.scopes[region.index()].template_levels =
+        levels.value_or(current.template_levels() + 1);
     Restore<Scope> entered(current, region);
-    for (TemplateParameter parameter : parameters)
-        if (parameter.name)
-            declare(*parameter.name, parameter.where,
-                    {.detail = DeclarationDetail::template_parameter(
-                         storage.template_parameters.append(parameter)),
-                     .defined = true,
-                     .internal = false});
+    for (TemplateParameter parameter : parameters) {
+        if (!parameter.name)
+            continue;
+        /* (a template template-parameter's name finds its template) */
+        if (parameter.template_) {
+            declare_using(parameter.where,
+                          Template(storage, *parameter.template_));
+            continue;
+        }
+        declare(*parameter.name, parameter.where,
+                {.detail = DeclarationDetail::template_parameter(
+                     storage.template_parameters.append(parameter)),
+                 .defined = true,
+                 .internal = false});
+    }
     return region;
+}
+
+Template Context::declare_template_parameter(
+    Location at, Name name, const ScratchFrame<TemplateParameter> &parameters,
+    TemplateParameterPosition position)
+{
+    Template declared = declare_hidden_template(
+        current, at, name, DeclarationKind::Class, parameters);
+    Storage::TemplateRecord &record = get_record(declared);
+    record.is_parameter = true;
+    record.position = position.packed();
+    return declared;
 }
 
 void Context::set_obligations(Template of)
 {
+    Storage::TemplateRecord &record = get_record(of);
+    record.first_obligation = storage.obligations.next();
+    record.obligation_count = obligations.size();
     for (const Obliged &o : obligations)
-        storage.obligations.append({.partial = of.index(),
-                                    .type = o.type.stored(),
-                                    .default_of = o.default_of});
+        storage.obligations.append(
+            {.type = o.type.stored(), .default_of = o.default_of});
 }
 
 Template Context::declare_partial_specialization(
@@ -1148,7 +1198,29 @@ void Context::redeclare_template(
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,
-                                          Declaration pattern)
+                                          Optional<Declaration> pattern)
+{
+    Optional<DeclarationIndex> with;
+    if (pattern)
+        with = pattern->index();
+    const Storage::TemplateRecord &t =
+        storage.templates[storage.declarations[from.index()]
+                              .detail.template_record()];
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = t.templated,
+                                  .first = t.first,
+                                  .count = t.count,
+                                  .pattern = with});
+    DeclarationIndex declared =
+        declare(name, at,
+                {.detail = DeclarationDetail::template_(record),
+                 .defined = true,
+                 .internal = false});
+    return {storage, declared};
+}
+
+Template Context::declare_friend_template_instance(Scope target, Template from,
+                                                   Declaration pattern)
 {
     const Storage::TemplateRecord &t =
         storage.templates[storage.declarations[from.index()]
@@ -1159,11 +1231,36 @@ Template Context::declare_member_template(Location at, Name name, Template from,
                                   .count = t.count,
                                   .pattern = pattern.index()});
     DeclarationIndex declared =
-        declare(name, at,
-                {.detail = DeclarationDetail::template_(record),
-                 .defined = true,
-                 .internal = false});
+        create(from.name(), from.where(),
+               {.detail = DeclarationDetail::template_(record),
+                .defined = from.is_defined()},
+               target);
+    hide(declared);
     return {storage, declared};
+}
+
+Optional<Template> Context::friend_template(Scope region, Name name,
+                                            DeclarationKind templated) const
+{
+    Optional<Template> found;
+    for (DeclarationIndex i : friend_templates) {
+        Template t(storage, i);
+        if (t.is_hidden() && t.name() == name && t.scope() == region &&
+            t.templated() == templated)
+            found = t;
+    }
+    return found;
+}
+
+void Context::member_template_parameters(
+    Template declared, const ScratchFrame<TemplateParameter> &parameters)
+{
+    storage
+        .templates[storage.declarations[declared.index()]
+                       .detail.template_record()]
+        .first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
 }
 
 Class Context::declare_class(Location at, Name name, ClassKey key)
@@ -2093,14 +2190,12 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     if (UsingDeclaration::accepts(e.kind())) {
-        ScratchFrame<SyntaxElement> declarators(scratch);
+        ScratchFrame<syntax::ListedUsing> declarators(scratch);
         syntax::using_declarators(SyntaxRef(e), &declarators);
-        for (SyntaxElement one : declarators) {
+        for (syntax::ListedUsing one : declarators) {
             /* (its unqualified-id, last) */
-            if (one.is_token())
-                continue;
             SyntaxElement last;
-            for (SyntaxElement child : one.elements())
+            for (SyntaxElement child : one.written.elements())
                 last = child;
             name_refused(last);
         }
@@ -2108,6 +2203,11 @@ void Context::names_refused(SyntaxElement e)
     }
     for (SyntaxElement child : e.elements())
         names_refused(child);
+}
+
+void Context::definition_refused(Class c)
+{
+    refused_names.append({.scope = c.scope().index(), .name = c.name()});
 }
 
 bool Context::refused(Scope region, Name name) const

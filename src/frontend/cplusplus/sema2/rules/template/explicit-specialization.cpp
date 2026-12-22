@@ -5,6 +5,7 @@
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
+#include "constraint-order.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 
@@ -21,7 +22,7 @@ Checked
 DeclarationRules::explicit_specialization(ExplicitSpecialization written)
 {
     Checked result = done;
-    Restore<uint32_t> heads(specialization_heads, specialization_heads + 1);
+    Restore<uint32_t> one_more(specialization_heads, specialization_heads + 1);
     written.declaration().visit(Overloaded{
         /* [temp.expl.spec]/17: a "template <>" for each enclosing class
            template, and one for a member template */
@@ -107,30 +108,16 @@ Checked DeclarationRules::explicit_class_specialization(
     /* /3: "in any scope in which the corresponding primary template may
        be defined": a namespace enclosing its template's ([namespace.memdef]
        /2), checked before anything is published */
-    bool enclosed = false;
-    for (Optional<Scope> region = of->scope(); region && !enclosed;
-         region = region->enclosing())
-        enclosed = *region == context.scope();
-    if (!enclosed && !of->scope().enclosing())
-        return context.ill_formed(name_written, "temp.expl.spec",
-                                  "class template specialization of '{}' "
-                                  "must occur at global scope",
-                                  name);
-    if (!enclosed)
-        return context.ill_formed(name_written, "temp.expl.spec",
-                                  "class template specialization of '{}' "
-                                  "not in a namespace enclosing '{}'",
-                                  name, *of->scope().owner());
+    if (Checked checked = specialized_in_scope(*of, name_written); !checked)
+        return checked;
     auto key = class_key(class_keyword);
     if (!key)
         return context.not_yet(id, "class.pre", "this class-head");
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    /* [class.access]/6: its arguments are the specialization's to name
-       (a friend perhaps) */
     DeferredAccessCheck access(context);
-    if (Checked checked = template_arguments(*of, items, id, &arguments);
+    if (Checked checked = specialized_arguments(*of, items, id, &arguments);
         !checked)
         return checked.failure();
     access.collected();
@@ -197,7 +184,7 @@ Checked DeclarationRules::explicit_class_specialization(
 Checked
 DeclarationRules::explicit_function_specialization(FunctionDefinition written)
 {
-    if (written.virt_specifier_seq() || written.requires_clause())
+    if (written.virt_specifier_seq())
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     SyntaxElement declarator_written = syntax::function_declarator(written);
@@ -222,6 +209,8 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
                                   specifiers.typeless);
     auto meaning = declarator(declarator_written, *returns);
     access.waived();
+    if (meaning)
+        meaning = constrained(written.requires_clause(), *meaning);
     if (!meaning)
         return meaning.failure();
     if (constructor_declarator && !names_constructor(*meaning))
@@ -297,9 +286,13 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "an explicit specialization of a variable "
                                "template");
+    /* [dcl.constexpr]/1: "A function or static data member declared with
+       the constexpr or consteval specifier is implicitly an inline function
+       or variable" */
     SpecializationDeclared own{.constexpr_kind = specifiers.constexpr_.kind,
-                               .inline_ =
-                                   static_cast<bool>(specifiers.inline_)};
+                               .inline_ = specifiers.inline_ ||
+                                          specifiers.constexpr_.kind !=
+                                              ConstexprKind::None};
     /* /3, [namespace.memdef]/2: declared by an unqualified name, of a
        template of the namespace it is declared in or of one of its inline
        namespace set (clang matches no other); by a qualified one, of the
@@ -411,10 +404,14 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                             const DeclSpecifiers &specifiers,
                                             SyntaxElement initializer)
 {
-    if (!meaning.id.is_token())
-        return context.not_yet(meaning.id, "temp.expl.spec",
-                               "an explicit specialization of a variable "
-                               "template");
+    /* /1: a variable template's */
+    if (!meaning.id.is_token()) {
+        if (specifiers.typedef_ || specifiers.friend_ || specifiers.typeless)
+            return context.not_yet(meaning.id, "temp.expl.spec",
+                                   "this explicit-specialization");
+        return explicit_variable_specialization(meaning, specifiers,
+                                                initializer);
+    }
     Name name = context.name(meaning.id);
     Optional<Variable> member;
     if (auto found = context.scope().find(name))
@@ -480,6 +477,16 @@ bool DeclarationRules::in_namespace_of(Scope here, Declaration d)
     return false;
 }
 
+Checked DeclarationRules::specialized_arguments(
+    Template of, const ScratchFrame<SyntaxElement> &written, SyntaxElement at,
+    ScratchFrame<TemplateArgument> *out, bool leading)
+{
+    DeferredAccessCheck access(context);
+    Checked checked = template_arguments(of, written, at, out, leading);
+    access.waived();
+    return checked;
+}
+
 Analysed<DeclarationRules::NamedSpecialization>
 DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
                                        Optional<SpecializationDeclared> own,
@@ -507,7 +514,9 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
     /* [temp.mem]/2: the member that is no template, unless a template-id
        (or a "template <>" of its own) says otherwise */
     if (!specified && instantiating && !specializes_member_template())
-        specialized_member(meaning, found.span(), named);
+        if (Checked checked = specialized_member(meaning, found.span(), named);
+            !checked)
+            return checked.failure();
     if (named.matches)
         return named;
     ScratchFrame<SyntaxElement> items(context.scratch);
@@ -516,29 +525,60 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
                 SimpleTemplateId(*specified).template_id().arguments())
             template_argument_items(list, &items);
     TemplateRules templates(context);
+    OwnedArray<Template> left;
     for (Declaration d : found) {
         auto t = d.as_template();
-        if (!t || (here && !in_namespace_of(*here, *t)))
+        if (t && t->templated() == DeclarationKind::Function &&
+            (!here || in_namespace_of(*here, *t)))
+            left.append(*t);
+    }
+    /* [temp.deduct.decl]/2: of several that match, the one partial ordering
+       selects: the most specialized are tried first, and after a match only
+       those it is not more specialized than (a specialization is made with
+       `own` of the one chosen alone) */
+    constexpr uint32_t whole = TemplateRules::whole_type;
+    Optional<Template> best;
+    while (!left.empty()) {
+        uint32_t next = 0;
+        for (uint32_t i = 1; i < left.size(); i++)
+            if (templates.more_specialized(left[i], left[next], whole))
+                next = i;
+        Template t = left[next];
+        left[next] = left[left.size() - 1];
+        left.resize(left.size() - 1);
+        if (best && templates.more_specialized(*best, t, whole))
             continue;
-        /* [temp.deduct]/2: more arguments than it has parameters match it
-           not */
-        if (specified && !t->trailing_pack() &&
-            items.size() > t->parameter_count())
-            continue;
+        /* [temp.deduct]/2: a template the explicit arguments do not fit is
+           not the one */
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (specified)
-            if (Checked checked =
-                    template_arguments(*t, items, *specified, &given, true);
-                !checked)
+        if (specified) {
+            Diagnostics::Trap trap(context);
+            Checked checked = done;
+            if (instantiating)
+                checked =
+                    specialized_arguments(t, items, *specified, &given, true);
+            else
+                checked =
+                    template_arguments(t, items, *specified, &given, true);
+            if (!checked && checked.failure().why == Failure::Unsupported)
                 return checked.failure();
-        auto made = templates.declared_specialization(
-            *t, meaning.type, declared, given.span(), own);
+            if (!checked)
+                continue;
+        }
+        Optional<SpecializationDeclared> with;
+        if (!best)
+            with = own;
+        auto made = templates.declared_specialization(t, meaning.type, declared,
+                                                      given.span(), with);
         if (!made)
             return made.failure();
-        if (*made) {
+        if (!*made)
+            continue;
+        if (!best) {
             named.chosen = *made;
-            named.matches++;
+            best = t;
         }
+        named.matches++;
     }
     return named;
 }
@@ -562,11 +602,13 @@ bool DeclarationRules::specializes_member_template() const
 
 /* [temp.explicit]/4: the member function of a class template specialization
    of the declared type */
-void DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
-                                          CheckedSpan<const Declaration> found,
-                                          NamedSpecialization &named)
+Checked
+DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
+                                     CheckedSpan<const Declaration> found,
+                                     NamedSpecialization &named)
 {
     ParameterList declared = context.parameter_list(meaning.parameters);
+    OwnedArray<Function> left;
     for (Declaration d : found) {
         auto f = d.as_function();
         if (!f || !d.instantiated_from() ||
@@ -583,11 +625,23 @@ void DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
             ++theirs;
             ++mine;
         }
-        if (theirs == of.end() && mine == declared.end()) {
-            named.chosen = *f;
-            named.matches++;
-        }
+        if (theirs != of.end() || mine != declared.end())
+            continue;
+        /* [temp.expl.spec]/14 (CWG 2406) and [temp.explicit]/10: of the
+           members whose constraints hold, the most constrained */
+        auto satisfied = TemplateRules(context).satisfies(*f, f->where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            continue;
+        left.append(*f);
     }
+    named.matches = left.size();
+    named.chosen =
+        ConstraintOrder(context).most_constrained({left.data(), left.size()});
+    if (named.chosen)
+        named.matches = 1;
+    return done;
 }
 
 } // namespace cplusplus::sema2

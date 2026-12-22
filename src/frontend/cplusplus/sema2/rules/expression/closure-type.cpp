@@ -28,6 +28,41 @@ static Type captured_type(Expression value)
     return value.type();
 }
 
+/* the capture `capture` of the pattern, with `value` its entity here */
+Analysed<DataMember>
+LambdaRules::instantiated_capture(const Capture &capture, Expression value,
+                                  const LambdaBody &lambda,
+                                  Substitution &substitution)
+{
+    Location where = Declaration(capture.member).where();
+    CaptureKind kind = capture.kind;
+    if (kind.entity)
+        kind.entity = substitution.declaration(*kind.entity);
+    Analysed<Captured> held = Failed{Failure::Diagnosed};
+    if (kind.declared) {
+        Type declared = Type::placeholder();
+        if (!kind.by_copy)
+            declared = context.reference_to(declared, true);
+        Name name = Declaration(capture.member).name();
+        auto type = DeclarationRules(context).deduced_type(where, name,
+                                                           declared, value);
+        if (!type)
+            return type.failure();
+        held = initialized(where, type->completed, value);
+    } else if (kind.object && !kind.by_copy) {
+        held = Captured{.type = value.type(), .value = value};
+    } else if (kind.object) {
+        held = by_copy(where, value.type(), value, false);
+    } else if (kind.by_copy) {
+        held = by_copy(where, captured_type(value), value, false);
+    } else {
+        held = by_reference(where, value, false);
+    }
+    if (!held)
+        return held.failure();
+    return add(where, Declaration(capture.member).name(), *held, kind, lambda);
+}
+
 Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                                                Substitution &substitution)
 {
@@ -47,40 +82,46 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
     for (Optional<CaptureIndex> c = from.first_capture(); c;
          c = from.next_capture(*c)) {
         Capture capture = from.capture(*c);
-        Location where = Declaration(capture.member).where();
-        auto value = substitution.expression(capture.initializer);
-        if (!value)
-            return value.failure();
-        CaptureKind kind = capture.kind;
-        if (kind.entity)
-            kind.entity = substitution.declaration(*kind.entity);
-        Analysed<Captured> held = Failed{Failure::Diagnosed};
-        if (kind.declared) {
-            Type declared = Type::placeholder();
-            if (!kind.by_copy)
-                declared = context.reference_to(declared, true);
-            Name name = Declaration(capture.member).name();
-            auto type = DeclarationRules(context).deduced_type(
-                where, name, declared, *value);
-            if (!type)
-                return type.failure();
-            held = initialized(where, type->completed, *value);
-        } else if (kind.object && !kind.by_copy) {
-            held = Captured{.type = value->type(), .value = *value};
-        } else if (kind.object) {
-            held = by_copy(where, value->type(), *value, false);
-        } else if (kind.by_copy) {
-            held = by_copy(where, captured_type(*value), *value, false);
-        } else {
-            held = by_reference(where, *value, false);
+        /* [expr.prim.lambda.capture]/17: a capture for each element */
+        Optional<uint32_t> count;
+        if (capture.kind.expansion) {
+            auto elements = substitution.elements_of(capture.initializer);
+            if (!elements)
+                return elements.failure();
+            count = *elements;
         }
-        if (!held)
-            return held.failure();
-        auto member =
-            add(where, Declaration(capture.member).name(), *held, kind, lambda);
-        if (!member)
-            return member.failure();
-        substitution.rename(capture.member, *member);
+        capture.kind.from = *c;
+        if (!count) {
+            /* (of the element an expansion around the lambda-expression is
+               at, or of a pack still) */
+            if (!capture.kind.expansion)
+                capture.kind.pack = false;
+            auto value = substitution.expression(capture.initializer);
+            if (!value)
+                return value.failure();
+            auto member =
+                instantiated_capture(capture, *value, lambda, substitution);
+            if (!member)
+                return member.failure();
+            substitution.rename(capture.member, *member);
+            continue;
+        }
+        capture.kind.pack = false;
+        capture.kind.expansion = false;
+        ScratchFrame<Declaration> members(context.scratch);
+        for (uint32_t i = 0; i < *count; i++) {
+            auto value = substitution.element_of(capture.initializer, i);
+            if (!value)
+                return value.failure();
+            auto member =
+                instantiated_capture(capture, *value, lambda, substitution);
+            if (!member)
+                return member.failure();
+            members.append(*member);
+        }
+        substitution.rename_pack(capture.member);
+        for (Declaration member : members)
+            substitution.pack_element(member);
     }
     Declaration pattern = *from.call_operator();
     TemplateRules templates(context);
@@ -157,11 +198,25 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     substitution.current_instantiation(pattern->type(), closure.type());
     /* (a capture made in the instantiation alone is after the others) */
     Optional<CaptureIndex> made = closure.first_capture();
-    for (Optional<CaptureIndex> c = pattern->first_capture(); c && made;
+    for (Optional<CaptureIndex> c = pattern->first_capture(); c;
          c = pattern->next_capture(*c)) {
-        substitution.rename(pattern->capture(*c).member,
-                            closure.capture(*made).member);
-        made = closure.next_capture(*made);
+        Capture from = pattern->capture(*c);
+        /* (one for each element, in order) */
+        bool pack = from.kind.expansion;
+        if (made && closure.capture(*made).kind.expansion)
+            pack = false;
+        if (pack)
+            substitution.rename_pack(from.member);
+        while (made) {
+            Capture to = closure.capture(*made);
+            if (!to.kind.from || *to.kind.from != *c)
+                break;
+            if (pack)
+                substitution.pack_element(to.member);
+            else
+                substitution.rename(from.member, to.member);
+            made = closure.next_capture(*made);
+        }
     }
     auto context_ = closure.context();
     if (!context_)
@@ -169,13 +224,9 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
     Optional<Class> within;
     if (auto function = context_->as_function()) {
         within = function->member_of();
-        if (auto specialization = function->specialization()) {
-            ScratchFrame<TemplateArgument> arguments(context.scratch);
-            for (uint32_t i = 0; i < specialization->argument_count(); i++)
-                arguments.append(specialization->argument(i));
+        if (auto specialization = function->specialization())
             substitution.enclosing(specialization->of().depth(),
-                                   arguments.span());
-        }
+                                   *specialization);
     } else if (auto owner = context_->scope().owner()) {
         within = owner->as_class();
     }

@@ -92,10 +92,12 @@ struct StaticAssertNode : StatementNode {
 
 /* [stmt.dcl]: a declaration-statement of these variables */
 struct DeclarationNode : StatementNode {
-    DeclarationNode(Location at, const ScratchFrame<Variable> &declared)
+    DeclarationNode(Location at, const ScratchFrame<Variable> &declared,
+                    Optional<DeclarationIndex> type = none_value)
         : StatementNode(at, StatementKind::Declaration, {.operand = none_value})
     {
-        record.payload.variables = made_in().listed(declared.span());
+        record.payload.declared = {
+            .variables = made_in().listed(declared.span()), .type = type};
     }
 };
 

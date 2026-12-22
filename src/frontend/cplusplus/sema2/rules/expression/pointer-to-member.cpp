@@ -30,6 +30,15 @@ ExpressionRules::address_of_member(UnaryOperation written)
         return Optional<Expression>();
     QualifiedId id(operand);
     SyntaxElement identifier = id.identifier();
+    SyntaxElement unqualified = id.unqualified_id();
+    Optional<SimpleTemplateId> template_id;
+    if (!identifier && unqualified && !unqualified.is_token() &&
+        unqualified.kind() == SyntaxKind::SimpleTemplateId) {
+        template_id = SimpleTemplateId(unqualified);
+        identifier = template_id->template_id().name();
+    }
+    if (!identifier && unqualified && names_function(unqualified))
+        identifier = unqualified;
     if (!identifier)
         return Optional<Expression>();
     auto named = qualifier(context, id.nested_name_specifier());
@@ -43,8 +52,20 @@ ExpressionRules::address_of_member(UnaryOperation written)
         *named->region, context.name(identifier), identifier);
     if (!found)
         return found.failure();
-    return member_address(context.location(written),
-                          context.location(identifier), *found, c);
+    Location at = context.location(written);
+    if (!template_id)
+        return member_address(at, context.location(identifier), *found, c);
+    bool of_object = false;
+    for (Declaration d : *found)
+        if (auto t = d.as_template(); t && t->pattern())
+            if (auto f = t->pattern()->as_function())
+                of_object = of_object || f->object_class();
+    if (!of_object)
+        return Optional<Expression>();
+    auto set = overload_set(*template_id, *found, template_id, at);
+    if (!set)
+        return set.failure();
+    return Optional<Expression>(*set);
 }
 
 /* &C::m of what the lookup `found` in C; none when it is no non-static
@@ -60,8 +81,9 @@ ExpressionRules::member_address(Location at, Location name,
         if (auto f = d.as_function())
             of_object = of_object || f->object_class();
         else if (auto t = d.as_template())
-            of_object =
-                of_object || t->templated() == DeclarationKind::Function;
+            if (auto pattern = t->pattern())
+                if (auto of = pattern->as_function())
+                    of_object = of_object || of->object_class();
     }
     Optional<Declaration> first = found.first();
     if (!first)
@@ -89,10 +111,20 @@ ExpressionRules::member_address(Location at, Location name,
         return Optional<Expression>();
     /* [over.over]: chosen by what the address initializes */
     auto function = first->as_function();
-    if (functions != 1 || !function)
-        return context.not_yet(at, "over.over",
-                               "the address of an overloaded member "
-                               "function");
+    if (functions != 1 || !function) {
+        ScratchFrame<Declaration> candidates(context.scratch);
+        for (Declaration d : found)
+            candidates.append(d);
+        return Optional<Expression>(new (context) OverloadSetNode(
+            at, candidates.span(), none_value, true, false));
+    }
+    /* [expr.prim.id]/4 (clang's words) */
+    TemplateRules templates(context);
+    auto satisfied = templates.satisfies(*function, name);
+    if (!satisfied)
+        return satisfied.failure();
+    if (!*satisfied)
+        return unsatisfied(name, *function);
     if (Checked checked =
             AccessRules(context).accessible(name, *function, naming);
         !checked)
@@ -103,12 +135,11 @@ ExpressionRules::member_address(Location at, Location name,
     if (function->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(at, "expr.const",
                                "a pointer to a consteval member function");
-    TemplateRules templates(context);
     if (Checked known = templates.exception_needed(*function); !known)
         return known.failure();
     if (function->parameters().exception_state() != ExceptionState::Known)
         return exception_unknown(name, *function);
-    if (Checked defined = templates.define(*function); !defined)
+    if (Checked defined = templates.use(*function, at); !defined)
         return defined.failure();
     return Optional<Expression>(pointer_to(at, *function));
 }

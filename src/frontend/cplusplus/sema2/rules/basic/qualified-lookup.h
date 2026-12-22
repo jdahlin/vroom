@@ -105,6 +105,8 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
 struct Qualifier {
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
+    /* the names written before the dependent type */
+    WrittenQualifier written;
 };
 /* (`declarator`: a declarator-id's, whose nested classes are named as in
    the member declared, [class.access]/6) */

@@ -73,23 +73,25 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     return at;
 }
 
-ObjectLinkage Lowering::object_linkage(Variable v)
+ObjectLinkage Lowering::object_linkage(Variable v) const
 {
     if (v.is_thread_local())
         return ObjectLinkage::InternalThread;
     if (has_local_symbol(v))
         return ObjectLinkage::Internal;
+    /* [temp.explicit]/2 */
     if (v.explicitly() == Explicitly::Instantiated)
         return ObjectLinkage::Instantiated;
-    bool specialized = v.explicitly() == Explicitly::Specialized;
     /* ([abi:vague]: a variable template's implicit specialization, a class
        template's static data member, in each unit that uses it) */
     /* [dcl.constexpr]/1: "A function or static data member declared with the
        constexpr or consteval specifier is implicitly an inline function or
        variable" */
     bool member = v.scope().owner() && v.scope().owner()->as_class();
-    if (v.is_inline() || (member && v.is_constexpr()) ||
-        (!specialized && (v.specialization() || v.instantiated_from())))
+    if (v.is_inline() ||
+        (v.explicitly() == Explicitly::No &&
+         (v.specialization() || v.instantiated_from())) ||
+        (member && v.is_constexpr()))
         return ObjectLinkage::Vague;
     return ObjectLinkage::External;
 }
@@ -558,7 +560,8 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return made;
     if (v.storage_duration() != StorageDuration::Static)
         return none_value;
-    if (!v.is_defined()) {
+    if (!v.is_defined() ||
+        v.explicitly() == Explicitly::InstantiatedElsewhere) {
         /* (an array of unknown bound: its size is its definition's) */
         Type object = v.type();
         if (auto array = object.as_array(); array && !array->has_bound())

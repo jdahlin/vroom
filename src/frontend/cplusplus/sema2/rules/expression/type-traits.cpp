@@ -395,7 +395,11 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        which are trivial" */
     case TypeTraitKind::IsTrivial:
         if (c)
+            /* (clang: a constructor template callable without arguments, its
+               constraints not asked, is a default constructor that is not
+               trivial; not so of __is_pod) */
             return object && has_trivial_default(*c) &&
+                   !c->has_default_constructor_template() &&
                    SpecialMemberRules(context).is_trivially_copyable(*c);
         return object;
     case TypeTraitKind::IsTriviallyCopyable:

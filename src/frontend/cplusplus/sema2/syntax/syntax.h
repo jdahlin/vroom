@@ -618,11 +618,20 @@ inline SyntaxElement abstract_parenthesized(NoptrAbstractDeclarator d)
     return d[1];
 }
 
+/* [dcl.decl]/5: `declarator-id: ..._opt id-expression`: whether the parse
+ * keeps the ellipsis of a pack's in the noptr-declarator itself */
+inline bool declares_pack(SuffixedDeclarator d)
+{
+    return d[0].is(PreprocessingOpOrPunc::Ellipsis);
+}
+
 /* [dcl.decl]/4: the position of a noptr-declarator's first suffix
  * (parameters-and-qualifiers or `[`): after its noptr-declarator, which
  * the parse keeps as three elements when parenthesized */
 inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
 {
+    if (declares_pack(d))
+        return 2;
     if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         return 3;
     return 1;
@@ -636,7 +645,7 @@ inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
  * [dcl.meaning]/6 gives the meaning of the declarator they enclose */
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
-    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || declares_pack(d))
         return d[1];
     return d[0];
 }
@@ -917,6 +926,35 @@ inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
     }
     return {};
 }
+/* [dcl.meaning]/1, [dcl.fct]/1: the parameters-and-qualifiers after a
+ * declarator's declarator-id, of the function it declares ({} for a
+ * declarator of another entity) */
+inline ParametersAndQualifiers declared_parameters(SyntaxElement d)
+{
+    d = declarator_of_gnu(d);
+    while (d && !d.is_token()) {
+        if (TrailingReturnDeclarator::accepts(d.kind())) {
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        } else if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            if (!inner.is_token() &&
+                (SuffixedDeclarator::accepts(inner.kind()) ||
+                 PointerDeclarator::accepts(inner.kind()) ||
+                 TrailingReturnDeclarator::accepts(inner.kind())))
+                d = inner;
+            else
+                return suffixed.parameters_and_qualifiers();
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            d = PointerDeclarator(d).ptr_declarator();
+        } else {
+            return {};
+        }
+    }
+    return {};
+}
 /* ... a qualified-id alone */
 inline QualifiedId qualified_declarator_id(SyntaxElement d)
 {
@@ -993,6 +1031,18 @@ inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
             return e;
     return {};
 }
+/* the same of a member-declaration's one member-declarator */
+inline SyntaxElement member_requires_clause(MemberSimpleDeclaration d)
+{
+    for (SyntaxElement e : d.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::RequiresClause)
+            return e;
+    if (SyntaxElement one = d.member_declarator_list();
+        one && !one.is_token() &&
+        MemberDeclaratorWithParts::accepts(one.kind()))
+        return MemberDeclaratorWithParts(one).requires_clause();
+    return {};
+}
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
     /* (a declarator that is an identifier alone is a token of the
@@ -1035,20 +1085,24 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
     return variadic;
 }
 
-/* the ellipsis of such a clause with no comma before it: a variadic
- * function's, or a parameter pack's ([dcl.fct]/22) */
-inline SyntaxElement ellipsis_without_comma(SyntaxRef clause)
+/* [dcl.fct]/22: the ellipsis of a clause that follows the last
+   parameter-declaration without a comma ({}: none) */
+inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
 {
-    bool after_parameter = false;
+    SyntaxElement last;
     for (SyntaxElement e : clause.elements()) {
-        if (e.is(PreprocessingOpOrPunc::Ellipsis) && after_parameter)
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
+            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
+              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
             return e;
-        after_parameter = !e.is_token();
-        if (!after_parameter || ParameterDeclaration::accepts(e.kind()))
-            continue;
-        if (SyntaxElement inner = ellipsis_without_comma(SyntaxRef(e)))
-            return inner;
+        last = e;
     }
+    if (last && !last.is_token() &&
+        ParameterDeclarationClause::accepts(last.kind()) &&
+        !ParameterDeclaration::accepts(last.kind()))
+        return adjoining_ellipsis(SyntaxRef(last));
     return {};
 }
 
@@ -1086,6 +1140,29 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* [dcl.fct]/21: whether its declarator has the ellipsis of a pack's */
+inline bool declarator_with_ellipsis(SyntaxRef declarator)
+{
+    bool found = false;
+    for (SyntaxElement e : declarator.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            found = true;
+        else if (!e.is_token() && (Declarator::accepts(e.kind()) ||
+                                   PtrAbstractDeclarator::accepts(e.kind())))
+            found = found || declarator_with_ellipsis(SyntaxRef(e));
+    }
+    return found;
+}
+
+inline bool declares_pack(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts = parameter_declaration_parts(d);
+    if (parts.ellipsis)
+        return true;
+    return parts.declarator && !parts.declarator.is_token() &&
+           declarator_with_ellipsis(SyntaxRef(parts.declarator));
+}
+
 /* the `this` of an explicit object parameter, before the
    decl-specifier-seq ({} for none) */
 inline SyntaxElement explicit_object(ParameterDeclaration d)
@@ -1097,18 +1174,6 @@ inline SyntaxElement explicit_object(ParameterDeclaration d)
             break;
     }
     return {};
-}
-
-/* the parameter-declarations written inside a declarator, each function's */
-template <typename Out>
-inline void parameters_inside(SyntaxElement declarator, Out *out)
-{
-    if (!declarator || declarator.is_token())
-        return;
-    if (ParameterDeclaration::accepts(declarator.kind()))
-        out->append(ParameterDeclaration(declarator));
-    for (SyntaxElement e : declarator.elements())
-        parameters_inside(e, out);
 }
 
 /* a parameter-declaration's identifier ({} for an unnamed one) */
@@ -1140,7 +1205,8 @@ struct ExpandedTypeId {
 inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
 {
     ExpandedTypeId expanded{};
-    if (type_id.is_token())
+    /* (an expression's own ellipsis, a fold's or a call's, is not it) */
+    if (type_id.is_token() || !TypeId::accepts(type_id.kind()))
         return expanded;
     uint32_t parts = 0;
     for (SyntaxElement part : SyntaxRef(type_id).elements()) {
@@ -1163,29 +1229,35 @@ inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
  *         using-declarator ..._opt
  *         using-declarator-list , using-declarator ..._opt
  *
- * a using-declaration's using-declarators, in order; true when one is
- * followed by an ellipsis (a pack expansion)
+ * a using-declaration's using-declarators, in order, and whether an
+ * ellipsis follows each (a pack expansion)
  */
-template <typename Out>
-inline bool using_declarators(SyntaxRef declaration, Out *out)
-{
+struct ListedUsing {
+    UsingDeclarator written;
     bool pack = false;
+};
+template <typename Out>
+inline void using_declarators(SyntaxRef declaration, Out *out)
+{
     for (SyntaxElement e : declaration.elements()) {
         if (e.is_token())
             continue;
         if (e.kind() == SyntaxKind::UsingDeclarator) {
-            out->append(UsingDeclarator(e));
+            out->append(ListedUsing{.written = UsingDeclarator(e)});
             continue;
         }
         if (e.kind() != SyntaxKind::UsingDeclaratorList)
             continue;
         for (SyntaxElement item : e.elements()) {
-            pack = pack || item.is(PreprocessingOpOrPunc::Ellipsis);
+            if (item.is(PreprocessingOpOrPunc::Ellipsis)) {
+                ListedUsing last = (*out)[out->size() - 1];
+                last.pack = true;
+                out->set(out->size() - 1, last);
+            }
             if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
-                out->append(UsingDeclarator(item));
+                out->append(ListedUsing{.written = UsingDeclarator(item)});
         }
     }
-    return pack;
 }
 
 /* [namespace.udecl]/1: a using-declarator's `typename` keyword */
@@ -1332,7 +1404,8 @@ inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
  */
 struct ListClause {
     SyntaxElement item, designation;
-    bool expansion = false;
+    /* the ellipsis after it */
+    SyntaxElement expansion = {};
 };
 template <typename Out> void list_clauses(SyntaxRef node, Out *out)
 {
@@ -1344,7 +1417,7 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
             continue;
         if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
             ListClause expanded = out->back();
-            expanded.expansion = true;
+            expanded.expansion = e;
             out->set(out->size() - 1, expanded);
             continue;
         }
@@ -1506,6 +1579,15 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
             return e;
     return {};
 }
+/* what the parse kept as tokens of the block `written` (a template's, whose
+   statements it did not finish), if anything */
+inline SyntaxElement unparsed_statements(CompoundStatement written)
+{
+    for (SyntaxElement e : written.elements())
+        if (e.is(SyntaxKind::Unparsed))
+            return e;
+    return {};
+}
 /* [ext:gnu_statement_expressions]: the last statement of `written` when it
    is an expression-statement with an expression */
 inline Optional<ExpressionStatement>
@@ -1547,10 +1629,67 @@ templated_member_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [temp.pre]/1: the declaration a template-declaration templates, a class's
+   member-declaration too ({} for a concept-definition) */
+inline SyntaxElement templated_declaration(TemplateDeclaration written)
+{
+    if (MemberSimpleDeclaration member = templated_member_declaration(written))
+        return member;
+    if (Declaration declaration = written.declaration())
+        return declaration;
+    return {};
+}
+
+/* [class.mem]/1: the member-declarators of a member-declaration, one that
+   is an identifier alone a token of the declaration */
+template <typename Out>
+void member_declarators(MemberSimpleDeclaration written, Out *out)
+{
+    if (MemberDeclaratorList list = written.member_declarator_list())
+        list.visit(Overloaded{
+            [&](MemberDeclaratorList one) { out->append(one); },
+            [&](MemberDeclarators many) { list_items(many, out); },
+        });
+    else if (SyntaxElement id = written.identifier())
+        out->append(id);
+    else if (SyntaxElement gnu = declared_gnu_declarator(written))
+        out->append(gnu);
+}
+
 /* [dcl.fct.spec]/1: explicit ( constant-expression ) */
 inline SyntaxElement explicit_condition(ExplicitSpecifier e)
 {
     return e[2];
+}
+
+/* [temp.deduct.guide]/1:
+ *
+ *     deduction-guide:
+ *         explicit-specifier_opt template-name '(' parameter-declaration-clause ')' '->' simple-template-id ';'
+ */
+struct DeductionGuideParts {
+    /* the keyword alone, or an explicit-specifier with a condition */
+    SyntaxElement attributes, explicit_, name;
+    ParametersAndQualifiers parameters;
+    SimpleTemplateId id;
+};
+inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
+{
+    DeductionGuideParts parts{};
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (e.is_identifier())
+            parts.name = e;
+        else if (e.is(StandardKeyword::Explicit) ||
+                 (e.is_node() && ExplicitSpecifier::accepts(e.kind())))
+            parts.explicit_ = e;
+        else if (e.is_node() && ParametersAndQualifiers::accepts(e.kind()))
+            parts.parameters = ParametersAndQualifiers(e);
+        else if (e.is_node() && SimpleTemplateId::accepts(e.kind()))
+            parts.id = SimpleTemplateId(e);
+        else if (e.is_node())
+            parts.attributes = e;
+    }
+    return parts;
 }
 
 /* [ext:gnu_extension_keyword]: what follows __extension__ */
@@ -2099,6 +2238,8 @@ struct BaseSpecifierParts {
     /* [temp.names]: a class template's simple-template-id, in place of
        the identifier */
     SimpleTemplateId template_id;
+    /* [temp.variadic]/5.2: a pack expansion's */
+    SyntaxElement ellipsis;
     bool virtual_ = false, other = false;
 };
 inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
@@ -2136,7 +2277,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                          k.keyword() == StandardKeyword::Private)
                     parts.access = k;
                 else if (k.is(PreprocessingOpOrPunc::Ellipsis))
-                    parts.other = true;
+                    parts.ellipsis = k;
             }
             parts.identifier = annotated.identifier();
             if (ClassOrDecltype named = annotated.class_or_decltype()) {
@@ -2150,7 +2291,8 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
     });
     return parts;
 }
-/* the base-specifiers of a base-clause, in order */
+/* the base-specifiers of a base-clause, in order, each with the ellipsis
+   after it */
 template <typename Out> void base_specifiers(BaseClause clause, Out *out)
 {
     if (SyntaxElement one = clause.identifier()) {
@@ -2158,13 +2300,23 @@ template <typename Out> void base_specifiers(BaseClause clause, Out *out)
         return;
     }
     BaseSpecifierList list = clause.base_specifier_list();
+    auto in_list = [&](SyntaxRef many) {
+        BaseSpecifierParts parts;
+        for (SyntaxElement e : many.elements()) {
+            if (e.is(PreprocessingOpOrPunc::Comma)) {
+                out->append(parts);
+                parts = {};
+            } else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+                parts.ellipsis = e;
+            } else {
+                parts = base_specifier_parts(e);
+            }
+        }
+        out->append(parts);
+    };
     list.visit(Overloaded{
         [&](BaseSpecifierList one) { out->append(base_specifier_parts(one)); },
-        [&](BaseSpecifiers many) {
-            for (SyntaxElement e : many.elements())
-                if (!e.is(PreprocessingOpOrPunc::Comma))
-                    out->append(base_specifier_parts(e));
-        },
+        [&](BaseSpecifiers many) { in_list(many); },
     });
 }
 

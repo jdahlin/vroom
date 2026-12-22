@@ -32,6 +32,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
+                              .class_template_allowed = true,
                               .thread_allowed = true,
                               .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
@@ -95,7 +96,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         if (specifiers.typedef_)
             declared = typedef_name(written_declarator, *type, specifiers);
         else
-            declared = init_declarator(*type, written_declarator, specifiers);
+            declared = init_declarator(
+                *type, written_declarator, specifiers,
+                syntax::simple_declaration_requires_clause(written));
         if (result && !declared)
             result = declared;
     }
@@ -270,6 +273,11 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type,
        the name of any type declared in that scope to refer to a different
        type" */
     if (!(*earlier == type)) {
+        /* ([temp.res]/8: valid with some arguments) */
+        if (earlier->is_dependent() && type.is_dependent())
+            return context.not_yet(id, "dcl.typedef",
+                                   "a typedef-name redeclared as another "
+                                   "dependent type");
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
@@ -283,13 +291,12 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type,
 }
 
 Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
-                                          const DeclSpecifiers &specifiers)
+                                          const DeclSpecifiers &specifiers,
+                                          SyntaxElement requires_clause)
 {
     syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
-    if (parts.requires_clause) {
-        return context.not_yet(parts.requires_clause, "temp.pre",
-                               "a requires-clause");
-    }
+    if (parts.requires_clause)
+        requires_clause = parts.requires_clause;
     /* [dcl.meaning]/1: a qualified declarator-id's declaration is
        analysed in the namespace it names */
     Scope target = context.scope();
@@ -334,8 +341,17 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     if (meaning->function && specifiers.type_constraint)
         return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
                                "a constrained placeholder return type");
-    if (meaning->function)
+    if (meaning->function) {
+        meaning = constrained(requires_clause, *meaning);
+        if (!meaning)
+            return meaning.failure();
         return function_declarator(*meaning, parts, specifiers);
+    }
+    /* [dcl.decl]/4 (clang's words) */
+    if (requires_clause)
+        return context.ill_formed(requires_clause, "dcl.decl",
+                                  "trailing requires clause can only be used "
+                                  "when declaring a function");
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member" */
     if (specifiers.storage.kind == StorageClass::Mutable) {
@@ -442,6 +458,10 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning.id, true, false);
+    if (declared->is_defaulted() &&
+        declared->where() != context.location(meaning.id))
+        return context.not_yet(meaning.id, "class.compare.default",
+                               "a defaulted comparison declared again");
     /* (its first declaration: where it was declared) */
     return noreturn_declared(meaning, specifiers.attributes,
                              Function(*declared),
@@ -582,8 +602,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             !checked)
             return checked.failure();
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, member, false);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, member, false);
             !checked)
             return checked.failure();
     LookupResult here = context.declarations_here(name);
@@ -629,6 +649,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         if (!(function->parameters() == parameters) ||
             (name.is_conversion() &&
              !(function->declared_return_type() == returns)))
+            continue;
+        auto same_constraints = same_constraint(*function, meaning);
+        if (!same_constraints)
+            return same_constraints.failure();
+        if (!*same_constraints)
             continue;
         /* (a member of a class template, declared out of it) */
         if (!(function->return_type() == returns) &&
@@ -898,7 +923,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     Optional<Expression> deduced_from;
     ClosureIndex closures = context.next_closure();
     Optional<Type> deduced_later;
-    if (specifiers.placeholder) {
+    if (type.as_deduced_class()) {
+        auto deduced =
+            deduced_class_variable(id, type, specifiers, initializer);
+        if (!deduced)
+            return deduced.failure();
+        if (deduced->replacement.is_dependent())
+            deduced_later = type;
+        type = deduced->replacement;
+        deduced_from = deduced->initial;
+    } else if (specifiers.placeholder) {
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
                                                 .scope = context.scope()});
@@ -1031,7 +1065,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        extern declaration of a specialization's object instantiates
        nothing: an explicit specialization may still follow) */
     if (defines)
-        if (Checked made = TemplateRules(context).complete(type); !made)
+        if (Checked made =
+                TemplateRules(context).complete(type, context.location(id));
+            !made)
             return made.failure();
     if (defines && !type.is_complete() && !type.is_dependent() &&
         !(initializer && type.as_array()))

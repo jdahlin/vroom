@@ -59,7 +59,7 @@ static constexpr std::array binary_spellings = {
 };
 
 /* the operator a punctuator spells, of the expression's form */
-static Optional<BinaryOperator> binary_operator(SyntaxElement op)
+Optional<BinaryOperator> ExpressionRules::binary_operator(SyntaxElement op)
 {
     for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
@@ -77,7 +77,7 @@ ExpressionRules::binary_operator_of(PreprocessingOpOrPunc op)
 }
 
 /* the punctuator of the operator, its primary spelling */
-static PreprocessingOpOrPunc binary_token(BinaryOperator op)
+PreprocessingOpOrPunc ExpressionRules::binary_token(BinaryOperator op)
 {
     for (const Spelling &s : binary_spellings)
         if (s.op == op)
@@ -148,9 +148,14 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
             return invalid_operands(at, left, right);
     }
     /* (no built-in operator's operand is a target of [over.over]/1) */
-    for (Expression operand : {left, right})
-        if (operand.kind() == ExpressionKind::OverloadSet)
-            return OverloadedAddress(context).unresolved(operand);
+    for (Expression *operand : {&left, &right}) {
+        if (operand->kind() != ExpressionKind::OverloadSet)
+            continue;
+        auto named = OverloadedAddress(context).without_target(*operand);
+        if (!named)
+            return named.failure();
+        *operand = *named;
+    }
     return built_in_binary(at, op, left, right);
 }
 

@@ -3,6 +3,7 @@
  */
 #include "expression-shape.h"
 #include "storage.h"
+#include "constant-address.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
 #include "frontend/sema2-x86-builtins.h"
@@ -181,6 +182,16 @@ WrittenCast Expression::written_cast() const
         .conversion.written;
 }
 
+Optional<uint32_t> Expression::written_clauses() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if ((record.kind != ExpressionKind::Construct &&
+         record.kind != ExpressionKind::Aggregate) ||
+        record.payload.call.clauses == 0)
+        return none_value;
+    return record.payload.call.clauses - 1u;
+}
+
 Function Expression::called() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
@@ -272,6 +283,13 @@ TemplateParameterPosition Expression::template_parameter() const
             .parameter.position);
 }
 
+bool Expression::names_reference_parameter() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::TemplateParameterValue)
+        .parameter.reference;
+}
+
 Type Expression::scoped_qualifier() const
 {
     return Type::bound(*home, home->expressions[slot]
@@ -288,9 +306,10 @@ Type Expression::written_variable_type() const
 
 WrittenQualifier Expression::written_qualifier() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::VariableTemplateId)
-        .scoped.written;
+    const auto &record = home->expressions[slot];
+    if (kind() == ExpressionKind::UnresolvedName)
+        return record.of(ExpressionKind::UnresolvedName).unresolved.written;
+    return record.of(kind()).scoped.written;
 }
 
 FunctionParameters Expression::requirement_parameters() const
@@ -401,13 +420,6 @@ Scope Expression::unresolved_scope() const
     return {*home, home->expressions[slot]
                        .of(ExpressionKind::UnresolvedName)
                        .unresolved.in.scope};
-}
-
-bool Expression::unresolved_qualified() const
-{
-    return home->expressions[slot]
-        .of(ExpressionKind::UnresolvedName)
-        .unresolved.qualified;
 }
 
 DeclarationIndex Expression::unresolved_before() const
@@ -582,7 +594,9 @@ bool Expression::is_value_dependent() const
     /* "sizeof unary-expression", "sizeof ( type-id )", "alignof (
        type-id )" of a type-dependent expression or dependent type */
     case ExpressionKind::SizeOf:
-        return measured_type().is_instantiation_dependent();
+        if (counted_pack())
+            return false;
+        return counts_pack() || measured_type().is_instantiation_dependent();
     /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
        (its enumeration is another in each instantiation; a body's own, whose
        values depend on no parameter, is one for all) */
@@ -635,6 +649,21 @@ bool Expression::is_value_dependent() const
 bool Expression::is_array_element() const
 {
     return home->expressions[slot].array_element;
+}
+
+bool Expression::involves_template_parameter() const
+{
+    if (is_value_dependent())
+        return true;
+    if (kind() == ExpressionKind::SizeOf)
+        if (auto measured = measured_operand())
+            return measured->involves_template_parameter();
+    if (kind() == ExpressionKind::Noexcept)
+        return operand().involves_template_parameter();
+    bool any = false;
+    for (Expression e : operands())
+        any = any || e.involves_template_parameter();
+    return any;
 }
 
 bool Expression::is_qualified_call() const
@@ -943,13 +972,23 @@ uint32_t Statement::variable_count() const
 {
     return home->statements[slot]
         .of(StatementKind::Declaration)
-        .variables.count;
+        .declared.variables.count;
+}
+
+Optional<Declaration> Statement::declared_type() const
+{
+    auto type =
+        home->statements[slot].of(StatementKind::Declaration).declared.type;
+    if (!type)
+        return none_value;
+    return Declaration(*home, *type);
 }
 
 Variable Statement::variable(uint32_t i) const
 {
-    Run<DeclarationIndex> variables =
-        home->statements[slot].of(StatementKind::Declaration).variables;
+    Run<DeclarationIndex> variables = home->statements[slot]
+                                          .of(StatementKind::Declaration)
+                                          .declared.variables;
     check_element(i < variables.count);
     return {*home, home->variable_lists[variables.first.after(i)]};
 }
@@ -1103,6 +1142,11 @@ ParameterList Function::definition_parameters() const
     return {*home, record().definition_parameters};
 }
 
+Optional<DeclarationIndex> Function::defined_before() const
+{
+    return record().defined_before;
+}
+
 Optional<Scope> Function::parameter_scope() const
 {
     return handle<Scope>(*home, record().parameter_scope);
@@ -1244,6 +1288,31 @@ Optional<Expression> Function::explicit_condition() const
     return none_value;
 }
 
+Optional<Expression> Function::trailing_requires_clause() const
+{
+    Function declared = *this;
+    while (!declared.record().trailing_requires_clause) {
+        Optional<Function> from = declared.inherited_from();
+        if (!from)
+            if (auto member = declared.instantiated_from())
+                from = member->as_function();
+        if (!from)
+            return none_value;
+        declared = *from;
+    }
+    return Expression(*home, *declared.record().trailing_requires_clause);
+}
+
+Optional<bool> Function::satisfied() const
+{
+    return record().satisfied;
+}
+
+bool Function::is_ineligible() const
+{
+    return record().ineligible;
+}
+
 bool Function::is_explicit() const
 {
     return record().explicit_;
@@ -1337,6 +1406,11 @@ bool Variable::is_constinit() const
 bool Variable::is_inline() const
 {
     return variable_record(*home, slot).inline_;
+}
+
+Optional<SpecializationIndex> Variable::parameter_object() const
+{
+    return record().parameter_object;
 }
 
 ConstantState Variable::constant_state() const
@@ -1574,6 +1648,16 @@ bool Expression::measures_alignment() const
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
 }
 
+bool Expression::counts_pack() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.pack;
+}
+
+bool Expression::counted_pack() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.counted;
+}
+
 Optional<Expression> Expression::measured_operand() const
 {
     const Storage::ExpressionRecord::Measured &measured =
@@ -1714,6 +1798,11 @@ Optional<Declaration> Scope::class_or_enumeration(Name name) const
 bool LookupEntry::is_block_declaration() const
 {
     return home->declarations[at].block_declaration;
+}
+
+uint16_t Scope::template_levels() const
+{
+    return home->scopes[slot].template_levels;
 }
 
 bool Scope::is_template_parameters() const
@@ -1992,12 +2081,23 @@ DeclarationKind Template::templated() const
     return template_record(*home, slot).templated;
 }
 
-Optional<uint32_t> Template::trailing_pack() const
+Optional<uint32_t> Template::first_pack() const
 {
-    uint32_t count = parameter_count();
-    if (!count || !parameter(count - 1).pack)
+    uint32_t i = 0;
+    for (TemplateParameter p : parameters()) {
+        if (p.pack)
+            return i;
+        i++;
+    }
+    return none_value;
+}
+
+Optional<TemplateParameterPosition> Template::parameter_position() const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    if (!t.is_parameter)
         return none_value;
-    return count - 1;
+    return TemplateParameterPosition::unpacked(t.position);
 }
 
 uint32_t Template::parameter_count() const
@@ -2072,14 +2172,13 @@ Optional<FriendIndex> Class::first_friend() const
 }
 
 /* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
-   template itself or its pattern.  A friend declaration that is no
-   definition records a template of the name alone (its signature is not
-   compared), in the namespace */
+   template itself or its pattern (a class template's is known once its
+   body is analysed: by its name till then) */
 static bool befriended_template(Template t, Declaration d)
 {
     if (t.pattern() && *t.pattern() == d)
         return true;
-    if (!(d.name() == t.name()))
+    if (t.templated() == DeclarationKind::Function || !(d.name() == t.name()))
         return false;
     /* (a pattern is in its parameters' region, and a template's only once
        its body is analysed) */
@@ -2152,6 +2251,13 @@ Optional<Class> Class::instantiation_pattern() const
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern).as_class();
+}
+
+Specialization Class::instantiation_arguments() const
+{
+    if (auto deduced = record().instantiation_arguments)
+        return {*home, *deduced};
+    return *specialization();
 }
 
 Optional<Specialization> Class::specialization() const
@@ -2368,6 +2474,11 @@ Optional<Template> Template::first_partial() const
     return handle<Template>(*home, template_record(*home, slot).first_partial);
 }
 
+Optional<Declaration> Template::guide_of() const
+{
+    return handle<Declaration>(*home, template_record(*home, slot).guide_of);
+}
+
 Optional<Template> Template::next_partial() const
 {
     return handle<Template>(*home, template_record(*home, slot).next_partial);
@@ -2383,26 +2494,27 @@ Optional<Type> Template::partial_of() const
 
 uint32_t Template::obligation_count() const
 {
-    uint32_t count = 0;
-    for (const Storage::Obligation &o : home->obligations)
-        count += static_cast<uint32_t>(o.partial == index());
-    return count;
+    return template_record(*home, slot).obligation_count;
+}
+
+/* the i-th obligation of the template of record `t` */
+static const Storage::Obligation &
+obligation_of(const Storage &storage, const Storage::TemplateRecord &t,
+              uint32_t i)
+{
+    check_element(i < t.obligation_count);
+    return storage.obligations[t.first_obligation.after(i)];
 }
 
 Type Template::obligation(uint32_t i) const
 {
-    for (const Storage::Obligation &o : home->obligations)
-        if (o.partial == index() && i-- == 0)
-            return Type::bound(*home, o.type);
-    VBUG("no such obligation");
+    return Type::bound(
+        *home, obligation_of(*home, template_record(*home, slot), i).type);
 }
 
 Optional<uint32_t> Template::obligation_default(uint32_t i) const
 {
-    for (const Storage::Obligation &o : home->obligations)
-        if (o.partial == index() && i-- == 0)
-            return o.default_of;
-    VBUG("no such obligation");
+    return obligation_of(*home, template_record(*home, slot), i).default_of;
 }
 
 uint16_t Template::depth() const
@@ -2623,6 +2735,30 @@ bool Class::default_constructor_is_implicit() const
     return constructor && constructor->is_defaulted();
 }
 
+/* [class.default.ctor]/1: a constructor template's specialization is a
+   default constructor where "each parameter that is not a function
+   parameter pack has a default argument (including the case of a
+   constructor with no parameters)" */
+bool Class::has_default_constructor_template() const
+{
+    for (Declaration d : members()) {
+        auto t = d.as_template();
+        if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
+            continue;
+        Function f = *t->pattern()->as_function();
+        if (!f.is_constructor())
+            continue;
+        uint32_t needed = 0;
+        for (Parameter parameter : f.parameters())
+            needed +=
+                static_cast<uint32_t>(!parameter.default_argument &&
+                                      !parameter.type.as_pack_expansion());
+        if (needed == 0)
+            return true;
+    }
+    return false;
+}
+
 Optional<Function> Class::provided_destructor() const
 {
     auto declared = destructor();
@@ -2667,7 +2803,7 @@ bool Class::has_several_default_constructors() const
 bool Class::is_const_default_constructible() const
 {
     if (!default_constructor_is_implicit())
-        return static_cast<bool>(default_constructor());
+        return default_constructor() || has_default_constructor_template();
     uint32_t failing = 0;
     for (BaseClass base : bases())
         failing +=
@@ -2956,6 +3092,11 @@ Optional<Expression> DataMember::default_initializer() const
     return handle<Expression>(*home, record().initializer);
 }
 
+Instantiation DataMember::initializer_instantiation() const
+{
+    return record().instantiation;
+}
+
 Type DataMember::type() const
 {
     return Type::bound(*home, record().type);
@@ -3014,7 +3155,7 @@ bool Type::is_decltype_auto() const
 
 bool Type::has_placeholder() const
 {
-    if (is_placeholder() || is_decltype_auto())
+    if (is_placeholder() || is_decltype_auto() || as_deduced_class())
         return true;
     if (auto pointer = as_pointer())
         return pointer->pointee().has_placeholder();
@@ -3109,6 +3250,25 @@ Type Type::transformation(Storage &storage, TypeTransformation which,
     return bound(storage, StoredType::compound(made));
 }
 
+Type Type::deduced_class(Storage &storage, DeclarationIndex of)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DeducedClass,
+                           .bound = TypeInterner::bound_template(of)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Template> Type::as_deduced_class() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DeducedClass)
+        return none_value;
+    return Template(*home, TypeInterner::template_of_bound(r.bound));
+}
+
 Optional<Type::TransformationParts> Type::as_transformation() const
 {
     auto record = stored_.compound_record();
@@ -3132,6 +3292,75 @@ Optional<Type::DependentNameParts> Type::as_dependent_name() const
         return none_value;
     return DependentNameParts{.qualifier = bound(*home, r.element),
                               .name = Name(r.bound)};
+}
+
+Type Type::dependent_decltype(Storage &storage, ExpressionIndex operand)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DependentDecltype,
+                           .bound = TypeInterner::bound_expression(operand)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<ExpressionIndex> Type::as_dependent_decltype() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DependentDecltype)
+        return none_value;
+    return TypeInterner::expression_of_bound(r.bound);
+}
+
+Declaration Specialization::argument_referent(uint32_t i) const
+{
+    return {*home,
+            ConstantAddress::from_value(argument(i).value()).declaration()};
+}
+
+Template Template::origin() const
+{
+    Template from = *this;
+    while (auto pattern = from.instantiated_from())
+        from = *pattern->as_template();
+    return from;
+}
+
+Template Template::definition() const
+{
+    auto by = template_record(*home, slot).defined_by;
+    if (!by)
+        return *this;
+    return {*home, *by};
+}
+
+Template Specialization::argument_template(uint32_t i) const
+{
+    return {*home, argument(i).template_index()};
+}
+
+Specialization Specialization::elements(uint32_t i) const
+{
+    return {*home, argument(i).pack()};
+}
+
+Type Type::pack_expansion(Storage &storage, Type pattern)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::PackExpansion, .element = pattern.stored()});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::as_pack_expansion() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::PackExpansion)
+        return none_value;
+    return bound(*home, r.element);
 }
 
 Optional<TemplateParameterPosition> Type::as_template_parameter() const
@@ -3391,6 +3620,9 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
     Type element = qualified_in(storage, array->element(), added);
     if (array->has_bound())
         return array_of(storage, element, array->bound());
+    if (array->has_dependent_bound())
+        return array_of_dependent_bound(storage, element,
+                                        array->dependent_bound());
     if (array->is_variable())
         return array_of_variable_bound(storage, element,
                                        array->variable_bound());

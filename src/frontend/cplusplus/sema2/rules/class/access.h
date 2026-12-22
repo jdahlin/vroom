@@ -94,7 +94,14 @@ class AccessRules
     Checked nameable(Location at, Declaration member, Class naming);
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
-    Checked accessible_found(SyntaxElement at, const LookupResult &found);
+    Checked accessible_found(Location at, const LookupResult &found);
+    Checked accessible_found(SyntaxElement at, const LookupResult &found)
+    {
+        return accessible_found(context.location(at), found);
+    }
+    /* the same where the name is used as a type's or a class's: an
+       injected-class-name of several bases is ambiguous ([temp.local]/4) */
+    Checked injected_unambiguous(SyntaxElement at, const LookupResult &found);
     /* [class.access.base]/4, /5: "If a base class is accessible, one can
        implicitly convert a pointer to a derived class to a pointer to that
        base class": the conversion at `at` from `derived` to `base`, with
@@ -129,6 +136,7 @@ class AccessRules
            the member made) */
         Optional<Scope> instance;
         Optional<Function> function;
+        Optional<Declaration> template_ = none_value;
     };
     Site here() const;
     /* [class.access.base]/1: the access of `declared`, a member of

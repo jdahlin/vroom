@@ -240,6 +240,7 @@ class Lowering
                                  codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void return_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
@@ -420,7 +421,7 @@ class Lowering
     const OwnedBuffer &temporary_name();
     codegen::gen::Value static_temporary(Expression materialized,
                                          codegen::gen::FunctionBuilder &b);
-    static ObjectLinkage object_linkage(Variable v);
+    ObjectLinkage object_linkage(Variable v) const;
     void namespace_object(Variable v);
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     void begin_generated();

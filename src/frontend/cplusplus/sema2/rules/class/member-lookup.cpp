@@ -192,11 +192,11 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
         if (*result.in == one.in ||
             one_declaration_set(result.found, one.found))
             continue;
-        /* (which use this is, the lookup is not told) */
-        if (specializations_of_one_template(result.found, one.found))
-            return context.not_yet(at, "temp.local",
-                                   "an injected-class-name of two "
-                                   "specializations of one template");
+        /* (an ambiguity only when a type is named) */
+        if (specializations_of_one_template(result.found, one.found)) {
+            result.found.also_injected(*one.found.first());
+            continue;
+        }
         Failed failed = context.ill_formed(
             at, "class.member.lookup",
             "member '{}' found in multiple base classes of different types",

@@ -131,6 +131,10 @@ class Class : public Declaration
        instantiated from, the primary's or a partial specialization's
        (none: not instantiated) */
     Optional<Class> instantiation_pattern() const;
+    /* [temp.class.spec.mfunc]/1: the arguments of the template that class
+       is the pattern of: a partial specialization's deduced ones, else the
+       specialization's own */
+    Specialization instantiation_arguments() const;
     /* [temp.inst]/2: its instantiated definition's state */
     Instantiation instantiation() const;
     Explicitly explicitly() const;
@@ -273,6 +277,7 @@ class Class : public Declaration
     bool is_final() const;
     /* [dcl.init]/7: a const object of it may be default-initialized */
     bool is_const_default_constructible() const;
+    bool has_default_constructor_template() const;
     /* [abi:vtable-components]: the virtual function pointers its virtual
        table has */
     uint32_t vtable_functions() const;
@@ -326,7 +331,8 @@ class Class : public Declaration
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
-    void instantiate_from(Context &context, Class pattern);
+    void instantiate_from(Context &context, Class pattern,
+                          Optional<Specialization> arguments);
     /* [temp.expl.spec]/5: the class-key of an explicit specialization's
        definition, of a class named before it */
     void defined_with(Context &context, ClassKey key);
@@ -409,6 +415,10 @@ class DataMember : public Declaration
     bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [temp.inst]/3: of a specialization's member, whether it is still its
+       template's (Used), made when an initialization first uses it
+       (TemplateRules::member_initializer) */
+    Instantiation initializer_instantiation() const;
     /* [dcl.array]/1: its type with every array bound taken off: what each
        of its elements is (its type itself when not an array) */
     Type element_type() const;

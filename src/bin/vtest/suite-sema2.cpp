@@ -260,6 +260,12 @@ void run_one(Run &r)
         if (!error)
             if (char *note = strstr(line, ": note: in instantiation of "))
                 error = note;
+        /* (a constraint's check and a concept's too) */
+        if (!error)
+            if (char *note = strstr(line, ": note: while checking "))
+                if (strstr(note, " requested here") ||
+                    strstr(note, " required here"))
+                    error = note;
         if (error) {
             bool in_copy = false;
             *error = 0;

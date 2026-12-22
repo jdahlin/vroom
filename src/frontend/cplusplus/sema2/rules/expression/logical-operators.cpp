@@ -144,36 +144,45 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
     if (auto dependent = dependent_operation(written, DependentForm::Comma, 0,
                                              *left, *right))
         return *dependent;
-    /* [over.match.oper]/2 */
-    if (overloadable(*left) || overloadable(*right)) {
-        auto called = overloaded_operator(
-            parts.op, PreprocessingOpOrPunc::Comma, *left, *right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-    }
     /* [impl.clang] -Wunused-value: a left operand that is a literal or
        names a variable or an enumerator (of the forms clang warns of, the
        ones that are surely without effect) */
     Expression plain = *left;
     if (plain.kind() == ExpressionKind::LvalueToRvalue)
         plain = plain.operand();
-    if (plain.kind() == ExpressionKind::Literal ||
-        plain.kind() == ExpressionKind::Enumerator ||
-        (plain.kind() == ExpressionKind::Name && !plain.type().is_volatile()))
+    bool classes = left->type().as_class() || right->type().as_class();
+    if (!classes &&
+        (plain.kind() == ExpressionKind::Literal ||
+         plain.kind() == ExpressionKind::Enumerator ||
+         (plain.kind() == ExpressionKind::Name && !plain.type().is_volatile())))
         context.warning(context.location(parts.left), "unused-value",
                         "left operand of comma operator has no effect");
+    return comma_values(context.location(written), *left, *right);
+}
+
+/* the same of operands analysed already (an instantiation's) */
+Analysed<Expression> ExpressionRules::comma_values(Location at, Expression left,
+                                                   Expression right)
+{
+    /* [over.match.oper]/2 */
+    if (overloadable(left) || overloadable(right)) {
+        auto called =
+            overloaded_operator(at, PreprocessingOpOrPunc::Comma, left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+    }
     /* [expr.context]/2: a discarded volatile glvalue is read */
-    Expression discarded = *left;
-    if (!left->is_prvalue() && left->type().is_volatile() &&
-        !left->type().as_class()) {
-        auto value = InitializationRules(context).pointer_value(*left);
+    Expression discarded = left;
+    if (!left.is_prvalue() && left.type().is_volatile() &&
+        !left.type().as_class()) {
+        auto value = InitializationRules(context).pointer_value(left);
         if (!value)
             return value.failure();
         discarded = *value;
     }
-    return new (context) CommaResult(written, discarded, *right);
+    return new (context) CommaResult(at, discarded, right);
 }
 
 /* [expr.cond]: the condition, then one of the operands, of one type and

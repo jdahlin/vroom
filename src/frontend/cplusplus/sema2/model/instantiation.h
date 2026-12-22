@@ -10,13 +10,12 @@ namespace cplusplus::sema2
 {
 
 /* [temp.inst]: where a templated entity's instantiated definition is:
-   not begun; used before its template's definition, so made at the end of
-   the translation unit ([temp.point]/7); being made (a recursive use finds
-   it, [temp.inst]/16); made; failed, reported once (a later use passes the
-   failure up) */
+   not begun; used, to be made at the end of the translation unit
+   ([temp.point]/7); being made (a recursive use finds it, [temp.inst]/16); made;
+   failed, reported once (a later use passes the failure up) */
 enum class Instantiation : uint8_t {
     NotBegun,
-    Awaited,
+    Used,
     Defining,
     Defined,
     Diagnosed,

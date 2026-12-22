@@ -33,10 +33,12 @@ class ArgumentDependentLookup
   private:
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
     void associate(Type type);
+    bool associated(Scope region) const;
     /* /2.2: a class, its direct and indirect base classes (each by its
        class scope among the namespaces: its hidden friends are searched,
        /4.3) and the class of which it is a member */
     void associate_class(Class c);
+    void associate_arguments(Specialization list);
     /* the class `c`, alone, an associated entity; whether it was one */
     bool associate_members(Class c);
     void associate_namespace_of(Declaration entity);

@@ -12,6 +12,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/overload-resolution.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -282,8 +283,20 @@ Checked ComparisonRules::declare_equality(Class of)
                         context, made, of, from);
                 !virtual_)
                 return virtual_;
+            /* (whether an `override` is of this function too) */
+            if (DeclarationRules::overrides_any(from, of) &&
+                !DeclarationRules::overrides_any(made, of))
+                return context.not_yet(from.where(), "class.compare.default",
+                                       "the operator== of an operator<=> that "
+                                       "overrides, itself overriding nothing");
             continue;
         }
+        for (Declaration d : from.scope())
+            if (d.name() == equality && d.as_function() &&
+                OverloadResolution::same_parameters(*d.as_function(), from))
+                return context.not_yet(from.where(), "class.compare.default",
+                                       "the operator== of an operator<=>, "
+                                       "declared before its class");
         Function made = context.declare_hidden_function(
             from.scope(), from.where(), equality, bool_, parameters,
             from.constexpr_kind());
@@ -326,6 +339,8 @@ Checked ComparisonRules::define(Class of)
 Checked ComparisonRules::define(Function function, Class of)
 {
     at = function.where();
+    Restore<Optional<DeclarationIndex>> calls_of(context.comparing,
+                                                 function.index());
     /* the parameters, named: the definition's body names them */
     FunctionParameters given = function.declared_parameters();
     FunctionParameters named = context.parameters_start();
@@ -363,8 +378,7 @@ Checked ComparisonRules::define(Function function, Class of)
     calls.add(body);
     if (!calls.known)
         return calls.known;
-    if (!calls.constexpr_ && function.constexpr_kind() != ConstexprKind::None &&
-        !function.instantiated_from())
+    if (!calls.constexpr_ && function.constexpr_kind() != ConstexprKind::None)
         return context.ill_formed(
             at, "dcl.fct.def.default",
             "defaulted definition of {} cannot be declared constexpr because "

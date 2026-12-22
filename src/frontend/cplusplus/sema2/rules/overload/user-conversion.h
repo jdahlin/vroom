@@ -61,11 +61,10 @@ class UserConversionRules
         Optional<Type> explicit_;
     };
     Analysed<ToIntegral> to_integral(Expression a);
-    /* [over.call.object]/2: `a`, of a class, by its one non-explicit
-       conversion function to a pointer or reference to function, whose
-       "surrogate call function" is the only one a call finds; none: it has
-       no such conversion function */
-    Analysed<Optional<Expression>> to_function(Expression a);
+    /* [over.call.object]/2: the non-explicit conversion functions of `a`,
+       of a class, to a pointer or reference to function, each a "surrogate
+       call function" of a call of `a` */
+    Checked to_functions(Expression a, OwnedArray<Function> &functions);
     /* what a call of the conversion function `f` for `a` yields: its type and
        value category are what is read, it is no call of the program's */
     Analysed<Expression> result(Expression a, Function f);

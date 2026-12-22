@@ -10,6 +10,7 @@
  */
 #include "lambda.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -65,6 +66,8 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
                                                      bool in_template)
 {
     Type type = declared;
+    if (auto pattern = type.as_pack_expansion())
+        type = *pattern;
     if (auto reference = type.as_reference())
         type = reference->referred();
     if (type.as_function_type())
@@ -130,6 +133,8 @@ Analysed<DataMember> LambdaRules::add(Location at, Name name, Captured value,
                                       CaptureKind kind,
                                       const LambdaBody &lambda)
 {
+    if (kind.pack)
+        value.type = context.pack_expansion(value.type);
     /* (one instantiated after its class was complete) */
     if (Type::of_class(lambda.closure).is_complete())
         return context.not_yet(at, "expr.prim.lambda.capture",
@@ -188,6 +193,10 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
             entity.name());
         context.note(entity.where(), "'{}' declared here", entity.name());
         context.note(lambda.introducer, "lambda expression begins here");
+        if (lambda.outer && lambda.in_template)
+            return context.not_yet(lambda.introducer, "temp.inst",
+                                   "the instantiation of an ill-formed "
+                                   "lambda-expression");
         return failed;
     }
     auto value = outside(at, entity, lambda);
@@ -202,7 +211,10 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
     if (!held)
         return held.failure();
     auto member = add(at, Name(0), *held,
-                      CaptureKind{.entity = entity, .by_copy = copied}, lambda);
+                      CaptureKind{.entity = entity,
+                                  .by_copy = copied,
+                                  .pack = names_pack(entity)},
+                      lambda);
     if (!member)
         return member.failure();
     return member_of_closure(at, lambda, *member);
@@ -367,9 +379,6 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
 {
     Name name = context.name(parts.identifier);
     Location at = context.location(parts.identifier);
-    if (parts.ellipsis)
-        return context.not_yet(parts.ellipsis, "temp.variadic",
-                               "a pack captured");
     auto found = NameLookup(context).unqualified(name, parts.identifier);
     if (!found)
         return found.failure();
@@ -392,6 +401,12 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
             "'{}' cannot be captured because it does not have automatic "
             "storage duration",
             name);
+    /* /17: "A simple-capture followed by an ellipsis is a pack expansion" */
+    bool pack = names_pack(entity);
+    if (parts.ellipsis && !pack)
+        return context.ill_formed(parts.ellipsis, "temp.variadic",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
     if (find(*lambda.closure.closure(), entity))
         return context.ill_formed(at, "expr.prim.lambda.capture",
                                   "'{}' can appear only once in a capture "
@@ -409,7 +424,11 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
         return held.failure();
     auto added =
         add(at, Name(0), *held,
-            CaptureKind{.entity = entity, .by_copy = !parts.reference}, lambda);
+            CaptureKind{.entity = entity,
+                        .by_copy = !parts.reference,
+                        .pack = pack,
+                        .expansion = static_cast<bool>(parts.ellipsis)},
+            lambda);
     if (!added)
         return added.failure();
     return done;
@@ -434,9 +453,6 @@ Analysed<LambdaRules::Captured> LambdaRules::initialized(Location at, Type type,
 Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
                                   LambdaBody &lambda)
 {
-    if (parts.ellipsis)
-        return context.not_yet(parts.ellipsis, "temp.variadic",
-                               "an init-capture pack");
     Name name = context.name(parts.identifier);
     Location at = context.location(parts.identifier);
     if (lambda.closure.members().find(name))
@@ -450,6 +466,14 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
         parts.identifier, parts.identifier, parts.initializer);
     if (!initial)
         return initial.failure();
+    /* /17: "An init-capture with an ellipsis is a pack expansion that
+       introduces an init-capture pack ([temp.variadic]) whose declarative
+       region is the lambda-expression's compound-statement." */
+    bool pack = static_cast<bool>(parts.ellipsis);
+    if (pack && !has_unexpanded_pack(context, *initial))
+        return context.ill_formed(parts.ellipsis, "temp.variadic",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
     /* (clang 23 accepts one that is no constant expression, later editions
        do not) */
     if (context.pending_invocations.size() != immediate)
@@ -469,9 +493,12 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
             return value.failure();
         held = *value;
     }
-    auto added =
-        add(at, name, held,
-            CaptureKind{.by_copy = !parts.reference, .declared = true}, lambda);
+    auto added = add(at, name, held,
+                     CaptureKind{.by_copy = !parts.reference,
+                                 .declared = true,
+                                 .pack = pack,
+                                 .expansion = pack},
+                     lambda);
     if (!added)
         return added.failure();
     return done;

@@ -144,6 +144,8 @@ struct ImplementationDefinedBehavior {
     bool declspec_keyword = false;
     /* not -fno-exceptions or -fno-cxx-exceptions */
     bool exceptions = true;
+    /* not -fno-rtti */
+    bool rtti = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is
        an error (analysis refuses the construct, an rvalue reference
        before C++11) */

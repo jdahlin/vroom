@@ -54,7 +54,10 @@ Capture Closure::capture(CaptureIndex which) const
     return {.kind = {.entity = handle<Declaration>(*home, record.entity),
                      .by_copy = record.by_copy,
                      .object = record.object,
-                     .declared = record.declared},
+                     .declared = record.declared,
+                     .pack = record.pack,
+                     .expansion = record.expansion,
+                     .from = record.from},
             .member = *Declaration(*home, record.member).as_data_member(),
             .initializer = Expression(*home, record.initializer)};
 }

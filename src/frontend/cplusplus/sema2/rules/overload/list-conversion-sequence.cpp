@@ -106,6 +106,9 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
         context,
         {.kind = InitializedEntity::Kind::Parameter, .place = list.where()});
     initialization.tried = true;
+    /* (nothing it finds is used: [basic.def.odr]/8 is of the chosen
+       function's own conversions) */
+    Restore<uint32_t> unused(context.unevaluated, context.unevaluated + 1);
     auto made = initialization.list_initialize(to, list, false);
     if (!made && !trap.sprung())
         return made.failure();
@@ -114,6 +117,15 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
     Optional<Function> by;
     if (made->kind() == ExpressionKind::Construct)
         by = made->called();
+    /* [impl.clang]: {} is no conversion by an explicit default constructor
+       ([over.match.list]/1 has it chosen, then ill-formed) */
+    if (list.argument_count() == 0 && !to.as_class()->is_aggregate()) {
+        auto constructor = by;
+        if (!constructor)
+            constructor = to.as_class()->default_constructor();
+        if (constructor && constructor->is_explicit())
+            return Sequence{};
+    }
     return user_sequence(to, by);
 }
 

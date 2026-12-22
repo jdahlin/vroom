@@ -240,14 +240,9 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
     if (!body) {
         bool instantiates = f.specialization() || f.instantiated_from();
         Checked made = done;
-        bool awaited = f.instantiation() == Instantiation::Awaited;
         if (instantiates && !folding() && context.define_function)
             made = (*context.define_function)(context, f);
         body = f.body();
-        /* [temp.point]/7 (clang 23 finds it undefined still) */
-        if (body && awaited)
-            return unsupported(call, "the constant evaluation of a function "
-                                     "template defined after its use");
         bool refused = !made && made.failure().why == Failure::Unsupported;
         if (!body &&
             (refused || f.is_defaulted() || (instantiates && folding())))
@@ -256,6 +251,16 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* /5.3: "an invocation of an undefined constexpr function" */
         if (!body)
             return violated(Violation::UndefinedFunction, call, f);
+        /* [temp.point]/1, /7: a specialization a non-template function
+           names before the template's definition ([impl.clang]: clang 23
+           instantiates it at the end of the translation unit alone, and
+           has the call undefined here; later versions do not) */
+        if (frame.function && !frame.function->specialization() &&
+            !frame.function->instantiated_from() &&
+            SourceReader::precedes(call.where(), body->where()))
+            return unsupported(call.where(), "temp.point",
+                               "a specialization used before its template's "
+                               "definition");
     }
     if (depth == depth_limit)
         return violated(Violation::DepthExceeded, call);

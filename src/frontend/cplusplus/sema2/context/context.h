@@ -71,6 +71,13 @@ struct ConstructedClass {
     bool destroyed = true;
 };
 
+/* [temp.mem]/1: the template-heads around a declaration, innermost first */
+struct TemplateHeads {
+    Optional<const TemplateHeads &> outer;
+    const ScratchFrame<TemplateParameter> &parameters;
+    const TemplateConstraints &constraints;
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -99,6 +106,8 @@ class Context : public Diagnostics
 
     /* [expr.prim.paren]/1: `e` written in parentheses */
     void parenthesized(Expression e);
+    /* [expr.type.conv]: the object `e` was written T{...} of `clauses` */
+    void braced(Expression e, uint32_t clauses);
     /* A failed lowering fold says nothing about constant-expression eligibility. */
     void mark_lowering_nonconstant(Expression e);
     /* how many operator functions overload resolution has chosen */
@@ -143,14 +152,34 @@ class Context : public Diagnostics
         return Type::dependent(storage);
     }
     /* [temp.param]/3: the type of the type-parameter at `position` */
+    /* [temp.dep.expr]/3: the type of a non-type template-parameter's name,
+       dependent for one "declared with a type that contains a placeholder
+       type" */
+    Type value_type(const TemplateParameter &parameter)
+    {
+        Type type = bound_type(parameter.type);
+        if (type.has_placeholder())
+            return dependent_type();
+        return type;
+    }
     Type template_parameter_type(TemplateParameterPosition position)
     {
         return Type::template_parameter(storage, position);
+    }
+    /* [dcl.type.class.deduct]/1: the class template's name as a type */
+    Type deduced_class(Template of)
+    {
+        return Type::deduced_class(storage, of.index());
     }
     /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
     Type dependent_name_type(Type qualifier, Name name)
     {
         return Type::dependent_name(storage, qualifier, name);
+    }
+    /* [temp.type]/4: decltype(`operand`), of a dependent operand */
+    Type dependent_decltype(Expression operand)
+    {
+        return Type::dependent_decltype(storage, operand.index());
     }
     /* [ext:clang_type_traits]: `which` of the dependent type `operand` */
     Type type_transformation(TypeTransformation which, Type operand)
@@ -287,6 +316,9 @@ class Context : public Diagnostics
         /* [temp.dep.type]/1: the class template whose member is being
            defined outside it */
         Optional<Declaration> member_defined;
+        /* ... whose nested-name-specifier is read, after these
+           template-heads */
+        Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
     /* [dcl.fct.def.coroutine]: of the function whose body is analysed */
@@ -330,8 +362,13 @@ class Context : public Diagnostics
     };
     OwnedArray<SpecializationAccess> specialization_access;
     bool defer_access = false;
+    /* ... the first of them a template-head named, checked with those of
+       the declaration after it */
+    Optional<uint32_t> head_access;
     /* ... that entity, a function (a class's friend perhaps), and the
-       region of the class it is a member of */
+       region of the class it is a member of; [temp.deduct]/8: the template
+       whose declaration is being substituted into, names used from it for a
+       class it is a friend of */
     Optional<Declaration> access_as;
     Optional<Scope> access_from;
     /* [stmt.label]: the label of this name visible here, if one is
@@ -383,14 +420,55 @@ class Context : public Diagnostics
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
-    /* [basic.scope.param]/1: the names of the parameters of the function
-       whose trailing requires-clause is read (ParameterNames) */
-    OwnedArray<Name> parameter_names;
-    /* (the first so many are of a declarator around the function whose body
-       is read: a lambda-expression's in a default argument) */
-    uint32_t outside_parameter_names = 0;
+    /* [temp.friend]/1: while the templates of a friend declaration and of
+       a declaration elsewhere are compared: their parameters' depths,
+       which the template-heads around the friend's make another */
+    struct Depths {
+        uint16_t a, b;
+    };
+    Optional<Depths> equivalent_depths;
+    /* [abi:mangle.template-param]: while the types of a mangled name are
+       compared, whose template parameters are written by their index */
+    bool equivalent_by_index = false;
+    /* [temp.friend]: the templates only friend declarations declared, which
+       a declaration in their namespace finds (reveal) */
+    OwnedArray<DeclarationIndex> friend_templates;
+    /* [over.match.class.deduct]/1: the guides of every class template: a
+       function or function template, and the place plus one of the same
+       template's guide before it */
+    struct Guide {
+        DeclarationIndex declared;
+        GuideKind kind{};
+        uint32_t earlier = 0;
+    };
+    OwnedArray<Guide> guides;
+    void add_guide(Template of, Declaration guide, GuideKind kind);
+    uint32_t last_guide(Template of);
+    /* (true once: the guides of its constructors are to be made) */
+    bool begin_implicit_guides(Template of);
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* where the class about to be instantiated is explicitly instantiated */
+    Optional<Location> explicitly_instantiated_at;
+    /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
+       definitions are made at the end of the translation unit, each with
+       the depth of the instantiation that used it */
+    struct UsedInstantiation {
+        DeclarationIndex function;
+        uint32_t depth = 0;
+        Location at;
+    };
+    OwnedArray<UsedInstantiation> used_instantiations;
+    /* [class.compare.default]: what the definition of a defaulted
+       comparison (`comparing`, while it is made) calls is used when the
+       comparison itself is */
+    struct ComparisonUse {
+        DeclarationIndex comparison;
+        UsedInstantiation of;
+        bool taken = false;
+    };
+    OwnedArray<ComparisonUse> comparison_uses;
+    Optional<DeclarationIndex> comparing;
     /* ... or a substitution of one is under way: the declarations met are
        the specialization's, no longer the template's */
     bool instantiating = false;
@@ -435,6 +513,8 @@ class Context : public Diagnostics
     /* [ext:clang_deleted_function_message]: ": message" of the deleted
        function `f`, or nothing */
     const char *deleted_text(Function f) const;
+    /* (of an ill-formed one, reported) */
+    void set_parameter_type(FunctionParameters list, uint32_t i, Type type);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     /* some declaration asks for a visibility other than default */
@@ -477,11 +557,6 @@ class Context : public Diagnostics
                               CheckedSpan<const Type> parameters);
     /* [namespace.memdef]/3: a function a friend declaration first
        declares, a member of `target` its name is not introduced in */
-    /* [basic.link]/3.1: declared static, after it was made */
-    void declared_static(Declaration entity)
-    {
-        storage.declarations[entity.index()].internal = true;
-    }
     Function declare_hidden_function(Scope target, Location at, Name name,
                                      Type returns,
                                      FunctionParameters parameters,
@@ -510,6 +585,13 @@ class Context : public Diagnostics
     declare_hidden_template(Scope target, Location at, Name name,
                             DeclarationKind templated,
                             const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.friend]: the function template of `target` a class template's
+       friend declaration `from` makes for one of its specializations */
+    Template declare_friend_template_instance(Scope target, Template from,
+                                              Declaration pattern);
+    /* a template of `region` declared by friend declarations only */
+    Optional<Template> friend_template(Scope region, Name name,
+                                       DeclarationKind templated) const;
     /* [namespace.udir]/1: a using-directive in the current scope */
     void nominate(Namespace nominated);
     /* the namespace the using-directive at `cursor` (from
@@ -576,13 +658,23 @@ class Context : public Diagnostics
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
-    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters);
+    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters,
+                             Optional<uint16_t> levels = none_value);
+    /* [temp.mem.class]/1: the names in the members of `c`, defined outside
+       its class, are looked up in `around` after it */
+    void enclose_members(Class c, Scope around);
     /* [temp.pre]: a new template of the templated kind, with these
        parameters: analysis is in its parameters' region, the template a
        member of the scope enclosing that */
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.param]/1: a template template-parameter of `position`, of
+       these parameters of its own */
+    Template declare_template_parameter(
+        Location at, Name name,
+        const ScratchFrame<TemplateParameter> &parameters,
+        TemplateParameterPosition position);
     /* [temp.class.spec]/1: a partial specialization of `primary`,
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
@@ -593,11 +685,26 @@ class Context : public Diagnostics
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
-    bool is_dependent(const TemplateArgument &argument) const
+    bool is_dependent(const TemplateArgument &argument) const;
+    /* [temp.variadic]/3: a Pack argument's elements */
+    Specialization elements(const TemplateArgument &pack) const
     {
-        return argument.kind == TemplateArgumentKind::Expression ||
-               (argument.kind == TemplateArgumentKind::Type &&
-                bound_type(argument.type).is_instantiation_dependent());
+        return {storage, pack.pack()};
+    }
+    /* [temp.arg.template]: a Template argument's template */
+    Template named_template(const TemplateArgument &argument) const
+    {
+        return {storage, argument.template_index()};
+    }
+    /* the template a template template-parameter is */
+    Template parameter_template(const TemplateParameter &parameter) const
+    {
+        return {storage, *parameter.template_};
+    }
+    /* [temp.variadic]/5: the expansion of `pattern` */
+    Type pack_expansion(Type pattern)
+    {
+        return Type::pack_expansion(storage, pattern);
     }
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
@@ -628,11 +735,10 @@ class Context : public Diagnostics
        parameters of `from`, the pattern's member template, and `pattern`,
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
-                                     Declaration pattern);
-    /* [temp.point]/7: the functions and static data members used before
-       their templates' definitions, to instantiate at the end of the
-       translation unit */
-    OwnedArray<Declaration> awaited;
+                                     Optional<Declaration> pattern);
+    /* ... its own `parameters`, where their types name the class's */
+    void member_template_parameters(
+        Template declared, const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.explicit]/2: the functions explicit instantiation definitions
        and explicit specializations define, and the classes explicit
        specializations declare, in the order declared (their state is
@@ -836,6 +942,8 @@ class Context : public Diagnostics
        kept, so that a lookup that finds nothing of one is refused too, and
        not reported as ill-formed (an undeclared name) */
     void names_refused(SyntaxElement e);
+    /* ... and a class whose definition was, never complete */
+    void definition_refused(Class c);
     /* `name` was so refused in `region` (or, of a class template
        specialization's scope, in its pattern's) */
     bool refused(Scope region, Name name) const;
@@ -864,6 +972,10 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [temp.alias]/2: a template-id of an alias template with a dependent
+       argument named a type that depends on none (what the symbol of a
+       template declared with it encodes, [impl.clang]) */
+    bool alias_folded = false;
     /* [expr.prim.lambda]: the lambda-expression whose function call operator
        is being analysed (the innermost: `outer` the one it is in) */
     struct LambdaBody {
@@ -923,6 +1035,9 @@ class Context : public Diagnostics
     void closure_pattern(Closure closure, Closure pattern);
     /* [expr.prim.lambda.capture]/10: its next capture */
     void add_capture(Closure closure, const Capture &capture);
+    /* [expr.prim.lambda.capture]/17: the pack capture `at` is of every
+       element */
+    void capture_expands(CaptureIndex at);
     /* [abi:closure-types]: the closure types made since `first`, in no
        function, are written in the initializer of `entity`, or in the
        default argument of its parameter `parameter` places from the last */
@@ -1028,6 +1143,7 @@ class Context : public Diagnostics
     friend class OutsideFunction;
     friend class Specializations;
     friend class Function;
+    friend class Declaration;
     friend class Class;
     friend class DataMember;
     friend struct BaseClass;
@@ -1177,29 +1293,6 @@ class EnteredScope
     Restore<Scope> current;
 };
 
-/* [basic.scope.param]/1: the function parameters' names in scope in a
-   trailing requires-clause, while it lives; their use is refused there */
-class ParameterNames
-{
-  public:
-    explicit ParameterNames(Context &context) : names(context.parameter_names)
-    {
-    }
-    ParameterNames(const ParameterNames &) = delete;
-    ParameterNames &operator=(const ParameterNames &) = delete;
-    ~ParameterNames()
-    {
-        names.clear();
-    }
-    void append(Name name)
-    {
-        names.append(name);
-    }
-
-  private:
-    OwnedArray<Name> &names;
-};
-
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
    in the body of a function returning `return_type`, its parameters
    declared in the function parameter scope */
@@ -1219,8 +1312,6 @@ class FunctionScope
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
-          names(context.outside_parameter_names,
-                context.parameter_names.size()),
           entered(context)
     {
         context.enter_function(return_type, parameters, written, function);
@@ -1242,7 +1333,7 @@ class FunctionScope
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
     Restore<Context::Coroutine> coroutine;
-    Restore<uint32_t> jumps, labels, names;
+    Restore<uint32_t> jumps, labels;
     Context &entered;
 };
 

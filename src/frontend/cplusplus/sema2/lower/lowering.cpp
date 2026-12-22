@@ -204,9 +204,10 @@ void Lowering::translation_unit(const char *main_path)
     }
 }
 
-/* the members of the explicitly specialized classes, which are in no
-   scope; the virtual tables of the explicitly instantiated ones, which the
-   units with an explicit instantiation declaration leave to this one
+/* the explicit specializations and instantiations of variables and the
+   members of the explicitly specialized classes, which are in no scope; the
+   virtual tables of the explicitly instantiated ones, which the units with
+   an explicit instantiation declaration leave to this one
    ([temp.explicit]/11) */
 void Lowering::explicit_specializations()
 {
@@ -228,7 +229,10 @@ void Lowering::explicit_variables(Optional<Location> at)
     for (; next_explicit < context.explicit_instantiation_count();
          next_explicit++) {
         auto v = context.explicit_instantiation(next_explicit).as_variable();
-        if (!v || symbols[v->index()])
+        if (!v || !v->is_defined() || symbols[v->index()])
+            continue;
+        if (v->explicitly() == Explicitly::Specialized &&
+            object_linkage(*v) == ObjectLinkage::Vague)
             continue;
         if (at && !context.precedes(v->definition_where(), *at))
             return;
@@ -530,7 +534,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
         if (*scalar == Scalar::I32 || *scalar == Scalar::U32)
             back_end.returns_int32(symbol);
     finish_body(f.where(), symbol, built, b);
-    if (failed || as || defined_where_used(f) || !of)
+    /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
+    bool where_used =
+        defined_where_used(f) && f.explicitly() != Explicitly::Instantiated;
+    if (failed || as || where_used || !of)
         return;
     /* a function of external linkage: the variants another unit may call
        are defined with it (an implicit instantiation's: where they are
@@ -798,66 +805,75 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         }
         return;
     case StatementKind::Return: {
-        /* [stmt.return]/2: the operand copy-initializes the result; one of
-           type void is evaluated, then the function returns */
-        /* [stmt.jump]/2: "On exit from a scope (however accomplished),
-           objects with automatic storage duration ... that have been
-           constructed in that scope are destroyed in the reverse order of
-           their construction", after the result is initialized
-           ([stmt.return]/3) */
-        auto operand = s.operand();
-        if (!operand) {
-            leave(b);
+        /* (what `leave` destroyed is no longer live in the statements after
+           this one, reached by a label) */
+        uint32_t mark = live.size();
+        return_statement(s, b);
+        live.resize(mark);
+        return;
+    }
+    }
+}
+
+void Lowering::return_statement(Statement s, FunctionBuilder &b)
+{
+    /* [stmt.return]/2: the operand copy-initializes the result; one of
+       type void is evaluated, then the function returns */
+    /* [stmt.jump]/2: "On exit from a scope (however accomplished),
+       objects with automatic storage duration ... that have been
+       constructed in that scope are destroyed in the reverse order of
+       their construction", after the result is initialized
+       ([stmt.return]/3) */
+    auto operand = s.operand();
+    if (!operand) {
+        leave(b);
+        b.return_void();
+        return;
+    }
+    if (operand->type().is_void()) {
+        discarded(*operand, b);
+        leave(b);
+        if (!failed)
             b.return_void();
-            return;
-        }
-        if (operand->type().is_void()) {
-            discarded(*operand, b);
-            leave(b);
-            if (!failed)
-                b.return_void();
-            return;
-        }
-        /* [dcl.init]/17.6.1: an object of class type is made in the
-           caller's object, or in a frame object whose pieces are returned */
-        if (returned.aggregate) {
-            const Passing &p = returned.passing;
-            Value at = result_object.value_or(Value{});
-            /* [class.copy.elision]/1.1: the variable is the result object,
-               not destroyed here (the others are) */
-            if (auto named = returned_variable(*operand);
-                named && is_elided(*named)) {
-                leave(b, true);
-                std::array<Value, 4> pieces{};
-                if (!failed)
-                    b.return_pieces(p, pieces.data());
-                return;
-            }
-            if (in_statement_expression && !elided.empty())
-                refuse(s.where(), "class.copy.elision",
-                       "a return in a statement expression beside a variable "
-                       "made in the result object");
-            if (!result_object)
-                at = temporary(lowered->return_type(), b);
-            initialize_object(*operand, at, false, b);
+        return;
+    }
+    /* [dcl.init]/17.6.1: an object of class type is made in the
+       caller's object, or in a frame object whose pieces are returned */
+    if (returned.aggregate) {
+        const Passing &p = returned.passing;
+        Value at = result_object.value_or(Value{});
+        /* [class.copy.elision]/1.1: the variable is the result object,
+           not destroyed here (the others are) */
+        if (auto named = returned_variable(*operand);
+            named && is_elided(*named)) {
+            leave(b, true);
             std::array<Value, 4> pieces{};
-            if (p.kind == Passing::Kind::Registers)
-                b.load_pieces(p, at, p.align, pieces.data());
-            leave(b);
             if (!failed)
                 b.return_pieces(p, pieces.data());
             return;
         }
-        /* [dcl.init.ref]: a reference result is bound to the operand's
-           glvalue: its address is returned */
-        Scalar scalar = *scalar_of(lowered->return_type());
-        Value value = initial_value(lowered->return_type(), *operand, b);
+        if (in_statement_expression && !elided.empty())
+            refuse(s.where(), "class.copy.elision",
+                   "a return in a statement expression beside a variable "
+                   "made in the result object");
+        if (!result_object)
+            at = temporary(lowered->return_type(), b);
+        initialize_object(*operand, at, false, b);
+        std::array<Value, 4> pieces{};
+        if (p.kind == Passing::Kind::Registers)
+            b.load_pieces(p, at, p.align, pieces.data());
         leave(b);
         if (!failed)
-            b.return_value(b.to_piece(value, scalar));
+            b.return_pieces(p, pieces.data());
         return;
     }
-    }
+    /* [dcl.init.ref]: a reference result is bound to the operand's
+       glvalue: its address is returned */
+    Scalar scalar = *scalar_of(lowered->return_type());
+    Value value = initial_value(lowered->return_type(), *operand, b);
+    leave(b);
+    if (!failed)
+        b.return_value(b.to_piece(value, scalar));
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of the frame */
@@ -1194,8 +1210,12 @@ void Lowering::initialize_members(Class c, Value at,
                 initialize_members(*inner, place, constructor, b);
             continue;
         }
-        if (!initializer && !(union_ && designated))
+        if (!initializer && !(union_ && designated)) {
             initializer = member->default_initializer();
+            if (member->initializer_instantiation() == Instantiation::Used)
+                refuse(member->where(), "temp.inst",
+                       "a default member initializer not instantiated");
+        }
         if (!initializer && union_)
             continue;
         /* [intro.execution]/5: each initializer a full-expression */
@@ -1763,9 +1783,11 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
                      f->explicitly() != Explicitly::InstantiatedElsewhere);
     if (!emitted)
         return back_end.declared_function(name.data(), name.size());
-    if (!f || (made_where_used(*f) && !f->has_internal_linkage()))
+    bool instantiated = f && f->explicitly() == Explicitly::Instantiated;
+    if (!f ||
+        (!instantiated && made_where_used(*f) && !f->has_internal_linkage()))
         return back_end.inline_function(name.data(), name.size(), local);
-    if (f->explicitly() == Explicitly::Instantiated)
+    if (instantiated && !local)
         return back_end.explicitly_instantiated_function(name.data(),
                                                          name.size());
     return back_end.defined_function(name.data(), name.size(),
@@ -1829,6 +1851,22 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             refuse(e.where(), "conv.lval", "reading an object of this type");
             return b.integer(vir::Type::I32, 0);
         }
+        /* [basic.def.odr]/4: o.v, v a static data member usable in constant
+           expressions, needs no object v */
+        Expression named = e.operand();
+        while (named.kind() == ExpressionKind::Comma)
+            named = named.right();
+        if (named != e.operand() && named.kind() == ExpressionKind::Name)
+            if (auto variable = named.named().as_variable();
+                variable && !variable->type().as_reference())
+                if (auto known =
+                        modelled_value(e, folding.evaluate_read(named))) {
+                    discarded(e.operand(), b);
+                    if (*scalar == Scalar::Ptr)
+                        return address_value(static_cast<uint64_t>(*known),
+                                             e.where(), b);
+                    return constant_value(*scalar, *known, b);
+                }
         /* a constexpr variable's value needs no object */
         Expression object = e.operand();
         while (object.kind() == ExpressionKind::Conversion &&
@@ -2169,7 +2207,13 @@ void Lowering::initialize_conditional(Expression e, Value at,
 Lowering::ConditionalPaths Lowering::begin_conditional(Expression e,
                                                        FunctionBuilder &b)
 {
-    Value condition = tested(e.condition(), b);
+    /* [impl.clang]: one of two constants is selected, not branched to: its
+       condition is a value, evaluated in full */
+    Value condition;
+    if (e.is_prvalue() && constant(e.if_true()) && constant(e.if_false()))
+        condition = expression(e.condition(), b);
+    else
+        condition = tested(e.condition(), b);
     ConditionalPaths paths{.if_true = b.label(),
                            .if_false = b.label(),
                            .first_end = b.label(),
@@ -2886,7 +2930,10 @@ Value Lowering::class_pointer(Expression e, FunctionBuilder &b)
     int64_t offset = class_offset(derived, base, e.conversion());
     if (!offset && (to_derived || !derived.find_base(base).virtual_base))
         return pointer;
-    if (e.operand().kind() == ExpressionKind::This)
+    bool never_null = e.operand().kind() == ExpressionKind::This;
+    if (never_null && to_derived)
+        return b.offset(pointer, offset);
+    if (never_null)
         return base_address(pointer, derived, base, b);
     Value result = b.slot(8, 8);
     const codegen::gen::Place place = {.address = result,

@@ -30,33 +30,18 @@
 namespace cplusplus::sema2
 {
 
-Analysed<Function> DeclarationRules::function_definition(
-    syntax::FunctionDefinition written,
-    Optional<const ScratchFrame<TemplateParameter> &> head)
+Analysed<Function>
+DeclarationRules::function_definition(syntax::FunctionDefinition written,
+                                      bool head)
 {
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");
-    if (written.requires_clause())
-        return context.not_yet(written.requires_clause(), "temp.pre",
-                               "a requires-clause");
     /* [class.ctor]/1: a constructor's declarator has no decl-specifiers
        (its function-specifiers are not analysed yet); [class.ctor]/7: "A
        return type shall not be specified for a constructor" */
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
-    Restore<Optional<Declaration>> member(context.nesting.member_defined,
-                                          context.nesting.member_defined);
-    if (head) {
-        auto named = declarator_region(qualified_id);
-        if (!named)
-            return named.failure();
-        Optional<Specialization> of;
-        if (named->dependent)
-            of = named->dependent->dependent_specialization();
-        if (of)
-            context.nesting.member_defined = of->of().pattern();
-    }
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
@@ -100,13 +85,17 @@ Analysed<Function> DeclarationRules::function_definition(
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
     if (head)
-        named = head_scope(target, head->span());
+        named = head_scope(target);
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
                                   specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
-        return declarator(syntax::function_declarator(written), *return_type);
+        auto declared =
+            declarator(syntax::function_declarator(written), *return_type);
+        if (declared)
+            declared = constrained(written.requires_clause(), *declared);
+        return declared;
     }();
     access.collected();
     if (!meaning)
@@ -157,8 +146,14 @@ Analysed<Function> DeclarationRules::function_definition(
     context.access_as = *function;
     bool redeclared = context.scope().last() == last;
     /* (a hidden friend it defines was declared before too) */
-    if (qualified_id && function->where() == context.location(meaning->id))
-        return no_previous_declaration(meaning->id, true, true);
+    if (qualified_id && function->where() == context.location(meaning->id)) {
+        Failed failed = no_previous_declaration(meaning->id, true, true);
+        /* (its body analysed all the same) */
+        EnteredScope in_head(context, named);
+        (void)function_body(written.function_body(), meaning->type,
+                            meaning->parameters, *function);
+        return failed;
+    }
     if (Checked checked =
             noreturn_declared(*meaning, written.attribute_specifier_seq(),
                               *function, !redeclared);
@@ -335,13 +330,13 @@ static bool constexpr_destructor(Class c)
 }
 
 /* [dcl.constexpr]/3: "if the function is a constructor or destructor, its
-   class shall not have any virtual base classes" (clang's words) */
+   class shall not have any virtual base classes" (clang's words); [impl.
+   clang]: nor of another non-static member function */
 static Checked no_virtual_bases(Context &context, Function defined)
 {
     bool constructor = defined.is_constructor();
     if (defined.constexpr_kind() == ConstexprKind::None ||
-        !(constructor || defined.name().is_destructor()) ||
-        !defined.object_class()->has_virtual_bases())
+        !defined.object_class() || !defined.object_class()->has_virtual_bases())
         return done;
     const char *what = "member function";
     if (constructor)

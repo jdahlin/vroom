@@ -22,6 +22,8 @@ struct OperandEffects {
     /* a function called whose exception specification is not known (yet:
        [class.mem]/6, [temp.inst]/15) */
     Optional<Function> unknown;
+    /* (a default member initializer not instantiated yet) */
+    Optional<DataMember> uninstantiated;
     bool side_effects = false;
     /* a function called, or a statement expression run */
     bool calls = false;
@@ -30,6 +32,8 @@ struct OperandEffects {
         throwing = throwing || inner.throwing;
         if (!unknown)
             unknown = inner.unknown;
+        if (!uninstantiated)
+            uninstantiated = inner.uninstantiated;
         side_effects = side_effects || inner.side_effects;
         calls = calls || inner.calls;
     }

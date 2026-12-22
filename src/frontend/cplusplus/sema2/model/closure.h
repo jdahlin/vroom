@@ -24,6 +24,13 @@ struct CaptureKind {
     bool object = false;
     /* an init-capture's variable, the member of its name */
     bool declared = false;
+    /* [expr.prim.lambda.capture]/17: in a template, of a pack: the member
+       is of a pack-expansion type; `expansion`: of each element of it, not
+       of the one an expansion around the lambda-expression is at */
+    bool pack = false;
+    bool expansion = false;
+    /* (in the instantiation, the pattern's pack capture it is made of) */
+    Optional<CaptureIndex> from;
 };
 struct Capture {
     CaptureKind kind;

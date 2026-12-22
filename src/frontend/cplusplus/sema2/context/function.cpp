@@ -30,6 +30,11 @@ void Declaration::add_symbol_attributes(Context &context,
     context.set_symbol_attributes(*this, merged);
 }
 
+void Declaration::mark_internal(Context &context) const
+{
+    context.storage.declarations[slot].internal = true;
+}
+
 void Function::mark_inline(Context &context)
 {
     auto &record = mutable_record(context);
@@ -58,6 +63,21 @@ void Function::explicit_if(Context &context, Expression condition)
 {
     auto &record = mutable_record(context);
     record.explicit_condition = condition.index();
+}
+
+void Function::constrain(Context &context, Expression trailing)
+{
+    mutable_record(context).trailing_requires_clause = trailing.index();
+}
+
+void Function::set_satisfied(Context &context, bool satisfied)
+{
+    mutable_record(context).satisfied = satisfied;
+}
+
+void Function::mark_ineligible(Context &context)
+{
+    mutable_record(context).ineligible = true;
 }
 
 void Function::mark_noreturn(Context &context)
@@ -107,6 +127,7 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
+    record.defined_before = context.next_declaration();
     /* (its class's virtual tables are used by a constructor or destructor,
        or emitted with a key function) */
     bool structor = is_constructor() || name().is_destructor();
@@ -165,7 +186,7 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
         auto &owner = context.get_record(*of);
         if (name().is_destructor())
             owner.nontrivial_destructor = is_virtual();
-        if (is_constructor() && parameters().empty())
+        if (is_constructor() && parameters().empty() && !is_ineligible())
             owner.nontrivial_default_constructor = false;
     }
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
@@ -204,7 +225,7 @@ void Function::mark_friend_of_instance(Context &context, Class made)
     mutable_record(context).friend_of_instance = made.index();
 }
 
-void Function::mark_constructor_of(Context &context, Class of)
+void Function::mark_constructor_of(Context &context, Class of, bool eligible)
 {
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
        class X, a non-explicit constructor having no parameters is
@@ -229,7 +250,7 @@ void Function::mark_constructor_of(Context &context, Class of)
     mutable_record(context).constructor = true;
     auto &owner = context.get_record(of);
     owner.constructors++;
-    if (default_) {
+    if (default_ && eligible) {
         owner.several_default_constructors =
             static_cast<bool>(owner.default_constructor);
         owner.default_constructor = index();
@@ -238,7 +259,7 @@ void Function::mark_constructor_of(Context &context, Class of)
     if (!copy)
         return;
     owner.copy_constructor_declared = true;
-    owner.nontrivial_copy = true;
+    owner.nontrivial_copy = owner.nontrivial_copy || eligible;
 }
 
 void Function::mark_destructor_of(Context &context, Class of)
@@ -264,7 +285,7 @@ void Function::mark_defaulted_in(Context &context, Class of)
     }
     if (!is_constructor())
         return;
-    if (parameters().empty())
+    if (parameters().empty() && !is_ineligible())
         context.get_record(of).nontrivial_default_constructor = false;
 }
 

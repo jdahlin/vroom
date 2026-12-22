@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../template/templates.h"
 #include "../overload/user-conversion.h"
 
 namespace cplusplus::sema2
@@ -166,6 +167,9 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
 {
     Type type = element_type(element);
     if (auto member = element.as_data_member()) {
+        if (Checked made = TemplateRules(context).member_initializer(*member);
+            !made)
+            return made.failure();
         if (auto initializer = member->default_initializer()) {
             if (Checked used =
                     ConstantExpressionRules(context).default_initialized(

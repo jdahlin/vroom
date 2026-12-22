@@ -33,9 +33,13 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
         return declared.failure();
     }
     ScratchFrame<Variable> declared(context.scratch);
-    for (Declaration member : block.members_after(before))
+    Optional<DeclarationIndex> type;
+    for (Declaration member : block.members_after(before)) {
         if (auto variable = member.as_variable())
             declared.append(*variable);
+        else if (!type && (member.as_class() || member.as_enumeration()))
+            type = member.index();
+    }
     /* [dcl.constexpr]/3: the function-body shall not enclose "a definition
        of a variable of non-literal type" (clang's words) */
     auto function = context.enclosing_function();
@@ -57,7 +61,8 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
                     "variable of non-literal type '{}' cannot be defined in "
                     "a constexpr function before C++23",
                     variable.type());
-    return new (context) DeclarationNode(context.location(written), declared);
+    return new (context)
+        DeclarationNode(context.location(written), declared, type);
 }
 
 /* [stmt.dcl]/1: an alias-declaration in a block, its typedef-name the

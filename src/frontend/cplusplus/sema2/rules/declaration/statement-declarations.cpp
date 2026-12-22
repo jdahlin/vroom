@@ -46,6 +46,7 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
 {
     DeclSpecifiers specifiers;
     specifiers.placeholder_allowed = true;
+    specifiers.class_template_allowed = true;
     specifiers.attributes = written.attribute_specifier_seq();
     auto specified =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
@@ -82,6 +83,7 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
 {
     DeclSpecifiers specifiers;
     specifiers.placeholder_allowed = true;
+    specifiers.class_template_allowed = true;
     specifiers.attributes = written.attribute_specifier_seq();
     auto specified =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);

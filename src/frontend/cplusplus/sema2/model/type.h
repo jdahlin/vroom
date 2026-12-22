@@ -262,9 +262,20 @@ enum class CompoundKind : uint8_t {
        nested-name-specifier's type `element` dependent, `bound` the
        name (Name::packed()): typename T::type, A<T>::value's class */
     DependentName,
+    /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
+       denotes a unique dependent type." (one of a signature whose
+       operand depends on a parameter at all too, [temp.deduct]/8):
+       `bound` its operand's expression, as VariableLengthArray's */
+    DependentDecltype,
+    /* [temp.variadic]/5: a pack expansion, `element` its pattern: a
+       function parameter pack's type ([dcl.fct]/21) */
+    PackExpansion,
     /* [ext:clang_type_traits]: a type transformation of the dependent type
        `element`, `bound` which (TypeTransformation) */
     Transformation,
+    /* [dcl.type.class.deduct]/1: a placeholder for a deduced class type:
+       `bound` the declaration of the class template it names */
+    DeducedClass,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -370,6 +381,12 @@ class Type
     /* [temp.res]/5: the member `name` of the dependent type `qualifier`,
        a type once the qualifier is known (typename-specifier) */
     static Type dependent_name(Storage &storage, Type qualifier, Name name);
+    /* [temp.type]/4: decltype(`operand`), of a dependent operand */
+    static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
+    Optional<ExpressionIndex> as_dependent_decltype() const;
+    /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
+    static Type pack_expansion(Storage &storage, Type pattern);
+    Optional<Type> as_pack_expansion() const;
     /* [ext:clang_type_traits]: __remove_cv(T), ... of a dependent T */
     static Type transformation(Storage &storage, TypeTransformation which,
                                Type operand);
@@ -377,6 +394,10 @@ class Type
     Optional<TransformationParts> as_transformation() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
+    /* [dcl.type.class.deduct]/1: the placeholder that the name of the class
+       template `of` is, and the template one names */
+    static Type deduced_class(Storage &storage, DeclarationIndex of);
+    Optional<Template> as_deduced_class() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;

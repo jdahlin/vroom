@@ -132,6 +132,21 @@ class LookupResult
        member name was looked up and found." */
     [[nodiscard]] Optional<Class> naming() const;
     void named_in(Class c);
+    /* [temp.local]/4: "A lookup that finds an injected-class-name can
+       result in an ambiguity in certain cases (for example, if it is found
+       in more than one base class).  If all of the injected-class-names
+       that are found refer to specializations of the same class template,
+       and if the name is used as a template-name, the reference refers to
+       the class template itself and not a specialization thereof, and is
+       not ambiguous." */
+    [[nodiscard]] Optional<Declaration> other_injected() const
+    {
+        return other;
+    }
+    void also_injected(Declaration class_)
+    {
+        other = class_;
+    }
 
   private:
     /* (made by the lookup alone, from the first declaration that
@@ -155,6 +170,7 @@ class LookupResult
     bool several = false;
     Optional<DeclarationIndex> bound;
     Optional<Declaration> naming_;
+    Optional<Declaration> other;
     bool injected = false;
 };
 

@@ -1,0 +1,1 @@
+sema2-unparsed-statements-not-yet.cpp:5:5: error: -fsema2 does not analyse statements the parser kept as tokens yet [stmt.block]

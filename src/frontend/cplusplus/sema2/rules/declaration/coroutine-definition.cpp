@@ -142,14 +142,25 @@ Analysed<Class> CoroutineRules::promise_type(Function function)
     for (Parameter parameter : function.parameters())
         arguments.append(TemplateArgument::of_type(parameter.type));
     Template of = **traits;
-    uint32_t leading = of.trailing_pack().value_or(of.parameter_count());
-    if (arguments.size() < leading ||
-        (!of.trailing_pack() && arguments.size() != leading))
+    TemplateRules templates(context);
+    {
+        ScratchFrame<TemplateArgument> made(context.scratch);
+        for (TemplateArgument argument : arguments)
+            made.append(argument);
+        auto fits = templates.arranged(of, made, where);
+        if (!fits)
+            return fits.failure();
+        arguments.truncate(0);
+        for (TemplateArgument argument : made)
+            arguments.append(argument);
+        if (!*fits)
+            arguments.truncate(0);
+    }
+    if (arguments.empty())
         return context.ill_formed(where, "dcl.fct.def.coroutine",
                                   "this function cannot be a coroutine: "
                                   "std::coroutine_traits takes no such "
                                   "arguments");
-    TemplateRules templates(context);
     auto specialization = templates.class_specialization(
         of, {arguments.data(), arguments.size()}, where);
     if (!specialization)

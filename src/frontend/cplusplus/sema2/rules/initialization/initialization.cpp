@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../template/class-deduction.h"
 #include "../../context/well-formed.h"
 #include "../class/special-members.h"
 #include "../expression/lambda.h"
@@ -91,6 +92,14 @@ Analysed<Expression>
 InitializationRules::direct_initialize(Type destination, Location at,
                                        const ScratchFrame<Expression> &values)
 {
+    if (destination.as_deduced_class()) {
+        auto deduced = ClassDeduction(context).deduced(
+            destination, at, values, ClassDeduction::Form::Direct);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return direct_initialize(*deduced, at, values);
+    }
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
@@ -98,11 +107,15 @@ InitializationRules::direct_initialize(Type destination, Location at,
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
         form = DependentConstruct::Subobject;
-    /* (so the constructor of a class for a type-dependent argument) */
+    /* [temp.dep.expr]: T(args) of a dependent T, or of as many arguments as
+       a pack has elements, made at instantiation; so the constructor of a
+       class for a type-dependent argument */
     bool dependent = destination.is_dependent();
-    if (destination.as_class())
-        for (Expression value : values)
-            dependent = dependent || value.is_type_dependent();
+    bool of_class = destination.as_class().has_value();
+    for (Expression value : values)
+        dependent = dependent || (of_class && value.is_type_dependent()) ||
+                    (value.kind() == ExpressionKind::Dependent &&
+                     value.dependent_form() == DependentForm::Expansion);
     if (dependent)
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),
@@ -310,15 +323,9 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (type == Type::fundamental(FundamentalType::StdNullptrT))
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Pointer);
-    if (type == Type::fundamental(FundamentalType::Bool))
+    if (type.is_floating_point() || type.is_integral() || type.is_enumeration())
         return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Boolean);
-    if (type.is_floating_point())
-        return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Floating);
-    if (type.is_integral() || type.is_enumeration())
-        return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Integer);
+            LiteralExpression(at, type, 0, LiteralCategory::Initialized);
     /* [dcl.init]/6.1: "the object is initialized to the value obtained by
        converting the integer literal 0 (zero) to T" */
     if (type.is_enumeration())
@@ -412,6 +419,15 @@ Analysed<bool> InitializationRules::keeps_wide_value(Expression source, Type to)
  * Ported from sema/declaration/initializer.cpp's narrowing; the messages
  * are clang's (an error of -Wc++11-narrowing, after which it goes on).
  */
+/* (a recovery: the conversion's value is used all the same, but in a
+   substitution, where the error is a deduction failure) */
+Checked InitializationRules::narrowing_failed(Failed failed)
+{
+    if (context.is_trapping())
+        return failed;
+    return done;
+}
+
 Checked InitializationRules::check_narrowing(Type destination,
                                              Expression source)
 {
@@ -422,12 +438,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     Location at = source.where();
     if (from_type.as_pointer()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
-            (void)context.ill_formed(at, "dcl.init.list",
-                                     "type '{}' cannot be narrowed to '{}' "
-                                     "in initializer list",
-                                     from_type, to_type);
+            Failed failed =
+                context.ill_formed(at, "dcl.init.list",
+                                   "type '{}' cannot be narrowed to '{}' "
+                                   "in initializer list",
+                                   from_type, to_type);
             context.note(at, "insert an explicit cast to silence this {}",
                          "issue");
+            return narrowing_failed(failed);
         }
         return done;
     }
@@ -437,12 +455,13 @@ Checked InitializationRules::check_narrowing(Type destination,
     FundamentalType t = to_type.fundamental_type();
     if (from_type.is_floating_point() && to_type.is_integral()) {
         narrowed = true;
-        (void)context.ill_formed(at, "dcl.init.list",
-                                 "type '{}' cannot be narrowed to '{}' in "
-                                 "initializer list",
-                                 from_type, to_type);
+        Failed failed =
+            context.ill_formed(at, "dcl.init.list",
+                               "type '{}' cannot be narrowed to '{}' in "
+                               "initializer list",
+                               from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return done;
+        return narrowing_failed(failed);
     }
     bool may_narrow = false;
     if (from_type.is_floating_point()) {
@@ -501,12 +520,13 @@ Checked InitializationRules::check_narrowing(Type destination,
             return context.not_yet(at, "dcl.init.list",
                                    "a narrowing check of a value whose "
                                    "constancy is not analysed");
-        (void)context.ill_formed(at, "dcl.init.list",
-                                 "non-constant-expression cannot be narrowed "
-                                 "from type '{}' to '{}' in initializer list",
-                                 from_type, to_type);
+        Failed failed =
+            context.ill_formed(at, "dcl.init.list",
+                               "non-constant-expression cannot be narrowed "
+                               "from type '{}' to '{}' in initializer list",
+                               from_type, to_type);
         context.note(at, "insert an explicit cast to silence this {}", "issue");
-        return done;
+        return narrowing_failed(failed);
     }
     uint64_t v = **value;
     OperationValue converted = context.converted_value(v, f, t);
@@ -525,18 +545,19 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!narrows)
         return done;
+    Failed failed{Failure::Diagnosed};
     narrowed = true;
     if (from_type.is_floating_point()) {
         std::array<char, 40> printed{};
         snprintf(printed.data(), printed.size(), "%e",
                  std::bit_cast<double>(v));
-        (void)context.ill_formed(at, "dcl.init.list",
-                                 "constant expression evaluates to {} which "
-                                 "cannot be narrowed to type '{}'",
-                                 static_cast<const char *>(printed.data()),
-                                 to_type);
+        failed = context.ill_formed(at, "dcl.init.list",
+                                    "constant expression evaluates to {} which "
+                                    "cannot be narrowed to type '{}'",
+                                    static_cast<const char *>(printed.data()),
+                                    to_type);
     } else {
-        (void)context.ill_formed(
+        failed = context.ill_formed(
             at, "dcl.init.list",
             "constant expression evaluates to {} which cannot be narrowed "
             "to type '{}'",
@@ -544,7 +565,7 @@ Checked InitializationRules::check_narrowing(Type destination,
             to_type);
     }
     context.note(at, "insert an explicit cast to silence this {}", "issue");
-    return done;
+    return narrowing_failed(failed);
 }
 
 /* [dcl.init]/17: "The semantics of initializers are as follows.  The
@@ -565,6 +586,15 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     }
     if (initializer.kind() == ExpressionKind::BracedList)
         return list_initialize(destination, initializer, true);
+    if (destination.as_deduced_class()) {
+        auto deduced = ClassDeduction(context).deduced(
+            destination, entity_place(initializer), initializer,
+            ClassDeduction::Form::Copy);
+        if (!deduced)
+            return deduced.failure();
+        if (!deduced->as_deduced_class())
+            return copy_initialize(*deduced, initializer);
+    }
     /* [temp.inst]/2: the classes the conversion inspects */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
             initializer.type(), destination);

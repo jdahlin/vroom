@@ -72,6 +72,19 @@ static AssignmentOperator assignment_operator(SyntaxElement op)
     return {};
 }
 
+/* [expr.prim.fold]/1: an assignment operator as a fold-operator */
+Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
+{
+    AssignmentOperator found = assignment_operator(op);
+    if (!found.known)
+        return none_value;
+    uint8_t compound = 0;
+    if (found.compound)
+        compound =
+            static_cast<uint8_t>(static_cast<uint8_t>(*found.compound) + 1);
+    return FoldOperator{.form = DependentForm::Assignment, .op = compound};
+}
+
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
    their result is an lvalue referring to the left operand";
    [basic.lval]/10: "An lvalue is modifiable unless its type is

@@ -52,7 +52,7 @@ static bool corresponds(TemplateRules &templates, Declaration a, Declaration b)
     auto u = b.as_template();
     if (static_cast<bool>(t) != static_cast<bool>(u))
         return false;
-    if (t && !templates.equivalent_parameters(*t, *u))
+    if (t && templates.equivalent_parameters(*t, *u) != Equivalence::Same)
         return false;
     Optional<Function> f = a.as_function();
     Optional<Function> g = b.as_function();
@@ -251,6 +251,8 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
             return found.failure();
         unqualified = *found;
     }
+    if (definition)
+        unqualified = unqualified.declared_before(*definition);
     return unqualified;
 }
 

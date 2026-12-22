@@ -3,6 +3,7 @@
  * (specializations.h).
  */
 #include "specializations.h"
+#include "expression-nodes.h"
 #include "../storage/specialization-keys.h"
 
 namespace cplusplus::sema2
@@ -50,6 +51,121 @@ Type Specializations::written(Template of,
     return Type::dependent_specialization(storage, *s);
 }
 
+Optional<Template> Specializations::template_of(Class pattern)
+{
+    Scope region = Declaration(pattern).scope();
+    if (!region.is_template_parameters())
+        return none_value;
+    for (Declaration found :
+         context.lookup_in(*region.enclosing(), Declaration(pattern).name())) {
+        auto t = found.as_template();
+        if (!t)
+            continue;
+        if (t->pattern() == Declaration(pattern))
+            return *t;
+        for (auto partial = t->first_partial(); partial;
+             partial = partial->next_partial())
+            if (partial->pattern() == Declaration(pattern))
+                return *partial;
+    }
+    return none_value;
+}
+
+Optional<Type> Specializations::within_itself(Class pattern)
+{
+    Optional<Template> of = template_of(pattern);
+    if (of && of->partial_of())
+        return of->partial_of();
+    if (!of)
+        return none_value;
+    ScratchFrame<TemplateArgument> own(context.scratch);
+    for (TemplateParameter parameter : of->parameters()) {
+        own.append(naming(parameter));
+    }
+    return written(*of, own.span());
+}
+
+TemplateArgument Specializations::naming(const TemplateParameter &parameter)
+{
+    TemplateArgument named;
+    switch (parameter.kind) {
+    case TemplateParameterKind::Type:
+        named = TemplateArgument::of_type(
+            context.template_parameter_type(parameter.position));
+        break;
+    case TemplateParameterKind::Template:
+        named = TemplateArgument::of_template(*parameter.template_);
+        break;
+    case TemplateParameterKind::NonType: {
+        Expression value = new (context) TemplateParameterValueNode(
+            parameter.where, parameter, context.value_type(parameter));
+        named = TemplateArgument::of_expression(
+            context.bound_type(parameter.type), value.index());
+        break;
+    }
+    }
+    if (!parameter.pack)
+        return named;
+    named.expansion = true;
+    std::array elements = {named};
+    return pack({elements.data(), elements.size()});
+}
+
+TemplateArgument
+Specializations::pack(CheckedSpan<const TemplateArgument> elements)
+{
+    /* (a written list of no template) */
+    Storage &storage = context.storage;
+    DeclarationIndex none;
+    Optional<SpecializationIndex> s =
+        SpecializationKeys::find(storage, none, elements, true);
+    if (!s)
+        s = SpecializationKeys::add(storage, none, elements, none, true);
+    return TemplateArgument::of_pack(*s);
+}
+
+Optional<Variable>
+Specializations::parameter_object(SpecializationIndex values) const
+{
+    DeclarationIndex made = context.storage.specializations[values].made;
+    if (made == DeclarationIndex())
+        return none_value;
+    return context.declaration(made).as_variable();
+}
+
+void Specializations::parameter_object(SpecializationIndex values,
+                                       Variable made)
+{
+    Storage &storage = context.storage;
+    storage.specializations[values].made = made.index();
+    storage
+        .variables[storage.declarations[made.index()].detail.variable_record()]
+        .parameter_object = values;
+}
+
+Optional<bool>
+Specializations::satisfied(Template of,
+                           CheckedSpan<const TemplateArgument> arguments)
+{
+    Storage &storage = context.storage;
+    auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
+    if (!s)
+        return none_value;
+    return storage.specializations[*s].satisfied;
+}
+
+void Specializations::satisfied(Template of,
+                                CheckedSpan<const TemplateArgument> arguments,
+                                bool result)
+{
+    Storage &storage = context.storage;
+    auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
+    if (!s)
+        s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
+                                    true);
+    storage.specializations[*s].satisfied = result;
+}
+
 void Specializations::instantiation(Function f, Instantiation state)
 {
     Storage &storage = context.storage;
@@ -68,6 +184,15 @@ void Specializations::instantiation(Variable v, Instantiation state)
 {
     Storage &storage = context.storage;
     storage.variables[storage.declarations[v.index()].detail.variable_record()]
+        .instantiation = state;
+}
+
+void Specializations::instantiation(DataMember member, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage
+        .variables[storage.declarations[member.index()]
+                       .detail.variable_record()]
         .instantiation = state;
 }
 

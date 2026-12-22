@@ -141,6 +141,7 @@ class EnumerationDefinition
                                           Location initializer) const;
     Analysed<EnumeratorValue> increment(Location id,
                                         EnumeratorValue before) const;
+    void publish(Location at, Name name, const EnumeratorValue &value);
     /* the bits the values need: of a non-negative value its active bits,
        of a negative one its bits as a signed number */
     void measure(EnumeratorValue v)
@@ -302,7 +303,7 @@ EnumerationDefinition::declare(Location id, Name name,
         /* [dcl.enum]/2: "An enumerator-definition without an initializer
            gives the enumerator the value obtained by increasing the value
            of the previous enumerator by one" */
-        auto incremented = increment(id, *previous);
+        auto incremented = increment(context.location(id), *previous);
         if (!incremented)
             return incremented.failure();
         value = *incremented;
@@ -342,6 +343,9 @@ EnumerationDefinition::declare(Location id, Name name,
 Analysed<EnumeratorValue>
 EnumerationDefinition::increment(Location id, EnumeratorValue before) const
 {
+    /* [temp.dep.constexpr]: known at instantiation */
+    if (before.dependent)
+        return EnumeratorValue{.type = before.type, .dependent = true};
     bool was_negative = is_negative(context, before);
     uint64_t value = before.value + 1;
     /* (the increment of 2^64 - 1, no 64-bit value) */
@@ -588,6 +592,8 @@ Analysed<FundamentalType> DeclarationRules::enum_base(SyntaxElement base,
     if (!type)
         return type.failure();
     Type named = type->unqualified();
+    if (named.is_dependent())
+        return context.not_yet(base, "dcl.enum", "a dependent enum-base");
     if (!named.is_integral())
         return context.ill_formed(EnumBase(base).type_specifier_seq(),
                                   "dcl.enum",

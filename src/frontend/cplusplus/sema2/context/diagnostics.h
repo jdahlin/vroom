@@ -141,6 +141,12 @@ class Diagnostics : public SourceReader
         deleted_error = trapped_count + 1;
         deleted_depth = trapping;
     }
+    /* the error reported next is that no function was viable, or none best */
+    void none_chosen()
+    {
+        unchosen_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
@@ -178,10 +184,18 @@ class Diagnostics : public SourceReader
             return sprung() && d.deleted_error == d.trapped_count &&
                    d.deleted_depth == d.trapping;
         }
+        bool chose_none() const
+        {
+            return sprung() && d.unchosen_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
+        }
         /* its errors were an answer: an enclosing trap does not see them */
         void answered()
         {
             d.trapped_count = before;
+            /* (the counts after it are given out again) */
+            d.deleted_error = 0;
+            d.unchosen_error = 0;
         }
 
       private:
@@ -189,24 +203,23 @@ class Diagnostics : public SourceReader
         uint32_t before;
     };
 
-    /* [temp.deduct]/8: "Only invalid types and expressions in the immediate
-       context of the function type, its template parameter types, and its
-       explicit-specifier can result in a deduction failure": while one
-       lives, of the instantiation of a class, an enclosing Trap takes no
-       error */
-    class NotImmediate
+    /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
+       context" alone fail a deduction: while one lives, inside whatever
+       Traps, errors are reported (a definition instantiated for a
+       substitution) */
+    class Reported
     {
       public:
-        explicit NotImmediate(Diagnostics &d) : d(d), trapping(d.trapping)
+        explicit Reported(Diagnostics &d) : d(d), trapping(d.trapping)
         {
             d.trapping = 0;
         }
-        ~NotImmediate()
+        ~Reported()
         {
             d.trapping = trapping;
         }
-        NotImmediate(const NotImmediate &) = delete;
-        NotImmediate &operator=(const NotImmediate &) = delete;
+        Reported(const Reported &) = delete;
+        Reported &operator=(const Reported &) = delete;
 
       private:
         Diagnostics &d;
@@ -287,6 +300,7 @@ class Diagnostics : public SourceReader
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;
     uint32_t deleted_error = 0;
+    uint32_t unchosen_error = 0;
     uint32_t deleted_depth = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;

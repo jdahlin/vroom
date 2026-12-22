@@ -115,6 +115,20 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     return *named->region;
 }
 
+/* how many of `of`'s arguments the simple-template-id `written` has, the
+   rest its default ones (a pack's: all) */
+static uint8_t written_arguments(Context &context, Template of,
+                                 SyntaxElement written)
+{
+    for (TemplateParameter parameter : of.parameters())
+        if (parameter.pack)
+            return WrittenQualifier().arguments;
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(SimpleTemplateId(written).template_id().arguments(),
+                            &items);
+    return static_cast<uint8_t>(items.size());
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator)
 {
@@ -127,6 +141,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                                "a decltype-specifier");
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
+    WrittenQualifier before{.levels = 0, .global = parts.global};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     for (SyntaxElement component : names) {
@@ -182,7 +197,15 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             /* [temp.dep.type]/9.6: a template-id with a dependent
                argument names a dependent type */
             if (named->is_dependent()) {
+                if (context.nesting.member_heads)
+                    if (auto c = TemplateRules(context).defined_class(*named)) {
+                        region = QualifiedRegion::of_class(*c);
+                        context.nesting.member_defined = *c;
+                        before.levels++;
+                        continue;
+                    }
                 dependent = *named;
+                before.arguments = written_arguments(context, *of, component);
                 continue;
             }
             if (!named->as_class())
@@ -192,6 +215,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             if (Checked made = TemplateRules(context).complete(*named); !made)
                 return made.failure();
             region = QualifiedRegion::of_class(*named->as_class());
+            before.levels++;
             continue;
         }
         /* [temp.dep.type]/1: a class template's own name inside it */
@@ -205,6 +229,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         if (auto aliased = found->as_type_alias();
             aliased && aliased->is_dependent()) {
             dependent = *aliased;
+            before.levels = WrittenQualifier::Unnamed;
             continue;
         }
         if ((found->scope().is_template_parameters() && !found->as_class()) ||
@@ -237,16 +262,17 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 !made)
                 return made.failure();
         region = *next;
-        /* [temp.inst]/2: a typedef-name of a class template's
-           specialization, whose members are looked up */
-        if (auto owner = region->owner())
-            if (auto named = owner->as_class())
-                if (Checked made = TemplateRules(context).complete(*named);
-                    !made)
+        before.levels++;
+        /* [temp.inst]/2: a class template's specialization, or a member
+           class of one, whose members are looked up */
+        if (Optional<Declaration> owner = region->owner())
+            if (auto c = owner->as_class())
+                if (Checked made = TemplateRules(context).complete(*c); !made)
                     return made.failure();
     }
     /* (a nested-name-specifier is :: or names one at least) */
-    return Qualifier{.region = region, .dependent = dependent};
+    return Qualifier{
+        .region = region, .dependent = dependent, .written = before};
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

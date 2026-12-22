@@ -12,6 +12,7 @@
 
 #include "templates.h"
 #include "constraint-order.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -49,11 +50,9 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
     /* /1.5: "The normal form of any other expression E is the atomic
        constraint whose expression is E and whose parameter mapping is the
        identity mapping." */
-    forms.append({.kind = Form::Kind::Atom,
-                  .left = 0,
-                  .right = 0,
-                  .atom = e.index(),
-                  .mapping = mapping});
+    Form atom{.kind = Form::Kind::Atom, .atom = e.index(), .mapping = mapping};
+    atom.left = atom_number(atom);
+    forms.append(atom);
     return forms.size() - 1;
 }
 
@@ -105,12 +104,65 @@ bool ConstraintOrder::identical(const Form &a, const Form &b)
     const Mapping &mb = mappings[*b.mapping];
     if (ma.count != mb.count)
         return false;
+    /* ("those mapped": the ones the expression names) */
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, context.expression(a.atom), named);
+    OwnedArray<bool> mapped;
+    for (uint32_t i = 0; i < ma.count; i++)
+        mapped.append(false);
+    for (const UnexpandedPack &one : named)
+        if (one.parameter && one.parameter->index < ma.count)
+            mapped[one.parameter->index] = true;
     TemplateRules rules(context);
     for (uint32_t i = 0; i < ma.count; i++)
-        if (rules.equivalent(arguments[ma.first + i],
+        if (mapped[i] &&
+            rules.equivalent(arguments[ma.first + i],
                              arguments[mb.first + i]) != Equivalence::Same)
             return false;
     return true;
+}
+
+/* the number of the atomic constraints identical to `atom`, or a new one's */
+uint32_t ConstraintOrder::atom_number(const Form &atom)
+{
+    for (uint32_t i = 0; i < atoms.size(); i++)
+        if (identical(atoms[i], atom))
+            return i;
+    atoms.append(atom);
+    return atoms.size() - 1;
+}
+
+/* whether the form is satisfied when its atoms are as `assigned`, those
+   without a value there `unknown` */
+bool ConstraintOrder::satisfied(uint32_t form, bool unknown) const
+{
+    const Form &of = forms[form];
+    switch (of.kind) {
+    case Form::Kind::Atom:
+        if (assigned[of.left] == Truth::Unknown)
+            return unknown;
+        return assigned[of.left] == Truth::True;
+    case Form::Kind::Conjunction:
+        return satisfied(of.left, unknown) && satisfied(of.right, unknown);
+    case Form::Kind::Disjunction:
+        break;
+    }
+    return satisfied(of.left, unknown) || satisfied(of.right, unknown);
+}
+
+/* the first atom of the form without a value (none: all have one) */
+Optional<uint32_t> ConstraintOrder::unassigned(uint32_t form) const
+{
+    const Form &of = forms[form];
+    if (of.kind == Form::Kind::Atom) {
+        if (assigned[of.left] == Truth::Unknown)
+            return of.left;
+        return none_value;
+    }
+    if (auto found = unassigned(of.left))
+        return found;
+    return unassigned(of.right);
 }
 
 /*
@@ -118,73 +170,32 @@ bool ConstraintOrder::identical(const Form &a, const Form &b)
  * only if, for every disjunctive clause Pi in the disjunctive normal form
  * of P, Pi subsumes every conjunctive clause Qj in the conjunctive normal
  * form of Q", and those when an atom of Pi subsumes one of Qj.
- * Neither normal form is made (each can be exponential): the forms from
- * `proven` on in `assumed` are taken apart on the left, those in `wanted`
- * on the right, each branch standing for one Pi and one Qj, until atoms
- * are left to compare.
+ * Neither normal form is made (each can be exponential).  Without negation
+ * that is: Q is satisfied by every choice of satisfied atoms that satisfies
+ * P.  A choice that does not is searched for, atom by atom, leaving what
+ * the values given so far decide.
  */
-bool ConstraintOrder::entails(uint32_t proven, uint32_t shown)
+bool ConstraintOrder::entails(uint32_t p, uint32_t q)
 {
-    while (proven < assumed.size()) {
-        Form form = forms[assumed[proven]];
-        if (form.kind == Form::Kind::Atom) {
-            proven++;
-            continue;
-        }
-        uint32_t kept = assumed[proven];
-        uint32_t size = assumed.size();
-        assumed[proven] = form.left;
-        if (form.kind == Form::Kind::Conjunction) {
-            assumed.append(form.right);
-            continue;
-        }
-        bool holds = entails(proven, shown);
-        assumed.resize(size);
-        if (holds) {
-            assumed[proven] = form.right;
-            holds = entails(proven, shown);
-            assumed.resize(size);
-        }
-        assumed[proven] = kept;
-        return holds;
+    if (!satisfied(p, true) || satisfied(q, false))
+        return true;
+    if (satisfied(p, false) || !satisfied(q, true))
+        return false;
+    uint32_t atom = *unassigned(p);
+    bool holds = true;
+    for (Truth value : {Truth::False, Truth::True}) {
+        assigned[atom] = value;
+        holds = holds && entails(p, q);
     }
-    while (shown < wanted.size()) {
-        Form form = forms[wanted[shown]];
-        if (form.kind == Form::Kind::Atom) {
-            shown++;
-            continue;
-        }
-        uint32_t kept = wanted[shown];
-        uint32_t size = wanted.size();
-        wanted[shown] = form.left;
-        if (form.kind == Form::Kind::Disjunction) {
-            wanted.append(form.right);
-            continue;
-        }
-        bool holds = entails(proven, shown);
-        wanted.resize(size);
-        if (holds) {
-            wanted[shown] = form.right;
-            holds = entails(proven, shown);
-            wanted.resize(size);
-        }
-        wanted[shown] = kept;
-        return holds;
-    }
-    for (uint32_t p : assumed)
-        for (uint32_t q : wanted)
-            if (identical(forms[p], forms[q]))
-                return true;
-    return false;
+    assigned[atom] = Truth::Unknown;
+    return holds;
 }
 
 bool ConstraintOrder::subsumes(uint32_t p, uint32_t q)
 {
-    assumed.resize(0);
-    wanted.resize(0);
-    assumed.append(p);
-    wanted.append(q);
-    return entails(0, 0);
+    while (assigned.size() < atoms.size())
+        assigned.append(Truth::Unknown);
+    return entails(p, q);
 }
 
 /* [temp.constr.order]/2: "A declaration D1 is at least as constrained as
@@ -203,6 +214,71 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
         return true;
     uint32_t p = normalize(*ca, a.depth(), none_value);
     uint32_t q = normalize(*cb, b.depth(), none_value);
+    return subsumes(p, q) && !subsumes(q, p);
+}
+
+bool ConstraintOrder::at_least_as_constrained(Template a, Template b)
+{
+    Optional<Expression> ca = a.constraint();
+    Optional<Expression> cb = b.constraint();
+    if (!cb)
+        return true;
+    if (!ca)
+        return false;
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (a.depth() != b.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = a.depth(), .b = b.depth()};
+    /* (a's atoms are numbered first, so that b's are compared with them in
+       the order of the depths) */
+    uint32_t p = normalize(*ca, a.depth(), none_value);
+    uint32_t q = normalize(*cb, b.depth(), none_value);
+    return subsumes(p, q);
+}
+
+bool ConstraintOrder::more_constrained(Expression a, Expression b,
+                                       uint16_t depth)
+{
+    uint32_t p = normalize(a, depth, none_value);
+    uint32_t q = normalize(b, depth, none_value);
+    return subsumes(p, q) && !subsumes(q, p);
+}
+
+Optional<Function>
+ConstraintOrder::most_constrained(CheckedSpan<const Function> functions)
+{
+    Optional<Function> best;
+    for (Function f : functions)
+        if (!best || more_constrained(f, *best))
+            best = f;
+    /* (the order is partial: the last one taken against all) */
+    for (Function f : functions)
+        if (!(f == *best) && !more_constrained(*best, f))
+            return none_value;
+    return best;
+}
+
+int ConstraintOrder::compare(Function a, Function b)
+{
+    if ((!a.trailing_requires_clause() && !b.trailing_requires_clause()) ||
+        a.specialization() || b.specialization() ||
+        !a.parameters().same_types(b.parameters()))
+        return 0;
+    return static_cast<int>(more_constrained(b, a)) -
+           static_cast<int>(more_constrained(a, b));
+}
+
+bool ConstraintOrder::more_constrained(Function a, Function b)
+{
+    Optional<Expression> ca = a.trailing_requires_clause();
+    Optional<Expression> cb = b.trailing_requires_clause();
+    if (!ca)
+        return false;
+    if (!cb)
+        return true;
+    uint32_t p = normalize(*ca, 0, none_value);
+    uint32_t q = normalize(*cb, 0, none_value);
     return subsumes(p, q) && !subsumes(q, p);
 }
 

@@ -21,6 +21,7 @@
 
 #include "templates.h"
 #include "constraint-order.h"
+#include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -58,7 +59,9 @@ Checked atomic_constraints_bool(Context &context, Expression e)
             return checked;
         return atomic_constraints_bool(context, parts->right);
     }
-    if (e.is_type_dependent())
+    /* ([impl.clang]: a dependent variable template-id's type is the
+       specialization's) */
+    if (e.is_type_dependent() || e.kind() == ExpressionKind::VariableTemplateId)
         return done;
     Type type = e.type().unqualified();
     if (type == Type::fundamental(FundamentalType::Bool))
@@ -85,8 +88,77 @@ TemplateRules::concept_satisfied(Template concept_,
         return Failed{Failure::Diagnosed};
     /* (the substitution copies `arguments` before it evaluates anything,
        so a scratch frame's span is read while it is valid) */
-    return constraint_satisfied(*pattern->as_variable()->initializer(),
-                                concept_, arguments, at);
+    uint32_t errors = context.errors();
+    auto result = constraint_satisfied(*pattern->as_variable()->initializer(),
+                                       concept_, arguments, at);
+    if (!result && context.errors() != errors)
+        context.note(at,
+                     "while checking the satisfaction of concept '{}' "
+                     "requested here",
+                     Declaration(concept_));
+    return result;
+}
+
+Analysed<bool> TemplateRules::satisfies(Function f, Location at)
+{
+    if (auto known = f.satisfied())
+        return *known;
+    Optional<Expression> constraint = f.trailing_requires_clause();
+    if (!constraint)
+        return true;
+    Function declared = f;
+    while (auto from = declared.inherited_from())
+        declared = *from;
+    Optional<Class> made = declared.friend_of_instance();
+    if (Optional<Declaration> owner = declared.scope().owner(); owner && !made)
+        made = owner->as_class();
+    Substitution substitution(context, at);
+    if (!made || !enclose(*made, substitution))
+        return true;
+    if (context.constraint_depth >= 64)
+        return context.not_yet(at, "temp.constr.atomic",
+                               "constraints nested this deeply");
+    Restore<uint32_t> deeper(context.constraint_depth,
+                             context.constraint_depth + 1);
+    auto result = substitution.satisfied(*constraint);
+    if (result)
+        f.set_satisfied(context, *result);
+    return result;
+}
+
+Analysed<bool> TemplateRules::eligible_member(Substitution &substitution,
+                                              Function pattern)
+{
+    if (!pattern.is_constructor() && !pattern.name().is_destructor() &&
+        !(pattern.name() == Name::operator_of(PreprocessingOpOrPunc::Equal)))
+        return true;
+    if (auto own = pattern.trailing_requires_clause()) {
+        auto satisfied = substitution.satisfied(*own);
+        if (!satisfied || !*satisfied)
+            return satisfied;
+    }
+    for (Declaration d : context.lookup_in(pattern.scope(), pattern.name())) {
+        Optional<Function> other = d.as_function();
+        if (!other || *other == pattern || !other->trailing_requires_clause() ||
+            !(other->parameters() == pattern.parameters()) ||
+            !ConstraintOrder(context).more_constrained(*other, pattern))
+            continue;
+        auto satisfied =
+            substitution.satisfied(*other->trailing_requires_clause());
+        if (!satisfied)
+            return satisfied;
+        if (*satisfied)
+            return false;
+    }
+    return true;
+}
+
+static bool names_diagnosed(Expression e)
+{
+    if (e.kind() != ExpressionKind::Name || !e.declaration())
+        return false;
+    auto v = e.declaration()->as_variable();
+    return v && v->is_constexpr() && !v->initializer();
 }
 
 /* [temp.constr.constr]: whether `constraint`, of the template `of`, is
@@ -95,6 +167,12 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     Expression constraint, Template of,
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
+    Specializations published(context);
+    if (auto known = published.satisfied(of, arguments))
+        return *known;
+    OwnedArray<TemplateArgument> asked;
+    for (TemplateArgument argument : arguments)
+        asked.append(argument);
     /* (a constraint whose check asks for itself; each level is a deep
        stack) */
     if (context.constraint_depth >= 64)
@@ -104,7 +182,10 @@ Analysed<bool> TemplateRules::constraint_satisfied(
                              context.constraint_depth + 1);
     Substitution substitution(context, at, of.depth(), arguments);
     (void)enclose(of, substitution);
-    return substitution.satisfied(constraint);
+    auto result = substitution.satisfied(constraint);
+    if (result)
+        published.satisfied(of, {asked.data(), asked.size()}, *result);
+    return result;
 }
 
 Analysed<bool> Substitution::satisfied(Expression constraint)
@@ -137,15 +218,22 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     auto value = initialization.pointer_value(**substituted);
     if (!value)
         return value.failure();
+    /* (an error here is no substitution failure, [temp.deduct]/8) */
+    Diagnostics::Reported reported(context);
     Type type = value->type().unqualified();
     if (!(type == Type::fundamental(FundamentalType::Bool)))
-        return context.ill_formed(point, "temp.constr.atomic",
+        return context.ill_formed(constraint.where(), "temp.constr.atomic",
                                   "atomic constraint must be of type 'bool' "
                                   "(found '{}')",
                                   type);
     auto constant = initialization.constant_value(*value);
     if (!constant)
         return constant.failure();
+    /* [impl.clang]: one that names a variable whose initializer was
+       ill-formed leaves no candidate viable, however many others are */
+    if (!*constant && names_diagnosed(**substituted))
+        return context.not_yet(point, "temp.constr.atomic",
+                               "a constraint on an ill-formed variable");
     if (!*constant)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
@@ -157,6 +245,8 @@ Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
+    if (made)
+        made = OverloadedAddress(context).settled(*made);
     if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
         return Optional<Expression>();
     if (!made)
@@ -264,10 +354,28 @@ Analysed<bool> Substitution::requirement(Expression pattern)
                                                     point);
 }
 
+Checked TemplateRules::parameter_constraints_hold(
+    Template parameter, const ScratchFrame<TemplateArgument> &arguments,
+    Location at)
+{
+    if (!parameter.constraint() || is_dependent(parameter, arguments))
+        return done;
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, *parameter.constraint(), named);
+    for (const UnexpandedPack &one : named)
+        if (one.parameter && one.parameter->depth != parameter.depth())
+            return context.not_yet(at, "temp.names",
+                                   "a constraint of a template "
+                                   "template-parameter that names an "
+                                   "enclosing template's parameter");
+    return constraints_hold(parameter, arguments.span(), at);
+}
+
 Checked TemplateRules::constraints_hold(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    Optional<Expression> constraint = of.constraint();
+    Optional<Expression> constraint = origin(of).constraint();
     if (!constraint)
         return done;
     /* (kept: the evaluation may grow the caller's scratch frame, and the
@@ -290,6 +398,11 @@ Checked TemplateRules::constraints_hold(
         context.specialization(*Specializations(context)
                                     .written(of, arguments)
                                     .as_dependent_specialization());
+    if (of.parameter_position())
+        return context.ill_formed(at, "temp.names",
+                                  "constraints not satisfied for template "
+                                  "template parameter '{}' [with {}]",
+                                  of.name(), TemplateBindings{written});
     return context.ill_formed(at, "temp.names",
                               "constraints not satisfied for {} template "
                               "'{}' [with {}]",
