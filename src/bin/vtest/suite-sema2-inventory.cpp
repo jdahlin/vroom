@@ -185,14 +185,39 @@ char *byte_coverage()
     return nullptr;
 }
 
-constexpr std::array<const char *, 5> names = {"collects", "ranks",
-                                               "keeps-internal-failures",
-                                               "byte-records", "byte-coverage"};
+char *token_ranking()
+{
+    InventoryUnit unit;
+    unit.name = unit.program = "test";
+    gaps_read("sema2-gap:\talpha\t4\t4\t10\th.h\n"
+              "sema2-gap:\talpha\t4\t6\t12\th.h\n"
+              "sema2-gap:\talpha\t4\t4\t10\th.h\n"
+              "sema2-gap:\tbeta\t0\t0\t5\ta.cpp\n"
+              "sema2-gap:\tbeta\t0\t0\t4\tb.cpp\n",
+              checkout, checkout, &unit.gaps);
+    unit.status = UnitStatus::Refused;
+    Array<const InventoryUnit *> units;
+    units.add() = &unit;
+    for (int i = 0; i < 26; ++i)
+        unit.gaps.add() = text_format("tie%02d\t0\t0\t1\tc.cpp", i);
+    char *report = inventory_report(inventory_rows("sema2", units), 0);
+    const char *a = strstr(report, "8      1  alpha  h.h@4");
+    const char *b = strstr(report, "9      2  beta  a.cpp@0");
+    if (!a || !b || b > a || !strstr(report, "tie22 ") ||
+        strstr(report, "tie23 "))
+        return text_format("incorrect potential unlock ranking:\n%s", report);
+    return nullptr;
+}
+
+constexpr std::array<const char *, 6> names = {
+    "collects",     "ranks",         "keeps-internal-failures",
+    "byte-records", "byte-coverage", "token-ranking"};
 
 char *judge(void *, const Instance &instance)
 {
-    constexpr std::array<char *(*)(), 5> checks = {
-        collects, ranks, keeps_internal_failures, byte_records, byte_coverage};
+    constexpr std::array<char *(*)(), 6> checks = {
+        collects,     ranks,         keeps_internal_failures,
+        byte_records, byte_coverage, token_ranking};
     return checks[static_cast<size_t>(instance.index)]();
 }
 

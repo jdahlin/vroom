@@ -31,6 +31,7 @@ struct InventoryUnit {
     const char *program = nullptr; /* the program or test it is of */
     UnitStatus status = UnitStatus::NotRun;
     Array<Refusal> refusals;
+    Array<char *> gaps;
     Array<char *> byte_rows; /* validated compiler records */
 };
 
@@ -39,6 +40,8 @@ struct InventoryUnit {
 void refusals_read(const char *diagnostics, const char *directory,
                    const char *root, Array<Refusal> *out);
 
+void gaps_read(const char *diagnostics, const char *directory, const char *root,
+               Array<char *> *out);
 void bytes_read(const char *diagnostics, Array<char *> *out);
 char *bytes_rows(const Array<const InventoryUnit *> &units);
 

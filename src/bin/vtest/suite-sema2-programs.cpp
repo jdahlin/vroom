@@ -144,8 +144,10 @@ void compile_one(Program &p, const Compile &c, int at)
     if (at)
         unit->name = text_format("%s#%d", p.name, at + 1);
     refusals_read(diagnostics, p.built->cwd, programs.root, &unit->refusals);
-    if (programs.inventory)
+    if (programs.inventory) {
         bytes_read(diagnostics, &unit->byte_rows);
+        gaps_read(diagnostics, p.built->cwd, programs.root, &unit->gaps);
+    }
     unit->status = unit_status(status, diagnostics, unit->refusals.n != 0);
     p.units.add() = unit;
     if (!status || p.fate != Fate::Compiles)

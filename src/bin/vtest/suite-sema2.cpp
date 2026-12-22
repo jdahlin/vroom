@@ -197,8 +197,10 @@ void run_one(Run &r)
     r.unit.name = r.name;
     r.unit.program = r.name;
     refusals_read(diagnostics, directory, suite.root, &r.unit.refusals);
-    if (suite.inventory)
+    if (suite.inventory) {
         bytes_read(diagnostics, &r.unit.byte_rows);
+        gaps_read(diagnostics, directory, suite.root, &r.unit.gaps);
+    }
     r.unit.status = unit_status(status, diagnostics, r.unit.refusals.n != 0);
     if (r.unit.status == UnitStatus::Internal) {
         r.outcome = Outcome::Crash;

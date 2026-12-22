@@ -593,7 +593,7 @@ static int analyse_translation_unit(
         }
         auto report_bytes = [&] {
             if (tokens.coverage)
-                report_byte_coverage(o->errfd, p, tree, diagnostics, *tokens.coverage);
+                report_byte_coverage(o->errfd, p, tree, diagnostics, tokens);
         };
         if (diagnostics.error_count || diagnostics.fatal_count ||
             pp::error_count(p)) {

@@ -278,6 +278,40 @@ void refusals_read(const char *diagnostics, const char *directory,
     }
 }
 
+void gaps_read(const char *diagnostics, const char *directory, const char *root,
+               Array<char *> *out)
+{
+    constexpr const char *prefix = "sema2-gap:\t";
+    for (const char *line = diagnostics; line && *line;) {
+        size_t n = strcspn(line, "\n");
+        if (!strncmp(line, prefix, strlen(prefix))) {
+            const char *row = line + strlen(prefix);
+            const char *path = row;
+            for (int i = 0; i < 4 && path < line + n; ++i) {
+                size_t len = strcspn(path, "\t\n");
+                path += len;
+                if (*path != '\t') {
+                    path = line + n;
+                    break;
+                }
+                ++path;
+            }
+            if (path < line + n) {
+                char *raw = text_format(
+                    "%.*s", static_cast<int>(line + n - path), path);
+                char *file = source_name(raw, directory, root);
+                out->add() = text_format("%.*s%s", static_cast<int>(path - row),
+                                         row, file);
+                free(raw);
+                free(file);
+            }
+        }
+        line += n;
+        if (*line)
+            ++line;
+    }
+}
+
 void bytes_read(const char *diagnostics, Array<char *> *out)
 {
     constexpr const char *prefix = "sema2-bytes:\t";
@@ -348,6 +382,8 @@ char *inventory_rows(const char *suite,
         out.add(text_format("unit\t%s\t%s\t%s\t%s\n", suite, u->name,
                             u->program,
                             status_names[static_cast<size_t>(u->status)]));
+        for (const char *gap : u->gaps)
+            out.add(text_format("gap\t%s\t%s\t%s\n", suite, u->name, gap));
         for (const Refusal &r : u->refusals)
             out.add(text_format("refusal\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n",
                                 suite, u->name, u->program, r.file, r.line,
@@ -356,8 +392,76 @@ char *inventory_rows(const char *suite,
     return out.take();
 }
 
+namespace
+{
+struct Gap {
+    const char *token, *file;
+    unsigned anchor, first, end;
+};
+
+struct Suggestion {
+    const Gap *example;
+    unsigned long long bytes;
+    int files;
+};
+
+/* A source byte in a header can appear in many runs. Union the physical
+   intervals for each spelling and path before ordering the candidates. */
+void suggestions(Text &out, Array<Gap> &gaps)
+{
+    if (!gaps.n)
+        return;
+    std::sort(gaps.v, gaps.v + gaps.n, [](const Gap &a, const Gap &b) {
+        if (int c = strcmp(a.token, b.token))
+            return c < 0;
+        if (int c = strcmp(a.file, b.file))
+            return c < 0;
+        if (a.first != b.first)
+            return a.first < b.first;
+        return a.anchor < b.anchor;
+    });
+    Array<Suggestion> ranked;
+    for (int i = 0; i < gaps.n;) {
+        Suggestion item{&gaps[i], 0, 0};
+        do {
+            const char *file = gaps[i].file;
+            ++item.files;
+            unsigned through = 0;
+            do {
+                const Gap &g = gaps[i++];
+                if (g.end > through) {
+                    item.bytes += g.end - std::max(g.first, through);
+                    through = g.end;
+                }
+            } while (i < gaps.n &&
+                     !strcmp(gaps[i].token, item.example->token) &&
+                     !strcmp(gaps[i].file, file));
+        } while (i < gaps.n && !strcmp(gaps[i].token, item.example->token));
+        ranked.add() = item;
+    }
+    std::sort(ranked.v, ranked.v + ranked.n,
+              [](const Suggestion &a, const Suggestion &b) {
+                  if (a.bytes != b.bytes)
+                      return a.bytes > b.bytes;
+                  if (a.files != b.files)
+                      return a.files > b.files;
+                  return strcmp(a.example->token, b.example->token) < 0;
+              });
+    out.add("\nTop 25 tokens by potential unlock (estimated uncovered bytes)\n"
+            "     bytes  files  token  example (path@byte offset)\n");
+    for (int i = 0; i < ranked.n && i < 25; ++i) {
+        const Suggestion &s = ranked[i];
+        const Gap &g = *s.example;
+        out.add(text_format("%10llu %6d  %s  %s@%u\n", s.bytes, s.files,
+                            g.token, g.file, g.anchor));
+    }
+    free(ranked.v);
+}
+} // namespace
+
 char *inventory_report(const char *tsv, int top)
 {
+    Array<Gap> gaps;
     Array<Row> rows;
     std::array<int, status_names.size()> statuses = {};
     Array<char *> internal, partial;
@@ -367,6 +471,13 @@ char *inventory_report(const char *tsv, int top)
         size_t k = 0;
         for (char *fields = line; fields && k < f.size();)
             f[k++] = strsep(&fields, "\t");
+        if (k == 8 && !strcmp(f[0], "gap")) {
+            Gap g{f[3], f[7], 0, 0, 0};
+            if (sscanf(f[4], "%u", &g.anchor) == 1 &&
+                sscanf(f[5], "%u", &g.first) == 1 &&
+                sscanf(f[6], "%u", &g.end) == 1 && g.end > g.first)
+                gaps.add() = g;
+        }
         if (k == 2 && !strcmp(f[0], "partial"))
             partial.add() = f[1];
         if (k == 5 && !strcmp(f[0], "unit")) {
@@ -400,6 +511,8 @@ char *inventory_report(const char *tsv, int top)
     for (const char *unit : internal)
         out.add(text_format("INTERNAL FAILURE: %s\n", unit));
 
+    suggestions(out, gaps);
+    free(gaps.v);
     out.add("\nby subclause\noccurrences  sites  files programs  "
             "subclause\n");
     for (int i = 0; i < subclauses.n && (!top || i < top); i++) {
@@ -442,10 +555,13 @@ int inventory_write(const char *directory, const char *suite,
         fprintf(stderr, "vtest: cannot write %s\n", path);
         return 1;
     }
-    fputs("# unit\tSUITE\tTRANSLATION_UNIT\tPROGRAM\tSTATUS\n"
-          "# refusal\tSUITE\tTRANSLATION_UNIT\tPROGRAM\tSOURCE_FILE\tLINE\t"
-          "COLUMN\tSUBCLAUSE\tDESCRIPTION\n",
-          out);
+    fputs(
+        "# "
+        "gap\tSUITE\tTRANSLATION_UNIT\tTOKEN\tANCHOR\tFIRST\tEND\tSOURCE_FILE\n"
+        "# unit\tSUITE\tTRANSLATION_UNIT\tPROGRAM\tSTATUS\n"
+        "# refusal\tSUITE\tTRANSLATION_UNIT\tPROGRAM\tSOURCE_FILE\tLINE\t"
+        "COLUMN\tSUBCLAUSE\tDESCRIPTION\n",
+        out);
     if (partial)
         fprintf(out, "partial\t%s\n", suite);
     fputs(inventory_rows(suite, units), out);

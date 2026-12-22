@@ -847,6 +847,29 @@ omitted from the tree may count as uncovered. This metric cannot establish
 semantic correctness or semantic reach. Check the unit status in SUITE.tsv
 to see whether sema2 ran at all. A missing row is not a zero.
 
+### Top 25 tokens by potential unlock
+
+Both the console and `DIR/report.txt` rank up to 25 candidates across the
+suite inventories in DIR. Rerun each suite to populate the new `gap` rows.
+Each row records the suite, translation unit, candidate spelling, anchor
+byte offset, half-open uncovered byte interval and checkout-relative path
+(or absolute path outside the checkout). Example offsets are zero-based.
+
+A gap ends at parsed syntax, a semicolon, a new attribute head or the
+end of the file. The first most specific candidate wins, in order of
+attribute name, `__builtin_` name, other double-underscore name, then
+underscore followed by an uppercase letter. Ordinary declaration keywords
+and gaps with no candidate receive no score. An error anchor can name a
+candidate but contributes no uncovered bytes.
+
+The score is the union of uncovered byte intervals per path and spelling
+across runs, summed over paths. Ties prefer more files, then lexical order.
+The score estimates potential parser coverage, not guaranteed gains or
+newly passing tests. A keyword can already be supported in another context,
+an attribute can be intentionally ignored, and configurations can attribute
+the same bytes to different candidates. Inspect the example before choosing
+a change and compare inventories after implementing it.
+
 ### Machine-readable inventory
 
 Provide a machine-readable representation suitable for comparison
