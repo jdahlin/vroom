@@ -413,7 +413,7 @@ ExpressionRules::new_values(NewParts parts,
 Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
                                                   Type element)
 {
-    Type type = bound.type();
+    Type type = bound.type().loaded_type();
     if (type.as_class())
         return context.not_yet(at, "class.conv.fct",
                                "an array bound of class type");

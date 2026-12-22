@@ -1397,7 +1397,8 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
         context, {.kind = InitializedEntity::Kind::Argument,
                   .written = SyntaxElement(),
                   .place = place});
-    Type type = argument.type();
+    /* (an _Atomic object passes the value read from it) */
+    Type type = argument.type().loaded_type();
     if (type.is_scalar() &&
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return initialization.copy_initialize(

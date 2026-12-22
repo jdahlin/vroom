@@ -27,6 +27,11 @@ static Type element_type(Type type)
     return type;
 }
 
+static bool is_atomic_class(Type element)
+{
+    return element.as_atomic() && element.atomic_value().as_class();
+}
+
 static bool is_constructor(CopyMember kind)
 {
     return kind == CopyMember::CopyConstructor ||
@@ -125,7 +130,7 @@ bool SpecialMemberRules::is_plain(Class c)
         Type element = element_type(member->type());
         auto inner = element.as_class();
         plain = !element.as_reference() && !element.is_const() &&
-                (!inner || is_plain(*inner));
+                !is_atomic_class(element) && (!inner || is_plain(*inner));
     }
     /* (its members' classes may be completed later in a class template's
        instantiation) */
@@ -265,7 +270,14 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         CvQualifiers source = from;
         source.const_ = cv.const_ || (from.const_ && !member->is_mutable());
         source.volatile_ = from.volatile_ || cv.volatile_;
-        if (auto inner = element.as_class())
+        /* [impl.clang]: an _Atomic class is initialized from no _Atomic
+           object, so its member's class cannot be copied */
+        if (constructor && is_atomic_class(element))
+            first =
+                DeletedBecause{.reason = Reason::Member,
+                               .subobject = s,
+                               .class_ = *element.atomic_value().as_class()};
+        else if (auto inner = element.as_class())
             copied.append(
                 {.subobject = s, .class_ = *inner, .cv = cv, .from = source});
         else if (cv.const_ && !constructor)

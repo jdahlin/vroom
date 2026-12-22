@@ -184,17 +184,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         if (!deduced->as_deduced_class())
             return list_initialize(*deduced, list, copy);
     }
-    /* [impl.clang]: an _Atomic scalar takes no braced-init-list, an
-       _Atomic class what its value does */
-    if (auto atomic = destination.as_atomic();
-        atomic && !destination.is_dependent()) {
-        if (!atomic->value().as_class())
-            return context.ill_formed(list.where(), "ext:clang_atomic",
-                                      "illegal initializer type '{}'",
-                                      destination.unqualified());
-        return made_atomic(destination,
-                           list_initialize(atomic->value(), list, copy));
-    }
+    /* [impl.clang]: an _Atomic object takes no braced-init-list */
+    if (destination.as_atomic() && !destination.is_dependent())
+        return context.ill_formed(list.where(), "ext:clang_atomic",
+                                  "illegal initializer type '{}'",
+                                  destination.unqualified());
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();

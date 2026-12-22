@@ -150,7 +150,8 @@ EvaluationResult Evaluator::evaluate(Expression e)
         ++visit_count;
         return {.status = EvaluationStatus::NotConstant};
     }
-    bool two_words = e.is_prvalue() && has_two_words(e.type().representation());
+    bool two_words = e.is_prvalue() &&
+                     has_two_words(e.type().atomic_value().representation());
     return outermost(two_words, [&] {
         uint32_t mark = memory.top();
         /* (a class's object or void: only whether it has a value) */
@@ -225,9 +226,9 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
 
 EvaluationResult Evaluator::evaluate_read(Expression name)
 {
-    return outermost(has_two_words(name.type().representation()), [&] {
-        return variable_value(name, *name.named().as_variable());
-    });
+    return outermost(
+        has_two_words(name.type().atomic_value().representation()),
+        [&] { return variable_value(name, *name.named().as_variable()); });
 }
 
 EvaluationResult Evaluator::evaluate_result(Expression call)
@@ -307,6 +308,9 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                 .at = init,
                 .variable = variable};
     Type type = variable.type();
+    /* [impl.clang]: an _Atomic scalar's object is its value's */
+    if (type.as_atomic() && !type.atomic_value().as_class())
+        type = type.atomic_value().qualified(type.qualifiers());
     EvaluationResult result;
     {
         Restore<bool> evaluating(in_initializer, true);
@@ -315,7 +319,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         uint32_t counted = steps;
         result = outermost(false, [&] {
             if (is_scalar_value(type) &&
-                !has_two_words(type.representation())) {
+                !has_two_words(type.atomic_value().representation())) {
                 uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
                 if (scalar && type.atomic_value().as_pointer() && scalar.value)

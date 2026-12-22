@@ -164,6 +164,7 @@ class Lowering
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
+    bool atomic_class_passed_as(Type type, bool result, Passed &out) const;
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: how a function is called, the same for its definition
        and each call of it: its result, the object pointer of a member

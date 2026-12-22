@@ -239,6 +239,11 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         return MemberLookup{
             .object = object, .place = member, .name = name, .arrow = arrow};
     auto class_ = type.as_class();
+    /* [impl.clang]: a member of an _Atomic class has no access */
+    if (!class_ && type.atomic_value().as_class())
+        return context.ill_formed(op, "ext:clang_atomic",
+                                  "accessing a member of an atomic structure "
+                                  "or union is undefined behavior");
     if (!class_)
         return not_a_class(op, type);
     /* [expr.ref]/4: "The class type shall be complete unless the class

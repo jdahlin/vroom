@@ -296,7 +296,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         }
     }
     if (scalar && *scalar != Scalar::Ptr &&
-        !(initializer && has_two_words(type.representation()))) {
+        !(initializer && has_two_words(type.atomic_value().representation()))) {
         int64_t value = zero_value(type);
         if (initializer)
             value = held_value(type, v.constant_value());
@@ -333,7 +333,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     if (linkage == ObjectLinkage::Vague)
         naming_linkage = linkage;
     if (type.as_class() || type.as_array() || type.as_vector() ||
-        has_two_words(type.representation())) {
+        has_two_words(type.atomic_value().representation())) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),

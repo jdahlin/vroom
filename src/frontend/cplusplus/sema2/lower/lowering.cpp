@@ -702,7 +702,8 @@ bool Lowering::in_one_word(Type type, const EvaluationResult &result) const
    floating values of two words are binary128's */
 uint64_t Lowering::word_of(Type type, ConstantValue value) const
 {
-    if (!type.is_floating_point() || !has_two_words(type.representation()))
+    if (!type.is_floating_point() ||
+        !has_two_words(type.atomic_value().representation()))
         return value.low;
     return std::bit_cast<uint64_t>(common::softfloat_to_double(
         context.binary128_of(value, type.representation())));
@@ -1012,7 +1013,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     Type type = v.type();
     auto scalar = scalar_of(type);
     /* (one of two words is kept as an object, whatever holds it) */
-    if (!scalar || has_two_words(type.representation())) {
+    if (!scalar || has_two_words(type.atomic_value().representation())) {
         Value object = object_slot(v, b);
         locals[v.index()] = object;
         if (points_to_member_function(type)) {
@@ -2004,7 +2005,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             if (variable &&
                 variable->constant_state() == ConstantState::Constant &&
                 variable->is_constexpr() && !variable->type().as_reference() &&
-                !has_two_words(e.type().representation())) {
+                !has_two_words(e.type().atomic_value().representation())) {
                 if (*scalar == Scalar::Ptr)
                     return address_value(variable->constant_value(), e.where(),
                                          b);

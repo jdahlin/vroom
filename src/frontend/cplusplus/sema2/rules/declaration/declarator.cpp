@@ -630,9 +630,9 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         if (!value)
             return value.failure();
     }
-    if (!value->type().is_integral() &&
-        (!value->type().is_enumeration() ||
-         value->type().is_scoped_enumeration())) {
+    Type read = value->type().loaded_type();
+    if (!read.is_integral() &&
+        (!read.is_enumeration() || read.is_scoped_enumeration())) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is not an integral constant "

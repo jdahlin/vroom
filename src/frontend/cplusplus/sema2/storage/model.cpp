@@ -3769,6 +3769,9 @@ Type Type::loaded_type() const
 {
     if (auto atomic = as_atomic(); atomic && !atomic->value().as_class())
         return atomic->value();
+    /* (an array's qualification is its elements') */
+    if (as_array())
+        return *this;
     return unqualified();
 }
 

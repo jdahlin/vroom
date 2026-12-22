@@ -191,6 +191,16 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, operand, to);
         return class_cast(at, to, *c, operand);
     }
+    /* [impl.clang]: an _Atomic class is initialized from its value, which
+       a C-style cast converts to as static_cast does */
+    if (to.as_atomic() && to.atomic_value().as_class()) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        return initialization.copy_initialize(to, operand);
+    }
     /* [expr.static.cast]/4: by a conversion function ([class.conv.fct]) */
     if (operand.type().as_class()) {
         if (!by_static)
@@ -317,6 +327,9 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, *value, to);
         return initialization.copy_initialize(result, *value);
     }
+    /* [impl.clang]: an _Atomic prvalue converts to nothing */
+    if (from.as_atomic())
+        return no_cast(at, kinds, *value, to);
     return context.not_yet(at, "expr.cast",
                            "a cast to a type that has no rules");
 }

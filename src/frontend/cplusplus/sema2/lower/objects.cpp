@@ -161,6 +161,34 @@ bool Lowering::quad_union(const OwnedArray<Field> &fields, uint64_t size,
     return true;
 }
 
+/* [impl.clang] an _Atomic class, as clang passes it: in memory on x86-64,
+   as the integers of its size on arm64 */
+bool Lowering::atomic_class_passed_as(Type type, bool result, Passed &out) const
+{
+    auto layout = context.layout(type);
+    if (!layout || back_end.windows())
+        return false;
+    out.aggregate = true;
+    if (back_end.target() == vir::Target::X8664linux || layout->size > 16) {
+        out.passing = {.kind = Passing::Kind::Memory,
+                       .size = layout->size,
+                       .align = layout->alignment};
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
+    uint8_t pieces = 1;
+    if (layout->size > 8)
+        pieces = 2;
+    out.passing = {.kind = Passing::Kind::Registers,
+                   .pieces = pieces,
+                   .classes = {vir::VirClassInt, vir::VirClassInt},
+                   .offsets = {0, 8},
+                   .size = layout->size,
+                   .align = layout->alignment};
+    return true;
+}
+
 bool Lowering::passed_as(Type type, bool result, Passed &out) const
 {
     if (auto scalar = scalar_of(type)) {
@@ -182,6 +210,8 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out.aggregate = true;
         return vector_passed_as(*vector, result, out.passing);
     }
+    if (type.as_atomic())
+        return atomic_class_passed_as(type, result, out);
     Optional<bool> nontrivial = false;
     if (auto c = type.as_class())
         nontrivial = c->is_nontrivial_for_calls();

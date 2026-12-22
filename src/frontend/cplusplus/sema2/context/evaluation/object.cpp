@@ -315,8 +315,9 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
             return stated(glvalue, "read of volatile object is not allowed in "
                                    "a constant expression");
         Evaluated known = variable_value(glvalue, variable);
-        if (!known || (is_scalar_value(variable.type()) &&
-                       !has_two_words(variable.type().representation())))
+        if (!known ||
+            (is_scalar_value(variable.type()) &&
+             !has_two_words(variable.type().atomic_value().representation())))
             return known;
         if (reads_mutable(context, variable.type(), from.offset(), type))
             return mutable_read(glvalue);

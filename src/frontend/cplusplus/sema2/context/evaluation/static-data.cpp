@@ -25,6 +25,11 @@ bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
 bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                           StaticBytes &made)
 {
+    /* [impl.clang]: an _Atomic object's bytes are its value's */
+    type = type.atomic_value();
+    while (e.kind() == ExpressionKind::Conversion &&
+           e.conversion() == ConversionKind::ToAtomic)
+        e = e.operand();
     if (e.kind() == ExpressionKind::ValueInitialize)
         return zero_initializes(e.type());
     if (auto array = type.as_array()) {
@@ -91,7 +96,8 @@ EvaluationResult Evaluator::fold_leaf(Expression e)
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
 {
-    if (!is_scalar_value(type) || has_two_words(type.representation()) ||
+    if (!is_scalar_value(type) ||
+        has_two_words(type.atomic_value().representation()) ||
         type.as_member_pointer())
         return false;
     auto size = static_cast<uint32_t>(context.layout(type)->size);
