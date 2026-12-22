@@ -326,10 +326,7 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     if (!made)
         return made.failure();
     /* /4: its declared type is the specialization's (clang's message) */
-    Type own = made->type();
-    if (made->is_constexpr() && !own.as_array())
-        own = own.unqualified().qualified(meaning.type.qualifiers());
-    if (!(own == meaning.type))
+    if (!(made->type() == meaning.type))
         return context.ill_formed(meaning.id, "temp.explicit",
                                   "type '{}' of explicit instantiation of '{}' "
                                   "does not match expected type '{}'",

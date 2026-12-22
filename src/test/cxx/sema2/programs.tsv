@@ -2394,6 +2394,7 @@ sema2-enable-if	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
+sema2-explicit-instantiation-members	compiles
 sema2-explicit-instantiation	compiles
 sema2-explicit-specialization-members	compiles
 sema2-explicit-specialization-qualified	compiles
@@ -2854,7 +2855,7 @@ temp.expl.spec-member-operator-template	not-yet	dcl.meaning
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles
 temp.expl.spec-member-variable-partial	not-yet	dcl.meaning
-temp.expl.spec-members-of-each-kind	not-yet	temp.explicit
+temp.expl.spec-members-of-each-kind	compiles
 temp.expl.spec-members-out-of-class	compiles
 temp.expl.spec-namespace-qualified-function	compiles
 temp.expl.spec-placeholder-return	compiles
@@ -2863,7 +2864,7 @@ temp.expl.spec.const-member	compiles
 temp.expl.spec.deleted-member	compiles
 temp.explicit-after-specialization	compiles
 temp.explicit-class-static-members	compiles
-temp.explicit-conversion-template	not-yet	temp.explicit
+temp.explicit-conversion-template	not-yet	class.conv.fct
 temp.explicit-extern-class-members-wait-for-complete-type	compiles
 temp.explicit-extern-inline-member-emitted	compiles
 temp.explicit-extern-member-class-specialization	compiles
@@ -2878,7 +2879,7 @@ temp.explicit-operator-member	compiles
 temp.explicit-qualified-definition	compiles
 temp.explicit.constructors-and-guards	compiles
 temp.explicit.extern-after-use	compiles
-temp.explicit.member-templates	not-yet	temp.explicit
+temp.explicit.member-templates	compiles
 temp.explicit.variable-template	compiles
 temp.friend-constraint-class-scope	not-yet	temp.friend
 temp.friend-global-qualified-template	not-yet	temp.friend

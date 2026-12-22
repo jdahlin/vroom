@@ -512,7 +512,7 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                                      "this explicit-instantiation");
         },
         [&](SimpleDeclaration d) {
-            if (d.attribute_specifier_seq() || !d.decl_specifier_seq()) {
+            if (d.attribute_specifier_seq()) {
                 result = context.not_yet(d, "temp.explicit",
                                          "this explicit-instantiation");
                 return;
@@ -524,8 +524,14 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                explicit specialization" */
             DeferredAccessCheck access(context);
             DeclSpecifiers specifiers{.placeholder_allowed = true};
-            auto type = decl_specifier_seq(d.decl_specifier_seq(),
-                                           static_cast<bool>(list), specifiers);
+            /* (a constructor's, a destructor's and a conversion function's
+               have none) */
+            Analysed<Type> type = Type::fundamental(FundamentalType::Void);
+            if (d.decl_specifier_seq())
+                type = decl_specifier_seq(d.decl_specifier_seq(),
+                                          static_cast<bool>(list), specifiers);
+            else
+                specifiers.typeless = true;
             access.waived();
             if (!type) {
                 result = type.failure();
@@ -554,7 +560,7 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             }
             if (!list) {
                 auto c = type->as_class();
-                if (!c || !c->specialization()) {
+                if (!c) {
                     result = context.not_yet(d, "temp.explicit",
                                              "this explicit-instantiation");
                     return;
@@ -569,6 +575,14 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                         qualified = static_cast<bool>(
                             syntax::ElaboratedClassSpecifier(specifier)
                                 .nested_name_specifier());
+                /* [temp.explicit]/4: a template-id's, or a member class of a
+                   class template specialization */
+                if (!c->specialization() &&
+                    !(qualified && Declaration(*c).instantiated_from())) {
+                    result = context.not_yet(d, "temp.explicit",
+                                             "this explicit-instantiation");
+                    return;
+                }
                 if (c->explicitly() != Explicitly::Specialized)
                     result = may_instantiate(d, *c, c->explicitly(), qualified,
                                              definition);
@@ -772,7 +786,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    if (constructor_declarator && !names_typeless(*meaning))
         return context.not_yet(written, "temp.explicit",
                                "this explicit-instantiation");
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)

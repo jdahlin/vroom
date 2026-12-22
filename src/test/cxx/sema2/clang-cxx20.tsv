@@ -196,7 +196,7 @@ CXX/temp/temp.decls/temp.fct/temp.func.order/p2.cpp	agree
 CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	agree
 CXX/temp/temp.decls/temp.friend/p5.cpp	not-yet	temp.friend
 CXX/temp/temp.decls/temp.mem/p1.cpp	not-yet	temp.names
-CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	temp.explicit
+CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	class.conv.fct
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	not-yet	dcl.meaning
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-yet	dcl.pre
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
@@ -949,7 +949,7 @@ src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	dcl.fct.def.coroutine
 src/test/cxx/sema/gram/temp.explicit.after-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp	agree
-src/test/cxx/sema/gram/temp.explicit.member-class.cpp	not-yet	temp.explicit
+src/test/cxx/sema/gram/temp.explicit.member-class.cpp	agree
 src/test/cxx/sema/gram/temp.explicit.qualified-class.cpp	agree
 src/test/cxx/sema/gram/temp.friend.dependent-member-class-access.cpp	not-yet	temp.friend
 src/test/cxx/sema/gram/temp.func.order.reversed-candidate.cpp	agree

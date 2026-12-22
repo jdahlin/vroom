@@ -554,7 +554,8 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
-    if (declaration_alone && written.identifier()) {
+    if (declaration_alone && written.identifier() &&
+        !written.nested_name_specifier()) {
         auto declared = class_named(syntax::class_key(written),
                                     written.identifier(), *key, false);
         if (!declared)
