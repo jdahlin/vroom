@@ -1,0 +1,6 @@
+sema2-recovery-poison.cpp:9:9: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-poison.cpp:9:19: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-poison.cpp:10:9: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-poison.cpp:10:20: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-poison.cpp:11:10: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-poison.cpp:11:19: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]

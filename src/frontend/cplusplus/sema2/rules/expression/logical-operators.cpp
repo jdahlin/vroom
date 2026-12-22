@@ -67,14 +67,9 @@ Analysed<Expression> ExpressionRules::logical_operation(SyntaxElement written,
                                                         bool and_)
 {
     auto left = expression(parts.left);
-    if (!left && context.is_trapping())
-        return left.failure();
     auto right = expression(parts.right);
-    Failures failures;
-    failures.add(left);
-    failures.add(right);
-    if (failures)
-        return failures.failed();
+    if (auto poison = poisoned(left, right))
+        return *poison;
     if (auto dependent =
             dependent_operation(written, DependentForm::Logical,
                                 static_cast<uint8_t>(and_), *left, *right))
@@ -136,14 +131,9 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
                                                       BinaryOperands parts)
 {
     auto left = expression(parts.left);
-    if (!left && context.is_trapping())
-        return left.failure();
     auto right = expression(parts.right);
-    Failures failures;
-    failures.add(left);
-    failures.add(right);
-    if (failures)
-        return failures.failed();
+    if (auto poison = poisoned(left, right))
+        return *poison;
     for (Expression operand : {*left, *right})
         if (Checked used = not_member_function(operand); !used)
             return used.failure();

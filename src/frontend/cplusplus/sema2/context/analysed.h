@@ -119,6 +119,18 @@ class Failures
     Failure why = Failure::Diagnosed;
 };
 
+/* the poison of an operation's operands: none when all of them are there,
+   else the failure the operation passes on in place of a result */
+template <class... Parts>
+Optional<Failed> poisoned(const Analysed<Parts> &...parts)
+{
+    Failures failures;
+    (failures.add(parts), ...);
+    if (failures)
+        return failures.failed();
+    return none_value;
+}
+
 /* what a rule that only checks returns: done, or how it failed */
 struct Done {};
 inline constexpr Done done{};

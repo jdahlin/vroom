@@ -37,6 +37,8 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
 Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
 {
     using Result = Analysed<sema2::Expression>;
+    if (context.doomed())
+        return context.doomed_failure();
     if (written.is_token())
         return primary_token(written);
     return syntax::Expression(written).visit(Overloaded{

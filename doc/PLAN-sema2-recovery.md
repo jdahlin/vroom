@@ -313,9 +313,27 @@ missing prerequisites.  Poison must never pass for a valid expression or
 type, every consumer has defined handling for it, and speculative analysis
 (under a `Trap`) still short-circuits.
 
-Before more rules get `Failures`: try poison on one rule (binary
-expressions), and measure the cost to successful analysis, the size of the
-results, and what it takes to keep the short circuit under a trap.
+Tried on the binary, logical and comma operators (2026-12-22):
+
+- No new representation was needed: `Analysed<T>` is the poison.  It cannot
+  be read as a value without a check, and `poisoned(left, right)` merges the
+  operands' failures in one place (where SR2's origins would be chosen).
+- The short circuit is central: `operand_of_target` returns at once when the
+  innermost `Trap` already holds a failure (`Diagnostics::doomed`), so the
+  converted rules say nothing about traps.
+- Cost on successful analysis: +0.01% instructions over the twelve largest
+  `test/cxx/run` programs.  Result sizes are unchanged.
+- Not shown by a test: the central short circuit.  Substitution walks the
+  stored expression, not the syntax, and stops by its own code; no case was
+  found where removing the check changes what is reported.
+- Still in the rules: the two lines that analyse the operands and the one
+  that asks.  An operation that takes `Analysed` operands itself would
+  remove the third; that is a change to each operation's signature.
+
+Next: the other rules with `is_trapping()` before a second operand
+(assignment, pointer-to-member, conditional, `va_arg`, vector conversions,
+calls, lambda captures, type traits), after a check that each operand is
+analysed through `operand_of_target`.
 
 ## Recovery boundaries
 

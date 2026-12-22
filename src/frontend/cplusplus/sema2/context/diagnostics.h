@@ -163,6 +163,22 @@ class Diagnostics : public SourceReader
     {
         return refusal_count;
     }
+    /* a Trap is open and something failed in it: what is analysed now
+       cannot change its answer, and [temp.deduct]/7 has the substitution
+       stop there, in lexical order.  A traversal asks this once, on entry
+       (operand_of_target), so that no rule does */
+    bool doomed() const
+    {
+        return trapping != 0 && (trapped_count != innermost_trapped ||
+                                 refusal_count != innermost_refused);
+    }
+    /* the failure that doomed it, again: nothing is reported */
+    Failed doomed_failure() const
+    {
+        if (refusal_count != innermost_refused)
+            return {Failure::Unsupported};
+        return {Failure::Diagnosed};
+    }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
     /* (a Trap is open: what is reported now is a substitution's) */
@@ -173,13 +189,19 @@ class Diagnostics : public SourceReader
     class Trap
     {
       public:
-        explicit Trap(Diagnostics &d) : d(d), before(d.trapped_count)
+        explicit Trap(Diagnostics &d)
+            : d(d), before(d.trapped_count), outer_trapped(d.innermost_trapped),
+              outer_refused(d.innermost_refused)
         {
+            d.innermost_trapped = d.trapped_count;
+            d.innermost_refused = d.refusal_count;
             d.trapping++;
         }
         ~Trap()
         {
             d.trapping--;
+            d.innermost_trapped = outer_trapped;
+            d.innermost_refused = outer_refused;
         }
         Trap(const Trap &) = delete;
         Trap &operator=(const Trap &) = delete;
@@ -212,6 +234,8 @@ class Diagnostics : public SourceReader
       private:
         Diagnostics &d;
         uint32_t before;
+        uint32_t outer_trapped;
+        uint32_t outer_refused;
     };
 
     /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
@@ -316,6 +340,9 @@ class Diagnostics : public SourceReader
     void include_stack_from(SourceLocation from);
     int errfd;
     uint32_t trapping = 0;
+    /* the counts when the innermost Trap opened */
+    uint32_t innermost_trapped = 0;
+    uint32_t innermost_refused = 0;
     uint32_t trapped_count = 0;
     uint32_t deleted_error = 0;
     uint32_t unchosen_error = 0;
