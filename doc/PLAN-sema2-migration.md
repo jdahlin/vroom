@@ -134,9 +134,10 @@ ABI and lowering, a sweep of the whole inventory.  sema1's source decides
 what to implement, not the list of failing programs.  This section is kept
 current; it is where work resumes.
 
-- **Package**: templates, part 1 of 3 (declaring, specializing,
-  instantiating).  Stopped by decision: the work continues by whole language
-  features, not by comparing sema1 file by file.
+- **Package**: the feature "dependent names" is done (checklist below).
+  Work goes by whole language features, not by comparing sema1 file by file.
+  Before it, templates part 1 of 3 (declaring, specializing, instantiating)
+  was compared with sema1.
 - **Groups done**: verification.  Templates groups 1-3 (member declarations
   at class instantiation, members defined outside their templates, function
   and variable template declarations); explicit specialization and
@@ -161,12 +162,24 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next**: dependent names (dependent qualifiers, template-ids of dependent
-  names, `.template`, dependent qualified expressions).
+- **Next action**: conditional operator, composite types and the arithmetic
+  types (long double, _Float16, complex, __int128, _BitInt, _Atomic).
+- **Refused in dependent names** (each names the other feature): a friend
+  member template of a dependent class (friends); a local enumeration of
+  dependent values (local entities); a using-enum-declaration in a class
+  template and an elaborated-enum-specifier of a simple-template-id
+  (enumerations); a pack expansion in a mem-initializer (variadics); the
+  address of a conversion function beside conversion function templates
+  ([over.over]); a template named without arguments in a class with
+  dependent bases (-fms-compatibility); an invalid requirement in a class
+  template's member ([expr.prim.req]); a concept-id invalid in a
+  constraint's normal form; a lambda default template argument naming a
+  local class object; a member template beside a using-declaration's of the
+  same parameters and another template-head length.
 - **Open dependencies**:
-  - templates, part 3: `*this` in a template's member is not
-    type-dependent, so `int x = *this;` with a dependent conversion
-    function is rejected.
+  - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
+  - vtest: `vtest sema2 -k PAT` crashes in `driver::predef_build`
+    (`buffer_append`); the whole suite runs.
   - codegen: an explicit instantiation's constructors and destructors are
     not in clang's C5/D5 comdat groups.
   - declarations: a qualified enum-head-name is refused outside an explicit
@@ -184,11 +197,13 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 521 agree, 0 wrong; 2,842 of 3,372 programs
-  compile, 529 not yet, 1 rejected; `sema2-run -O2` all pass (also with
-  VIR's verifiers), `-O0` 31 differ in symbols; `sema2-claims` 1 file
-  differs, 22 lookup places partial; `diag` and `cxx-run` pass at -O0 and
-  -O2; `--check all`, spec-refs, spec-anchors and g++-14 clean.
+- **Results**: `vtest sema2` 529 agree, 0 wrong; 2,910 of 3,376 programs
+  compile, 465 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+  VIR's verifiers), `-O0` 33 differ in symbols; `sema2-claims` 1 file
+  differs; `diag` and `cxx-run` pass at -O0 and -O2; `--check all`,
+  spec-refs, spec-anchors and g++-14 clean.  `-fsyntax-only` takes up to
+  1.5% more instructions and up to 5% more peak memory (12 to 12.6 MB) than
+  the branch's `build/base/v++`.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
