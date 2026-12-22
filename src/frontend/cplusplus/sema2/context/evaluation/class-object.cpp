@@ -4,7 +4,7 @@
  * ([class.dtor]) (evaluator.h).
  */
 #include <ranges>
-#include "../../model/aggregate-elements.h"
+#include "../../model/subobject-initializers.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -385,48 +385,31 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                                    Optional<Function> constructor,
                                    Expression at)
 {
-    bool union_ = c.key() == ClassKey::Union;
-    /* (/9.1: of a union, the member a mem-initializer names, else the one
-       with a default member initializer) */
-    bool designated = constructor && constructor->initializes_member_of(c);
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Optional<Expression> initializer;
-        if (constructor)
-            initializer = constructor->member_initializer(d);
-        if (!initializer &&
-            member->initializer_instantiation() == Instantiation::Used) {
+    ConstructedMembers members(c, constructor);
+    while (auto found = members.next()) {
+        DataMember member = found->member;
+        if (found->uninstantiated) {
             (void)unsupported(at.where(), "temp.inst",
                               "a default member initializer not instantiated");
             return false;
         }
-        auto inner = member->anonymous_class();
-        bool chosen = !union_ || initializer ||
-                      (!designated && member->has_variant_initializer());
-        if (union_ && designated && inner)
-            chosen = chosen || constructor->initializes_member_of(*inner);
-        if (!chosen)
-            continue;
-        if (union_)
-            activate(place, c, d);
-        if (!initializer && !(union_ && designated && !inner))
-            initializer = member->default_initializer();
+        if (c.key() == ClassKey::Union)
+            activate(place, c, Declaration(member));
         ConstantAddress there =
-            place.moved(static_cast<uint32_t>(member->offset()));
+            place.moved(static_cast<uint32_t>(member.offset()));
         /* [expr.prim.this]/3: `this` in a default member initializer is of
            the class the member is of, an anonymous one too */
         Restore<ConstantAddress> constructed(frame.object);
-        if (initializer == member->default_initializer())
+        if (found->by_default)
             frame.object = place;
         bool made = false;
-        if (initializer)
-            made = initialize_member(place, *member, *initializer, false);
-        else if (inner)
-            made = initialize_members(there, *inner, constructor, at);
+        if (found->initializer)
+            made = initialize_member(place, member, *found->initializer, false);
+        else if (found->anonymous)
+            made =
+                initialize_members(there, *found->anonymous, constructor, at);
         else
-            made = default_initialize(there, member->type(), at);
+            made = default_initialize(there, member.type(), at);
         if (!made)
             return false;
     }

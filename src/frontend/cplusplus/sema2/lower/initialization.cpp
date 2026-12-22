@@ -5,7 +5,7 @@
  * Ported from vir-build's initialize.cpp and cleanup.cpp.
  */
 #include "../context/evaluation/subobject.h"
-#include "../model/aggregate-elements.h"
+#include "../model/subobject-initializers.h"
 #include "lowering.h"
 #include "../model/class.h"
 #include "../context/restore.h"

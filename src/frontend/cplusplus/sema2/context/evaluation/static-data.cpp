@@ -4,7 +4,7 @@
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
 #include <string.h>
-#include "../../model/aggregate-elements.h"
+#include "../../model/subobject-initializers.h"
 #include "evaluator.h"
 #include "subobject.h"
 
