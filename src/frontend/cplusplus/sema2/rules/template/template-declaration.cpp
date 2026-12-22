@@ -701,7 +701,8 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
         if (Checked made = templates.define(*e); !made)
             return made.failure();
     if (auto v = member.as_variable())
-        if (Checked made = explicitly_instantiated_member(context, *v, definition);
+        if (Checked made =
+                explicitly_instantiated_member(context, *v, definition);
             !made)
             return made.failure();
     Optional<Declaration> from = member.instantiated_from();

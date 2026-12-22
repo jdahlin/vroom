@@ -255,8 +255,8 @@ class DeclarationRules
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
     Checked using_directive(UsingDirective written);
-    Analysed<Enumeration>
-    enumeration_named(ElaboratedEnumSpecifier written, bool using_enum);
+    Analysed<Enumeration> enumeration_named(ElaboratedEnumSpecifier written,
+                                            bool using_enum);
     Analysed<Enumeration>
     enumeration_of_template_id(ElaboratedEnumSpecifier written);
     Checked enumerators_used(Enumeration named, Location at,
