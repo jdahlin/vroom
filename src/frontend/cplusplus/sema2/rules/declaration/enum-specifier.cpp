@@ -830,6 +830,16 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
     Name name = context.name(id);
     Optional<Declaration> found;
     if (parts.nested) {
+        /* [enum.udecl]/1: "shall not name a dependent type" */
+        if (using_enum) {
+            auto named = qualifier(context, parts.nested);
+            if (!named)
+                return named.failure();
+            if (named->dependent)
+                return context.ill_formed(id, "enum.udecl",
+                                          "using-enum cannot name a dependent "
+                                          "type");
+        }
         auto region = nested_name_specifier(context, parts.nested);
         if (!region)
             return region.failure();

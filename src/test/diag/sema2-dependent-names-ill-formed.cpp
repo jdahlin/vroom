@@ -34,3 +34,5 @@ struct Holds {
 int f = Holds::X::v();
 template <class T> void T::g() {}
 template <class T> int T::y = 1;
+/* [enum.udecl]/1 */
+template <class T> void used() { using enum T::E; }

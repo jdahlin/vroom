@@ -68,8 +68,20 @@ template <class T> struct Current<T *> {
     typename Current<T *>::Type value = 4;
 };
 
+/* [temp.res]/5: the parameters of a declarator with a qualified
+   declarator-id assume typename */
+struct Sized {
+    typedef int I;
+};
+template <class T> struct Outside {
+    static int plus(typename T::I a, int b);
+};
+template <class T> int Outside<T>::plus(T::I a, int b) { return a + b; }
+
 int main()
 {
+    if (Outside<Sized>::plus(2, 3) != 5)
+        return 100;
     if (scoped<Q>() != 'a')
         return 1;
     if (chain<Q>() != 6)

@@ -13,4 +13,5 @@ _ZN7CurrentIlE6NestedC2Ev weak comdat
 _ZN7CurrentIlEC2Ev weak comdat
 _ZN7ImpliedI1QE6methodEi weak comdat
 _ZN7ImpliedI1QE8trailingEv weak comdat
+_ZN7OutsideI5SizedE4plusEii weak comdat
 main global
