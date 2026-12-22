@@ -1181,7 +1181,7 @@ expr.mptr.oper-effects-in-both	compiles
 expr.mptr.oper-representation	compiles
 expr.new-array-list	not-yet	dcl.init.aggr
 expr.new-array-value-initialized	compiles
-expr.new-class-template-deduction	not-yet	dcl.init.list
+expr.new-class-template-deduction	compiles
 expr.new-placement-and-rtti	compiles
 expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles
@@ -2457,6 +2457,7 @@ sema2-member-templates	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles
 sema2-namespace-symbols	compiles
+sema2-narrowing-dependent	compiles
 sema2-nested-default-member-initializer-in-template	compiles
 sema2-nested-default-member-initializer	compiles
 sema2-noexcept	compiles
