@@ -318,6 +318,14 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
     }
     if (Checked used = use_default_constructor(c, at); !used)
         return used.failure();
+    for (const Context::PendingInvocation &pending :
+         context.pending_invocations)
+        if (pending.member &&
+            context.declaration(*pending.member).scope().owner() ==
+                Declaration(c))
+            return context.not_yet(at, "class.default.ctor",
+                                   "an implicitly-defined constructor that is "
+                                   "an immediate function");
     return Optional<Expression>();
 }
 

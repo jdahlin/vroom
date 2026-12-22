@@ -438,21 +438,7 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
                                    "a qualified template-id as a base");
         return template_id_type(parts.template_id);
     }
-    if (!parts.nested_name_specifier) {
-        auto looked_up = NameLookup(context).unqualified(
-            context.name(parts.identifier), parts.identifier);
-        if (!looked_up)
-            return looked_up.failure();
-        if (auto found = looked_up->first();
-            found &&
-            found->as_template_parameter() == TemplateParameterKind::Type)
-            return context.template_parameter_type(
-                *found->template_parameter_position());
-    }
-    auto base = base_class(parts);
-    if (!base)
-        return base.failure();
-    return Type::of_class(*base);
+    return base_class(parts);
 }
 
 /* [class.derived]/2: "The class-or-decltype shall denote a (possibly
@@ -460,7 +446,7 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
    nested-name-specifier in the region that names ([basic.lookup.qual]),
    else unqualified; /2: "the lookup ... ignores non-type names" is not
    applied yet */
-Analysed<Class>
+Analysed<Type>
 DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
 {
     Name name = context.name(parts.identifier);
@@ -486,10 +472,14 @@ DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
         return context.ill_formed(parts.identifier, "class.derived",
                                   "expected class name");
     if (auto named = found->as_class())
-        return *named;
+        return Type::of_class(*named);
+    if (found->as_template_parameter() == TemplateParameterKind::Type)
+        return context.template_parameter_type(
+            *found->template_parameter_position());
+    /* (a typedef-name's cv-qualifiers are ignored, /2) */
     if (auto alias = found->as_type_alias())
-        if (auto named = alias->as_class())
-            return *named;
+        if (alias->is_dependent() || alias->as_class())
+            return alias->unqualified();
     return context.ill_formed(parts.identifier, "class.derived",
                               "expected class name");
 }
@@ -743,6 +733,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "declarator");
         return;
     }
+    /* [dcl.constinit]/1: nor a non-static data member */
+    if (!static_ || meaning->function)
+        if (!not_constinit(flags))
+            return;
     if (meaning->function) {
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
@@ -980,6 +974,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     if (!member_storage(specifiers.storage, true) ||
+        !not_constinit(specifiers) ||
         !constructor_specifiers(specifiers, *meaning))
         return;
     VirtualSpecifiers virtuals{

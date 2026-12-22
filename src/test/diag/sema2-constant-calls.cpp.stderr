@@ -3,15 +3,29 @@ sema2-constant-calls.cpp:25:19: note: undefined function 'undefined' cannot be u
 sema2-constant-calls.cpp:4:15: note: declared here
 sema2-constant-calls.cpp:26:15: error: constexpr variable 'r' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:7:16: note: read of non-const variable 'mutable_global' is not allowed in a constant expression
+sema2-constant-calls.cpp:26:19: note: in call to 'reads(1)'
 sema2-constant-calls.cpp:3:5: note: declared here
 sema2-constant-calls.cpp:27:15: error: constexpr variable 'f' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:27:19: note: control reached end of constexpr function
 sema2-constant-calls.cpp:28:15: error: constexpr variable 'e' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:14:12: note: constexpr evaluation exceeded maximum depth of 512 calls
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(511)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(510)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(509)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(508)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(507)'
+sema2-constant-calls.cpp:14:12: note: (skipping 502 calls in backtrace; use -fconstexpr-backtrace-limit=0 to see all)
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(4)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(3)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(2)'
+sema2-constant-calls.cpp:14:12: note: in call to 'endless(1)'
+sema2-constant-calls.cpp:28:19: note: in call to 'endless(0)'
 sema2-constant-calls.cpp:29:15: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:18:14: note: division by zero
+sema2-constant-calls.cpp:29:19: note: in call to 'divides(0)'
 sema2-constant-calls.cpp:30:15: error: constexpr variable 's' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:22:13: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-constant-calls.cpp:30:19: note: in call to 'self(0)'
 sema2-constant-calls.cpp:22:9: note: declared here
 sema2-constant-calls.cpp:32:15: error: static assertion failed due to requirement 'divides(1) == 2' [dcl.pre]
 sema2-constant-calls.cpp:32:26: note: expression evaluates to '1 == 2'

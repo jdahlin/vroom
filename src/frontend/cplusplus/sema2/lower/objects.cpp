@@ -206,6 +206,14 @@ void Lowering::initialize_object(Expression initializer, Value at,
         default_initialize(c, at, b, base);
         return;
     }
+    case ExpressionKind::BitCast:
+        bit_cast_object(initializer, at, b);
+        return;
+    /* [expr.const]/13: an immediate invocation's object */
+    case ExpressionKind::Constant:
+        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+                      initializer.where(), b);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         /* (an empty one's byte may be another subobject's) */

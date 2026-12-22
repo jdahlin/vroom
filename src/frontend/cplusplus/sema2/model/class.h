@@ -259,6 +259,10 @@ class Class : public Declaration
     /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
        member, and only empty base classes */
     bool is_empty() const;
+    /* [class.union]: how many union objects one of it has, itself, its
+       bases' and its members' (constant evaluation keeps the active member
+       of each) */
+    uint32_t union_objects() const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
@@ -304,6 +308,13 @@ struct BaseClass {
 };
 
 /* [class.mem]/3: a non-static data member */
+/* [dcl.pre]/6: a static_assert kept in a class template: its condition and
+   its declaration's syntax node */
+struct MemberAssertion {
+    Expression condition;
+    uint32_t written = 0;
+};
+
 class DataMember : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(DataMember)

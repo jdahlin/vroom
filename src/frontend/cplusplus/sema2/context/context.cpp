@@ -4,6 +4,7 @@
  */
 #include "context.h"
 #include "class-layout.h"
+#include "evaluation/subobject.h"
 #include "overriders.h"
 #include "lists.h"
 #include "expression-nodes.h"
@@ -165,8 +166,13 @@ Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail.variable_record()].initializer =
-        initializer.index();
+    Storage::VariableRecord &record =
+        storage.variables[d.detail.variable_record()];
+    record.initializer = initializer.index();
+    if ((variable.is_potentially_constant() ||
+         variable.type().as_reference()) &&
+        variable.scope().is_templated() && initializer.is_value_dependent())
+        record.constant = ConstantState::Dependent;
 }
 
 void Context::default_member_initializer(DataMember member,
@@ -179,6 +185,9 @@ void Context::default_member_initializer(DataMember member,
         .classes[storage.declarations[member.scope().owner()->index()]
                      .detail.class_record()]
         .nontrivial_default_constructor = true;
+    for (PendingInvocation &pending : pending_invocations)
+        if (!pending.member)
+            pending.member = member.index();
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,
@@ -253,7 +262,8 @@ DeclarationIndex Context::create(Name name, Location at, Declared declared,
 void Context::publish(DeclarationIndex made)
 {
     Storage::DeclarationRecord &record = storage.declarations[made];
-    chain_name(record.scope, record.name, made);
+    if (record.detail.kind() != DeclarationKind::StaticAssert)
+        chain_name(record.scope, record.name, made);
     Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -538,7 +548,14 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .initializer = none_value,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
+                                     .constinit_ = specifics.constinit_,
                                      .duration = specifics.duration});
+}
+
+void Context::declared_constinit(Variable variable)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    storage.variables[d.detail.variable_record()].constinit_ = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,
@@ -956,6 +973,18 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
+void Context::keep_static_assert(Location at, MemberAssertion assertion)
+{
+    VariableRecordIndex record =
+        storage.variables.append({.type = assertion.condition.type().stored(),
+                                  .initializer = assertion.condition.index(),
+                                  .value = assertion.written});
+    declare(Name(0), at,
+            {.detail = DeclarationDetail::static_assertion(record),
+             .defined = true,
+             .internal = false});
+}
+
 /* each base class subobject of `c`, by its class, depth first */
 static void base_subobjects(Class c, OwnedArray<Class> &out)
 {
@@ -1218,6 +1247,10 @@ void Context::define_class(Class defined)
         record.nontrivial_copy = true;
     }
     Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    if (record.key == ClassKey::Union)
+        record.union_objects = 1;
+    for (BaseClass base : defined.bases())
+        record.union_objects += base.base.union_objects();
     for (Declaration d : defined.members()) {
         if (d.name() == assign)
             record.assignment_declared = true;
@@ -1225,6 +1258,10 @@ void Context::define_class(Class defined)
         if (!member)
             continue;
         Type type = member->type();
+        /* (more than are kept: the count stays past the limit) */
+        record.union_objects = std::min(
+            record.union_objects + union_objects(type).value_or(unkept_unions),
+            unkept_unions);
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();

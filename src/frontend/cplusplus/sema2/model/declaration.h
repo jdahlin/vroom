@@ -14,6 +14,7 @@ namespace cplusplus::sema2
 
 class Class;
 class DataMember;
+struct MemberAssertion;
 class Enumeration;
 class Enumerator;
 class Function;
@@ -63,6 +64,10 @@ enum class DeclarationKind : uint8_t {
        declaration; lookup finds that declaration, and it is no member of
        the scope's list */
     Using,
+    /* [dcl.pre]/6: a class template's static_assert whose condition
+       depends on its parameters: declares nothing, and is checked in each
+       specialization */
+    StaticAssert,
 };
 
 /* [class.access]/1: a member's access */
@@ -116,6 +121,7 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    Optional<MemberAssertion> as_static_assert() const;
     Optional<Enumeration> as_enumeration() const;
     Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */

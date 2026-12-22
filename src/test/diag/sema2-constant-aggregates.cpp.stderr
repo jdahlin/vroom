@@ -1,9 +1,10 @@
 sema2-constant-aggregates.cpp:14:15: error: constexpr function never produces a constant expression [dcl.constexpr]
-sema2-constant-aggregates.cpp:16:12: note: read of non-const variable 'variable' is not allowed in a constant expression
+sema2-constant-aggregates.cpp:16:12: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
 sema2-constant-aggregates.cpp:13:7: note: declared here
 sema2-constant-aggregates.cpp:23:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
-sema2-constant-aggregates.cpp:23:19: note: read of non-const variable 'variable' is not allowed in a constant expression
+sema2-constant-aggregates.cpp:23:19: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
 sema2-constant-aggregates.cpp:13:7: note: declared here
 sema2-constant-aggregates.cpp:24:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
-sema2-constant-aggregates.cpp:16:12: note: read of non-const variable 'variable' is not allowed in a constant expression
+sema2-constant-aggregates.cpp:16:12: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
+sema2-constant-aggregates.cpp:24:19: note: in call to 'reads()'
 sema2-constant-aggregates.cpp:13:7: note: declared here

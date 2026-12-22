@@ -157,6 +157,7 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::DataMember:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
+    case DeclarationKind::StaticAssert:
         break;
     }
     return "other";

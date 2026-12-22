@@ -12,6 +12,7 @@
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../../context/specializations.h"
 
@@ -146,18 +147,24 @@ Checked DeclarationRules::partial_class_specialization(
     if (!parameters.empty())
         depth = parameters[0].position.depth;
     /* (the primary's own list names its pack where the primary has it) */
-    /* (a constrained one is more specialized by its constraints) */
-    if (parameters.size() == of->parameter_count() && !constraints.joined &&
-        static_cast<bool>(of->trailing_pack()) ==
-            (!arguments.empty() && arguments.back().expansion) &&
-        TemplateRules(context).own_arguments(depth, parameters.size(),
-                                             arguments.span()))
-        return context.ill_formed(id, "temp.class.spec",
-                                  "class template partial specialization "
-                                  "does not specialize any template "
-                                  "argument; to define the primary "
-                                  "template, remove the template argument "
-                                  "list");
+    bool own = parameters.size() == of->parameter_count() &&
+               static_cast<bool>(of->trailing_pack()) ==
+                   (!arguments.empty() && arguments.back().expansion) &&
+               TemplateRules(context).own_arguments(depth, parameters.size(),
+                                                    arguments.span());
+    if (own && !constraints.joined) {
+        Failed failed = context.ill_formed(
+            id, "temp.class.spec",
+            "class template partial specialization does not specialize any "
+            "template argument; to define the primary template, remove the "
+            "template argument list");
+        /* [impl.clang] it is taken as the primary's redeclaration */
+        if (of->constraint())
+            return context.ill_formed(parameters[0].where, "temp.over.link",
+                                      "requires clause differs in template "
+                                      "redeclaration");
+        return failed;
+    }
     Type specialized = Specializations(context).written(*of, arguments.span());
     /* [temp.class.spec.match]/3: "If the template arguments of a partial
        specialization cannot be deduced because of the structure of its
@@ -194,10 +201,14 @@ Checked DeclarationRules::partial_class_specialization(
     for (Optional<Template> earlier = of->first_partial(); earlier;
          earlier = earlier->next_partial())
         if (*earlier->partial_of() == specialized) {
-            if (constraints.joined || earlier->constraint())
-                return context.not_yet(id, "temp.class.order",
-                                       "partial specializations told apart by "
-                                       "their constraints");
+            /* ([temp.over.link]/6: other constraints, another template) */
+            Equivalence same = TemplateRules(context).equivalent(
+                earlier->constraints(), constraints);
+            if (same == Equivalence::Different)
+                continue;
+            if (same == Equivalence::Unknown)
+                return context.not_yet(id, "temp.over.link",
+                                       "comparing these constraints");
             Failed failed = context.ill_formed(
                 id, "basic.def.odr", "redefinition of '{}'", specialized);
             context.note(earlier->where(), "previous definition is here");
@@ -209,6 +220,17 @@ Checked DeclarationRules::partial_class_specialization(
        match satisfies ([temp.class.spec.match]/2) */
     partial.constrain(context, constraints);
     context.set_obligations(partial);
+    /* [temp.class.spec]/9.2: "The specialization shall be more specialized
+       than the primary template": of the primary's own arguments, by its
+       constraints */
+    if (own && !ConstraintOrder(context).more_constrained(partial, *of)) {
+        Failed failed = context.ill_formed(
+            id, "temp.class.spec",
+            "class template partial specialization is not more specialized "
+            "than the primary template");
+        context.note(of->where(), "template is declared here");
+        return failed;
+    }
     /* [temp.class.spec]/2: a distinct template, defined by the
        class-specifier, in the parameters' region */
     Class pattern = context.declare_hidden_class(
@@ -279,6 +301,11 @@ TemplateRules::partial_matches(Template partial, Optional<Template> of,
     auto substituted = substitution.type(written);
     if (!substituted)
         return substituted.failure();
+    /* (ordering: "without considering ... constraints", and the arguments
+       are the other's parameters, which decide nothing) */
+    if (ordering)
+        return *substituted &&
+               equivalent(**substituted, target) == Equivalence::Same;
     if (!*substituted || !(**substituted == target))
         return false;
     for (uint32_t i = 0; i < partial.obligation_count(); i++) {
@@ -310,12 +337,19 @@ struct PartialOrder {
     Analysed<bool> better(uint32_t a, uint32_t b)
     {
         auto more = rules.more_specialized(matched[a], matched[b]);
-        if (!more || !*more)
+        if (!more)
             return more;
         auto less = rules.more_specialized(matched[b], matched[a]);
         if (!less)
             return less;
-        return !*less;
+        if (*more != *less)
+            return *more;
+        /* [temp.class.order]/1: as function templates of the two
+           specializations, so by their constraints when neither or both
+           deduce ([temp.func.order]/2) */
+        return *more && rules.equivalent_parameters(matched[a], matched[b]) &&
+               ConstraintOrder(rules.context)
+                   .more_constrained(matched[a], matched[b]);
     }
 };
 
@@ -383,7 +417,7 @@ TemplateRules::instantiated_from(Template of, Class made,
 /*
  * [temp.class.order]/1: `a` is more specialized than `b` when `b` matches
  * `a`'s template-id ([temp.func.order]: deduction from a's arguments,
- * its parameters as unique types).  Only type arguments are ordered yet.
+ * its parameters as unique types).
  */
 Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
 {
@@ -396,14 +430,10 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
             return context.not_yet(a.where(), "temp.class.order",
                                    "partial ordering of partial "
                                    "specializations with packs");
-        if (argument.kind != TemplateArgumentKind::Type)
-            return context.not_yet(a.where(), "temp.class.order",
-                                   "partial ordering of partial "
-                                   "specializations with non-type "
-                                   "arguments");
         mine.append(argument);
     }
     OwnedArray<TemplateArgument> deduced;
+    Restore<bool> partial(ordering, true);
     return partial_matches(b, none_value, arguments_of(mine), written, deduced);
 }
 

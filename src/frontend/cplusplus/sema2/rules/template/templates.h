@@ -150,6 +150,12 @@ class TemplateRules
     variable_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Location at);
+    /* [temp.spec]/4: the specialization for `arguments`, declared (none:
+       a type invalid with them, [temp.deduct]/8) */
+    Analysed<Optional<Function>>
+    function_specialization(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Optional<SpecializationDeclared> own = {});
     /* [temp.inst]/2: a class template specialization's definition, made
        where the program needs the class complete: of `type`'s class (or
        its arrays' element's; which classes a conversion inspects is
@@ -192,6 +198,13 @@ class TemplateRules
     Equivalence equivalent(const TemplateConstraints &a,
                            const TemplateConstraints &b);
     Equivalence equivalent(Optional<Expression> a, Optional<Expression> b);
+    Equivalence equivalent(TemplateArgument a, TemplateArgument b);
+    /* [temp.over.link]/6: two template parameter lists */
+    bool equivalent_parameters(Template a, Template b);
+    /* [temp.func.order]/2: whether the function template `a` is more
+       specialized than `b` for a call of `count` arguments: by its types,
+       then by its constraints */
+    bool more_specialized(Template a, Template b, uint32_t count);
 
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization, or of its member class: the class's arguments, and
@@ -263,12 +276,6 @@ class TemplateRules
                          ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
-    /* [temp.spec]/4: the specialization for `arguments`, declared (none:
-       a type invalid with them, [temp.deduct]/8) */
-    Analysed<Optional<Function>>
-    function_specialization(Template of,
-                            CheckedSpan<const TemplateArgument> arguments,
-                            Optional<SpecializationDeclared> own = {});
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the
@@ -318,6 +325,11 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<bool> requirements(Expression pattern);
+    /* [temp.dep.type]/9.6: a dependent specialization's arguments,
+       substituted (false: one invalid, [temp.deduct]/8) */
+    Analysed<bool> substituted_arguments(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made,
+                                         uint32_t from = 0);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -337,6 +349,10 @@ class Substitution
     }
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
+    /* [temp.mem]/1: `named` is or is in a specialization, for arguments
+       that do not depend, of a member template of a current instantiation:
+       the instance's specialization becomes current too */
+    Checked member_specialization(Declaration named);
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
@@ -415,11 +431,6 @@ class Substitution
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
-    /* [temp.dep.type]/9.6: a dependent specialization's arguments,
-       substituted (false: one invalid, [temp.deduct]/8) */
-    Analysed<bool> substituted_arguments(SpecializationIndex written,
-                                         ScratchFrame<TemplateArgument> &made,
-                                         uint32_t from = 0);
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its

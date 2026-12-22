@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "port/stack-guard.h"
 #include "templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
@@ -66,6 +67,9 @@ Checked TemplateRules::define(Function used)
         return done;
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
+    /* (its body is evaluated whatever the use that needs it is part of) */
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<bool> condition(context.constant_condition, false);
     Checked made = instantiate_definition(used);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -169,6 +173,10 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    if (port::stack_guard_low())
+        return context.not_yet(pattern.where(), "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
     if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
@@ -444,7 +452,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                          .constexpr_ = pattern.is_constexpr(),
                                          .internal = false,
                                          .defined = true,
-                                         .inline_ = pattern.is_inline()});
+                                         .inline_ = pattern.is_inline(),
+                                         .constinit_ = pattern.is_constinit()});
     published.add(of, kept, made);
     context.instantiated_from(made, pattern);
     Optional<Expression> initializer = pattern.initializer();
@@ -462,16 +471,12 @@ Analysed<Variable> TemplateRules::variable_specialization(
             return converted.failure();
         initial = *converted;
     }
-    if (made.is_constexpr()) {
-        auto constant = initialization.is_constant(initial);
-        if (!constant)
-            return constant.failure();
-        if (!*constant)
-            return context.ill_formed(at, "dcl.constexpr",
-                                      "constexpr variable '{}' must be "
-                                      "initialized by a constant expression",
-                                      pattern.name());
-    }
+    if (Checked checked = initialization.check_constexpr(at, made, initial);
+        !checked)
+        return checked.failure();
+    if (Checked checked = initialization.check_constinit(at, made, initial);
+        !checked)
+        return checked.failure();
     context.initialize_variable(made, initial);
     return made;
 }
@@ -667,6 +672,10 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
 Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
+    if (port::stack_guard_low())
+        return context.not_yet(pattern.where(), "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
     if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
@@ -903,6 +912,21 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         context.instantiated_from(made_template, member);
         return done;
     }
+    /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
+       again when they are an enclosing template's parameters) */
+    if (auto assertion = member.as_static_assert()) {
+        auto condition = substitution.expression(assertion->condition);
+        if (!condition)
+            return condition.failure();
+        if (condition->is_type_dependent() || condition->is_value_dependent()) {
+            context.keep_static_assert(
+                at, {.condition = *condition, .written = assertion->written});
+            return done;
+        }
+        return DeclarationRules(context).static_assert_holds(
+            StaticAssertDeclaration(SyntaxRef(NodeIndex(assertion->written))),
+            *condition);
+    }
     /* [temp.inst]/3: a static data member's declaration; its in-class
        initializer with it (clang's: the value a constant use reads) */
     if (auto variable = member.as_variable()) {
@@ -921,13 +945,25 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
              .constexpr_ = variable->is_constexpr(),
              .internal = false,
              .defined = variable->is_defined(),
-             .inline_ = variable->is_inline() || variable->is_constexpr()});
+             .inline_ = variable->is_inline() || variable->is_constexpr(),
+             .constinit_ = variable->is_constinit()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
         Optional<Expression> initializer = variable->initializer();
         if (!initializer)
             return done;
+        /* [class.static.data]/4: "If a non-volatile non-inline const static
+           data member is of integral or enumeration type, its declaration
+           in the class definition can specify a brace-or-equal-initializer" */
+        if (!declared.is_inline() && !variable->is_defined() &&
+            !type->is_integral() && !type->is_enumeration() &&
+            !type->is_dependent())
+            return context.ill_formed(at, "class.static.data",
+                                      "in-class initializer for static data "
+                                      "member of type '{}' requires "
+                                      "'constexpr' specifier",
+                                      *type);
         auto value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
@@ -943,17 +979,14 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return converted.failure();
             initial = *converted;
         }
-        if (declared.is_constexpr()) {
-            auto constant = initialization.is_constant(initial);
-            if (!constant)
-                return constant.failure();
-            if (!*constant)
-                return context.ill_formed(at, "dcl.constexpr",
-                                          "constexpr variable '{}' must be "
-                                          "initialized by a constant "
-                                          "expression",
-                                          member.name());
-        }
+        if (Checked checked =
+                initialization.check_constexpr(at, declared, initial);
+            !checked)
+            return checked.failure();
+        if (Checked checked =
+                initialization.check_constinit(at, declared, initial);
+            !checked)
+            return checked.failure();
         context.initialize_variable(declared, initial);
         return done;
     }

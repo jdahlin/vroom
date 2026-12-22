@@ -23,9 +23,9 @@
 namespace cplusplus::sema2
 {
 
-Analysed<Function>
-DeclarationRules::function_definition(syntax::FunctionDefinition written,
-                                      CheckedSpan<const TemplateParameter> head)
+Analysed<Function> DeclarationRules::function_definition(
+    syntax::FunctionDefinition written,
+    Optional<const ScratchFrame<TemplateParameter> &> head)
 {
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function" */
@@ -46,7 +46,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    if (!head.empty()) {
+    if (head) {
         auto named = qualifier(context, qualified_id.nested_name_specifier());
         if (!named)
             return named.failure();
@@ -98,9 +98,9 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
        which may differ from the class's; [temp.local]/7: a member of the
        class hides one */
     Scope named = target;
-    if (!head.empty()) {
+    if (head) {
         ScratchFrame<TemplateParameter> visible(context.scratch);
-        for (TemplateParameter parameter : head) {
+        for (TemplateParameter parameter : *head) {
             if (parameter.name && target.find(*parameter.name))
                 parameter.name = none_value;
             visible.append(parameter);
@@ -122,6 +122,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                "a function definition without "
                                "decl-specifiers that declares no "
                                "constructor");
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)
@@ -155,14 +157,14 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
     /* (a pattern's parameters are dependent: its specializations') */
-    if (head.empty())
+    if (!head)
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
     Restore<Optional<Location>> defining(definition_at,
                                          context.location(meaning->id));
     if (written.function_body().defaulted() && redeclared &&
-        function->object_class() && head.empty())
+        function->object_class() && !head)
         return defaulted_after_declaration(written.function_body(), *function,
                                            meaning->parameters);
 

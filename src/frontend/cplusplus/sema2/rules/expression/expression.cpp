@@ -130,17 +130,12 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](GnuLabelAddress e) -> Result {
             return context.not_yet(e, "ext:gnu_label_address", "&&label");
         },
-        [&](GnuOffsetofExpression e) -> Result {
-            return context.not_yet(e, "ext:gnu_offsetof", "__builtin_offsetof");
-        },
+        [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
         [&](GnuVaArgExpression e) -> Result {
             return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
         },
         [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
-        [&](ClangBitCastExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_bit_cast",
-                                   "__builtin_bit_cast");
-        },
+        [&](ClangBitCastExpression e) -> Result { return bit_cast(e); },
         [&](ClangConvertvectorExpression e) -> Result {
             return context.not_yet(e, "ext:clang_convertvector",
                                    "__builtin_convertvector");

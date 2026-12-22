@@ -1,0 +1,209 @@
+/*
+ * constraint-order.cpp: [temp.constr.order] the partial ordering of
+ * templates by their constraints, over their normal forms
+ * ([temp.constr.normal]).
+ *
+ * A normal form is a tree of conjunctions and disjunctions over atomic
+ * constraints.  An atomic constraint is an expression and its parameter
+ * mapping ([temp.constr.atomic]/1): here the expression as its concept (or
+ * the template itself) wrote it, and the arguments of the concept-id it
+ * was reached through, in terms of the constrained template's parameters.
+ */
+
+#include "templates.h"
+#include "constraint-order.h"
+
+namespace cplusplus::sema2
+{
+
+/* [temp.constr.normal]/1 */
+uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
+                                    Optional<uint32_t> mapping)
+{
+    /* /1.1: "The normal form of an expression ( E ) is the normal form of
+       E." (the tree has no parentheses); /1.2, /1.3 */
+    if (auto parts = connective(e)) {
+        Form form{.kind = Form::Kind::Disjunction,
+                  .left = normalize(parts->left, depth, mapping),
+                  .right = normalize(parts->right, depth, mapping),
+                  .atom = e.index(),
+                  .mapping = mapping};
+        if (parts->and_)
+            form.kind = Form::Kind::Conjunction;
+        forms.append(form);
+        return forms.size() - 1;
+    }
+    /* /1.4: of a concept-id, the concept's own, its arguments substituted
+       into the parameter mappings */
+    if (e.kind() == ExpressionKind::VariableTemplateId) {
+        Specialization written = context.specialization(e.written_variable());
+        Template concept_ = written.of();
+        Optional<Declaration> pattern = concept_.pattern();
+        if (concept_.is_concept() && pattern && pattern->as_variable() &&
+            pattern->as_variable()->initializer()) {
+            Expression constraint = *pattern->as_variable()->initializer();
+            if (Optional<uint32_t> inner = map(e, depth, mapping))
+                return normalize(constraint, concept_.depth(), inner);
+        }
+    }
+    /* /1.5: "The normal form of any other expression E is the atomic
+       constraint whose expression is E and whose parameter mapping is the
+       identity mapping." */
+    forms.append({.kind = Form::Kind::Atom,
+                  .left = 0,
+                  .right = 0,
+                  .atom = e.index(),
+                  .mapping = mapping});
+    return forms.size() - 1;
+}
+
+/* the arguments of the concept-id `e`, written in a template of `depth`
+   whose parameters are `mapping`'s (none: one is invalid with them, for
+   which "the program is ill-formed, no diagnostic is required", /1.4) */
+Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
+                                        Optional<uint32_t> mapping)
+{
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    if (mapping) {
+        Diagnostics::Trap trap(context);
+        const Mapping &outer = mappings[*mapping];
+        Substitution substitution(
+            context, e.where(), depth,
+            CheckedSpan<const TemplateArgument>(arguments.data() + outer.first,
+                                                outer.count));
+        auto valid =
+            substitution.substituted_arguments(e.written_variable(), made);
+        if (!valid || !*valid)
+            return none_value;
+    } else {
+        for (TemplateArgument argument :
+             context.specialization(e.written_variable()).arguments())
+            made.append(argument);
+    }
+    mappings.append({.first = arguments.size(), .count = made.size()});
+    for (TemplateArgument argument : made)
+        arguments.append(argument);
+    return mappings.size() - 1;
+}
+
+/* [temp.constr.atomic]/2: "Two atomic constraints, e1 and e2, are
+   identical if they are formed from the same appearance of the same
+   expression and if, given a hypothetical template A whose
+   template-parameter-list consists of template-parameters corresponding
+   and equivalent to those mapped by the parameter mappings of the
+   expression, a template-id naming A whose template-arguments are the
+   targets of the parameter mapping of e1 is the same as a template-id
+   naming A whose template-arguments are the targets of the parameter
+   mapping of e2" */
+bool ConstraintOrder::identical(const Form &a, const Form &b)
+{
+    if (!(a.atom == b.atom))
+        return false;
+    if (!a.mapping || !b.mapping)
+        return !a.mapping && !b.mapping;
+    const Mapping &ma = mappings[*a.mapping];
+    const Mapping &mb = mappings[*b.mapping];
+    if (ma.count != mb.count)
+        return false;
+    TemplateRules rules(context);
+    for (uint32_t i = 0; i < ma.count; i++)
+        if (rules.equivalent(arguments[ma.first + i],
+                             arguments[mb.first + i]) != Equivalence::Same)
+            return false;
+    return true;
+}
+
+/*
+ * [temp.constr.order]/1: "A constraint P subsumes a constraint Q if and
+ * only if, for every disjunctive clause Pi in the disjunctive normal form
+ * of P, Pi subsumes every conjunctive clause Qj in the conjunctive normal
+ * form of Q", and those when an atom of Pi subsumes one of Qj.
+ * Neither normal form is made (each can be exponential): the forms from
+ * `proven` on in `assumed` are taken apart on the left, those in `wanted`
+ * on the right, each branch standing for one Pi and one Qj, until atoms
+ * are left to compare.
+ */
+bool ConstraintOrder::entails(uint32_t proven, uint32_t shown)
+{
+    while (proven < assumed.size()) {
+        Form form = forms[assumed[proven]];
+        if (form.kind == Form::Kind::Atom) {
+            proven++;
+            continue;
+        }
+        uint32_t kept = assumed[proven];
+        uint32_t size = assumed.size();
+        assumed[proven] = form.left;
+        if (form.kind == Form::Kind::Conjunction) {
+            assumed.append(form.right);
+            continue;
+        }
+        bool holds = entails(proven, shown);
+        assumed.resize(size);
+        if (holds) {
+            assumed[proven] = form.right;
+            holds = entails(proven, shown);
+            assumed.resize(size);
+        }
+        assumed[proven] = kept;
+        return holds;
+    }
+    while (shown < wanted.size()) {
+        Form form = forms[wanted[shown]];
+        if (form.kind == Form::Kind::Atom) {
+            shown++;
+            continue;
+        }
+        uint32_t kept = wanted[shown];
+        uint32_t size = wanted.size();
+        wanted[shown] = form.left;
+        if (form.kind == Form::Kind::Disjunction) {
+            wanted.append(form.right);
+            continue;
+        }
+        bool holds = entails(proven, shown);
+        wanted.resize(size);
+        if (holds) {
+            wanted[shown] = form.right;
+            holds = entails(proven, shown);
+            wanted.resize(size);
+        }
+        wanted[shown] = kept;
+        return holds;
+    }
+    for (uint32_t p : assumed)
+        for (uint32_t q : wanted)
+            if (identical(forms[p], forms[q]))
+                return true;
+    return false;
+}
+
+bool ConstraintOrder::subsumes(uint32_t p, uint32_t q)
+{
+    assumed.resize(0);
+    wanted.resize(0);
+    assumed.append(p);
+    wanted.append(q);
+    return entails(0, 0);
+}
+
+/* [temp.constr.order]/2: "A declaration D1 is at least as constrained as
+   a declaration D2 if D1 and D2 are both constrained declarations and
+   D1's associated constraints subsume those of D2; or D2 has no
+   associated constraints"; /3: "more constrained than another
+   declaration D2 when D1 is at least as constrained as D2, and D2 is not
+   at least as constrained as D1" */
+bool ConstraintOrder::more_constrained(Template a, Template b)
+{
+    Optional<Expression> ca = a.constraint();
+    Optional<Expression> cb = b.constraint();
+    if (!ca)
+        return false;
+    if (!cb)
+        return true;
+    uint32_t p = normalize(*ca, a.depth(), none_value);
+    uint32_t q = normalize(*cb, b.depth(), none_value);
+    return subsumes(p, q) && !subsumes(q, p);
+}
+
+} // namespace cplusplus::sema2
