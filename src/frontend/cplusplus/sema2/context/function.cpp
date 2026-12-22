@@ -20,6 +20,16 @@ auto &Function::mutable_record(Context &context)
     return context.get_record(*this);
 }
 
+void Declaration::add_symbol_attributes(Context &context,
+                                        const SymbolAttributes &added) const
+{
+    if (added == SymbolAttributes())
+        return;
+    SymbolAttributes merged = symbol_attributes();
+    merged.merge(added);
+    context.set_symbol_attributes(*this, merged);
+}
+
 void Function::mark_inline(Context &context)
 {
     auto &record = mutable_record(context);

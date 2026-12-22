@@ -90,6 +90,14 @@ static bool defined_where_used(Function f)
     return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
 }
 
+/* [ext:gnu_attributes] gnu_inline ([impl.clang], of C++): the definition is
+   for inlining alone, the function another unit's (one of internal linkage is
+   this unit's all the same) */
+static bool inlined_alone(Function f)
+{
+    return f.symbol_attributes().gnu_inline && !f.has_internal_linkage();
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -188,8 +196,14 @@ void Lowering::scope(Scope region, bool functions)
                member: emitted where used, or as its explicit declaration
                says) */
             bool instantiated = f->specialization() || f->instantiated_from();
-            if (functions && !defined_where_used(*f) && !instantiated)
+            if (!functions || instantiated || inlined_alone(*f))
+                continue;
+            SymbolAttributes asked = f->symbol_attributes();
+            bool kept = asked.used || asked.constructor || asked.destructor;
+            if (!defined_where_used(*f))
                 function(*f);
+            else if (f->body() && kept)
+                function_symbol(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
                 variable(*v);
@@ -474,6 +488,7 @@ void Lowering::variable(Variable v)
             symbols[v.index()] =
                 back_end.defined_bytes(name.data(), name.size(), layout->size,
                                        layout->alignment, object_linkage(v));
+            symbol_attributes(v, *symbols[v.index()]);
             return;
         }
     }
@@ -499,6 +514,7 @@ void Lowering::variable(Variable v)
     Mangler(context, name.get()).symbol(v);
     symbols[v.index()] =
         static_object(v, name, literal, value, object_linkage(v));
+    symbol_attributes(v, *symbols[v.index()]);
 }
 
 /* [basic.start.static]/2: the object of a variable of scalar type
@@ -1528,6 +1544,46 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+SymbolAttributes Lowering::asked_of(Declaration entity) const
+{
+    SymbolAttributes asked;
+    if (auto pattern = entity.instantiated_from())
+        asked = pattern->symbol_attributes();
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                asked.merge(pattern->symbol_attributes());
+    asked.merge(entity.symbol_attributes());
+    return asked;
+}
+
+void Lowering::symbol_attributes(Declaration entity, Symbol made)
+{
+    SymbolAttributes asked = asked_of(entity);
+    if (asked == SymbolAttributes())
+        return;
+    size_t length = 0;
+    if (asked.weak)
+        back_end.weak(made);
+    if (asked.used && entity.is_defined())
+        back_end.keep(made);
+    if (asked.visibility == SymbolVisibility::Hidden)
+        back_end.visibility(made, "hidden");
+    if (asked.visibility == SymbolVisibility::Protected)
+        back_end.visibility(made, "protected");
+    if (asked.section) {
+        const char *name = context.spelling(*asked.section, &length);
+        back_end.section(made, name, length);
+    }
+    if (asked.target) {
+        const char *features = context.spelling(*asked.target, &length);
+        back_end.target_features(made, features, length);
+    }
+    if (entity.is_defined() && (asked.constructor || asked.destructor))
+        back_end.run_at(made, asked.constructor, asked.destructor,
+                        asked.priority);
+}
+
 void Lowering::explicit_instantiation(Function f)
 {
     if (symbols[f.index()] || !f.body())
@@ -1546,6 +1602,7 @@ void Lowering::explicit_instantiation(Function f)
         made =
             back_end.explicitly_instantiated_function(name.data(), name.size());
     symbols[f.index()] = made;
+    symbol_attributes(f, made);
     inline_used.append(f);
 }
 
@@ -1554,7 +1611,7 @@ Symbol Lowering::function_symbol(Function f)
     if (auto made = symbols[f.index()])
         return *made;
     /* a builtin of the C library's is a call of its function */
-    if (f.builtin() != BuiltinId::None) {
+    if (f.builtin() != BuiltinId::None && !f.symbol_attributes().asm_label) {
         const char *library =
             builtin_table[static_cast<uint32_t>(f.builtin()) - 1].library;
         Symbol made = back_end.declared_function(library, strlen(library));
@@ -1563,10 +1620,22 @@ Symbol Lowering::function_symbol(Function f)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
-    Symbol made = back_end.declared_function(name.data(), name.size());
+    Symbol made;
     /* [temp.explicit]/10: another unit's (an explicit instantiation
        declaration's, not instantiated here) */
-    if (f.explicitly() == Explicitly::InstantiatedElsewhere) {
+    /* [impl.clang]: always_inline too, its calls are of the definition here,
+       whatever the other unit's: a function of this object, NAME.inline */
+    if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline) {
+        common::buffer_string_append(name.get(), ".inline");
+        made = back_end.defined_function(name.data(), name.size(), true);
+        symbols[f.index()] = made;
+        inline_used.append(f);
+        return made;
+    }
+    if (f.explicitly() == Explicitly::InstantiatedElsewhere ||
+        inlined_alone(f) || !f.body()) {
+        made = back_end.declared_function(name.data(), name.size());
+        symbol_attributes(f, made);
         symbols[f.index()] = made;
         return made;
     }
@@ -1575,14 +1644,15 @@ Symbol Lowering::function_symbol(Function f)
        instantiation likewise, in each unit that uses it */
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
-    if (f.body() && (defined_where_used(f) || instantiated)) {
+    if (defined_where_used(f) || instantiated) {
         made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
-    } else if (f.body()) {
+    } else {
         made = back_end.defined_function(name.data(), name.size(),
                                          f.has_internal_linkage());
     }
     symbols[f.index()] = made;
+    symbol_attributes(f, made);
     return made;
 }
 
@@ -1611,11 +1681,13 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         Symbol declared = back_end.declared_bytes(
             name.data(), name.size(), layout->size, layout->alignment);
         symbols[v.index()] = declared;
+        symbol_attributes(v, declared);
         return declared;
     }
     Symbol declared =
         back_end.declared_object(name.data(), name.size(), *scalar);
     symbols[v.index()] = declared;
+    symbol_attributes(v, declared);
     return declared;
 }
 
@@ -1652,6 +1724,7 @@ void Lowering::static_local(Variable v)
         static_object(v, name, literal, value, ObjectLinkage::Internal);
     back_end.keep(made);
     symbols[v.index()] = made;
+    symbol_attributes(v, made);
 }
 
 /* a prvalue's value: an int's, or a pointer's */

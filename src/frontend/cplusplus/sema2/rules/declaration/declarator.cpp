@@ -145,6 +145,35 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
                               what, name);
 }
 
+Analysed<DeclaratorMeaning>
+entity_attributes(Context &context, SyntaxElement leading,
+                  const AttributeEffects &specified, SyntaxElement gnu,
+                  DeclaratorMeaning meaning, AttributeSubject subject)
+{
+    AttributeEffects effects = specified;
+    if (Checked checked = attributes(context, leading, subject, effects);
+        !checked)
+        return checked.failure();
+    if (Checked checked =
+            attributes(context, meaning.attributes, subject, effects);
+        !checked)
+        return checked.failure();
+    effects.merge(meaning.effects);
+    if (Checked checked = gnu_declarator(context, gnu, effects); !checked)
+        return checked.failure();
+    meaning.effects = effects;
+    if (!effects.mode)
+        return meaning;
+    if (meaning.function)
+        return context.not_yet(effects.mode, "ext:gnu_attributes",
+                               "a mode attribute of a function");
+    auto type = type_of_mode(context, effects.mode, meaning.type);
+    if (!type)
+        return type.failure();
+    meaning.type = *type;
+    return meaning;
+}
+
 /* [dcl.meaning]/1: "A declarator contains exactly one declarator-id; it
    names the identifier that is declared."  [dcl.meaning]/4: in a
    declaration T D, the declarator D gives its declarator-id a type made
@@ -175,7 +204,9 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
             SyntaxElement entity;
-            if (Checked known = declarator_suffixes(suffixes, entity); !known)
+            AttributeEffects effects;
+            if (Checked known = declarator_suffixes(suffixes, entity, effects);
+                !known)
                 return known.failure();
             if (d.parameters_and_qualifiers() && suffixes.size() != 1) {
                 /* [dcl.array]/1: an array's element "shall not be ... a
@@ -198,10 +229,12 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                     return array.failure();
                 auto meaning = declarator(
                     syntax::declarator_before_parameters(d), *array, true);
-                if (!meaning || !entity)
+                if (!meaning)
                     return meaning;
                 DeclaratorMeaning with = *meaning;
-                with.attributes = entity;
+                if (entity)
+                    with.attributes = entity;
+                with.effects.merge(effects);
                 return with;
             }
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
@@ -214,12 +247,17 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (specified.as_function_type())
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
-            auto parameters =
-                parameters_and_qualifiers(d.parameters_and_qualifiers());
+            auto parameters = parameters_and_qualifiers(
+                d.parameters_and_qualifiers(), effects);
             if (!parameters)
                 return parameters.failure();
-            return declared_function(d, d1, d.parameters_and_qualifiers(),
-                                     specified, *parameters);
+            auto meaning = declared_function(
+                d, d1, d.parameters_and_qualifiers(), specified, *parameters);
+            if (!meaning)
+                return meaning;
+            DeclaratorMeaning with = *meaning;
+            with.effects.merge(effects);
+            return with;
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return trailing_return_declarator(d, specified, composed);
@@ -278,7 +316,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
    `suffixes`; those of an entity whose kind its declaration decides, into
    `entity` (DeclaratorMeaning::attributes) */
 Checked DeclarationRules::declarator_suffixes(
-    ScratchFrame<syntax::DeclaratorSuffix> &suffixes, SyntaxElement &entity)
+    ScratchFrame<syntax::DeclaratorSuffix> &suffixes, SyntaxElement &entity,
+    Optional<AttributeEffects &> effects)
 {
     /* [dcl.meaning]/1: "The optional attribute-specifier-seq following a
        declarator-id appertains to the entity that is declared", a
@@ -312,7 +351,8 @@ Checked DeclarationRules::declarator_suffixes(
             entity = written;
             continue;
         }
-        if (Checked checked = attributes(context, written, here); !checked)
+        if (Checked checked = attributes(context, written, here, effects);
+            !checked)
             return checked;
     }
     suffixes.truncate(kept);
@@ -656,10 +696,6 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         return context.not_yet(written, "dcl.fct",
                                "a trailing-return-type of a declarator other "
                                "than a function's");
-    if (written.gnu_asm_label() || written.gnu_attribute_specifier_seq())
-        return context.not_yet(written, "ext:gnu_attributes",
-                               "an attribute or asm label after a "
-                               "trailing-return-type");
     SyntaxElement inner = syntax::declarator_before_trailing_return(written);
     if (inner.is_token() || !SuffixedDeclarator::accepts(inner.kind()) ||
         !SuffixedDeclarator(inner).parameters_and_qualifiers())
@@ -671,14 +707,17 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     syntax::declarator_suffixes(function, &suffixes);
     /* (of a function: none left to the declaration) */
     SyntaxElement entity;
-    if (Checked known = declarator_suffixes(suffixes, entity); !known)
+    AttributeEffects effects;
+    if (Checked known = declarator_suffixes(suffixes, entity, effects); !known)
+        return known.failure();
+    if (Checked known = gnu_declarator(context, written, effects); !known)
         return known.failure();
     if (suffixes.size() != 1)
         return context.not_yet(written, "dcl.fct",
                                "a trailing-return-type of a declarator other "
                                "than a function's");
-    auto parameters =
-        parameters_and_qualifiers(function.parameters_and_qualifiers());
+    auto parameters = parameters_and_qualifiers(
+        function.parameters_and_qualifiers(), effects);
     if (!parameters)
         return parameters.failure();
     /* [basic.scope.param]/1: the type may name a parameter, which this
@@ -703,6 +742,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                "than a function's");
     DeclaratorMeaning trailing = *meaning;
     trailing.trailing_return = true;
+    trailing.effects.merge(effects);
     return trailing;
 }
 
@@ -738,7 +778,8 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
  * parameter-declaration-clause is empty, the function takes no arguments."
  */
 Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
-    syntax::ParametersAndQualifiers written)
+    syntax::ParametersAndQualifiers written,
+    Optional<AttributeEffects &> effects)
 {
     /* [dcl.fct]/1: the cv-qualifier-seq is part of the function type;
        whether a function may have one is the declaration's ([dcl.fct]/6) */
@@ -772,9 +813,12 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     }
     /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
        the function type" */
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Type);
-        !checked)
+    /* (GNU's there, to the declaration) */
+    SyntaxElement own = written.attribute_specifier_seq();
+    AttributeSubject subject = AttributeSubject::Type;
+    if (own && !own.is_token() && own.is(SyntaxKind::GnuAttributeSpecifier))
+        subject = AttributeSubject::Declared;
+    if (Checked checked = attributes(context, own, subject, effects); !checked)
         return checked.failure();
     FunctionParameters list = context.parameters_start();
     list.non_throwing = non_throwing;
@@ -906,6 +950,8 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         if (Checked checked = attributes(context, meaning->attributes,
                                          AttributeSubject::Parameter);
             !checked)
+            return checked.failure();
+        if (Checked checked = no_effects(context, meaning->effects); !checked)
             return checked.failure();
         /* a function declarator: the parameter's type is the function
            type, its parameters' names gone with it ([basic.scope.param]:

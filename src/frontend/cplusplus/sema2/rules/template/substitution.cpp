@@ -128,6 +128,23 @@ Substituted<Type> Substitution::type(Type pattern)
             return invalid();
         return made(context.pointer_to(**pointee).qualified(cv));
     }
+    if (auto pointer = unqualified.as_member_pointer()) {
+        auto of = type(pointer->class_type());
+        if (!of)
+            return of.failure();
+        auto member = type(pointer->member_type());
+        if (!member)
+            return member.failure();
+        /* [temp.deduct]/11.7: "Attempting to create 'pointer to member of
+           T' when T is not a class type"; [dcl.mptr]/3: nor to a member of
+           reference type or cv void */
+        if (!*of || !*member ||
+            (!(*of)->as_class() && !(*of)->is_dependent()) ||
+            (*member)->as_reference() || (*member)->is_void())
+            return invalid();
+        return made(context.member_pointer_to((*of)->unqualified(), **member)
+                        .qualified(cv));
+    }
     if (auto reference = pattern.as_reference()) {
         auto referred = type(reference->referred());
         if (!referred)

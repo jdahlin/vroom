@@ -139,6 +139,10 @@ class Lowering
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);
+    /* [ext:gnu_attributes]: what is asked of a function's or variable's
+       symbol, by its template too; done to the symbol made for it */
+    SymbolAttributes asked_of(Declaration entity) const;
+    void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);

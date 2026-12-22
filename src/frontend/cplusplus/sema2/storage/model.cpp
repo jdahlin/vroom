@@ -715,6 +715,19 @@ RefQualifier Function::ref_qualifier() const
     return record().parameters.object_ref;
 }
 
+SymbolAttributes Declaration::symbol_attributes() const
+{
+    const DeclarationDetail &detail = home->declarations[slot].detail;
+    Optional<SymbolAttributesIndex> asked;
+    if (kind() == DeclarationKind::Function)
+        asked = home->functions[detail.function_record()].symbol;
+    else if (kind() == DeclarationKind::Variable)
+        asked = home->variables[detail.variable_record()].symbol;
+    if (!asked)
+        return {};
+    return home->symbol_attributes[*asked];
+}
+
 bool Function::is_noreturn() const
 {
     return record().noreturn_;
@@ -1901,6 +1914,68 @@ Type Type::pointer_to(Storage &storage, Type pointee)
     CompoundTypeIndex made = storage.compound_types.intern(
         {.kind = CompoundKind::Pointer, .element = pointee.stored_});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::member_pointer_to(Storage &storage, Type class_, Type member)
+{
+    VCHECK(!class_.home || class_.home == &storage);
+    VCHECK(!member.home || member.home == &storage);
+    CompoundTypeIndex of = storage.compound_types.intern(
+        {.kind = CompoundKind::ParameterTypeLink, .element = class_.stored_});
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::MemberPointer,
+                                       .element = member.stored_,
+                                       .bound = TypeInterner::link_to(of)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<MemberPointerType> Type::compound_as_member_pointer() const
+{
+    auto record = stored_.compound_record();
+    if (!record ||
+        home->compound_types[*record].kind != CompoundKind::MemberPointer)
+        return none_value;
+    return MemberPointerType(*this);
+}
+
+Type MemberPointerType::class_type() const
+{
+    const Storage &storage = *pointer.home;
+    uint32_t link =
+        storage.compound_types[*pointer.stored_.compound_record()].bound;
+    return Type::bound(
+        storage, storage.compound_types[TypeInterner::linked(link)].element);
+}
+
+Type MemberPointerType::member_type() const
+{
+    const Storage &storage = *pointer.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*pointer.stored_.compound_record()].element);
+}
+
+Type Type::complex_of(Storage &storage, Type part)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::Complex, .element = part.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<ComplexType> Type::compound_as_complex() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Complex)
+        return none_value;
+    return ComplexType(*this);
+}
+
+Type ComplexType::part() const
+{
+    const Storage &storage = *complex.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*complex.stored_.compound_record()].element);
 }
 
 Type Type::reference_to(Storage &storage, Type referred, bool lvalue)

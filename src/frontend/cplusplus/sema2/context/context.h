@@ -135,6 +135,16 @@ class Context : public Diagnostics
     {
         return Type::pointer_to(storage, pointee);
     }
+    /* [dcl.mptr]/1: "pointer to member of" `class_` "of type" `member` */
+    Type member_pointer_to(Type class_, Type member)
+    {
+        return Type::member_pointer_to(storage, class_, member);
+    }
+    /* [ext:gnu_complex]: _Complex `part` */
+    Type complex_of(Type part)
+    {
+        return Type::complex_of(storage, part);
+    }
     /* [dcl.fct]/5: "any parameter of type 'array of T' or of function
        type T is adjusted to be 'pointer to T'" (the element keeps its cv:
        `const int a[2]` is a `const int *`) */
@@ -254,6 +264,10 @@ class Context : public Diagnostics
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
+    /* [ext:gnu_attributes]: what is asked of the function's or variable's
+       symbol (Declaration::add_symbol_attributes) */
+    void set_symbol_attributes(Declaration entity,
+                               const SymbolAttributes &asked);
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};

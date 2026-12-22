@@ -194,6 +194,13 @@ enum class CompoundKind : uint8_t {
        element T; `bound` the parameter-type-list's first link (below)
        plus one, 0 for none; the rest in its record's FunctionQualifiers */
     Function,
+    /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of
+       type T", the element T; `bound` a ParameterTypeLink's position plus
+       one, whose element is the class's type (a dependent one's too) */
+    MemberPointer,
+    /* [ext:gnu_complex] _Complex T, the element T, a floating-point or
+       integer type */
+    Complex,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
@@ -223,6 +230,8 @@ class PointerType;
 class FunctionType;
 class ArrayType;
 class ReferenceType;
+class MemberPointerType;
+class ComplexType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
    type of its storage */
@@ -254,6 +263,11 @@ class Type
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned in `storage`, which a
        class or compound pointee must be of */
     static Type pointer_to(Storage &storage, Type pointee);
+    /* [dcl.mptr]/1: "pointer to member of" `class_` "of type" `member`,
+       interned in `storage` (`class_` cv-unqualified) */
+    static Type member_pointer_to(Storage &storage, Type class_, Type member);
+    /* [ext:gnu_complex]: _Complex `part` */
+    static Type complex_of(Storage &storage, Type part);
     /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
        `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
        reference collapses (an lvalue reference if either is), and
@@ -387,7 +401,7 @@ class Type
     }
     /* [basic.types]/9: arithmetic types, enumeration types,
        pointer types, pointer-to-member types, std::nullptr_t, and their
-       cv-qualified versions (no member pointer yet) */
+       cv-qualified versions */
     constexpr bool is_scalar() const;
     /* [basic.fundamental]: which fundamental type (None: another form,
        an enumeration's too).  A category, not a representation: the
@@ -426,6 +440,10 @@ class Type
     }
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     inline Optional<PointerType> as_pointer() const;
+    /* [dcl.mptr]: the pointer to member type's view, for one */
+    inline Optional<MemberPointerType> as_member_pointer() const;
+    /* [ext:gnu_complex]: the complex type's view, for one */
+    inline Optional<ComplexType> as_complex() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
@@ -456,7 +474,11 @@ class Type
     template <typename T> friend class cplusplus::Optional;
     friend class PointerType;
     friend class ReferenceType;
+    friend class MemberPointerType;
+    friend class ComplexType;
     Optional<ReferenceType> compound_as_reference() const;
+    Optional<MemberPointerType> compound_as_member_pointer() const;
+    Optional<ComplexType> compound_as_complex() const;
     Optional<ArrayType> compound_as_array() const;
     Optional<FunctionType> compound_as_function_type() const;
     Optional<PointerType> compound_as_pointer() const;
@@ -497,6 +519,48 @@ class PointerType
     {
     }
     Type pointer;
+};
+
+/* [dcl.mptr]/1: a pointer to member type, "pointer to member of class C of
+   type T" */
+class MemberPointerType
+{
+  public:
+    /* C's type (cv-unqualified; a dependent type in a template) */
+    Type class_type() const;
+    /* T: a function type for a pointer to member function */
+    Type member_type() const;
+    bool to_function() const;
+    constexpr Type type() const
+    {
+        return pointer;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    MemberPointerType() = default;
+    explicit MemberPointerType(Type pointer) : pointer(pointer)
+    {
+    }
+    Type pointer;
+};
+
+/* [ext:gnu_complex]: a complex type, a real and an imaginary part */
+class ComplexType
+{
+  public:
+    /* the type of each part */
+    Type part() const;
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    ComplexType() = default;
+    explicit ComplexType(Type complex) : complex(complex)
+    {
+    }
+    Type complex;
 };
 
 /* [dcl.fct]/1: a function type */
@@ -659,11 +723,30 @@ inline Optional<PointerType> Type::as_pointer() const
     return compound_as_pointer();
 }
 
+inline Optional<MemberPointerType> Type::as_member_pointer() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_member_pointer();
+}
+
+inline Optional<ComplexType> Type::as_complex() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_complex();
+}
+
 inline Optional<FunctionType> Type::as_function_type() const
 {
     if (stored_.form != TypeForm::Compound)
         return none_value;
     return compound_as_function_type();
+}
+
+inline bool MemberPointerType::to_function() const
+{
+    return static_cast<bool>(member_type().as_function_type());
 }
 
 inline Optional<ReferenceType> Type::as_reference() const
@@ -735,7 +818,7 @@ constexpr bool Type::is_scalar() const
                fundamental_type() == FundamentalType::StdNullptrT;
     if (form() == TypeForm::Enumeration)
         return true;
-    return static_cast<bool>(as_pointer());
+    return as_pointer() || as_member_pointer();
 }
 
 /* the parts of a DependentName type */

@@ -89,6 +89,15 @@ class BackEnd
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
+    /* [ext:gnu_attributes]: weak; a visibility other than default; the
+       section it is placed in; the instructions a function may use; run
+       before main (`first`), after it (`last`), of `priority` (0: the
+       default) */
+    void weak(Symbol symbol);
+    void visibility(Symbol symbol, const char *name);
+    void section(Symbol symbol, const char *name, size_t length);
+    void target_features(Symbol function, const char *features, size_t length);
+    void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* [basic.start.static]/2: a variable of `size` bytes and alignment
        `alignment` (an object of class type), zero-initialized */
     Symbol defined_bytes(const char *name, size_t length, uint64_t size,

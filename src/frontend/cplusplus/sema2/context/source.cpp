@@ -190,6 +190,27 @@ uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
     return tokens.files.phase7().string_code_units()[units.first + i];
 }
 
+Optional<Name> SourceReader::string_name(SyntaxElement literal)
+{
+    if (!literal || !literal.is_token() ||
+        literal_kind(literal) != LiteralKind::StringLiteral ||
+        string_literal_type(literal) != FundamentalType::Char)
+        return none_value;
+    StringUnits units = string_literal_units(literal);
+    std::array<char, 1024> text{};
+    size_t length = 0;
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = code_unit(units, i);
+        /* (the terminating null character, if the units have it) */
+        if (unit == 0 && i + 1 == units.count)
+            break;
+        if (unit == 0 || length + 32 > text.size())
+            return none_value;
+        text[length++] = static_cast<char>(unit);
+    }
+    return Name(tokens.files.identifiers.intern(text.data(), length) + 1);
+}
+
 Optional<uint64_t> SourceReader::floating_literal_value(SyntaxElement literal)
 {
     const Token &token = tokens[literal.token()];

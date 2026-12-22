@@ -191,16 +191,20 @@ DeclarationRules::member_function_template_declared(
 {
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    if (!attributes(context, leading, AttributeSubject::Function))
-        return none_value;
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
         return_type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!return_type)
         return none_value;
+    SyntaxElement gnu = syntax::gnu_declarator(declarator_written);
+    declarator_written = syntax::declarator_of_gnu(declarator_written);
     auto meaning = declarator(declarator_written, *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
+        return none_value;
+    meaning = entity_attributes(context, leading, specifiers.effects, gnu,
+                                *meaning, AttributeSubject::Function);
+    if (!meaning)
         return none_value;
     /* [class.ctor]/1: a declarator of the class's name and no
        type-specifier declares a constructor */
@@ -737,8 +741,10 @@ void DeclarationRules::templated_simple_declaration(
     auto meaning = declarator(parts.declarator, *type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
-    if (!entity_attributes(context, leading.attributes, *meaning,
-                           meaning->declared(false, false)))
+    meaning =
+        entity_attributes(context, leading.attributes, specifiers.effects,
+                          parts.gnu, *meaning, meaning->declared(false, false));
+    if (!meaning)
         return;
     if (meaning->function) {
         if (parts.initializer) {
@@ -760,7 +766,9 @@ void DeclarationRules::templated_simple_declaration(
         (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
-    if (!defaults_in_order(parameters))
+    if (!defaults_in_order(parameters) ||
+        (!(meaning->effects.symbol == SymbolAttributes()) &&
+         !no_effects(context, meaning->effects)))
         return;
     /* (the declarator's type: an array's bound, a pointer) */
     Type declared_type = meaning->type;
@@ -941,9 +949,6 @@ void DeclarationRules::templated_function_definition(
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function": to each
        specialization */
-    if (!attributes(context, written.attribute_specifier_seq(),
-                    AttributeSubject::Function))
-        return;
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto return_type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
@@ -951,6 +956,11 @@ void DeclarationRules::templated_function_definition(
         return;
     auto meaning = declarator(written.declarator(), *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
+        return;
+    meaning = entity_attributes(context, written.attribute_specifier_seq(),
+                                specifiers.effects, {}, *meaning,
+                                AttributeSubject::Function);
+    if (!meaning)
         return;
     /* (a constructor template is not analysed yet) */
     if (specifiers.typeless || specifiers.explicit_) {
@@ -1028,6 +1038,11 @@ Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
 {
     if (auto pointer = type.as_pointer())
         return signature_encodable(pointer->pointee(), at);
+    if (auto member = type.as_member_pointer()) {
+        if (Checked c = signature_encodable(member->class_type(), at); !c)
+            return c;
+        return signature_encodable(member->member_type(), at);
+    }
     if (auto reference = type.as_reference())
         return signature_encodable(reference->referred(), at);
     if (auto array = type.as_array()) {

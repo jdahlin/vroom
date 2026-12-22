@@ -13,6 +13,7 @@ namespace cplusplus::sema2
 {
 
 class Class;
+class Context;
 class DataMember;
 class Enumeration;
 class Enumerator;
@@ -72,6 +73,63 @@ enum class MemberAccess : uint8_t {
     Private = 4,
 };
 
+/* [ext:gnu_attributes]: a symbol's ELF visibility */
+enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
+
+/* [ext:gnu_attributes], [ext:gnu_asm_label]: what a function's or
+   variable's declarations ask of its symbol beyond the standard */
+struct SymbolAttributes {
+    /* __asm__("name"): the symbol's name in place of the mangled one */
+    Optional<Name> asm_label;
+    /* section("name"): the section it is placed in */
+    Optional<Name> section;
+    /* target("features"): the instructions a function's code may use */
+    Optional<Name> target;
+    /* constructor(N), destructor(N): run before main, after it (0: the
+       default priority) */
+    uint16_t priority = 0;
+    bool constructor = false;
+    bool destructor = false;
+    /* a definition elsewhere may replace it, or there may be none */
+    bool weak = false;
+    /* emitted though nothing refers to it */
+    bool used = false;
+    /* its body is for inlining alone, its symbol another unit's */
+    bool gnu_inline = false;
+    /* its calls are inlined whatever the optimization */
+    bool always_inline = false;
+    /* overloadable: its name is mangled though its linkage is C's */
+    bool overloadable = false;
+    /* a call of it throws nothing (its type does not say so) */
+    bool nothrow = false;
+    SymbolVisibility visibility = SymbolVisibility::Unsaid;
+
+    /* the attributes of another declaration of the entity added */
+    void merge(const SymbolAttributes &other)
+    {
+        if (other.asm_label)
+            asm_label = other.asm_label;
+        if (other.section)
+            section = other.section;
+        if (other.target)
+            target = other.target;
+        if (other.priority)
+            priority = other.priority;
+        constructor = constructor || other.constructor;
+        destructor = destructor || other.destructor;
+        weak = weak || other.weak;
+        used = used || other.used;
+        gnu_inline = gnu_inline || other.gnu_inline;
+        always_inline = always_inline || other.always_inline;
+        overloadable = overloadable || other.overloadable;
+        nothrow = nothrow || other.nothrow;
+        if (other.visibility != SymbolVisibility::Unsaid)
+            visibility = other.visibility;
+    }
+    friend bool operator==(const SymbolAttributes &,
+                           const SymbolAttributes &) = default;
+};
+
 class Declaration : public Handle<DeclarationIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Declaration)
@@ -97,6 +155,12 @@ class Declaration : public Handle<DeclarationIndex>
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;
+    /* [ext:gnu_attributes]: what is asked of a function's or variable's
+       symbol */
+    SymbolAttributes symbol_attributes() const;
+    /* ... `added` to it (context/function.cpp) */
+    void add_symbol_attributes(Context &context,
+                               const SymbolAttributes &added) const;
     /* [class.access]/1: a class member's access (a member of no class:
        public), and whether an access-specifier gave it ([class.access]/2:
        else the class-key's default) */

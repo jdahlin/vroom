@@ -417,6 +417,14 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         return deduce_type(pointer->pointee(), a->pointee(), deduced);
     }
+    /* /8: T T::*, T(T::*)(), T (type::*)(T) and the others */
+    if (auto member = parameter.as_member_pointer()) {
+        auto a = argument.as_member_pointer();
+        if (!a)
+            return false;
+        return deduce_type(member->class_type(), a->class_type(), deduced) &&
+               deduce_type(member->member_type(), a->member_type(), deduced);
+    }
     if (auto reference = parameter.as_reference()) {
         auto a = argument.as_reference();
         if (!a || a->is_lvalue() != reference->is_lvalue())

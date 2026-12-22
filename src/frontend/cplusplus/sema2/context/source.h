@@ -121,6 +121,10 @@ class SourceReader
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
+    /* an ordinary string-literal's characters as a name (an asm label's,
+       a section's); none for another literal, or one with a null
+       character or longer than a symbol may be here */
+    Optional<Name> string_name(SyntaxElement literal);
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
        is exactly a double's); none for a long double literal or one the

@@ -25,12 +25,6 @@ Analysed<Function>
 DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                       CheckedSpan<const TemplateParameter> head)
 {
-    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
-       function-definition appertains to the function" */
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Function);
-        !checked)
-        return checked.failure();
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");
@@ -115,6 +109,13 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         return meaning.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
+    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
+       function-definition appertains to the function" */
+    meaning = entity_attributes(context, written.attribute_specifier_seq(),
+                                specifiers.effects, {}, *meaning,
+                                AttributeSubject::Function);
+    if (!meaning)
+        return meaning.failure();
     if (constructor_declarator && !names_constructor(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "

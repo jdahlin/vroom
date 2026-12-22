@@ -22,7 +22,8 @@ namespace cplusplus::sema2
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage())
+    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
+        !entity.symbol_attributes().overloadable)
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
@@ -68,6 +69,13 @@ void Mangler::type_name(Class c)
 
 void Mangler::symbol(Declaration entity)
 {
+    /* [ext:gnu_asm_label]: the name given, as it is */
+    if (auto label = entity.symbol_attributes().asm_label) {
+        size_t length = 0;
+        const char *given = context.spelling(*label, &length);
+        common::buffer_append(out, given, length);
+        return;
+    }
     if (is_exempt(entity)) {
         size_t length = 0;
         const char *identifier = context.spelling(entity.name(), &length);
@@ -861,6 +869,22 @@ void Mangler::compound_type(Type written)
     if (auto pointer = written.as_pointer()) {
         writer.write(itanium::Terminal::PPointer);
         type(pointer->pointee());
+        return;
+    }
+    /* [abi:mangle.ptr-to-member-type]:
+     *
+     *     <pointer-to-member-type> ::= M <class type> <member type>
+     */
+    if (auto member = written.as_member_pointer()) {
+        writer.write(itanium::Terminal::MPointerToMember);
+        type(member->class_type());
+        type(member->member_type());
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= C <type>  # complex pair (C99)" */
+    if (auto complex = written.as_complex()) {
+        writer.write(itanium::Terminal::CComplexPair);
+        type(complex->part());
         return;
     }
     if (auto reference = written.as_reference()) {

@@ -180,6 +180,40 @@ void BackEnd::keep(Symbol object)
     cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
+void BackEnd::weak(Symbol symbol)
+{
+    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                     cc::AstSymbolFlagWeak);
+}
+
+void BackEnd::visibility(Symbol symbol, const char *name)
+{
+    cc::ast_builder_symbol_visibility(&unit, symbol.reference(), name,
+                                      strlen(name));
+}
+
+void BackEnd::section(Symbol symbol, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
+}
+
+void BackEnd::target_features(Symbol function, const char *features,
+                              size_t length)
+{
+    cc::ast_builder_symbol_target(&unit, function.reference(), features,
+                                  length);
+}
+
+void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
+{
+    if (first)
+        cc::ast_builder_symbol_constructor(&unit, function.reference());
+    if (last)
+        cc::ast_builder_symbol_destructor(&unit, function.reference());
+    if (priority)
+        cc::ast_builder_symbol_priority(&unit, function.reference(), priority);
+}
+
 Symbol BackEnd::declared_object(const char *name, size_t length,
                                 codegen::gen::Scalar scalar)
 {

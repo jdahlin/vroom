@@ -72,9 +72,13 @@ void DeclarationRules::friend_declaration(
                             "virt-specifier or attribute");
             continue;
         }
-        auto meaning = declarator(member, type);
-        if (!meaning || !attributes(context, meaning->attributes,
-                                    AttributeSubject::Declared))
+        SyntaxElement gnu = syntax::gnu_declarator(member);
+        auto meaning = declarator(syntax::declarator_of_gnu(member), type);
+        if (!meaning)
+            continue;
+        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
+                                    AttributeSubject::Declared);
+        if (!meaning)
             continue;
         /* [class.friend]/1: "A friend of a class is a function or class" */
         if (!meaning->function) {
@@ -85,6 +89,9 @@ void DeclarationRules::friend_declaration(
         auto befriended = friend_function(*meaning, befriending, flags);
         if (befriended && flags.inline_)
             Function(*befriended).mark_inline(context);
+        if (befriended)
+            Function(*befriended)
+                .add_symbol_attributes(context, meaning->effects.symbol);
     }
 }
 

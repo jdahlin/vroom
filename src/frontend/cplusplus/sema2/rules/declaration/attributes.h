@@ -43,9 +43,55 @@ enum class AttributeMeaning : uint8_t {
     /* GNU's abi_tag: on a namespace, nothing (its members' names carry
        the namespace already) */
     AbiTag,
+    /* GNU's attributes that ask something of a symbol (SymbolAttributes),
+       and mode, of a type: honoured where the caller takes them
+       (AttributeEffects), else refused */
+    Weak,
+    Used,
+    Constructor,
+    Destructor,
+    Section,
+    Target,
+    GnuInline,
+    Nothrow,
+    Overloadable,
+    AlwaysInline,
+    Mode,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };
+
+/* [ext:gnu_attributes]: what the attributes of a declaration ask of the
+   entities it declares, gathered from the places GNU's may be written: the
+   decl-specifiers, after the declarator-id, after a function's parameters,
+   after the declarator */
+struct AttributeEffects {
+    SymbolAttributes symbol;
+    /* mode(NAME)'s NAME */
+    SyntaxElement mode;
+    /* the last attribute written that has an effect, for refusing it on an
+       entity that takes none */
+    SyntaxElement at;
+
+    void merge(const AttributeEffects &other)
+    {
+        symbol.merge(other.symbol);
+        if (other.mode)
+            mode = other.mode;
+        if (other.at)
+            at = other.at;
+    }
+};
+
+/* what the attributes gathered in `effects` ask of an entity that takes
+   none of it, refused */
+[[nodiscard]] Checked no_effects(Context &context,
+                                 const AttributeEffects &effects);
+
+/* [ext:gnu_asm_label], [ext:gnu_attributes]: the asm label and the
+   attributes `written` after a declarator ({}: none), added to `effects` */
+[[nodiscard]] Checked gnu_declarator(Context &context, SyntaxElement written,
+                                     AttributeEffects &effects);
 
 struct AttributeRule {
     const char *identifier;
@@ -67,11 +113,15 @@ Optional<const AttributeRule &>
 attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 
 /* [dcl.attr.grammar]/5: each attribute of `seq` appertains to `subject`:
-   what it may appertain to checked (its arguments the parser's), one
-   sema2 cannot
-   honour refused */
-[[nodiscard]] Checked attributes(Context &context, SyntaxElement seq,
-                                 AttributeSubject subject);
+   what it may appertain to checked (its arguments the parser's), what it
+   asks for added to `effects`; one sema2 cannot honour, or that has an
+   effect no one takes, refused */
+[[nodiscard]] Checked
+attributes(Context &context, SyntaxElement seq, AttributeSubject subject,
+           Optional<AttributeEffects &> effects = none_value);
+
+/* [ext:gnu_attributes]: `type` with the machine mode `mode` names */
+Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
 
 /* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
 bool has_noreturn(Context &context, SyntaxElement seq);

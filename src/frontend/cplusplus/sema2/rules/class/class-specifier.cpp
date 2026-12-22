@@ -600,6 +600,8 @@ void DeclarationRules::member_declaration(
         });
     else if (SyntaxElement id = written.identifier())
         declarators.append(id);
+    else if (SyntaxElement gnu = syntax::declared_gnu_declarator(written))
+        declarators.append(gnu);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
@@ -609,9 +611,10 @@ void DeclarationRules::member_declaration(
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
        member-declaration appertains to each of the entities declared by
        the member-declarators" (none: checked here) */
-    if (declarators.empty() || flags.typedef_)
-        if (!attributes(context, flags.attributes, AttributeSubject::Declared))
-            return;
+    if (declarators.empty() &&
+        (!attributes(context, flags.attributes, AttributeSubject::Declared) ||
+         !no_effects(context, flags.effects)))
+        return;
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
@@ -651,6 +654,8 @@ void DeclarationRules::member_declaration(
 void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                                          const DeclSpecifiers &flags)
 {
+    SyntaxElement gnu = syntax::gnu_declarator(member);
+    member = syntax::declarator_of_gnu(member);
     syntax::MemberDeclaratorParts parts{.declarator = member};
     bool other = false;
     /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
@@ -658,7 +663,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     SyntaxElement own_attributes;
     VirtualSpecifiers virtuals{
         .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
-    if (!member.is_token())
+    if (!member.is_token() && !gnu)
         MemberDeclarator(member).visit(Overloaded{
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
@@ -691,7 +696,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
     if (parts.bit_field) {
         if (!attributes(context, flags.attributes,
-                        AttributeSubject::DataMember))
+                        AttributeSubject::DataMember) ||
+            !no_effects(context, flags.effects))
             return;
         (void)bit_field(parts, type, flags);
         return;
@@ -699,7 +705,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     /* (a recovery point, as each member declarator below: its failure is
        reported, and the next member is analysed) */
     if (flags.typedef_ && !parts.initializer) {
-        (void)typedef_name(parts.declarator, type);
+        (void)typedef_name(parts.declarator, type, flags);
         return;
     }
     auto meaning = declarator(parts.declarator, type);
@@ -709,9 +715,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(flags.storage, meaning->function))
         return;
-    if (!entity_attributes(context, flags.attributes, *meaning,
-                           meaning->declared(true, flags.storage.kind ==
-                                                       StorageClass::Static)))
+    meaning = entity_attributes(
+        context, flags.attributes, flags.effects, gnu, *meaning,
+        meaning->declared(true, flags.storage.kind == StorageClass::Static));
+    if (!meaning)
         return;
     if (flags.virtual_ && !meaning->function) {
         context.ill_formed(flags.virtual_, "dcl.fct.spec",
@@ -745,7 +752,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
        class is not a definition (unless inline or constexpr) */
     if (static_) {
         Restore<bool> in_class(static_member_declaration, true);
-        (void)variable_definition(meaning->id, type, flags, parts.initializer);
+        auto variable =
+            variable_definition(meaning->id, type, flags, parts.initializer);
+        if (variable)
+            (void)variable_effects(*variable, meaning->effects);
         return;
     }
     /* [dcl.constexpr]/1: a static data member may be constexpr, not a
@@ -761,6 +771,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                            "non-local variables");
         return;
     }
+    /* (a mode is in the type) */
+    if (!(meaning->effects.symbol == SymbolAttributes()) &&
+        !no_effects(context, meaning->effects))
+        return;
     auto member_declared = data_member(
         meaning->id, type, flags.storage.kind == StorageClass::Mutable);
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
@@ -893,10 +907,6 @@ void DeclarationRules::member_function_definition(
                         "this member function definition");
         return;
     }
-    /* [dcl.fct.def.general]/1: they appertain to the function */
-    if (!attributes(context, written.attribute_specifier_seq(),
-                    AttributeSubject::Function))
-        return;
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
     DeclSpecifiers specifiers{.placeholder_allowed = true};
@@ -909,6 +919,12 @@ void DeclarationRules::member_function_definition(
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
+        return;
+    /* [dcl.fct.def.general]/1: they appertain to the function */
+    meaning = entity_attributes(context, written.attribute_specifier_seq(),
+                                specifiers.effects, {}, *meaning,
+                                AttributeSubject::Function);
+    if (!meaning)
         return;
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
@@ -955,6 +971,9 @@ void DeclarationRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
+        if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),
+                               *befriended, true))
+            return;
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
@@ -1201,6 +1220,8 @@ void DeclarationRules::constructor_declaration(
     for (SyntaxElement member : declarators) {
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
+        SyntaxElement gnu = syntax::gnu_declarator(member);
+        member = syntax::declarator_of_gnu(member);
         SyntaxElement written_declarator = member;
         if (!member.is_token() &&
             MemberDeclaratorWithParts::accepts(member.kind())) {
@@ -1230,7 +1251,14 @@ void DeclarationRules::constructor_declaration(
                             "that declares no constructor");
             continue;
         }
-        (void)member_function(*meaning, meaning->type, {}, false, virtuals);
+        meaning = entity_attributes(context, {}, {}, gnu, *meaning,
+                                    AttributeSubject::Function);
+        if (!meaning)
+            continue;
+        auto declared =
+            member_function(*meaning, meaning->type, {}, false, virtuals);
+        if (declared)
+            (void)noreturn_declared(*meaning, {}, *declared, true);
     }
 }
 

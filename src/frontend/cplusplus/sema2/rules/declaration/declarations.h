@@ -30,6 +30,9 @@ struct DeclaratorMeaning {
        that no parameters-and-qualifiers follows: of the entity, whose
        kind its declaration decides (entity_attributes) */
     SyntaxElement attributes;
+    /* [ext:gnu_attributes]: what the declarator's attributes, and once
+       entity_attributes has read them the declaration's, ask of it */
+    AttributeEffects effects;
 
     /* [dcl.attr.grammar]/5: what the declaration's leading attributes
        appertain to for this declarator: a function, or a variable (of a
@@ -47,17 +50,14 @@ struct DeclaratorMeaning {
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
-   declares: its declaration's leading ones and those after its
-   declarator-id */
-[[nodiscard]] inline Checked entity_attributes(Context &context,
-                                               SyntaxElement leading,
-                                               const DeclaratorMeaning &meaning,
-                                               AttributeSubject subject)
-{
-    if (Checked checked = attributes(context, leading, subject); !checked)
-        return checked;
-    return attributes(context, meaning.attributes, subject);
-}
+   declares: its declaration's `leading` ones, those among the
+   decl-specifiers (`specified`), those after its declarator-id and those
+   after its declarator, `gnu`: `meaning` with what they ask for in its
+   effects, and a machine mode's type */
+Analysed<DeclaratorMeaning>
+entity_attributes(Context &context, SyntaxElement leading,
+                  const AttributeEffects &specified, SyntaxElement gnu,
+                  DeclaratorMeaning meaning, AttributeSubject subject);
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a
    decl-specifier-seq as a multiset ("freely intermixed ... in any order":
@@ -70,6 +70,12 @@ class SimpleTypeKeywords
     /* [ext:gnu_int128] __int128 (a row's keyword), [ext:clang_float16]
        _Float16 and __bf16 (each a type alone); false: another */
     bool add(ExtensionKeyword keyword);
+    /* [ext:gnu_complex]: _Complex is among them, type() the type of its
+       parts */
+    bool is_complex() const
+    {
+        return complexes != 0;
+    }
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 
@@ -79,6 +85,7 @@ class SimpleTypeKeywords
     /* the keywords that are a type alone, and how many were written */
     FundamentalType alone = FundamentalType::None;
     uint8_t alone_count = 0;
+    uint8_t complexes = 0;
 };
 
 /* [dcl.enum]/5: an enumerator's value and the type it has before the
@@ -136,6 +143,9 @@ struct DeclSpecifiers {
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;
     mutable SyntaxElement first_id;
+    /* [ext:gnu_attributes]: what GNU's attributes among the specifiers ask
+       of each entity declared */
+    AttributeEffects effects;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -301,7 +311,8 @@ class DeclarationRules
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
     Checked
     declarator_suffixes(ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
-                        SyntaxElement &entity);
+                        SyntaxElement &entity,
+                        Optional<AttributeEffects &> effects = none_value);
     Analysed<Type>
     array_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
                    SyntaxElement declared, Type element);
@@ -319,8 +330,9 @@ class DeclarationRules
        `type`, a function type */
     Checked unqualified_function(SyntaxElement at, Type type, const char *what);
     /* [dcl.fct]/4: parameters-and-qualifiers */
-    Analysed<FunctionParameters>
-    parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    Analysed<FunctionParameters> parameters_and_qualifiers(
+        syntax::ParametersAndQualifiers written,
+        Optional<AttributeEffects &> effects = none_value);
     /* [except.spec]/2: whether it is non-throwing */
     Analysed<bool> noexcept_specifier(SyntaxElement written);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
@@ -335,7 +347,12 @@ class DeclarationRules
                             const DeclSpecifiers &specifiers);
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
-    Checked typedef_name(SyntaxElement written, Type type);
+    Checked typedef_name(SyntaxElement written, Type type,
+                         const DeclSpecifiers &specifiers);
+    /* [ext:gnu_attributes]: what the attributes of a variable's
+       declaration ask, given to it */
+    Checked variable_effects(Variable variable,
+                             const AttributeEffects &effects);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
     [[gnu::cold, gnu::noinline]] Failed

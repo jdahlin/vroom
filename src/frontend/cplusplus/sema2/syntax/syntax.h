@@ -544,6 +544,53 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
+/* [ext:gnu_asm_label], [ext:gnu_attributes]: `declarator gnu-asm-label_opt
+   gnu-attribute-specifier-seq_opt`: the declarator alone, a declarator that
+   is not one as it is */
+inline SyntaxElement declarator_of_gnu(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d[0];
+    return d;
+}
+/* ... the gnu-declarator, {} for another declarator */
+inline SyntaxElement gnu_declarator(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d;
+    return {};
+}
+/* its gnu-attribute-specifiers (or a trailing-return-type declarator's) */
+template <typename Out>
+void gnu_attribute_specifiers(SyntaxElement gnu, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAttributeSpecifier))
+            out->append(e);
+}
+/* the one gnu-declarator of a declaration, {} without one (the parse keeps
+   a list's in the list) */
+inline SyntaxElement declared_gnu_declarator(SyntaxRef declaration)
+{
+    for (SyntaxElement e : declaration.elements())
+        if (SyntaxElement gnu = gnu_declarator(e))
+            return gnu;
+    return {};
+}
+/* its gnu-asm-label, `__asm__ ( string-literal )`, {} without one, and the
+   label's string-literal */
+inline SyntaxElement gnu_asm_label(SyntaxElement gnu)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAsmLabel))
+            return e;
+    return {};
+}
+inline SyntaxElement asm_label_name(SyntaxElement label)
+{
+    return label[2];
+}
+
 /* [over.oper]/1: a declarator-id that is an operator-function-id */
 inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
 {
@@ -641,6 +688,8 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
        declaration) */
     if (InitDeclaratorList list = d.init_declarator_list())
         return list;
+    if (SyntaxElement gnu = declared_gnu_declarator(d))
+        return gnu;
     return d.identifier();
 }
 
@@ -806,7 +855,7 @@ template <typename Out> void list_items(SyntaxRef list, Out *out)
  */
 template <typename Out> void init_declarators(SyntaxElement list, Out *out)
 {
-    if (list.is_token()) {
+    if (list.is_token() || gnu_declarator(list)) {
         out->append(list);
         return;
     }
@@ -1006,12 +1055,16 @@ inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
  */
 struct InitDeclaratorParts {
     SyntaxElement declarator, initializer, requires_clause;
+    /* the gnu-declarator the declarator is in */
+    SyntaxElement gnu;
 };
 inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
 {
-    InitDeclaratorParts parts{
-        .declarator = d, .initializer = {}, .requires_clause = {}};
-    if (d.is_token())
+    InitDeclaratorParts parts{.declarator = declarator_of_gnu(d),
+                              .initializer = {},
+                              .requires_clause = {},
+                              .gnu = gnu_declarator(d)};
+    if (d.is_token() || parts.gnu)
         return parts;
     InitDeclarator(d).visit(Overloaded{
         [&](InitDeclarator) {},
@@ -1020,6 +1073,10 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
             parts.declarator = with.identifier();
             if (Declarator declarator = with.declarator())
                 parts.declarator = declarator;
+            else if (gnu_declarator(with[0])) {
+                parts.gnu = with[0];
+                parts.declarator = declarator_of_gnu(with[0]);
+            }
             parts.initializer = with.initializer();
             parts.requires_clause = with.requires_clause();
         },

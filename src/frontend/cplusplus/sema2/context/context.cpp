@@ -1066,10 +1066,38 @@ void Context::define_class(Class defined)
     }
 }
 
+void Context::set_symbol_attributes(Declaration entity,
+                                    const SymbolAttributes &asked)
+{
+    const DeclarationDetail &detail = get_declaration(entity).detail;
+    if (entity.kind() == DeclarationKind::Function)
+        storage.functions[detail.function_record()].symbol =
+            storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Variable)
+        storage.variables[detail.variable_record()].symbol =
+            storage.symbol_attributes.append(asked);
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.as_pointer() || type.as_reference())
         return pointer_layout();
+    /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to
+       member function, "a pair" of a pointer or slot and an adjustment */
+    if (auto member = type.as_member_pointer()) {
+        ObjectLayout word = pointer_layout();
+        if (member->to_function())
+            word.size *= 2;
+        return word;
+    }
+    /* [ext:gnu_complex]: the real part, then the imaginary */
+    if (auto complex = type.as_complex()) {
+        auto part = fundamental_layout(complex->part().representation());
+        if (!part)
+            return none_value;
+        return ObjectLayout{.size = 2 * part->size,
+                            .alignment = part->alignment};
+    }
     if (auto array = type.as_array()) {
         if (!array->has_bound() || array->is_variable())
             return none_value;

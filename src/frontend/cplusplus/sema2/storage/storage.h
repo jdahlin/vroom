@@ -650,6 +650,8 @@ struct Storage {
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
     };
     struct VariableRecord {
         StoredType type;
@@ -672,8 +674,11 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
         uint64_t value = 0;
     };
+    Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;

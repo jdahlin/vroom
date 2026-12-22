@@ -78,7 +78,7 @@ class TypeInterner
     }
 
     /* a record's `bound` naming another record (a function type's
-       parameter-type-list, its links): the index's number, 0 for none */
+       parameter-type-list, its links; a pointer to member's class): the index's number, 0 for none */
     static uint32_t link_to(CompoundTypeIndex record)
     {
         return record.number;
@@ -123,6 +123,7 @@ class TypeInterner
             if (records[*element].dependent)
                 return true;
         bool linked_list = record.kind == CompoundKind::ParameterTypeLink ||
+                           record.kind == CompoundKind::MemberPointer ||
                            record.kind == CompoundKind::Function;
         return linked_list && record.bound != 0 &&
                records[linked(record.bound)].dependent;

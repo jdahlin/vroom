@@ -107,6 +107,13 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
             return Equivalence::Different;
         return equivalent(pa->pointee(), pb->pointee());
     }
+    if (auto ma = a.as_member_pointer()) {
+        auto mb = b.as_member_pointer();
+        if (!mb)
+            return Equivalence::Different;
+        return both(equivalent(ma->class_type(), mb->class_type()),
+                    equivalent(ma->member_type(), mb->member_type()));
+    }
     if (auto ra = a.as_reference()) {
         auto rb = b.as_reference();
         if (!rb || ra->is_lvalue() != rb->is_lvalue())
@@ -144,8 +151,8 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
         return result;
     }
     /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
+    if (b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
+        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */

@@ -36,11 +36,14 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
        the entities declared by the declarators": with none, checked here;
        [dcl.typedef]: a typedef-name's */
-    if (!list || specifiers.typedef_)
+    if (!list) {
         if (Checked checked = attributes(context, specifiers.attributes,
                                          AttributeSubject::Declared);
             !checked)
             return checked.failure();
+        if (Checked checked = no_effects(context, specifiers.effects); !checked)
+            return checked.failure();
+    }
     /* [class.friend]/1: "A class specifies its friends, if any, by way of
        friend declarations" (clang: of a declaration out of a class) */
     if (specifiers.friend_)
@@ -79,7 +82,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     for (SyntaxElement written_declarator : declarators) {
         Checked declared = done;
         if (specifiers.typedef_)
-            declared = typedef_name(written_declarator, *type);
+            declared = typedef_name(written_declarator, *type, specifiers);
         else
             declared = init_declarator(*type, written_declarator, specifiers);
         if (result && !declared)
@@ -91,7 +94,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 /* [dcl.typedef]/1: "Declarations containing the decl-specifier typedef
    declare identifiers that can be used later for naming fundamental or
    compound types" */
-Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
+Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
+                                       const DeclSpecifiers &specifiers)
 {
     syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
     if (parts.requires_clause || parts.initializer) {
@@ -99,13 +103,18 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
                                "a typedef declarator with an initializer or a "
                                "requires-clause");
     }
+    Type specified = type;
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return meaning.failure();
-    if (Checked checked = attributes(context, meaning->attributes,
-                                     AttributeSubject::Declared);
-        !checked)
-        return checked.failure();
+    meaning =
+        entity_attributes(context, specifiers.attributes, specifiers.effects,
+                          parts.gnu, *meaning, AttributeSubject::Declared);
+    if (!meaning)
+        return meaning.failure();
+    /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
+    if (!(meaning->effects.symbol == SymbolAttributes()))
+        return no_effects(context, meaning->effects);
     type = meaning->type;
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
@@ -116,6 +125,11 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
         type = context.function_type(meaning->type, meaning->parameters);
         context.drop_parameters(meaning->parameters);
     }
+    /* (another type made of a complex one would be used as if it were
+       none) */
+    if (specified.as_complex() && !type.as_complex())
+        return context.not_yet(written, "ext:gnu_complex",
+                               "a type made of a complex type");
     return declare_typedef_name(meaning->id, type);
 }
 
@@ -249,12 +263,12 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         if (Checked checked = return_placeholder(specifiers, *meaning);
             !checked)
             return checked.failure();
-    if (Checked checked = entity_attributes(
-            context, specifiers.attributes, *meaning,
-            meaning->declared(false,
-                              specifiers.storage.kind == StorageClass::Static));
-        !checked)
-        return checked.failure();
+    meaning = entity_attributes(
+        context, specifiers.attributes, specifiers.effects, parts.gnu, *meaning,
+        meaning->declared(false,
+                          specifiers.storage.kind == StorageClass::Static));
+    if (!meaning)
+        return meaning.failure();
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())
@@ -283,6 +297,25 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
+    return variable_effects(*defined, meaning->effects);
+}
+
+/* [ext:gnu_attributes]: what the attributes ask of a variable's symbol
+   (clang ignores nothrow on one, and gives constructor, target and
+   gnu_inline to functions only) */
+Checked DeclarationRules::variable_effects(Variable variable,
+                                           const AttributeEffects &effects)
+{
+    const SymbolAttributes &asked = effects.symbol;
+    if (asked.constructor || asked.destructor || asked.target ||
+        asked.gnu_inline || asked.nothrow)
+        return no_effects(context, effects);
+    /* (an automatic variable has no symbol; register's asm label names a
+       machine register) */
+    if (variable.storage_duration() != StorageDuration::Static &&
+        !(asked == SymbolAttributes()))
+        return no_effects(context, effects);
+    variable.add_symbol_attributes(context, asked);
     return done;
 }
 
@@ -334,6 +367,7 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
+    function.add_symbol_attributes(context, meaning.effects.symbol);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
         function.mark_nonnull(context);

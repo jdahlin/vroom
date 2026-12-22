@@ -99,7 +99,9 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
-        found.throwing = !e.called().parameters().non_throwing();
+        /* (GNU's nothrow says the same of a call: clang's answer) */
+        found.throwing = !e.called().parameters().non_throwing() &&
+                         !e.called().symbol_attributes().nothrow;
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));
         for (Expression argument : e.arguments())
