@@ -25,4 +25,4 @@ sema2-exception-specifications-ill-formed.cpp:66:17: error: variable does not ha
 sema2-exception-specifications-ill-formed.cpp:66:1: note: required by 'constinit' specifier here
 sema2-exception-specifications-ill-formed.cpp:66:17: note: non-constexpr constructor 'Run' cannot be used in a constant expression
 sema2-exception-specifications-ill-formed.cpp:60:5: note: declared here
-sema2-exception-specifications-ill-formed.cpp:70:42: error: argument to '__builtin_coro_promise' must be a constant integer [expr.call]
+sema2-exception-specifications-ill-formed.cpp:70:12: error: argument to '__builtin_coro_promise' must be a constant integer [expr.const]

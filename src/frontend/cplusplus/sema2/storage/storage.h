@@ -216,6 +216,13 @@ struct CaptureRecord {
     Optional<CaptureIndex> next;
 };
 
+/* [namespace.udir]/1: a using-directive of a scope: the namespace it
+   nominates, and the next directive of the same scope */
+struct UsingDirectiveRecord {
+    DeclarationIndex nominated;
+    Optional<UsingDirectiveIndex> next;
+};
+
 struct Storage {
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
@@ -278,6 +285,8 @@ struct Storage {
         struct Operands {
             ExpressionIndex left, right;
             BinaryOperator op{};
+            /* <=>: its value of unordered operands */
+            int8_t unordered = 0;
         };
         /* Unary: the operand and the operator */
         struct UnaryOperand {
@@ -353,6 +362,14 @@ struct Storage {
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
+        };
+        /* OverloadSet: the functions and templates; the template-id's
+           explicit arguments, a written specialization's type */
+        struct Overloads {
+            Run<DeclarationIndex> candidates;
+            StoredType arguments;
+            bool has_arguments;
+            bool address;
         };
         /* DependentScopeName: the name and its qualifier's type */
         struct ScopedName {
@@ -435,6 +452,7 @@ struct Storage {
             Unresolved unresolved;
             DesignatedClause designated;
             ScopedName scoped;
+            Overloads overloads;
             ParameterValue parameter;
             Block block;
             /* LabelAddress */
@@ -575,6 +593,10 @@ struct Storage {
            [basic.lookup.argdep]/4.3) until it is declared there: on its
            scope's hidden list, not its member list or name index */
         bool hidden = false;
+        /* [basic.link]/6: of a Using, the name a block-scope function or
+           extern declaration introduces for the entity of the enclosing
+           namespace, not a using-declaration's */
+        bool block_declaration = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -593,9 +615,19 @@ struct Storage {
         /* its hidden members ([namespace.memdef]/3), a list through
            DeclarationRecord::next */
         Optional<DeclarationIndex> hidden;
-        /* [namespace.def]/7: one of them is an inline namespace (its
+        /* [basic.scope.hiding]/2: the classes and enumerations declared
+           here whose name a variable, data member, function or enumerator
+           of this scope hides: off their name's chain, a list through
+           DeclarationRecord::same_name */
+        Optional<DeclarationIndex> hidden_types;
+        /* [namespace.udir]: its using-directives, the latest first */
+        Optional<UsingDirectiveIndex> directives;
+        /* [namespace.unnamed]/1: an unnamed namespace's, or in one */
+        bool unnamed = false;
+        /* [namespace.def]/7: the first of its members that is an inline
+           namespace, a list through NamespaceRecord::next_inline (its
            inline namespace set is searched with it) */
-        bool inline_namespaces = false;
+        Optional<DeclarationIndex> inline_namespaces;
         /* whether a jump may enter it */
         ScopeEntry entry{};
     };
@@ -626,6 +658,7 @@ struct Storage {
     struct NamespaceRecord {
         ScopeIndex members;
         bool inline_ = false;
+        Optional<DeclarationIndex> next_inline;
     };
     struct ClassRecord {
         ScopeIndex members;
@@ -832,7 +865,9 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main : 1 = false;
-        BuiltinId builtin{};
+        /* the compiler-declared builtin it is: its row of builtin_table,
+           counted from 1 (0: none) */
+        uint16_t builtin = 0;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
@@ -964,6 +999,10 @@ struct Storage {
     Table<FriendIndex, FriendRecord> friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
+    Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
+    /* what a lookup found in more than one namespace, each one's
+       declarations (LookupResult) */
+    List<DeclarationIndex> found_together;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */

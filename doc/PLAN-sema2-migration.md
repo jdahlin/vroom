@@ -109,6 +109,8 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | M10 on M4's base (443 of 3,231) | statements and coroutines all, 40% of the statements ported | 467 of 3,235 | 90 | 152 of 978 | 8,394 |
 | with M2 | | 719 of 3,241 | 50 | 189 of 978 | 7,492 |
 | with M1 | | 871 of 3,254 | 26 | 210 of 978 | 7,199 |
+| with M3 | 11.5% | 1,214 of 3,269 | 18 | 231 of 978 | 6,868 |
+| with M8, M9 | | 1,646 of 3,281 | 7 | 286 of 978 | 5,698 |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -125,7 +127,8 @@ default.
 - For the Microsoft ABI target sema2 names its symbols as Itanium does, so
   its objects only link with each other (the `sema2-*` programs of
   `cxx/run` run there for that reason).
-- `-ftrivial-auto-var-init` and `-finstrument-functions` do nothing.
+- For the same target a class with virtual bases has the Itanium layout, not
+  vbptr and vtordisp (sema1 too, TODO.md).
 
 ## Switching
 

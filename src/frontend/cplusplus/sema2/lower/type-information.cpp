@@ -4,6 +4,7 @@
  * ([abi:rtti-layout]; a class's is virtual-tables.cpp's).  Ported from
  * emit/typeinfo.cpp and vir-build/conversions.cpp.
  */
+#include "linkage.h"
 #include "lowering.h"
 #include "mangling.h"
 
@@ -41,9 +42,17 @@ static bool in_the_runtime_library(Type type)
    object is this unit's alone, another's may differ */
 static bool names_incomplete_class(Type type)
 {
-    while (auto pointer = type.as_pointer())
-        type = pointer->pointee();
-    return type.as_class() && !type.is_complete();
+    while (true) {
+        if (auto pointer = type.as_pointer()) {
+            type = pointer->pointee();
+        } else if (auto member = type.as_member_pointer()) {
+            if (names_incomplete_class(member->class_type()))
+                return true;
+            type = member->member_type();
+        } else {
+            return type.as_class() && !type.is_complete();
+        }
+    }
 }
 
 Symbol Lowering::type_info(Type type)
@@ -60,11 +69,17 @@ Symbol Lowering::type_info(Type type)
         Mangler(context, name.get())
             .special_symbol(itanium::Terminal::TITypeinfo, type);
         made = back_end.declared_bytes(name.data(), name.size(), 16, 8);
-    } else if (auto pointer = type.as_pointer()) {
-        Type pointee = pointer->pointee();
+    } else if (type.as_pointer() || type.as_member_pointer()) {
+        auto member = type.as_member_pointer();
+        Type pointee = type;
+        if (member)
+            pointee = member->member_type();
+        else
+            pointee = type.as_pointer()->pointee();
         Type described = without_qualifiers(pointee);
         /* __pbase_type_info's masks: 1 const, 2 volatile, 4 restrict, 8 a
-           pointer to an incomplete class (through any depth), 64 noexcept */
+           pointer to an incomplete class (through any depth), 16 a member of
+           an incomplete class, 64 noexcept */
         uint32_t flags = 0;
         if (pointee.is_const())
             flags |= 1;
@@ -72,6 +87,8 @@ Symbol Lowering::type_info(Type type)
             flags |= 2;
         if (names_incomplete_class(pointee))
             flags |= 8;
+        if (member && names_incomplete_class(member->class_type()))
+            flags |= 16;
         /* [abi:rtti-layout]: a noexcept function type is described by the
            flag, the pointee's object is the plain function type's */
         if (auto function = pointee.as_function_type();
@@ -81,8 +98,14 @@ Symbol Lowering::type_info(Type type)
                 context.pointer_to_throwing(*function).as_pointer()->pointee();
         }
         Symbol inner = type_info(described);
-        made = type_info_object(type, "_ZTVN10__cxxabiv119__pointer_type_infoE",
-                                32, flags, inner, names_incomplete_class(type));
+        const char *kind = "_ZTVN10__cxxabiv119__pointer_type_infoE";
+        Optional<Symbol> member_of;
+        if (member) {
+            kind = "_ZTVN10__cxxabiv129__pointer_to_member_type_infoE";
+            member_of = type_info(member->class_type());
+        }
+        made = type_info_object(type, kind, flags, inner, member_of,
+                                names_incomplete_class(type));
     } else {
         const char *kind = "_ZTVN10__cxxabiv117__class_type_infoE";
         if (type.as_enumeration())
@@ -91,7 +114,7 @@ Symbol Lowering::type_info(Type type)
             kind = "_ZTVN10__cxxabiv117__array_type_infoE";
         else if (type.as_function_type())
             kind = "_ZTVN10__cxxabiv120__function_type_infoE";
-        made = type_info_object(type, kind, 16, 0, none_value,
+        made = type_info_object(type, kind, 0, none_value, none_value,
                                 names_incomplete_class(type));
     }
     type_infos.append({.type = type, .symbol = made});
@@ -108,15 +131,19 @@ static void address_in(OwnedArray<cc::RawRelocation> &relocations,
                         .image_relative = false});
 }
 
-Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t size,
-                                  uint32_t flags, Optional<Symbol> pointee,
-                                  bool internal)
+Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
+                                  Optional<Symbol> pointee,
+                                  Optional<Symbol> member_of, bool internal)
 {
     OwnedBuffer text;
     Mangler spelling(context, text.get());
     spelling.type_name(type);
     /* [basic.link]/8: a type of this unit's own */
-    internal = internal || spelling.unit_local();
+    if (auto c = type.as_class())
+        internal = internal || has_local_symbol(*c);
+    ObjectLinkage linkage = ObjectLinkage::Vague;
+    if (internal || spelling.unit_local())
+        linkage = ObjectLinkage::Internal;
     OwnedArray<uint8_t> characters;
     for (size_t i = 0; i < text.size(); i++)
         characters.append(static_cast<uint8_t>(text.data()[i]));
@@ -126,7 +153,7 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t size,
         .special_symbol(itanium::Terminal::TSTypeinfoName, type);
     Symbol spelled =
         back_end.defined_data(name.data(), name.size(), characters.data(),
-                              characters.size(), 1, {}, !internal, internal);
+                              characters.size(), 1, {}, linkage);
     Optional<Symbol> table;
     for (const RuntimeSymbol &made : runtime_symbols)
         if (!strcmp(made.name, kind))
@@ -135,6 +162,11 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t size,
         table = back_end.declared_bytes(kind, strlen(kind), 8, 8);
         runtime_symbols.append({.name = kind, .symbol = *table});
     }
+    uint32_t size = 16;
+    if (pointee)
+        size = 32;
+    if (member_of)
+        size = 40;
     OwnedArray<uint8_t> bytes;
     bytes.resize_zeroed(size);
     OwnedArray<cc::RawRelocation> relocations;
@@ -145,12 +177,14 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t size,
         bytes[16] = static_cast<uint8_t>(flags);
         address_in(relocations, 24, *pointee, 0);
     }
+    if (member_of)
+        address_in(relocations, 32, *member_of, 0);
     OwnedBuffer symbol;
     Mangler(context, symbol.get())
         .special_symbol(itanium::Terminal::TITypeinfo, type);
     return back_end.defined_data(
         symbol.data(), symbol.size(), bytes.data(), size, 8,
-        {relocations.data(), relocations.size()}, !internal, internal);
+        {relocations.data(), relocations.size()}, linkage);
 }
 
 /* [expr.typeid]/2: the type_info object the virtual table of the object

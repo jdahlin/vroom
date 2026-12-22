@@ -85,6 +85,15 @@ struct BinaryExpression : ExpressionNode {
                    .left = left.index(), .right = right.index(), .op = op}})
     {
     }
+    /* [expr.spaceship]: `left` <=> `right`, as an integer: -1, 0 or 1, or
+       `unordered` */
+    template <class At>
+    BinaryExpression(At at, Expression left, Expression right, Type result,
+                     int8_t unordered)
+        : BinaryExpression(at, BinaryOperator::ThreeWay, left, right, result)
+    {
+        record.payload.binary.unordered = unordered;
+    }
 };
 
 /* [expr.log.and]/1, [expr.log.or]/1: `left` && `right` (else ||), of
@@ -372,7 +381,11 @@ struct ConversionExpression : ExpressionNode {
                          ConversionKind conversion, WrittenCast written)
         : ConversionExpression(prvalue, to, conversion, written)
     {
-        if (written == WrittenCast::Reinterpret)
+        if (written == WrittenCast::Reinterpret ||
+            conversion == ConversionKind::Pointer ||
+            conversion == ConversionKind::PointerFromVoid ||
+            conversion == ConversionKind::IntegralToPointer ||
+            conversion == ConversionKind::PointerToIntegral)
             record.where = made_in().location(at);
     }
 };
@@ -718,6 +731,8 @@ struct Materialize : ExpressionNode {
         : Materialize(prvalue, prvalue.type())
     {
     }
+    /* ... an object of the prvalue's type, more qualified
+       ([dcl.init.ref]/5.4.1) */
     Materialize(Expression prvalue, Type type)
         : ExpressionNode(prvalue.where(), type, ValueCategory::Xvalue,
                          ExpressionKind::Materialize,
@@ -811,6 +826,31 @@ struct UnresolvedNameNode : ExpressionNode {
         : UnresolvedNameNode(at, name, scope, before)
     {
         typed(specified);
+    }
+};
+
+/* [over.over]: the functions and function templates `candidates` of one
+   name, `arguments` a template-id's explicit ones (the first
+   template's written specialization), `address` when & is written */
+struct OverloadSetNode : ExpressionNode {
+    template <class At>
+    OverloadSetNode(At at, CheckedSpan<const Declaration> candidates,
+                    Optional<Type> arguments, bool address, bool dependent)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::OverloadSet,
+                         {.overloads = {.candidates = {},
+                                        .arguments = {},
+                                        .has_arguments = false,
+                                        .address = address}})
+    {
+        record.payload.overloads.candidates = made_in().listed(candidates);
+        if (arguments) {
+            record.payload.overloads.arguments = arguments->stored();
+            record.payload.overloads.has_arguments = true;
+        }
+        /* [temp.dep.expr]/3: a template-id of a dependent argument */
+        if (dependent)
+            typed(made_in().dependent_type());
     }
 };
 

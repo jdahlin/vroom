@@ -16,9 +16,18 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* [abi:vtable-components]: past the offset to top and the typeinfo
-   pointer */
-static constexpr int64_t address_point = 16;
+/* where the virtual table pointer of the subobject of class `of` at `offset`
+   in a complete object of class `dynamic` points, from its virtual table's
+   start */
+static int64_t address_point(Class dynamic, Class of, uint64_t offset)
+{
+    /* [abi:vtable-components]: past the offset to top and the typeinfo
+       pointer, unless offsets of virtual bases are before them */
+    if (!offset && !dynamic.has_virtual_bases())
+        return 16;
+    VtableLayout layout({.of = dynamic, .within = dynamic});
+    return int64_t{8} * layout.address_point(of, offset);
+}
 
 /* the symbol of what an address designates, none (refused at `at`) of
    what has none */
@@ -146,7 +155,9 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
             return false;
         int64_t addend = pointed.offset();
         if (place.kind == ValuePlace::Kind::VirtualTablePointer)
-            addend = address_point;
+            addend = address_point(
+                *context.declaration(pointed.declaration()).as_class(),
+                *place.type.as_class(), pointed.offset());
         relocations.append({.offset = place.offset,
                             .reference = target->reference(),
                             .addend = addend,
@@ -160,6 +171,30 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
     back_end.contents(symbol, bytes.data(), bytes.size(),
                       CheckedSpan<const cc::RawRelocation>(relocations.data(),
                                                            relocations.size()));
+}
+
+/* [expr.reinterpret.cast]/5: the pointer an integer constant makes, a
+   number with no object */
+Optional<uint64_t> Lowering::numbered_address(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion &&
+           (e.conversion() == ConversionKind::Qualification ||
+            e.conversion() == ConversionKind::Identity ||
+            e.conversion() == ConversionKind::Pointer ||
+            e.conversion() == ConversionKind::PointerFromVoid ||
+            e.conversion() == ConversionKind::PointerToVoid))
+        e = e.operand();
+    if (e.kind() != ExpressionKind::Conversion ||
+        e.conversion() != ConversionKind::IntegralToPointer)
+        return none_value;
+    auto number = constant(e.operand());
+    if (!number)
+        return none_value;
+    return context
+        .converted_value(static_cast<uint64_t>(*number),
+                         e.operand().type().representation(),
+                         FundamentalType::UnsignedLongLongInt)
+        .value;
 }
 
 /* [basic.start.static]/2: "Constant initialization is performed if a
@@ -193,6 +228,13 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
+    if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
+        if (auto number = numbered_address(*initializer)) {
+            symbols[v.index()] =
+                back_end.defined_object(name.data(), name.size(), *scalar,
+                                        static_cast<int64_t>(*number), linkage);
+            return StaticInitialization::Constant;
+        }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
        not trivial; one that leaves a member without a value is no constant
        initialization, though the storage is zeros ([impl.clang]) */

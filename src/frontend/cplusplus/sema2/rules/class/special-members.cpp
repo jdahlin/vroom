@@ -179,6 +179,10 @@ Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
 
 bool SpecialMemberRules::default_constructible(Class c)
 {
+    /* [expr.prim.lambda.closure]/13: a closure type "has no default
+       constructor if the lambda-expression has a lambda-capture" */
+    if (c.is_closure() && c.closure()->has_lambda_capture())
+        return false;
     if (!c.default_constructor_is_implicit())
         return selected_default_constructor(c).has_value();
     return !uninitialized_subobject(c, {}, true);

@@ -208,6 +208,14 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     /* [dcl.init]/12: default-initialized */
     else if (frame.call)
         made_whole = default_initialize(made.address(), type, *frame.call);
+    /* (a definition examined on its own, which no call constructs for:
+       no claim) */
+    else if (auto c = innermost_element(type).as_class();
+             c && !c->has_trivial_default_constructor()) {
+        (void)unsupported(at, "expr.const",
+                          "a constructor in a definition without a call");
+        return failed();
+    }
     if (!made_whole)
         return failed();
     if (init && !end_full_expression(mark, *init))

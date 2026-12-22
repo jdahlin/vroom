@@ -1,5 +1,5 @@
 vtest-expect exit=0
-40 40 64
+1
 ios o
 os 1
 213 214 1 o

@@ -113,7 +113,8 @@ bool SpecialMemberRules::is_plain(Class c)
         return *known;
     bool plain = !c.declares_copy_constructor() && !c.declares_assignment() &&
                  !c.has_nontrivial_copy() && !c.destructor() &&
-                 !c.is_dynamic() && !has_constructor_template(context, c);
+                 !c.is_dynamic() && !has_constructor_template(context, c) &&
+                 !(c.is_closure() && c.closure()->has_lambda_capture());
     for (BaseClass base : c.bases())
         plain = plain && is_plain(base.base);
     for (Declaration d : c.members()) {
@@ -286,7 +287,11 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         found.throwing = found.throwing || one.throwing;
         found.constexpr_ = found.constexpr_ && one.constexpr_;
     }
-    found.defined_deleted = first.has_value();
+    /* [expr.prim.lambda.closure]/13: "It has a deleted copy assignment
+       operator if the lambda-expression has a lambda-capture" */
+    bool unassigned =
+        !constructor && of.is_closure() && of.closure()->has_lambda_capture();
+    found.defined_deleted = first.has_value() || unassigned;
     if (of.is_dynamic())
         found.trivial = false;
     if (of.has_virtual_bases())
@@ -373,8 +378,7 @@ void SpecialMemberRules::declare_copy(Class of, CopyMember kind, bool deleted)
    /4 of the operators */
 void SpecialMemberRules::declare_copies(Class c)
 {
-    if (!c.is_defined() || Type::of_class(c).is_dependent() ||
-        !context.mark_copies_declared(c))
+    if (!c.is_defined() || c.is_pattern() || !context.mark_copies_declared(c))
         return;
     std::array<bool, 4> declared{};
     OwnedArray<Function> defaulted;

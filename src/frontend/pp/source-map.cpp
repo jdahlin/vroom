@@ -30,6 +30,15 @@ VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
     return nullptr;
 }
 
+uint32_t location_included_from(const pp::Context *p, uint32_t loc)
+{
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    if (!e)
+        return 0;
+    return e->included_from;
+}
+
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);

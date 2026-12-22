@@ -14,6 +14,8 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/defaulted-comparison.h"
+#include "../class/abstract-classes.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "../declaration/declarations.h"
@@ -52,6 +54,27 @@ Checked TemplateRules::exception_needed(Function used)
     return made;
 }
 
+/* a template argument of `used` is a class only declared so far (not a
+   template's specialization), or a pointer to one */
+static bool names_incomplete(Function used)
+{
+    auto specialization = used.specialization();
+    if (!specialization)
+        return false;
+    for (uint32_t i = 0; i < specialization->argument_count(); i++) {
+        if (specialization->argument(i).kind != TemplateArgumentKind::Type)
+            continue;
+        Type type = specialization->argument_type(i);
+        while (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        auto c = type.as_class();
+        if (c && !c->is_defined() && !c->specialization() &&
+            !c->instantiated_from())
+            return true;
+    }
+    return false;
+}
+
 Checked TemplateRules::define(Function used)
 {
     if (Checked known = exception_needed(used); !known)
@@ -76,6 +99,15 @@ Checked TemplateRules::define(Function used)
         !used.has_undeduced_return())
         return done;
     Specializations published(context);
+    /* [temp.point]/7: the end of the translation unit is a point of
+       instantiation too: of a class only declared so far, defined by then */
+    if (before == Instantiation::NotBegun && names_incomplete(used) &&
+        used.constexpr_kind() == ConstexprKind::None &&
+        !used.has_undeduced_return()) {
+        published.instantiation(used, Instantiation::Awaited);
+        context.awaited.append(used);
+        return done;
+    }
     published.instantiation(used, Instantiation::Defining);
     /* (its body is evaluated whatever the use that needs it is part of) */
     Restore<uint32_t> evaluated(context.unevaluated, 0);
@@ -289,6 +321,10 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (!type.is_complete() && !(initializer && type.as_array()))
         return context.ill_formed(at, "basic.def",
                                   "variable has incomplete type '{}'", type);
+    if (Checked checked =
+            not_abstract(context, at, type, AbstractUse::Variable);
+        !checked)
+        return checked;
     context.complete_variable_type(used, type);
     context.define_variable(used, pattern.definition_where(), false);
     /* (one initialized in its class has its value from there) */
@@ -441,6 +477,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    if (Checked checked =
+            DeclarationRules::signature_not_abstract(context, used);
+        !checked)
+        return checked;
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
                                "an instantiation nested deeper than the "
@@ -976,6 +1016,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             function->scope(), function->where(), function->name(), *returns,
             *parameters, function->constexpr_kind());
         declared.mark_inline(context);
+        if (function->is_defaulted())
+            (void)ComparisonRules(context, made).declared(declared, made);
         declared.mark_friend_of_instance(context, made);
         context.instantiated_from(declared, *function);
         context.befriend(made, declared);
@@ -1115,6 +1157,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
         !checked)
         return checked;
+    if (Checked compared = ComparisonRules(context, made).define(made);
+        !compared)
+        return compared;
     /* (a constexpr destructor's body now, for constant evaluation; another
        one's when an object is known to be made, [temp.inst]/4) */
     if (auto destructor = made.provided_destructor();
@@ -1206,6 +1251,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         /* [class.mem]/7: a non-static data member's type is complete */
         if (Checked complete_type = complete(*type); !complete_type)
             return complete_type.failure();
+        if (Checked checked =
+                not_abstract(context, at, *type, AbstractUse::DataMember);
+            !checked)
+            return checked;
         DataMember declared = context.declare_data_member(
             at, member.name(), *type, data->is_mutable());
         if (data->bit_width())
@@ -1250,7 +1299,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return checked.failure();
         if (function->is_explicit())
             declared.mark_explicit(context);
-        if (function->is_defaulted())
+        if (function->is_defaulted() &&
+            ComparisonRules::is_comparison(function->name()))
+            (void)ComparisonRules(context, made).declared(declared, made);
+        else if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
             declared.mark_deleted(context);

@@ -39,6 +39,12 @@ class Mangler
        default constructor or destructor of `c`, _ZN <prefix> C2 E v or
        _ZN <prefix> D2 E v by its `variant` (C1, C2, D0, D1, D2) */
     void implicit_member_symbol(Class c, itanium::Terminal variant);
+    /* [abi:mangling-scope]: the symbol names an entity local to a function,
+       whose encoding is not written yet */
+    bool names_local_entity() const
+    {
+        return local_entity;
+    }
     /* [abi:mangling-special-ctor-dtor]: a virtual destructor's deleting
        destructor (D0) symbol */
     void deleting_destructor_symbol(Function destructor)
@@ -117,6 +123,7 @@ class Mangler
     void nested_name(Declaration entity, Optional<Specialization> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    void unnamed_type_name(Declaration entity);
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
@@ -126,6 +133,7 @@ class Mangler
     /* a DependentName's qualifier as a <prefix>: a template parameter, a
        dependent template-id, or another DependentName's parts */
     void nested_prefix(Type qualifier);
+    bool local_entity = false;
     bool complete_constructor = false;
     bool deleting_destructor = false;
     /* [abi:mangle.function-type] */

@@ -1,5 +1,6 @@
 _GLOBAL__sub_I_class.mi_virtual_base_addresses.cpp local
 _ZL2ofR1B local
+_ZL4readv local
 _ZN1A3getEv weak comdat
 _ZN1BC1Ev weak comdat
 _ZN1BC2Ev weak comdat

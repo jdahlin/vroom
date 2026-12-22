@@ -16,6 +16,8 @@ sema2-jumps-ill-formed.cpp:12:68: error: duplicate case value '1' [stmt.switch]
 sema2-jumps-ill-formed.cpp:12:59: note: previous case defined here
 sema2-jumps-ill-formed.cpp:13:15: note: in instantiation of function template specialization 'g' requested here
 sema2-jumps-ill-formed.cpp:14:39: error: 'case' statement not in switch statement [stmt.label]
+sema2-jumps-ill-formed.cpp:14:85: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-jumps-ill-formed.cpp:14:85: note: jump enters controlled statement of constexpr if
 sema2-jumps-ill-formed.cpp:16:36: error: value of type 'F' is not implicitly convertible to 'E' [expr.const]
 sema2-jumps-ill-formed.cpp:16:45: error: value of type 'int' is not implicitly convertible to 'E' [expr.const]
 sema2-jumps-ill-formed.cpp:17:20: error: statement requires expression of integer type ('double' invalid) [stmt.switch]

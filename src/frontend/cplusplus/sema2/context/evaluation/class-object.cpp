@@ -9,16 +9,6 @@
 namespace cplusplus::sema2
 {
 
-/* [impl.clang]: an object larger than this is not evaluated */
-static constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
-
-static Type innermost_element(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    return type;
-}
-
 static bool may_need_destruction(Type type)
 {
     auto c = innermost_element(type).as_class();

@@ -215,6 +215,7 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         return found;

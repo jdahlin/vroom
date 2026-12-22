@@ -11,6 +11,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../overload/overloaded-address.h"
 
 #include <array>
 #include <bit>
@@ -44,7 +45,7 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
                                        true);
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
-            auto value = expressions.expression(clause);
+            auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
             return copy_initialize(destination, *value);
@@ -311,6 +312,14 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (type.is_integral() || type.is_enumeration())
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Integer);
+    /* [dcl.init]/6.1: "the object is initialized to the value obtained by
+       converting the integer literal 0 (zero) to T" */
+    if (type.is_enumeration())
+        return new (context) ConversionExpression(
+            new (context)
+                LiteralExpression(at, Type::fundamental(FundamentalType::Int),
+                                  0, LiteralCategory::Integer),
+            type, ConversionKind::Integral, WrittenCast::Static);
     return context.not_yet(at, "dcl.init", "value-initialization of this type");
 }
 
@@ -538,6 +547,15 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* [over.over]/1: the target "can be: an object or reference being
+       initialized" */
+    if (OverloadedAddress::to_resolve(initializer, destination)) {
+        auto chosen =
+            OverloadedAddress(context).resolved(initializer, destination);
+        if (!chosen)
+            return chosen.failure();
+        initializer = *chosen;
+    }
     if (initializer.kind() == ExpressionKind::BracedList)
         return list_initialize(destination, initializer, true);
     /* [temp.inst]/2: the classes the conversion inspects */
@@ -698,11 +716,18 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
         Expression moved = new (context) GlvalueCast(
             operand.where(), operand, operand.type(), ValueCategory::Xvalue,
             ConversionKind::Identity, WrittenCast::Implicit);
-        auto made = well_formed(
-            context, [&] { return copy_initialize(returns, moved); });
+        /* ("If the first overload resolution fails": one that chose a deleted
+           function did not) */
+        bool deleted = false;
+        auto made = well_formed(context, [&] {
+            Diagnostics::Trap trap(context);
+            auto result = copy_initialize(returns, moved);
+            deleted = trap.chose_deleted();
+            return result;
+        });
         if (!made)
             return made.failure();
-        if (*made)
+        if (*made || deleted)
             operand = moved;
     }
     return copy_initialize(returns, operand);
@@ -1247,6 +1272,9 @@ InitializationRules::bind_reference(ReferenceType reference,
     related = related || to_base;
     bool compatible = related && (!cv2.const_ || cv1.const_) &&
                       (!cv2.volatile_ || cv1.volatile_);
+    /* (a function that does not throw is one that may) */
+    if (!related && t1.as_function_type() && t2.as_function_type())
+        compatible = OverloadedAddress(context).compatible(t2, t1);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     /* [class.bit]/3: "A non-const reference shall not bind to a
@@ -1363,6 +1391,12 @@ Analysed<Expression>
 InitializationRules::convert_argument(Type parameter, Expression argument,
                                       const ConversionSequence &sequence)
 {
+    if (OverloadedAddress::to_resolve(argument, parameter)) {
+        auto chosen = OverloadedAddress(context).resolved(argument, parameter);
+        if (!chosen)
+            return chosen.failure();
+        argument = *chosen;
+    }
     /* [over.ics.user], [over.ics.list]: by the constructor, or the list */
     if (sequence.form == ConversionSequence::Form::User ||
         argument.kind() == ExpressionKind::BracedList)
@@ -1537,6 +1571,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
     case ExpressionKind::StringLiteral:

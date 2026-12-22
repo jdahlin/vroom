@@ -20,6 +20,7 @@
 #include "../expression/lambda.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "overloaded-address.h"
 #include "../conversion/standard-conversions.h"
 
 namespace cplusplus::sema2
@@ -151,6 +152,32 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
 Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                                                      Type parameter)
 {
+    /* [over.over]/1: the function of an overload set the parameter's type
+       chooses is the argument */
+    if (argument.kind() == ExpressionKind::OverloadSet &&
+        !argument.is_type_dependent() && !parameter.is_dependent()) {
+        auto of_class = parameter;
+        if (auto referred = parameter.as_reference())
+            of_class = referred->referred();
+        if (of_class.as_class()) {
+            if (Checked made = complete_inspected(argument.type(), parameter);
+                !made)
+                return made.failure();
+            return standard(argument, of_class);
+        }
+        auto chosen = OverloadedAddress(context).chosen(argument, parameter);
+        if (!chosen)
+            return chosen.failure();
+        if (!*chosen)
+            return bad();
+        argument = **chosen;
+    }
+    /* [over.ics.ref]/3: no non-const lvalue reference binds the temporary a
+       conversion to a class makes, whose definition is not needed then */
+    if (auto referred = parameter.as_reference();
+        referred && referred->is_lvalue() && referred->referred().as_class() &&
+        !referred->referred().is_const() && !argument.type().as_class())
+        return bad();
     if (Checked made = complete_inspected(argument.type(), parameter); !made)
         return made.failure();
     if (auto referred = parameter.as_reference())
@@ -249,6 +276,9 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
     bool compatible = related && within(cv2, cv1);
+    /* (a function that does not throw is one that may) */
+    if (!related && t1.as_function_type() && t2.as_function_type())
+        compatible = OverloadedAddress(context).compatible(t2, t1);
     bool function_lvalue = t2.as_function_type() && lvalue;
     Sequence s;
     /* [over.ics.ref]/1: "If the parameter binds directly to the result of

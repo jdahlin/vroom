@@ -13,7 +13,9 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "abstract-classes.h"
 #include "access.h"
+#include "defaulted-comparison.h"
 #include "../declaration/declarations.h"
 #include "../basic/allocation-functions.h"
 #include "../template/templates.h"
@@ -270,12 +272,23 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         if (written.member_specification())
             member_specification(written.member_specification(), &bodies);
     }
+    if (Checked equality =
+            ComparisonRules(context, defined).declare_equality(defined);
+        !equality)
+        return equality.failure();
     if (Checked laid_out = close_layout(defined); !laid_out)
         return laid_out.failure();
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     SpecialMemberRules(context).inherit_constructors(defined);
     context.define_class(defined);
+    /* (a static data member of the class itself, declared before the class
+       was complete; a recovery point) */
+    for (Declaration d : defined.members())
+        if (auto member = d.as_variable())
+            if (abstract_class(member->type()) == Optional<Class>(defined))
+                (void)not_abstract(context, member->where(), member->type(),
+                                   AbstractUse::Variable);
     /* [dcl.align]/5 (its layout has the stricter of the two) */
     if (Checked aligned =
             strict_enough(context, defined.where(), defined.symbol_attributes(),
@@ -297,6 +310,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    if (Checked compared = ComparisonRules(context, defined).define(defined);
+        !compared)
+        return compared.failure();
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
             deferred_bodies->append(deferred);
@@ -311,6 +327,19 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     return defined;
 }
 
+static const char *class_key_spelling(ClassKey key)
+{
+    switch (key) {
+    case ClassKey::Class:
+        return "class";
+    case ClassKey::Struct:
+        return "struct";
+    case ClassKey::Union:
+        return "union";
+    }
+    return "class";
+}
+
 /*
  *     elaborated-type-specifier:
  *         class-key attribute-specifier-seq_opt nested-name-specifier_opt identifier
@@ -319,7 +348,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
  * [class.name]/2: "A class declaration introduces the class name into the
  * scope where it is declared"; the class-key alone and an identifier
  */
-Analysed<Class>
+Analysed<Type>
 DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    bool declaration_alone)
 {
@@ -331,16 +360,12 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
         !written.attribute_specifier_seq() &&
         !written.nested_name_specifier()) {
         auto type = template_id_type(written.simple_template_id());
-        if (!type)
-            return type.failure();
-        if (!type->as_class())
+        if (type && !type->as_class())
             return context.not_yet(written, "temp.explicit",
                                    "an explicit instantiation of this type");
-        return *type->as_class();
+        return type;
     }
-    if (!key || (written.attribute_specifier_seq() && !declaration_alone) ||
-        written.nested_name_specifier() || written.simple_template_id() ||
-        !written.identifier())
+    if (!key || (written.attribute_specifier_seq() && !declaration_alone))
         return context.not_yet(written, "dcl.type.elab",
                                "this elaborated-type-specifier");
     /* [dcl.type.elab]/1: of `class-key attribute-specifier-seq identifier
@@ -349,41 +374,133 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class);
         !checked)
         return checked.failure();
+    /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
+       constituent of a declaration, the declaration is ill-formed unless it
+       is an explicit specialization, an explicit instantiation or it has
+       one of the following forms: class-key attribute-specifier-seq_opt
+       identifier ;" (clang's words) */
+    if (declaration_alone && written.nested_name_specifier() && !instantiating)
+        return context.ill_formed(written, "dcl.type.elab",
+                                  "forward declaration of {} cannot have a "
+                                  "nested name specifier",
+                                  class_key_spelling(*key));
     /* [dcl.type.elab]/2: "class-key attribute-specifier-seq_opt identifier
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
-    if (!declaration_alone) {
-        auto looked_up = NameLookup(context).unqualified(
-            context.name(written.identifier()), written.identifier());
-        if (!looked_up)
-            return looked_up.failure();
-        if (auto found = looked_up->first())
-            if (auto named = found->as_class()) {
-                if ((*key == ClassKey::Union) !=
-                    (named->key() == ClassKey::Union))
-                    return context.ill_formed(syntax::class_key(written),
-                                              "dcl.type.elab",
-                                              "a class-key that does not "
-                                              "agree with the class's "
-                                              "declaration");
-                return *named;
-            }
-        /* [basic.scope.pdecl]/7.2: first declared in the "smallest
-           namespace or block scope that contains the declaration" */
-        EnteredScope in(context, context.scope().namespace_or_block());
-        return class_named(syntax::class_key(written), written.identifier(),
-                           *key, false);
+    if (declaration_alone && written.identifier()) {
+        auto declared = class_named(syntax::class_key(written),
+                                    written.identifier(), *key, false);
+        if (!declared)
+            return declared.failure();
+        return Type::of_class(*declared);
     }
+    auto found = elaborated_class_found(written, *key);
+    if (!found)
+        return found.failure();
+    if (*found)
+        return **found;
     /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
        namespace or block scope that contains the declaration" */
-    Scope region = context.scope();
-    while (!declaration_alone && region.kind() != ScopeKind::Namespace &&
-           !region.is_block())
-        region = *region.enclosing();
-    EnteredScope declared_in(context, region);
-    return class_named(syntax::class_key(written), written.identifier(), *key,
-                       false);
+    EnteredScope entered(context, context.scope().namespace_or_block());
+    auto declared = class_named(syntax::class_key(written),
+                                written.identifier(), *key, false);
+    if (!declared)
+        return declared.failure();
+    return Type::of_class(*declared);
+}
+
+/* [basic.lookup.elab]: the class an elaborated-type-specifier names, "ignoring
+   any non-type names"; none: an unqualified identifier that names nothing
+   declared, or a name [namespace.memdef]/3's friend declarations do not
+   consider (the caller declares it) */
+Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
+    syntax::ElaboratedClassSpecifier written, ClassKey key)
+{
+    Optional<Type> named;
+    SyntaxElement id = written.identifier();
+    if (SimpleTemplateId template_id = written.simple_template_id()) {
+        id = template_id;
+        Analysed<Type> type(Type::fundamental(FundamentalType::Void));
+        if (written.nested_name_specifier())
+            type = type_named_in(written.nested_name_specifier(),
+                                 template_id.template_id().name(), template_id,
+                                 true);
+        else
+            type = template_id_type(template_id);
+        if (!type)
+            return type.failure();
+        named = *type;
+    } else {
+        Name name = context.name(id);
+        Analysed<LookupResult> looked_up{LookupResult()};
+        if (written.nested_name_specifier()) {
+            auto region =
+                nested_name_specifier(context, written.nested_name_specifier());
+            if (!region)
+                return region.failure();
+            looked_up = QualifiedNameRules(context).lookup(*region, name, id,
+                                                           LookupFor::Type);
+            if (looked_up && looked_up->empty())
+                return not_found_in(context, id, *region,
+                                    class_key_spelling(key));
+        } else {
+            looked_up =
+                NameLookup(context, LookupFor::Type).unqualified(name, id);
+        }
+        if (!looked_up)
+            return looked_up.failure();
+        if (looked_up->empty())
+            return Optional<Type>();
+        Declaration found = *looked_up->first();
+        if (found.as_class())
+            named = Type::of_class(found);
+        else if (auto aliased = found.as_type_alias();
+                 aliased && aliased->as_class() &&
+                 aliased->as_class()->name() == name)
+            /* ([dcl.typedef]/4: `typedef struct S S;`) */
+            named = *aliased;
+        else {
+            Failed failed = Failed();
+            /* [dcl.type.elab]/2: "If the identifier or simple-template-id
+               resolves to a typedef-name ([dcl.typedef], [temp.names]), the
+               elaborated-type-specifier is ill-formed." (clang's words) */
+            if (found.as_type_alias())
+                failed = context.ill_formed(
+                    id, "dcl.type.elab",
+                    "typedef '{}' cannot be referenced with the '{}' "
+                    "specifier",
+                    name, class_key_spelling(key));
+            else
+                failed = context.ill_formed(
+                    written, "dcl.type.elab",
+                    "use of '{}' with tag type that does not match previous "
+                    "declaration",
+                    name);
+            context.note(found.where(), "declared here");
+            return failed;
+        }
+    }
+    auto class_ = named->as_class();
+    if (!class_ && named->is_dependent())
+        return named;
+    if (!class_)
+        return context.ill_formed(written, "dcl.type.elab",
+                                  "elaborated type refers to a non-class type");
+    /* [dcl.type.elab]/3: "The class-key or enum keyword present in the
+       elaborated-type-specifier shall agree in kind with the declaration to
+       which the name in the elaborated-type-specifier refers." (clang's
+       words) */
+    if ((key == ClassKey::Union) != (class_->key() == ClassKey::Union)) {
+        Failed failed = context.ill_formed(
+            syntax::class_key(written), "dcl.type.elab",
+            "use of '{}' with tag type that does not match previous "
+            "declaration",
+            class_->name());
+        context.note(class_->where(), "previous use is here");
+        return failed;
+    }
+    return named;
 }
 
 Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
@@ -395,6 +512,18 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
         return context.not_yet(id, "class.local", "a local class");
     Name name = context.name(id);
     auto previous = context.scope().find(name);
+    /* [basic.scope.hiding]/2: another name of the scope hides the class's,
+       declared before it or now */
+    if (previous && NameLookup::hides(*previous)) {
+        /* ([basic.scope.declarative]/4: a structured binding "must be
+           unique in its declarative region") */
+        if (auto v = previous->as_variable(); v && v->binding())
+            return context.ill_formed(id, "basic.scope.declarative",
+                                      "redefinition of '{}'", name);
+        previous = none_value;
+        if (auto type = context.scope().class_or_enumeration(name))
+            previous = LookupEntry(*type).target();
+    }
     /* [namespace.memdef]/3: a class a friend declaration first declared,
        declared here */
     if (!previous)
@@ -416,13 +545,6 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
                                       "typedef-name of another type");
         earlier = aliased_class;
     }
-    /* [class.name]/2: a class name may be hidden by a variable, function or
-       enumerator of its name in its scope */
-    if (!earlier && (previous->as_function() || previous->as_variable() ||
-                     previous->as_enumerator()))
-        return context.not_yet(id, "class.name",
-                               "a class and a variable, function or "
-                               "enumerator of one name");
     if (!earlier)
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
@@ -555,8 +677,10 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
     if (parts.template_id) {
         if (parts.nested_name_specifier)
-            return context.not_yet(parts.template_id, "class.derived",
-                                   "a qualified template-id as a base");
+            return type_named_in(
+                NestedNameSpecifier(parts.nested_name_specifier),
+                parts.template_id.template_id().name(), parts.template_id,
+                true);
         return template_id_type(parts.template_id);
     }
     return base_class(parts);
@@ -565,8 +689,7 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 /* [class.derived]/2: "The class-or-decltype shall denote a (possibly
    cv-qualified) class type": the type-name looked up, after its
    nested-name-specifier in the region that names ([basic.lookup.qual]),
-   else unqualified; /2: "the lookup ... ignores non-type names" is not
-   applied yet */
+   else unqualified, non-type names ignored */
 Analysed<Type>
 DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
 {
@@ -577,14 +700,14 @@ DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
             context, NestedNameSpecifier(parts.nested_name_specifier));
         if (!region)
             return region.failure();
-        auto looked_up =
-            QualifiedNameRules(context).lookup(*region, name, parts.identifier);
+        auto looked_up = QualifiedNameRules(context).lookup(
+            *region, name, parts.identifier, LookupFor::Type);
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->first();
     } else {
-        auto looked_up =
-            NameLookup(context).unqualified(name, parts.identifier);
+        auto looked_up = NameLookup(context, LookupFor::Type)
+                             .unqualified(name, parts.identifier);
         if (!looked_up)
             return looked_up.failure();
         found = looked_up->first();
@@ -1097,7 +1220,16 @@ void DeclarationRules::member_function_definition(
     Restore<DeclaratorOf> of(declarator_of, declarator_of_member(specifiers));
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
-    if (!meaning || !return_placeholder(specifiers, *meaning))
+    if (!meaning)
+        return;
+    /* [class.spaceship]/2: a defaulted <=> may return auto, deduced once
+       the class is complete */
+    bool deduced_order =
+        written.function_body().defaulted() && meaning->function &&
+        meaning->type.is_placeholder() &&
+        declared_name(meaning->id) ==
+            Name::operator_of(PreprocessingOpOrPunc::Spaceship);
+    if (!deduced_order && !return_placeholder(specifiers, *meaning))
         return;
     /* [dcl.fct.def.general]/1: they appertain to the function */
     meaning = entity_attributes(context, written.attribute_specifier_seq(),
@@ -1148,6 +1280,11 @@ void DeclarationRules::member_function_definition(
         if (befriended->is_defined()) {
             context.ill_formed(meaning->id, "basic.def.odr",
                                "redefinition of a function");
+            return;
+        }
+        if (written.function_body().defaulted()) {
+            (void)defaulted_definition(written.function_body(), *befriended,
+                                       *context.scope().owner()->as_class());
             return;
         }
         if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),
@@ -1310,6 +1447,9 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             }
             continue;
         }
+        /* [basic.scope.hiding]/2: its name hides a nested class's */
+        if (previous.as_class() || previous.as_enumeration())
+            continue;
         /* [over.load]/1: a function template of the name is overloaded */
         if (auto t = previous.as_template();
             t && t->templated() == DeclarationKind::Function)
@@ -1490,20 +1630,18 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (!type.is_complete() && !type.is_instantiation_dependent())
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
+    if (Checked checked = not_abstract(context, context.location(id), type,
+                                       AbstractUse::DataMember);
+        !checked)
+        return checked.failure();
     Name name = context.name(id);
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification" */
-    if (auto previous = context.scope().find(name)) {
-        /* [basic.scope.hiding]/2: the class or enumeration of the name is
-           hidden */
-        if (previous->as_class() || previous->as_enumeration())
-            return context.not_yet(id, "basic.scope.hiding",
-                                   "a data member that hides a class or "
-                                   "enumeration of its name");
+    if (auto earlier = context.scope().find(name);
+        earlier && !earlier->as_class() && !earlier->as_enumeration())
         return context.ill_formed(id, "class.mem", "a member declared twice");
-    }
     return context.declare_data_member(context.location(id), name, type,
                                        mutable_);
 }

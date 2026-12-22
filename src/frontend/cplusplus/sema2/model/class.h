@@ -128,6 +128,8 @@ class Class : public Declaration
     Explicitly explicitly() const;
     /* [class.friend]/1: `d` is a friend of it */
     bool is_friend(Declaration d) const;
+    /* a friend is a specialization of the class template of pattern `c` */
+    bool befriends_specialization_of(Class c) const;
     /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
        Context::next_hidden_friend) */
     Optional<FriendIndex> first_friend() const;
@@ -290,6 +292,9 @@ class Class : public Declaration
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
     void instantiate_from(Context &context, Class pattern);
+    /* [temp.expl.spec]/5: the class-key of an explicit specialization's
+       definition, of a class named before it */
+    void defined_with(Context &context, ClassKey key);
     /* [temp.dep.type]: a pattern's dependent bases, one run */
     void
     add_dependent_bases(Context &context,

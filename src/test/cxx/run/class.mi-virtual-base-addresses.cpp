@@ -28,8 +28,14 @@ struct Shared : virtual Inner {
 };
 
 C object;
-A &whole = object;
-A *address = &object;
+static C &read()
+{
+    return object;
+}
+/* (by a call: `object` itself makes a constant expression, which clang
+   initializes at start-up all the same, [basic.start.static]/2 allows both) */
+A &whole = read();
+A *address = &read();
 B &part = object;
 C several[2];
 
@@ -44,6 +50,9 @@ int main()
 {
     int wrong = 0;
     object.x = 3;
+    constexpr A *constant = &object;
+    if (constant != address || constant->x != 3)
+        return 2;
     wrong += (whole.x != 3 || address->x != 3 || part.x != 3) * 1;
     several[1].x = 9;
     A &second = several[1];

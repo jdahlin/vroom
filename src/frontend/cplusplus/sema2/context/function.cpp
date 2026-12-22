@@ -114,6 +114,35 @@ void Function::define(Context &context, Statement body,
         context.mark_constructed(*of, where());
 }
 
+void Function::deduce_return_type(Context &context, Type deduced)
+{
+    auto &record = mutable_record(context);
+    if (!record.declared_return)
+        record.declared_return = record.return_type;
+    record.return_type = deduced.stored();
+}
+
+void Function::mark_defaulted_comparison(Context &context, bool first)
+{
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.defaulted = true;
+    record.inline_ = record.inline_ || first;
+}
+
+void Function::define_comparison(Context &context, bool constexpr_,
+                                 bool non_throwing)
+{
+    auto &record = mutable_record(context);
+    if (!constexpr_)
+        record.constexpr_kind = ConstexprKind::None;
+    /* ([dcl.fct.def.default]/3: implicitly, on its first declaration) */
+    else if (record.constexpr_kind == ConstexprKind::None && record.inline_)
+        record.constexpr_kind = ConstexprKind::Constexpr;
+    if (!record.parameters.noexcept_written)
+        record.parameters.non_throwing = non_throwing;
+}
+
 void Function::mark_deleted(Context &context)
 {
     context.get_declaration(*this).defined = true;
@@ -172,10 +201,9 @@ void Function::mark_constructor_of(Context &context, Class of)
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other
        parameters or else all other parameters have default arguments";
-       /2, a move constructor's, is X&& (default arguments are not
-       analysed yet: one parameter) */
+       /2, a move constructor's, is X&& */
     Optional<ReferenceType> reference;
-    if (declared.size() == 1 && !declared.variadic())
+    if (!declared.empty() && declared.required() <= 1 && !declared.variadic())
         reference = (*declared.begin()).type.as_reference();
     /* (as_class first: an array's cv-unqualified type is another record,
        which unqualified() does not make) */

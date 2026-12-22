@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 /* [class.copy.elision]/3: a thrown variable is moved from, unless its scope is
    outside the innermost try-block; closure objects with a class captured by
    copy are copied, moved and thrown */

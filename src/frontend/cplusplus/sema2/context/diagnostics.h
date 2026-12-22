@@ -123,6 +123,12 @@ class Diagnostics : public SourceReader
     {
         return trapping > 0;
     }
+    /* the error reported next is that a deleted function was chosen */
+    void deleted_chosen()
+    {
+        deleted_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
@@ -130,6 +136,11 @@ class Diagnostics : public SourceReader
     }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
+    /* (a Trap is open: what is reported now is a substitution's) */
+    bool is_trapping() const
+    {
+        return trapping != 0;
+    }
     class Trap
     {
       public:
@@ -147,6 +158,13 @@ class Diagnostics : public SourceReader
         bool sprung() const
         {
             return d.trapped_count != before;
+        }
+        /* its last error was that overload resolution chose a deleted
+           function, not one inside a trap in it */
+        bool chose_deleted() const
+        {
+            return sprung() && d.deleted_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
         }
         /* its errors were an answer: an enclosing trap does not see them */
         void answered()
@@ -210,9 +228,15 @@ class Diagnostics : public SourceReader
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
     /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
     void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
+    /* the includes that lead to the place's file, before a diagnostic there
+       (the nesting is at most include_nesting_limit) */
+    void include_stack(Location at);
+    void include_stack_from(SourceLocation from);
     int errfd;
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;
+    uint32_t deleted_error = 0;
+    uint32_t deleted_depth = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;
 };

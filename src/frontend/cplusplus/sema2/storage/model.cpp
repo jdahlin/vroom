@@ -343,7 +343,45 @@ Name Expression::unresolved_name() const
         return record.payload.unresolved.name;
     if (record.kind == ExpressionKind::DependentScopeName)
         return record.payload.scoped.name;
+    if (record.kind == ExpressionKind::OverloadSet)
+        return overload(0).name();
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
+}
+
+int8_t Expression::unordered_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Binary).binary.unordered;
+}
+
+uint32_t Expression::overload_count() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.candidates.count;
+}
+
+Declaration Expression::overload(uint32_t i) const
+{
+    const auto &overloads =
+        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
+    return {*home, home->variable_lists[overloads.candidates.first.after(i)]};
+}
+
+Optional<SpecializationIndex> Expression::overload_arguments() const
+{
+    const auto &overloads =
+        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
+    if (!overloads.has_arguments)
+        return none_value;
+    return Type::bound(*home, overloads.arguments)
+        .as_dependent_specialization();
+}
+
+bool Expression::overload_address() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.address;
 }
 
 Scope Expression::unresolved_scope() const
@@ -1324,6 +1362,33 @@ bool Declaration::access_written() const
 
 bool Declaration::has_internal_linkage() const
 {
+    if (declared_internal())
+        return true;
+    /* [basic.link]/4: "a name having namespace scope ... has its linkage
+       determined as follows: if the enclosing namespace has internal
+       linkage, the name has internal linkage" ([impl.clang]: but for a C
+       language linkage's) */
+    if (scope().in_unnamed_namespace() && !has_c_language_linkage())
+        return true;
+    /* [basic.link]/5: a class member's linkage is its class's */
+    if (auto owner = scope().owner(); owner && owner->as_class())
+        return owner->has_internal_linkage();
+    /* [temp.pre]/7: "Specializations (explicit or implicit) of a template
+       that has internal linkage are distinct from all specializations in
+       other translation units" */
+    Optional<Specialization> made;
+    if (auto function = as_function())
+        made = function->specialization();
+    else if (auto variable = as_variable())
+        made = variable->specialization();
+    if (made)
+        if (auto pattern = made->of().pattern())
+            return pattern->declared_internal();
+    return false;
+}
+
+bool Declaration::declared_internal() const
+{
     return home->declarations[slot].internal;
 }
 
@@ -1370,9 +1435,19 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
+{
+    uint16_t row = record().builtin;
+    if (row == 0)
+        return none_value;
+    return builtin_table[row - 1];
+}
+
 BuiltinId Function::builtin() const
 {
-    return record().builtin;
+    if (auto descriptor = builtin_descriptor())
+        return descriptor->id;
+    return BuiltinId::None;
 }
 
 bool Function::is_main() const
@@ -1523,6 +1598,17 @@ Type Expression::trait_argument(uint32_t i) const
     return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
 }
 
+/* the declaration a name in a scope stands for: a using-declaration's,
+   its target's */
+static DeclarationIndex through_using(const Storage &storage,
+                                      DeclarationIndex at)
+{
+    const DeclarationDetail &detail = storage.declarations[at].detail;
+    if (detail.kind() == DeclarationKind::Using)
+        return detail.using_target();
+    return at;
+}
+
 bool Scope::is_global() const
 {
     return !home->scopes[slot].enclosing;
@@ -1530,7 +1616,47 @@ bool Scope::is_global() const
 
 bool Scope::has_inline_namespaces() const
 {
-    return home->scopes[slot].inline_namespaces;
+    return static_cast<bool>(home->scopes[slot].inline_namespaces);
+}
+
+Optional<Namespace> Scope::first_inline_namespace() const
+{
+    return handle<Namespace>(*home, home->scopes[slot].inline_namespaces);
+}
+
+Optional<Namespace> Namespace::next_inline() const
+{
+    return handle<Namespace>(
+        *home,
+        home->namespaces[home->declarations[slot].detail.namespace_record()]
+            .next_inline);
+}
+
+bool Scope::in_unnamed_namespace() const
+{
+    return home->scopes[slot].unnamed;
+}
+
+Optional<UsingDirectiveIndex> Scope::first_directive() const
+{
+    return home->scopes[slot].directives;
+}
+
+Optional<Declaration> Scope::class_or_enumeration(Name name) const
+{
+    if (auto found = find(name))
+        if (found->as_class() || found->as_enumeration())
+            return found;
+    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
+         d = home->declarations[*d].same_name)
+        if (home->declarations[*d].name == name)
+            return Declaration(*home, through_using(*home, *d));
+    return none_value;
+}
+
+bool LookupEntry::is_block_declaration() const
+{
+    return home->declarations[at].block_declaration;
 }
 
 bool Scope::is_template_parameters() const
@@ -1578,17 +1704,6 @@ Optional<Scope> Scope::enclosing() const
 Optional<Declaration> Scope::owner() const
 {
     return handle<Declaration>(*home, home->scopes[slot].owner);
-}
-
-/* the declaration a name in a scope stands for: a using-declaration's,
-   its target's */
-static DeclarationIndex through_using(const Storage &storage,
-                                      DeclarationIndex at)
-{
-    const DeclarationDetail &detail = storage.declarations[at].detail;
-    if (detail.kind() == DeclarationKind::Using)
-        return detail.using_target();
-    return at;
 }
 
 /* `at`, or the first after it of its name that a member function of the
@@ -1641,7 +1756,7 @@ LookupResult::Iterator LookupResult::begin() const
 {
     if (!found)
         return end();
-    return {found->home, found->index(), bound};
+    return {found->home, found->index(), bound, others, several};
 }
 
 Optional<Scope> LookupResult::scope() const
@@ -1663,6 +1778,18 @@ LookupEntry LookupResult::Iterator::entry() const
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()
 {
+    /* (listed: each namespace's own, in declaration order) */
+    if (listed) {
+        at = none_value;
+        while (!at && rest.count) {
+            DeclarationIndex next = home->found_together[rest.first];
+            rest.first = rest.first.after(1);
+            rest.count--;
+            if (!bound || next.precedes(*bound))
+                at = next;
+        }
+        return *this;
+    }
     at = visible(*home, home->declarations[*at].same_name);
     /* (a name's declarations are chained in declaration order) */
     if (at && bound && !(*at).precedes(*bound))
@@ -1707,6 +1834,19 @@ bool LookupResult::has_non_static_member_function() const
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
 {
+    /* (of several namespaces: the first declared before it, and the
+       others) */
+    if (several) {
+        Iterator earlier = begin();
+        earlier.bound = limit;
+        if (!(*earlier.at).precedes(limit))
+            ++earlier;
+        if (!earlier.at)
+            return {};
+        LookupResult made(earlier.entry().introduction(), earlier.rest);
+        made.bound = limit;
+        return made;
+    }
     if (!found || !found->index().precedes(limit))
         return {};
     LookupResult made(found);
@@ -1890,6 +2030,24 @@ bool Class::is_friend(Declaration d) const
             return true;
     }
     return false;
+}
+
+bool Class::befriends_specialization_of(Class c) const
+{
+    bool found = false;
+    for (Optional<FriendIndex> f = first_friend(); f;
+         f = home->friends[*f].next) {
+        auto friend_ = Declaration(*home, home->friends[*f].friend_).as_class();
+        if (!friend_ || !friend_->specialization())
+            continue;
+        /* (the template's pattern may be the class being defined, not its
+           pattern yet) */
+        Template of = friend_->specialization()->of();
+        auto around = c.scope().enclosing();
+        found = found || (c.scope().is_template_parameters() &&
+                          of.name() == c.name() && of.scope() == *around);
+    }
+    return found;
 }
 
 Optional<Declaration> Class::next_friend(Optional<FriendIndex> &cursor) const
@@ -2639,6 +2797,8 @@ bool Type::has_placeholder() const
         return reference->referred().has_placeholder();
     if (auto array = as_array())
         return array->element().has_placeholder();
+    if (auto member = as_member_pointer())
+        return member->member_type().has_placeholder();
     auto function = as_function_type();
     return function && function->return_type().has_placeholder();
 }
@@ -2712,6 +2872,29 @@ Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
                            .element = qualifier.stored(),
                            .bound = name.packed()});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::transformation(Storage &storage, TypeTransformation which,
+                          Type operand)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Transformation,
+                           .element = operand.stored(),
+                           .bound = static_cast<uint32_t>(which)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type::TransformationParts> Type::as_transformation() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::Transformation)
+        return none_value;
+    return TransformationParts{.operand = bound(*home, r.element),
+                               .which =
+                                   static_cast<TypeTransformation>(r.bound)};
 }
 
 Optional<Type::DependentNameParts> Type::as_dependent_name() const

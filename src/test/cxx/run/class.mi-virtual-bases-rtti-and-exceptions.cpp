@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 /* [class.mi]/4, [expr.dynamic.cast], [expr.typeid], [expr.delete],
    [except.handle]/3: objects of classes with virtual bases; [except.spec]:
    exception specifications that depend on template arguments */

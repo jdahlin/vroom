@@ -33,11 +33,12 @@ Symbol Lowering::noop_coroutine(Location at)
                           .addend = 0,
                           .size = 8,
                           .image_relative = false};
-    Symbol frame = back_end.defined_data(
+    /* (writable, as any coroutine's frame) */
+    Symbol frame = back_end.defined_contents(
         frame_name, strlen(frame_name), bytes.data(), bytes.size(), 8,
         CheckedSpan<const cc::RawRelocation>(relocations.data(),
                                              relocations.size()),
-        false, true);
+        false, ObjectLinkage::Internal);
     noop = NoopCoroutine{.frame = frame, .function = function, .at = at};
     return frame;
 }

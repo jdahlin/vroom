@@ -15,6 +15,7 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "literal-type.h"
 #include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -62,7 +63,6 @@ enum class Completeness : uint8_t {
     BoundedElement,
     Itself,
 };
-static bool is_literal(Type type);
 
 /* [class.prop]/2: a trivial class "has one or more eligible default
    constructors ..., all of which are trivial" ([ext:clang_type_traits] a
@@ -155,7 +155,7 @@ static bool is_literal(Class c)
 
 /* [basic.types]/10: void, a scalar, a reference, an array of literal type,
    a literal class */
-static bool is_literal(Type type)
+bool is_literal(Type type)
 {
     Type element = without_extents(type).element;
     if (auto c = element.as_class())

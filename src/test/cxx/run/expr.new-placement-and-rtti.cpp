@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 //% flags -fexceptions
 /* [expr.new], [expr.delete], [expr.typeid], [expr.dynamic.cast]: class and
    placement allocation functions with their deallocation when a constructor

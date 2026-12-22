@@ -174,7 +174,7 @@ void nest()
     }
 }
 struct N {
-    void *operator new(unsigned long, void *q, int) noexcept
+    void *operator new(decltype(sizeof 0), void *q, int) noexcept
     {
         return q;
     }

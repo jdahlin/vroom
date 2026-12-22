@@ -43,6 +43,8 @@ constexpr std::array binary_spellings{
         .op = BinaryOperator::NotEqual, .text = "!=", .precedence = 9},
     BinarySpelling{.op = BinaryOperator::BitAnd, .text = "&", .precedence = 10},
     BinarySpelling{.op = BinaryOperator::BitXor, .text = "^", .precedence = 11},
+    BinarySpelling{
+        .op = BinaryOperator::ThreeWay, .text = "<=>", .precedence = 7},
     BinarySpelling{.op = BinaryOperator::BitOr, .text = "|", .precedence = 12},
 };
 
@@ -365,8 +367,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         switch (e.written_cast()) {
         case WrittenCast::Static:
         case WrittenCast::Reinterpret:
+        case WrittenCast::Const:
             if (e.written_cast() == WrittenCast::Static)
                 out.append("static_cast<");
+            else if (e.written_cast() == WrittenCast::Const)
+                out.append("const_cast<");
             else
                 out.append("reinterpret_cast<");
             context.append_type(out, e.type());
@@ -610,6 +615,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         out.append("<dependent>");
+        return;
+    case ExpressionKind::OverloadSet:
+        if (e.overload_address())
+            out.append("&");
+        context.format(out, "{}", e.unresolved_name());
         return;
     /* clang: the template-id as written */
     case ExpressionKind::VariableTemplateId:

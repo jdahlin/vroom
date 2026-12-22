@@ -92,7 +92,8 @@ class BackEnd
     /* [dcl.inline]/6: an inline function of external linkage defined in
        this unit, as in every unit that uses it: weak, in a COMDAT group of
        its own ([abi:vague]) */
-    Symbol inline_function(const char *name, size_t length);
+    Symbol inline_function(const char *name, size_t length,
+                           bool internal = false);
     /* [temp.explicit]/2: an explicit instantiation definition's function:
        weak and in a COMDAT group as an inline one, but emitted whether
        used or not (clang's weak_odr, [abi:vague]) */
@@ -163,7 +164,7 @@ class BackEnd
     Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
-                        bool vague, bool internal = false, bool kept = false);
+                        ObjectLinkage linkage, bool kept = false);
     /* a variable of `size` bytes initialized with `bytes` and the addresses
        in `relocations` */
     Symbol defined_contents(const char *name, size_t length,

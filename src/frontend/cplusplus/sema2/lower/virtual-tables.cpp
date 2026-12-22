@@ -7,6 +7,7 @@
  */
 
 #include "lowering.h"
+#include "linkage.h"
 
 #include <array>
 #include <string.h>
@@ -75,7 +76,7 @@ Lowering::TableHome Lowering::table_home(Class c)
     OwnedBuffer name;
     Mangler mangler(context, name.get());
     mangler.type_name(c);
-    if (mangler.unit_local())
+    if (unit_local(c, mangler))
         return TableHome::Unit;
     Explicitly how = Explicitly::No;
     if (c.is_dynamic() && instantiated(c, how) &&
@@ -123,6 +124,15 @@ Symbol Lowering::entry_symbol(const VtableComponent &entry)
     return function_symbol(*entry.function);
 }
 
+ObjectLinkage Lowering::table_linkage(TableHome home)
+{
+    if (home == TableHome::Unit)
+        return ObjectLinkage::Internal;
+    if (home == TableHome::Vague)
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
+}
+
 /* the data of a virtual table group: a construction one when `asked` is
    ([abi:vtable-ctor]) */
 Symbol Lowering::vtable_data(const VtableRequest &asked,
@@ -159,11 +169,11 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
     Explicitly how = Explicitly::No;
     bool kept = !asked.construction() && instantiated(asked.of, how) &&
                 how == Explicitly::Instantiated;
-    return back_end.defined_data(
-        name.data(), name.size(), bytes.data(), size, 8,
-        CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                             relocations.size()),
-        home == TableHome::Vague, home == TableHome::Unit, kept);
+    return back_end.defined_data(name.data(), name.size(), bytes.data(), size,
+                                 8,
+                                 CheckedSpan<const cc::RawRelocation>(
+                                     relocations.data(), relocations.size()),
+                                 table_linkage(home), kept);
 }
 
 /* [abi:vague-vtable]: in the unit of the key function's definition, else
@@ -232,11 +242,11 @@ Symbol Lowering::vtt_symbol(Class c)
                                                      entry.point.offset));
         offset += 8;
     }
-    Symbol made = back_end.defined_data(
-        name.data(), name.size(), bytes.data(), size, 8,
-        CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                             relocations.size()),
-        home == TableHome::Vague, home == TableHome::Unit, true);
+    Symbol made =
+        back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
+                              CheckedSpan<const cc::RawRelocation>(
+                                  relocations.data(), relocations.size()),
+                              table_linkage(home), true);
     symbols_of(c).vtt = made;
     return made;
 }
@@ -333,8 +343,6 @@ Symbol Lowering::typeinfo_symbol(Class c)
         symbols_of(c).typeinfo = declared;
         return declared;
     }
-    bool vague = home == TableHome::Vague;
-    bool internal = home == TableHome::Unit;
     /* the name: the class's <type> */
     OwnedBuffer type_name;
     Mangler(context, type_name.get()).type_name(c);
@@ -345,9 +353,9 @@ Symbol Lowering::typeinfo_symbol(Class c)
     OwnedBuffer name_symbol;
     Mangler(context, name_symbol.get())
         .special_symbol(itanium::Terminal::TSTypeinfoName, c);
-    Symbol name_made =
-        back_end.defined_data(name_symbol.data(), name_symbol.size(),
-                              text.data(), text.size(), 1, {}, vague, internal);
+    Symbol name_made = back_end.defined_data(
+        name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
+        table_linkage(home));
     /* the type_info class's virtual table, defined by the C++ library */
     static constexpr std::array<const char *, 3> library_names = {
         "_ZTVN10__cxxabiv117__class_type_infoE",
@@ -397,7 +405,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              vague, internal);
+                              table_linkage(home));
     symbols_of(c).typeinfo = made;
     return made;
 }
@@ -544,7 +552,8 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
         mangler.implicit_member_symbol(c,
                                        itanium::Terminal::D1CompleteDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, name, mangler, emitted);
+    Symbol made =
+        variant_symbol(declared, unit_local(c, mangler), name, emitted);
     symbols_of(c).complete = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -571,7 +580,8 @@ Symbol Lowering::deleting_destructor(Class c)
         mangler.implicit_member_symbol(c,
                                        itanium::Terminal::D0DeletingDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, name, mangler, emitted);
+    Symbol made =
+        variant_symbol(declared, unit_local(c, mangler), name, emitted);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
@@ -599,7 +609,11 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
     Mangler mangler(context, name.get());
     mangler.thunk_symbol(target, *entry.of, variant, entry.thunk);
     bool emitted = false;
-    Symbol symbol = variant_symbol(target, name, mangler, emitted);
+    Declaration of = *entry.of;
+    if (target)
+        of = *target;
+    Symbol symbol =
+        variant_symbol(target, unit_local(of, mangler), name, emitted);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
 }

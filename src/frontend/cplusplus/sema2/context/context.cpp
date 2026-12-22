@@ -18,11 +18,6 @@
 namespace cplusplus::sema2
 {
 
-void Context::mark_right_first(Expression e)
-{
-    storage.expressions[e.index()].right_first = true;
-}
-
 void Context::mark_lowering_nonconstant(Expression e)
 {
     storage.expressions[e.index()].lowering_nonconstant = true;
@@ -166,6 +161,12 @@ Run<StatementIndex> Context::listed(CheckedSpan<const Statement> statements)
 Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 {
     return list(storage.variable_lists, variables);
+}
+
+Run<DeclarationIndex>
+Context::listed(CheckedSpan<const Declaration> declarations)
+{
+    return list(storage.variable_lists, declarations);
 }
 
 void Context::initialize_variable(Variable variable, Expression initializer)
@@ -320,11 +321,18 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
     Optional<ScopeIndex> enclosing;
     if (storage.scopes.size())
         enclosing = current.index();
+    /* [basic.link]/4: "An unnamed namespace or a namespace declared
+       directly or indirectly within an unnamed namespace has internal
+       linkage", and so has what they contain */
+    bool unnamed = enclosing && storage.scopes[*enclosing].unnamed;
+    if (kind == ScopeKind::Namespace && owner)
+        unnamed = unnamed || storage.declarations[*owner].name == Name(0);
     return storage.scopes.append({.owner = owner,
                                   .enclosing = enclosing,
                                   .kind = kind,
                                   .first = none_value,
-                                  .last = none_value});
+                                  .last = none_value,
+                                  .unnamed = unnamed});
 }
 
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
@@ -380,11 +388,47 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
     return made;
 }
 
+/* the entity `introduction` stands for is a class or enumeration */
+bool Context::names_type(DeclarationIndex introduction) const
+{
+    Declaration target =
+        LookupEntry(Declaration(storage, introduction)).target();
+    return target.as_class() || target.as_enumeration();
+}
+
+/* ... one whose name hides a class's or enumeration's */
+bool Context::hides_types(DeclarationIndex introduction) const
+{
+    Declaration target =
+        LookupEntry(Declaration(storage, introduction)).target();
+    if (auto t = target.as_template())
+        return t->templated() == DeclarationKind::Function;
+    return target.as_function() || target.as_variable() ||
+           target.as_data_member() || target.as_enumerator();
+}
+
 /* its name's chain in scope `in`: an overload set, or a declaration a
    later one hides */
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
     if (auto same = storage.names.first(in, name)) {
+        /* [basic.scope.hiding]/2: "A class name or enumeration name can be
+           hidden by the name of a variable, data member, function, or
+           enumerator declared in the same scope", in either order */
+        if (!(name == Name(0)) && names_type(*same) != names_type(made)) {
+            Storage::ScopeRecord &here = storage.scopes[in];
+            if (names_type(made) && hides_types(*same)) {
+                storage.declarations[made].same_name = here.hidden_types;
+                here.hidden_types = made;
+                return;
+            }
+            if (names_type(*same) && hides_types(made)) {
+                storage.declarations[*same].same_name = here.hidden_types;
+                here.hidden_types = *same;
+                storage.names.replace(in, name, made);
+                return;
+            }
+        }
         DeclarationIndex tail = *same;
         while (auto after = storage.declarations[tail].same_name)
             tail = *after;
@@ -395,7 +439,43 @@ void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 
 Declaration Context::declare_using(Location at, Declaration target)
 {
-    Name name = target.name();
+    return declare_using(at, target, target.name());
+}
+
+Declaration Context::declare_in_block(Location at, Declaration target)
+{
+    Declaration made = declare_using(at, target);
+    storage.declarations[made.index()].block_declaration = true;
+    return made;
+}
+
+void Context::nominate(Namespace nominated)
+{
+    Storage::ScopeRecord &here = storage.scopes[current.index()];
+    here.directives = storage.using_directives.append(
+        {.nominated = nominated.index(), .next = here.directives});
+}
+
+Namespace Context::next_directive(Optional<UsingDirectiveIndex> &cursor) const
+{
+    const UsingDirectiveRecord &d = storage.using_directives[*cursor];
+    cursor = d.next;
+    return {storage, d.nominated};
+}
+
+LookupResult Context::found_together(CheckedSpan<const Declaration> found)
+{
+    Run<DeclarationIndex> others{.first = storage.found_together.next()};
+    for (Declaration d : found)
+        if (!(d == found[0])) {
+            storage.found_together.append(d.index());
+            others.count++;
+        }
+    return {found[0], others};
+}
+
+Declaration Context::declare_using(Location at, Declaration target, Name name)
+{
     DeclarationIndex made = storage.declarations.append(
         {.name = name,
          .where = at,
@@ -536,8 +616,8 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                 static_cast<uint32_t>(parameter.type != parameters[i++]);
         return different == 0;
     };
-    Optional<Function> &first =
-        builtin_functions[static_cast<uint32_t>(builtin.id)];
+    auto row = static_cast<uint32_t>(&builtin - builtin_table.data());
+    Optional<Function> &first = builtin_functions[row];
     if (first && declared_as(*first))
         return *first;
     for (Function other : builtin_overloads)
@@ -545,6 +625,7 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
             return other;
     FunctionParameters list = parameters_start();
     list.non_throwing = builtin.nothrow;
+    list.variadic = builtin.most > parameters.size() && !builtin.custom_checked;
     for (Type parameter : parameters)
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
@@ -555,7 +636,9 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                                             constexpr_kind);
     storage
         .functions[storage.declarations[made.index()].detail.function_record()]
-        .builtin = builtin.id;
+        .builtin = static_cast<uint16_t>(row + 1);
+    if (builtin.noreturn_)
+        made.mark_noreturn(*this);
     if (!first)
         first = made;
     else
@@ -589,6 +672,29 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
         if (function && function->name() == name &&
             function->parameters() == parameters)
             return function;
+    }
+    return none_value;
+}
+
+Optional<Template> Context::hidden_template(Scope target, Name name) const
+{
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        auto t = Declaration(storage, *d).as_template();
+        if (t && t->templated() == DeclarationKind::Function &&
+            t->name() == name && t->pattern())
+            return t;
+    }
+    return none_value;
+}
+
+Optional<Variable> Context::hidden_variable(Scope target, Name name) const
+{
+    for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
+         d; d = storage.declarations[*d].next) {
+        auto variable = Declaration(storage, *d).as_variable();
+        if (variable && variable->name() == name && !variable->specialization())
+            return variable;
     }
     return none_value;
 }
@@ -1154,6 +1260,16 @@ void Context::name_for_linkage(Declaration unnamed, Name name)
     storage.declarations[unnamed.index()].name = name;
 }
 
+uint32_t Context::unit_number(Declaration unnamed) const
+{
+    uint32_t number = 0;
+    for (; number < unit_numbers.size(); number++)
+        if (unit_numbers[number] == unnamed.index())
+            return number;
+    unit_numbers.append(unnamed.index());
+    return number;
+}
+
 Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
@@ -1710,8 +1826,19 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});
-    if (inline_)
-        storage.scopes[current.index()].inline_namespaces = true;
+    /* (last of its scope's inline namespaces) */
+    if (inline_) {
+        auto last = current.first_inline_namespace();
+        while (last && last->next_inline())
+            last = last->next_inline();
+        if (last)
+            storage
+                .namespaces[storage.declarations[last->index()]
+                                .detail.namespace_record()]
+                .next_inline = declared;
+        else
+            storage.scopes[current.index()].inline_namespaces = declared;
+    }
     return {storage, declared};
 }
 

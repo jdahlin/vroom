@@ -8,6 +8,7 @@
  * emit/constant-data.cpp and vir-build/declarations.cpp.
  */
 #include "lowering.h"
+#include "linkage.h"
 #include "mangling.h"
 #include "../model/class.h"
 #include "../context/restore.h"
@@ -76,7 +77,7 @@ ObjectLinkage Lowering::object_linkage(Variable v)
 {
     if (v.is_thread_local())
         return ObjectLinkage::InternalThread;
-    if (v.has_internal_linkage())
+    if (has_local_symbol(v))
         return ObjectLinkage::Internal;
     if (v.explicitly() == Explicitly::Instantiated)
         return ObjectLinkage::Instantiated;
@@ -112,7 +113,26 @@ void Lowering::variable(Variable v)
        made when it is read) */
     if (!v.is_defined() || v.binding() || symbols[v.index()])
         return;
+    /* (one of this unit alone gets its object where it is used, unless
+       making it runs code) */
+    if (has_local_symbol(v) && constant_object(v))
+        return;
     namespace_object(v);
+}
+
+/* `v`'s object needs no code run at start or exit */
+bool Lowering::constant_object(Variable v)
+{
+    if (v.constant_state() == ConstantState::Constant)
+        return true;
+    if (!trivially_destructible(v.type()))
+        return false;
+    auto initializer = v.initializer();
+    if (!initializer)
+        return trivially_default_constructible(v.type());
+    return constant(*initializer) ||
+           initialization.initialize_variable(v, *initializer).status ==
+               EvaluationStatus::Value;
 }
 
 /* the object of `v`, and its initialization or destruction by the code
@@ -401,11 +421,12 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
             earlier++;
     static_locals.append(v.name());
     OwnedBuffer name;
+    Mangler mangler(context, name.get());
     if (lowered)
-        Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
+        mangler.local_symbol(*lowered, v, earlier);
     /* ([abi:vague]: an inline function's or a specialization's is one
-       object in the program) */
-    bool shared = lowered && !lowered->has_internal_linkage() &&
+       object in the program, unless its name is this unit's alone) */
+    bool shared = lowered && !unit_local(*lowered, mangler) &&
                   (made_where_used(*lowered) ||
                    lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;
@@ -491,15 +512,16 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
     if (v.storage_duration() != StorageDuration::Static)
         return none_value;
     if (!v.is_defined()) {
-        auto layout = context.layout(v.type());
-        /* ([dcl.array]/6: an array of unknown bound, of no size here) */
-        if (auto array = v.type().as_array(); !layout && array) {
-            if (auto element = context.layout(array->element()))
-                layout =
-                    ObjectLayout{.size = 0, .alignment = element->alignment};
-        }
-        if (!layout)
+        /* (an array of unknown bound: its size is its definition's) */
+        Type object = v.type();
+        if (auto array = object.as_array(); array && !array->has_bound())
+            object = array->element();
+        auto layout = context.layout(object);
+        if (!layout) {
+            context.not_yet(v.where(), "basic.types",
+                            "the address of an object of incomplete type");
             return none_value;
+        }
         OwnedBuffer name;
         Mangler(context, name.get()).symbol(v);
         symbols[v.index()] = back_end.declared_bytes(

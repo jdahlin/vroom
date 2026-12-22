@@ -23,7 +23,7 @@ static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
    member initializers and the initializers of inline variables
    (closures_written_in()).  (A lambda-expression's function call operator
    is inline.) */
-bool Context::closure_numbered(Closure closure) const
+bool Context::closure_numbered(Closure closure)
 {
     auto context = closure.context();
     if (!context)
@@ -41,14 +41,14 @@ bool Context::closure_numbered(Closure closure) const
    first written */
 uint32_t Context::unit_closure_number(Closure closure) const
 {
-    unit_numbers.resize_zeroed(storage.closures.next());
-    UnitNumbers &own = unit_numbers[closure.index()];
+    closure_numbers.resize_zeroed(storage.closures.next());
+    UnitNumbers &own = closure_numbers[closure.index()];
     if (own.number)
         return own.number - 1;
     uint32_t *count = &namespace_closures;
     if (closure.context())
-        count =
-            &unit_numbers[first_in_context(storage, closure.index())].counted;
+        count = &closure_numbers[first_in_context(storage, closure.index())]
+                     .counted;
     own.number = ++*count;
     /* (namespace scope's numbers count every one) */
     if (closure.context())

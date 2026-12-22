@@ -27,7 +27,7 @@ template <class T> int outer(T t) { auto g = [t](auto u) { return t + u; }; auto
 template <class T> struct V { T m; int go(T k) { auto f = [this, k](auto x) { return m + k + x; }; auto g = [=, *this](auto x) { return m - x; }; return (int)f(1) * 10 + (int)g(2L); } };
 int main() {
   auto add = [](auto a, auto b) { return a + b; };
-  P("add", add(1, 2), sizeof(add(1, 2L)));
+  P("add", add(1, 2), sizeof(add(1, 2LL)));
   int k = 4;
   auto cap = [k](auto a) { return a * k; }; auto ref = [&](auto a) { k += a; return k; };
   P("cap", cap(3), (int)cap(2L)); P("ref", ref(3), (int)ref(2L));

@@ -14,6 +14,11 @@ class type_info {
 extern "C" {
 extern const void *const _ZTVN10__cxxabiv117__class_type_infoE[4] = {};
 extern const void *const _ZTVN10__cxxabiv120__si_class_type_infoE[4] = {};
+/* (of a null *p: none here) */
+void __cxa_bad_typeid()
+{
+    __builtin_trap();
+}
 }
 struct A {
     virtual ~A() {}

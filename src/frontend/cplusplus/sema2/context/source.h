@@ -101,6 +101,10 @@ class SourceReader
     }
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
+    SourcePosition position(SourceLocation at) const;
+    /* where the #include of the place's file is (0: it was not included) */
+    SourceLocation included_from(Location at) const;
+    SourceLocation included_from(SourceLocation at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
@@ -150,6 +154,9 @@ class SourceReader
        decoded, appended to `out` */
     void characters(StringUnits units, common::Buffer *out) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
+    /* the payload __builtin_nan's string gives, an integer as strtoull
+       reads it; none: another string, the C library's to read */
+    Optional<uint64_t> nan_payload(StringUnits units) const;
     /* an ordinary string-literal's characters as a name (an asm label's,
        a section's); none for another literal, or one with a null
        character or longer than a symbol may be here */
@@ -179,6 +186,8 @@ class SourceReader
        implementation-defined signed integer type": long, or long long
        where long is narrower than 64 bits (Windows) */
     FundamentalType difference_type() const;
+    /* [cstdint.syn]: the target's uint64_t */
+    FundamentalType uint64_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
        targets have them); none for void, _BitInt and the va_list types that

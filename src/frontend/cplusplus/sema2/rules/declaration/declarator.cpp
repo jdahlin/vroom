@@ -15,9 +15,11 @@
  *
  * ([dcl.meaning] is the meaning of a declarator)
  */
+#include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../../syntax/lambda-expression.h"
 #include "../template/templates.h"
+#include "../../context/evaluation/evaluator.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
@@ -512,10 +514,19 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (auto inner = element.as_array();
-        inner && !inner->has_bound() && !inner->is_variable())
+    if (auto inner = element.as_array(); inner && !inner->has_bound() &&
+                                         !inner->has_dependent_bound() &&
+                                         !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
+    /* [class.abstract]/2: no object of an abstract class is an element */
+    SyntaxElement at = bracket;
+    if (declared)
+        at = declared;
+    if (Checked checked = not_abstract(context, context.location(at), element,
+                                       AbstractUse::ArrayElement);
+        !checked)
+        return checked.failure();
     if (!bound)
         return context.array_of(element, Optional<uint32_t>());
     /* [dcl.array]/1: N is "a converted constant expression of type
@@ -1122,6 +1133,12 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
+    /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`) */
+    if (SyntaxElement object = syntax::explicit_object(written))
+        return context.ill_formed(object, "dcl.fct",
+                                  "explicit object parameters are "
+                                  "incompatible with C++ standards before "
+                                  "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
     /* [dcl.spec.auto]/2: "The auto type-specifier ... of a
@@ -1273,6 +1290,21 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
     context.warning(context.location(bound), "vla-cxx-extension",
                     "variable length arrays in C++ are a Clang extension");
     InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
+    /* [ext:clang_vla] at namespace scope the bound's folded value makes it
+       an array after all, with clang's warning */
+    if (scope == ScopeKind::Namespace) {
+        Evaluator folding(context, EvaluationPurpose::Folding);
+        EvaluationResult folded = folding.evaluate(prvalue);
+        bool is_value = folded.status == EvaluationStatus::Value;
+        uint64_t n = folded.value;
+        if (is_value && n > 0 && n <= INT32_MAX) {
+            context.warning(context.location(declared), "gnu-folding-constant",
+                            "variable length array folded to constant array "
+                            "as an extension");
+            return context.array_of(
+                element, Optional<uint32_t>(static_cast<uint32_t>(n)));
+        }
+    }
     context.coroutine.variable_length = context.location(bound);
     /* the bound as std::size_t */
     Expression size =

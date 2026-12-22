@@ -24,6 +24,13 @@ class Namespace : public Declaration
     Scope members() const;
     /* [namespace.def]/5: an inline namespace */
     bool is_inline() const;
+    /* the next inline namespace of its enclosing namespace */
+    Optional<Namespace> next_inline() const;
+    /* [namespace.unnamed]/1 */
+    bool is_unnamed() const
+    {
+        return name() == Name(0);
+    }
 };
 
 } // namespace cplusplus::sema2

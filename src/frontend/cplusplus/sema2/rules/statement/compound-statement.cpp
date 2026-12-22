@@ -16,7 +16,11 @@ static bool keeps_going(syntax::Statement s)
 {
     return ExpressionStatement::accepts(s.kind()) ||
            SimpleDeclaration::accepts(s.kind()) ||
-           LabeledStatement::accepts(s.kind()) || TryBlock::accepts(s.kind());
+           LabeledStatement::accepts(s.kind()) ||
+           IterationStatement::accepts(s.kind()) ||
+           SelectionStatement::accepts(s.kind()) ||
+           syntax::CompoundStatement::accepts(s.kind()) ||
+           TryBlock::accepts(s.kind());
 }
 
 /* [stmt.block]/1: "A compound statement (also known as a block) groups a
@@ -30,6 +34,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
     Optional<Failed> failed;
+    Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
     if (value)
         last = syntax::last_expression_statement(written);
@@ -39,6 +44,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         auto analysed = statement(s);
         if (!analysed && analysed.failure().why == Failure::Diagnosed) {
             failed = analysed.failure();
+            previous = none_value;
             if (!keeps_going(s))
                 break;
             if (SimpleDeclaration::accepts(s.kind()))
@@ -48,6 +54,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
+        previous = *analysed;
     }
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
@@ -55,6 +62,11 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         /* (for the errors of the jumps to the labels it has) */
         if (of_function)
             (void)check_jumps(false);
+        /* (a switch's body, whose end the switch does not check now) */
+        Optional<Scope> outer = context.scope().enclosing();
+        if (previous && outer && context.nesting.switch_outer &&
+            outer->enclosing() == context.nesting.switch_outer)
+            (void)fallthrough_not_last(*previous);
         return *failed;
     }
     if (context.binary_count() != operators)

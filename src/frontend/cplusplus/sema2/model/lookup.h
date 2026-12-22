@@ -35,8 +35,12 @@ class LookupEntry
     /* [namespace.udecl]/1, [enum.udecl]/2: a using-declaration's */
     bool is_using() const
     {
-        return introduction().kind() == DeclarationKind::Using;
+        return introduction().kind() == DeclarationKind::Using &&
+               !is_block_declaration();
     }
+    /* [basic.link]/6: a block-scope declaration of a function or extern
+       variable, whose entity is a member of the enclosing namespace */
+    bool is_block_declaration() const;
     /* the scope it was found in (the introduction's, not the target's) */
     Scope scope() const
     {
@@ -69,13 +73,17 @@ class LookupResult
       private:
         friend class LookupResult;
         Iterator(const Storage *home, Optional<DeclarationIndex> at,
-                 Optional<DeclarationIndex> bound)
-            : home(home), at(at), bound(bound)
+                 Optional<DeclarationIndex> bound,
+                 Run<DeclarationIndex> rest = {}, bool listed = false)
+            : home(home), at(at), bound(bound), rest(rest), listed(listed)
         {
         }
         const Storage *home{};
         Optional<DeclarationIndex> at;
         Optional<DeclarationIndex> bound;
+        /* (of declarations of several namespaces: those after `at`) */
+        Run<DeclarationIndex> rest;
+        bool listed = false;
     };
     /* nothing found */
     LookupResult() : found(none_value)
@@ -129,11 +137,19 @@ class LookupResult
     explicit LookupResult(Optional<Declaration> found) : found(found)
     {
     }
+    /* [namespace.udir]/6, [namespace.qual]/2: declarations found in more
+       than one namespace, listed: the first, then `others` */
+    LookupResult(Declaration first, Run<DeclarationIndex> others)
+        : found(first), others(others), several(true)
+    {
+    }
     LookupResult(Declaration found, DeclarationIndex bound)
         : found(found), bound(bound)
     {
     }
     Optional<Declaration> found;
+    Run<DeclarationIndex> others;
+    bool several = false;
     Optional<DeclarationIndex> bound;
     Optional<Declaration> naming_;
     bool injected = false;

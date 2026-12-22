@@ -140,9 +140,11 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
 }
 
 void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                             bool variadic, bool member,
-                             AbiSignature &out) const
+                             bool variadic, bool member, AbiSignature &out,
+                             uint32_t named) const
 {
+    /* [expr.call]/12: `parameters` past the first `named` are a call's
+       arguments passed through the ellipsis */
     out.has_result = !returns.is_void();
     out.result_passed = !out.has_result || passed_as(returns, true, out.result);
     if (out.has_result && out.result.aggregate)
@@ -162,27 +164,39 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     }
     if (!out.parameters_passed)
         return;
+    uint32_t i = 0;
     for (const Passed &p : out.parameters) {
+        bool unnamed = i++ >= named;
         if (p.by_address)
-            out.signature.parameter(Scalar::Ptr);
+            out.signature.parameter(Scalar::Ptr, unnamed);
         else if (p.aggregate)
-            out.signature.parameter(p.passing);
+            out.signature.parameter(p.passing, unnamed);
         else
-            out.signature.parameter(p.scalar);
+            out.signature.parameter(p.scalar, unnamed);
     }
+}
+
+/* (SPEC-vir.md 6.8: slots whose proposed places overlap may share bytes) */
+Value Lowering::block_slot(uint64_t size, uint32_t alignment,
+                           FunctionBuilder &b)
+{
+    uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
+    block_bytes = at + size;
+    return b.slot(size, alignment, static_cast<int64_t>(at));
 }
 
 Value Lowering::object_slot(Variable v, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(v.type());
-    return b.slot(layout.size,
-                  std::max(layout.alignment, v.symbol_attributes().alignment));
+    return block_slot(
+        layout.size,
+        std::max(layout.alignment, v.symbol_attributes().alignment), b);
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
-    return b.slot(layout.size, layout.alignment);
+    return block_slot(layout.size, layout.alignment, b);
 }
 
 /* [dcl.init]/17.6.1: "If the initializer is a prvalue and the

@@ -11,7 +11,10 @@
  *         = delete ;
  */
 #include "coroutine-definition.h"
+#include "../class/defaulted-comparison.h"
+#include "../class/abstract-classes.h"
 #include "declarations.h"
+#include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
 #include "../template/templates.h"
@@ -132,6 +135,17 @@ Analysed<Function> DeclarationRules::function_definition(
                                "a function definition whose declarator "
                                "declares no function");
 
+    /* [temp.mem]/1: "A template can be declared within a class or class
+       template; such a template is called a member template", defined
+       outside it with a head of its own */
+    if (head)
+        for (Declaration d :
+             context.lookup_in(context.scope(), declared_name(meaning->id)))
+            if (d.as_template())
+                return context.not_yet(meaning->id, "temp.mem",
+                                       "a member template defined outside its "
+                                       "class");
+
     /* the function, perhaps declared before */
     Optional<Declaration> last = context.scope().last();
     auto function = function_declaration(*meaning, meaning->type, specifiers);
@@ -162,6 +176,11 @@ Analysed<Function> DeclarationRules::function_definition(
     EnteredScope in_head(context, named);
     Restore<Optional<Location>> defining(definition_at,
                                          context.location(meaning->id));
+    /* [class.compare.default]/1: a comparison operator function of a class
+       it is a member or friend of, defaulted after its first declaration */
+    if (written.function_body().defaulted() &&
+        ComparisonRules::is_comparison(function->name()))
+        return defaulted_comparison(*function);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class() && !head)
         return defaulted_after_declaration(written.function_body(), *function,
@@ -171,6 +190,16 @@ Analysed<Function> DeclarationRules::function_definition(
                               meaning->parameters, *function);
     if (!body)
         return body.failure();
+    /* [temp.expl.spec]/7: a member of an explicitly specialized class,
+       defined out of it as a member of a normal class: emitted whatever
+       uses it */
+    bool specialized = false;
+    for (Optional<Scope> s = target; s && s->kind() == ScopeKind::Class;
+         s = s->enclosing())
+        specialized = specialized || s->owner()->as_class()->explicitly() ==
+                                         Explicitly::Specialized;
+    if (specialized && !function->is_inline())
+        Specializations(context).explicitly(*function, Explicitly::Specialized);
     return *function;
 }
 
@@ -189,6 +218,24 @@ Checked DeclarationRules::parameters_complete(Function function)
         return context.ill_formed(parameter.where, "dcl.fct.def.general",
                                   "a parameter of an incomplete type");
     }
+    return done;
+}
+
+/* ... or abstract (a declaration that is no definition may name one) */
+Checked DeclarationRules::signature_not_abstract(Context &context,
+                                                 Function function)
+{
+    if (Checked checked =
+            not_abstract(context, function.where(), function.return_type(),
+                         AbstractUse::Return);
+        !checked)
+        return checked;
+    for (Parameter parameter : function.parameters())
+        if (Checked checked =
+                not_abstract(context, parameter.where, parameter.type,
+                             AbstractUse::Parameter);
+            !checked)
+            return checked;
     return done;
 }
 
@@ -239,6 +286,76 @@ static Optional<Class> destroyed_class(Type type)
     while (auto array = type.as_array())
         type = array->element();
     return type.as_class();
+}
+
+/* [dcl.constexpr]/5: the class has a constexpr destructor: declared so, or
+   an implicit one of a class whose subobjects' are */
+static bool constexpr_destructor(Class c)
+{
+    if (!c.has_nontrivial_destructor())
+        return true;
+    if (auto declared = c.destructor())
+        return declared->constexpr_kind() != ConstexprKind::None;
+    bool all = true;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = destroyed_class(member->type()))
+                all = all && constexpr_destructor(*inner);
+    for (BaseClass base : c.bases())
+        all = all && constexpr_destructor(base.base);
+    return all;
+}
+
+/* [dcl.constexpr]/3: "if the function is a constructor or destructor, its
+   class shall not have any virtual base classes" (clang's words) */
+static Checked no_virtual_bases(Context &context, Function defined)
+{
+    bool constructor = defined.is_constructor();
+    if (defined.constexpr_kind() == ConstexprKind::None ||
+        !(constructor || defined.name().is_destructor()) ||
+        !defined.object_class()->has_virtual_bases())
+        return done;
+    const char *what = "member function";
+    if (constructor)
+        what = "constructor";
+    return context.ill_formed(defined.where(), "dcl.constexpr",
+                              "constexpr {} not allowed in struct with "
+                              "virtual base class",
+                              what);
+}
+
+/* [dcl.constexpr]/5: a constexpr destructor's class has subobjects of
+   classes with constexpr destructors only (clang's words) */
+static Checked constexpr_subobjects(Context &context, Function destructor)
+{
+    Class c = *destructor.object_class();
+    if (destructor.constexpr_kind() == ConstexprKind::None)
+        return done;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = destroyed_class(member->type());
+                inner && !constexpr_destructor(*inner)) {
+                Failed failed = context.ill_formed(
+                    destructor.where(), "dcl.constexpr",
+                    "destructor cannot be declared constexpr because data "
+                    "member '{}' does not have a constexpr destructor",
+                    member->name());
+                context.note(member->where(), "data member '{}' declared here",
+                             member->name());
+                return failed;
+            }
+    for (BaseClass base : c.bases())
+        if (!constexpr_destructor(base.base)) {
+            Failed failed = context.ill_formed(
+                destructor.where(), "dcl.constexpr",
+                "destructor cannot be declared constexpr because base class "
+                "'{}' does not have a constexpr destructor",
+                base.base);
+            context.note(base.where, "base class '{}' declared here",
+                         base.base);
+            return failed;
+        }
+    return done;
 }
 
 Checked DeclarationRules::subobject_destructors(Class c)
@@ -305,6 +422,13 @@ Analysed<Function>
 DeclarationRules::defaulted_definition(syntax::FunctionBody written,
                                        Function function, Class of)
 {
+    if (ComparisonRules::is_comparison(function.name())) {
+        if (Checked declared =
+                ComparisonRules(context, of).declared(function, of);
+            !declared)
+            return declared.failure();
+        return function;
+    }
     ParameterList parameters = function.parameters();
     bool one = parameters.size() == 1 && !parameters.variadic();
     Optional<ReferenceType> parameter;
@@ -326,6 +450,47 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
     return function;
 }
 
+/* [class.compare.default]/1, [dcl.fct.def.default]/5: "defined at the point
+   where it is explicitly defaulted; if such a function is implicitly
+   defined as deleted, the program is ill-formed" */
+Analysed<Function> DeclarationRules::defaulted_comparison(Function function)
+{
+    Optional<Class> of = function.object_class();
+    for (Parameter parameter : function.parameters()) {
+        Type type = parameter.type;
+        if (auto reference = type.as_reference())
+            type = reference->referred();
+        if (!of)
+            of = type.as_class();
+    }
+    if (!of)
+        return context.ill_formed(function.where(), "class.compare.default",
+                                  "invalid parameter type for non-member "
+                                  "defaulted comparison operator; expected "
+                                  "class or reference to a constant class");
+    if (Checked complete = TemplateRules(context).complete(*of); !complete)
+        return complete.failure();
+    bool friend_ = static_cast<bool>(function.member_of());
+    for (Optional<FriendIndex> f = of->first_friend(); f;)
+        if (context.next_friend(f) == Declaration(function))
+            friend_ = true;
+    if (!friend_ || !of->is_defined())
+        return context.ill_formed(function.where(), "class.compare.default",
+                                  "a defaulted comparison operator is not a "
+                                  "friend of '{}'",
+                                  *of);
+    ComparisonRules comparison(context, *of);
+    if (Checked declared = comparison.declared(function, *of, false); !declared)
+        return declared.failure();
+    if (Checked defined = comparison.define(function, *of); !defined)
+        return defined.failure();
+    if (function.is_deleted())
+        return context.ill_formed(function.where(), "dcl.fct.def.default",
+                                  "defaulting this comparison operator would "
+                                  "delete it after its first declaration");
+    return function;
+}
+
 /* [dcl.fct.def.default]/5: "A user-provided explicitly-defaulted function
    (i.e., explicitly defaulted after its first declaration) is defined at
    the point where it is explicitly defaulted; if such a function is
@@ -336,7 +501,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                                               FunctionParameters parameters)
 {
     Class of = *function.object_class();
-    if (Type::of_class(of).is_dependent())
+    if (of.is_pattern())
         return context.not_yet(written, "dcl.fct.def.default",
                                "a member of a class template defaulted after "
                                "its first declaration");
@@ -383,11 +548,21 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (written.unparsed())
         return context.not_yet(written, "class.mem",
                                "a member function's body");
+    if (defined)
+        if (Checked checked = signature_not_abstract(context, *defined);
+            !checked)
+            return checked.failure();
     /* [class.dtor]/14, /15: a destructor invokes its members' and bases'
        destructors, which are accessible from it */
     if (defined && defined->name().is_destructor())
         if (Checked checked = subobject_destructors(*defined->object_class());
             !checked)
+            return checked.failure();
+    if (defined && defined->name().is_destructor())
+        if (Checked checked = constexpr_subobjects(context, *defined); !checked)
+            return checked.failure();
+    if (defined)
+        if (Checked checked = no_virtual_bases(context, *defined); !checked)
             return checked.failure();
     bool constructor = defined && defined->is_constructor();
     /* [class.base.init]/1: "In the definition of a constructor for a
