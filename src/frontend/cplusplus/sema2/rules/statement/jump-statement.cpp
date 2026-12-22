@@ -119,6 +119,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
                                   "type void in a function that does not "
                                   "return void");
     }
+    /* [temp.res]: a type-dependent operand's type may be void */
+    if (returns.is_void() && value->is_type_dependent())
+        return new (context) ReturnNode(at, *value);
     /* "A return statement with any other operand shall be used only in a
        function whose return type is not cv void" */
     if (returns.is_void())

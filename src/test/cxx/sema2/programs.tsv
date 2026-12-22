@@ -2420,6 +2420,7 @@ sema2-excluded-from-explicit-instantiation	compiles
 sema2-explicit-arguments-many-templates	compiles
 sema2-explicit-instantiation-members	compiles
 sema2-explicit-instantiation	compiles
+sema2-explicit-list-element	compiles
 sema2-explicit-specialization-members	compiles
 sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles

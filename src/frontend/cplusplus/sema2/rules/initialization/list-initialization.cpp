@@ -316,6 +316,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
        is reference-related to E, the object or reference is initialized
        from that element ...; if a narrowing conversion (see below) is
        required to convert the element to T, the program is ill-formed." */
+    /* (direct-initialization of a direct-list-initialization: an explicit
+       conversion function converts too) */
+    Restore<bool> directly(direct, !copy);
     return list_element(destination, *single);
 }
 
