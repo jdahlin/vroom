@@ -10,6 +10,7 @@
  *         = default ;
  *         = delete ;
  */
+#include "coroutine-definition.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
@@ -218,6 +219,25 @@ Checked DeclarationRules::parameters_complete(Function function)
                                   "a parameter of an incomplete type");
     }
     return done;
+}
+
+/* [dcl.fct.def.general]/2: "The type of a parameter or the return type for a
+   function definition shall not be a (possibly cv-qualified) class type that
+   is incomplete ..."; clang's words */
+Checked DeclarationRules::return_type_complete(Context &context,
+                                               Function function)
+{
+    Type type = function.return_type();
+    if (!type.as_class() || type.is_dependent())
+        return done;
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made;
+    if (type.is_complete())
+        return done;
+    return context.ill_formed(function.where(), "dcl.fct.def.general",
+                              "incomplete result type '{}' in function "
+                              "definition",
+                              type);
 }
 
 /* ... or abstract (a declaration that is no definition may name one) */
@@ -548,6 +568,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (written.unparsed())
         return context.not_yet(written, "class.mem",
                                "a member function's body");
+    /* (the body is analysed all the same, for its own errors) */
+    if (defined)
+        (void)return_type_complete(context, *defined);
     if (defined)
         if (Checked checked = signature_not_abstract(context, *defined);
             !checked)
@@ -564,8 +587,6 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (defined)
         if (Checked checked = no_virtual_bases(context, *defined); !checked)
             return checked.failure();
-    if (written.try_handlers())
-        return context.not_yet(written, "except.pre", "a function-try-block");
     if (defined) {
         SymbolAttributes by_pragma;
         by_pragma.target = context.target_features(
@@ -576,8 +597,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [class.base.init]/1: "In the definition of a constructor for a
        class, initializers for direct and virtual base class subobjects and
        non-static data members can be specified by a ctor-initializer" */
-    if (written.ctor_initializer() && !constructor)
-        return context.ill_formed(written.ctor_initializer(), "class.base.init",
+    SyntaxElement initializers = written.any_ctor_initializer();
+    if (initializers && !constructor)
+        return context.ill_formed(initializers, "class.base.init",
                                   "only constructors take base initializers");
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
@@ -587,22 +609,39 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
     if (constructor)
-        if (Checked initialized =
-                ctor_initializer(*defined, written.ctor_initializer());
+        if (Checked initialized = ctor_initializer(*defined, initializers);
             !initialized)
             return initialized.failure();
     StatementRules statements(context);
+    ScopeEntry entry = ScopeEntry::Free;
+    if (written.try_handlers())
+        entry = ScopeEntry::Try;
     auto body = statements.compound_statement(
-        syntax::CompoundStatement(written.compound_statement()));
+        syntax::CompoundStatement(written.any_compound_statement()), false,
+        entry);
+    /* [except.pre]/4: the handlers of a function-try-block, in the scope of
+       the parameters ([except.handle]/11) */
+    if (SyntaxElement handlers = written.try_handlers(); handlers && body) {
+        Restore<bool> of_constructor(context.nesting.constructor_handler,
+                                     constructor);
+        body = statements.guarded(context.location(written), *body, handlers);
+    }
+    /* (one without a return statement is defined all the same) */
+    bool returns = true;
+    if (defined)
+        returns = static_cast<bool>(
+            constexpr_result(Function(*defined), static_cast<bool>(body)));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
         if (Checked deduced = finish_return_deduction(f); !deduced)
             return deduced.failure();
+        if (Checked checked = CoroutineRules::finish(context, f); !checked)
+            return checked.failure();
         SpecialMemberRules(context).prepare_calls(f);
         f.define(context, *body, parameters, parameter_scope);
-        if (f.constexpr_kind() == ConstexprKind::Constexpr &&
+        if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
             (!f.object_class() || f.is_constructor()) && !f.specialization() &&
             f.definition_parameters().begin() ==
                 f.definition_parameters().end())
@@ -612,6 +651,29 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                 return checked.failure();
     }
     return body;
+}
+
+/* [dcl.constexpr]/6: "if no argument values exist such that an invocation of
+   the function ... could be an evaluated subexpression of a core constant
+   expression", no diagnostic required: flowing off the end of a function
+   that returns a value ([stmt.return]/2), which clang diagnoses where no
+   return statement is written.  Of a body with errors only a coroutine's
+   says so: the others' may be in the return statement */
+Checked DeclarationRules::constexpr_result(Function f, bool complete)
+{
+    if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
+        Declaration(f).name().is_destructor() || f.return_type().is_void() ||
+        f.return_type().is_dependent() ||
+        f.declared_return_type().has_placeholder() || context.coroutine.returns)
+        return done;
+    auto coroutine = context.coroutine.failed;
+    if (!complete && !(coroutine && coroutine->why == Failure::Diagnosed))
+        return done;
+    const char *kind = "constexpr";
+    if (f.constexpr_kind() == ConstexprKind::Consteval)
+        kind = "consteval";
+    return context.ill_formed(f.where(), "dcl.constexpr",
+                              "no return statement in {} function", kind);
 }
 
 } // namespace cplusplus::sema2

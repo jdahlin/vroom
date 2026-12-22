@@ -17,13 +17,14 @@ namespace cplusplus::sema2
 struct Analysis::State {
     State(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
           int errfd, bool statistics)
-        : tree(tree), tokens(tokens), syntax(tree, tokens, parser),
-          errfd(errfd), statistics(statistics), context(tokens, errfd),
-          declarations(context)
+        : tree(tree), tokens(tokens), parser(parser),
+          syntax(tree, tokens, parser), errfd(errfd), statistics(statistics),
+          context(tokens, errfd), declarations(context)
     {
     }
     const SyntaxTree &tree;
     TokenStream &tokens;
+    const Parser &parser;
     /* the tree is complete when the analysis is made: its arrays no
        longer move */
     SyntaxContext syntax;
@@ -57,6 +58,11 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     Measurement analysis(s.statistics);
     s.declarations.translation_unit(
         syntax::TranslationUnit(SyntaxRef(s.tree.root)));
+    if (auto unread = s.parser.unread_attribute)
+        s.context.not_yet(SyntaxElement::from_token(*unread),
+                          "dcl.attr.grammar",
+                          "the arguments of an attribute the parser passes "
+                          "over");
     analysis.stop();
     if (s.statistics)
         s.context.print_statistics(s.errfd, analysis);

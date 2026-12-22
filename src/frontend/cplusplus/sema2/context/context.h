@@ -67,6 +67,8 @@ class EnumerationCompletion
 struct ConstructedClass {
     Class class_;
     Location at;
+    /* (false: only by new-expressions so far) */
+    bool destroyed = true;
 };
 
 class Context : public Diagnostics
@@ -262,6 +264,11 @@ class Context : public Diagnostics
     struct Nesting {
         uint32_t loops = 0;
         uint32_t breakable = 0;
+        /* [except.handle]/13: in a handler of a constructor's
+           function-try-block */
+        bool constructor_handler = false;
+        /* [expr.await]/2: in a handler, where nothing awaits */
+        bool handler = false;
         /* [expr.const]/13: in an immediate function context ([ext:clang_later_edition_features]
            if consteval) */
         bool immediate = false;
@@ -282,6 +289,22 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [dcl.fct.def.coroutine]: of the function whose body is analysed */
+    struct Coroutine {
+        /* its promise type and h's std::coroutine_handle<P>, once a
+           co_await, co_yield or co_return is met */
+        Optional<Class> promise, handle;
+        /* why it can be no coroutine: reported once */
+        Optional<Failed> failed;
+        /* its first return statement and variable length array, which a
+           coroutine shall not have */
+        Optional<Location> returns, variable_length;
+        /* ... and the first of its label_addresses */
+        uint32_t first_label_address = 0;
+    };
+    Coroutine coroutine;
+    /* [ext:gnu_labels_as_values]: each && of the functions being analysed */
+    OwnedArray<Location> label_addresses;
     /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
        read in the class granting friendship: the region it names, whose
        names come first */
@@ -352,14 +375,28 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
+    /* [basic.stc.dynamic]/2: which of the global allocation and
+       deallocation functions are declared implicitly so far (Aligned: those
+       with a std::align_val_t parameter too) */
+    enum class AllocationDeclared : uint8_t { None, Plain, Aligned };
+    AllocationDeclared allocation_declared = AllocationDeclared::None;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
     /* [basic.scope.param]/1: the names of the parameters of the function
        whose trailing requires-clause is read (ParameterNames) */
     OwnedArray<Name> parameter_names;
+    /* (the first so many are of a declarator around the function whose body
+       is read: a lambda-expression's in a default argument) */
+    uint32_t outside_parameter_names = 0;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* ... or a substitution of one is under way: the declarations met are
+       the specialization's, no longer the template's */
+    bool instantiating = false;
+    /* [temp.res]/8: a template's definition is being analysed, whose types
+       and names may depend on its parameters */
+    bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
@@ -602,7 +639,7 @@ class Context : public Diagnostics
     bool mark_copies_declared(Class c);
     void set_nontrivial_for_calls(Class c, bool nontrivial);
     void set_plain(Class c, bool plain);
-    void mark_constructed(Class c, Location at);
+    void mark_constructed(Class c, Location at, bool destroyed = true);
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -783,6 +820,86 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [expr.prim.lambda]: the lambda-expression whose function call operator
+       is being analysed (the innermost: `outer` the one it is in) */
+    struct LambdaBody {
+        Class closure;
+        /* its operator(), a generic lambda's pattern, once declared */
+        Optional<Function> call;
+        Optional<LambdaBody &> outer;
+        /* the function the outermost one is in (none: an initializer) */
+        Optional<Function> enclosing;
+        Location introducer;
+        /* [expr.prim.lambda.capture]/1: its capture-default */
+        CaptureDefault capture_default = CaptureDefault::None;
+        /* the lambda-expression is a template's: each instantiation
+           converts what its captures are initialized with */
+        bool in_template = false;
+        /* declared constexpr: its operator() is so whatever its body */
+        bool constexpr_ = false;
+        /* where its names of constants begin in `constant_names` */
+        uint32_t constants = 0;
+    };
+    Optional<LambdaBody &> lambda_body;
+    /* ... when the function being analysed is its operator() (not one
+       instantiated within) */
+    Optional<LambdaBody &> active_lambda() const
+    {
+        if (!lambda_body || !function_ || !lambda_body->call ||
+            !(Declaration(*function_) == Declaration(*lambda_body->call)))
+            return none_value;
+        return lambda_body;
+    }
+    /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
+       usable in constant expressions: whether each is an odr-use, which
+       captures the variable, is known at the end of its body */
+    struct ConstantName {
+        Expression name;
+        /* the lvalue-to-rvalue conversion is applied to it, or to a member
+           of it */
+        bool value_read = false;
+    };
+    OwnedArray<ConstantName> constant_names;
+    /* ... `value_read` of those from `first` on set by the expressions made
+       since `from` */
+    void find_value_reads(ExpressionIndex from, uint32_t first);
+    /* the index the next expression will have */
+    ExpressionIndex next_expression() const;
+    /* [expr.prim.lambda.closure]/1: the closure type of a
+       lambda-expression at `at`, a class of the current scope, written in
+       `enclosing` */
+    Class declare_closure(Location at, Optional<Function> enclosing);
+    /* ... its operator() (a function, or a template) */
+    void closure_call_operator(Closure closure, Declaration call);
+    /* [impl.clang]: `invoker`, the static __invoke of a generic one, is
+       named as the operator()'s specialization `call` is */
+    void closure_invoker(Function invoker, Function call);
+    void closure_written_captures(Closure closure, CaptureDefault by);
+    /* ... of the pattern's lambda-expression `pattern`, instantiated */
+    void closure_pattern(Closure closure, Closure pattern);
+    /* [expr.prim.lambda.capture]/10: its next capture */
+    void add_capture(Closure closure, const Capture &capture);
+    /* [abi:closure-types]: the closure types made since `first`, in no
+       function, are written in the initializer of `entity`, or in the
+       default argument of its parameter `parameter` places from the last */
+    ClosureIndex next_closure() const;
+    void closures_written_in(ClosureIndex first, Declaration entity,
+                             uint32_t parameter);
+    /* [abi:closure-types]: whether its name is by its place and signature
+       (else it is unique to the translation unit) */
+    static bool closure_numbered(Closure closure);
+    /* ... else its number in the unit, taken when first asked */
+    uint32_t unit_closure_number(Closure closure) const;
+    struct UnitNumbers {
+        /* its own, 1 the first (0: not named yet); of the first closure of
+           a function, how many of the function's have one */
+        uint32_t number, counted;
+    };
+    /* (by closure; the back end's, asked of a finished analysis) */
+    mutable Table<ClosureIndex, UnitNumbers> closure_numbers;
+    mutable uint32_t namespace_closures = 0;
+    /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
+    void name_captured(Expression e, Expression as);
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
@@ -1037,18 +1154,23 @@ class FunctionScope
     {
     }
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
-                  Optional<Function> function, ParameterList names)
+                  Optional<Function> function, ParameterList written)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
+          coroutine(context.coroutine,
+                    {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
+          names(context.outside_parameter_names,
+                context.parameter_names.size()),
           entered(context)
     {
-        context.enter_function(return_type, parameters, names);
+        context.enter_function(return_type, parameters, written);
         context.function_ = function;
     }
     ~FunctionScope()
     {
+        entered.label_addresses.resize(entered.coroutine.first_label_address);
         entered.pending_jumps.resize(entered.first_jump);
         entered.function_labels.resize(entered.first_label);
     }
@@ -1061,7 +1183,8 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
-    Restore<uint32_t> jumps, labels;
+    Restore<Context::Coroutine> coroutine;
+    Restore<uint32_t> jumps, labels, names;
     Context &entered;
 };
 

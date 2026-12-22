@@ -350,7 +350,10 @@ class Evaluator
                                ConstantAddress object, bool reference);
 
     /* ---- objects (class-object.cpp) ---- */
-    /* a new object of `type` on the stack */
+    /* a new object of `type` on the stack; one of a class with a virtual
+       base class is none of a constant expression */
+    static bool has_virtual_base(Type type);
+    [[gnu::cold]] Evaluated virtual_base_object(Expression init);
     Evaluated make(Location at, Type type,
                    Optional<DeclarationIndex> name = none_value);
     bool initialize(ConstantAddress place, Type type, Expression init,

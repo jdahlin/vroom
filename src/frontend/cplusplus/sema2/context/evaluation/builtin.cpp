@@ -319,8 +319,13 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
 Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
 {
     switch (builtin) {
-    /* (these have side effects no constant expression has) */
+    /* (these have side effects or operands no constant expression has) */
     case BuiltinId::Alloca:
+    case BuiltinId::CoroutineResume:
+    case BuiltinId::CoroutineDestroy:
+    case BuiltinId::CoroutineDone:
+    case BuiltinId::CoroutinePromise:
+    case BuiltinId::CoroutineNoop:
     case BuiltinId::MemSet:
         return violated(Violation::NonConstexprCall, call, call.called());
     /* __builtin_expect's value is its first argument, both evaluated */

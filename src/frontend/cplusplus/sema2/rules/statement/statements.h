@@ -21,7 +21,8 @@ class StatementRules
     /* (`value`: of a statement expression, whose value its last
        statement is) */
     Analysed<Statement> compound_statement(syntax::CompoundStatement written,
-                                           bool value = false);
+                                           bool value = false,
+                                           ScopeEntry entry = ScopeEntry::Free);
     /* [stmt.if]/2: a constexpr if's value, and the statement it is */
     Analysed<bool> constexpr_if_value(Expression condition);
     Statement constexpr_if_taken(Location at, Optional<Statement> init,
@@ -48,7 +49,8 @@ class StatementRules
     Analysed<Label> placed_label(Name name, Location at);
     Statement jump_to(Location at, Label to);
     Analysed<Statement> jump_through(Location at, Expression target);
-    Checked check_jumps();
+    /* `complete`: every labeled statement was analysed */
+    Checked check_jumps(bool complete);
     /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
     Analysed<Statement> assume(Location at, Expression operand, bool gnu);
     /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `parts`, the
@@ -56,7 +58,24 @@ class StatementRules
     Analysed<Statement> assembly(Location at, const AssemblyForm &form,
                                  const ScratchFrame<AssemblyPart> &parts);
 
+    /* [except.pre]/1: the handlers of `handler_seq` for `body`, a
+       try-block's or a function-try-block's */
+    Analysed<Statement> guarded(Location at, Statement body,
+                                SyntaxElement handler_seq);
+
+    /* [except.handle]/1: what a handler catches (none: ...), a dependent
+       type as written, and the variable it declares */
+    struct Caught {
+        Optional<Type> type;
+        Optional<Variable> variable;
+    };
+    Analysed<Caught> caught(Location at, Type type, Optional<Name> name);
+
   private:
+    Variable caught_variable(Location at, Name name, Type type);
+    /* [except.pre] (rules/exception/try-block.cpp) */
+    Analysed<Statement> try_block(TryBlock written);
+    Analysed<Statement> handler(syntax::Handler written, bool last);
     Checked jump_allowed(const Context::PendingJump &jump, Label to);
     Analysed<Statement> identifier_label(LabeledStatement written,
                                          const syntax::LabelKind &parts);

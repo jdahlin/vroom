@@ -171,13 +171,13 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
    template-parameter-list ([temp.pre])" (a function's later ones not
    yet) */
 Checked
-DeclarationRules::head_constraints(syntax::TemplateHead written,
+DeclarationRules::head_constraints(TemplateParameterList list,
+                                   RequiresClause clause,
                                    ScratchFrame<TemplateParameter> &parameters,
                                    TemplateConstraints &constraints)
 {
     uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
+    for (syntax::TemplateParameter p : list.template_parameters()) {
         TemplateParameter parameter = parameters[i++];
         if (!TypeParameter::accepts(p.kind()))
             continue;
@@ -201,7 +201,6 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
         if (Checked joined = conjoin(constraints, *constraint); !joined)
             return joined;
     }
-    RequiresClause clause = written.requires_clause();
     if (!clause)
         return done;
     auto constraint =

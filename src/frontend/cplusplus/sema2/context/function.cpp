@@ -66,6 +66,13 @@ void Function::mark_noreturn(Context &context)
     record.noreturn_ = true;
 }
 
+void Function::mark_coroutine(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.coroutine = true;
+    record.constexpr_kind = ConstexprKind::None;
+}
+
 void Function::mark_nonnull(Context &context)
 {
     auto &record = mutable_record(context);

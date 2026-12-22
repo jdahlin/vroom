@@ -405,16 +405,23 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
 
 /* P2564R3, a defect report clang applies to C++20: "An
    immediate-escalating function" is, of the model's, one instantiated from
-   a constexpr template; an immediate-escalating expression in it makes it
+   a constexpr template or a lambda's call operator; an immediate-escalating expression in it makes it
    an immediate function, whose own invocations must be constant */
 bool ConstantExpressionRules::escalates(Optional<Function> enclosing)
 {
-    if (!enclosing || enclosing->constexpr_kind() != ConstexprKind::Constexpr)
+    if (!enclosing)
+        return false;
+    /* "the call operator of a lambda that is not declared with the consteval
+       specifier" */
+    auto owner = enclosing->member_of();
+    bool lambda = owner && owner->is_closure();
+    if (!lambda && enclosing->constexpr_kind() != ConstexprKind::Constexpr)
         return false;
     /* (the template itself: its specializations are asked) */
     if (enclosing->scope().is_templated())
         return true;
-    if (!enclosing->specialization() && !enclosing->instantiated_from())
+    if (!lambda && !enclosing->specialization() &&
+        !enclosing->instantiated_from())
         return false;
     Function escalated = *enclosing;
     escalated.mark_immediate(context);

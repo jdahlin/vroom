@@ -23,6 +23,7 @@ enum class ClassKey : uint8_t {
 };
 
 class Class;
+class Closure;
 
 /* [class.derived]/2: a direct base class of a class, its access
    ([class.access.base]) and its offset ([abi:class-types]) */
@@ -112,6 +113,10 @@ class Class : public Declaration
     }
     /* [class.mem]/1: the region of its member-specification */
     Scope members() const;
+    /* [expr.prim.lambda.closure]/1: the lambda-expression's record, of a
+       closure type (closure.h) */
+    Optional<Closure> closure() const;
+    bool is_closure() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/1: a specialization's: the class its definition was

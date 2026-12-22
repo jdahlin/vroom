@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "lambda.h"
 #include "../declaration/declarations.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
@@ -415,7 +416,12 @@ Expression ExpressionRules::to_member_class(Expression object,
    of the function-definition, member-declarator, or declarator." */
 Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
-    Optional<Type> object = this_object();
+    auto pointer = LambdaRules(context).this_pointer(at);
+    if (!pointer)
+        return pointer.failure();
+    if (*pointer)
+        return **pointer;
+    Optional<Type> object = context.declarator_object();
     if (!object)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
@@ -425,7 +431,14 @@ Analysed<Expression> ExpressionRules::this_expression(Location at)
 
 Optional<Type> ExpressionRules::this_object()
 {
-    if (auto function = context.enclosing_function()) {
+    /* (within a lambda-expression, of the member function it is in) */
+    Optional<Function> function = context.enclosing_function();
+    if (auto lambda = context.active_lambda()) {
+        while (lambda->outer)
+            lambda = lambda->outer;
+        function = lambda->enclosing;
+    }
+    if (function) {
         auto in = function->object_class();
         if (!in)
             return none_value;
@@ -441,7 +454,11 @@ bool ExpressionRules::implies_object(Declaration member)
     Optional<Class> class_;
     if (auto object = this_object())
         class_ = object->as_class();
-    Class of = *member.scope().owner()->as_class();
+    /* (a member function template's, the class its scope is in) */
+    Scope in = member.scope();
+    if (in.is_template_parameters())
+        in = *in.enclosing();
+    Class of = *in.owner()->as_class();
     /* ([class.union.anon]/1: of the anonymous union, or a class it is in) */
     for (auto holder = of.anonymous_object();
          holder && holder->as_data_member() && !(class_ && *class_ == of);
@@ -468,10 +485,15 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
     if (!implies_object(member)) {
-        if (context.unevaluated && !member.as_function())
-            return context.not_yet(at, "expr.prim.id",
-                                   "a non-static data member named without "
-                                   "an object in an unevaluated operand");
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand": of an
+           object that is never evaluated */
+        if (context.unevaluated && member.as_data_member()) {
+            Type object = Type::of_class(*member.scope().owner()->as_class());
+            return new (context) Indirection(
+                at, new (context) ThisPointer(at, context.pointer_to(object)),
+                object);
+        }
         if (member.as_function())
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "

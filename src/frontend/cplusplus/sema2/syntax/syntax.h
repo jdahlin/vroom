@@ -31,9 +31,11 @@ using cplusplus::Declarator;
 using cplusplus::DeclSpecifierSeq;
 using cplusplus::DefiningTypeId;
 using cplusplus::ElaboratedClassSpecifier;
+using cplusplus::ExceptionDeclaration;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
+using cplusplus::Handler;
 using cplusplus::InitializerList;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
@@ -759,13 +761,15 @@ TypeSpecifierSeq conversion_type_parts(ConversionFunctionId id, Out *out)
 
 /* [over.oper]/1: the operator an operator-function-id names, by its
    primary spelling: the punctuator after `operator` (the first of `()`
-   and `[]`); none for new, delete and co_await */
+   and `[]`; Count: the keyword co_await); none for new and delete */
 inline Optional<PreprocessingOpOrPunc>
 operator_function_operator(OperatorFunctionId id)
 {
     SyntaxElement token = id[1];
     if (!token || !token.is_token())
         return none_value;
+    if (token.is(StandardKeyword::CoAwait))
+        return PreprocessingOpOrPunc::Count;
     for (uint32_t i = 0;
          i < static_cast<uint32_t>(PreprocessingOpOrPunc::Count); i++) {
         auto op = static_cast<PreprocessingOpOrPunc>(i);
@@ -773,6 +777,23 @@ operator_function_operator(OperatorFunctionId id)
             return preprocessing_op_or_punc_primary(op);
     }
     return none_value;
+}
+
+/* [over.oper]/1: operator new, delete, new[] or delete[] (none: another
+   operator's) */
+struct AllocationFunctionWords {
+    bool delete_ = false;
+    bool array = false;
+};
+inline Optional<AllocationFunctionWords>
+allocation_function_words(OperatorFunctionId id)
+{
+    SyntaxElement word = id[1];
+    if (!word.is(StandardKeyword::New) && !word.is(StandardKeyword::Delete))
+        return none_value;
+    return AllocationFunctionWords{
+        .delete_ = word.is(StandardKeyword::Delete),
+        .array = id[2].is(PreprocessingOpOrPunc::LeftBracket)};
 }
 
 /* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
@@ -786,6 +807,67 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     if (!id || id.is_token() || !DestructorTypeId::accepts(id.kind()))
         return {};
     return {id};
+}
+
+/* [except.pre]/1: a handler-seq's handlers, in order (one handler alone is
+   the node itself) */
+template <class Frame> void handlers(SyntaxElement seq, Frame *out)
+{
+    if (seq.is(SyntaxKind::Handler)) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement one : SyntaxRef(seq).elements())
+        out->append(one);
+}
+/* ... an exception-declaration that is an ellipsis */
+inline bool catches_all(ExceptionDeclaration written)
+{
+    return !written.type_specifier_seq();
+}
+
+/* [expr.await]/1, [expr.yield]: the operand after co_await or co_yield */
+inline SyntaxElement awaited_operand(AwaitExpression written)
+{
+    return written[1];
+}
+inline SyntaxElement yielded_operand(YieldExpression written)
+{
+    return written[1];
+}
+
+/* [stmt.return.coroutine]/1: a coroutine-return-statement's operand ({}
+   without one) */
+inline SyntaxElement co_returned_operand(CoroutineReturnStatement written)
+{
+    if (SyntaxRef(written).size() != 3)
+        return {};
+    return written[1];
+}
+
+/* [expr.throw]/1: a throw-expression's operand ({} without one) */
+inline SyntaxElement thrown_operand(ThrowExpression written)
+{
+    return written[1];
+}
+
+/* [expr.prim.id.dtor]/1: the type named after the ~ of a member access's
+   destructor name, and the nested-name-specifier before it (`type` empty:
+   the member is no destructor's name) */
+struct DestructorName {
+    SyntaxElement type;
+    NestedNameSpecifier qualifier;
+};
+inline DestructorName destructor_name(SyntaxElement member)
+{
+    DestructorName name{};
+    DestructorTypeId id = destructor_declarator_id(member);
+    if (!id)
+        return name;
+    name.type = id[1];
+    if (QualifiedId::accepts(member.kind()))
+        name.qualifier = QualifiedId(member).nested_name_specifier();
+    return name;
 }
 
 /* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
@@ -2181,6 +2263,18 @@ inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
     for (SyntaxElement e : written.elements())
         if (e.is(PreprocessingOpOrPunc::Ampersand) ||
             e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            return e;
+    return {};
+}
+
+/* a function declarator's dynamic-exception-specification (of C++14), {}
+   without one */
+inline SyntaxElement
+dynamic_exception_specification(ParametersAndQualifiers written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() &&
+            e.kind() == SyntaxKind::DynamicExceptionSpecification)
             return e;
     return {};
 }

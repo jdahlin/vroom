@@ -13,6 +13,7 @@
 #include "declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -25,6 +26,7 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
                                              FunctionParameters &list,
                                              bool declares)
 {
+    list.noexcept_written = true;
     if (!syntax::is_noexcept_specifier(written))
         return context.not_yet(written, "except.spec",
                                "a dynamic-exception-specification");
@@ -46,7 +48,10 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
         pending_exceptions->append({.specification = *list.exception,
                                     .argument = argument,
                                     .parameters = region,
-                                    .object = object});
+                                    .object = object,
+                                    .id = {},
+                                    .earlier = none_value,
+                                    .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);
@@ -118,6 +123,10 @@ void DeclarationRules::deferred_exceptions(
         else
             known.state = failed_exception(found.failure());
         context.set_exception_specification(pending.specification, known);
+        if (pending.earlier)
+            (void)same_exception_specification(
+                pending.id, *pending.earlier,
+                context.parameter_list(pending.later));
     }
 }
 

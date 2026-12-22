@@ -190,9 +190,10 @@ Analysed<Expression> ExpressionRules::offset_of(Location at,
             Class::BaseSubobjects found =
                 derived.find_base(*e.type().as_class());
             if (found.virtual_base)
-                return context.not_yet(at, "ext:gnu_offsetof",
-                                       "offsetof of a member of a virtual "
-                                       "base class");
+                return context.ill_formed(
+                    at, "ext:gnu_offsetof",
+                    "invalid application of 'offsetof' to a field of a "
+                    "virtual base");
             offset += found.first_offset;
             e = e.operand();
             continue;

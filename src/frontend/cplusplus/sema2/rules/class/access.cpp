@@ -428,6 +428,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         effective = *access;
     /* (clang: a constructor is called, not named) */
     Optional<Failed> reported;
+    if (declaration.as_function())
+        context.deleted_chosen();
     if (declaration.name().is_constructor())
         reported = context.ill_formed(at, "class.access",
                                       "calling a {} constructor of class '{}'",
@@ -512,6 +514,9 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
+    if (!context.unevaluated &&
+        (what == Destroyed::Variable || what == Destroyed::Temporary))
+        context.mark_constructed(c, context.location(at));
     if (!c.has_restricted_destructor())
         return done;
     if (destruction(context, c).subobject_deleted) {

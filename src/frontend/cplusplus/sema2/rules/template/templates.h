@@ -92,6 +92,7 @@ struct FunctionSignature {
 class TemplateRules
 {
     friend struct PartialOrder;
+    friend class LambdaRules;
 
   public:
     explicit TemplateRules(Context &context) : context(context)
@@ -112,9 +113,11 @@ class TemplateRules
     bool more_specialized_conversion(Template a, Template b);
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
-       arguments deduced from the declaration's types (none: no match) */
+       arguments deduced from the declaration's types (none: no match; no
+       `returns`: of any return type) */
     Analysed<Optional<Function>>
-    declared_specialization(Template of, Type returns, ParameterList declared,
+    declared_specialization(Template of, Optional<Type> returns,
+                            ParameterList declared,
                             CheckedSpan<const TemplateArgument> specified,
                             Optional<SpecializationDeclared> own = {});
     /* [temp.deduct.funcaddr]/1: the specialization of `of` whose type is
@@ -256,6 +259,9 @@ class TemplateRules
        those of the ones around it, added to `substitution` (false: of no
        such class) */
     bool enclose(Template of, Substitution &substitution);
+    /* ... of a closure type in a template's instantiation: the arguments of
+       the templates it is in, and its captures (closure-type.cpp) */
+    bool enclose(Closure closure, Substitution &substitution);
     /* ... the arguments `made`, a class template specialization or a
        member class of one, was instantiated with */
     bool enclose(Class made, Substitution &substitution);
@@ -314,6 +320,8 @@ class TemplateRules
                                 Class made);
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
+                             Function pattern);
+    Checked substituted_body(Substitution &substitution, Function used,
                              Function pattern);
     /* [temp.deduct.partial]/3.2: the return type of the conversion function
        template `a` is at least as specialized as `b`'s */
@@ -375,18 +383,21 @@ class Substitution
        is reported) */
     Substitution(Context &context, Location at, uint16_t depth,
                  CheckedSpan<const TemplateArgument> arguments)
-        : context(context), point(at), depth(depth), arguments(arguments)
+        : context(context), instantiating(context.instantiating, true),
+          point(at), depth(depth), arguments(arguments)
     {
     }
     Substitution(Context &context, Location at, uint16_t depth,
                  Specialization arguments)
-        : context(context), point(at), depth(depth), arguments(arguments)
+        : context(context), instantiating(context.instantiating, true),
+          point(at), depth(depth), arguments(arguments)
     {
     }
     /* (of no arguments of its own: a member of a class template
        specialization, whose arguments enclose adds) */
     Substitution(Context &context, Location at)
-        : context(context), point(at), depth(UINT16_MAX)
+        : context(context), instantiating(context.instantiating, true),
+          point(at), depth(UINT16_MAX)
     {
     }
     Substitution(const Substitution &) = delete;
@@ -445,11 +456,12 @@ class Substitution
     void enclosing(uint16_t outer_depth,
                    CheckedSpan<const TemplateArgument> outer_arguments)
     {
-        levels.append({.depth = outer_depth,
-                       .first = outers.size(),
-                       .count = outer_arguments.size()});
+        uint32_t first = outers.size();
         for (TemplateArgument argument : outer_arguments)
             outers.append(argument);
+        levels.append({.depth = outer_depth,
+                       .first = first,
+                       .count = outer_arguments.size()});
     }
     /* the argument of the parameter at `position` (none: a parameter
        this substitution leaves) */
@@ -486,6 +498,7 @@ class Substitution
 
   private:
     Context &context;
+    Restore<bool> instantiating;
     Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
@@ -493,11 +506,18 @@ class Substitution
         Declaration from, to;
     };
     OwnedArray<Binding> bindings;
-    /* (a member class template's: its own and its enclosing classes') */
+    /* (a member class template's: its own and its enclosing classes'; and
+       the closure types of the lambda-expressions in its body) */
     struct Current {
         Class from, to;
     };
     OwnedArray<Current> currents;
+    /* (an assignment's right operand, which the value it stores has in it:
+       one evaluation, so one expression in the instance too) */
+    struct SharedOperand {
+        Expression from, to;
+    };
+    Optional<SharedOperand> shared;
     /* (the enclosing templates' arguments, one after another) */
     struct Level {
         uint16_t depth;
@@ -512,6 +532,15 @@ class Substitution
     Analysed<Expression> dependent(Expression pattern,
                                    const ScratchFrame<Expression> &operands);
     Analysed<Expression> condition(Expression pattern);
+    /* (apart from expression(), whose frame each nested instantiation has on
+       the stack) */
+    [[gnu::noinline]] Analysed<Expression>
+    variable_template_id(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression>
+    statement_expression(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> type_identity(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
     Analysed<Expression> member_call(Expression callee, Class pattern,
@@ -539,6 +568,7 @@ class Substitution
        error trapped, [temp.deduct]/8) */
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
+    Analysed<Expression> dependent_new(Expression pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,
                                                ScopeEntry entry);

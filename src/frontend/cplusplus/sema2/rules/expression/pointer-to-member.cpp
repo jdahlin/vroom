@@ -473,7 +473,7 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
           from->member_type().unqualified() ==
               to.member_type().unqualified()))) {
         if (Checked checked =
-                initialization.base_conversion(at, *derived, *base);
+                initialization.member_base_conversion(at, *derived, *base);
             !checked)
             return checked.failure();
         return new (context) ConversionExpression(

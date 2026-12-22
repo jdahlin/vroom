@@ -161,22 +161,22 @@ static Optional<Type> placeholder_part(Context &context, Type p, Type a)
 
 /* [dcl.type.auto.deduct]/4: "T' is obtained by substituting the deduced
    U into P" */
-static Type replaced(Context &context, Location at, Type p, Type u)
+Type with_placeholder(Context &context, Location at, Type p, Type u)
 {
     if (p.is_placeholder())
         return context.qualified(u, p.qualifiers());
     if (!p.has_placeholder())
         return p;
     if (auto pointer = p.as_pointer())
-        return context.qualified(
-            context.pointer_to(replaced(context, at, pointer->pointee(), u)),
-            p.qualifiers());
+        return context.qualified(context.pointer_to(with_placeholder(
+                                     context, at, pointer->pointee(), u)),
+                                 p.qualifiers());
     if (auto reference = p.as_reference())
         return context.reference_to(
-            replaced(context, at, reference->referred(), u),
+            with_placeholder(context, at, reference->referred(), u),
             reference->is_lvalue());
     if (auto array = p.as_array()) {
-        Type element = replaced(context, at, array->element(), u);
+        Type element = with_placeholder(context, at, array->element(), u);
         if (array->has_bound())
             return context.array_of(element, array->bound());
         if (array->has_dependent_bound())
@@ -188,7 +188,7 @@ static Type replaced(Context &context, Location at, Type p, Type u)
         return context.qualified(
             context.member_pointer_to(
                 member->class_type(),
-                replaced(context, at, member->member_type(), u)),
+                with_placeholder(context, at, member->member_type(), u)),
             p.qualifiers());
     FunctionType function = *p.as_function_type();
     FunctionParameters list = context.parameters_start();
@@ -200,7 +200,7 @@ static Type replaced(Context &context, Location at, Type p, Type u)
         context.add_parameter(
             list, {.type = parameter, .where = at, .name = none_value});
     Type made = context.function_type(
-        replaced(context, at, function.return_type(), u), list);
+        with_placeholder(context, at, function.return_type(), u), list);
     context.drop_parameters(list);
     return made;
 }
@@ -405,7 +405,8 @@ DeclarationRules::deduced_type(Location at, Optional<Name> variable,
         if (!u)
             return not_deduced(at, variable, declared, initial);
         return Deduction{.replacement = *u,
-                         .completed = replaced(context, at, declared, *u)};
+                         .completed =
+                             with_placeholder(context, at, declared, *u)};
     }
     /* [temp.deduct.call]/4.2: "The transformed A can be another pointer
        ... type that can be converted to the deduced A via a function
@@ -417,7 +418,7 @@ DeclarationRules::deduced_type(Location at, Optional<Name> variable,
     if (!u)
         return not_deduced(at, variable, declared, initial);
     return Deduction{.replacement = *u,
-                     .completed = replaced(context, at, declared, *u)};
+                     .completed = with_placeholder(context, at, declared, *u)};
 }
 
 /* [dcl.type.auto.deduct]/6: "the immediately-declared constraint
@@ -466,6 +467,9 @@ Analysed<Type> DeclarationRules::deduce_return(Function f, Location at,
         completed = deduced->completed;
     } else if (declared.is_placeholder()) {
         completed = completed.qualified(declared.qualifiers());
+    } else if (operand && declared.as_reference() && f.has_undeduced_return()) {
+        return context.ill_formed(f.where(), "dcl.ref",
+                                  "cannot form a reference to 'void'");
     } else if (!declared.is_decltype_auto()) {
         /* /2: "If E is ... or an operand of type void, T shall be either
            decltype(auto) or cv auto" */

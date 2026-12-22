@@ -40,7 +40,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        scope */
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
-    if (!default_arguments(written.template_head(), &parameters))
+    if (!default_arguments(written.template_head().template_parameter_list(),
+                           &parameters))
         return;
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
@@ -108,7 +109,8 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
         return none_value;
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
-    if (!default_arguments(written.template_head(), &parameters))
+    if (!default_arguments(written.template_head().template_parameter_list(),
+                           &parameters))
         return none_value;
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
@@ -409,10 +411,22 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
             if (Checked made = explicitly_instantiated_member(*v, definition);
                 !made)
                 return made.failure();
+        Optional<Declaration> from = member.instantiated_from();
+        /* [temp.explicit]/11: "is also an explicit instantiation of the same
+           kind (declaration or definition) of each of its members" */
+        if (auto nested = member.as_class();
+            nested && from && from->as_class() &&
+            from->as_class()->is_defined() &&
+            nested->explicitly() != Explicitly::Specialized) {
+            if (Checked made =
+                    explicitly_instantiated_class(*nested, at, definition);
+                !made)
+                return made.failure();
+            continue;
+        }
         auto f = member.as_function();
         if (!f || f->explicitly() == Explicitly::Specialized)
             continue;
-        Optional<Declaration> from = member.instantiated_from();
         if (!from || !from->as_function() || !from->as_function()->body())
             continue;
         if (!definition) {
@@ -428,6 +442,12 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
             return defined.failure();
         }
     }
+    Explicitly declared = Explicitly::InstantiatedElsewhere;
+    if (definition)
+        declared = Explicitly::Instantiated;
+    if (c.explicitly() != Explicitly::Specialized &&
+        c.explicitly() != Explicitly::Instantiated)
+        published.explicitly(c, declared);
     return done;
 }
 
@@ -560,8 +580,9 @@ Checked DeclarationRules::explicitly_instantiated_function(
    being read: its depth the template-heads enclosing it (each a region of
    template parameters, [temp.local]/6), its index the parameters before
    it */
-static TemplateParameterPosition
-next_position(Scope current, const ScratchFrame<TemplateParameter> &parameters)
+TemplateParameterPosition
+next_template_position(Scope current,
+                       const ScratchFrame<TemplateParameter> &parameters)
 {
     uint16_t depth = 0;
     for (Optional<Scope> s = current; s; s = s->enclosing())
@@ -604,12 +625,11 @@ DeclarationRules::template_head(syntax::TemplateHead written,
    in the parameters' scope, for each use to substitute the arguments
    before it into ([temp.deduct]/5) */
 Checked
-DeclarationRules::default_arguments(syntax::TemplateHead written,
+DeclarationRules::default_arguments(TemplateParameterList written,
                                     ScratchFrame<TemplateParameter> *parameters)
 {
     uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
+    for (syntax::TemplateParameter p : written.template_parameters()) {
         TemplateParameter parameter = (*parameters)[i];
         uint32_t obliged = context.obligations.size();
         Checked analysed = p.visit(Overloaded{
@@ -693,13 +713,13 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
         return context.not_yet(written, "temp.param",
                                "a template template-parameter");
     }
-    TemplateParameter parameter{.kind = TemplateParameterKind::Type,
-                                .name = none_value,
-                                .where = context.location(written),
-                                .position =
-                                    next_position(context.scope(), *parameters),
-                                .pack = false,
-                                .default_argument = none_value};
+    TemplateParameter parameter{
+        .kind = TemplateParameterKind::Type,
+        .name = none_value,
+        .where = context.location(written),
+        .position = next_template_position(context.scope(), *parameters),
+        .pack = false,
+        .default_argument = none_value};
     syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
     parameter.pack = parts.pack;
     if (parts.identifier) {
@@ -737,7 +757,7 @@ Checked DeclarationRules::non_type_parameter(
        ([temp.param]/7: a scalar type is one): any fundamental type but
        void */
     TemplateParameterPosition position =
-        next_position(context.scope(), *parameters);
+        next_template_position(context.scope(), *parameters);
     /* [basic.scope.pdecl]/12: "The point of declaration for a template
        parameter is immediately after its complete template-parameter":
        the earlier ones are named in its type (template <class T, T v>) */
@@ -1627,7 +1647,7 @@ Equivalence DeclarationRules::equivalent_function_template(
         return Equivalence::Different;
     Function f = *pattern->as_function();
     Equivalence signatures = TemplateRules(context).equivalent(
-        FunctionSignature{.returns = f.return_type(),
+        FunctionSignature{.returns = f.declared_return_type(),
                           .parameters = f.parameters(),
                           .constraints = earlier.constraints()},
         FunctionSignature{.returns = meaning.type,

@@ -1,7 +1,6 @@
 sema2-anonymous-members-ill-formed.cpp:4:44: error: invalid use of non-static data member 'a' [class.mfct.non-static]
 sema2-anonymous-members-ill-formed.cpp:5:44: error: invalid use of non-static data member 'c' [class.mfct.non-static]
 sema2-anonymous-members-ill-formed.cpp:6:42: error: no member named 'e' in 'C::(anonymous struct at sema2-anonymous-members-ill-formed.cpp:6:19)' [expr.ref]
-sema2-anonymous-members-ill-formed.cpp:6:60: error: -fsema2 does not analyse a non-static data member named without an object in an unevaluated operand yet [expr.prim.id]
 sema2-anonymous-members-ill-formed.cpp:7:72: error: call to non-static member function without an object argument [class.mfct.non-static]
 sema2-anonymous-members-ill-formed.cpp:8:38: error: invalid use of non-static data member 'e' [class.mfct.non-static]
 sema2-anonymous-members-ill-formed.cpp:11:17: error: cannot bind class type 'R' because it has an anonymous union member [dcl.struct.bind]

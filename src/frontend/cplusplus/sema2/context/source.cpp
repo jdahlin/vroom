@@ -67,6 +67,8 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 #include "../../lexer/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
+    if (op == PreprocessingOpOrPunc::Count)
+        return "operator co_await";
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         return "operator()";
     if (op == PreprocessingOpOrPunc::LeftBracket)
@@ -76,10 +78,31 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 
 const char *SourceReader::spelling(Name name, size_t *length) const
 {
+    if (name.is_conversion()) {
+        const char *text = "operator";
+        *length = strlen(text);
+        return text;
+    }
+    if (name.is_allocation()) {
+        const char *text = "operator new";
+        if (name.is_deallocation() && name.is_array_allocation())
+            text = "operator delete[]";
+        else if (name.is_deallocation())
+            text = "operator delete";
+        else if (name.is_array_allocation())
+            text = "operator new[]";
+        *length = strlen(text);
+        return text;
+    }
     if (name.is_operator()) {
         const char *text = operator_spelling(name.operator_token());
         *length = strlen(text);
         return text;
+    }
+    /* (the member of a closure type a capture makes has no name) */
+    if (name == Name(0)) {
+        *length = 0;
+        return "";
     }
     /* (the type is the function's: Diagnostics::append_function_name) */
     if (name.is_conversion()) {
@@ -160,12 +183,12 @@ Location SourceReader::last_location(SyntaxRef written) const
 
 /* a token's spelling without the __ before and after it ([lex.name]/3
    reserves such names to the implementation), into `out` */
-static size_t unreserved_spelling(TokenStream &tokens, SyntaxElement token,
+static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
                                   std::array<char, 64> &out)
 {
     common::Buffer spelled{};
     buffer_fixed(&spelled, out.data(), out.size() - 1);
-    size_t n = tokens.spelling(token.token(), &spelled);
+    size_t n = tokens.spelling(token, &spelled);
     if (spelled.failed)
         return 0;
     if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
@@ -181,13 +204,14 @@ SourceReader::AttributeToken
 SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 {
     AttributeToken made;
-    made.length = unreserved_spelling(tokens, a.name, made.identifier);
+    made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
     if (a.gnu)
         made.scope = AttributeNamespace::Gnu;
     if (!a.scope)
         return made;
     AttributeToken scope;
-    scope.length = unreserved_spelling(tokens, a.scope, scope.identifier);
+    scope.length =
+        unreserved_spelling(tokens, a.scope.token(), scope.identifier);
     made.scope = AttributeNamespace::Other;
     if (scope.names("gnu"))
         made.scope = AttributeNamespace::Gnu;
@@ -196,14 +220,41 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
     return made;
 }
 
+Optional<SourceReader::AttributeToken>
+SourceReader::dropped_attribute_after(SyntaxRef written)
+{
+    /* (such an attribute may be among the node's tokens, after its last
+       child) */
+    SyntaxElement last = written;
+    while (!last.is_token()) {
+        SyntaxElement within = last;
+        for (SyntaxElement child : within.elements())
+            last = child;
+        if (last == within)
+            return none_value;
+    }
+    TokenIndex after = last.token() + 1;
+    AttributeToken keyword;
+    keyword.length = unreserved_spelling(tokens, after, keyword.identifier);
+    if (!keyword.names("attribute"))
+        return none_value;
+    /* __attribute__ ( ( NAME */
+    AttributeToken made;
+    made.length = unreserved_spelling(tokens, after + 3, made.identifier);
+    made.scope = AttributeNamespace::Gnu;
+    return made;
+}
+
 Name SourceReader::name(SyntaxElement identifier)
 {
-    /* [over.oper]/1: operator @ (refused before for new, delete and
-       co_await) */
+    /* [over.oper]/1: operator @ */
     if (!identifier.is_token() &&
-        OperatorFunctionId::accepts(identifier.kind()))
-        return Name::operator_of(*syntax::operator_function_operator(
-            OperatorFunctionId(identifier)));
+        OperatorFunctionId::accepts(identifier.kind())) {
+        OperatorFunctionId written(identifier);
+        if (auto allocation = syntax::allocation_function_words(written))
+            return Name::allocation(allocation->delete_, allocation->array);
+        return Name::operator_of(*syntax::operator_function_operator(written));
+    }
     if (!identifier.is_token() &&
         ConversionFunctionId::accepts(identifier.kind()))
         return Name::conversion_function();
@@ -411,6 +462,11 @@ bool SourceReader::vector_alignment_uncapped() const
 bool SourceReader::is_x86_64() const
 {
     return tokens.files.behavior.x86_64;
+}
+
+bool SourceReader::exceptions() const
+{
+    return tokens.files.behavior.exceptions;
 }
 
 VaListForm SourceReader::va_list_form() const

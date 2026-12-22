@@ -386,6 +386,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
             return;
         case WrittenCast::Notation:
+        case WrittenCast::Dynamic:
         case WrittenCast::Implicit:
         case WrittenCast::ConvertVector:
             out.append("(");
@@ -559,6 +560,54 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    case ExpressionKind::Caught:
+        return;
+    /* [expr.new], [expr.delete], [except.handle]: named by what they do,
+       not printed as written */
+    case ExpressionKind::New:
+        out.append("new ");
+        context.append_type(out, e.type().as_pointer()->pointee());
+        return;
+    case ExpressionKind::Delete:
+        out.append("delete ");
+        if (e.delete_form().array)
+            out.append("[] ");
+        print(e.operand(), 3);
+        return;
+    case ExpressionKind::Destroy:
+        print(e.operand());
+        out.append(".~");
+        context.append_type(out, e.destroyed_type());
+        out.append("()");
+        return;
+    case ExpressionKind::Await:
+        out.append("co_await ");
+        print(e.argument(0), 3);
+        return;
+    case ExpressionKind::Throw:
+        out.append("throw");
+        if (auto thrown = e.thrown()) {
+            out.append(" ");
+            print(*thrown, 15);
+        }
+        return;
+    case ExpressionKind::TypeId:
+        out.append("typeid(");
+        if (auto object = e.identified_object())
+            print(*object);
+        else
+            context.append_type(out, e.identified_type());
+        out.append(")");
+        return;
+    case ExpressionKind::DynamicCast:
+        out.append("dynamic_cast<");
+        context.append_type(out, e.type());
+        if (!e.is_prvalue())
+            out.append(" &");
+        out.append(">(");
+        print(e.operand());
+        out.append(")");
+        return;
     /* (clang prints the statements too) */
     case ExpressionKind::StatementExpression:
         out.append("({ ... })");
@@ -569,6 +618,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     /* [temp.dep.expr]: what an instantiation decides (printed only in
        a template's own diagnostics) */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

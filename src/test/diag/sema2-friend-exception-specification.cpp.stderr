@@ -1,0 +1,1 @@
+sema2-friend-exception-specification.cpp:33:19: error: static assertion failed due to requirement 'noexcept(laxer(s))': laxer may throw [dcl.pre]

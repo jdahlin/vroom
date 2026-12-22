@@ -12,6 +12,7 @@
 #include "statements.h"
 #include "../declaration/attributes.h"
 #include "../expression/expressions.h"
+#include "../expression/lambda.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -89,9 +90,14 @@ Statement StatementRules::jump_to(Location at, Label to)
    const void * ([impl.clang]) */
 Analysed<Statement> StatementRules::computed_goto(GnuComputedGoto written)
 {
-    /* [impl.clang]: no statement of a constexpr function */
-    if (auto function = context.enclosing_function();
-        function && function->constexpr_kind() != ConstexprKind::None)
+    /* [impl.clang]: no statement of a constexpr function (a
+       lambda-expression's only when it is written constexpr: else it is none,
+       [expr.prim.lambda.closure]/4) */
+    auto function = context.enclosing_function();
+    auto lambda = context.active_lambda();
+    bool implied = lambda && lambda->call == function && !lambda->constexpr_;
+    if (function && !implied &&
+        function->constexpr_kind() != ConstexprKind::None)
         return context.ill_formed(written, "dcl.constexpr",
                                   "statement not allowed in constexpr "
                                   "function");
@@ -99,6 +105,9 @@ Analysed<Statement> StatementRules::computed_goto(GnuComputedGoto written)
         syntax::computed_goto_operand(written));
     if (!target)
         return target.failure();
+    /* [impl.clang]: goto *&&label is goto label */
+    if (target->kind() == ExpressionKind::LabelAddress)
+        return jump_to(context.location(written), target->label());
     return jump_through(context.location(written), *target);
 }
 
@@ -303,6 +312,9 @@ Checked StatementRules::jump_into_scope(Location written)
 /* a jump of the function to its label `to` */
 Checked StatementRules::jump_allowed(const Context::PendingJump &jump, Label to)
 {
+    /* (its labeled statement was ill-formed) */
+    if (!to.scope())
+        return done;
     Scope target = *to.scope();
     Scope common = common_scope(jump.from, target);
     ScratchFrame<Obstacle> obstacles(context.scratch);
@@ -334,13 +346,13 @@ Checked StatementRules::jump_allowed(const Context::PendingJump &jump, Label to)
 
 /* the function's body is read: its labels are met, or never are, and each
    of its jumps is allowed */
-Checked StatementRules::check_jumps()
+Checked StatementRules::check_jumps(bool complete)
 {
     Optional<Failed> failed;
     for (uint32_t i = context.first_label; i < context.function_labels.size();
          i++) {
         Label label = context.function_labels[i];
-        if (!label.scope())
+        if (!label.scope() && complete)
             failed = context.ill_formed(label.where(), "stmt.goto",
                                         "use of undeclared label '{}'",
                                         label.name());

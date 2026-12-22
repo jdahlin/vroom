@@ -6,6 +6,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "expressions.h"
+#include "lambda.h"
 
 namespace cplusplus::sema2
 {
@@ -33,6 +34,17 @@ ExpressionRules::contextually_converted(Location at, Expression e)
     auto value = InitializationRules(context).pointer_value(e);
     if (!value)
         return value.failure();
+    /* [dcl.init]/17.8: "Otherwise, if the initialization is
+       direct-initialization, the source type is std::nullptr_t, and the
+       destination type is bool, the initial value of the object being
+       initialized is false" */
+    if (value->type().fundamental_type() == FundamentalType::StdNullptrT) {
+        auto converted = ConversionRules(context).apply(
+            *value, boolean, {.operation = ConversionKind::Boolean});
+        if (!converted)
+            return converted.failure();
+        return Optional<Expression>(*converted);
+    }
     return ConversionRules(context).arithmetic(*value, boolean);
 }
 
@@ -212,7 +224,19 @@ Analysed<Expression> ExpressionRules::conditional_values(Location at,
     /* /2: "If either the second or the third operand has type void, one of
        the following shall hold: ... (2.2) Both the second and the third
        operands have type void; the result is of type void and is a
-       prvalue" (a throw-expression is not analysed yet) */
+       prvalue"; (2.1) one is a throw-expression: the result is the
+       other's */
+    bool throws_first = if_true.kind() == ExpressionKind::Throw;
+    if (throws_first != (if_false.kind() == ExpressionKind::Throw)) {
+        Expression other = if_true;
+        if (throws_first)
+            other = if_false;
+        if (other.type().as_class())
+            return context.not_yet(at, "expr.cond",
+                                   "a conditional of a class operand");
+        return new (context)
+            ConditionalChoice(at, **converted, if_true, if_false, other);
+    }
     if (t.is_void() || f.is_void()) {
         if (!t.is_void())
             return context.ill_formed(question, "expr.cond",

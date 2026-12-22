@@ -113,7 +113,8 @@ bool SpecialMemberRules::is_plain(Class c)
         return *known;
     bool plain = !c.declares_copy_constructor() && !c.declares_assignment() &&
                  !c.has_nontrivial_copy() && !c.destructor() &&
-                 !c.is_dynamic() && !has_constructor_template(context, c);
+                 !c.is_dynamic() && !has_constructor_template(context, c) &&
+                 !(c.is_closure() && c.closure()->has_lambda_capture());
     for (BaseClass base : c.bases())
         plain = plain && is_plain(base.base);
     for (Declaration d : c.members()) {
@@ -175,7 +176,7 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
     Expression call = **made;
     bool trivial = call.kind() != ExpressionKind::Construct &&
                    call.kind() != ExpressionKind::MemberCall;
-    auto throwing = ExpressionRules(context).potentially_throwing(call);
+    auto throwing = ExpressionRules(context).initialization_throws(call);
     if (!throwing)
         return {.refused = true};
     return {.usable = true,
@@ -286,7 +287,11 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         found.throwing = found.throwing || one.throwing;
         found.constexpr_ = found.constexpr_ && one.constexpr_;
     }
-    found.defined_deleted = first.has_value();
+    /* [expr.prim.lambda.closure]/13: "It has a deleted copy assignment
+       operator if the lambda-expression has a lambda-capture" */
+    bool unassigned =
+        !constructor && of.is_closure() && of.closure()->has_lambda_capture();
+    found.defined_deleted = first.has_value() || unassigned;
     if (of.is_dynamic())
         found.trivial = false;
     if (of.has_virtual_bases())

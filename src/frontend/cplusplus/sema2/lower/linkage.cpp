@@ -2,7 +2,9 @@
  * linkage.cpp: which symbols are local to the object file, see linkage.h.
  */
 #include "linkage.h"
+#include "../context/context.h"
 #include "../model/class.h"
+#include "../model/closure.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/scope.h"
@@ -45,8 +47,30 @@ static bool local_arguments(Optional<Specialization> specialization)
     return false;
 }
 
+/* [abi:closure-types]: a closure type the units do not name alike, or of a
+   function or variable of this unit alone (whose own type may be the closure
+   type) */
+static bool local_closure(Closure closure)
+{
+    if (!Context::closure_numbered(closure))
+        return true;
+    Declaration in = *closure.context();
+    if (in.has_internal_linkage())
+        return true;
+    if (auto function = in.as_function())
+        if (local_arguments(function->specialization()))
+            return true;
+    if (auto variable = in.as_variable())
+        if (local_arguments(variable->specialization()))
+            return true;
+    auto owner = in.scope().owner();
+    return owner && owner->as_class() && has_local_symbol(*owner);
+}
+
 bool has_local_symbol(Declaration entity)
 {
+    if (auto class_ = entity.as_class(); class_ && class_->is_closure())
+        return local_closure(*class_->closure());
     /* [dcl.link]/6: a name with C language linkage is the same entity
        whatever its namespace */
     if (entity.has_internal_linkage())

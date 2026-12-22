@@ -1,12 +1,16 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../basic/allocation-functions.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "lambda.h"
+#include "../overload/overload-resolution.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -73,7 +77,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
             return context.not_yet(e, "temp.names", "a template-id");
         },
         [&](LambdaExpression e) -> Result {
-            return context.not_yet(e, "expr.prim.lambda", "a lambda");
+            return LambdaRules(context).expression(e);
         },
         [&](FoldExpression e) -> Result {
             return context.not_yet(e, "expr.prim.fold", "a fold-expression");
@@ -84,14 +88,10 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         [&](UnaryOperation e) -> Result { return unary_operation(e); },
         [&](NoexceptExpression e) -> Result { return noexcept_expression(e); },
         [&](AwaitExpression e) -> Result {
-            return context.not_yet(e, "expr.await", "co_await");
+            return CoroutineRules(context, e).await(e);
         },
-        [&](NewExpression e) -> Result {
-            return context.not_yet(e, "expr.new", "a new-expression");
-        },
-        [&](DeleteExpression e) -> Result {
-            return context.not_yet(e, "expr.delete", "a delete-expression");
-        },
+        [&](NewExpression e) -> Result { return new_expression(e); },
+        [&](DeleteExpression e) -> Result { return delete_expression(e); },
         [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
             return pointer_to_member_operation(e);
@@ -117,11 +117,9 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
             return conditional_operation(e);
         },
         [&](YieldExpression e) -> Result {
-            return context.not_yet(e, "expr.yield", "co_yield");
+            return CoroutineRules(context, e).yield(e);
         },
-        [&](ThrowExpression e) -> Result {
-            return context.not_yet(e, "expr.throw", "a throw-expression");
-        },
+        [&](ThrowExpression e) -> Result { return throw_expression(e); },
         [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
             auto parts = e.comma();
@@ -236,8 +234,15 @@ bool ExpressionRules::names_function(SyntaxElement id)
 {
     if (id.is_token())
         return id.is_identifier();
-    return OperatorFunctionId::accepts(id.kind()) &&
-           syntax::operator_function_operator(OperatorFunctionId(id));
+    if (!OperatorFunctionId::accepts(id.kind()))
+        return false;
+    OperatorFunctionId written(id);
+    /* ([basic.stc.dynamic]/2: the global ones are declared implicitly) */
+    if (syntax::allocation_function_words(written)) {
+        AllocationRules(context).implicit_declarations(context.location(id));
+        return true;
+    }
+    return static_cast<bool>(syntax::operator_function_operator(written));
 }
 
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
@@ -320,6 +325,11 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
+        /* (an init-capture, the member of a closure type) */
+        if (auto of = data_member->scope().owner()->as_class();
+            of && of->is_closure())
+            return LambdaRules(context).named(context.location(identifier),
+                                              *data_member);
         /* [class.union.anon]/1: "the members of the anonymous union are
            considered to have been defined in the scope in which the
            anonymous union is declared": of a variable, a namespace's or a
@@ -362,7 +372,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         if (Checked defined = TemplateRules(context).variable_named(*variable);
             !defined)
             return defined.failure();
-        return new (context) VariableName(identifier, *variable);
+        return LambdaRules(context).named(context.location(identifier),
+                                          *variable);
     }
     /* [temp.param]/8: a non-type template parameter's name is a prvalue
        of its type (value-dependent, [temp.dep.constexpr]/2) */

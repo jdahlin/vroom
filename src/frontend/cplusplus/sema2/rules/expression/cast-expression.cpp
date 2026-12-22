@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -123,6 +124,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    if (kinds == WrittenCast::Dynamic)
+        return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
     if (OverloadedAddress::to_resolve(operand, to)) {
         auto chosen = OverloadedAddress(context).resolved(operand, to);
@@ -345,7 +348,7 @@ ExpressionRules::named_cast(PostfixOperation at,
     else if (keyword.is(StandardKeyword::ConstCast))
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
-        return context.not_yet(keyword, "expr.dynamic.cast", "dynamic_cast");
+        kinds = WrittenCast::Dynamic;
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
         return to.failure();

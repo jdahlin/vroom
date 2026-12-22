@@ -42,6 +42,23 @@ struct MemberLookup {
     bool qualified = false;
 };
 
+/* [expr.new]: a new-expression's analysed parts, as written or as an
+   instantiation substituted them */
+struct NewParts {
+    /* the new-expression as written (empty in an instantiation) and its
+       place */
+    SyntaxElement written;
+    Location at;
+    bool global = false;
+    /* the type of the object, or of the array's elements when `count` is
+       given (/5: "the array's first dimension") */
+    Type allocated;
+    Optional<Expression> count;
+    NewInitializerForm form = NewInitializerForm::None;
+    /* a braced-init-list as written, which its rule reads */
+    SyntaxElement braced;
+};
+
 /* a non-static member function, or a template of one, among `found` */
 bool names_non_static_member(LookupResult found);
 /* the state of an exception specification whose analysis failed */
@@ -146,11 +163,15 @@ class ExpressionRules
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class SpecialMemberRules;
     friend class Substitution;
+    friend class LambdaRules;
     /* [stmt.ranged]: the operators and calls it is written with */
     friend class RangeForRules;
+    /* [expr.await]/3, [dcl.fct.def.coroutine]/5: the calls they imply */
+    friend class CoroutineRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
+    friend class StatementRules;
     friend class ComparisonRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
@@ -162,7 +183,7 @@ class ExpressionRules
     Analysed<Expression> named_entity(SyntaxElement identifier,
                                       LookupResult found,
                                       bool unqualified = false);
-    static bool names_function(SyntaxElement id);
+    bool names_function(SyntaxElement id);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
        template-id `written` names them, or a name with no arguments */
@@ -401,8 +422,50 @@ class ExpressionRules
     Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
+    /* [except.spec]/6 of an initialization, whose object is not destroyed by
+       it */
+    Analysed<bool> initialization_throws(Expression e);
     /* [expr.prim.this]: the type of `*this`, where there is one */
     Optional<Type> this_object();
+    /* [expr.new] (new-expression.cpp): `placement` the new-placement's
+       arguments, `clauses` the new-initializer's */
+    Analysed<Expression> new_expression(NewExpression written);
+    Analysed<Expression> new_values(NewParts parts,
+                                    const ScratchFrame<Expression> &placement,
+                                    const ScratchFrame<Expression> &clauses);
+    Analysed<Expression> array_bound(Location at, Expression bound,
+                                     Type element);
+    Analysed<Optional<Expression>>
+    new_initializer(const NewParts &parts,
+                    const ScratchFrame<Expression> &clauses);
+    Analysed<Optional<Function>>
+    allocation_for(const NewParts &parts, bool aligned,
+                   const ScratchFrame<Expression> &placement,
+                   ScratchFrame<Expression> *converted);
+    Analysed<Optional<Function>> placement_deallocation(const NewParts &parts,
+                                                        Function allocation);
+    /* [expr.delete] (delete-expression.cpp) */
+    Analysed<Expression> delete_expression(DeleteExpression written);
+    Analysed<Expression> delete_value(Location at, bool global, bool array,
+                                      Expression operand);
+    /* [expr.typeid]; ... of a type, or of the analysed operand's */
+    Analysed<Expression>
+    type_identification(PostfixOperationTypeidOperation written);
+    Analysed<Expression> typeid_value(Location at, Type type,
+                                      Optional<Expression> operand);
+    /* [expr.dynamic.cast] */
+    Analysed<Expression> dynamic_cast_value(Location at, Type to,
+                                            Expression operand);
+    /* [expr.throw]; ... of the analysed operand */
+    Analysed<Expression> throw_expression(ThrowExpression written);
+    Analysed<Expression> throw_value(Location at, Expression operand);
+    /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
+       no destructor */
+    Analysed<Optional<Expression>>
+    destructor_call(PostfixOperationCall written,
+                    PostfixOperationMemberAccess access);
+    Analysed<Expression> destructor_values(Location at, Expression object,
+                                           Type named, bool qualified);
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);

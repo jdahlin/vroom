@@ -69,8 +69,13 @@ static bool copies_through_base(Function constructor, Class constructed)
    as subobjects of a class derived from it" */
 Checked InitializationRules::object_made(Location at, Class c)
 {
-    if (!context.unevaluated)
-        context.mark_constructed(c, at);
+    /* ([expr.new]: a new-expression destroys no object; a constructor
+       declared by the class makes its subobjects where it is defined) */
+    bool allocated = entity.kind == InitializedEntity::Kind::Allocated;
+    bool elsewhere = allocated && c.has_constructors() &&
+                     !c.default_constructor_is_implicit();
+    if (!context.unevaluated && !elsewhere)
+        context.mark_constructed(c, at, !allocated);
     if (entity.kind == InitializedEntity::Kind::Temporary &&
         !context.unevaluated)
         if (Checked checked = AccessRules(context).destructor_accessible(
@@ -173,11 +178,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        allows calling the declared one */
     if ((!c.has_constructors() && !copies) ||
         (arguments.empty() && c.default_constructor_is_implicit())) {
-        if (auto declared = c.default_constructor())
-            if (Checked checked =
-                    AccessRules(context).accessible(at, *declared);
-                !checked)
-                return checked.failure();
         /* [dcl.init]/8: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
@@ -525,11 +525,13 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     if (chosen->ambiguous || !chosen->function->is_constructor())
         return conversion_called(destination, initializer, *chosen);
     Function constructor = *chosen->function;
-    if (constructor.is_deleted())
+    if (constructor.is_deleted()) {
+        context.deleted_chosen();
         return context.ill_formed(initializer.where(), "dcl.fct.def.delete",
                                   "conversion function from '{}' to '{}' "
                                   "invokes a deleted function",
                                   initializer.type(), destination);
+    }
     if (Checked defined = use_constructor(constructor); !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
@@ -599,12 +601,14 @@ InitializationRules::conversion_called(Type destination, Expression initializer,
         return context.ill_formed(entity_place(initializer), "dcl.init",
                                   "conversion from '{}' to '{}' is ambiguous",
                                   initializer.type(), destination);
-    if (chosen.function->is_deleted())
+    if (chosen.function->is_deleted()) {
+        context.deleted_chosen();
         return context.ill_formed(entity_place(initializer),
                                   "dcl.fct.def.delete",
                                   "conversion function from '{}' to '{}' "
                                   "invokes a deleted function",
                                   initializer.type(), destination);
+    }
     auto called = UserConversionRules(context, direct)
                       .converted(initializer, *chosen.function);
     if (!called)
@@ -711,7 +715,13 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
 {
     if (Checked checked = object_made(at, c); !checked)
         return checked.failure();
-    if (auto declared = c.default_constructor())
+    if (Checked known = initializers_known(at, Type::of_class(c)); !known)
+        return known.failure();
+    /* [class.protected]/1: a base's protected one is called for the base
+       subobject */
+    auto declared = c.default_constructor();
+    if (declared && (entity.kind != InitializedEntity::Kind::Base ||
+                     declared->member_access() != MemberAccess::Protected))
         if (Checked checked = AccessRules(context).accessible(at, *declared);
             !checked)
             return checked.failure();

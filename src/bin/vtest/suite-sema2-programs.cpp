@@ -305,9 +305,16 @@ void collect_sema2_run(const Host &h, const Options &o, Collected *out)
     cxx_run_collect("sema2-run", h, with, program_compiles, &all);
     out->tests = all.tests;
     out->dropped = all.dropped;
-    for (const Case &c : all.cases)
-        if (is_cxx20(c.sources.v[0]))
-            out->cases.add() = c;
+    for (const Case &c : all.cases) {
+        if (!is_cxx20(c.sources.v[0]))
+            continue;
+        /* (cxx-run-xfail marks a bug of the old analysis: here the program
+           passes or fails on its own) */
+        Case &own = out->cases.add();
+        own = c;
+        own.xfail = nullptr;
+        own.xfail_stage = nullptr;
+    }
 }
 
 Suite sema2_run_suite = {

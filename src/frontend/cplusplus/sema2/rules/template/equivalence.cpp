@@ -106,6 +106,46 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
             return Equivalence::Different;
         return both(types, both(equivalent(a.left(), b.left()),
                                 equivalent(a.right(), b.right())));
+    case ExpressionKind::This:
+        return types;
+    /* /5: "Two lambda-expressions are never considered equivalent." */
+    case ExpressionKind::Lambda:
+        return Equivalence::Different;
+    case ExpressionKind::Noexcept:
+        return both(types, equivalent_operands(a, b));
+    case ExpressionKind::Member:
+        return both(types,
+                    both(same_if(a.accessed_member() == b.accessed_member()),
+                         equivalent(a.object(), b.object())));
+    case ExpressionKind::SizeOf:
+        if (a.measures_alignment() != b.measures_alignment())
+            return Equivalence::Different;
+        return both(equivalent(a.measured_type(), b.measured_type()),
+                    equivalent(a.measured_operand(), b.measured_operand()));
+    case ExpressionKind::TypeTrait: {
+        if (a.trait() != b.trait() || a.trait_arity() != b.trait_arity())
+            return Equivalence::Different;
+        Equivalence result = types;
+        for (uint32_t i = 0; i < a.trait_arity(); i++)
+            result = both(result,
+                          equivalent(a.trait_argument(i), b.trait_argument(i)));
+        return result;
+    }
+    /* (looked up alike: both declarations are in one scope) */
+    case ExpressionKind::UnresolvedName:
+        return both(types, same_if(a.unresolved_name() == b.unresolved_name() &&
+                                   a.unresolved_qualified() ==
+                                       b.unresolved_qualified()));
+    case ExpressionKind::DependentMember:
+        if (!(a.unresolved_name() == b.unresolved_name()) ||
+            a.is_dependent_arrow() != b.is_dependent_arrow())
+            return Equivalence::Different;
+        return both(types,
+                    equivalent(a.dependent_object(), b.dependent_object()));
+    case ExpressionKind::DependentScopeName:
+        if (!(a.unresolved_name() == b.unresolved_name()))
+            return Equivalence::Different;
+        return equivalent(a.scoped_qualifier(), b.scoped_qualifier());
     default:
         return Equivalence::Unknown;
     }

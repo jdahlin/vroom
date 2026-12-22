@@ -261,7 +261,7 @@ TemplateRules::obligations_hold(Template of,
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
-    Template of, Type returns, ParameterList declared,
+    Template of, Optional<Type> returns, ParameterList declared,
     CheckedSpan<const TemplateArgument> specified,
     Optional<SpecializationDeclared> own)
 {
@@ -302,7 +302,13 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
             return Optional<Function>();
         ++a;
     }
-    if (!deduce_type(function.return_type(), returns, deduced))
+    /* (with every argument known the types are compared below: T&& of an
+       lvalue reference T matches it) */
+    bool known = true;
+    for (Deduced each : deduced)
+        known = known && each.found;
+    if (returns && !known &&
+        !deduce_type(function.return_type(), *returns, deduced))
         return Optional<Function>();
     auto made = deduced_specialization(of, deduced, own);
     if (!made || !*made)
@@ -310,7 +316,7 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     /* [temp.explicit]/6: the two declarations of one entity, of one type
        ([basic.link]) */
     Function f = **made;
-    if (!(f.return_type() == returns))
+    if (returns && !(f.return_type() == *returns))
         return Optional<Function>();
     a = declared.begin();
     for (Parameter parameter : f.parameters()) {
@@ -1033,7 +1039,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
     Substitution substitution(context, pattern.where(), of.depth(), kept);
-    auto returns_substituted = substitution.type(pattern.return_type());
+    auto returns_substituted =
+        substitution.type(pattern.declared_return_type());
     if (!returns_substituted)
         return returns_substituted.failure();
     Optional<Type> returns = *returns_substituted;

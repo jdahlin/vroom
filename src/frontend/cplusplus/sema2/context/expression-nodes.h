@@ -148,6 +148,18 @@ struct ConditionalChoice : ExpressionNode {
                                      .if_false = if_false.index()}})
     {
     }
+    /* [expr.cond]/2.1: of a throw-expression and `other`, whose type and
+       category the result has */
+    template <class At>
+    ConditionalChoice(At at, Expression condition, Expression if_true,
+                      Expression if_false, Expression other)
+        : ExpressionNode(at, other.type(), other.category(),
+                         ExpressionKind::Conditional,
+                         {.choice = {.condition = condition.index(),
+                                     .if_true = if_true.index(),
+                                     .if_false = if_false.index()}})
+    {
+    }
 };
 
 /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `result` */
@@ -607,6 +619,19 @@ struct AggregateInitialization : ExpressionNode {
     }
 };
 
+/* [expr.prim.lambda]: a lambda-expression of closure type `of` in a
+   template */
+struct LambdaNode : ExpressionNode {
+    template <class At>
+    LambdaNode(At at, Class of)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Prvalue,
+                         ExpressionKind::Lambda,
+                         {.call = {.function = of.index()}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
 /* [dcl.init.aggr]: an array of type `array` initialized element by element
    by `elements`, the last one every element from its place on */
 struct ArrayInitialization : ExpressionNode {
@@ -683,6 +708,17 @@ struct BracedListNode : ExpressionNode {
             if (clause.is_type_dependent())
                 typed(made_in().dependent_type());
         record.payload.call.arguments = made_in().listed(clauses.span());
+    }
+};
+
+/* [expr.await]/4: "The await-expression has the same type and value
+   category as the await-resume expression.", the last of `parts` */
+struct AwaitNode : ExpressionNode {
+    AwaitNode(Location at, const ScratchFrame<Expression> &parts)
+        : ExpressionNode(at, parts[3].type(), parts[3].category(),
+                         ExpressionKind::Await, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(parts.span());
     }
 };
 
@@ -963,6 +999,117 @@ struct RequirementNode : ExpressionNode {
             record.payload.requirement.constraint = constraint->index();
             record.payload.requirement.constrained = true;
         }
+    }
+};
+
+/* [expr.new]: a pointer of `result` to what `allocation` gives storage for
+   and the operands initialize (NewForm says which they are); of a
+   dependent one no function is chosen yet */
+struct NewNode : ExpressionNode {
+    template <class At>
+    NewNode(At at, Type result, NewForm form,
+            CheckedSpan<const Expression> operands,
+            Optional<Function> allocation, Optional<Function> deallocation)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::New,
+                         {.allocating = {.operands = {},
+                                         .allocation = {},
+                                         .deallocation = {},
+                                         .form = form}})
+    {
+        record.payload.allocating.operands = made_in().listed(operands);
+        if (allocation)
+            record.payload.allocating.allocation = allocation->index();
+        if (deallocation)
+            record.payload.allocating.deallocation = deallocation->index();
+    }
+};
+
+/* [expr.delete]/1: "Its result is of type void" */
+struct DeleteNode : ExpressionNode {
+    template <class At>
+    DeleteNode(At at, Expression operand, DeleteForm form,
+               Optional<Function> deallocation)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::Delete,
+                         {.deallocating = {.operand = operand.index(),
+                                           .deallocation = {},
+                                           .form = form}})
+    {
+        if (deallocation)
+            record.payload.deallocating.deallocation = deallocation->index();
+    }
+};
+
+/* [expr.prim.id.dtor]: the destructor of `named`, or for a scalar type the
+   pseudo-destructor, called for the glvalue `object` */
+struct DestructorCall : ExpressionNode {
+    template <class At>
+    DestructorCall(At at, Expression object, Type named, bool virtual_)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::Destroy,
+                         {.destroying = {.object = object.index(),
+                                         .named = named.stored(),
+                                         .virtual_ = virtual_}})
+    {
+    }
+};
+
+/* [expr.throw]/1: "A throw-expression is of type void." */
+struct ThrowNode : ExpressionNode {
+    template <class At>
+    ThrowNode(At at, Optional<Expression> initializer)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::Throw,
+                         {.throwing = {.operand = {}, .given = false}})
+    {
+        if (initializer) {
+            record.payload.throwing.operand = initializer->index();
+            record.payload.throwing.given = true;
+        }
+    }
+};
+
+/* [expr.typeid]/1: "The result of a typeid expression is an lvalue of
+   static type const std::type_info" (`information`): of `identified`, or
+   of the dynamic type of `object` when `dynamic` (in a template also an
+   `object` whose type is dependent) */
+struct TypeIdentity : ExpressionNode {
+    template <class At>
+    TypeIdentity(At at, Type information, Type identified,
+                 Optional<Expression> object, bool dynamic)
+        : ExpressionNode(
+              at, information, ValueCategory::Lvalue, ExpressionKind::TypeId,
+              {.identified = {.type = identified.stored(),
+                              .operand = {},
+                              .of_expression = static_cast<bool>(object),
+                              .evaluated = dynamic}})
+    {
+        if (object)
+            record.payload.identified.operand = object->index();
+    }
+};
+
+/* [expr.dynamic.cast]/6: `operand`, a pointer to a polymorphic class or a
+   glvalue of one, cast to `result` of `category` by its dynamic type */
+struct DynamicCastNode : ExpressionNode {
+    template <class At>
+    DynamicCastNode(At at, Expression operand, Type result,
+                    ValueCategory category)
+        : ExpressionNode(at, result, category, ExpressionKind::DynamicCast,
+                         {.unary = {.glvalue = operand.index()}})
+    {
+    }
+};
+
+/* [except.handle]/14: the exception object a handler is entered for, an
+   lvalue of the handler's type */
+struct CaughtObject : ExpressionNode {
+    template <class At>
+    CaughtObject(At at, Type type)
+        : ExpressionNode(at, type, ValueCategory::Lvalue,
+                         ExpressionKind::Caught, {})
+    {
     }
 };
 

@@ -50,6 +50,31 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::SizeOf:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Caught:
+        break;
+    case ExpressionKind::New:
+        shape.list = p.allocating.operands;
+        if (!p.allocating.form.dependent)
+            shape.declaration = p.allocating.allocation;
+        break;
+    case ExpressionKind::Delete:
+        shape.field(p.deallocating.operand);
+        if (!p.deallocating.form.dependent)
+            shape.declaration = p.deallocating.deallocation;
+        break;
+    case ExpressionKind::Destroy:
+        shape.field(p.destroying.object);
+        break;
+    case ExpressionKind::Throw:
+        if (p.throwing.given)
+            shape.field(p.throwing.operand);
+        break;
+    case ExpressionKind::TypeId:
+        if (p.identified.of_expression)
+            shape.field(p.identified.operand);
+        break;
+    /* (its captures' initializers are its closure type's) */
+    case ExpressionKind::Lambda:
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
         break;
@@ -68,6 +93,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Materialize:
     case ExpressionKind::BitCast:
     case ExpressionKind::PostIncrement:
+    case ExpressionKind::DynamicCast:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:
@@ -100,6 +126,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         shape.list = p.vector.operands;
         break;
     case ExpressionKind::BracedList:
+    case ExpressionKind::Await:
         shape.list = p.call.arguments;
         break;
     case ExpressionKind::Designated:

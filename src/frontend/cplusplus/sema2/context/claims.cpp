@@ -125,6 +125,9 @@ void write_name(const SourceReader &source, Name name, common::Buffer *out)
         return;
     size_t length = 0;
     const char *text = source.spelling(name, &length);
+    /* (the claims' names are one token) */
+    if (name.is_allocation())
+        length = 8; /* operator */
     if (name.is_destructor())
         print(out, "~");
     common::buffer_append(out, text, length);

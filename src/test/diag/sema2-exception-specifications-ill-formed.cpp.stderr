@@ -1,0 +1,28 @@
+sema2-exception-specifications-ill-formed.cpp:17:10: error: exception specification of overriding function is more lax than base version [except.spec]
+sema2-exception-specifications-ill-formed.cpp:13:18: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:19:8: error: exception specification of overriding function is more lax than base version [except.spec]
+sema2-exception-specifications-ill-formed.cpp:14:13: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:23:5: error: exception specification of overriding function is more lax than base version [except.spec]
+sema2-exception-specifications-ill-formed.cpp:14:13: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:29:10: error: exception specification of overriding function is more lax than base version [except.spec]
+sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:35:14: error: exception specification of overriding function is more lax than base version [except.spec]
+sema2-exception-specifications-ill-formed.cpp:26:18: note: overridden virtual function is here
+sema2-exception-specifications-ill-formed.cpp:42:17: error: 'strict' is missing exception specification 'noexcept' [except.spec]
+sema2-exception-specifications-ill-formed.cpp:40:6: note: previous declaration is here
+sema2-exception-specifications-ill-formed.cpp:45:23: error: 'f' is missing exception specification 'noexcept' [except.spec]
+sema2-exception-specifications-ill-formed.cpp:13:18: note: previous declaration is here
+sema2-exception-specifications-ill-formed.cpp:44:17: error: 'strict' is missing exception specification 'noexcept' [except.spec]
+sema2-exception-specifications-ill-formed.cpp:40:6: note: previous declaration is here
+sema2-exception-specifications-ill-formed.cpp:55:22: error: conversion from pointer to member of class 'Shared' to pointer to member of class 'Derived' via virtual base 'Shared' is not allowed [conv.mem]
+sema2-exception-specifications-ill-formed.cpp:56:19: error: conversion from pointer to member of class 'Derived' to pointer to member of class 'Shared' via virtual base 'Shared' is not allowed [conv.mem]
+sema2-exception-specifications-ill-formed.cpp:57:14: error: invalid application of 'offsetof' to a field of a virtual base [ext:gnu_offsetof]
+sema2-exception-specifications-ill-formed.cpp:65:17: error: variable does not have a constant initializer [dcl.constinit]
+sema2-exception-specifications-ill-formed.cpp:65:1: note: required by 'constinit' specifier here
+sema2-exception-specifications-ill-formed.cpp:65:17: note: non-constexpr constructor 'Run' cannot be used in a constant expression
+sema2-exception-specifications-ill-formed.cpp:60:5: note: declared here
+sema2-exception-specifications-ill-formed.cpp:66:17: error: variable does not have a constant initializer [dcl.constinit]
+sema2-exception-specifications-ill-formed.cpp:66:1: note: required by 'constinit' specifier here
+sema2-exception-specifications-ill-formed.cpp:66:17: note: non-constexpr constructor 'Run' cannot be used in a constant expression
+sema2-exception-specifications-ill-formed.cpp:60:5: note: declared here
+sema2-exception-specifications-ill-formed.cpp:70:12: error: argument to '__builtin_coro_promise' must be a constant integer [expr.const]

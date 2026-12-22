@@ -332,6 +332,14 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return kind.failure();
         break;
     }
+    /* the alignment and the direction are part of the operation */
+    case BuiltinId::CoroutinePromise:
+        for (uint32_t i : {1U, 2U})
+            if (Checked constant = constant_argument(*builtin, place,
+                                                     arguments[i], UINT64_MAX);
+                !constant)
+                return constant.failure();
+        break;
     case BuiltinId::Infinity:
     case BuiltinId::QuietNan:
     case BuiltinId::ClassifyType: {

@@ -296,6 +296,8 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::None;
     }
+    /* dependent() */
+    bool is_undeduced() const;
     /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
     static Type decltype_auto(Storage &storage);
     bool is_decltype_auto() const;

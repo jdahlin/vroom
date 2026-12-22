@@ -92,9 +92,15 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     /* [basic.scope.param]/1: it hides what the scopes around declare (but
        from a lookup that considers only types and namespaces) */
     bool parameter = false;
+    bool outside = false;
+    uint32_t position = 0;
     if (which == LookupFor::Any)
-        for (Name declared : context.parameter_names)
-            parameter = parameter || declared == name;
+        for (Name declared : context.parameter_names) {
+            if (position++ < context.outside_parameter_names)
+                outside = outside || declared == name;
+            else
+                parameter = parameter || declared == name;
+        }
     if (parameter)
         return context.not_yet(at, "basic.scope.param",
                                "a function parameter named in a trailing "
@@ -122,6 +128,12 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
                 return found;
             if (outermost && *outermost == *region)
                 return found;
+            /* (the parameter is around the lambda-expression) */
+            auto owner = region->owner();
+            if (outside && owner && owner->as_class() &&
+                owner->as_class()->is_closure())
+                return context.not_yet(at, "basic.scope.param",
+                                       "a parameter's name before the body");
             continue;
         }
         ScratchFrame<Declaration> found(context.scratch);

@@ -7,6 +7,7 @@
 
 #include "vtable-layout.h"
 #include "../context/context.h"
+#include "../model/closure.h"
 #include "common/buffer.h"
 #include "frontend/itanium/writer.h"
 
@@ -62,11 +63,37 @@ class Mangler
     void construction_vtable_symbol(Class c, uint64_t offset, Class base);
     /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
        <type> of class `c` (`which` TV, TI or TS) */
-    void special_symbol(itanium::Terminal which, Class c);
+    void special_symbol(itanium::Terminal which, Class c)
+    {
+        special_symbol(which, Type::of_class(c));
+    }
     /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
-    void type_name(Class c);
+    void type_name(Class c)
+    {
+        type_name(Type::of_class(c));
+    }
+    /* ... of any type */
+    void special_symbol(itanium::Terminal which, Type of);
+    void type_name(Type of);
+
+    /* the symbol written names an entity unique to the translation unit
+       ([basic.link]): it is local to the object file */
+    bool unit_local() const
+    {
+        return names_unit_local;
+    }
 
   private:
+    bool names_unit_local = false;
+    /* [abi:mangling-scope]: the closure type around `entity`, or itself,
+       written in a function (the innermost; none: `entity` is of no
+       function's scope) */
+    static Optional<Closure> local_closure(Declaration entity);
+    void local_name(Closure closure, Declaration entity,
+                    Optional<Specialization> dependent);
+    void function_scope(Function function);
+    /* [abi:closure-types] */
+    void closure_type_name(Closure closure);
     /* [abi:mangling-special-thunks]: h <offset> _, or v <offset> _
        <virtual offset> _ */
     void call_offset(int64_t constant, int64_t entry);
@@ -75,7 +102,7 @@ class Mangler
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
-    void specialization_encoding(Specialization specialization);
+    void specialization_encoding(Specialization specialization, Function made);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */
@@ -100,6 +127,7 @@ class Mangler
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
+    Type converted_type(Function f);
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);
     /* a DependentName's qualifier as a <prefix>: a template parameter, a

@@ -1,3 +1,4 @@
+sema2-constant-calls.cpp:9:15: error: no return statement in constexpr function [dcl.constexpr]
 sema2-constant-calls.cpp:25:15: error: constexpr variable 'u' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:25:19: note: undefined function 'undefined' cannot be used in a constant expression
 sema2-constant-calls.cpp:4:15: note: declared here

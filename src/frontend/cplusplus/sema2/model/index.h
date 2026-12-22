@@ -112,6 +112,8 @@ using ExceptionSpecificationIndex = Index<struct ExceptionSpecificationTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
 using SpecializationIndex = Index<struct SpecializationTag>;
+using ClosureIndex = Index<struct ClosureTag>;
+using CaptureIndex = Index<struct CaptureTag>;
 using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 
 /* a list's elements, indexes of Element's table, kept in a table of their

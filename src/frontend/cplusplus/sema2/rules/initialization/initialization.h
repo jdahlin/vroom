@@ -31,6 +31,8 @@ struct InitializedEntity {
         Parameter,
         /* [expr.type.conv]/2: the result object of T(expression-list) */
         Temporary,
+        /* [expr.new]: the object of a new-expression */
+        Allocated,
         /* [class.base.init]: a base class subobject, of a mem-initializer */
         Base
     };
@@ -98,6 +100,9 @@ class InitializationRules
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
     Analysed<Expression> returned_value(Type returns, Expression operand);
+    /* [class.copy.elision]/3: the variable of automatic storage duration
+       the operand of a return, co_return or throw names is moved from */
+    static bool is_implicitly_movable(Expression operand);
     /* initializing `entity`: what a diagnostic of no conversion names */
     InitializationRules(Context &context, InitializedEntity entity)
         : context(context), constants(context), entity(entity)
@@ -152,6 +157,7 @@ class InitializationRules
                                     const SyntaxElement &written);
     /* [dcl.init]/8: value-initialization, of the model's scalar types
        zero-initialization ([dcl.init]/6.1) */
+    Checked initializers_known(Location at, Type type);
     Analysed<Expression> value_initialize(Type destination, Location at);
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a
@@ -186,6 +192,9 @@ class InitializationRules
     /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
        `derived`, for the conversion at `at` */
     Checked base_conversion(Location at, Class derived, Class base);
+    /* ... of a pointer to member of `from` to one of `to`, either the
+       base */
+    Checked member_base_conversion(Location at, Class from, Class to);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */
@@ -327,6 +336,8 @@ class InitializationRules
        of one */
     static void class_elements(Class c, ScratchFrame<Declaration> *out);
     static Type element_type(Declaration element);
+    Checked elements_destructible(const ScratchFrame<Declaration> &elements,
+                                  Location at);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
        to `destination` is an error (clang's, which analysis goes on
        after); refused only where whether `source` is a constant

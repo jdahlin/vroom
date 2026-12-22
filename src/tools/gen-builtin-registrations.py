@@ -267,6 +267,16 @@ SEMA2_BUILTINS = (
      None),
     ('Fabs', 'Fabsl', '__builtin_fabsl', 'long double(long double)',
      {'NoThrow', 'Const'}, None),
+    ('CoroResume', 'CoroutineResume', '__builtin_coro_resume', 'void(void*)',
+     set(), None),
+    ('CoroDestroy', 'CoroutineDestroy', '__builtin_coro_destroy',
+     'void(void*)', set(), None),
+    ('CoroDone', 'CoroutineDone', '__builtin_coro_done', 'bool(void*)',
+     {'NoThrow'}, None),
+    ('CoroPromise', 'CoroutinePromise', '__builtin_coro_promise',
+     'void*(void*, _Constant int, _Constant bool)', {'NoThrow'}, None),
+    ('CoroNoop', 'CoroutineNoop', '__builtin_coro_noop', 'void*()',
+     {'NoThrow'}, None),
 )
 # the records that alias a library function, and its header
 SEMA2_ALIASES = {

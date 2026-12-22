@@ -69,11 +69,18 @@ Optional<Function> Lowering::key_function(Class c)
 
 /* where the class's virtual tables and type_info are: in another unit (its
    key function's, or of an explicit instantiation declaration,
-   [temp.explicit]/10), in this one alone, or in each that uses them */
+   [temp.explicit]/11, which has none of a class without virtual tables), in this one alone, or in each that uses them */
 Lowering::TableHome Lowering::table_home(Class c)
 {
+    /* [basic.link]/3: another unit's class can have the same name */
+    OwnedBuffer name;
+    Mangler mangler(context, name.get());
+    mangler.type_name(c);
+    if (unit_local(c, mangler))
+        return TableHome::Unit;
     Explicitly how = Explicitly::No;
-    if (instantiated(c, how) && how == Explicitly::InstantiatedElsewhere)
+    if (c.is_dynamic() && instantiated(c, how) &&
+        how == Explicitly::InstantiatedElsewhere)
         return TableHome::Elsewhere;
     auto key = key_function(c);
     if (!key)
@@ -117,9 +124,9 @@ Symbol Lowering::entry_symbol(const VtableComponent &entry)
     return function_symbol(*entry.function);
 }
 
-ObjectLinkage Lowering::table_linkage(Class c, TableHome home)
+ObjectLinkage Lowering::table_linkage(TableHome home)
 {
-    if (has_local_symbol(c))
+    if (home == TableHome::Unit)
         return ObjectLinkage::Internal;
     if (home == TableHome::Vague)
         return ObjectLinkage::Vague;
@@ -157,11 +164,16 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
         }
         offset += 8;
     }
+    /* [temp.explicit]/11: an explicit instantiation definition's, used here
+       or not */
+    Explicitly how = Explicitly::No;
+    bool kept = !asked.construction() && instantiated(asked.of, how) &&
+                how == Explicitly::Instantiated;
     return back_end.defined_data(name.data(), name.size(), bytes.data(), size,
                                  8,
                                  CheckedSpan<const cc::RawRelocation>(
                                      relocations.data(), relocations.size()),
-                                 table_linkage(asked.of, home));
+                                 table_linkage(home), kept);
 }
 
 /* [abi:vague-vtable]: in the unit of the key function's definition, else
@@ -234,7 +246,7 @@ Symbol Lowering::vtt_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              table_linkage(c, home), true);
+                              table_linkage(home), true);
     symbols_of(c).vtt = made;
     return made;
 }
@@ -343,7 +355,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
         .special_symbol(itanium::Terminal::TSTypeinfoName, c);
     Symbol name_made = back_end.defined_data(
         name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
-        table_linkage(c, home));
+        table_linkage(home));
     /* the type_info class's virtual table, defined by the C++ library */
     static constexpr std::array<const char *, 3> library_names = {
         "_ZTVN10__cxxabiv117__class_type_infoE",
@@ -393,7 +405,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              table_linkage(c, home));
+                              table_linkage(home));
     symbols_of(c).typeinfo = made;
     return made;
 }
@@ -533,13 +545,15 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
     if (auto made = symbols_of(c).complete)
         return *made;
     OwnedBuffer name;
+    Mangler mangler(context, name.get());
     if (declared)
-        Mangler(context, name.get()).complete_constructor_symbol(*declared);
+        mangler.complete_constructor_symbol(*declared);
     else
-        Mangler(context, name.get())
-            .implicit_member_symbol(c, itanium::Terminal::D1CompleteDestructor);
+        mangler.implicit_member_symbol(c,
+                                       itanium::Terminal::D1CompleteDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
+    Symbol made =
+        variant_symbol(declared, unit_local(c, mangler), name, emitted);
     symbols_of(c).complete = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -558,73 +572,20 @@ Symbol Lowering::deleting_destructor(Class c)
     if (auto made = symbols_of(c).deleting)
         return *made;
     OwnedBuffer name;
+    Mangler mangler(context, name.get());
     auto declared = c.provided_destructor();
     if (declared)
-        Mangler(context, name.get()).deleting_destructor_symbol(*declared);
+        mangler.deleting_destructor_symbol(*declared);
     else
-        Mangler(context, name.get())
-            .implicit_member_symbol(c, itanium::Terminal::D0DeletingDestructor);
+        mangler.implicit_member_symbol(c,
+                                       itanium::Terminal::D0DeletingDestructor);
     bool emitted = false;
-    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
+    Symbol made =
+        variant_symbol(declared, unit_local(c, mangler), name, emitted);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
     return made;
-}
-
-void Lowering::destructor_body(const DestructorBody &body)
-{
-    AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
-    vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
-                      abi.signature, back_end.windows());
-    Class c = body.of;
-    Value object = b.parameter(0, Scalar::Ptr);
-    vtt_value = none_value;
-    if (body.deleting) {
-        call_constructor(destructor_symbol(c, true), object, b);
-        free_object(c, object, b);
-    } else {
-        /* [class.dtor]/14: "and, if X is the type of the most derived
-           class ([class.base.init]), its destructor calls the destructors
-           for X’s virtual base classes", in the reverse order of their
-           construction */
-        Value vtt = b.symbol_address(vtt_symbol(c).reference());
-        call_constructor(destructor_symbol(c, false), object, b,
-                         BaseSubobject{.vtt = vtt});
-        OwnedArray<Class> order;
-        construction_order(c, order);
-        for (Class base : std::views::reverse(order)) {
-            uint64_t offset = c.virtual_base(base)->offset;
-            if (base.has_nontrivial_destructor())
-                destroy(base, b.offset(object, static_cast<int64_t>(offset)), b,
-                        base_subobject(c, base, offset, b));
-        }
-    }
-    b.return_void();
-    finish_body(c.where(), body.symbol, built, b);
-}
-
-void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
-{
-    if (!sized_delete)
-        sized_delete = library_function("_ZdlPvm");
-    OwnedArray<Type> parameters;
-    parameters.append(
-        context.pointer_to(Type::fundamental(FundamentalType::Void)));
-    parameters.append(Type::fundamental(FundamentalType::UnsignedLongInt));
-    AbiSignature deallocation;
-    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
-                  false, deallocation);
-    auto size = static_cast<int64_t>(context.layout(Type::of_class(c))->size);
-    std::array<Value, 2> arguments = {
-        b.to_piece(object, Scalar::Ptr),
-        b.to_piece(b.integer(vir::Type::I64, size), Scalar::I64)};
-    (void)b.call(b.symbol_address(sized_delete->reference()),
-                 deallocation.signature, arguments.data(), arguments.size(),
-                 Scalar::I32, false);
 }
 
 /* ---- thunks ---- */
@@ -645,13 +606,14 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
     if (entry.kind != VtableComponent::Kind::Function)
         target = entry.of->provided_destructor();
     OwnedBuffer name;
-    Mangler(context, name.get())
-        .thunk_symbol(target, *entry.of, variant, entry.thunk);
+    Mangler mangler(context, name.get());
+    mangler.thunk_symbol(target, *entry.of, variant, entry.thunk);
     bool emitted = false;
-    bool local = has_local_symbol(*entry.of);
+    Declaration of = *entry.of;
     if (target)
-        local = has_local_symbol(*target);
-    Symbol symbol = variant_symbol(target, local, name, emitted);
+        of = *target;
+    Symbol symbol =
+        variant_symbol(target, unit_local(of, mangler), name, emitted);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
 }
@@ -700,6 +662,7 @@ void Lowering::thunk_body(const ThunkBody &body)
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
                       abi.signature, back_end.windows());
+    begin_function(false);
     OwnedArray<Value> arguments;
     bool aggregate = abi.has_result && abi.result.aggregate;
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
@@ -757,5 +720,4 @@ void Lowering::thunk_body(const ThunkBody &body)
     }
     finish_body(at, body.symbol, built, b);
 }
-
 } // namespace cplusplus::sema2

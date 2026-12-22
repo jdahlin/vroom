@@ -9,6 +9,7 @@
  */
 #include "../class/abstract-classes.h"
 #include "declarations.h"
+#include "../basic/allocation-functions.h"
 #include "../../context/expression-nodes.h"
 #include "../template/templates.h"
 #include "../basic/main-function.h"
@@ -570,6 +571,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
     Name name = declared_name(id);
+    if (name.is_allocation() && !member)
+        if (Checked checked = AllocationRules(context).declaration(
+                id, name, returns, parameters, static_, specifiers.inline_);
+            !checked)
+            return checked.failure();
     if (name.is_operator())
         if (Checked checked =
                 operator_function(id, name, parameters, member, false);
@@ -778,6 +784,16 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
                                                        ParameterList later)
 {
     TemplateRules templates(context);
+    /* (a friend's, which waits for the class it is in) */
+    if (later.exception_state() == ExceptionState::Unparsed &&
+        pending_exceptions)
+        for (DeferredException &pending : *pending_exceptions)
+            if (pending.specification == *later.declared().exception) {
+                pending.id = id;
+                pending.earlier = earlier;
+                pending.later = later.declared();
+                return done;
+            }
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();
     ParameterList first = earlier.parameters();
@@ -875,6 +891,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
        the type deduced from its initializer, analysed once, here */
     Optional<Expression> deduced_from;
+    ClosureIndex closures = context.next_closure();
     Optional<Type> deduced_later;
     if (specifiers.placeholder) {
         Restore<Optional<Context::Deducing>> deducing(
@@ -1242,12 +1259,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return *defined;
         if (!made)
             return made.failure();
-        /* (a constexpr one without anything to do: all its members have
-           their value from its zero-initialization, which it is given in
-           static storage and no member is without in automatic) */
+        /* (a constexpr or constinit one without anything to do but its
+           members' implicit construction, which has to be constant: the
+           rest have their value from its zero-initialization, which it is
+           given in static storage and no member is without in automatic) */
         Optional<Expression> value = *made;
-        if (!value && type.as_class() && defined->is_constexpr() &&
-            !type.is_dependent())
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        if (!value && element.as_class() &&
+            (defined->is_constexpr() || defined->is_constinit()))
             value = Expression(new (context) ValueInitialized(id, type));
         if (value) {
             if (Checked checked = initialization.check_constexpr(
@@ -1294,6 +1315,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (!defined->is_constexpr() && context.binary_count() != binaries)
         initialization.check_full_expression(*value);
     context.initialize_variable(*defined, *value);
+    /* [abi:closure-types]: "the initializers of inline or templated
+       variables" */
+    if (defined->is_inline())
+        context.closures_written_in(closures, *defined, 0);
     return destroyed(id, *defined);
 }
 
@@ -1364,6 +1389,9 @@ DeclarationRules::initial_value(InitializationRules &initialization, Type type,
                                 Optional<Expression> analysed,
                                 SyntaxElement initializer)
 {
+    /* (as written, for the instantiation that deduces the type again) */
+    if (analysed && analysed->is_type_dependent())
+        return *analysed;
     if (analysed)
         return initialization.copy_initialize(type, *analysed);
     return initialization.initialize(type, initializer);

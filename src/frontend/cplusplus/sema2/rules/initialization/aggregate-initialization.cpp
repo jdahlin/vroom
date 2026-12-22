@@ -8,6 +8,7 @@
 #include "initialization.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../class/access.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../overload/user-conversion.h"
 
@@ -354,10 +355,34 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             return value.failure();
         given.set(i, Optional<Expression>(*value));
     }
+    if (Checked destroyed = elements_destructible(elements, at); !destroyed)
+        return destroyed.failure();
     ScratchFrame<Expression> listed(context.scratch);
     for (uint32_t i = 0; i < elements.size(); i++)
         listed.append(*given[i]);
     return new (context) AggregateInitialization(at, c, listed);
+}
+
+/* /8: "The destructor for each element of class type is potentially invoked
+   ([class.dtor]) from the context where the aggregate initialization
+   occurs." */
+Checked InitializationRules::elements_destructible(
+    const ScratchFrame<Declaration> &elements, Location at)
+{
+    for (Declaration element : elements) {
+        Type type = element_type(element);
+        while (auto array = type.as_array())
+            type = array->element();
+        auto what = AccessRules::Destroyed::Base;
+        if (element.as_data_member())
+            what = AccessRules::Destroyed::Field;
+        if (auto c = type.as_class())
+            if (Checked checked =
+                    AccessRules(context).destructor_accessible(at, *c, what);
+                !checked)
+                return checked.failure();
+    }
+    return done;
 }
 
 /* /19: "When a union is initialized with an initializer list, there shall

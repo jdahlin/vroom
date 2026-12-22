@@ -4,6 +4,7 @@
 #include "initialization.h"
 #include "../../context/well-formed.h"
 #include "../class/special-members.h"
+#include "../expression/lambda.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -295,6 +296,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     /* [ext:gnu_vector_size]: 0 in every lane */
     if (type.as_vector())
         return new (context) ValueInitialized(at, type);
+    if (Checked known = initializers_known(at, type); !known)
+        return known.failure();
     if (type.as_pointer() || type.as_member_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
@@ -683,7 +686,7 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
    statement names, [class.copy.elision]/3: "an implicitly movable entity is
    a variable of automatic storage duration that is either a non-volatile
    object or an rvalue reference to a non-volatile object type" */
-static bool is_implicitly_movable(Expression operand)
+bool InitializationRules::is_implicitly_movable(Expression operand)
 {
     if (operand.kind() != ExpressionKind::Name || !operand.is_lvalue())
         return false;
@@ -691,7 +694,9 @@ static bool is_implicitly_movable(Expression operand)
     if (!v || v->storage_duration() != StorageDuration::Automatic)
         return false;
     if (auto reference = v->type().as_reference())
-        return !reference->is_lvalue() && !reference->referred().is_volatile();
+        return !reference->is_lvalue() &&
+               !reference->referred().as_function_type() &&
+               !reference->referred().is_volatile();
     return !v->type().is_volatile();
 }
 
@@ -708,16 +713,20 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
     if (returns.is_dependent() || operand.is_type_dependent() ||
         (of && of->is_pattern()))
         return copy_initialize(returns, operand);
+    /* [temp.inst]/2: its constructors are asked about below */
+    if (Checked made = complete(returns); !made)
+        return made.failure();
+    if (!is_implicitly_movable(operand))
+        return copy_initialize(returns, operand);
     auto from = operand.type().as_class();
     /* (a plain class's object is its bytes either way) */
     bool same = from && of && *from == *of;
-    if (of && is_implicitly_movable(operand) &&
-        !(same && SpecialMemberRules(context).is_plain(*from))) {
+    if (of && !(same && SpecialMemberRules(context).is_plain(*from))) {
         Expression moved = new (context) GlvalueCast(
             operand.where(), operand, operand.type(), ValueCategory::Xvalue,
             ConversionKind::Identity, WrittenCast::Implicit);
         /* ("If the first overload resolution fails": one that chose a deleted
-           function did not) */
+           or an inaccessible function did not) */
         bool deleted = false;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
@@ -1108,6 +1117,28 @@ Checked InitializationRules::base_conversion(Location at, Class derived,
     return AccessRules(context).base_accessible(at, derived, base);
 }
 
+/* [conv.mem]/2, [expr.static.cast]/12: the same between the pointers to
+   members of the two classes, which no virtual base class allows (clang's
+   words) */
+Checked InitializationRules::member_base_conversion(Location at, Class from,
+                                                    Class to)
+{
+    Class derived = to;
+    Class base = from;
+    if (from.derives_from(to)) {
+        derived = from;
+        base = to;
+    }
+    if (auto shared = derived.find_base(base).virtual_base)
+        return context.ill_formed(
+            at, "conv.mem",
+            "conversion from pointer to member of class '{}' to pointer to "
+            "member of class '{}' via virtual base '{}' is not allowed",
+            Type::of_class(from), Type::of_class(to),
+            context.declaration(*shared).name());
+    return base_conversion(at, derived, base);
+}
+
 /* the same of a pointer `value` converted to `destination` */
 Checked InitializationRules::pointer_base_conversion(Expression value,
                                                      Type destination)
@@ -1204,13 +1235,12 @@ InitializationRules::member_pointer_conversion(Type declared,
     /* [conv.mem]/2: "If B is an inaccessible ([class.access]), ambiguous
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
-       necessitates this conversion is ill-formed." (the model has no
-       virtual base class) */
+       necessitates this conversion is ill-formed." */
     if (kind == ConversionKind::MemberOfBase) {
         auto base = value->type().as_member_pointer()->class_type().as_class();
         auto derived = destination.as_member_pointer()->class_type().as_class();
         if (Checked checked =
-                base_conversion(initializer.where(), *derived, *base);
+                member_base_conversion(initializer.where(), *base, *derived);
             !checked)
             return checked.failure();
     }
@@ -1615,6 +1645,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     }
     switch (e.kind()) {
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -1688,6 +1719,18 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         for (Expression argument : e.arguments())
             (void)warn_operations(argument);
         return none_value;
+    case ExpressionKind::New:
+    case ExpressionKind::Throw:
+    case ExpressionKind::Await:
+        for (Expression operand : e.operands())
+            (void)warn_operations(operand);
+        return none_value;
+    case ExpressionKind::TypeId:
+    case ExpressionKind::Caught:
+        return none_value;
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::DynamicCast:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Materialize:
@@ -1808,6 +1851,19 @@ void InitializationRules::warn_fault(Expression binary,
     case OperationFault::NotModelled:
         return;
     }
+}
+
+/* an object of a class in one of its own default member initializers, not
+   all of them analysed yet */
+Checked InitializationRules::initializers_known(Location at, Type type)
+{
+    auto pending = context.enclosing_initializer_class();
+    auto c = type.as_class();
+    if (pending && c && *c == *pending && !c->has_constructors())
+        return context.not_yet(at, "class.mem",
+                               "an object of a class initialized in a default "
+                               "member initializer of its own");
+    return done;
 }
 
 } // namespace cplusplus::sema2
