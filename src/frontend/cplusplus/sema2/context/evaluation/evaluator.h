@@ -108,8 +108,10 @@ class Evaluator
     EvaluationResult definition(Function f, Statement body);
     /* [expr.const]/2, /11: `variable` initialized with `init`, and its
        value kept on it (Variable::constant_value, a kept block's number of
-       a class or an array) */
-    EvaluationResult initialize_variable(Variable variable, Expression init);
+       a class or an array); by_default: default-initialized, `init` being
+       where */
+    EvaluationResult initialize_variable(Variable variable, Expression init,
+                                         bool by_default = false);
     /* [expr.const]/13: the value of an immediate invocation, kept: of a
        prvalue of class type the block of its object */
     EvaluationResult evaluate_result(Expression call);

@@ -1195,6 +1195,27 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
     return failed;
 }
 
+/* [dcl.constinit]/2: "If a variable declared with the constinit specifier
+   has dynamic initialization, the program is ill-formed." */
+Checked InitializationRules::check_constinit(Location at, Variable variable,
+                                             Expression initializer)
+{
+    if (!variable.is_constinit() || variable.type().is_dependent() ||
+        initializer.is_type_dependent() || initializer.is_value_dependent())
+        return done;
+    auto constant = constants.variable(variable, initializer);
+    if (!constant)
+        return constant.failure();
+    if (*constant)
+        return done;
+    Failed failed =
+        context.ill_formed(initializer.where(), "dcl.constinit",
+                           "variable does not have a constant initializer");
+    context.note(at, "required by 'constinit' specifier here");
+    explain_not_constant(initializer, variable.type());
+    return failed;
+}
+
 void InitializationRules::explain_not_constant(Expression prvalue,
                                                Type declared)
 {

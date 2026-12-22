@@ -110,6 +110,8 @@ struct DeclSpecifiers {
     bool typedef_ = false;
     /* [dcl.constexpr] */
     ConstexprSpecifier constexpr_;
+    /* [dcl.constinit]: constinit, where it is written */
+    SyntaxElement constinit_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
     /* [dcl.pre]/2: the declaration's attribute-specifier-seq, which
@@ -339,6 +341,8 @@ class DeclarationRules
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
                                                             Type type);
     Type earlier_bound(SyntaxElement id, Type type);
+    Checked constinit_redeclared(SyntaxElement constinit_, SyntaxElement id,
+                                 Variable earlier, bool defines);
     /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
        `function`, among `leading` and its declarator's, is its first
        declaration's too */
@@ -347,6 +351,8 @@ class DeclarationRules
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);
+    /* [dcl.constinit]/1: a function is not declared constinit */
+    Checked not_constinit(const DeclSpecifiers &specifiers);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

@@ -171,7 +171,8 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
    constructors for o and its subobjects even if those objects are of
    non-literal class types" */
 EvaluationResult Evaluator::initialize_variable(Variable variable,
-                                                Expression init)
+                                                Expression init,
+                                                bool by_default)
 {
     if (!context.begin_constant(variable))
         return {.status = EvaluationStatus::NotConstant,
@@ -200,8 +201,12 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
             initializing =
                 Initializing{.variable = variable.index(), .object = object};
             uint32_t at = *memory.find(object.number());
-            if (!initialize(object, type, init, true) ||
-                !end_full_expression(at + 1, init))
+            bool whole = false;
+            if (by_default)
+                whole = default_initialize(object, type, init);
+            else
+                whole = initialize(object, type, init, true);
+            if (!whole || !end_full_expression(at + 1, init))
                 return Evaluated{};
             if (type.as_reference()) {
                 uint64_t bound = 0;

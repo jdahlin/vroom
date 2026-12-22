@@ -77,6 +77,10 @@ class InitializationRules
        checked in each instantiation ([temp.res]/8) */
     Checked check_constexpr(Location at, Variable variable,
                             Expression initializer);
+    /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
+       which, instantiated) is at `at` */
+    Checked check_constinit(Location at, Variable variable,
+                            Expression initializer);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type

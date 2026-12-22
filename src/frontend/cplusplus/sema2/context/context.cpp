@@ -542,7 +542,14 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .initializer = none_value,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
+                                     .constinit_ = specifics.constinit_,
                                      .duration = specifics.duration});
+}
+
+void Context::declared_constinit(Variable variable)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    storage.variables[d.detail.variable_record()].constinit_ = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,

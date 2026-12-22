@@ -799,7 +799,8 @@ void DeclarationRules::templated_simple_declaration(
          .internal = false,
          .defined = true,
          .inline_ = specifiers.inline_ ||
-                    specifiers.constexpr_.kind != ConstexprKind::None});
+                    specifiers.constexpr_.kind != ConstexprKind::None,
+         .constinit_ = static_cast<bool>(specifiers.constinit_)});
     if (initial)
         context.initialize_variable(pattern, *initial);
     declared->set_pattern(context, pattern);

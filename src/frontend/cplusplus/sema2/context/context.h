@@ -340,6 +340,8 @@ class Context : public Diagnostics
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
+    /* [dcl.constinit]/1: by a declaration after its first */
+    void declared_constinit(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);

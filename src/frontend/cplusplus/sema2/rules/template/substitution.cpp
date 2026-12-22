@@ -1060,7 +1060,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             {.duration = variable.storage_duration(),
              .constexpr_ = variable.is_constexpr(),
              .internal = false,
-             .defined = true});
+             .defined = true,
+             .constinit_ = variable.is_constinit()});
         rename(variable, instance);
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
@@ -1070,6 +1071,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             if (!value)
                 return value.failure();
             if (Checked checked = initialization.check_constexpr(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
+            if (Checked checked = initialization.check_constinit(
                     variable.where(), instance, *value);
                 !checked)
                 return checked.failure();

@@ -414,7 +414,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                          .constexpr_ = pattern.is_constexpr(),
                                          .internal = false,
                                          .defined = true,
-                                         .inline_ = pattern.is_inline()});
+                                         .inline_ = pattern.is_inline(),
+                                         .constinit_ = pattern.is_constinit()});
     published.add(of, kept, made);
     context.instantiated_from(made, pattern);
     Optional<Expression> initializer = pattern.initializer();
@@ -433,6 +434,9 @@ Analysed<Variable> TemplateRules::variable_specialization(
         initial = *converted;
     }
     if (Checked checked = initialization.check_constexpr(at, made, initial);
+        !checked)
+        return checked.failure();
+    if (Checked checked = initialization.check_constinit(at, made, initial);
         !checked)
         return checked.failure();
     context.initialize_variable(made, initial);
@@ -851,7 +855,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
              .constexpr_ = variable->is_constexpr(),
              .internal = false,
              .defined = variable->is_defined(),
-             .inline_ = variable->is_inline() || variable->is_constexpr()});
+             .inline_ = variable->is_inline() || variable->is_constexpr(),
+             .constinit_ = variable->is_constinit()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
@@ -875,6 +880,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         }
         if (Checked checked =
                 initialization.check_constexpr(at, declared, initial);
+            !checked)
+            return checked.failure();
+        if (Checked checked =
+                initialization.check_constinit(at, declared, initial);
             !checked)
             return checked.failure();
         context.initialize_variable(declared, initial);

@@ -120,6 +120,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                "a function definition without "
                                "decl-specifiers that declares no "
                                "constructor");
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)

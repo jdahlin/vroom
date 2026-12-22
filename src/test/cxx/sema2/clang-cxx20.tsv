@@ -34,7 +34,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p3.cpp	not-yet	dcl.fct
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp	not-yet	dcl.fct
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p9.cpp	not-yet	basic.link
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
-CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	not-yet	dcl.constinit
+CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	not-yet	expr.cond
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	dcl.spec.auto
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	not-yet	dcl.type.simple
@@ -356,7 +356,7 @@ SemaCXX/cxx20-c99-designator.cpp#2	not-yet	dcl.init.list
 SemaCXX/cxx20-c99-designator.cpp#3	not-yet	dcl.init.list
 SemaCXX/cxx20-c99-designator.cpp#4	not-yet	dcl.init.list
 SemaCXX/cxx20-check-fptr-constraints.cpp	not-yet	expr.prim.id.qual
-SemaCXX/cxx20-constinit.cpp	not-yet	dcl.constinit
+SemaCXX/cxx20-constinit.cpp	not-yet	dcl.attr.grammar
 SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.names
 SemaCXX/cxx20-decomposition.cpp	not-yet	temp.names
 SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	not-yet	temp.names
@@ -421,8 +421,8 @@ SemaCXX/gh113468.cpp	not-yet	expr.prim.paren
 SemaCXX/gh134265.cpp	not-yet	over.oper
 SemaCXX/gh135694.cpp	not-yet	expr.type.conv
 SemaCXX/gh138098.cpp	not-yet	dcl.spec.auto
-SemaCXX/gh138775.cpp	not-yet	dcl.constinit
-SemaCXX/gh138775.cpp#2	not-yet	dcl.constinit
+SemaCXX/gh138775.cpp	agree
+SemaCXX/gh138775.cpp#2	agree
 SemaCXX/gh183887.cpp	agree
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.prim.lambda
 SemaCXX/gh53815.cpp	not-yet	basic.link

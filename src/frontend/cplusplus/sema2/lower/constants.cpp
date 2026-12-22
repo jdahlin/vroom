@@ -179,14 +179,16 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
         }
     auto initializer = v.initializer();
     /* [dcl.init]/7: (an array of) a class whose default constructor is
-       not trivial: as value-initialized, the storage being zeros first */
-    if (!initializer && !trivially_default_constructible(type) &&
-        v.is_defined())
+       not trivial; one that leaves a member without a value is no constant
+       initialization, though the storage is zeros ([impl.clang]) */
+    bool by_default = !initializer && v.is_defined() &&
+                      !trivially_default_constructible(type);
+    if (by_default)
         initializer =
             Expression(new (context) ValueInitialized(v.where(), type));
     if (initializer && v.constant_state() != ConstantState::Constant) {
         EvaluationResult result =
-            initialization.initialize_variable(v, *initializer);
+            initialization.initialize_variable(v, *initializer, by_default);
         if (result.status == EvaluationStatus::Unsupported) {
             context.not_yet(result.unsupported_at.value_or(v.where()),
                             result.subclause, result.what);

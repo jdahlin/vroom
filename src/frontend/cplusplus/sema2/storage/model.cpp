@@ -796,6 +796,11 @@ bool Variable::is_constexpr() const
     return record().constexpr_;
 }
 
+bool Variable::is_constinit() const
+{
+    return record().constinit_;
+}
+
 bool Variable::is_inline() const
 {
     return variable_record(*home, slot).inline_;

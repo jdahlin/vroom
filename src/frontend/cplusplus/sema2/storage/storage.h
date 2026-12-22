@@ -667,6 +667,8 @@ struct Storage {
         bool inline_ = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
+        /* [dcl.constinit] */
+        bool constinit_ = false;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class

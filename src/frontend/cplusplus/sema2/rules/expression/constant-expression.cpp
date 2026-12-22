@@ -82,13 +82,17 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
                      "that is visible outside that {}",
                      "expression");
         return;
-    case Violation::NonConstexprCall:
+    case Violation::NonConstexprCall: {
+        const char *kind = "function";
+        if (result.function->is_constructor())
+            kind = "constructor";
         context.note(result.at->where(),
-                     "non-constexpr function '{}' cannot be used in "
-                     "a constant expression",
-                     result.function->name());
+                     "non-constexpr {} '{}' cannot be used in a constant "
+                     "expression",
+                     kind, result.function->name());
         context.note(result.function->where(), "declared here");
         return;
+    }
     case Violation::EnumerationRange: {
         Type type = result.at->type();
         bool from_signed =

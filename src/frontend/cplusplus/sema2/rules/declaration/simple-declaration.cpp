@@ -297,12 +297,23 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     return done;
 }
 
+Checked DeclarationRules::not_constinit(const DeclSpecifiers &specifiers)
+{
+    if (!specifiers.constinit_)
+        return done;
+    return context.ill_formed(specifiers.constinit_, "dcl.constinit",
+                              "constinit can only be used in variable "
+                              "declarations");
+}
+
 /* a function declarator's declaration */
 Checked
 DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
                                       const syntax::InitDeclaratorParts &parts,
                                       const DeclSpecifiers &specifiers)
 {
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked.failure();
     /* [dcl.fct]: no initializer is grammatical for a function, but the
        parse may still give one (= 0, = delete, = default) */
     if (parts.initializer) {
@@ -715,6 +726,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                   "inline declaration of '{}' not allowed "
                                   "in block scope",
                                   context.name(id));
+    if (block && !static_ && !extern_ && specifiers.constinit_)
+        return context.ill_formed(specifiers.constinit_, "dcl.constinit",
+                                  "local variable cannot be declared "
+                                  "'constinit'");
     /* [basic.link]/6: a block-scope extern declaration names a member of
        the innermost enclosing namespace */
     if (block && extern_)
@@ -884,6 +899,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return context.not_yet(specifiers.inline_, "dcl.inline",
                                    "an inline redeclaration of a variable "
                                    "not declared inline");
+        if (Checked checked = constinit_redeclared(specifiers.constinit_, id,
+                                                   *earlier, defines);
+            !checked)
+            return checked.failure();
         auto again = variable_redeclaration(id, *earlier, type,
                                             static_ && !class_member, defines);
         if (!again || !defines)
@@ -905,8 +924,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .constexpr_ = constexpr_.kind == ConstexprKind::Constexpr,
              .internal = (static_ || const_internal) && !block && !class_member,
              .defined = defines,
-             .inline_ = inline_});
+             .inline_ = inline_,
+             .constinit_ = static_cast<bool>(specifiers.constinit_)});
     }
+    Location required = defined->where();
+    if (specifiers.constinit_)
+        required = context.location(specifiers.constinit_);
     /* [class.dtor]/15: a variable's definition potentially invokes its
        destructor */
     if (defines && !extern_) {
@@ -948,6 +971,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                     context.location(id), *defined, *value);
                 !checked)
                 return checked.failure();
+            if (Checked checked =
+                    initialization.check_constinit(required, *defined, *value);
+                !checked)
+                return checked.failure();
             context.initialize_variable(*defined, *value);
         }
         return *defined;
@@ -965,6 +992,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        be a constant expression" */
     if (Checked checked = initialization.check_constexpr(context.location(id),
                                                          *defined, *value);
+        !checked)
+        return checked.failure();
+    if (Checked checked =
+            initialization.check_constinit(required, *defined, *value);
         !checked)
         return checked.failure();
     if (!defined->is_constexpr() && context.binary_count() != binaries)
@@ -1028,6 +1059,33 @@ Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
         !(earlier_array->element() == array->element()))
         return type;
     return earlier->type();
+}
+
+/* [dcl.constinit]/1: "If the specifier is applied to any declaration of a
+   variable, it shall be applied to the initializing declaration."  (The
+   other way round clang only warns, as the constinit one is reachable) */
+Checked DeclarationRules::constinit_redeclared(SyntaxElement constinit_,
+                                               SyntaxElement id,
+                                               Variable earlier, bool defines)
+{
+    if (constinit_ && !earlier.is_constinit()) {
+        if (earlier.is_defined()) {
+            Failed failed = context.ill_formed(
+                constinit_, "dcl.constinit",
+                "'constinit' specifier added after initialization of variable");
+            context.note(earlier.where(), "add the 'constinit' specifier to "
+                                          "the initializing declaration here");
+            return failed;
+        }
+        context.declared_constinit(earlier);
+    } else if (!constinit_ && defines && earlier.is_constinit()) {
+        context.warning(context.location(id), "missing-constinit",
+                        "'constinit' specifier missing on initializing "
+                        "declaration of '{}'",
+                        earlier.name());
+        context.note(earlier.where(), "variable declared constinit here");
+    }
+    return done;
 }
 
 /* [basic.def]/2: a declaration of a namespace-scope variable declared
