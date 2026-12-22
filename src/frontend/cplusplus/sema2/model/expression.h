@@ -140,6 +140,13 @@ enum class ExpressionKind : uint8_t {
                             whose last statement, an expression-statement
                             of a prvalue, is its value (of another last
                             statement: none, of type void) */
+    VectorElement,       /* [ext:gnu_vector_size]: a lane of a vector:
+                     left() the vector, a glvalue, right() the lane's
+                     index, a prvalue of integral type; of the vector's
+                     category */
+    VectorOperation,     /* [ext:gnu_vector_size]: an operation on the
+                     lanes of vectors that no operator writes
+                     (vector_operator(), arguments()), a prvalue */
     LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
                      prvalue of type void * */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
@@ -281,6 +288,42 @@ enum class DependentForm : uint8_t {
    class subobject ([class.base.init]) */
 enum class DependentConstruct : uint8_t { Parenthesized, Braced, Subobject };
 
+/* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: what a
+   VectorOperation makes of its operands: a lane of the result from the same
+   lane of each, of vectors of one number of lanes or of scalars, but where
+   it says otherwise */
+enum class VectorOperator : uint8_t {
+    Convert, /* the lane converted to the result's element type */
+    Shuffle, /* the lanes of the first two operands that the literals after
+                them number, -1 any one ([ext:clang_shufflevector]) */
+    Swizzle, /* the same, written as components: v.xy, no place to assign */
+    Select,  /* the second operand's lane where the first's is not 0, else
+                the third's */
+    Logical, /* the operand, the lanes of && or || as a mask; a constant
+                expression's are 1 or 0 instead ([impl.clang]) */
+    Minimum,
+    Maximum,
+    Absolute,
+    AddSaturated,
+    SubtractSaturated,
+    MultiplyAdd,
+    SquareRoot,
+    FunnelLeft,
+    FunnelRight,
+    PopulationCount,
+    BitReverse,
+    LeadingZeros, /* of 0 the second operand's lane, if there is one */
+    TrailingZeros,
+    /* one scalar from all the lanes of the operand */
+    ReduceAdd,
+    ReduceMultiply,
+    ReduceAnd,
+    ReduceOr,
+    ReduceXor,
+    ReduceMinimum,
+    ReduceMaximum,
+};
+
 /* [lex.literal]: which kind of literal a Literal was written as (an
    integer-literal alone may be a null pointer constant, [conv.ptr]/1) */
 enum class LiteralCategory : uint8_t {
@@ -336,6 +379,7 @@ enum class WrittenCast : uint8_t {
     Reinterpret,
     Dynamic, /* (of a dependent cast alone) */
     Const,
+    ConvertVector, /* [ext:clang_convertvector], of a Dependent alone */
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
@@ -388,6 +432,11 @@ enum class ConversionKind : uint8_t {
     MemberOfBase,       /* [conv.mem]/2: a pointer to member of a base class
                            to one of a class derived from it */
     MemberOfDerived,    /* [expr.static.cast]/12: the reverse */
+    VectorBits,         /* [ext:gnu_vector_size]: a vector as another vector
+                           type or a scalar of its size, or such a scalar as
+                           a vector: the same bytes */
+    VectorSplat,        /* [ext:clang_ext_vector_type]: a prvalue of the
+                           element type in every lane of a vector */
 };
 
 /* [dcl.init.aggr]/3.1: what a designator names: a member, or
@@ -594,8 +643,10 @@ class Expression : public Handle<ExpressionIndex>
     bool is_dependent_arrow() const;
     /* a Designated's designator */
     DesignatedElement designator() const;
-    /* (a Binary's, a Logical's, a Comma's or a MemberPointerAccess's
-       operands) */
+    /* a VectorOperation's operator */
+    VectorOperator vector_operator() const;
+    /* (a Binary's, a Logical's, a Comma's, a VectorElement's or a
+       MemberPointerAccess's operands) */
     Expression left() const;
     Expression right() const;
     /* a Logical's operator: && (else ||) */

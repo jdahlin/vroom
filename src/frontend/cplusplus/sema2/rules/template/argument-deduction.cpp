@@ -694,14 +694,20 @@ bool TemplateRules::deduce_bound(ArrayType array, Type argument,
     ArrayType a = *argument.as_array();
     if (!array.has_dependent_bound() || !a.has_bound())
         return true;
-    Expression bound = context.expression(array.dependent_bound());
+    return deduce_count(context.expression(array.dependent_bound()), a.bound(),
+                        deduced);
+}
+
+/* ... from the array's or [ext:clang_ext_vector_type] vector's `count` */
+bool TemplateRules::deduce_count(Expression bound, uint32_t count,
+                                 ScratchFrame<Deduced> &deduced)
+{
     if (bound.kind() != ExpressionKind::TemplateParameterValue)
         return true;
     TemplateParameterPosition position = bound.template_parameter();
     if (position.depth != depth)
         return true;
-    TemplateArgument found =
-        TemplateArgument::of_value(bound.type(), a.bound());
+    TemplateArgument found = TemplateArgument::of_value(bound.type(), count);
     Deduced earlier = deduced[position.index];
     if (earlier.explicit_)
         return true;
@@ -847,6 +853,21 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!deduce_type(array->element(), a->element(), deduced))
             return false;
         return deduce_bound(*array, argument, deduced);
+    }
+    /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
+       vector's bytes substitution checks */
+    if (auto vector = bare_parameter.as_vector()) {
+        auto a = bare_argument.as_vector();
+        if (!a || a->is_extended() != vector->is_extended() ||
+            a->has_dependent_size() ||
+            !deduce_type(vector->element(), a->element(), deduced))
+            return false;
+        if (!vector->has_dependent_size())
+            return vector->lanes() == a->lanes();
+        if (!vector->is_extended())
+            return true;
+        return deduce_count(context.expression(vector->dependent_size()),
+                            a->lanes(), deduced);
     }
     /* /8: T(P1, ..., Pn) */
     if (auto function = bare_parameter.as_function_type()) {

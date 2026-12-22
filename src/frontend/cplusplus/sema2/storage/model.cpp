@@ -5,6 +5,7 @@
 #include "storage.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
+#include "frontend/sema2-x86-builtins.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -87,7 +88,8 @@ Expression Expression::left() const
 {
     const Storage::ExpressionRecord &e = home->expressions[slot];
     if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
-        e.kind == ExpressionKind::MemberPointerAccess)
+        e.kind == ExpressionKind::MemberPointerAccess ||
+        e.kind == ExpressionKind::VectorElement)
         return {*home, e.payload.sequenced.left};
     return {*home, e.of(ExpressionKind::Binary).binary.left};
 }
@@ -96,9 +98,17 @@ Expression Expression::right() const
 {
     const Storage::ExpressionRecord &e = home->expressions[slot];
     if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
-        e.kind == ExpressionKind::MemberPointerAccess)
+        e.kind == ExpressionKind::MemberPointerAccess ||
+        e.kind == ExpressionKind::VectorElement)
         return {*home, e.payload.sequenced.right};
     return {*home, e.of(ExpressionKind::Binary).binary.right};
+}
+
+VectorOperator Expression::vector_operator() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::VectorOperation)
+        .vector.op;
 }
 
 bool Expression::is_logical_and() const
@@ -203,6 +213,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     const Storage::ExpressionRecord &record = home.expressions[slot];
     if (record.kind == ExpressionKind::IndirectCall)
         return record.payload.call_through.arguments;
+    if (record.kind == ExpressionKind::VectorOperation)
+        return record.payload.vector.operands;
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
         record.kind == ExpressionKind::Aggregate ||
@@ -1186,7 +1198,8 @@ SymbolAttributes Declaration::symbol_attributes() const
     if (kind() == DeclarationKind::Function)
         asked = home->functions[detail.function_record()].symbol;
     else if (kind() == DeclarationKind::Variable ||
-             kind() == DeclarationKind::DataMember)
+             kind() == DeclarationKind::DataMember ||
+             kind() == DeclarationKind::TypeAlias)
         asked = home->variables[detail.variable_record()].symbol;
     else if (kind() == DeclarationKind::Class)
         asked = home->classes[detail.class_record()].attributes;
@@ -1440,6 +1453,8 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     uint16_t row = record().builtin;
     if (row == 0)
         return none_value;
+    if (row > builtin_table.size())
+        return x86_builtin_table[row - 1 - builtin_table.size()];
     return builtin_table[row - 1];
 }
 
@@ -2808,6 +2823,31 @@ Optional<DataMember> designated_bit_field(Expression lvalue)
     return member;
 }
 
+bool designates_realigned(Expression lvalue)
+{
+    while (lvalue.kind() == ExpressionKind::Assignment)
+        lvalue = lvalue.assigned_object();
+    return lvalue.kind() == ExpressionKind::Member &&
+           lvalue.accessed_member().symbol_attributes().alias_alignment;
+}
+
+bool designates_lane(Expression glvalue)
+{
+    switch (glvalue.kind()) {
+    case ExpressionKind::VectorElement:
+        return true;
+    case ExpressionKind::Assignment:
+        return designates_lane(glvalue.assigned_object());
+    case ExpressionKind::Comma:
+        return !glvalue.is_prvalue() && designates_lane(glvalue.right());
+    case ExpressionKind::Conditional:
+        return !glvalue.is_prvalue() && (designates_lane(glvalue.if_true()) ||
+                                         designates_lane(glvalue.if_false()));
+    default:
+        return false;
+    }
+}
+
 Optional<Expression> DataMember::default_initializer() const
 {
     return handle<Expression>(*home, record().initializer);
@@ -3114,6 +3154,82 @@ Type ComplexType::part() const
     return Type::bound(
         storage,
         storage.compound_types[*complex.stored_.compound_record()].element);
+}
+
+Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
+                     bool extended)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundKind kind = CompoundKind::Vector;
+    if (extended)
+        kind = CompoundKind::ExtendedVector;
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = kind, .element = element.stored_, .bound = lanes});
+    return bound(storage, StoredType::compound(made));
+}
+
+Type Type::dependent_vector_of(Storage &storage, Type element,
+                               ExpressionIndex size, bool extended)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundKind kind = CompoundKind::DependentVector;
+    if (extended)
+        kind = CompoundKind::DependentExtendedVector;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = kind,
+                           .element = element.stored_,
+                           .bound = TypeInterner::bound_expression(size)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<VectorType> Type::compound_as_vector() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::Vector && kind != CompoundKind::ExtendedVector &&
+        kind != CompoundKind::DependentVector &&
+        kind != CompoundKind::DependentExtendedVector)
+        return none_value;
+    return VectorType(*this);
+}
+
+Type VectorType::element() const
+{
+    const Storage &storage = *vector.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*vector.stored_.compound_record()].element);
+}
+
+uint32_t VectorType::lanes() const
+{
+    if (has_dependent_size())
+        return 0;
+    return vector.home->compound_types[*vector.stored_.compound_record()].bound;
+}
+
+bool VectorType::is_extended() const
+{
+    CompoundKind kind =
+        vector.home->compound_types[*vector.stored_.compound_record()].kind;
+    return kind == CompoundKind::ExtendedVector ||
+           kind == CompoundKind::DependentExtendedVector;
+}
+
+bool VectorType::has_dependent_size() const
+{
+    CompoundKind kind =
+        vector.home->compound_types[*vector.stored_.compound_record()].kind;
+    return kind == CompoundKind::DependentVector ||
+           kind == CompoundKind::DependentExtendedVector;
+}
+
+ExpressionIndex VectorType::dependent_size() const
+{
+    return TypeInterner::expression_of_bound(
+        vector.home->compound_types[*vector.stored_.compound_record()].bound);
 }
 
 Type Type::reference_to(Storage &storage, Type referred, bool lvalue)

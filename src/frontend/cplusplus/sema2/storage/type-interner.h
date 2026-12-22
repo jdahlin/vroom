@@ -126,7 +126,9 @@ class TypeInterner
             record.kind == CompoundKind::DependentSpecialization ||
             record.kind == CompoundKind::DependentName ||
             record.kind == CompoundKind::Transformation ||
-            record.kind == CompoundKind::DependentBoundArray)
+            record.kind == CompoundKind::DependentBoundArray ||
+            record.kind == CompoundKind::DependentVector ||
+            record.kind == CompoundKind::DependentExtendedVector)
             return true;
         if (auto element = record.element.compound_record())
             if (records[*element].dependent)

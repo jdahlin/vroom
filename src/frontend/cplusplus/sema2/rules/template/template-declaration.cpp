@@ -1131,7 +1131,8 @@ void DeclarationRules::class_template(
             if (!attributes(context, specifier, AttributeSubject::Declared,
                             effects))
                 return;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes())) {
+            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+                effects.vector.at) {
                 (void)no_effects(context, effects);
                 return;
             }
@@ -1394,6 +1395,16 @@ Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
                                    "a function template whose signature has "
                                    "this dependent array bound");
         return signature_encodable(array->element(), at);
+    }
+    if (auto vector = type.as_vector()) {
+        /* ([impl.clang] mangles no vector_size of a dependent type) */
+        if (vector->has_dependent_size() &&
+            (!vector->is_extended() || !encodable_expression(context.expression(
+                                           vector->dependent_size()))))
+            return context.not_yet(at, "abi:expressions",
+                                   "a function template whose signature has "
+                                   "this dependent vector type");
+        return signature_encodable(vector->element(), at);
     }
     if (auto function = type.as_function_type()) {
         if (Checked c = signature_encodable(function->return_type(), at); !c)

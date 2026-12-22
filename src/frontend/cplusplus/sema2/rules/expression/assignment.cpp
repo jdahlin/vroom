@@ -189,6 +189,11 @@ ExpressionRules::assignment_values(Location at,
                                    "type");
     }
     Type type = left.type();
+    /* [impl.clang]: v.xy = e assigns to the lanes named */
+    if (left.kind() == ExpressionKind::VectorOperation &&
+        left.vector_operator() == VectorOperator::Swizzle)
+        return context.not_yet(at, "ext:clang_ext_vector_type",
+                               "an assignment to several vector components");
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return not_modifiable(at, left);
@@ -423,6 +428,13 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
             return context.ill_formed(at, "expr.pre.incr",
                                       "cannot {} value of type '{}'", what,
                                       type);
+    }
+    if (type.as_vector()) {
+        const char *what = "decrement";
+        if (adds)
+            what = "increment";
+        return context.ill_formed(at, "ext:gnu_vector_size",
+                                  "cannot {} value of type '{}'", what, type);
     }
     if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
         return context.not_yet(at, "expr.pre.incr", "++ or -- of a bool");

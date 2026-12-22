@@ -336,6 +336,7 @@ class Evaluator
     bool modifiable(Expression at, ConstantAddress to);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
     bool bit_cast(ConstantAddress place, Expression e);
+    bool no_source(Expression e);
     bool castable(Expression at, Type type, bool from);
     /* (`before`: the object's value until then) */
     Evaluated assign(Expression e, uint64_t &before);
@@ -383,6 +384,29 @@ class Evaluator
     /* the temporaries made since `mark` end with their full-expression */
     bool end_full_expression(uint32_t mark, Expression at);
     Flow leave(uint32_t mark, Flow flow);
+
+    /* ---- vectors (vector.cpp) ---- */
+    Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
+                   uint32_t i);
+    bool store_lane(Expression at, ConstantAddress vector, VectorType type,
+                    uint32_t i, uint64_t stored);
+    Evaluated vector_value(Expression e);
+    bool vector_lanes(ConstantAddress place, VectorType type, Expression e,
+                      bool &made);
+    bool vector_conversion(ConstantAddress place, VectorType type,
+                           Expression e);
+    bool vector_unary(ConstantAddress place, VectorType type, Expression e);
+    bool vector_binary(ConstantAddress place, VectorType type, Expression e);
+    bool vector_operation(ConstantAddress place, VectorType type, Expression e);
+    Evaluated vector_scalar(Expression e);
+    Optional<uint64_t> elementwise(VectorOperator op, Type element, uint64_t x,
+                                   uint64_t y, uint64_t z) const;
+    Evaluated elementwise(Expression at, Type element, uint64_t x, uint64_t y,
+                          uint64_t z);
+    Evaluated assign_vector(Expression e);
+    Evaluated locate_lane(Expression e, bool extend);
+    Optional<uint32_t> lane_index(Expression e, VectorType type);
+    Evaluated packed_lane(Expression e);
 
     /* ---- calls (call.cpp, builtin.cpp) ---- */
     /* (a class result initializes the object `into`) */

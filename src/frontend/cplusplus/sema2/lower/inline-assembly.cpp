@@ -117,7 +117,9 @@ uint32_t AssemblyLowering::record()
             BackEnd::AssemblyOperand made{.name = name,
                                           .constraint = constraint};
             Type type = part.operand->type();
-            if (auto scalar = lowering.scalar_of(type))
+            if (type.as_vector())
+                made.vector = true;
+            else if (auto scalar = lowering.scalar_of(type))
                 made.scalar = *scalar;
             else if (auto layout = context.layout(type))
                 made.scalar =
@@ -426,10 +428,59 @@ bool AssemblyLowering::bytes_operand(Operand &made)
     return true;
 }
 
+/* a vector of 16 bytes in a vector register (of 8 on arm64, whose d
+   register is a floating-point one's: its bytes as a double's) */
+bool AssemblyLowering::vector_operand(Operand &made)
+{
+    Type type = made.expression.type();
+    ObjectLayout layout = *lowering.context.layout(type);
+    bool half = !x64 && layout.size == 8;
+    if (made.kind != Kind::VectorRegister || (layout.size != 16 && !half) ||
+        is_bool_vector(*type.as_vector()))
+        return refuse("an asm register operand of this type");
+    made.scalar = Scalar::F64;
+    made.type = vir::Type::F64;
+    if (!half) {
+        made.whole = true;
+        made.type = vir::Type::I64x2;
+        /* (without SSE2 there is no vector register to use) */
+        if (x64 && !lowering.vectors.bytes)
+            return refuse("an asm vector register operand without SSE2");
+    }
+    uint32_t align = layout.alignment;
+    Value held{};
+    if (made.expression.is_prvalue()) {
+        held = lowering.expression(made.expression, b);
+    } else {
+        held = lowering.address(made.expression, b);
+        align = lowering.alignment_of(made.expression, align);
+    }
+    if (lowering.failed)
+        return false;
+    made.place = {.address = held,
+                  .scalar = Scalar::F64,
+                  .align = align,
+                  .is_volatile = type.is_volatile()};
+    if (type.is_volatile())
+        return refuse("a volatile vector asm operand");
+    if (!made.output || made.in_out)
+        made.value = read_place(made);
+    return true;
+}
+
+Value AssemblyLowering::read_place(const Operand &o)
+{
+    if (o.whole)
+        return b.load_vector(o.place.address, o.type, o.place.align);
+    return b.load(o.place);
+}
+
 /* an output's place, an input's value */
 bool AssemblyLowering::register_operand(Operand &made)
 {
     Type type = made.expression.type();
+    if (type.as_vector())
+        return vector_operand(made);
     auto scalar = lowering.scalar_of(type);
     bool floating = scalar && codegen::gen::scalar_is_float(*scalar);
     bool in_vector = made.kind == Kind::VectorRegister;
@@ -467,7 +518,7 @@ bool AssemblyLowering::matching_value(Operand &made)
     const Operand &out = operands[*made.tied];
     if (out.type == made.type)
         return true;
-    if (codegen::gen::scalar_is_float(made.scalar) ||
+    if (out.whole || made.whole || codegen::gen::scalar_is_float(made.scalar) ||
         codegen::gen::scalar_is_float(out.scalar) ||
         codegen::gen::scalar_size(made.scalar) >
             codegen::gen::scalar_size(out.scalar))
@@ -522,6 +573,13 @@ bool AssemblyLowering::evaluate(Operand &made)
     return true;
 }
 
+Value AssemblyLowering::slot_value(const Operand &o)
+{
+    if (o.whole)
+        return b.load_vector(o.slot, o.type, 16);
+    return b.load({.address = o.slot, .scalar = o.scalar, .align = 16});
+}
+
 /* asm goto: a register output goes through a slot, its register an in-out
    operand and the slot's address another, which the back end stores it to
    on every way out */
@@ -547,8 +605,7 @@ bool AssemblyLowering::output_slots()
                 from_input = true;
             }
         if (!from_input)
-            o.value =
-                b.load({.address = o.slot, .scalar = o.scalar, .align = 16});
+            o.value = slot_value(o);
     }
     return true;
 }
@@ -615,6 +672,8 @@ void AssemblyLowering::write(const Operand &o, Value value)
     if (o.field)
         lowering.store_bit_field(*o.field, o.place.address, value,
                                  o.place.is_volatile, b);
+    else if (o.whole)
+        b.store_vector(o.place.address, value, o.place.align);
     else
         b.store(o.place, value);
 }
@@ -640,8 +699,7 @@ void AssemblyLowering::write_slots()
 {
     for (const Operand &o : operands)
         if (o.is_result())
-            write(o,
-                  b.load({.address = o.slot, .scalar = o.scalar, .align = 16}));
+            write(o, slot_value(o));
 }
 
 /* asm goto: a way out to each label, and past the statement */

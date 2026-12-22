@@ -413,8 +413,12 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
                                          "builtin");
             return violated(Violation::NonConstexprCall, call, call.called());
         }
+        /* (a static object is as well initialized when the program starts) */
+        if (builtin == BuiltinId::X86 &&
+            purpose == EvaluationPurpose::StaticObject)
+            return violated(Violation::None, call);
         if (call.called().builtin_descriptor()->unevaluated ||
-            builtin == BuiltinId::Library ||
+            builtin == BuiltinId::X86 || builtin == BuiltinId::Library ||
             builtin == BuiltinId::AssumeAligned)
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");

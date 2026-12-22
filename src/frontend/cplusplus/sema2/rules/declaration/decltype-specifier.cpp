@@ -75,6 +75,11 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
             break;
         }
     }
+    /* [impl.clang]: several components are an lvalue where the vector is */
+    if (e->kind() == ExpressionKind::VectorOperation &&
+        e->vector_operator() == VectorOperator::Swizzle)
+        return context.not_yet(operand, "ext:clang_ext_vector_type",
+                               "decltype of several vector components");
     return decltype_of_expression(context, *e);
 }
 

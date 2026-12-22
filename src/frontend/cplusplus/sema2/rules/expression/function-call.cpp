@@ -401,6 +401,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
         for (Expression argument : arguments)
             dependent_arguments = dependent_arguments ||
                                   of_current_instantiation(argument.type());
+        if (found.empty() && builtin_waits(name, arguments))
+            dependent_arguments = true;
         /* [impl.clang]: a builtin, which no declaration names */
         if (found.empty() && !dependent_arguments &&
             name_written.is_identifier()) {
@@ -1130,7 +1132,7 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
         return initialization.copy_initialize(type.unqualified(), argument);
     }
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
-        !type.as_function_type() && !type.as_enumeration())
+        !type.as_function_type() && !type.as_enumeration() && !type.as_vector())
         return context.not_yet(place, "expr.call",
                                "passing this type through an ellipsis");
     auto value = initialization.pointer_value(argument);

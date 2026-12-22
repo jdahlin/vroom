@@ -154,6 +154,8 @@ Substituted<Type> Substitution::type(Type pattern)
             return invalid();
         return made(context.pointer_to(**pointee).qualified(cv));
     }
+    if (auto vector = unqualified.as_vector())
+        return vector_type(*vector, cv);
     if (auto pointer = unqualified.as_member_pointer()) {
         auto of = type(pointer->class_type());
         if (!of)
@@ -416,6 +418,50 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     Type built = context.function_type(**returns, list);
     context.drop_parameters(list);
     return made(built);
+}
+
+Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
+{
+    auto element = type(pattern.element());
+    if (!element)
+        return element.failure();
+    if (!*element)
+        return invalid();
+    Type of = context.unqualified(**element);
+    bool extended = pattern.is_extended();
+    uint64_t size = pattern.lanes();
+    if (pattern.has_dependent_size()) {
+        auto written = expression(context.expression(pattern.dependent_size()));
+        if (!written)
+            return written.failure();
+        /* (a member template's own parameters) */
+        if (written->is_value_dependent() || (of.is_dependent() && !extended))
+            return made(context.dependent_vector_of(of, *written, extended)
+                            .qualified(cv));
+        InitializationRules initialization(context);
+        auto read = initialization.pointer_value(
+            ConversionRules(context).promote_enumeration(*written));
+        if (!read)
+            return read.failure();
+        auto value = initialization.constant_value(*read);
+        if (!value)
+            return value.failure();
+        if (!*value)
+            return invalid();
+        size = **value;
+    }
+    if (!of.is_dependent() && !is_lane_type(of, extended))
+        return invalid();
+    if (!pattern.has_dependent_size())
+        return made(
+            context.vector_of(of, pattern.lanes(), extended).qualified(cv));
+    Diagnostics::Trap trap(context);
+    auto lanes = vector_lanes(context, point, of, size, extended);
+    if (!lanes && trap.sprung())
+        return invalid();
+    if (!lanes)
+        return lanes.failure();
+    return made(context.vector_of(of, *lanes, extended).qualified(cv));
 }
 
 Substituted<Type> Substitution::parameter_type(Type pattern)
@@ -1260,6 +1306,8 @@ Substitution::dependent(Expression pattern,
                                       "a type invalid with the template's "
                                       "arguments");
         auto written = static_cast<WrittenCast>(pattern.dependent_operator());
+        if (written == WrittenCast::ConvertVector)
+            return expressions.convert_vector(at, *to, operands[0]);
         /* [expr.type.conv]/2: T(e) of a class type direct-initializes */
         if (written == WrittenCast::Functional && to->as_class()) {
             InitializationRules initialization(

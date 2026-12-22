@@ -353,6 +353,8 @@ class TemplateRules
                           ScratchFrame<Deduced> &deduced);
     bool deduce_bound(ArrayType array, Type argument,
                       ScratchFrame<Deduced> &deduced);
+    bool deduce_count(Expression bound, uint32_t count,
+                      ScratchFrame<Deduced> &deduced);
     bool participates(Type parameter, const ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/10: a parameter type of a function type */
     bool deduce_parameter(Type parameter, Type argument,
@@ -410,6 +412,8 @@ class Substitution
        ([dcl.fct]/5); invalid when it is void */
     Substituted<Type> parameter_type(Type pattern);
     Substituted<Type> function_type(FunctionType pattern);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
+    Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these

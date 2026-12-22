@@ -1234,6 +1234,7 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.alignment = of_pattern.alignment;
     asked.packed = of_pattern.packed;
     asked.alignment_limit = of_pattern.alignment_limit;
+    asked.alias_alignment = of_pattern.alias_alignment;
     if (of_pattern.dependent_alignment) {
         auto value = substitution.expression(
             context.expression(*of_pattern.dependent_alignment));

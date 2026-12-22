@@ -192,6 +192,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return value.failure();
     Type from = value->type().unqualified();
     Type result = to.unqualified();
+    if (from.as_vector() || result.as_vector())
+        return vector_cast(at, to, *value, kinds);
     /* [expr.reinterpret.cast]/2: "An expression of integral,
        enumeration, pointer, or pointer-to-member type can be explicitly
        converted to its own type; such a cast yields the value of its
@@ -381,6 +383,31 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
     return initialization.of_type(
         initialization.list_initialize(*to, BracedInitList(list)), *to);
+}
+
+/* [ext:gnu_compound_literals]: ( T ) { ... }: "In C++, a compound literal
+   designates a temporary object that only lives until the end of its
+   full-expression": a prvalue of T, list-initialized */
+Analysed<Expression>
+ExpressionRules::compound_literal(GnuCompoundLiteral written)
+{
+    auto parts = syntax::compound_literal(written);
+    auto to = DeclarationRules(context).type_id(parts.type);
+    if (!to)
+        return to.failure();
+    if (Checked made = TemplateRules(context).complete(*to); !made)
+        return made.failure();
+    /* (an array's is an lvalue at namespace scope alone) */
+    if (to->as_array() || to->as_reference() || to->is_void() ||
+        to->as_function_type() || (to->as_class() && !to->is_complete()))
+        return context.not_yet(written, "ext:gnu_compound_literals",
+                               "a compound literal of this type");
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Temporary, .written = written});
+    return initialization.of_type(
+        initialization.list_initialize(*to, BracedInitList(parts.list), true),
+        *to);
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single

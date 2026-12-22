@@ -232,6 +232,15 @@ enum class CompoundKind : uint8_t {
     /* [ext:gnu_complex] _Complex T, the element T, a floating-point or
        integer type */
     Complex,
+    /* [ext:gnu_vector_size] vector_size: `bound` lanes of the element T;
+       [ext:clang_ext_vector_type] ext_vector_type: likewise */
+    Vector,
+    ExtendedVector,
+    /* ... whose size in bytes, or number of lanes, is value-dependent (or,
+       of vector_size, whose T is dependent): `bound` its expression as
+       VariableLengthArray's */
+    DependentVector,
+    DependentExtendedVector,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
@@ -268,6 +277,7 @@ class ArrayType;
 class ReferenceType;
 class MemberPointerType;
 class ComplexType;
+class VectorType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
    type of its storage */
@@ -311,6 +321,14 @@ class Type
     static Type member_pointer_to(Storage &storage, Type class_, Type member);
     /* [ext:gnu_complex]: _Complex `part` */
     static Type complex_of(Storage &storage, Type part);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
+       `element` (cv-unqualified) */
+    static Type vector_of(Storage &storage, Type element, uint32_t lanes,
+                          bool extended);
+    /* ... of the value-dependent `size`: a GNU vector's bytes, an extended
+       one's lanes */
+    static Type dependent_vector_of(Storage &storage, Type element,
+                                    ExpressionIndex size, bool extended);
     /* [dcl.ref]/1: "lvalue reference to" or "rvalue reference to"
        `referred`, interned in `storage`; [dcl.ref]/6: a reference to a
        reference collapses (an lvalue reference if either is), and
@@ -497,6 +515,9 @@ class Type
     inline Optional<MemberPointerType> as_member_pointer() const;
     /* [ext:gnu_complex]: the complex type's view, for one */
     inline Optional<ComplexType> as_complex() const;
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the vector
+       type's view, for one */
+    inline Optional<VectorType> as_vector() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
@@ -529,9 +550,11 @@ class Type
     friend class ReferenceType;
     friend class MemberPointerType;
     friend class ComplexType;
+    friend class VectorType;
     Optional<ReferenceType> compound_as_reference() const;
     Optional<MemberPointerType> compound_as_member_pointer() const;
     Optional<ComplexType> compound_as_complex() const;
+    Optional<VectorType> compound_as_vector() const;
     Optional<ArrayType> compound_as_array() const;
     Optional<FunctionType> compound_as_function_type() const;
     Optional<PointerType> compound_as_pointer() const;
@@ -614,6 +637,34 @@ class ComplexType
     {
     }
     Type complex;
+};
+
+/* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector type */
+class VectorType
+{
+  public:
+    /* the type of each lane (cv-unqualified) */
+    Type element() const;
+    /* how many (of a dependent size: none yet) */
+    uint32_t lanes() const;
+    /* ext_vector_type's, not vector_size's */
+    bool is_extended() const;
+    bool has_dependent_size() const;
+    /* ... a GNU vector's bytes, an extended one's lanes */
+    ExpressionIndex dependent_size() const;
+    constexpr Type type() const
+    {
+        return vector;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    VectorType() = default;
+    explicit VectorType(Type vector) : vector(vector)
+    {
+    }
+    Type vector;
 };
 
 /* [dcl.fct]/1: a function type */
@@ -788,6 +839,21 @@ inline Optional<ComplexType> Type::as_complex() const
     if (stored_.form != TypeForm::Compound)
         return none_value;
     return compound_as_complex();
+}
+
+/* [ext:clang_ext_vector_type]: an extended vector of bool, a bit a lane */
+inline bool is_bool_vector(VectorType vector)
+{
+    Type element = vector.element();
+    return element.form() == TypeForm::Fundamental &&
+           element.fundamental_type() == FundamentalType::Bool;
+}
+
+inline Optional<VectorType> Type::as_vector() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_vector();
 }
 
 inline Optional<FunctionType> Type::as_function_type() const

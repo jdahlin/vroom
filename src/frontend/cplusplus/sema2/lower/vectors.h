@@ -1,0 +1,105 @@
+/*
+ * vectors.h: [ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors to
+ * VIR.  A vector's value is the address of an object of the frame that holds
+ * it, as a class's is; an operator is one instruction where VIR has the
+ * lanes' operation (SPEC-vir.md 7.5.2), else one per lane.
+ */
+#pragma once
+
+#include "builtin-code.h"
+#include "codegen/x86-stencil.h"
+#include "lowering.h"
+
+namespace cplusplus::sema2
+{
+
+class VectorLowering
+{
+  public:
+    using Value = codegen::gen::Value;
+    using Scalar = codegen::gen::Scalar;
+
+    VectorLowering(Lowering &lowering, codegen::gen::FunctionBuilder &b)
+        : lowering(lowering), b(b)
+    {
+    }
+    /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
+       `e` is not of a kind only vectors have */
+    bool initialize(Expression e, Value at);
+    /* a VectorOperation of scalar type: a reduction, or an elementwise
+       builtin of scalars */
+    Value scalar(Expression e);
+    /* e.left()[e.right()]: the lane's address, or a packed bit's value */
+    Value lane_address(Expression e);
+    Value packed_lane(Expression e, Scalar to);
+    /* a vector's bytes read as `to` */
+    Value bits(Expression e, Scalar to);
+    /* an object of vector type copied, as one value where a register holds
+       it */
+    void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
+              uint64_t size);
+
+  private:
+    friend class X86Builtins;
+    /* a vector in memory */
+    struct Vector {
+        Value at;
+        uint32_t align = 1;
+        Scalar lane = Scalar::I32;
+        uint32_t lanes = 0;
+        uint32_t step = 1;
+        uint64_t size = 0;
+        /* packed bits: the lanes are its bytes */
+        bool packed = false;
+    };
+    using Binary = codegen::gen::Binary;
+    using Compare = codegen::gen::Compare;
+    using Operands = std::array<Vector, 3>;
+
+    Optional<Vector> vector(Type type, Value at);
+    Optional<Vector> operand(Expression e);
+    bool refuse(Expression e, const char *what);
+    vir::Type whole_register(uint64_t bytes) const;
+    vir::Type integer_register(uint64_t bytes) const;
+    Value load(const Vector &x, uint64_t i);
+    void store(const Vector &x, uint64_t i, Value v);
+    Value load_as(const Vector &x, Scalar s, uint64_t i);
+    Value constant(Scalar s, int64_t value);
+    Value mask(Value truth, Scalar to);
+    Value choose(Value first_wins, Value x, Value y);
+
+    bool list(Expression e, const Vector &out);
+    bool splat(Expression e, const Vector &out);
+    bool convert(const Vector &out, const Vector &from, Expression e);
+    bool unary(Expression e, const Vector &out);
+    bool binary(Expression e, const Vector &out);
+    bool one_instruction(BinaryOperator op, const Vector &out, const Vector &x,
+                         const Vector &y);
+    bool registers(BinaryOperator op, const Vector &out, const Vector &x,
+                   const Vector &y);
+    void instruction(const Vector &out, vir::Type type, uint32_t code,
+                     const Vector &x, const Vector &y);
+    bool packed_binary(Expression e, const Vector &out, const Vector &x,
+                       const Vector &y);
+    bool operation(Expression e, const Vector &out);
+    bool shuffle(Expression e, const Vector &out, const Operands &from,
+                 const OwnedArray<int64_t> &lanes);
+    bool shuffle_instruction(const Vector &out, const Operands &from,
+                             const OwnedArray<int64_t> &lanes);
+    bool elementwise_instruction(VectorOperator op, const Vector &out,
+                                 const Operands &from);
+    /* one lane of an elementwise builtin; none, refused, of one there is no
+       code for */
+    Optional<Value> elementwise(Expression e, Scalar s, Value x, Value y,
+                                Value z, uint32_t count);
+    Value saturated(bool subtract, Scalar s, Value x, Value y);
+    Value funnel(bool right, Scalar s, Value x, Value y, Value z);
+    Value word(uint64_t value);
+    Value op(Binary o, Value x, Value y);
+    Optional<Value> packed_reduction(Expression e, const Vector &x);
+
+    Lowering &lowering;
+    codegen::gen::FunctionBuilder &b;
+};
+
+} // namespace cplusplus::sema2

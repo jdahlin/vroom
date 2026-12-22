@@ -291,6 +291,9 @@ class InitializationRules
                                          bool elided);
     Analysed<Expression> aggregate_union(Class c, ListCursor &cursor,
                                          bool elided);
+    Analysed<Expression> vector_lanes(Type type, ListCursor &cursor,
+                                      bool elided);
+    Failed excess_lanes(Location at);
     Analysed<Expression> aggregate_array(Type type, ListCursor &cursor,
                                          bool elided);
     Analysed<Expression> reference_list_initialize(Type destination,

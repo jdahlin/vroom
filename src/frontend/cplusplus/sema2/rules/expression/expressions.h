@@ -270,6 +270,47 @@ class ExpressionRules
     {
         return invalid_operands(context.location(op), left, right);
     }
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the operators on
+       vectors (vector-operators.cpp), of prvalues one of which is a
+       vector */
+    Analysed<Expression> vector_binary(Location at, BinaryOperator op,
+                                       Expression left, Expression right);
+    Analysed<Expression> vector_shift(Location at, BinaryOperator op,
+                                      Expression left, Expression right);
+    Analysed<Expression> vector_unary(Location at, UnaryOperator op,
+                                      Expression operand);
+    Analysed<Expression> vector_logical(Location at, bool and_, Expression left,
+                                        Expression right);
+    Analysed<Expression> vector_conditional(Location at, Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
+    /* v[index], and v.xyzw of an extended vector */
+    Analysed<Expression> vector_element(Location at, Expression vector,
+                                        Expression index);
+    Analysed<Expression> vector_component(Location at, Expression object,
+                                          Name name);
+    Failed illegal_component(Location at, Name name);
+    /* the operands of an operator brought to one vector type, a scalar in
+       every lane */
+    Analysed<Optional<VectorType>>
+    vector_operands(Location at, Expression &left, Expression &right);
+    Analysed<Expression> vector_operand(Location at, Expression scalar,
+                                        VectorType vector, bool may_lose);
+    /* "a vector of the same width and number of elements as the comparison
+       operands with a signed integral element type" */
+    Type vector_mask(VectorType vector);
+    Expression vector_zero(Location at, VectorType vector);
+    /* the lanes' type is one whose operations the model has */
+    Checked vector_lanes_known(Location at, VectorType vector);
+    /* the casts to and from vectors, __builtin_convertvector
+       (vector-conversions.cpp) */
+    Analysed<Expression> vector_cast(Location at, Type to, Expression value,
+                                     WrittenCast kinds);
+    /* [ext:gnu_compound_literals] */
+    Analysed<Expression> compound_literal(GnuCompoundLiteral written);
+    Analysed<Expression> convert_vector(ClangConvertvectorExpression written);
+    Analysed<Expression> convert_vector(Location at, Type to,
+                                        Expression operand);
     /* [expr.log.and], [expr.log.or] */
     template <class Operation>
     Analysed<Expression> logical_operation(Operation written, bool and_)
@@ -575,6 +616,24 @@ class ExpressionRules
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* the builtins of vectors and of x86-64 (vector-builtins.cpp) */
+    static Optional<VectorOperator> builtin_vector_operator(BuiltinId id);
+    Checked vector_builtin_operands(Location place,
+                                    const ScratchFrame<Expression> &arguments,
+                                    ScratchFrame<Expression> &values);
+    Analysed<Expression>
+    lane_builtin(const BuiltinDescriptor &builtin, Location place,
+                 VectorOperator op, const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    shuffle_builtin(Location place, const ScratchFrame<Expression> &arguments);
+    Analysed<Expression>
+    nontemporal_builtin(Location place, bool store,
+                        const ScratchFrame<Expression> &arguments);
+    Type x86_builtin_signature(const BuiltinDescriptor &builtin,
+                               ScratchFrame<Type> &parameters);
+    /* a call of the builtin `name` names whose value-dependent argument
+       says its type: made by the instantiation */
+    bool builtin_waits(Name name, const ScratchFrame<Expression> &arguments);
     /* [ext:gnu_va_arg] */
     Analysed<Expression> va_arg_expression(GnuVaArgExpression written);
     /* ... of a builtin that is a constant, whatever its arguments are;

@@ -248,6 +248,7 @@ OperandEffects operand_effects(Expression e)
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
     case ExpressionKind::BracedList:
+    case ExpressionKind::VectorOperation:
         for (Expression element : e.arguments())
             found.add(operand_effects(element));
         return found;
@@ -277,6 +278,7 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
+    case ExpressionKind::VectorElement:
         found = temporary_effects(e.left());
         found.add(operand_effects(e.right()));
         return found;

@@ -2171,7 +2171,7 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_invocation	41
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	missing		values of long double are refused [lex.fcon]
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	missing		values of long double are refused [lex.fcon]
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_memory_copy	73	constant-evaluation	ported	context/evaluation/builtin.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	partial	context/evaluation/expression.cpp	no vectors, long double, allocation, lambdas, throw or <=>
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	partial	context/evaluation/expression.cpp	no long double, allocation, lambdas, throw or <=>
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object	1474	constant-evaluation	partial	context/evaluation/class-object.cpp	no virtual bases, new or lambdas
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object_initializer	8	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_own_initializer	8	constant-evaluation	ported	context/evaluation/object.cpp
@@ -2185,12 +2185,12 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_subscript_poi
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_union_initialization	55	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_value	57	constant-evaluation	ported	context/evaluation/evaluator.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_variable	59	constant-evaluation	ported	context/evaluation/object.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_assignment	39	constant-evaluation	missing		vector types are not modelled
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_binary	45	constant-evaluation	missing		vector types are not modelled
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	15	constant-evaluation	missing		vector types are not modelled
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	missing		vector types are not modelled
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	missing		vector types are not modelled
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_assignment	39	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_binary	45	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	15	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/evaluation/wide.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_class	10	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_meaning	6	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
@@ -2266,7 +2266,7 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::unusable_variable_read
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_kept_exactly	12	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_of	14	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_tree	172	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::virtual_target	51	constant-evaluation	ported	context/evaluation/call.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::weak_address	14	constant-evaluation	ported	context/evaluation/object.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/evaluation/wide.cpp
@@ -2409,7 +2409,7 @@ sema/expression/member-access.cpp:SemanticAnalysis::this_object	17	expressions	u
 sema/expression/member-access.cpp:SemanticAnalysis::this_outside_local_class	20	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::this_pointer	7	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::trivial_zero_initialized	15	expressions	unclassified
-sema/expression/member-access.cpp:SemanticAnalysis::vector_element	8	expressions	unclassified
+sema/expression/member-access.cpp:SemanticAnalysis::vector_element	8	expressions	partial	rules/expression/vector-operators.cpp	assignment to several components refused
 sema/expression/member-access.cpp:modifying_operator	21	expressions	unclassified
 sema/expression/member-access.cpp:spelled	4	expressions	unclassified
 sema/expression/member-access.cpp:swizzle_lane	10	expressions	unclassified
@@ -2599,7 +2599,7 @@ sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::implicit_constructor_t
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::same_or_derived_class	9	type-traits	unclassified
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::try_initialization	8	type-traits	partial	rules/expression/type-relations.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. well_formed: a diagnostics trap around the analysis
 sema/ext/clang/constructible-traits.cpp:sema::Function::non_throwing_as_declared	9	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
-sema/ext/clang/convertvector.cpp:SemanticAnalysis::clang_convertvector	29	extensions	missing		vector types are refused
+sema/ext/clang/convertvector.cpp:SemanticAnalysis::clang_convertvector	29	extensions	replaced	rules/expression/vector-builtins.cpp	dependent operands and constants too
 sema/ext/clang/cpp-attribute.cpp:cpp_attribute_value	54	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::analyse_with_parameters	45	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::constant_true_condition	17	extensions	unclassified
@@ -2609,10 +2609,10 @@ sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::diagnose_if_declared	19	extensi
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::enable_if_answer	49	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::enable_if_declared	27	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::plain_string_token	7	extensions	unclassified
-sema/ext/clang/ext-vector.cpp:SemanticAnalysis::clang_ext_vector_count	38	extensions	unclassified
-sema/ext/clang/ext-vector.cpp:SemanticAnalysis::clang_ext_vector_type	35	extensions	unclassified
+sema/ext/clang/ext-vector.cpp:SemanticAnalysis::clang_ext_vector_count	38	extensions	replaced	rules/declaration/vector-type.cpp	one vector_type for both attributes, dependent sizes included
+sema/ext/clang/ext-vector.cpp:SemanticAnalysis::clang_ext_vector_type	35	extensions	partial	rules/declaration/vector-type.cpp	matrix_type refused
 sema/ext/clang/ext-vector.cpp:SemanticAnalysis::ext_vector_layout	17	extensions	unclassified
-sema/ext/clang/ext-vector.cpp:SemanticAnalysis::gnu_vector_type	23	extensions	unclassified
+sema/ext/clang/ext-vector.cpp:SemanticAnalysis::gnu_vector_type	23	extensions	replaced	rules/declaration/vector-type.cpp	one vector_type for both attributes, dependent sizes included
 sema/ext/clang/ext-vector.cpp:SemanticAnalysis::vector_layout	13	extensions	unclassified
 sema/ext/clang/feature-checks.cpp:answer	20	extensions	unclassified
 sema/ext/clang/feature-checks.cpp:builtin_is_implemented	13	extensions	unclassified
@@ -2782,7 +2782,7 @@ sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex_call	13	exte
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_letter_type	51	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_pointer	7	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_scalar	4	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector	202	extensions	missing		vector types are refused
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector	202	extensions	partial	rules/expression/vector-builtins.cpp	a mask vector and a pack expansion among the indices refused, as nontemporal accesses
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector_call	15	extensions	missing		vector types are refused
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_signature_next	22	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_spelled	6	extensions	unclassified
@@ -2825,13 +2825,13 @@ sema/ext/gnu/typeof.cpp:SemanticAnalysis::gnu_typeof_type	44	extensions	partial	
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::gnu_va_arg	57	extensions	partial	rules/expression/va-arg.cpp	refused: some types, a dependent one
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::is_va_list	17	extensions	unclassified
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::read_through_ellipsis	24	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_against_zero	13	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_binary	101	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_logical	65	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_logical_not	7	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_scalar_fits	53	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vectors_compatible	9	extensions	unclassified
-sema/ext/gnu/vector-operators.cpp:Types::vector_mask_of	26	extensions	unclassified
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_against_zero	13	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_binary	101	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_logical	65	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_logical_not	7	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_scalar_fits	53	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vectors_compatible	9	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
+sema/ext/gnu/vector-operators.cpp:Types::vector_mask_of	26	extensions	replaced	rules/expression/vector-operators.cpp	clang's operand rules in full: lax conversions, shifts and constants too; shapes sema2-vector-operators
 sema/ext/microsoft/seh.cpp:SemanticAnalysis::microsoft_seh_leave_statement	7	extensions	unclassified
 sema/ext/microsoft/seh.cpp:SemanticAnalysis::microsoft_seh_try_statement	11	extensions	unclassified
 sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::captures_by_reference	12	lambdas	missing		vcc's warning
@@ -3784,8 +3784,8 @@ vir-build/initialize.cpp:codegen::virbuild::Emitter::vector_convert	140	lowering
 vir-build/initialize.cpp:codegen::virbuild::Emitter::vector_literal	28	lowering	unclassified
 vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_address_constant	7	lowering	ported	lower/inline-assembly.cpp
 vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_constant	22	lowering	ported	lower/inline-assembly.cpp
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_register_operand	79	lowering	partial	lower/inline-assembly.cpp	vector operands refuse
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_statement	458	lowering	partial	lower/inline-assembly.cpp	register variables, vectors and an asm that may unwind refuse
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_register_operand	79	lowering	partial	lower/inline-assembly.cpp	register variables and an asm that may unwind refuse; vectors of other than 8 and 16 bytes too
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_statement	458	lowering	partial	lower/inline-assembly.cpp	register variables and an asm that may unwind refuse; vectors of other than 8 and 16 bytes too
 vir-build/inline-asm.cpp:codegen::virbuild::flag_condition	11	lowering	ported	lower/inline-assembly.cpp
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::bit_builtin	67	lowering	unclassified
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::bit_operation	113	lowering	unclassified
@@ -3873,25 +3873,25 @@ vir-build/synthesized.cpp:codegen::virbuild::Emitter::build_initializer	46	lower
 vir-build/synthesized.cpp:codegen::virbuild::Emitter::build_thread_wrapper	27	lowering	unclassified
 vir-build/synthesized.cpp:codegen::virbuild::Emitter::build_thunk	89	lowering	unclassified
 vir-build/synthesized.cpp:codegen::virbuild::Emitter::return_adjusted	13	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::bool_lane	25	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::bool_reduction	46	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::choose	11	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise	107	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise_bits	52	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise_operator	33	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::lane_mask	4	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::load_lane	7	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::scalar_builtin	56	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_apply	95	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_binary	15	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_builtin	168	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_compare	35	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_lanes	109	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_operand	6	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_passing	79	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_side	24	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_unary	34	lowering	unclassified
-vir-build/vectors.cpp:codegen::virbuild::lane_mnemonic	37	lowering	unclassified
+vir-build/vectors.cpp:codegen::virbuild::Emitter::bool_lane	25	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::bool_reduction	46	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::choose	11	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise	107	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise_bits	52	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::elementwise_operator	33	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::lane_mask	4	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::load_lane	7	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::scalar_builtin	56	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_apply	95	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_binary	15	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_builtin	168	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_compare	35	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_lanes	109	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_operand	6	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_passing	79	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_side	24	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_unary	34	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
+vir-build/vectors.cpp:codegen::virbuild::lane_mnemonic	37	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
 vir-build/wide.cpp:codegen::virbuild::Emitter::half_to_float	16	lowering	unclassified
 vir-build/wide.cpp:codegen::virbuild::Emitter::nan_literal	12	lowering	unclassified
 vir-build/wide.cpp:codegen::virbuild::Emitter::round_half	18	lowering	unclassified
@@ -3915,12 +3915,12 @@ vir-build/wide.cpp:codegen::virbuild::Emitter::wide_to_scalar	88	lowering	unclas
 vir-build/wide.cpp:codegen::virbuild::Emitter::wide_truth	20	lowering	unclassified
 vir-build/wide.cpp:codegen::virbuild::Emitter::word_at	6	lowering	unclassified
 vir-build/wide.cpp:codegen::virbuild::Emitter::x87_power_of_two	10	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::blend_bytes	29	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::operator_call	66	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::shuffled	23	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::stencil_call	57	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::vector_operator	9	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_instruction	71	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_lanes	243	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_string_compare	144	lowering	unclassified
-vir-build/x86-builtins.cpp:codegen::virbuild::builtin_operands	10	lowering	unclassified
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::blend_bytes	29	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::operator_call	66	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::shuffled	23	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::stencil_call	57	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::vector_operator	9	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_instruction	71	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_lanes	243	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::x86_string_compare	144	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
+vir-build/x86-builtins.cpp:codegen::virbuild::builtin_operands	10	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins

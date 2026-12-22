@@ -3,6 +3,7 @@
  */
 #include "inline-assembly.h"
 #include "lowering.h"
+#include "vectors.h"
 #include "../context/exception-specification.h"
 #include "linkage.h"
 #include "mangling.h"
@@ -278,7 +279,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
                   true, abi);
     vir::Function built{};
-    popcount_instruction = back_end.has_popcount(member.symbol);
+    function_features(member.symbol);
     FunctionBuilder b(&built, back_end.target(), member.symbol.reference(),
                       abi.signature, back_end.windows());
     locals.clear();
@@ -392,6 +393,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
     for (Parameter parameter : parameters)
         parameter_types.append(parameter.type);
     bool member = of.has_value();
+    /* (its instruction set says how a vector is passed) */
+    Symbol symbol = as.value_or(function_symbol(f));
+    function_features(symbol);
+    parameters_as_written =
+        !f.specialization() && f.instantiation() == Instantiation::NotBegun;
     AbiSignature abi;
     abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
     if (!abi.result_passed) {
@@ -399,13 +405,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
                         "lowering a function of this return type");
         return;
     }
-    Symbol symbol = as.value_or(function_symbol(f));
     codegen::gen::Signature &signature = abi.signature;
     const Passed &result = abi.result;
     bool passed_parameters = abi.parameters_passed;
     const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
-    popcount_instruction = back_end.has_popcount(symbol);
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
     if (parameters.variadic())
@@ -1281,7 +1285,8 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
     case ExpressionKind::StatementExpression: {
-        if (!e.type().as_class()) {
+        if (e.kind() == ExpressionKind::StatementExpression &&
+            !e.type().as_class()) {
             statement(e.body(), b);
             return;
         }
@@ -1298,11 +1303,16 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Binary:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
+    case ExpressionKind::VectorElement:
         discarded(e.left(), b);
         discarded(e.right(), b);
         return;
     case ExpressionKind::Logical:
         (void)logical(e, b);
+        return;
+    case ExpressionKind::VectorOperation:
+        for (Expression operand : e.arguments())
+            discarded(operand, b);
         return;
     case ExpressionKind::Conditional:
         discarded_conditional(e, b);
@@ -1382,8 +1392,9 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         e.called().builtin() != BuiltinId::None &&
         !*e.called().builtin_descriptor()->library)
         return builtin_call(e, b, into);
-    if (e.kind() == ExpressionKind::Call && header_instruction(e, b))
-        return b.integer(vir::Type::I32, 0);
+    if (e.kind() == ExpressionKind::Call)
+        if (auto made = header_instruction(e, b))
+            return *made;
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
         /* [expr.const]/13: an immediate invocation is a constant, not a
@@ -1738,6 +1749,14 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         member_function_pointer(e, object, b);
         return object;
     }
+    if (e.type().as_vector()) {
+        if (assignment && assignment->old_left &&
+            e.kind() == ExpressionKind::Assigned)
+            return *assignment->old_left;
+        Value object = temporary(e.type(), b);
+        initialize_object(e, object, false, b);
+        return object;
+    }
     if (auto known = constant(e)) {
         if (auto scalar = scalar_of(e.type()))
             return constant_value(*scalar, *known, b);
@@ -1821,6 +1840,14 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::MemberOfBase:
         case ConversionKind::MemberOfDerived:
             return converted_data_member(e, b);
+        /* [ext:gnu_vector_size]: a vector's bytes as an integer (a vector
+           is made by initialize_object) */
+        case ConversionKind::VectorBits:
+            if (auto scalar = scalar_of(e.type()))
+                return VectorLowering(*this, b).bits(e.operand(), *scalar);
+            break;
+        case ConversionKind::VectorSplat:
+            break;
         }
         break;
     /* [expr.unary.op]/3: the operand's address */
@@ -1834,6 +1861,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return unary(e, b);
     case ExpressionKind::Logical:
         return logical(e, b);
+    case ExpressionKind::VectorOperation:
+        return VectorLowering(*this, b).scalar(e);
     /* [expr.post.incr]/1: "The value computation of the ++ expression is
        sequenced before the modification of the operand object" */
     case ExpressionKind::TemplateParameterValue:
@@ -1904,6 +1933,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Designated:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
+    case ExpressionKind::VectorElement:
     case ExpressionKind::Assignment:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
@@ -1951,6 +1981,9 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
     if (auto field = designated_bit_field(glvalue))
         return bit_field_value(*field, address(glvalue, b),
                                glvalue.type().is_volatile(), b);
+    if (glvalue.kind() == ExpressionKind::VectorElement &&
+        is_bool_vector(*glvalue.left().type().as_vector()))
+        return VectorLowering(*this, b).packed_lane(glvalue, scalar);
     /* [expr.cond]/4: a glvalue that designates a bit-field when the chosen
        operand does: each read on its own path */
     if (glvalue.kind() == ExpressionKind::Conditional)
@@ -2380,12 +2413,15 @@ void Lowering::aligned_object(DataMember member)
 
 /* the alignment of the object a glvalue designates, `wanted` unless it is
    a subobject of a packed class's object */
-uint32_t Lowering::alignment_of(Expression e, uint32_t wanted)
+uint32_t Lowering::alignment_of(Expression e, uint32_t wanted) const
 {
     switch (e.kind()) {
     case ExpressionKind::Member:
         return std::min(alignment_in(e.accessed_member(), wanted),
                         alignment_of(e.object(), wanted));
+    /* (a lane is as aligned as its size, if the vector is) */
+    case ExpressionKind::VectorElement:
+        return alignment_of(e.left(), wanted);
     case ExpressionKind::Assignment:
         return alignment_of(e.assigned_object(), wanted);
     case ExpressionKind::Comma:
@@ -2406,8 +2442,33 @@ uint32_t Lowering::alignment_of(Expression e, uint32_t wanted)
             return alignment_of(e.right(), wanted);
         return wanted;
     default:
-        return wanted;
+        return std::min(wanted, pointee_alignment(e, wanted));
     }
+}
+
+/* [ext:gnu_attributes] aligned of a typedef-name (SymbolAttributes'
+   alias_alignment): what a pointer or reference `e` designates is as
+   aligned as its type unless it may be one to such a typedef-name's */
+uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
+{
+    Type type = e.type();
+    if (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    uint32_t weakest = context.weakest_alignment(type, wanted);
+    if (weakest == wanted || e.kind() != ExpressionKind::Name)
+        return weakest;
+    auto variable = e.named().as_variable();
+    /* (an object declared so is as aligned as its type) */
+    if (!variable ||
+        (!e.type().as_pointer() && !variable->type().as_reference()))
+        return wanted;
+    if (uint32_t asked = variable->symbol_attributes().alias_alignment)
+        return asked;
+    /* (a parameter's type is as written, but for a template's) */
+    if (variable->scope().kind() == ScopeKind::FunctionParameters &&
+        parameters_as_written)
+        return wanted;
+    return weakest;
 }
 
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */
@@ -2464,6 +2525,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
                  .align = alignment_of(e, scalar_bytes(Scalar::Ptr))});
         return at;
     }
+    case ExpressionKind::VectorElement:
+        return VectorLowering(*this, b).lane_address(e);
     /* [expr.call]/14: a call of a function returning a reference is an
        lvalue: the address it returns */
     case ExpressionKind::Call:
@@ -2530,6 +2593,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Aggregate:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Binary:
+    case ExpressionKind::VectorOperation:
     case ExpressionKind::Unary:
     case ExpressionKind::Logical:
     case ExpressionKind::TemplateParameterValue:
@@ -2603,6 +2667,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                alignment_of(e.assigned_value(), layout.alignment), layout.size);
         return left;
     }
+    if (object.type().as_vector())
+        return assign_vector(e, b);
     /* (two words: the right operand's kept apart until the object is
        known, as a scalar's value is) */
     if (points_to_member_function(object.type()) &&
