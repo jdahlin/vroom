@@ -567,6 +567,19 @@ struct BaseSubobject : ExpressionNode {
     }
 };
 
+/* [basic.lval]/1.3: an xvalue of the object the lvalue `glvalue`
+   designates */
+struct XvalueOf : ExpressionNode {
+    explicit XvalueOf(Expression glvalue)
+        : ExpressionNode(glvalue.where(), glvalue.type(), ValueCategory::Xvalue,
+                         ExpressionKind::Conversion,
+                         {.conversion = {.prvalue = glvalue.index(),
+                                         .conversion = ConversionKind::Identity,
+                                         .written = WrittenCast::Implicit}})
+    {
+    }
+};
+
 /* [conv.rval]: the temporary materialization conversion of a prvalue of
    type, an xvalue of its type (or of `type`, more cv-qualified:
    [dcl.init.ref]/5.3) */

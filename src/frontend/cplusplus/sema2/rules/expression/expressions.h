@@ -278,7 +278,8 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */

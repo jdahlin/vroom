@@ -30,6 +30,15 @@ bool Mangler::is_exempt(Declaration entity) const
     if (auto variable = entity.as_variable();
         variable && variable->specialization())
         return false;
+    /* (a structured binding declaration's variable has no name) */
+    if (auto variable = entity.as_variable();
+        variable && !variable->binding()) {
+        auto after = entity.scope().members_after(entity);
+        if (!(after.begin() == after.end()))
+            if (auto next = (*after.begin()).as_variable();
+                next && next->binding())
+                return false;
+    }
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
@@ -99,7 +108,7 @@ void Mangler::local_symbol(Function function, Declaration entity,
     else
         encoding(function);
     writer.write(itanium::Terminal::EEnd);
-    source_name(entity.name());
+    unqualified_name(entity);
     if (earlier)
         writer.discriminator(earlier - 1);
 }
@@ -185,7 +194,7 @@ void Mangler::specialization_encoding(Specialization specialization)
     /* [abi:mangling-type]: a constructor template's specialization
        encodes no return type */
     if (!pattern.is_constructor())
-        type(pattern.return_type());
+        type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
@@ -665,6 +674,25 @@ void Mangler::unqualified_name(Declaration entity)
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
         return;
+    }
+    /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
+       variable of a structured binding declaration: its bindings' names,
+       declared after it */
+    if (entity.as_variable() && !entity.as_variable()->binding()) {
+        bool bindings = false;
+        for (Declaration next : entity.scope().members_after(entity)) {
+            auto variable = next.as_variable();
+            if (!variable || !variable->binding())
+                break;
+            if (!bindings)
+                writer.write(itanium::Terminal::DCStructuredBinding);
+            bindings = true;
+            source_name(next.name());
+        }
+        if (bindings) {
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
     }
     if (entity.name() == Name(0)) {
         context.not_yet(entity.where(), "abi:mangling-unnamed",

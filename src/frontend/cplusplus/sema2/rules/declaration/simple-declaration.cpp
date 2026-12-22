@@ -22,10 +22,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
     /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
        structured binding declaration" */
-    if (syntax::structured_binding(written)) {
-        return context.not_yet(written, "dcl.struct.bind",
-                               "a structured binding declaration");
-    }
+    if (syntax::structured_binding(written))
+        return structured_binding(written);
     SyntaxElement list = syntax::init_declarator_list(written);
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),

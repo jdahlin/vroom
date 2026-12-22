@@ -218,16 +218,7 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
     /* [dcl.init.list]/2: "if the header <initializer_list> is not imported
        or included prior to a use of std::initializer_list ... the program is
        ill-formed" */
-    Optional<Template> of;
-    Name std_name = context.name_of("std");
-    if (auto found = context.global_scope().find(std_name))
-        if (auto region = found->as_namespace())
-            if (auto member =
-                    context
-                        .lookup_in(region->members(),
-                                   context.name_of("initializer_list"))
-                        .first())
-                of = member->as_template();
+    Optional<Template> of = std_class_template("initializer_list");
     if (!of)
         return context.ill_formed(at, "dcl.init.list",
                                   "cannot deduce type of initializer list "

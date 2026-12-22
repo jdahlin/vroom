@@ -1122,10 +1122,81 @@ Analysed<Statement> Substitution::statement(Statement pattern)
 
 /* [stmt.dcl]: the pattern's variables declared again, of their
    substituted types, with their substituted initializers */
+/* `e` is the variable of a structured binding declaration: its bindings
+   follow it */
+bool Substitution::is_bound(Statement pattern, Variable e) const
+{
+    bool after = false;
+    for (Variable variable : pattern.variables()) {
+        if (after)
+            return static_cast<bool>(variable.binding());
+        after = variable == e;
+    }
+    return false;
+}
+
+/* [dcl.struct.bind]: the declaration of `e` and its bindings instantiated */
+Checked Substitution::bind(Statement pattern, Variable e)
+{
+    auto declared = type(e.declared_type());
+    if (!declared)
+        return declared.failure();
+    auto initial = expression(*e.initializer());
+    if (!initial)
+        return initial.failure();
+    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    bool after = false;
+    for (Variable variable : pattern.variables()) {
+        if (after && !variable.binding())
+            break;
+        if (after)
+            names.append({.name = variable.name(), .where = variable.where()});
+        after = after || variable == e;
+    }
+    Scope block = context.scope();
+    Optional<Declaration> before = block.last();
+    if (Checked bound =
+            DeclarationRules(context).bind(e.where(), **declared, *initial,
+                                           {.duration = e.storage_duration(),
+                                            .constexpr_ = false,
+                                            .internal = false,
+                                            .defined = true},
+                                           names);
+        !bound)
+        return bound.failure();
+    /* (the pattern's binding of each new one, by its name) */
+    after = false;
+    ScratchFrame<Variable> instances(context.scratch);
+    for (Declaration d : block.members_after(before))
+        if (auto variable = d.as_variable())
+            instances.append(*variable);
+    uint32_t next = 0;
+    for (Variable variable : pattern.variables()) {
+        if (after && !variable.binding())
+            break;
+        if (after) {
+            while (!instances[next].binding())
+                next++;
+            rename(variable, instances[next++]);
+        }
+        after = after || variable == e;
+    }
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
-    ScratchFrame<Variable> made(context.scratch);
+    Scope block = context.scope();
+    Optional<Declaration> before = block.last();
     for (Variable variable : pattern.variables()) {
+        /* [dcl.struct.bind]: made with the variable they are of */
+        if (variable.binding())
+            continue;
+        if (is_bound(pattern, variable)) {
+            if (Checked bound = bind(pattern, variable); !bound)
+                return bound.failure();
+            continue;
+        }
         if (variable.declared_type().has_placeholder()) {
             auto found = deduced(variable);
             if (!found)
@@ -1138,7 +1209,6 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                  .defined = true});
             rename(variable, instance);
             context.initialize_variable(instance, found->initializer);
-            made.append(instance);
             continue;
         }
         auto declared_substituted = type(variable.type());
@@ -1179,8 +1249,11 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             if (*constructed)
                 context.initialize_variable(instance, **constructed);
         }
-        made.append(instance);
     }
+    ScratchFrame<Variable> made(context.scratch);
+    for (Declaration d : block.members_after(before))
+        if (auto variable = d.as_variable())
+            made.append(*variable);
     return new (context) DeclarationNode(pattern.where(), made);
 }
 

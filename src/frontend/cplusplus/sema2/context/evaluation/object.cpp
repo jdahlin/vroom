@@ -214,6 +214,8 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
         auto variable = glvalue.named().as_variable();
         if (!variable)
             break;
+        if (auto bound = variable->binding())
+            return locate(*bound);
         if (auto object = local(glvalue, *variable))
             return *object;
         if (auto object = constant_object(glvalue, *variable))

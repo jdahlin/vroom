@@ -189,6 +189,8 @@ class Context : public Diagnostics
     {
         return Type::reference_to(storage, referred, lvalue);
     }
+    /* [dcl.struct.bind]: the structured binding `variable` is `lvalue` */
+    void bind_variable(Variable variable, Expression lvalue);
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);

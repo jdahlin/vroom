@@ -759,6 +759,8 @@ void Lowering::substatement(Statement s, FunctionBuilder &b)
 /* [basic.stc.auto]: a local variable's object, a slot of the frame */
 void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
+    if (v.binding())
+        return;
     if (v.storage_duration() == StorageDuration::Static) {
         static_local(v, b);
         return;
@@ -1904,6 +1906,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             Function function = *e.named().as_function();
             return b.symbol_address(function_symbol(function).reference());
         }
+        /* [dcl.struct.bind]: the lvalue a structured binding refers to */
+        if (auto bound = variable->binding())
+            return address(*bound, b);
         Value at = variable_address(*variable, e.where(), b);
         /* [dcl.ref]: a reference's object holds the address of the one it
            refers to */
@@ -1959,6 +1964,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
                 return object;
             return b.offset(object, static_cast<int64_t>(offset));
         }
+        /* (a glvalue of the same object) */
+        if (e.conversion() == ConversionKind::Identity)
+            return address(e.operand(), b);
         break;
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize:

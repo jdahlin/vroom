@@ -626,6 +626,34 @@ inline bool structured_binding(SimpleDeclaration d)
     return bracket;
 }
 
+/* its identifiers, in order, and its ref-qualifier */
+struct StructuredBindingParts {
+    bool lvalue_reference = false, rvalue_reference = false;
+};
+template <typename Out>
+StructuredBindingParts structured_binding_parts(SimpleDeclaration d, Out *out)
+{
+    StructuredBindingParts parts;
+    bool inside = false;
+    for (SyntaxElement e : d.elements()) {
+        parts.lvalue_reference =
+            parts.lvalue_reference || e.is(PreprocessingOpOrPunc::Ampersand);
+        parts.rvalue_reference =
+            parts.rvalue_reference ||
+            e.is(PreprocessingOpOrPunc::AmpersandAmpersand);
+        if (e.is(PreprocessingOpOrPunc::RightBracket))
+            break;
+        inside = inside || e.is(PreprocessingOpOrPunc::LeftBracket);
+        if (inside && e.is_identifier())
+            out->append(e);
+    }
+    if (auto list = d.identifier_list())
+        for (SyntaxElement e : list.elements())
+            if (e.is_identifier())
+                out->append(e);
+    return parts;
+}
+
 /* [dcl.decl]/1: a single init-declarator's requires-clause, which the
    parse keeps beside its declarator in the declaration ({} without one) */
 inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)

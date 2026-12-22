@@ -250,6 +250,16 @@ class DeclarationRules
     /* [temp.pre] */
     void template_declaration(syntax::TemplateDeclaration written);
     /* [dcl.name]/1: the type a type-id names */
+    /* [dcl.struct.bind]/1: a name of the identifier-list, and the bindings
+       of `names` to `initial` of the declared type (`cv auto`, or a
+       reference to it) */
+    struct BoundName {
+        Name name;
+        Location where;
+    };
+    Checked bind(Location at, Type declared, Expression initial,
+                 const VariableSpecifics &specifics,
+                 const ScratchFrame<BoundName> &names);
     /* [dcl.type.auto.deduct]/4: U, the type that replaces the
        placeholder, and T', the variable's type: T with U for it */
     struct Deduction {
@@ -401,6 +411,33 @@ class DeclarationRules
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
                                                  SyntaxElement initializer);
+    /* [dcl.struct.bind] (structured-binding.cpp) */
+    Checked structured_binding(syntax::SimpleDeclaration written);
+    Variable unnamed_variable(Location at, Type type,
+                              const VariableSpecifics &specifics);
+    Analysed<Variable> array_binding_object(Location at, Type declared,
+                                            Expression initial,
+                                            const VariableSpecifics &specifics);
+    Analysed<Expression> element_of(Expression array, uint32_t i);
+    void declare_binding(BoundName name, Type type, Expression lvalue,
+                         const VariableSpecifics &specifics);
+    Checked as_many_names(Location at, Type type, uint64_t count,
+                          uint32_t names);
+    Checked bind_elements(Variable e, const VariableSpecifics &specifics,
+                          const ScratchFrame<BoundName> &names);
+    static Optional<Class> class_of_members(Class c, Optional<Class> &other);
+    Checked bind_members(Variable e, Class c,
+                         const VariableSpecifics &specifics,
+                         const ScratchFrame<BoundName> &names);
+    Checked bind_tuple(Variable e, Type type,
+                       const VariableSpecifics &specifics,
+                       const ScratchFrame<BoundName> &names);
+    Optional<Template> std_class_template(const char *name);
+    Analysed<Optional<Declaration>>
+    trait_member(Location at, const char *trait, const char *name,
+                 CheckedSpan<const TemplateArgument> arguments);
+    Analysed<Optional<uint64_t>> tuple_size(Location at, Type type);
+    Analysed<Expression> tuple_get(Expression e, uint32_t i);
     Analysed<Type> deduced_list_type(Location at, Expression list);
     [[gnu::cold]] Failed not_deduced(Location at, Optional<Name> variable,
                                      Type declared, Expression initial);

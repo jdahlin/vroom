@@ -1,0 +1,522 @@
+/*
+ * structured-binding.cpp: [dcl.struct.bind] Structured binding declarations.
+ *
+ *     simple-declaration:
+ *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
+ *
+ * /1's variable e is a variable of the model under a name no lookup asks for
+ * ("[]"), followed in its scope by the bindings: variables that have an
+ * lvalue, binding(), in place of an object.  In a template they are of a
+ * dependent type, and each instantiation makes them again (Substitution's
+ * declaration_statement) from e's initializer.
+ *
+ * Not analysed: thread_local; with static storage duration, /1's array
+ * copied and /4's variables; a bit-field bound.
+ */
+#include "declarations.h"
+#include "../basic/qualified-lookup.h"
+#include "../class/access.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "../template/templates.h"
+#include "../../context/expression-nodes.h"
+#include "../../context/specializations.h"
+#include <array>
+
+namespace cplusplus::sema2
+{
+
+Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
+{
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .placeholder_allowed = true};
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!type)
+        return type.failure();
+    if (Checked checked = attributes(context, specifiers.attributes,
+                                     AttributeSubject::Declared);
+        !checked)
+        return checked.failure();
+    /* [dcl.pre]/8: "If the decl-specifier-seq contains any decl-specifier
+       other than static, thread_local, auto ([dcl.spec.auto]), or
+       cv-qualifiers, the program is ill-formed." */
+    bool other = specifiers.typedef_ || specifiers.inline_ ||
+                 specifiers.friend_ || specifiers.virtual_ ||
+                 specifiers.explicit_ ||
+                 specifiers.constexpr_.kind != ConstexprKind::None ||
+                 specifiers.storage.kind == StorageClass::Extern;
+    if (other)
+        return context.ill_formed(written, "dcl.pre",
+                                  "structured binding declaration cannot be "
+                                  "declared with this specifier");
+    if (!type->is_placeholder() || specifiers.type_constraint)
+        return context.ill_formed(written, "dcl.struct.bind",
+                                  "structured binding declaration cannot be "
+                                  "declared with type '{}'; declared type "
+                                  "must be 'auto' or reference to 'auto'",
+                                  *type);
+    ScratchFrame<SyntaxElement> identifiers(context.scratch);
+    syntax::StructuredBindingParts parts =
+        syntax::structured_binding_parts(written, &identifiers);
+    ScratchFrame<BoundName> names(context.scratch);
+    for (SyntaxElement identifier : identifiers) {
+        Name name = context.name(identifier);
+        /* [basic.scope.declarative]/4: one entity of a name in the region */
+        bool again = static_cast<bool>(context.scope().find(name));
+        for (BoundName earlier : names)
+            again = again || earlier.name == name;
+        if (again)
+            return context.ill_formed(identifier, "basic.scope.declarative",
+                                      "redefinition of '{}'", name);
+        names.append({.name = name, .where = context.location(identifier)});
+    }
+    if (!written.initializer())
+        return context.ill_formed(written, "dcl.struct.bind",
+                                  "structured binding declaration requires an "
+                                  "initializer");
+    Type declared = *type;
+    if (parts.lvalue_reference || parts.rvalue_reference)
+        declared = context.reference_to(declared, parts.lvalue_reference);
+    auto initial = placeholder_initializer(
+        identifiers[0], specifiers.placeholder, written.initializer());
+    if (!initial)
+        return initial.failure();
+    bool block = context.scope().is_block();
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    VariableSpecifics specifics{.duration = StorageDuration::Static,
+                                .constexpr_ = false,
+                                .internal =
+                                    !block && (static_ || type->is_const()),
+                                .defined = true};
+    if (block && !static_)
+        specifics.duration = StorageDuration::Automatic;
+    return bind(context.location(written), declared, *initial, specifics,
+                names);
+}
+
+/* a variable of the implementation's, under a name no lookup asks for */
+Variable DeclarationRules::unnamed_variable(Location at, Type type,
+                                            const VariableSpecifics &specifics)
+{
+    return context.declare_variable(at, context.name_of("[]"), type, specifics);
+}
+
+/* /1: "A structured binding declaration introduces the identifiers v0, v1,
+   v2, ... of the identifier-list as names ([basic.scope.declarative]) of
+   structured bindings": e, of the type deduced for `declared`, and the
+   bindings */
+Checked DeclarationRules::bind(Location at, Type declared, Expression initial,
+                               const VariableSpecifics &specifics,
+                               const ScratchFrame<BoundName> &names)
+{
+    /* [temp.dep]: made by each instantiation */
+    auto enclosing = context.enclosing_function();
+    if ((enclosing && enclosing->is_templated()) ||
+        initial.type().is_dependent()) {
+        Variable e = unnamed_variable(at, context.dependent_type(), specifics);
+        context.deduced_when_instantiated(e, declared);
+        context.initialize_variable(e, initial);
+        Expression object = new (context) VariableName(at, e);
+        for (BoundName name : names)
+            declare_binding(name, context.dependent_type(), object, specifics);
+        return done;
+    }
+    Optional<Variable> e;
+    if (initial.type().as_array() && !declared.as_reference()) {
+        auto copied = array_binding_object(at, declared, initial, specifics);
+        if (!copied)
+            return copied.failure();
+        e = *copied;
+    } else {
+        auto deduced = deduced_type(at, names[0].name, declared, initial);
+        if (!deduced)
+            return deduced.failure();
+        Type type = deduced->completed;
+        if (auto class_ = type.as_class())
+            if (Checked checked = AccessRules(context).destructor_accessible(
+                    at, *class_, AccessRules::Destroyed::Variable);
+                !checked)
+                return checked.failure();
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+        auto value = initialization.copy_initialize(type, initial);
+        if (!value)
+            return value.failure();
+        e = unnamed_variable(at, type, specifics);
+        context.initialize_variable(*e, *value);
+    }
+    return bind_elements(*e, specifics, names);
+}
+
+/* /1: "If the assignment-expression in the initializer has array type A and
+   no ref-qualifier is present, e is defined by
+   attribute-specifier-seq_opt S cv A e ; and each element is
+   copy-initialized or direct-initialized from the corresponding element of
+   the assignment-expression as specified by the form of the initializer":
+   the array evaluated once, a reference bound to it */
+Analysed<Variable>
+DeclarationRules::array_binding_object(Location at, Type declared,
+                                       Expression initial,
+                                       const VariableSpecifics &specifics)
+{
+    if (specifics.duration == StorageDuration::Static)
+        return context.not_yet(at, "dcl.struct.bind",
+                               "a copied array of static storage duration");
+    Type source = initial.type();
+    ArrayType array = *source.as_array();
+    if (!array.has_bound() || array.is_variable())
+        return context.not_yet(at, "dcl.struct.bind",
+                               "a copied array without a constant bound");
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    Type reference = context.reference_to(source, initial.is_lvalue());
+    auto bound = initialization.copy_initialize(reference, initial);
+    if (!bound)
+        return bound.failure();
+    Variable from = unnamed_variable(at, reference, specifics);
+    context.initialize_variable(from, *bound);
+    Type element = context.qualified(array.element(), declared.qualifiers());
+    ScratchFrame<Expression> elements(context.scratch);
+    for (uint32_t i = 0; i < array.bound(); i++) {
+        auto value = element_of(new (context) VariableName(at, from), i);
+        if (!value)
+            return value.failure();
+        auto copied = initialization.copy_initialize(element, *value);
+        if (!copied)
+            return copied.failure();
+        elements.append(*copied);
+    }
+    Type type = context.array_of(element, array.bound());
+    Variable e = unnamed_variable(at, type, specifics);
+    context.initialize_variable(e, new (context)
+                                       ArrayInitialization(at, type, elements));
+    return e;
+}
+
+/* [expr.sub]/1: element `i` of `array` */
+Analysed<Expression> DeclarationRules::element_of(Expression array, uint32_t i)
+{
+    Location at = array.where();
+    return ExpressionRules(context).subscript_values(
+        at, array,
+        new (context)
+            LiteralExpression(at, Type::fundamental(context.size_type()), i,
+                              LiteralCategory::Integer));
+}
+
+void DeclarationRules::declare_binding(BoundName name, Type type,
+                                       Expression lvalue,
+                                       const VariableSpecifics &specifics)
+{
+    Variable binding =
+        context.declare_variable(name.where, name.name, type, specifics);
+    context.bind_variable(binding, lvalue);
+}
+
+/* /3: "the number of elements in the identifier-list shall be equal to the
+   number of elements of E" */
+Checked DeclarationRules::as_many_names(Location at, Type type, uint64_t count,
+                                        uint32_t names)
+{
+    if (count == names)
+        return done;
+    return context.ill_formed(at, "dcl.struct.bind",
+                              "type '{}' binds to {} elements, but {} names "
+                              "were provided",
+                              type, common::Int128{count},
+                              common::Int128{names});
+}
+
+/* /2: "Let cv denote the cv-qualifiers in the decl-specifier-seq ... E is
+   the type of the entity e": what each name is bound to, by the kind of E
+   (/3 arrays, /4 tuple-like classes, /5 other classes) */
+Checked DeclarationRules::bind_elements(Variable e,
+                                        const VariableSpecifics &specifics,
+                                        const ScratchFrame<BoundName> &names)
+{
+    Location at = e.where();
+    Expression object = new (context) VariableName(at, e);
+    Type type = object.type();
+    if (auto array = type.as_array()) {
+        if (!array->has_bound() || array->is_variable())
+            return context.not_yet(at, "dcl.struct.bind",
+                                   "an array without a constant bound");
+        if (Checked checked =
+                as_many_names(at, type, array->bound(), names.size());
+            !checked)
+            return checked.failure();
+        uint32_t i = 0;
+        for (BoundName name : names) {
+            auto element = element_of(object, i++);
+            if (!element)
+                return element.failure();
+            declare_binding(name, element->type(), *element, specifics);
+        }
+        return done;
+    }
+    auto class_ = type.as_class();
+    if (!class_)
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "cannot bind non-class, non-array type '{}'",
+                                  type);
+    if (Checked made = TemplateRules(context).complete(*class_); !made)
+        return made.failure();
+    if (!type.is_complete())
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "cannot bind incomplete type '{}'", type);
+    auto size = tuple_size(at, type);
+    if (!size)
+        return size.failure();
+    if (*size) {
+        if (Checked checked = as_many_names(at, type, **size, names.size());
+            !checked)
+            return checked.failure();
+        return bind_tuple(e, type, specifics, names);
+    }
+    return bind_members(e, *class_, specifics, names);
+}
+
+/* /5: "all of E's non-static data members shall be direct members of E or of
+   the same base class of E": the class of them (none: no member at all);
+   `other` when a second one has some too */
+Optional<Class> DeclarationRules::class_of_members(Class c,
+                                                   Optional<Class> &other)
+{
+    Optional<Class> found;
+    for (Declaration d : c.members())
+        if (d.as_data_member())
+            found = c;
+    for (BaseClass base : c.bases()) {
+        Optional<Class> in_base = class_of_members(base.base, other);
+        if (!in_base)
+            continue;
+        if (found && !(*found == *in_base))
+            other = in_base;
+        else
+            found = in_base;
+    }
+    return found;
+}
+
+/* /5: "Designating the non-static data members of E as m0, m1, m2, ... (in
+   declaration order), each vi is the name of an lvalue that refers to the
+   member mi of e and whose type is cv Ti, where Ti is the declared type of
+   that member" */
+Checked DeclarationRules::bind_members(Variable e, Class c,
+                                       const VariableSpecifics &specifics,
+                                       const ScratchFrame<BoundName> &names)
+{
+    Location at = e.where();
+    Expression object = new (context) VariableName(at, e);
+    Type type = object.type();
+    if (c.key() == ClassKey::Union)
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "cannot bind union type '{}'", type);
+    Optional<Class> other;
+    Optional<Class> of = class_of_members(c, other);
+    if (other)
+        return context.ill_formed(
+            at, "dcl.struct.bind",
+            "cannot bind class type '{}': both '{}' and '{}' have non-static "
+            "data members",
+            type, Type::of_class(*of), Type::of_class(*other));
+    ScratchFrame<DataMember> members(context.scratch);
+    if (of)
+        for (Declaration d : of->members())
+            if (auto member = d.as_data_member())
+                members.append(*member);
+    if (Checked checked = as_many_names(at, type, members.size(), names.size());
+        !checked)
+        return checked.failure();
+    if (of && !(*of == c))
+        if (Checked checked = AccessRules(context).base_accessible(at, c, *of);
+            !checked)
+            return checked.failure();
+    ExpressionRules expressions(context);
+    for (uint32_t i = 0; i < names.size(); i++) {
+        DataMember member = members[i];
+        if (Checked checked =
+                AccessRules(context).accessible(names[i].where, member, c);
+            !checked)
+            return checked.failure();
+        if (member.bit_width())
+            return context.not_yet(names[i].where, "dcl.struct.bind",
+                                   "a structured binding of a bit-field");
+        Expression named =
+            expressions.data_member_access(at, object, member, false);
+        Type bound = named.type();
+        if (member.type().as_reference())
+            bound = member.type();
+        declare_binding(names[i], bound, named, specifics);
+    }
+    return done;
+}
+
+/* the class template `name` of namespace std, if one is declared */
+Optional<Template> DeclarationRules::std_class_template(const char *name)
+{
+    auto found = context.global_scope().find(context.name_of("std"));
+    if (!found)
+        return none_value;
+    auto region = found->as_namespace();
+    if (!region)
+        return none_value;
+    auto member =
+        context.lookup_in(region->members(), context.name_of(name)).first();
+    if (!member)
+        return none_value;
+    return member->as_template();
+}
+
+/* the member `name` of the specialization of std's `trait` with
+   `arguments`; none when that names no complete class with such a member */
+Analysed<Optional<Declaration>>
+DeclarationRules::trait_member(Location at, const char *trait, const char *name,
+                               CheckedSpan<const TemplateArgument> arguments)
+{
+    Optional<Declaration> none;
+    auto of = std_class_template(trait);
+    if (!of)
+        return none;
+    TemplateRules templates(context);
+    auto made = templates.class_specialization(*of, arguments, at);
+    if (!made)
+        return made.failure();
+    if (Checked checked = templates.complete(*made); !checked)
+        return checked.failure();
+    if (!Type::of_class(*made).is_complete())
+        return none;
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*made), context.name_of(name),
+        SyntaxElement());
+    if (!found)
+        return found.failure();
+    return found->first();
+}
+
+/* /4: "if the qualified-id std::tuple_size<E> names a complete class type
+   with a member named value, the expression std::tuple_size<E>::value shall
+   be a well-formed integral constant expression" */
+Analysed<Optional<uint64_t>> DeclarationRules::tuple_size(Location at,
+                                                          Type type)
+{
+    Optional<uint64_t> none;
+    TemplateArgument argument = TemplateArgument::of_type(type);
+    auto member = trait_member(at, "tuple_size", "value", {&argument, 1});
+    if (!member)
+        return member.failure();
+    if (!*member)
+        return none;
+    auto variable = (*member)->as_variable();
+    if (!variable)
+        return context.not_yet(at, "dcl.struct.bind",
+                               "a std::tuple_size whose value is no static "
+                               "data member");
+    auto value = InitializationRules(context).constant_value(new (
+        context) LvalueToRvalue(new (context) VariableName(at, *variable)));
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "std::tuple_size<{}>::value is not a valid "
+                                  "integral constant expression",
+                                  type);
+    return *value;
+}
+
+/* /4's initializer of the i-th variable: "The unqualified-id get is looked
+   up in the scope of E by class member access lookup
+   ([basic.lookup.classref]), and if that finds at least one declaration
+   that is a function template whose first template parameter is a non-type
+   parameter, the initializer is e.get<i>().  Otherwise, the initializer is
+   get<i>(e), where get is looked up in the associated namespaces
+   ([basic.lookup.argdep])." */
+Analysed<Expression> DeclarationRules::tuple_get(Expression e, uint32_t i)
+{
+    Location at = e.where();
+    Name get = context.name_of("get");
+    TemplateArgument index =
+        TemplateArgument::of_value(Type::fundamental(context.size_type()), i);
+    CheckedSpan<const TemplateArgument> given(&index, 1);
+    ExpressionRules expressions(context);
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*e.type().as_class()), get, SyntaxElement());
+    if (!found)
+        return found.failure();
+    bool member = false;
+    for (Declaration d : *found)
+        if (auto t = d.as_template())
+            member = member ||
+                     (t->parameter_count() &&
+                      t->parameter(0).kind == TemplateParameterKind::NonType);
+    ScratchFrame<Expression> arguments(context.scratch);
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    if (member)
+        return expressions.member_function_call(SyntaxElement(), at, get, e,
+                                                *found, arguments, written, at,
+                                                none_value, given);
+    arguments.append(e);
+    return expressions.named_call(SyntaxElement(), at, get, LookupResult(),
+                                  true, arguments, written, none_value, given);
+}
+
+/* /4: "Given the type Ti designated by std::tuple_element<i, E>::type and
+   the type Ui designated by either Ti & or Ti &&, where Ui is an lvalue
+   reference if the initializer is an lvalue and an rvalue reference
+   otherwise, variables are introduced with unique names ri as follows:
+   S Ui ri = initializer ;  Each vi is the name of an lvalue of type Ti that
+   refers to the object bound to ri; the referenced type is Ti." */
+Checked DeclarationRules::bind_tuple(Variable e, Type type,
+                                     const VariableSpecifics &specifics,
+                                     const ScratchFrame<BoundName> &names)
+{
+    if (specifics.duration == StorageDuration::Static)
+        return context.not_yet(e.where(), "dcl.struct.bind",
+                               "a tuple-like type of static storage "
+                               "duration");
+    uint32_t i = 0;
+    for (BoundName name : names) {
+        Location at = name.where;
+        std::array<TemplateArgument, 2> arguments = {
+            TemplateArgument::of_value(Type::fundamental(context.size_type()),
+                                       i),
+            TemplateArgument::of_type(type)};
+        auto member = trait_member(at, "tuple_element", "type",
+                                   {arguments.data(), arguments.size()});
+        if (!member)
+            return member.failure();
+        Optional<Type> element;
+        if (*member)
+            element = (*member)->as_type_alias();
+        if (!element)
+            return context.ill_formed(at, "dcl.struct.bind",
+                                      "cannot bind type '{}': "
+                                      "std::tuple_element<{}, {}>::type does "
+                                      "not name a type",
+                                      type, common::Int128{i}, type);
+        /* /4: "e is an lvalue if the type of the entity e is an lvalue
+           reference and an xvalue otherwise." */
+        Expression object = new (context) VariableName(at, e);
+        auto reference = e.type().as_reference();
+        if (!reference || !reference->is_lvalue())
+            object = new (context) XvalueOf(object);
+        auto initializer = tuple_get(object, i);
+        if (!initializer)
+            return initializer.failure();
+        Type held = context.reference_to(*element, initializer->is_lvalue());
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+        auto value = initialization.copy_initialize(held, *initializer);
+        if (!value)
+            return value.failure();
+        Variable r = unnamed_variable(at, held, specifics);
+        context.initialize_variable(r, *value);
+        declare_binding(name, *element, new (context) VariableName(at, r),
+                        specifics);
+        i++;
+    }
+    return done;
+}
+
+} // namespace cplusplus::sema2

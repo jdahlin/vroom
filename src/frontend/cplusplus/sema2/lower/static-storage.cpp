@@ -517,7 +517,7 @@ void Lowering::variable(Variable v)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
-    if (!v.is_defined() || symbols[v.index()])
+    if (!v.is_defined() || v.binding() || symbols[v.index()])
         return;
     static_object(v);
 }

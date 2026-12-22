@@ -619,24 +619,33 @@ Analysed<Expression> ExpressionRules::named_call(
                                       argument_dependent);
     OverloadResolution resolution(context, place, name, arguments);
     TemplateRules templates(context);
+    /* (the arguments may lie in a scratch frame, which a candidate's
+       deduction may move: copied before the first) */
+    OwnedArray<TemplateArgument> explicit_;
+    if (substituted)
+        for (TemplateArgument argument : *substituted)
+            explicit_.append(argument);
     if (Checked considered = consider_found(resolution, found, arguments,
                                             specified, substituted);
         !considered)
         return considered.failure();
     while (Optional<Declaration> d = dependent.next()) {
-        if (specified || substituted)
+        if (specified)
             return context.not_yet(place, "temp.arg.explicit",
                                    "a template-id's templates found by "
                                    "argument-dependent lookup");
         if (auto t = d->as_template()) {
-            auto candidate = templates.call_candidate(*t, arguments);
+            CheckedSpan<const TemplateArgument> mine{explicit_.data(),
+                                                     explicit_.size()};
+            auto candidate = templates.call_candidate(*t, arguments, mine);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
                 resolution.consider(**candidate);
             continue;
         }
-        resolution.consider(*d->as_function());
+        if (!substituted)
+            resolution.consider(*d->as_function());
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
@@ -672,7 +681,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     SyntaxElement callee, Location place, Name name, Expression object,
     LookupResult found, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing,
-    Optional<SyntaxElement> specified)
+    Optional<SyntaxElement> specified,
+    Optional<CheckedSpan<const TemplateArgument>> substituted)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
@@ -698,8 +708,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     Optional<ExplicitArguments> explicit_;
     if (specified)
         explicit_ = ExplicitArguments{.given = given.span(), .ends = ends};
-    if (Checked considered =
-            consider_found(resolution, found, arguments, explicit_, none_value);
+    if (Checked considered = consider_found(resolution, found, arguments,
+                                            explicit_, substituted);
         !considered)
         return considered.failure();
     ScratchFrame<ConversionSequence> sequences(context.scratch);

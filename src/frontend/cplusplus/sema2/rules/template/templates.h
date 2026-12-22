@@ -397,6 +397,8 @@ class Substitution
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
     bool deduces_return() const;
+    bool is_bound(Statement pattern, Variable e) const;
+    Checked bind(Statement pattern, Variable e);
 
   public:
     struct Deduced {

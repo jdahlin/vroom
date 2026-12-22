@@ -855,10 +855,15 @@ uint64_t Variable::constant_value() const
     return record().value;
 }
 
+Optional<Expression> Variable::binding() const
+{
+    return handle<Expression>(*home, record().binding);
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();
-    if (t.as_reference())
+    if (t.as_reference() || record().binding)
         return false;
     if (is_constexpr())
         return true;

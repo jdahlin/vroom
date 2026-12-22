@@ -3,7 +3,7 @@ CXX/basic/basic.def.odr/p2-typeid.cpp	not-yet	dcl.type.simple
 CXX/basic/basic.def.odr/p2.cpp	not-yet	class.local
 CXX/basic/basic.link/p8.cpp	not-yet	expr.prim.lambda
 CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	class.conv.fct
-CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	dcl.struct.bind
+CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	class.name
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
 CXX/class/class.bit/p1.cpp	not-parsed
 CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	dcl.fct.def.default
@@ -532,7 +532,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-array-assign-to-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-array-inits-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-assign-to-array-subscr-on-ptr.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-attributes-spelling.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-fixits-deref-simple-ptr-arith.cpp	not-yet	dcl.struct.bind
+SemaCXX/warn-unsafe-buffer-usage-fixits-deref-simple-ptr-arith.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-array.cpp	not-yet	ext:clang_vla
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span-cv-qualifiers.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span.cpp	not-yet	expr.new

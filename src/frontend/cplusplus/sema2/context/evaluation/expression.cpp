@@ -101,6 +101,11 @@ EvaluationResult Evaluator::read(Expression prvalue)
     auto variable = glvalue.named().as_variable();
     if (!variable)
         return not_constant();
+    if (variable->binding()) {
+        if (folding())
+            return not_constant();
+        return read_designated(glvalue);
+    }
     if (auto object = local(glvalue, *variable)) {
         if (!object->slot)
             return object->failure;

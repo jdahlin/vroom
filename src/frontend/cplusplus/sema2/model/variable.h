@@ -52,6 +52,10 @@ class Variable : public Declaration
     /* [dcl.spec.auto]/1: of a templated variable whose placeholder type an
        instantiation deduces (type() is dependent), the type declared */
     Type declared_type() const;
+    /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+       denotes: part of the object of a variable before it, no object of its
+       own */
+    Optional<Expression> binding() const;
     /* [basic.def]: where it is defined (where(): first declared) */
     Location definition_where() const;
     /* [dcl.init]: the value its initializer gives it; none: it is

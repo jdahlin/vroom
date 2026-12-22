@@ -876,7 +876,7 @@ dcl.spec.auto.postponed-hidden-friend	not-yet	dcl.inline
 dcl.spec.auto.redeclared-template	not-yet	temp.variadic
 dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	not-yet	stmt.label
-dcl.struct.bind-get-by-type-overloads	not-yet	dcl.struct.bind
+dcl.struct.bind-get-by-type-overloads	not-yet	expr.static.cast
 dcl.type.auto.deduct-bit-field	not-yet	expr.prim.lambda
 dcl.type.auto.deduct-braced-list-of-braced-elements	not-yet	temp.deduct.guide
 dcl.type.auto.deduct-initializer-list-pack	not-yet	dcl.decl
@@ -1484,7 +1484,7 @@ lambda-capture-member-default-argument	not-yet	expr.prim.lambda
 lambda-capture-nested	not-yet	expr.prim.lambda
 lambda-capture-odr-use	not-yet	expr.prim.lambda
 lambda-capture-pack	not-yet	dcl.decl
-lambda-capture-structured	not-yet	dcl.struct.bind
+lambda-capture-structured	not-yet	expr.prim.lambda
 lambda-capture-this	not-yet	expr.prim.lambda
 lambda-capture-unevaluated	not-yet	expr.prim.lambda
 lambda-default-argument-in-specialization	not-yet	expr.prim.lambda
@@ -2299,6 +2299,7 @@ sema2-declarations	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-deduced-types	compiles
 sema2-default-arguments	compiles
 sema2-default-member-initializers	compiles
 sema2-default-template-arguments	compiles
@@ -2388,6 +2389,7 @@ sema2-static-local-main	compiles
 sema2-static-members	compiles
 sema2-storage	compiles
 sema2-string-literals	compiles
+sema2-structured-bindings	compiles
 sema2-switch	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
@@ -2518,10 +2520,10 @@ stmt.switch-class-condition	not-yet	dcl.fct
 stmt.switch-constant-condition	not-yet	dcl.fct
 stmt.switch.case-value-of-class	not-yet	dcl.fct
 string-literal-overloads	not-yet	conv.qual
-struct-bind-get-two-namespaces	not-yet	dcl.struct.bind
+struct-bind-get-two-namespaces	compiles
 structor-internal-linkage-no-alias	not-yet	namespace.unnamed
-structured-bindings-inline	not-yet	dcl.struct.bind
-structured-bindings-static	not-yet	dcl.struct.bind
+structured-bindings-inline	not-yet	lex.name
+structured-bindings-static	not-yet	lex.name
 structured-bindings-tuple	not-yet	expr.static.cast
 structured-bindings	not-yet	class.bit
 subscript-braced-list	not-yet	expr.sub

@@ -688,6 +688,9 @@ struct Storage {
         /* [dcl.spec.auto]/1: the declared type of a templated variable that
            each instantiation deduces (`type` is dependent) */
         Optional<StoredType> placeholder;
+        /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+           is (it has no object) */
+        Optional<ExpressionIndex> binding;
         /* [basic.def]: where it is defined, when declared before */
         Optional<Location> defined_at;
     };

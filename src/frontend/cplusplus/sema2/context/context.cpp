@@ -639,6 +639,14 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     storage.declarations[variable.index()].defined = true;
 }
 
+void Context::bind_variable(Variable variable, Expression lvalue)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .binding = lvalue.index();
+}
+
 void Context::deduced_when_instantiated(Variable variable, Type declared)
 {
     storage

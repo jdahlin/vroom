@@ -32,7 +32,8 @@ Optional<Variable> Lowering::returned_variable(Expression operand) const
     if (source.kind() != ExpressionKind::Name)
         return none_value;
     auto v = source.declaration()->as_variable();
-    if (!v || v->storage_duration() != StorageDuration::Automatic ||
+    if (!v || v->binding() ||
+        v->storage_duration() != StorageDuration::Automatic ||
         v->type().is_volatile() ||
         !(context.unqualified(v->type()) ==
           context.unqualified(operand.type())))
