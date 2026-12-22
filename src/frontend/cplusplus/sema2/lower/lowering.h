@@ -14,6 +14,12 @@
 namespace cplusplus::sema2
 {
 
+struct AtomicOperation;
+
+/* (atomic-values.cpp) the unsigned integer of `size` bytes an instruction
+   operates on */
+codegen::gen::Scalar atomic_bits(uint32_t size);
+
 class BuiltinCode;
 /* a pointer to member function's type: an object of two words */
 bool points_to_member_function(Type type);
@@ -548,13 +554,51 @@ class Lowering
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);
+    codegen::gen::Value lock_free_query(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value variadic_argument(Expression e,
                                           codegen::gen::FunctionBuilder &b,
                                           Optional<codegen::gen::Value> into);
-    codegen::gen::Value
-    atomic_call(Expression e,
-                const ScratchFrame<codegen::gen::Value> &arguments,
-                BuiltinCode &code, codegen::gen::FunctionBuilder &b);
+    /* (atomic-operations.cpp) */
+    codegen::gen::Value atomic_call(Expression e,
+                                    codegen::gen::FunctionBuilder &b,
+                                    Optional<codegen::gen::Value> into);
+    codegen::gen::Value atomic_combined(const AtomicOperation &operation,
+                                        codegen::gen::Value old,
+                                        codegen::gen::Value operand,
+                                        codegen::gen::Scalar held,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_fetch(const AtomicOperation &operation,
+                                     const AtomicAccess &access, Type value,
+                                     codegen::gen::Value operand,
+                                     codegen::gen::Scalar passed,
+                                     Optional<codegen::gen::Value> into,
+                                     codegen::gen::FunctionBuilder &b);
+    void atomic_combined_wide(const AtomicOperation &operation,
+                              codegen::gen::Value old,
+                              codegen::gen::Value operand,
+                              codegen::gen::Value made, bool is_signed,
+                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_fetch_wide(const AtomicOperation &operation,
+                                          const AtomicAccess &access,
+                                          Type value,
+                                          codegen::gen::Value operand,
+                                          Optional<codegen::gen::Value> into,
+                                          codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_operand_slot(const AtomicAccess &access,
+                                            Expression argument,
+                                            codegen::gen::Value given,
+                                            codegen::gen::FunctionBuilder &b);
+    void atomic_exchange_from(const AtomicAccess &access,
+                              codegen::gen::Value from, codegen::gen::Value to,
+                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_exchange_expected(
+        const AtomicAccess &access, Type value, codegen::gen::Value expected,
+        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_result(Type value, codegen::gen::Value from,
+                                      uint32_t align,
+                                      Optional<codegen::gen::Value> into,
+                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value nan(Expression e, codegen::gen::Value text,
                             codegen::gen::FunctionBuilder &b);
     bool clear_padding(Type type, codegen::gen::Value at,

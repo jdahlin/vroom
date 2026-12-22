@@ -1,6 +1,7 @@
 /*
  * builtin-code.h: the instructions of the builtins that are operations of
- * their own (builtins.cpp the calls, atomic-operations.cpp the atomics).
+ * their own (builtins.cpp
+ * the calls).
  */
 #pragma once
 
@@ -51,32 +52,6 @@ class BuiltinCode
     Value comparison(BuiltinId id, Value x, Value y);
     Value alignment(BuiltinId id, BuiltinOperand of, BuiltinOperand boundary);
 
-    /* (atomic-operations.cpp) the object at `at` has the type `held`, of
-       `size` bytes; the values pass as the type is held in a register */
-    struct Atomic {
-        Value at;
-        uint32_t size = 4;
-        Scalar held = Scalar::I32;
-    };
-    void atomic_store(const Atomic &object, Value v);
-    Value atomic_load(const Atomic &object);
-    Value atomic_exchange(const Atomic &object, Value v);
-    /* the operation of `id`: the value before or after it */
-    Value atomic_operation(BuiltinId id, const Atomic &object, Value operand);
-    /* the old value; `same`: whether it was `expected`, a Bool */
-    Value atomic_compare_exchange(const Atomic &object, Value expected,
-                                  Value desired, Value &same);
-    /* the bits of a value of the object's type, and of one at `at` */
-    Value atomic_bits(const Atomic &object, Value v);
-    Value loaded_bits(const Atomic &object, Value at);
-    /* ... of the object at `expected`, where the old value is written when
-       it was another, and `desired`, bits: whether it was exchanged */
-    Value atomic_compare_exchange_at(const Atomic &object, Value expected,
-                                     Value desired);
-    /* __atomic_load, _store and _exchange: the values in objects */
-    void atomic_move(BuiltinId id, const Atomic &object, Value first,
-                     Value second);
-
   private:
     Value word(uint64_t value);
     Value op(Binary o, Value x, Value y);
@@ -84,10 +59,6 @@ class BuiltinCode
     Value test(Compare c, Value x, Value y);
     Value chosen(Value condition, Value yes, Value no);
     Value count_zeros(vir::Op bit, Value of);
-    Value narrowed(const Atomic &object, Value v);
-    Value to_bits(const Atomic &object, Value v);
-    Value from_bits(const Atomic &object, Value v);
-    static codegen::gen::Place place(const Atomic &object, Value at);
 
     codegen::gen::FunctionBuilder &b;
     bool x86;

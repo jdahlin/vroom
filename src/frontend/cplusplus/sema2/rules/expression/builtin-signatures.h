@@ -56,8 +56,12 @@ class BuiltinSignatures
     /* (atomic-builtins.cpp) */
     Analysed<Type> atomic();
     Analysed<Type> sync();
+    Analysed<Type> atomic_pointee();
     Analysed<Type> atomic_object();
-    void pass_order(uint32_t i);
+    Analysed<Type> c11_object();
+    Checked atomic_operand_type(Type value, bool c11, Type object);
+    bool atomic_floating(Type type) const;
+    Checked pass_order(uint32_t i);
 
     Context &context;
     const BuiltinDescriptor &builtin;

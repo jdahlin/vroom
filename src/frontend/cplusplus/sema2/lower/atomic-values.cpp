@@ -23,7 +23,7 @@ using codegen::gen::Value;
 /* __ATOMIC_SEQ_CST, libatomic's memory order */
 constexpr int64_t seq_cst = 5;
 
-static Scalar bits_of(uint32_t size)
+Scalar atomic_bits(uint32_t size)
 {
     switch (size) {
     case 1:
@@ -52,7 +52,7 @@ static Place bits_at(const Lowering::AtomicAccess &object, Value address)
 {
     auto size = static_cast<uint32_t>(object.size);
     return {.address = address,
-            .scalar = bits_of(size),
+            .scalar = atomic_bits(size),
             .align = size,
             .is_volatile = object.is_volatile};
 }
@@ -176,7 +176,7 @@ Optional<Value> Lowering::atomic_delta(Expression e, Value right,
     } else if (value.is_integral() &&
                value.fundamental_type() != FundamentalType::Bool) {
         delta = b.convert(right, *given,
-                          bits_of(static_cast<uint32_t>(object.size)));
+                          atomic_bits(static_cast<uint32_t>(object.size)));
     } else {
         return none_value;
     }
@@ -218,7 +218,7 @@ Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
         return left;
     }
     if (Optional<Value> delta = atomic_delta(e, right, access, b)) {
-        Scalar held = bits_of(static_cast<uint32_t>(access.size));
+        Scalar held = atomic_bits(static_cast<uint32_t>(access.size));
         Value old = b.atomic_add(bits_at(access, left), *delta);
         if (value_type.as_pointer())
             old = b.offset(b.integer(vir::Type::Ptr, 0), old);

@@ -392,6 +392,9 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return signed_magnitude(call, builtin);
     case BuiltinId::ObjectSize:
         return object_size(call);
+    case BuiltinId::AlwaysLockFree:
+    case BuiltinId::IsLockFree:
+        return lock_free_query(call, builtin);
     /* (its operand is not evaluated) */
     case BuiltinId::Assume:
         return value(0);
@@ -453,6 +456,36 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         return arithmetic(call, builtin);
     }
     return violated(Violation::None, call);
+}
+
+/* [impl.clang]: an object of 1, 2, 4 or 8 bytes aligned to its size is
+   lock-free; __atomic_ takes its pointer too, null for a typically aligned
+   one.  What is not always lock-free is libatomic's to say at run time */
+Evaluated Evaluator::lock_free_query(Expression call, BuiltinId id)
+{
+    Expression::Arguments arguments = call.arguments();
+    auto next = arguments.begin();
+    Evaluated size = prvalue(*next);
+    if (!size)
+        return size;
+    bool free = std::has_single_bit(size.value) && size.value <= 8;
+    if (++next != arguments.end() && free) {
+        Expression pointer = *next;
+        while (pointer.kind() == ExpressionKind::Conversion &&
+               !pointer.is_null_pointer_constant())
+            pointer = pointer.operand();
+        if (!pointer.is_null_pointer_constant()) {
+            auto to = pointer.type().loaded_type().as_pointer();
+            free = false;
+            if (to) {
+                auto layout = context.layout(to->pointee());
+                free = layout && layout->alignment >= size.value;
+            }
+        }
+    }
+    if (free || id == BuiltinId::AlwaysLockFree)
+        return value(static_cast<uint64_t>(free));
+    return violated(Violation::NonConstexprCall, call, call.called());
 }
 
 } // namespace cplusplus::sema2

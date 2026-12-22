@@ -403,6 +403,23 @@ SEMA2_FAMILIES |= {'SyncFetchAndMin': ('SyncFetchAndMin',),
                    'SyncFetchAndMax': ('SyncFetchAndMax',),
                    'SyncFetchAndUMin': ('SyncFetchAndMin',),
                    'SyncFetchAndUMax': ('SyncFetchAndMax',)}
+# C11's, of an _Atomic object: GNU's operations of the same arguments but
+# the weak flag, and the initialization
+SEMA2_FAMILIES |= {
+    f'C11AtomicFetch{op}': (f'AtomicFetch{op}', 3, 3)
+    for op in ('And', 'Or', 'Xor', 'Nand', 'Min', 'Max')
+}
+SEMA2_FAMILIES |= {
+    # (a pointer moves by its elements)
+    'C11AtomicFetchAdd': ('AtomicFetchAddElements', 3, 3),
+    'C11AtomicFetchSub': ('AtomicFetchSubElements', 3, 3),
+    'C11AtomicInit': ('AtomicInit', 2, 2),
+    'C11AtomicLoad': ('AtomicLoadN', 2, 2),
+    'C11AtomicStore': ('AtomicStoreN', 3, 3),
+    'C11AtomicExchange': ('AtomicExchangeN', 3, 3),
+    'C11AtomicCompareExchangeStrong': ('AtomicCompareExchangeN', 5, 5),
+    'C11AtomicCompareExchangeWeak': ('AtomicCompareExchangeN', 5, 5),
+}
 # clang's operations on vectors, lane by lane or over the lanes, most of them
 # of scalars too (vector-builtins.cpp)
 SEMA2_FAMILIES |= {
@@ -519,11 +536,6 @@ def sema2_families(rows, taken):
         library = ''
         if record.startswith('Sync') and record[:-1] in SEMA2_SIZED:
             record = record[:-1]
-        if record.startswith('C11AtomicFetch') or record in (
-                'C11AtomicLoad', 'C11AtomicStore', 'C11AtomicExchange',
-                'C11AtomicInit', 'C11AtomicCompareExchangeStrong',
-                'C11AtomicCompareExchangeWeak'):
-            continue
         if record in SEMA2_OPERATIONS:
             id_, custom = SEMA2_OPERATIONS[record], []
         elif record in SEMA2_FAMILIES:
@@ -586,7 +598,7 @@ def generate_sema2(reader):
     folded = sema2_folded(reader)
     rows = [text.removesuffix('},') +
             (', .folded = true' if name in folded else '') +
-            (', .atomic = true' if re.match('__(atomic|sync)_', name) and
+            (', .atomic = true' if re.match('__(atomic|sync|c11_atomic)_', name) and
              'LockFree' not in text else '') + '},'
             for name, text in sorted(rows)]
     operations = ''.join(f'    {name},\n' for name in dict.fromkeys(

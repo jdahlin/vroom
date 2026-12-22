@@ -943,6 +943,10 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
     if (folding())
         return violated(Violation::None, e);
     Expression object = e.assigned_object();
+    /* [impl.clang]: an _Atomic object is initialized and read in a constant
+       expression, and not written */
+    if (object.type().as_atomic())
+        return violated(Violation::None, e);
     if (auto c = object.type().as_class())
         return assign_class(e, *c);
     if (object.type().as_vector())

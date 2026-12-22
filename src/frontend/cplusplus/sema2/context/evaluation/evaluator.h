@@ -477,6 +477,9 @@ class Evaluator
     Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
+    /* __atomic_always_lock_free, __atomic_is_lock_free,
+       __c11_atomic_is_lock_free */
+    Evaluated lock_free_query(Expression call, BuiltinId id);
     Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);
     /* (builtin-arithmetic.cpp) */
     Optional<uint64_t>
