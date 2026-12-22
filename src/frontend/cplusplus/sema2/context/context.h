@@ -75,6 +75,12 @@ class Context : public Diagnostics
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
        analysis's interval, to fd (statistics.cpp) */
     void print_statistics(int fd, const Measurement &analysis) const;
+    /* -fcxx-dump=declaration-claims, lookup-claims, layout-claims: what
+       was analysed, in the old analysis's rows (claims.cpp) */
+    void write_declaration_claims(common::Buffer *out);
+    void write_lookup_claims(common::Buffer *out);
+    void write_layout_claims(common::Buffer *out);
+    void write_declared_places(common::Buffer *out);
 
     /* ---- the model ---- */
 

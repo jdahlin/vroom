@@ -599,7 +599,14 @@ static int analyse_translation_unit(
             unit = *cc::ast_builder_open(p, co);
         sema2::Analysis analysis(tree, tokens, parse, o->errfd,
                                  tokens.files.behavior.sema2_statistics);
-        if (analysis.finish(unit)) {
+        const uint32_t errors = analysis.finish(unit);
+        if (request.phase() == DumpPhase::Analysis)
+            analysis.write_claims(
+                {.declarations = request.has(DumpOutput::DeclarationClaims),
+                 .lookups = request.has(DumpOutput::LookupClaims),
+                 .layouts = request.has(DumpOutput::LayoutClaims)},
+                out);
+        if (errors) {
             if (unit)
                 cc::ast_builder_close(&*unit);
             return 1;

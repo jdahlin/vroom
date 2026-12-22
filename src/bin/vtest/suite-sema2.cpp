@@ -19,6 +19,7 @@
  */
 #include "check.h"
 #include "collector.h"
+#include "sema2-corpus.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -152,15 +153,13 @@ char *refused_subclause(const char *message)
     return text_format("%.*s", static_cast<int>(close - open - 1), open + 1);
 }
 
-void run_one(Run &r)
+/* the language and the RUN line's options of a run */
+Array<char *> run_options(const Run &r)
 {
     Array<char *> args;
     args.add() = text_dup("-x");
     args.add() = text_dup("c++");
     args.add() = r.standard;
-    args.add() = text_dup("-fsyntax-only");
-    args.add() = text_dup("-fsema2");
-    args.add() = text_dup("-fno-color-diagnostics");
     for (char *p = r.defines; *p;) {
         while (*p == ' ')
             p++;
@@ -175,11 +174,26 @@ void run_one(Run &r)
         *end = ' ';
         p = end;
     }
-    args.add() = r.path;
-    char *diagnostics = nullptr;
-    /* in the test's directory: its options name ./Inputs and the like */
+    return args;
+}
+
+/* the test's directory: its options name ./Inputs and the like */
+char *run_directory(const Run &r)
+{
     char *directory = text_dup(r.path);
     *strrchr(directory, '/') = 0;
+    return directory;
+}
+
+void run_one(Run &r)
+{
+    Array<char *> args = run_options(r);
+    for (const char *option :
+         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics"})
+        args.add() = text_dup(option);
+    args.add() = r.path;
+    char *diagnostics = nullptr;
+    char *directory = run_directory(r);
     int status =
         compile_capture(directory, args.v, args.n, &diagnostics, nullptr);
     if (status != 0 && status != 1) {
@@ -366,7 +380,8 @@ void summary_print()
     tally_print("refusals by subclause", every, every_counts);
 }
 
-int run_sema2(const Host &h, const Options &o)
+/* the oracle's C++20 runs; false when clang's tests are not here */
+bool runs_load(const Host &h)
 {
     suite.tests =
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
@@ -374,22 +389,16 @@ int run_sema2(const Host &h, const Options &o)
     if (stat(suite.tests, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
                 suite.tests);
-        return 1;
+        return false;
     }
     char *oracle_path =
         text_format("%s/src/test/cxx/sema/clang-oracle.tsv", h.source_root);
-    char *expectation_path =
-        text_format("%s/src/test/cxx/sema2/clang-cxx20.tsv", h.source_root);
     size_t n = 0;
     char *oracle = file_text(oracle_path, &n);
     if (!oracle) {
         fprintf(stderr, "cannot read %s\n", oracle_path);
-        return 1;
+        return false;
     }
-    char *before = file_text(expectation_path, &n);
-    if (!before)
-        before = text_dup("");
-    suite.expectation = text_format("\n%s", before);
     for (char *line = oracle; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
@@ -431,6 +440,18 @@ int run_sema2(const Host &h, const Options &o)
             break;
         line = next + 1;
     }
+    return true;
+}
+
+int run_sema2(const Host &h, const Options &o)
+{
+    if (!runs_load(h))
+        return 1;
+    char *expectation_path =
+        text_format("%s/src/test/cxx/sema2/clang-cxx20.tsv", h.source_root);
+    size_t n = 0;
+    suite.expectation =
+        text_format("\n%s", text_or_empty(file_text(expectation_path, &n)));
     Collector collector;
     for (int i = 0; i < suite.runs.n; i++)
         collector.test(suite.runs.v[i].name);
@@ -469,5 +490,17 @@ Suite sema2_suite = {.name = "sema2",
 SuiteRegistration sema2_registration(&sema2_suite);
 
 } // namespace
+
+bool corpus_add_clang_tests(const Host &h, Corpus *corpus)
+{
+    if (!runs_load(h))
+        return false;
+    for (const Run &r : suite.runs)
+        corpus->files.add() = {.name = r.name,
+                               .directory = run_directory(r),
+                               .path = r.path,
+                               .args = run_options(r)};
+    return true;
+}
 
 } // namespace vtest_suite

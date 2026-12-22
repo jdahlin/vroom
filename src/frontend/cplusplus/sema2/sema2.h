@@ -37,6 +37,15 @@ class Analysis
        errors */
     uint32_t finish(Optional<cc::Context &> unit);
 
+    /* after finish, with errors or not: the claims -fcxx-dump asks for
+       (context/claims.cpp), each part's after a line `#cxx-dump NAME` */
+    struct Claims {
+        bool declarations = false;
+        bool lookups = false;
+        bool layouts = false;
+    };
+    void write_claims(Claims wanted, common::Buffer *out);
+
   private:
     struct State;
     OwnedObject<State> state;

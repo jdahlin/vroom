@@ -61,4 +61,23 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit)
     return s.context.errors();
 }
 
+void Analysis::write_claims(Claims wanted, common::Buffer *out)
+{
+    Context &context = (*state).context;
+    if (wanted.declarations) {
+        common::buffer_string_append(out, "#cxx-dump declaration-claims\n");
+        context.write_declaration_claims(out);
+    }
+    if (wanted.lookups) {
+        common::buffer_string_append(out, "#cxx-dump lookup-claims\n");
+        context.write_lookup_claims(out);
+        common::buffer_string_append(out, "#cxx-dump declared-places\n");
+        context.write_declared_places(out);
+    }
+    if (wanted.layouts) {
+        common::buffer_string_append(out, "#cxx-dump layout-claims\n");
+        context.write_layout_claims(out);
+    }
+}
+
 } // namespace cplusplus::sema2

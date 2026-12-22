@@ -73,6 +73,51 @@ template <typename I, typename Record> class Table
         return {at, at + count};
     }
 
+    /* every record's index, in order, of the records there are when a walk
+       starts */
+    class Indexes
+    {
+      public:
+        class Iterator
+        {
+          public:
+            explicit Iterator(uint32_t at) : at(at)
+            {
+            }
+            I operator*() const
+            {
+                return I::at(at);
+            }
+            Iterator &operator++()
+            {
+                at++;
+                return *this;
+            }
+            friend bool operator==(Iterator, Iterator) = default;
+
+          private:
+            uint32_t at;
+        };
+        explicit Indexes(uint32_t count) : count(count)
+        {
+        }
+        Iterator begin() const
+        {
+            return Iterator(0);
+        }
+        Iterator end() const
+        {
+            return Iterator(count);
+        }
+
+      private:
+        uint32_t count;
+    };
+    Indexes indexes() const
+    {
+        return Indexes(records.size());
+    }
+
     /* every record, in order (a table read as a whole) */
     Record *begin()
     {
