@@ -295,7 +295,7 @@ enum class DependentConstruct : uint8_t { Parenthesized, Braced, Subobject };
 enum class VectorOperator : uint8_t {
     Convert, /* the lane converted to the result's element type */
     Shuffle, /* the lanes of the first two operands that the literals after
-                them number, -1 any one ([ext:clang_shufflevector]) */
+                them number, -1 any one ([ext:clang_builtin_functions]) */
     Swizzle, /* the same, written as components: v.xy, no place to assign */
     Select,  /* the second operand's lane where the first's is not 0, else
                 the third's */

@@ -1403,14 +1403,9 @@ void Mangler::compound_type(Type written)
         type(complex->part());
         return;
     }
-    /* [abi:mangle.vector-type]:
-     *
-     *     <type> ::= <vector-type>
-     *     <vector-type> ::= Dv <positive dimension number> _ <extended element type>
-     *                   ::= Dv [<dimension expression>] _ <element type>
-     *
-     * (either kind of vector the same, [impl.clang])
-     */
+    /* [abi:mangling-type], [impl.clang]: a vector is Dv, its number of
+       elements (or an expression between underscores), _ and the element
+       type; either kind of vector the same */
     if (auto vector = written.as_vector()) {
         writer.write(itanium::Terminal::DvVector);
         if (vector->has_dependent_size())

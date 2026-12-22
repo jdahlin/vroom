@@ -1,7 +1,7 @@
 /*
  * vector-builtins.cpp: clang's builtins that work on vectors lane by lane or
- * over the lanes, most of them on scalars too ([ext:clang_shufflevector],
- * [ext:clang_builtin_functions]), and the x86-64 instructions' builtins,
+ * over the lanes, most of them on scalars too ([ext:clang_builtin_functions]),
+ * and the x86-64 instructions' builtins,
  * which its headers call.
  */
 #include <array>
@@ -206,7 +206,7 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
     return new (context) VectorOperationNode(place, op, result, values.span());
 }
 
-/* [ext:clang_shufflevector]: "The first two arguments ... are vectors that
+/* [ext:clang_builtin_functions]: "The first two arguments ... are vectors that
    have the same element type.  The remaining arguments ... are a list of
    integers that specify the elements indices of the first two vectors";
    [impl.clang]: the vectors are of one type, -1 is any lane */
