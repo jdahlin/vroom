@@ -897,12 +897,18 @@ Status (2026-12-22): done.
   `constexpr`) and a refused first substatement leave the other parts
   analysed; a refused try block's handlers and a statement expression's
   last value too.
-- `keeps_going` still stops a block at a diagnosed `jump`,
-  attributed, `co_return`, `static_assert`, using, alias or asm statement,
-  as long as nothing was refused.
-- Still hidden: a function-try-block's handlers after a refused body, what
-  follows a refused `switch` condition, range-for range or `for`
-  init-statement, and independent operands (SR5).
+- Since then, under `rules/` outside expression, initialization,
+  conversion and overload: a diagnosed statement of any kind no longer
+  stops its block; a failed `if`, `switch`, loop or range-for head, the
+  handlers of a failed function-try-block, and each mem-initializer,
+  parameter, attribute, template default argument and specialization
+  member after a failed one are analysed (2977 refusals in the tests'
+  files).
+- Still hidden: a class after a failed base-clause (its members may name
+  the base's), declarators of a failed decl-specifier-seq (no type),
+  enumerators after a failed one (their values follow from it), the rest
+  of a substitution ([temp.deduct]/7 stops at the first failure), and
+  independent operands (SR5).
 - `vtest sema2`: 2581 -> 2960 refusals in the tests' files, outcomes
   unchanged.
 - Expected cascade until SR4: what a refused declaration would have
