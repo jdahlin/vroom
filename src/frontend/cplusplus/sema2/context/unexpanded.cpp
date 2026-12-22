@@ -10,10 +10,9 @@
 namespace cplusplus::sema2
 {
 
-static void add(OwnedArray<UnexpandedPack> &packs,
-                TemplateParameterPosition position)
+static void add(UnexpandedPacks &packs, TemplateParameterPosition position)
 {
-    if (!position.pack)
+    if (!position.pack && !packs.every)
         return;
     for (const UnexpandedPack &p : packs)
         if (p.parameter == position)
@@ -29,7 +28,7 @@ bool names_pack(Declaration named)
     return member && member->type().as_pack_expansion();
 }
 
-static void add(OwnedArray<UnexpandedPack> &packs, Declaration named)
+static void add(UnexpandedPacks &packs, Declaration named)
 {
     if (!names_pack(named))
         return;
@@ -42,7 +41,7 @@ static void add(OwnedArray<UnexpandedPack> &packs, Declaration named)
 /* the template-arguments of the template-id recorded as `written`, and a
    template template-parameter it names */
 static void in_template_id(const Context &context, SpecializationIndex written,
-                           OwnedArray<UnexpandedPack> &packs)
+                           UnexpandedPacks &packs)
 {
     Specialization s = context.specialization(written);
     if (auto position = s.of().parameter_position())
@@ -55,7 +54,7 @@ static void in_template_id(const Context &context, SpecializationIndex written,
    variables */
 struct StatementPacks {
     const Context &context;
-    OwnedArray<UnexpandedPack> &packs;
+    UnexpandedPacks &packs;
     void add(Optional<Expression> e)
     {
         if (e)
@@ -122,7 +121,7 @@ struct StatementPacks {
 };
 
 void unexpanded_packs(const Context &context, Statement pattern,
-                      OwnedArray<UnexpandedPack> &packs)
+                      UnexpandedPacks &packs)
 {
     StatementPacks visit{.context = context, .packs = packs};
     visit(pattern);
@@ -132,14 +131,15 @@ void unexpanded_packs(const Context &context, Statement pattern,
    ellipsis is an expansion of its own), its lambda-declarator and its
    body */
 static void in_lambda(const Context &context, Class type,
-                      OwnedArray<UnexpandedPack> &packs)
+                      UnexpandedPacks &packs)
 {
     Closure closure = *type.closure();
-    OwnedArray<UnexpandedPack> inside;
+    UnexpandedPacks inside;
+    inside.every = packs.every;
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c)) {
         Capture capture = closure.capture(*c);
-        if (!capture.kind.expansion)
+        if (!capture.kind.expansion || packs.every)
             unexpanded_packs(context, capture.initializer, inside);
     }
     if (auto call = closure.call_function()) {
@@ -162,9 +162,9 @@ static void in_lambda(const Context &context, Class type,
 }
 
 void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
-                      OwnedArray<UnexpandedPack> &packs)
+                      UnexpandedPacks &packs)
 {
-    if (pattern.expansion)
+    if (pattern.expansion && !packs.every)
         return;
     switch (pattern.kind) {
     case TemplateArgumentKind::Type:
@@ -189,10 +189,15 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
 }
 
 void unexpanded_packs(const Context &context, Type pattern,
-                      OwnedArray<UnexpandedPack> &packs)
+                      UnexpandedPacks &packs)
 {
-    if (!pattern.is_dependent() || pattern.as_pack_expansion())
+    if (!pattern.is_dependent())
         return;
+    if (auto expanded = pattern.as_pack_expansion()) {
+        if (packs.every)
+            unexpanded_packs(context, *expanded, packs);
+        return;
+    }
     if (auto function = pattern.as_function_type()) {
         unexpanded_packs(context, function->return_type(), packs);
         for (Type parameter : function->parameter_types())
@@ -235,7 +240,7 @@ void unexpanded_packs(const Context &context, Type pattern,
 }
 
 void unexpanded_packs(const Context &context, Expression pattern,
-                      OwnedArray<UnexpandedPack> &packs)
+                      UnexpandedPacks &packs)
 {
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue:
@@ -262,10 +267,12 @@ void unexpanded_packs(const Context &context, Expression pattern,
         unexpanded_packs(context, pattern.identified_type(), packs);
         break;
     case ExpressionKind::Dependent:
-        if (pattern.dependent_form() == DependentForm::Expansion)
+        if (packs.every)
+            unexpanded_packs(context, pattern.type(), packs);
+        else if (pattern.dependent_form() == DependentForm::Expansion)
             return;
         /* (a binary fold's other operand is in no expansion) */
-        if (pattern.dependent_form() == DependentForm::Fold) {
+        if (pattern.dependent_form() == DependentForm::Fold && !packs.every) {
             if (pattern.operand_count() > 1)
                 unexpanded_packs(context, pattern.operand(1), packs);
             return;

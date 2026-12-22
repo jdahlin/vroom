@@ -86,7 +86,7 @@ uint32_t
 TemplateRules::specified_elements(const TemplateArgument &pattern,
                                   const ScratchFrame<Deduced> &deduced) const
 {
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     uint32_t count = 0;
     for (const UnexpandedPack &pack : named) {
@@ -282,8 +282,7 @@ TemplateRules::deduced_specialization(Template of,
         Deduced d = deduced[k];
         TemplateParameter parameter = of.parameter(k);
         if (d.found && parameter.kind == TemplateParameterKind::NonType &&
-            !parameter.pack &&
-            context.bound_type(parameter.type).is_dependent()) {
+            !parameter.pack && context.value_type(parameter).is_dependent()) {
             /* [temp.deduct.type]/17: of the parameter's type, with the
                arguments before it */
             auto matched =
@@ -293,6 +292,24 @@ TemplateRules::deduced_specialization(Template of,
             if (!*matched)
                 return Optional<Function>();
             found.append(**matched);
+            continue;
+        }
+        if (d.found && parameter.pack &&
+            parameter.kind == TemplateParameterKind::NonType &&
+            context.bound_type(parameter.type).has_placeholder()) {
+            OwnedArray<TemplateArgument> elements;
+            for (TemplateArgument one :
+                 context.elements(d.argument).arguments()) {
+                auto matched =
+                    matched_argument(of, k, one, found.span(), of.where());
+                if (!matched)
+                    return matched.failure();
+                if (!*matched)
+                    return Optional<Function>();
+                elements.append(**matched);
+            }
+            found.append(Specializations(context).pack(
+                {elements.data(), elements.size()}));
             continue;
         }
         if (d.found) {
@@ -738,6 +755,9 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     own = own.unqualified();
     Type given = context.bound_type(found.type).unqualified();
     TemplateArgument value = found;
+    /* (of a placeholder type: the value's, matched when all are deduced) */
+    if (own == context.dependent_type())
+        return deduce_parameter(parameter.template_parameter(), value, deduced);
     if (own.is_dependent()) {
         if (!deduce_type(own, given, deduced))
             return false;

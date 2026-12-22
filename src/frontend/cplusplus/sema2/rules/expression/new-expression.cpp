@@ -343,11 +343,18 @@ ExpressionRules::new_values(NewParts parts,
             return throwing.failure();
         throws = *throwing;
     }
-    if (!form.reserved && throws) {
+    /* ([class.access]: a class's own is checked, called or not) */
+    bool declared = c && !parts.global &&
+                    !class_deallocation_functions(
+                         context, *c,
+                         Name::allocation(true, static_cast<bool>(parts.count)))
+                         .empty();
+    if (!form.reserved && (throws || declared)) {
         auto matching = placement_deallocation(parts, function);
         if (!matching)
             return matching.failure();
-        deallocation = *matching;
+        if (throws)
+            deallocation = *matching;
     }
     form.deallocated = static_cast<bool>(deallocation);
     form.placement = static_cast<uint8_t>(converted.size());
@@ -608,6 +615,17 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
             plain = 2;
     bool array = static_cast<bool>(parts.count);
     if (parameters.size() == plain && !parameters.variadic()) {
+        /* (a class's placement ones alone: none is called) */
+        if (c) {
+            LookupResult own = class_deallocation_functions(
+                context, *c, Name::allocation(true, array));
+            if (!own.empty() &&
+                !usual_deallocation(own, types,
+                                    {.sized = false,
+                                     .aligned = rules.new_extended(object),
+                                     .destroying = false}))
+                return Optional<Function>();
+        }
         auto usual = rules.usual({.of = c,
                                   .aligned = rules.new_extended(object),
                                   .array = array,

@@ -30,7 +30,7 @@ PackDeduction::PackDeduction(TemplateRules &rules,
                              ScratchFrame<Deduced> &deduced)
     : rules(rules), deduced(deduced)
 {
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(rules.context, pattern, named);
     for (const UnexpandedPack &pack : named)
         if (pack.parameter && pack.parameter->depth == rules.depth) {

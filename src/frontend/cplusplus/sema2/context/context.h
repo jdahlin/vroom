@@ -152,6 +152,16 @@ class Context : public Diagnostics
         return Type::dependent(storage);
     }
     /* [temp.param]/3: the type of the type-parameter at `position` */
+    /* [temp.dep.expr]/3: the type of a non-type template-parameter's name,
+       dependent for one "declared with a type that contains a placeholder
+       type" */
+    Type value_type(const TemplateParameter &parameter)
+    {
+        Type type = bound_type(parameter.type);
+        if (type.has_placeholder())
+            return dependent_type();
+        return type;
+    }
     Type template_parameter_type(TemplateParameterPosition position)
     {
         return Type::template_parameter(storage, position);

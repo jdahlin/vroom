@@ -958,7 +958,10 @@ Checked DeclarationRules::non_type_parameter(
     Restore<bool> folded(context.alias_folded, false);
     {
         EnteredScope earlier(context, region);
-        type = decl_specifier_seq(written.decl_specifier_seq());
+        /* (/6.4: "a type that contains a placeholder type") */
+        DeclSpecifiers specifiers{.placeholder_allowed = true};
+        type =
+            decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
     }
     if (!type)
         return type.failure();

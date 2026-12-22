@@ -239,6 +239,13 @@ Substituted<Type> Substitution::type(Type pattern)
 Substituted<Type> Substitution::decltype_type(Expression operand,
                                               CvQualifiers cv)
 {
+    /* /1.2: naming a non-type template-parameter, "the type of the
+       template-parameter after performing any necessary type deduction" */
+    if (operand.kind() == ExpressionKind::TemplateParameterValue &&
+        !operand.parentheses())
+        if (auto given = argument(operand.template_parameter());
+            given && given->kind == TemplateArgumentKind::Value)
+            return made(context.bound_type(given->type));
     Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
     auto e = trapped(operand);
     if (!e)
@@ -370,8 +377,15 @@ Substitution::substituted_argument(TemplateArgument written)
         return substituted.failure();
     if (!*substituted)
         return Result();
+    Expression named = context.expression(*written.dependent);
+    /* (decltype(auto) of a parameter's name is its argument's type) */
+    if (named.kind() == ExpressionKind::TemplateParameterValue &&
+        !named.parentheses() && (*substituted)->is_decltype_auto())
+        if (auto given = argument(named.template_parameter());
+            given && given->kind == TemplateArgumentKind::Value)
+            return Result(*given);
     Diagnostics::Trap trap(context);
-    auto value = expression(context.expression(*written.dependent));
+    auto value = expression(named);
     if (!value && value.failure().why == Failure::Diagnosed && trap.sprung())
         return Result();
     if (!value)

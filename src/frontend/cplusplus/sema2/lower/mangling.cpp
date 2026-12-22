@@ -340,7 +340,7 @@ void Mangler::closure_type_name(Closure closure)
                 writer.write(itanium::Terminal::TyTypeParameterDecl);
             } else {
                 writer.write(itanium::Terminal::TnNonTypeParameterDecl);
-                type(context.bound_type(parameter.type));
+                non_type_parameter_type(parameter);
             }
         }
     bare_function_type(*closure.call_function());
@@ -688,7 +688,7 @@ void Mangler::template_param_decl(const TemplateParameter &parameter)
         return;
     case TemplateParameterKind::NonType:
         writer.write(itanium::Terminal::TnNonTypeParameterDecl);
-        type(context.bound_type(parameter.type));
+        non_type_parameter_type(parameter);
         return;
     case TemplateParameterKind::Template:
         writer.write(itanium::Terminal::TtTemplateParameterDecl);
@@ -698,6 +698,16 @@ void Mangler::template_param_decl(const TemplateParameter &parameter)
         writer.write(itanium::Terminal::EEnd);
         return;
     }
+}
+
+/* the type a non-type template-parameter is declared with */
+void Mangler::non_type_parameter_type(const TemplateParameter &parameter)
+{
+    Restore<Optional<Expression>> constrained(placeholder_constraint,
+                                              none_value);
+    if (parameter.type_constraint)
+        placeholder_constraint = context.expression(*parameter.type_constraint);
+    type(context.bound_type(parameter.type));
 }
 
 void Mangler::written_args(Specialization written, uint32_t from,
@@ -729,7 +739,8 @@ void Mangler::template_args(Specialization specialization,
     for (uint32_t i = from; i < specialization.argument_count(); i++) {
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
            a parameter declared with a type-constraint */
-        if (constrained)
+        if (constrained &&
+            declared->parameter(i).kind != TemplateParameterKind::NonType)
             if (auto constraint = declared->parameter(i).type_constraint) {
                 Restore<bool> levels(in_constraint, true);
                 if (declared->parameter(i).pack)
@@ -746,7 +757,7 @@ void Mangler::template_args(Specialization specialization,
             TemplateArgument argument = specialization.argument(i);
             if (parameter.kind == TemplateParameterKind::NonType &&
                 (parameter.type_written_dependent ||
-                 context.bound_type(parameter.type).is_dependent() ||
+                 context.value_type(parameter).is_dependent() ||
                  (argument.kind == TemplateArgumentKind::Pack &&
                   !context.elements(argument).argument_count())))
                 template_param_decl(parameter);
@@ -1602,6 +1613,13 @@ void Mangler::type(Type written)
     bool qualified = cv.any() && !written.as_array();
     /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
     if (written.is_placeholder() && !qualified) {
+        /* [impl.clang]: Dk <type-constraint> of a constrained one */
+        if (placeholder_constraint) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::DkConstrainedAutoType);
+            concept_name(*placeholder_constraint);
+            return;
+        }
         writer.write(itanium::Terminal::DaAutoType);
         return;
     }

@@ -111,10 +111,16 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
             if (theirs.kind == TemplateParameterKind::NonType) {
                 Type mine = context.bound_type(parameter.type);
                 Type other = context.bound_type(theirs.type);
-                if (!mine.is_dependent() && !other.is_dependent() &&
+                /* (a placeholder is any type's, matched when the template
+                   is given its arguments, [temp.arg.template]/4) */
+                bool placeholder =
+                    mine.has_placeholder() || other.has_placeholder();
+                if (!placeholder && !mine.is_dependent() &&
+                    !other.is_dependent() &&
                     !(mine.unqualified() == other.unqualified()))
                     return false;
-                if (mine.is_dependent() != other.is_dependent() &&
+                if (!placeholder &&
+                    mine.is_dependent() != other.is_dependent() &&
                     !other.unqualified().as_template_parameter())
                     return context.not_yet(at, "temp.arg.template",
                                            "a non-type parameter of this "

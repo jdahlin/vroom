@@ -126,7 +126,7 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
                 return new (context) PackCount(at, size, none_value, of);
             if (parameter.pack) {
                 Expression value = new (context) TemplateParameterValueNode(
-                    identifier, parameter, context.bound_type(parameter.type));
+                    identifier, parameter, context.value_type(parameter));
                 return new (context) PackCount(at, size, value, value.type());
             }
         }

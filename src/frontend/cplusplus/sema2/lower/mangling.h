@@ -134,6 +134,7 @@ class Mangler
     void template_name(Template of);
     void template_parameter(TemplateParameterPosition position);
     void write_parameter(TemplateParameterPosition position);
+    void non_type_parameter_type(const TemplateParameter &parameter);
     void template_param_decl(const TemplateParameter &parameter);
     bool takes_parameters_of(Template parameter,
                              const TemplateArgument &argument) const;
@@ -143,6 +144,8 @@ class Mangler
        its class's specialization has: its parameters are written with
        their levels ([abi:mangle.template-param]) */
     bool in_constraint = false;
+    /* the constraint of the placeholder in the type written */
+    Optional<Expression> placeholder_constraint;
     /* the depth of the function template whose signature is written */
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */

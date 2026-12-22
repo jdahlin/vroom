@@ -270,6 +270,11 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type,
        the name of any type declared in that scope to refer to a different
        type" */
     if (!(*earlier == type)) {
+        /* ([temp.res]/8: valid with some arguments) */
+        if (earlier->is_dependent() && type.is_dependent())
+            return context.not_yet(id, "dcl.typedef",
+                                   "a typedef-name redeclared as another "
+                                   "dependent type");
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }

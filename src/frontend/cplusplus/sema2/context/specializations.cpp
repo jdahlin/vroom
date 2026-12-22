@@ -94,10 +94,10 @@ Optional<Type> Specializations::within_itself(Class pattern)
         } else if (parameter.kind == TemplateParameterKind::Template) {
             own.append(TemplateArgument::of_template(*parameter.template_));
         } else {
-            Type type = context.bound_type(parameter.type);
-            Expression value = new (context)
-                TemplateParameterValueNode(parameter.where, parameter, type);
-            own.append(TemplateArgument::of_expression(type, value.index()));
+            Expression value = new (context) TemplateParameterValueNode(
+                parameter.where, parameter, context.value_type(parameter));
+            own.append(TemplateArgument::of_expression(
+                context.bound_type(parameter.type), value.index()));
         }
     }
     return written(*of, own.span());

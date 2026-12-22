@@ -17,10 +17,10 @@ static bool encodable(const Context &context, TemplateArgument argument)
         return encodable_arguments(context, argument.pack());
     if (argument.kind == TemplateArgumentKind::Template)
         return true;
-    if (!encodable(context, context.bound_type(argument.type)))
-        return false;
-    return argument.kind != TemplateArgumentKind::Expression ||
-           encodable(context, context.expression(*argument.dependent));
+    /* (written without its type) */
+    if (argument.kind == TemplateArgumentKind::Expression)
+        return encodable(context, context.expression(*argument.dependent));
+    return encodable(context, context.bound_type(argument.type));
 }
 
 /* (`from`: the arguments before it are not written) */

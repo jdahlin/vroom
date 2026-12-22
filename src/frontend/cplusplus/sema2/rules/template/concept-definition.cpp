@@ -12,6 +12,7 @@
 #include <array>
 
 #include "../declaration/declarations.h"
+#include "../../syntax/lambda-expression.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../syntax/syntax.h"
@@ -107,6 +108,12 @@ Analysed<Expression> DeclarationRules::type_constraint(TypeConstraint written,
     if (!concept_ || !concept_->is_concept())
         return context.ill_formed(id, "temp.param",
                                   "'{}' does not name a concept", name);
+    /* [temp.concept]/7: "A type concept is a concept whose prototype
+       parameter is a type template-parameter" */
+    if (concept_->parameter(0).kind != TemplateParameterKind::Type)
+        return context.ill_formed(id, "temp.param",
+                                  "concept named in type constraint is not a "
+                                  "type concept");
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = named.arguments())
         template_argument_items(list, &items);
@@ -173,8 +180,21 @@ Checked DeclarationRules::parameter_constraint(
     TemplateConstraints &constraints)
 {
     TemplateParameter parameter = parameters[i];
-    auto constraint = type_constraint(
-        written, context.template_parameter_type(parameter.position));
+    Type constrained = context.template_parameter_type(parameter.position);
+    if (parameter.kind == TemplateParameterKind::NonType) {
+        /* [temp.param]/11: "the immediately-declared constraint of the
+           type-constraint for the invented type parameter corresponding to
+           the placeholder", the type deduced: decltype(V) where that is
+           all of V's type ([impl.clang] too refuses another) */
+        if (!context.bound_type(parameter.type).unqualified().is_placeholder())
+            return context.not_yet(written, "temp.param",
+                                   "a constrained placeholder in a template "
+                                   "parameter's type");
+        Expression value = new (context) TemplateParameterValueNode(
+            parameter.where, parameter, context.value_type(parameter));
+        constrained = context.dependent_decltype(value);
+    }
+    auto constraint = type_constraint(written, constrained);
     if (!constraint)
         return constraint.failure();
     if (!encodable(context, *constraint))
@@ -211,13 +231,20 @@ DeclarationRules::head_constraints(TemplateParameterList list,
     uint32_t i = 0;
     for (syntax::TemplateParameter p : list.template_parameters()) {
         i++;
-        if (!TypeParameter::accepts(p.kind()))
+        TypeConstraint written;
+        if (TypeParameter::accepts(p.kind())) {
+            written = TypeParameter(p).type_constraint();
+        } else if (syntax::ParameterDeclaration::accepts(p.kind())) {
+            SyntaxElement placeholder =
+                syntax::placeholder_parameter(syntax::ParameterDeclaration(p));
+            if (placeholder && !placeholder.is_token())
+                written =
+                    PlaceholderTypeSpecifier(placeholder).type_constraint();
+        }
+        if (!written)
             continue;
-        TypeParameter type(p);
-        if (!type.type_constraint())
-            continue;
-        if (Checked checked = parameter_constraint(
-                type.type_constraint(), i - 1, parameters, constraints);
+        if (Checked checked =
+                parameter_constraint(written, i - 1, parameters, constraints);
             !checked)
             return checked.failure();
     }

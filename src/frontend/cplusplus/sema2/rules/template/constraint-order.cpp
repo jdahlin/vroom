@@ -12,6 +12,7 @@
 
 #include "templates.h"
 #include "constraint-order.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -103,9 +104,20 @@ bool ConstraintOrder::identical(const Form &a, const Form &b)
     const Mapping &mb = mappings[*b.mapping];
     if (ma.count != mb.count)
         return false;
+    /* ("those mapped": the ones the expression names) */
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, context.expression(a.atom), named);
+    OwnedArray<bool> mapped;
+    for (uint32_t i = 0; i < ma.count; i++)
+        mapped.append(false);
+    for (const UnexpandedPack &one : named)
+        if (one.parameter && one.parameter->index < ma.count)
+            mapped[one.parameter->index] = true;
     TemplateRules rules(context);
     for (uint32_t i = 0; i < ma.count; i++)
-        if (rules.equivalent(arguments[ma.first + i],
+        if (mapped[i] &&
+            rules.equivalent(arguments[ma.first + i],
                              arguments[mb.first + i]) != Equivalence::Same)
             return false;
     return true;

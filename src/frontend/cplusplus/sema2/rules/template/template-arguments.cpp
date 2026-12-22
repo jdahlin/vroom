@@ -137,6 +137,10 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
     if (argument.kind == TemplateArgumentKind::Value &&
         (*type)->unqualified() == context.bound_type(argument.type))
         return Result(argument);
+    /* (an argument's own type is the one decltype(auto) had deduced) */
+    if (argument.kind == TemplateArgumentKind::Value &&
+        (*type)->is_decltype_auto())
+        return Result(argument);
     Diagnostics::Trap trap(context);
     auto converted =
         non_type_argument(**type, argument_expression(argument, at), at);

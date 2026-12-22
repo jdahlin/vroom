@@ -34,7 +34,7 @@ Substitution::variables_of(Declaration pack) const
    parameters"; /5: "All of the packs expanded by a pack expansion shall
    have the same number of arguments specified" */
 Analysed<Substitution::Expansion>
-Substitution::expansion(const OwnedArray<UnexpandedPack> &named)
+Substitution::expansion(const UnexpandedPacks &named)
 {
     Optional<uint32_t> count;
     bool kept = false;
@@ -86,7 +86,7 @@ Substitution::expansion(const OwnedArray<UnexpandedPack> &named)
 }
 
 /* whether element `i` of one of the packs is an expansion */
-bool Substitution::element_expands(const OwnedArray<UnexpandedPack> &named,
+bool Substitution::element_expands(const UnexpandedPacks &named,
                                    uint32_t i) const
 {
     bool expands = false;
@@ -115,7 +115,7 @@ Analysed<bool> Substitution::expand(TemplateArgument written,
 {
     TemplateArgument pattern = written;
     pattern.expansion = false;
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     auto expanding = expansion(named);
     if (!expanding)
@@ -158,7 +158,7 @@ Analysed<bool> Substitution::expand_parameter(Type written,
         made.append(**one);
         return true;
     }
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, *pattern, named);
     auto expanding = expansion(named);
     if (!expanding)
@@ -255,7 +255,7 @@ Checked Substitution::bind_declared_parameters(Declaration named)
 
 Analysed<Optional<uint32_t>> Substitution::elements_of(Expression pattern)
 {
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     auto expanding = expansion(named);
     if (!expanding)
@@ -283,7 +283,7 @@ Analysed<Expression> Substitution::element_of(Expression pattern, uint32_t i)
 Checked Substitution::expand(Expression written, ScratchFrame<Expression> &made)
 {
     Expression pattern = written.operand(0);
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     auto expanding = expansion(named);
     if (!expanding)
@@ -357,7 +357,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
             return other.failure();
         init = *other;
     }
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     unexpanded_packs(context, repeated, named);
     auto expanding = expansion(named);
     if (!expanding)
@@ -454,7 +454,7 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
 {
     if (pattern.counted_pack())
         return pattern;
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     if (auto operand = pattern.measured_operand())
         unexpanded_packs(context, *operand, named);
     else

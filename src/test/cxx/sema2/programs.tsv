@@ -64,7 +64,7 @@ access-of-name-used	compiles
 access-overload-set	compiles
 address-argument-deferred-member	compiles
 address-of-set-partial-ordering	compiles
-address-pack-and-template-bases	not-yet	dcl.spec.auto
+address-pack-and-template-bases	not-yet	class.local
 address_of_temporary	rejects	test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
 adl-call-statement-undeclared	compiles
 adl-class-template-name	compiles
@@ -188,9 +188,9 @@ attribute-require-explicit-initialization	compiles
 attribute-unsafe-buffer-usage	compiles
 auto-initializer-list-classes	compiles
 auto-member-beside-template	compiles
-auto-nontype-template-parameter	not-yet	dcl.spec.auto
-auto-nttp-dependent-argument	not-yet	dcl.spec.auto
-auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
+auto-nontype-template-parameter	compiles
+auto-nttp-dependent-argument	compiles
+auto-nttp-qualified-dependent-argument	not-yet	basic.lookup.qual
 auto-reference-to-variable-length-array	not-yet	expr.sizeof
 auto-return-operator-template	compiles
 auto-return-operator	compiles
@@ -906,7 +906,7 @@ dcl.type.auto.deduct-braced-list-of-braced-elements	not-yet	temp.deduct.guide
 dcl.type.auto.deduct-initializer-list-pack	compiles
 dcl.type.auto.deduct-initializer-list	compiles
 dcl.type.auto.deduct-static-list	compiles
-dcl.type.decltype-auto-nontype-parameter-address	not-yet	dcl.spec.auto
+dcl.type.decltype-auto-nontype-parameter-address	compiles
 dcl.type.decltype-function-template-id	compiles
 dcl.type.decltype-mangle-braced-temporary	compiles
 dcl.type.decltype-mangle-doctest-comparison	compiles
@@ -939,7 +939,7 @@ decltype	compiles
 deduce-array-cv	not-yet	class.copy.ctor
 deduce-call-base	compiles
 deduce-noexcept-function-pointer	compiles
-deduce-pack-after-explicit-pack	not-yet	dcl.spec.auto
+deduce-pack-after-explicit-pack	compiles
 deduce-template-template-from-template-id	not-yet	temp.deduct.guide
 deduce_pack_again	compiles
 deduce_second_pack	compiles
@@ -1492,7 +1492,7 @@ int128-overflow	not-yet	expr.call
 int128-switch	not-yet	stmt.switch
 int128	not-yet	abi:calls
 internal-const-pointer-folded	compiles
-internal-linkage-templates	not-yet	dcl.spec.auto
+internal-linkage-templates	not-yet	class.local
 intro.object-empty-base-this-in-static-constexpr	compiles
 intro.object.assign-empty-member	not-yet	dcl.attr.nouniqueaddr
 invoke-two-register-result	compiles
@@ -2308,6 +2308,8 @@ sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
 sema2-assignment	compiles
 sema2-attributes	compiles
+sema2-auto-template-arguments	compiles
+sema2-auto-template-parameters	compiles
 sema2-auto	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
@@ -2790,7 +2792,7 @@ temp.deduct.partial-pointer-non-deduced	compiles
 temp.deduct.partial.unused-template-template-parameter	compiles
 temp.deduct.recursive-placeholder-return	compiles
 temp.deduct.requires-missing-member-template	not-yet	temp.dep.expr
-temp.deduct.type-auto-pointer-parameter	not-yet	dcl.spec.auto
+temp.deduct.type-auto-pointer-parameter	compiles
 temp.deduct.type-pack-from-two-parameters	compiles
 temp.dep-member-alias-of-alias-template	compiles
 temp.dep.candidate-adl-only-statement-call	compiles
@@ -2851,7 +2853,7 @@ temp.friend-templates-of-class-templates	compiles
 temp.friend-then-defaults	not-yet	temp.dep.candidate
 temp.friend.namespace-qualified-template	compiles
 temp.func.order-array-reference	compiles
-temp.func.order-auto-parameter	not-yet	dcl.spec.auto
+temp.func.order-auto-parameter	compiles
 temp.func.order-default-arguments	compiles
 temp.func.order-non-deduced-member	compiles
 temp.func.order-template-template-default	compiles
@@ -2972,7 +2974,7 @@ template-argument-member-pointer-qualification	compiles
 template-argument-name-in-member-class	compiles
 template-argument-parenthesized-address	compiles
 template-argument-qualified-alias-template	not-yet	temp.dep.candidate
-template-argument-static-member	not-yet	dcl.spec.auto
+template-argument-static-member	compiles
 template-base-qualified-operator	compiles
 template-constructor-initializers	compiles
 template-declared-after-instantiation	compiles
@@ -3120,8 +3122,8 @@ variable-partial-specialization-type-constraint	compiles
 variable-specialization-qualified	compiles
 variable-template-address-of-itself	compiles
 variable-template-attributes	compiles
-variable-template-auto-mangling	not-yet	dcl.spec.auto
-variable-template-auto	not-yet	dcl.spec.auto
+variable-template-auto-mangling	compiles
+variable-template-auto	compiles
 variable-template-closure-in-nested-instantiation	compiles
 variable-template-function-object-call	compiles
 variable-template-packs	compiles

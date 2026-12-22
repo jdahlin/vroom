@@ -196,7 +196,7 @@ Checked LambdaRules::operator_constraints(
 void LambdaRules::implicit_packs(Closure closure, Function call,
                                  uint32_t written)
 {
-    OwnedArray<UnexpandedPack> named;
+    UnexpandedPacks named;
     if (auto body = call.body())
         unexpanded_packs(context, *body, named);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;

@@ -16,16 +16,22 @@ struct UnexpandedPack {
     Optional<Declaration> variable;
 };
 
+/* those found by a walk; with `every`, instead each template parameter
+   named, a pack or not, within an expansion too */
+struct UnexpandedPacks : OwnedArray<UnexpandedPack> {
+    bool every = false;
+};
+
 /* the unexpanded packs of `pattern`, each once, added to `packs` */
 void unexpanded_packs(const Context &context, Type pattern,
-                      OwnedArray<UnexpandedPack> &packs);
+                      UnexpandedPacks &packs);
 void unexpanded_packs(const Context &context, Expression pattern,
-                      OwnedArray<UnexpandedPack> &packs);
+                      UnexpandedPacks &packs);
 void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
-                      OwnedArray<UnexpandedPack> &packs);
+                      UnexpandedPacks &packs);
 
 void unexpanded_packs(const Context &context, Statement pattern,
-                      OwnedArray<UnexpandedPack> &packs);
+                      UnexpandedPacks &packs);
 
 /* whether `named` is a function parameter pack, or a closure type's member
    that captures one */
@@ -35,7 +41,7 @@ bool names_pack(Declaration named);
 template <class Pattern>
 bool has_unexpanded_pack(const Context &context, Pattern pattern)
 {
-    OwnedArray<UnexpandedPack> packs;
+    UnexpandedPacks packs;
     unexpanded_packs(context, pattern, packs);
     return !packs.empty();
 }

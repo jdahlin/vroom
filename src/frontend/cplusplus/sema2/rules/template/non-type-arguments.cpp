@@ -9,6 +9,7 @@
  * value.  Two arguments are then equivalent ([temp.type]/2) when their
  * bits are the same.
  */
+#include "../declaration/declarations.h"
 #include "templates.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/evaluation/subobject.h"
@@ -126,7 +127,7 @@ class ObjectValues
    (possibly cv-qualified) types: a structural type ..." */
 Checked TemplateRules::structural(Type type, Location at)
 {
-    if (type.is_dependent())
+    if (type.is_dependent() || type.has_placeholder())
         return done;
     if (type.is_void())
         return context.ill_formed(at, "temp.param",
@@ -279,6 +280,33 @@ Analysed<Variable> TemplateRules::parameter_object(Type type, uint32_t block,
     return made;
 }
 
+/* [temp.arg.nontype]/1: "If the type T of a template-parameter ([temp.param])
+   contains a placeholder type ([dcl.spec.auto]) ..., the type of the
+   parameter is the type deduced for the variable x in the invented
+   declaration T x = template-argument ;" (T: `value`'s type is dependent) */
+Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
+                                                        Expression value,
+                                                        Location at)
+{
+    if (value.is_type_dependent())
+        return type;
+    Diagnostics::Trap trap(context);
+    auto deduced =
+        DeclarationRules(context).deduced_type(at, none_value, type, value);
+    if (deduced) {
+        if (Checked checked = structural(deduced->completed, at); !checked)
+            return checked.failure();
+        return deduced->completed;
+    }
+    if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
+        return deduced.failure();
+    trap.answered();
+    return context.ill_formed(at, "temp.arg.nontype",
+                              "non-type template parameter with type '{}' has "
+                              "incompatible initializer of type '{}'",
+                              type, value.type());
+}
+
 /* [temp.arg.nontype]/2: "A template-argument for a non-type
    template-parameter shall be a converted constant expression
    ([expr.const]) of the type of the template-parameter"; a dependent one
@@ -287,6 +315,12 @@ Analysed<Variable> TemplateRules::parameter_object(Type type, uint32_t block,
 Analysed<TemplateArgument>
 TemplateRules::non_type_argument(Type type, Expression value, Location at)
 {
+    if (type.has_placeholder()) {
+        auto deduced = placeholder_argument_type(type, value, at);
+        if (!deduced)
+            return deduced.failure();
+        type = *deduced;
+    }
     if (value.is_type_dependent() || value.is_value_dependent() ||
         type.is_dependent())
         return TemplateArgument::of_expression(type, value.index());

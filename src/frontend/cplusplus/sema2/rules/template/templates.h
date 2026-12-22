@@ -348,6 +348,8 @@ class TemplateRules
                                         Template friend_, Class made);
 
     /* template-arguments.cpp, template-template.cpp */
+    Analysed<Type> placeholder_argument_type(Type type, Expression value,
+                                             Location at);
     Substituted<Type>
     parameter_type(Template of, uint32_t i,
                    CheckedSpan<const TemplateArgument> earlier, Location at);
@@ -707,10 +709,9 @@ class Substitution
         State state{};
         uint32_t count = 0;
     };
-    Analysed<Expansion> expansion(const OwnedArray<UnexpandedPack> &named);
+    Analysed<Expansion> expansion(const UnexpandedPacks &named);
     Optional<const PackBinding &> variables_of(Declaration pack) const;
-    bool element_expands(const OwnedArray<UnexpandedPack> &named,
-                         uint32_t i) const;
+    bool element_expands(const UnexpandedPacks &named, uint32_t i) const;
     Analysed<bool> expand_parameter(Type written, ScratchFrame<Type> &made);
     /* [basic.scope.param]/1: `named`, when it is a parameter the
        declaration being substituted names after its parameters and that is

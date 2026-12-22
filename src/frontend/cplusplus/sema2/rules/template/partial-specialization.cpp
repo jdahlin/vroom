@@ -319,6 +319,18 @@ Analysed<Template> DeclarationRules::partial_specialization(
                                   "template, remove the template argument "
                                   "list",
                                   kind);
+    /* [impl.clang]: clang 23 has template <bool &v> struct X<bool &, v> no
+       more specialized than template <class T, T v> struct X, later ones
+       do */
+    for (auto [parameter, argument] :
+         std::views::zip(of.parameters(), arguments.span()))
+        if (parameter.kind == TemplateParameterKind::NonType &&
+            context.bound_type(parameter.type).is_dependent() &&
+            argument.kind == TemplateArgumentKind::Expression &&
+            context.expression(*argument.dependent).names_reference_parameter())
+            return context.not_yet(id, "temp.class.spec",
+                                   "a reference parameter as the argument of "
+                                   "a parameter of dependent type");
     Type specialized = Specializations(context).written(of, arguments.span());
     /* [temp.class.spec.match]/3: "If the template arguments of a partial
        specialization cannot be deduced because of the structure of its
@@ -463,6 +475,21 @@ TemplateRules::partial_matches(Template of, Template partial,
         }
         if (!found[i].found)
             return false;
+        TemplateParameter parameter = partial.parameter(i);
+        if (found[i].argument.kind == TemplateArgumentKind::Value &&
+            context.bound_type(parameter.type).has_placeholder()) {
+            /* [temp.arg.nontype]/1: a value the declared type can be
+               deduced from */
+            auto matched =
+                matched_argument(partial, i, found[i].argument,
+                                 arguments_of(deduced), partial.where());
+            if (!matched)
+                return matched.failure();
+            if (!*matched)
+                return false;
+            deduced.append(**matched);
+            continue;
+        }
         deduced.append(found[i].argument);
     }
     Substitution substitution(context, partial.where(), partial.depth(),

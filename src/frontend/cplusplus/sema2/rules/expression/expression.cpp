@@ -382,7 +382,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         TemplateParameterKind::NonType) {
         TemplateParameter parameter = found.first()->template_parameter();
         return new (context) TemplateParameterValueNode(
-            identifier, parameter, context.bound_type(parameter.type));
+            identifier, parameter, context.value_type(parameter));
     }
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
