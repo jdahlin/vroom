@@ -2368,6 +2368,7 @@ sema2-constexpr-calls	compiles
 sema2-constexpr-classes	compiles
 sema2-constexpr-references	compiles
 sema2-constexpr-statements	compiles
+sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
 sema2-constructor-template	compiles
 sema2-constructors	compiles

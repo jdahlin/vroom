@@ -527,6 +527,10 @@ class Context : public Diagnostics
        of its alias templates: `default_of` the parameter whose default
        template argument has one */
     bool collecting_obligations = false;
+    /* a constrained alias template's unsatisfied constraint would change
+       what is analysed (a constraint, a requires-expression, an alias
+       template's definition) rather than make the program ill-formed */
+    bool constraint_observable = false;
     struct Obliged {
         Type type;
         Optional<uint32_t> default_of;

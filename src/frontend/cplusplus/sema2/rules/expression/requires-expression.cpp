@@ -83,6 +83,7 @@ static bool dependent_requirement(Context &context, Expression requirement)
 Analysed<Expression>
 ExpressionRules::requires_expression(RequiresExpression written)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* /4: its parameters, in a scope of their own; "The
        parameter-declaration-clause of a requirement-parameter-list shall

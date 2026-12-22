@@ -30,6 +30,7 @@ void DeclarationRules::concept_definition(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     SyntaxElement name = syntax::concept_name(written);
     /* [temp.concept]/4: "A concept shall not have associated constraints." */
     if (constraints.joined) {
@@ -228,6 +229,7 @@ DeclarationRules::head_constraints(TemplateParameterList list,
                                    ScratchFrame<TemplateParameter> &parameters,
                                    TemplateConstraints &constraints)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     uint32_t i = 0;
     for (syntax::TemplateParameter p : list.template_parameters()) {
         i++;
@@ -267,6 +269,7 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
                                               const DeclaratorMeaning &meaning,
                                               TemplateConstraints &constraints)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     if (auto head = abbreviated_head) {
         /* (a type-constraint may name the parameters before it) */
         abbreviated_head = none_value;

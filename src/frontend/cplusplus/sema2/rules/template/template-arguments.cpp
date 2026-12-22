@@ -656,26 +656,36 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                    "an alias template used in its own "
                                    "declaration");
         /* [temp.names]/7: its constraints hold, checked before the alias
-           is replaced; a dependent one's are kept, as the specialization
-           written, with the template's obligations (elsewhere than in a
-           declaration that keeps them they are not yet) */
+           is replaced.  A dependent one's are kept, as the specialization
+           written, with the obligations of a declaration that keeps them.
+           In a member of a templated class or a templated body they are
+           not: substituting one there is not in an immediate context, so
+           an unsatisfied one could only make the program ill-formed (not
+           diagnosed yet) */
         if (of.constraint()) {
             bool dependent = false;
             for (TemplateArgument argument : analysed)
                 dependent = dependent || context.is_dependent(argument);
-            if (dependent && !context.collecting_obligations)
+            ScopeKind in = context.scope().kind();
+            bool member_or_body = in == ScopeKind::Class ||
+                                  in == ScopeKind::Block ||
+                                  in == ScopeKind::FunctionParameters;
+            if (dependent &&
+                (context.constraint_observable ||
+                 (!context.collecting_obligations && !member_or_body)))
                 return context.not_yet(written, "temp.names",
                                        "a constrained alias template with "
                                        "dependent arguments here");
-            if (dependent)
+            if (dependent && context.collecting_obligations)
                 context.obligations.append(
                     {.type =
                          Specializations(context).written(of, analysed.span()),
                      .default_of = {}});
-            else if (Checked checked = TemplateRules(context).constraints_hold(
-                         of, analysed.span(), context.location(written));
-                     !checked)
-                return checked.failure();
+            if (!dependent)
+                if (Checked checked = TemplateRules(context).constraints_hold(
+                        of, analysed.span(), context.location(written));
+                    !checked)
+                    return checked.failure();
         }
         /* [temp.alias]/3: the arguments the type does not keep are still
            substituted into when deducing ([temp.deduct]/8) */

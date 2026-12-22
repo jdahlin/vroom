@@ -173,6 +173,7 @@ void DeclarationRules::alias_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    Restore<bool> observable(context.constraint_observable, true);
     Restore<bool> none(context.collecting_obligations, false);
     auto aliased = alias_type(written);
     if (!aliased)
