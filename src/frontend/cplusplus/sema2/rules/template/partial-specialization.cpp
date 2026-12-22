@@ -121,7 +121,8 @@ Checked DeclarationRules::partial_class_specialization(
                                       "specialization");
         if (parameter.pack &&
             (parameter.kind != TemplateParameterKind::Type ||
-             parameter.position.index + 1 != parameters.size()))
+             static_cast<uint32_t>(parameter.position.index) + 1 !=
+                 parameters.size()))
             return context.not_yet(parameter.where, "temp.variadic",
                                    "a partial specialization of this "
                                    "template parameter pack");
