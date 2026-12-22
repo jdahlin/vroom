@@ -330,6 +330,7 @@ SEMA2_FAMILIES = {
     'AddOverflow': ('AddOverflow', 3, 3), 'SubOverflow': ('SubOverflow', 3, 3),
     'Clzg': ('Clzg', 1, 2), 'Ctzg': ('Ctzg', 1, 2),
     'EHReturnDataRegNo': ('EhReturnDataRegno',),
+    'Invoke': ('Invoke', 1, 255),
     'BSwapg': ('Bswapg', 1, 1), 'Bitreverseg': ('Bitreverseg', 1, 1),
     'IsNan': ('IsNan', 1, 1), 'IsInf': ('IsInf', 1, 1),
     'IsFinite': ('IsFinite', 1, 1), 'IsNormal': ('IsNormal', 1, 1),

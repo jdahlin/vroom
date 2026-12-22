@@ -886,7 +886,7 @@ src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-asm.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-attributes-other-targets.cpp	not-yet	dcl.attr.grammar
-src/test/cxx/sema/gram/ext.gnu-builtins.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/ext.gnu-builtins.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.ill-formed.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-statement-expression-tree.cpp	agree

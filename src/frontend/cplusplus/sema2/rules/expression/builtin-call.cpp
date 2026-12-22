@@ -10,6 +10,7 @@
 #include "expressions.h"
 #include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../template/templates.h"
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
 #include "../../context/expression-nodes.h"
@@ -68,7 +69,8 @@ bool ExpressionRules::builtin_waits(Name name,
     if (!waits)
         return false;
     auto builtin = spelled_builtin(context, name);
-    return builtin && builtin->id == BuiltinId::ShuffleVector;
+    return builtin && (builtin->id == BuiltinId::ShuffleVector ||
+                       builtin->id == BuiltinId::Invoke);
 }
 
 static FundamentalType builtin_base(const Context &context, BuiltinBase base)
@@ -420,6 +422,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     /* [meta.const.eval] */
     /* [impl.gnu]: the number of the register the exception handling data
        of an index is in: the index, on x86-64 and arm64 */
+    case BuiltinId::Invoke: {
+        auto made = invoke({.callee = callee,
+                            .at = place,
+                            .parenthesis = place,
+                            .closing = closing},
+                           arguments, written);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::EhReturnDataRegno:
         if (arguments.size() == 1 &&
             arguments[0].kind() == ExpressionKind::Literal &&
@@ -511,6 +523,68 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                        "argument");
     return Optional<Expression>(new (context)
                                     CallExpression(place, *best, converted));
+}
+
+/* [func.require]/1: "1.1 (t1.*f)(t2, ..., tN) when f is a pointer to a
+   member function of a class T and is_same_v<T, remove_cvref_t<decltype(t1)>>
+   || is_base_of_v<T, remove_cvref_t<decltype(t1)>> is true"; 1.2 of a
+   std::reference_wrapper t1.get() (here by its conversion to T&); 1.3
+   (*t1) otherwise; 1.4-1.6 the same of a pointer to data member; 1.7
+   "f(t1, t2, ..., tN) in all other cases" */
+Analysed<Expression>
+ExpressionRules::invoke(const CallPlace &place,
+                        const ScratchFrame<Expression> &arguments,
+                        const ScratchFrame<SyntaxElement> &written)
+{
+    Expression target = arguments[0];
+    uint32_t first = 1;
+    if (auto member = target.type().as_member_pointer()) {
+        bool data = !member->to_function();
+        if (arguments.size() < 2 || (data && arguments.size() != 2))
+            return context.ill_formed(place.closing, "func.require",
+                                      "wrong number of arguments for a "
+                                      "pointer to member");
+        Expression object = arguments[1];
+        first = 2;
+        auto of = member->class_type().as_class();
+        auto c = object.type().as_class();
+        if (c)
+            if (Checked made = TemplateRules(context).complete(object.type());
+                !made)
+                return made.failure();
+        bool direct =
+            c && of &&
+            (Declaration(*c) == Declaration(*of) || c->derives_from(*of));
+        if (!direct && c && is_reference_wrapper(*c)) {
+            auto specialization = c->specialization();
+            Type wrapped = context.bound_type(specialization->argument(0).type);
+            InitializationRules initialization(
+                context,
+                {.kind = InitializedEntity::Kind::Variable, .place = place.at});
+            auto referred = initialization.copy_initialize(
+                context.reference_to(wrapped, true), object);
+            if (!referred)
+                return referred.failure();
+            object = *referred;
+        } else if (!direct) {
+            auto pointed = address_or_indirection(place.at, true, object);
+            if (!pointed)
+                return pointed.failure();
+            object = *pointed;
+        }
+        auto bound = member_pointer_values(place.at, false, object, target);
+        if (!bound || data)
+            return bound;
+        target = *bound;
+    }
+    /* (one scratch frame filled, then the next) */
+    ScratchFrame<Expression> passed(context.scratch);
+    for (uint32_t i = first; i < arguments.size(); i++)
+        passed.append(arguments[i]);
+    ScratchFrame<SyntaxElement> spelled(context.scratch);
+    for (uint32_t i = first; i < written.size(); i++)
+        spelled.append(written[i]);
+    return called_value(place, target, passed, spelled);
 }
 
 } // namespace cplusplus::sema2

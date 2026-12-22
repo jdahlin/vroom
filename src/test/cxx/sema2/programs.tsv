@@ -1239,8 +1239,8 @@ ext-vector-type	compiles
 ext-vector-zero-convert	compiles
 ext.clang-atomic-class-unevaluated	compiles
 ext.clang-atomic-class	compiles
-ext.clang-builtin-invoke-reference-wrapper	not-yet	lex.name
-ext.clang-builtin-invoke-smart-pointer	not-yet	lex.name
+ext.clang-builtin-invoke-reference-wrapper	compiles
+ext.clang-builtin-invoke-smart-pointer	compiles
 ext.clang-class-nullable	compiles
 ext.clang-cpp-relocatable-defaulted	not-yet	ext:clang_type_traits
 ext.clang-enable-if-parameters	compiles
@@ -1396,7 +1396,7 @@ gnu-builtin-coroutine	compiles
 gnu-builtin-destructible	compiles
 gnu-builtin-eh-return-data-regno	not-yet	expr.call
 gnu-builtin-fp-classify	not-yet	expr.const
-gnu-builtin-invoke	not-yet	lex.name
+gnu-builtin-invoke	compiles
 gnu-builtin-launder	compiles
 gnu-builtin-library-functions	compiles
 gnu-builtin-object-size	compiles
@@ -2327,6 +2327,7 @@ sema2-bit-fields	compiles
 sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
 sema2-boolean-static	compiles
+sema2-builtin-invoke	compiles
 sema2-builtins-arithmetic	compiles
 sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
@@ -2841,7 +2842,7 @@ temp.constr.order-abbreviated	compiles
 temp.deduct-abstract-parameter	compiles
 temp.deduct-abstract-return-type	compiles
 temp.deduct-body-outside-immediate-context	compiles
-temp.deduct-builtin-invoke-of-enumeration-substitution-failure	not-yet	lex.name
+temp.deduct-builtin-invoke-of-enumeration-substitution-failure	compiles
 temp.deduct-conversion-template-constraints	compiles
 temp.deduct-missing-member-of-nested-name	compiles
 temp.deduct-pack-and-function-pack	compiles
@@ -2869,7 +2870,7 @@ temp.deduct.decl-overloaded-partial-explicit	not-yet	expr.prim.lambda.capture
 temp.deduct.decl-overloaded-templates	compiles
 temp.deduct.expression-arguments	compiles
 temp.deduct.funcaddr-explicit-pack	compiles
-temp.deduct.generic-lambda-in-candidate	not-yet	lex.name
+temp.deduct.generic-lambda-in-candidate	compiles
 temp.deduct.implicit-guide-no-member	compiles
 temp.deduct.non-deduced-type-transformation	compiles
 temp.deduct.nontype-pointer-to-member	compiles

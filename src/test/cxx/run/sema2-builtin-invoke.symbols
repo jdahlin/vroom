@@ -1,0 +1,11 @@
+_Z9forwardedIM4BaseFiiEJR7DerivediEEiT_DpOT0_ weak comdat
+_Z9forwardedIPFiiEJiEEiT_DpOT0_ weak comdat
+_ZL5twicei local
+_ZN4Base3addEi weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZNK5TimesclEi weak comdat
+_ZNKSt17reference_wrapperI7DerivedEcvRS0_Ev weak comdat
+_ZNO4Base5whichEv weak comdat
+_ZNSt17reference_wrapperI7DerivedEC2ERS0_ weak comdat
+main global

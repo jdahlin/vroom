@@ -873,6 +873,11 @@ class ExpressionRules
     called_value(const CallPlace &place, Expression target,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* [func.require]: __builtin_invoke (builtin-call.cpp) */
+    Analysed<Expression> invoke(const CallPlace &place,
+                                const ScratchFrame<Expression> &arguments,
+                                const ScratchFrame<SyntaxElement> &written);
+    bool is_reference_wrapper(Class c) const;
     /* [over.call], [over.sub], [over.ref]: object-operators.cpp */
     Analysed<LookupResult> member_operators(Location at, Name name,
                                             Expression object);
