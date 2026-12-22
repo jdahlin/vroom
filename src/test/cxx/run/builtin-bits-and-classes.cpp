@@ -1,6 +1,11 @@
 /* [impl.clang] the builtins that count, swap and rotate bits, check
    overflow, classify floating-point values and align, of run-time operands */
 extern "C" int printf(const char *, ...);
+/* (unsigned long has 32 bits on Windows) */
+using Word = __UINTPTR_TYPE__;
+
+/* (long has 32 bits on Windows: what is printed of one counts from its top) */
+constexpr int long_bits = sizeof(long) * 8;
 
 template <class T> T hidden(T value)
 {
@@ -8,21 +13,22 @@ template <class T> T hidden(T value)
     return held;
 }
 
-void counts(unsigned x, unsigned long y, unsigned long long z)
+void counts(unsigned x, unsigned long long y, unsigned long long z)
 {
     printf("%d %d %d %d %d %d\n", __builtin_clz(x), __builtin_ctz(x),
-           __builtin_clzl(y), __builtin_ctzl(y), __builtin_clzll(z),
+           __builtin_clzl((unsigned long)y | 1ul << (long_bits - 2)),
+           __builtin_ctzl((unsigned long)y), __builtin_clzll(z),
            __builtin_ctzll(z));
     printf("%d %d %d %d\n", __builtin_popcount(x), __builtin_popcountll(z),
            __builtin_parity(x), __builtin_parityll(z));
-    printf("%x %lx %x\n", __builtin_bswap32(x), __builtin_bswap64(y),
+    printf("%x %llx %x\n", __builtin_bswap32(x), (unsigned long long)__builtin_bswap64(y),
            __builtin_bswap16((unsigned short)x));
-    printf("%x %x %x %lx\n", __builtin_bitreverse8((unsigned char)x),
+    printf("%x %x %x %llx\n", __builtin_bitreverse8((unsigned char)x),
            __builtin_bitreverse16((unsigned short)x), __builtin_bitreverse32(x),
-           __builtin_bitreverse64(y));
-    printf("%x %x %x %lx\n", __builtin_rotateleft8((unsigned char)x, 3),
+           (unsigned long long)__builtin_bitreverse64(y));
+    printf("%x %x %x %llx\n", __builtin_rotateleft8((unsigned char)x, 3),
            __builtin_rotateright16((unsigned short)x, 5),
-           __builtin_rotateleft32(x, x), __builtin_rotateright64(y, 65));
+           __builtin_rotateleft32(x, x), (unsigned long long)__builtin_rotateright64(y, 65));
 }
 
 void zeros(int x, long long y)
@@ -72,7 +78,7 @@ void typed(int a, long b, unsigned c, unsigned long long d)
     unsigned long long w;
     printf("%d", __builtin_sadd_overflow(a, 1, &i));
     printf(" %d %d", i, __builtin_smull_overflow(b, 3, &l));
-    printf(" %ld %d", l, __builtin_usub_overflow(c, 7, &u));
+    printf(" %d %d", l == -b, __builtin_usub_overflow(c, 7, &u));
     printf(" %u %d", u, __builtin_uaddll_overflow(d, d, &w));
     printf(" %llu\n", w);
     unsigned carried;
@@ -114,7 +120,7 @@ void aligned(int x, char *p)
 
 int main()
 {
-    counts(hidden(0x00f0a120u), hidden(0x0000120034005600ul),
+    counts(hidden(0x00f0a120u), hidden(0x0000120034005600ull),
            hidden(0x8000000000000001ull));
     zeros(hidden(0), hidden(0x100000000ll));
     zeros(hidden(-1), hidden(-256ll));
@@ -128,7 +134,7 @@ int main()
     standard<unsigned char>(hidden((unsigned char)0xff));
     standard<unsigned short>(hidden((unsigned short)0x0f10));
     standard<unsigned>(hidden(5u));
-    standard<unsigned long>(hidden(0xfffffffffffffffful));
+    standard<Word>(hidden(~Word(0)));
     overflow<int, int, int>(hidden(2147483647), hidden(1));
     overflow<int, unsigned, unsigned char>(hidden(-1), hidden(255u));
     overflow<long, unsigned long, long>(hidden(-5l), hidden(9ul));
@@ -136,7 +142,7 @@ int main()
         hidden(~0ull), hidden(2ull));
     overflow<long long, long long, long long>(hidden(1ll << 62),
                                               hidden(-(1ll << 62)));
-    typed(hidden(2147483647), hidden(1l << 62), hidden(3u), hidden(1ull << 63));
+    typed(hidden(2147483647), hidden(1l << (long_bits - 2)), hidden(3u), hidden(1ull << 63));
     double infinity = __builtin_inf();
     classes(hidden(__builtin_nan("")));
     classes(hidden(infinity));

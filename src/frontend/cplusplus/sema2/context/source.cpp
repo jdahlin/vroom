@@ -34,6 +34,21 @@ SourcePosition SourceReader::position(Location at) const
     return tokens.position(at.token);
 }
 
+SourcePosition SourceReader::position(SourceLocation at) const
+{
+    return tokens.files.position(at);
+}
+
+SourceLocation SourceReader::included_from(Location at) const
+{
+    return included_from(tokens.location(at.token));
+}
+
+SourceLocation SourceReader::included_from(SourceLocation at) const
+{
+    return tokens.files.included_from(at);
+}
+
 /* [over.oper]/1: an operator-function-id's spelling, operator and the
    operator's (of () and [], both tokens) */
 static const char *operator_spelling(PreprocessingOpOrPunc op)

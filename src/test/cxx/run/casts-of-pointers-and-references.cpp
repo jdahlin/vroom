@@ -58,7 +58,7 @@ int main()
     printf("%d\n", *reinterpret_cast<int *>(bits));
     printf("%d\n", *(int *)bits);
     printf("%d\n", reinterpret_cast<int *>(static_cast<Address>(bits)) == &n);
-    printf("%d\n", reinterpret_cast<long>(nullptr) == 0);
+    printf("%d\n", reinterpret_cast<long long>(nullptr) == 0);
     printf("%lld\n", (long long)(char *)-1);
     printf("%d %llx %lld\n", null_address == nullptr,
            (unsigned long long)fixed_address, (long long)minus_one);

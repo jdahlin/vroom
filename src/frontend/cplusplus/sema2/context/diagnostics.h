@@ -228,6 +228,10 @@ class Diagnostics : public SourceReader
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
     /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
     void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
+    /* the includes that lead to the place's file, before a diagnostic there
+       (the nesting is at most include_nesting_limit) */
+    void include_stack(Location at);
+    void include_stack_from(SourceLocation from);
     int errfd;
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;

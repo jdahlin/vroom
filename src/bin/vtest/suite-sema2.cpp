@@ -188,13 +188,6 @@ char *run_directory(const Run &r)
     return directory;
 }
 
-bool includes_itself(const char *path)
-{
-    size_t n = 0;
-    char *text = file_text(path, &n);
-    return text && strstr(text, "#include __FILE__");
-}
-
 void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
@@ -253,6 +246,10 @@ void run_one(Run &r)
        instantiation of ... requested here" is an error line too: the
        oracle's err= lists an instantiation's point with its error (inst=) */
     Array<int> lines;
+    /* (the record has the errors of the main file alone: one in a copy the
+       file includes of itself, which has its name, is left out by the
+       include stack printed before it) */
+    bool included = false;
     for (char *line = diagnostics; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
@@ -262,6 +259,7 @@ void run_one(Run &r)
             if (char *note = strstr(line, ": note: in instantiation of "))
                 error = note;
         if (error) {
+            bool in_copy = false;
             *error = 0;
             /* PATH:LINE:COL */
             char *column = strrchr(line, ':');
@@ -278,19 +276,18 @@ void run_one(Run &r)
                         (n == name_length || line[n - name_length - 1] == '/');
                     if (ours)
                         number = atoi(row + 1);
+                    in_copy = ours && included;
                 }
             }
-            if (!contains(lines, number))
+            if (!in_copy && !contains(lines, number))
                 lines.add() = number;
         }
+        included = !strncmp(line, "In file included from ", 22);
         if (!next)
             break;
         line = next + 1;
     }
-    /* (the record has the errors of the main file alone: those of the copies
-       a file includes of itself have its name here) */
-    bool same = lines.n == r.errors.n ||
-                (lines.n > r.errors.n && includes_itself(r.path));
+    bool same = lines.n == r.errors.n;
     for (int i = 0; same && i < r.errors.n; i++)
         same = contains(lines, r.errors.v[i]);
     if (same) {
