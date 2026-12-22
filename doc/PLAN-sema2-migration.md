@@ -147,6 +147,23 @@ What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's
 result registers.  `VTEST_QEMU=1 vtest sema2-run` runs the programs as arm64.
 
+## Decisions repeated outside the rules
+
+`STYLE-sema.md`, "Give each decision an owner": the evaluator and the
+lowering consume what the analysis decided.  `cxx-layering` keeps both from
+including `rules/`, but not from deciding again.  Found by reading
+(2026-12-22), to be moved into the rules and the model:
+
+| where | what it decides again | seen effect |
+|---|---|---|
+| `lower/new-delete.cpp` `free_object` | the deallocation function of a virtual destructor ([class.dtor]/16): lookup and selection | a deleted or ambiguous `operator delete` is accepted; clang rejects both |
+| `lower/lowering.cpp` and `context/evaluation/class-object.cpp` `default_initialize` | which default constructor runs; only the lowering reads the recorded `default_construction()` | none found; `D` with an ambiguous `M()` is refused as [expr.const] where clang says the constructor is deleted |
+| `lower/new-delete.cpp` | whether the chosen deallocation function is a usual one | none found |
+| `lower/builtins.cpp` `header_instruction` | an x86 header's function by its spelling | none found |
+| `context/evaluation/builtin.cpp`, default case | a foldable builtin by its spelling | none found |
+| `lower/x86-builtins.cpp` | which x86 builtin, by comparing spellings of the descriptor | none found |
+| `lower/mangling.cpp` `is_std`, `lower/lowering.cpp` `__fundamental_type_info` | an entity by its name | none found |
+
 ## Switching
 
 sema2 becomes the default when: every row is judged and none in scope is
