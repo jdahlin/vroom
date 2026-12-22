@@ -1467,6 +1467,16 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                                                 Type::of_class(made));
         !aligned)
         return aligned.failure();
+    /* (the checks of a written base-clause, which a dependent base
+       passed over) */
+    OwnedArray<Class> earlier;
+    for (MadeBase base : bases) {
+        if (Checked may = DeclarationRules(context).direct_base(
+                made, base.base, earlier, base.where);
+            !may)
+            return may;
+        earlier.append(base.base);
+    }
     for (MadeBase base : bases)
         context.add_base(made, base.base, base.access, base.where,
                          base.virtual_);
@@ -1673,46 +1683,71 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     return done;
 }
 
-/* [temp.inst]/3: the types of a member template's non-type parameters with
-   its class's arguments */
+/* [temp.inst]/3: `written`, a type of a member template's declaration,
+   with its class's arguments, its own parameters left (none: it stays as
+   written, an expansion of both's packs) */
+Analysed<Optional<Type>>
+TemplateRules::member_template_type(Substitution &substitution, Type written,
+                                    Location at, const char *what)
+{
+    /* [abi:mangling-compression]: an expansion of a pack of the class and
+       one of the member template is known when the template's arguments
+       are, both substituted then */
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
+    Analysed<Optional<Type>> type(Optional<Type>{});
+    {
+        /* (the substitution's own message is replaced by the one below,
+           which the trap must not swallow) */
+        Diagnostics::Trap trap(context);
+        type = substitution.type(written);
+    }
+    if (substitution.mixed)
+        return Optional<Type>(none_value);
+    if (!type && type.failure().why == Failure::Diagnosed)
+        type = Optional<Type>(none_value);
+    else if (!type)
+        return type.failure();
+    if (!*type)
+        return context.ill_formed(
+            at, "temp.inst", "{} invalid with the template's arguments", what);
+    return *type;
+}
+
+/* [temp.inst]/3: the types of a member template's non-type parameters and
+   default type arguments with its class's arguments */
 Checked TemplateRules::member_parameters(Substitution &substitution,
                                          Template declared)
 {
     bool dependent = false;
     for (TemplateParameter parameter : declared.parameters())
-        dependent =
-            dependent || (parameter.kind == TemplateParameterKind::NonType &&
-                          context.bound_type(parameter.type).is_dependent());
+        dependent = dependent ||
+                    (parameter.kind == TemplateParameterKind::NonType &&
+                     context.bound_type(parameter.type).is_dependent()) ||
+                    (parameter.kind == TemplateParameterKind::Type &&
+                     parameter.default_type != StoredType() &&
+                     context.bound_type(parameter.default_type).is_dependent());
     if (!dependent)
         return done;
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     for (TemplateParameter parameter : declared.parameters()) {
         if (parameter.kind == TemplateParameterKind::NonType) {
-            /* [abi:mangling-compression]: an expansion of a pack of the
-               class and one of the member template is known when the
-               template's arguments are, both substituted then */
-            Restore<bool> partial(substitution.partial, true);
-            substitution.mixed = false;
-            Analysed<Optional<Type>> type(Optional<Type>{});
-            {
-                /* (the substitution's own message is replaced by the one
-                   below, which the trap must not swallow) */
-                Diagnostics::Trap trap(context);
-                type = substitution.type(context.bound_type(parameter.type));
-            }
-            if (substitution.mixed) {
-                parameters.append(parameter);
-                continue;
-            }
-            if (!type && type.failure().why == Failure::Diagnosed)
-                type = Optional<Type>(none_value);
+            auto type = member_template_type(
+                substitution, context.bound_type(parameter.type),
+                declared.where(), "a template parameter's type");
             if (!type)
                 return type.failure();
-            if (!*type)
-                return context.ill_formed(declared.where(), "temp.inst",
-                                          "a template parameter's type invalid "
-                                          "with the template's arguments");
-            parameter.type = (*type)->stored();
+            if (*type)
+                parameter.type = (*type)->stored();
+        } else if (parameter.kind == TemplateParameterKind::Type &&
+                   parameter.default_type != StoredType()) {
+            auto type = member_template_type(
+                substitution, context.bound_type(parameter.default_type),
+                declared.where(), "a default template argument");
+            if (!type)
+                return type.failure();
+            if (*type)
+                parameter.default_type = (*type)->stored();
         }
         parameters.append(parameter);
     }
@@ -1730,6 +1765,29 @@ Optional<Type> TemplateRules::object_of_declaration(Optional<Class> of,
     return Type::of_class(*of).qualified(pattern.object_qualifiers());
 }
 
+/* [class.mem]/5: "A member shall not be declared twice in the
+   member-specification": two functions the class's arguments make one
+   (f(T) and f(int)); constrained ones are told apart by their clauses */
+Checked TemplateRules::not_declared_twice(Location at, Name name, Type returns,
+                                          const FunctionParameters &parameters)
+{
+    LookupResult here = context.declarations_here(name);
+    for (auto it = here.begin(); it != here.end(); ++it) {
+        auto other = (*it).as_function();
+        if (!other || it.entry().is_using() ||
+            other->trailing_requires_clause() ||
+            !(other->parameters() == context.parameter_list(parameters)) ||
+            (name.is_conversion() &&
+             !(other->declared_return_type() == returns)))
+            continue;
+        return context.ill_formed(at, "class.mem",
+                                  "the template's arguments make two member "
+                                  "functions '{}' of one signature",
+                                  name);
+    }
+    return done;
+}
+
 Checked TemplateRules::instantiate_member(Substitution &substitution,
                                           Class made, Declaration member)
 {
@@ -1743,9 +1801,14 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return context.ill_formed(at, "temp.inst",
                                       "a data member's type invalid with the "
                                       "template's arguments");
-        /* [class.mem]/7: a non-static data member's type is complete */
+        /* [class.mem]/15: "The type of a non-static data member shall not
+           be an incomplete type": not this class, being defined */
         if (Checked complete_type = complete(*type); !complete_type)
             return complete_type.failure();
+        if (!type->is_complete() && !type->is_instantiation_dependent() &&
+            !type->as_array())
+            return context.ill_formed(at, "class.mem",
+                                      "a data member of an incomplete type");
         if (Checked checked =
                 not_abstract(context, at, *type, AbstractUse::DataMember);
             !checked)
@@ -1804,6 +1867,18 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return context.ill_formed(at, "temp.inst",
                                       "a member function's type invalid "
                                       "with the template's arguments");
+        /* [dcl.fct]/11: "Functions shall not have a return type of type
+           array or function" */
+        if (returns->as_array() || returns->as_function_type())
+            return context.ill_formed(at, "dcl.fct",
+                                      "function cannot return the type '{}'",
+                                      *returns);
+        if (!function->trailing_requires_clause() &&
+            !member.name().is_destructor())
+            if (Checked once = not_declared_twice(at, member.name(), *returns,
+                                                  *parameters);
+                !once)
+                return once;
         Function declared =
             context.declare_function(at, member.name(), *returns, *parameters,
                                      false, function->constexpr_kind(), false);
@@ -1856,6 +1931,23 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             context.member_accessed(made_template, member.member_access(),
                                     member.access_written());
             context.instantiated_from(made_template, member);
+            if (Checked own = member_parameters(substitution, made_template);
+                !own)
+                return own;
+            Optional<Type> written;
+            if (auto pattern = t->pattern()) {
+                if (auto alias = pattern->as_type_alias())
+                    written = *alias;
+                else if (auto variable = pattern->as_variable();
+                         variable &&
+                         !variable->declared_type().has_placeholder())
+                    written = variable->type();
+            }
+            if (written && written->is_dependent())
+                if (auto valid = member_template_type(
+                        substitution, *written, at, "a member template's type");
+                    !valid)
+                    return valid.failure();
             return done;
         }
         if (!t->pattern())
@@ -1904,6 +1996,19 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         context.member_accessed(made_template, member.member_access(),
                                 member.access_written());
         context.instantiated_from(made_template, member);
+        /* [class.mem]/5: nor a member template twice */
+        LookupResult here = context.declarations_here(member.name());
+        for (auto it = here.begin(); it != here.end(); ++it) {
+            auto other = (*it).as_template();
+            if (other && !it.entry().is_using() && !(*other == made_template) &&
+                other->templated() == DeclarationKind::Function &&
+                equivalent(*other, made_template) == Equivalence::Same)
+                return context.ill_formed(at, "class.mem",
+                                          "the template's arguments make two "
+                                          "member function templates '{}' of "
+                                          "one signature",
+                                          member.name());
+        }
         return DeclarationRules(context).hide_equivalent_templates(
             at, made_template);
     }

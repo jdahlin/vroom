@@ -1106,6 +1106,12 @@ class DeclarationRules
                               const ScratchFrame<TemplateParameter> &parameters,
                               const TemplateConstraints &constraints,
                               bool definition, bool of_template);
+
+  public:
+    Checked direct_base(Class derived, Class base,
+                        const OwnedArray<Class> &earlier, Location at);
+
+  private:
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are
        accessible */
     Checked subobject_destructors(Class c);

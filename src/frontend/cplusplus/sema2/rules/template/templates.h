@@ -442,6 +442,12 @@ class TemplateRules
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);
     Checked defined_from(Substitution &substitution, Class pattern, Class made);
+    /* instantiation.cpp */
+    Checked not_declared_twice(Location at, Name name, Type returns,
+                               const FunctionParameters &parameters);
+    Analysed<Optional<Type>> member_template_type(Substitution &substitution,
+                                                  Type written, Location at,
+                                                  const char *what);
     /* [temp.inst]: the definitions of the members of `made`, a local class
        of the instantiation being made */
     Checked define_local_members(Substitution &substitution, Class made);

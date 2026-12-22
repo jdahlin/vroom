@@ -787,14 +787,6 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (!base)
             return context.ill_formed(named_at, "class.derived",
                                       "expected class name");
-        /* [class.union]/2: "A union shall not have base classes.  A union
-           shall not be used as a base class." */
-        if (derived.key() == ClassKey::Union)
-            return context.ill_formed(derived.where(), "class.union",
-                                      "unions cannot have base classes");
-        if (base->key() == ClassKey::Union)
-            return context.ill_formed(named_at, "class.union",
-                                      "unions cannot be base classes");
         /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
            cv-qualified) class type that is not an incompletely defined
            class" */
@@ -809,22 +801,13 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (!base->is_defined())
             return context.ill_formed(named_at, "class.derived",
                                       "base class has incomplete type");
-        /* [class.mi]/3: "A class shall not be specified as a direct base
-           class of a derived class more than once" */
-        for (BaseClass earlier : derived.bases())
-            if (Declaration(earlier.base) == Declaration(*base))
-                return context.ill_formed(named_at, "class.mi",
-                                          "base class '{}' specified more "
-                                          "than once as a direct base class",
-                                          Declaration(*base));
-        if (base->is_final()) {
-            Failed failed = context.ill_formed(named_at, "class.pre",
-                                               "base '{}' is marked 'final'",
-                                               Declaration(*base));
-            context.note(base->where(), "'{}' declared here",
-                         Declaration(*base));
-            return failed;
-        }
+        OwnedArray<Class> earlier;
+        for (BaseClass added : derived.bases())
+            earlier.append(added.base);
+        if (Checked may = direct_base(derived, *base, earlier,
+                                      context.location(named_at));
+            !may)
+            return may;
         context.add_base(derived, *base, access, context.location(parts.at),
                          parts.virtual_);
     }
@@ -834,6 +817,38 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         for (DependentBaseRecord base : dependent)
             made.append(base);
         derived.add_dependent_bases(context, made);
+    }
+    return done;
+}
+
+/* [class.union]/2, [class.mi]/3, [class.pre]/5: whether the complete
+   class `base` may be a direct base of `derived`, after the bases
+   `earlier` */
+Checked DeclarationRules::direct_base(Class derived, Class base,
+                                      const OwnedArray<Class> &earlier,
+                                      Location at)
+{
+    /* [class.union]/2: "A union shall not have base classes.  A union
+       shall not be used as a base class." */
+    if (derived.key() == ClassKey::Union)
+        return context.ill_formed(derived.where(), "class.union",
+                                  "unions cannot have base classes");
+    if (base.key() == ClassKey::Union)
+        return context.ill_formed(at, "class.union",
+                                  "unions cannot be base classes");
+    /* [class.mi]/3: "A class shall not be specified as a direct base
+       class of a derived class more than once" */
+    for (Class other : earlier)
+        if (Declaration(other) == Declaration(base))
+            return context.ill_formed(at, "class.mi",
+                                      "base class '{}' specified more than "
+                                      "once as a direct base class",
+                                      Declaration(base));
+    if (base.is_final()) {
+        Failed failed = context.ill_formed(
+            at, "class.pre", "base '{}' is marked 'final'", Declaration(base));
+        context.note(base.where(), "'{}' declared here", Declaration(base));
+        return failed;
     }
     return done;
 }
@@ -1969,7 +1984,13 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (auto c = element.as_class())
         around = Declaration(*c).scope().is_template_parameters() &&
                  !(context.scope().owner() == Declaration(*c));
-    if (!type.is_complete() && !type.is_instantiation_dependent() && !around)
+    /* (the current instantiation is dependent, and incomplete in every
+       specialization: of the class being defined, not one around it,
+       whose members' classes are defined with it complete) */
+    bool own = element.as_class() &&
+               context.scope().owner() == Declaration(*element.as_class());
+    if (!type.is_complete() &&
+        (own || (!type.is_instantiation_dependent() && !around)))
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     if (Checked checked = not_abstract(context, context.location(id), type,
