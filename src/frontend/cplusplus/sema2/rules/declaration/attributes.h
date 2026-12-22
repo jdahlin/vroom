@@ -55,6 +55,8 @@ enum class AttributeMeaning : uint8_t {
     /* GNU's abi_tag: on a namespace, nothing (its members' names carry
        the namespace already) */
     AbiTag,
+    /* clang's using_if_exists, of a using-declarator */
+    UsingIfExists,
     /* GNU's attributes that ask something of a symbol (SymbolAttributes),
        and mode, of a type: honoured where the caller takes them
        (AttributeEffects), else refused */
@@ -95,6 +97,9 @@ struct AttributeEffects {
     SymbolAttributes symbol;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
+    /* using_if_exists: a using-declarator's (elsewhere it is refused by
+       `at`) */
+    bool if_exists = false;
     /* vector_size or ext_vector_type: its argument */
     struct VectorSize {
         SyntaxElement at, size;
@@ -120,6 +125,7 @@ struct AttributeEffects {
     void merge(const AttributeEffects &other)
     {
         symbol.merge(other.symbol);
+        if_exists = if_exists || other.if_exists;
         if (other.mode)
             mode = other.mode;
         if (other.vector.at)

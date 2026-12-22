@@ -1043,7 +1043,8 @@ class DeclarationRules
                                       SyntaxElement initializer);
     Checked explicitly_instantiated_member(Variable v, bool definition);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
-    Checked using_declarator(UsingDeclarator written, bool typename_);
+    Checked using_declarator(UsingDeclarator written, bool typename_,
+                             bool if_exists);
     Checked member_using_declarator(UsingDeclarator written,
                                     MemberAccessGiven access, bool pack);
     /* the members `name` of `base`, a base class of the class whose scope is

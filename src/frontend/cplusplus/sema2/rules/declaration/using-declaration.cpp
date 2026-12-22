@@ -24,8 +24,9 @@ namespace cplusplus::sema2
 
 Checked DeclarationRules::using_declaration(UsingDeclaration written)
 {
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Declared);
+    if (Checked checked =
+            attributes(context, syntax::using_leading_attributes(written),
+                       AttributeSubject::Declared);
         !checked)
         return checked.failure();
     ScratchFrame<syntax::ListedUsing> declarators(context.scratch);
@@ -44,8 +45,26 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
                                         "unexpanded parameter packs");
             continue;
         }
-        if (Checked declared =
-                using_declarator(d, syntax::using_declarator_typename(d));
+        AttributeEffects effects;
+        Checked read = done;
+        for (uint32_t i = 0; i < listed.attribute_count; i++)
+            if (Checked one = attributes(context, listed.attributes[i],
+                                         AttributeSubject::Declared, effects);
+                !one)
+                read = one;
+        /* (an attribute but using_if_exists that would change something) */
+        if (read &&
+            (listed.more || !(effects.symbol == SymbolAttributes()) ||
+             effects.mode || effects.vector.at || effects.condition_count))
+            read = context.not_yet(d, "namespace.udecl",
+                                   "an attribute of a using-declarator other "
+                                   "than using_if_exists");
+        if (!read) {
+            result = read;
+            continue;
+        }
+        if (Checked declared = using_declarator(
+                d, syntax::using_declarator_typename(d), effects.if_exists);
             !declared)
             result = declared;
     }
@@ -53,7 +72,7 @@ Checked DeclarationRules::using_declaration(UsingDeclaration written)
 }
 
 Checked DeclarationRules::using_declarator(UsingDeclarator written,
-                                           bool typename_)
+                                           bool typename_, bool if_exists)
 {
     SyntaxElement id = written.identifier();
     if (!id)
@@ -90,6 +109,10 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
     /* [namespace.udecl]/1: the unqualified-id names a member of the
        nominated region (clang's words) */
     if (found->empty()) {
+        /* [ext:clang_using_declarator_attributes]: with using_if_exists a
+           using-declarator that names nothing is ignored */
+        if (if_exists)
+            return done;
         if (region->kind() == QualifiedRegion::Kind::Global)
             return context.ill_formed(id, "namespace.udecl",
                                       "no member named '{}' in the global "

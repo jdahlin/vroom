@@ -139,6 +139,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:clang_later_edition_features"),
     rule("visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes"),
+    rule("using_if_exists", AttributeMeaning::UsingIfExists, vendor, anything,
+         "", "namespace.udecl"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
          "abi:mangle.abi-tag"),
     /*
@@ -578,6 +580,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Overloadable:
         effects.symbol.overloadable = true;
         return done;
+    case AttributeMeaning::UsingIfExists:
+        effects.if_exists = true;
+        return done;
     case AttributeMeaning::AbiTag: {
         auto tag = string_argument(context, a);
         if (!tag)
@@ -827,6 +832,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* [abi:mangle.abi-tag]: a namespace's tag is not written in its
        members' names (the namespace's name is), but is one of the tags of
        their types */
+    case AttributeMeaning::UsingIfExists:
     case AttributeMeaning::AbiTag:
         if (effects)
             return effect(context, a, r, *effects);

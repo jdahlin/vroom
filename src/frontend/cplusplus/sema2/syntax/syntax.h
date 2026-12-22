@@ -1252,28 +1252,62 @@ inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
 struct ListedUsing {
     UsingDeclarator written;
     bool pack = false;
+    /* [ext:clang_using_declarator_attributes]: those written after it, GNU's
+       and then the standard's (`more`: there were others too) */
+    std::array<SyntaxElement, 2> attributes{};
+    uint8_t attribute_count = 0;
+    bool more = false;
 };
+
+inline bool is_attribute_element(SyntaxElement e)
+{
+    return !e.is_token() && (e.kind() == SyntaxKind::AttributeSpecifierSeq ||
+                             e.kind() == SyntaxKind::AttributeSpecifier ||
+                             e.kind() == SyntaxKind::GnuAttributeSpecifier);
+}
+
+/* [namespace.udecl]/1: the attribute-specifier-seq before `using` ({}:
+   none; those after a using-declarator are its own) */
+inline SyntaxElement using_leading_attributes(SyntaxRef declaration)
+{
+    for (SyntaxElement e : declaration.elements()) {
+        if (is_attribute_element(e))
+            return e;
+        if (!e.is_token())
+            break;
+    }
+    return {};
+}
+
+/* one element of a using-declaration or its list, into `out` */
+template <typename Out> void using_part(SyntaxElement e, Out *out)
+{
+    if (e.is(PreprocessingOpOrPunc::Ellipsis) && !out->empty()) {
+        ListedUsing last = (*out)[out->size() - 1];
+        last.pack = true;
+        out->set(out->size() - 1, last);
+    } else if (!e.is_token() && e.kind() == SyntaxKind::UsingDeclarator) {
+        out->append(ListedUsing{.written = UsingDeclarator(e)});
+    } else if (is_attribute_element(e) && !out->empty()) {
+        ListedUsing last = (*out)[out->size() - 1];
+        if (last.attribute_count < last.attributes.size())
+            last.attributes[last.attribute_count++] = e;
+        else
+            last.more = true;
+        out->set(out->size() - 1, last);
+    }
+}
+
 template <typename Out>
 inline void using_declarators(SyntaxRef declaration, Out *out)
 {
     for (SyntaxElement e : declaration.elements()) {
-        if (e.is_token())
-            continue;
-        if (e.kind() == SyntaxKind::UsingDeclarator) {
-            out->append(ListedUsing{.written = UsingDeclarator(e)});
+        if (!e.is_token() && e.kind() == SyntaxKind::UsingDeclaratorList) {
+            for (SyntaxElement item : e.elements())
+                using_part(item, out);
             continue;
         }
-        if (e.kind() != SyntaxKind::UsingDeclaratorList)
-            continue;
-        for (SyntaxElement item : e.elements()) {
-            if (item.is(PreprocessingOpOrPunc::Ellipsis)) {
-                ListedUsing last = (*out)[out->size() - 1];
-                last.pack = true;
-                out->set(out->size() - 1, last);
-            }
-            if (!item.is_token() && item.kind() == SyntaxKind::UsingDeclarator)
-                out->append(ListedUsing{.written = UsingDeclarator(item)});
-        }
+        using_part(e, out);
     }
 }
 
