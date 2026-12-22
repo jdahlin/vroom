@@ -217,14 +217,13 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 543 agree, 0 wrong; 2,996 of 3,382 programs
+- **Results**: `vtest sema2` 543 agree, 0 wrong; 2,998 of 3,384 programs
   compile, 385 not yet, 1 rejected; `sema2-run -O2` all pass (also with
   VIR's verifiers), `-O0` 39 differ in symbols (the same 39 as at
   `31c9f250c6`); `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at
   -O0 and -O2; `--check all`, spec-refs, spec-anchors and g++-14 clean.
-  `-fsyntax-only` against `31c9f250c6`: instructions +48k per process (0.5%
-  of the smallest input, under 0.01% of `headers.cpp`), peak memory the same
-  (fresh copies of both binaries).
+  `-fsyntax-only` against `5baa09d292`: instructions at most +0.3% (the
+  smaller vector inputs), peak memory the same.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
