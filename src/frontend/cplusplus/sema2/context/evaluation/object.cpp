@@ -469,8 +469,10 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
                                    glvalue.operand().type(), glvalue.type());
         }
         break;
-    case ExpressionKind::Assignment:
-        return assign(glvalue, nullptr);
+    case ExpressionKind::Assignment: {
+        uint64_t before = 0;
+        return assign(glvalue, before);
+    }
     case ExpressionKind::Comma:
         if (Evaluated left = discard(glvalue.left()); !left)
             return left;
@@ -587,7 +589,7 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
 
 /* [expr.ass]/1: "The right operand is sequenced before the left operand";
    /6: E1 of E1 op= E2 evaluated once */
-Evaluated Evaluator::assign(Expression e, uint64_t *before)
+Evaluated Evaluator::assign(Expression e, uint64_t &before)
 {
     if (folding())
         return violated(Violation::None, e);
@@ -640,10 +642,8 @@ Evaluated Evaluator::assign(Expression e, uint64_t *before)
     if (!store(object, place.address(), object.type(), assigned.value,
                bit_field))
         return {};
-    if (before) {
-        *before = old.value;
-        high_half = old_high;
-    }
+    before = old.value;
+    high_half = old_high;
     return place;
 }
 

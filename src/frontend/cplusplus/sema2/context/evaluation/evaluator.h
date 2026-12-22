@@ -259,7 +259,8 @@ class Evaluator
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
     bool bit_cast(ConstantAddress place, Expression e);
     bool castable(Expression at, Type type, bool from);
-    Evaluated assign(Expression e, uint64_t *before);
+    /* (`before`: the object's value until then) */
+    Evaluated assign(Expression e, uint64_t &before);
     Evaluated assign_class(Expression e, Class c);
     /* a variable of constant value, its bits */
     Evaluated variable_value(Expression name, Variable variable);

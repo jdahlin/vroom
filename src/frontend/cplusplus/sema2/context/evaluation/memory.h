@@ -106,6 +106,9 @@ class ConstantMemory
         return view(stack, objects[at].block);
     }
 
+    /* ([expr.new]: storage a new-expression allocates in an evaluation is
+       an object here too, one whose lifetime a delete-expression ends; one
+       still alive at the outermost evaluation's end is /5.17's failure) */
     /* the blocks that outlive their evaluation: a constant variable's
        value and the temporaries it extends */
     uint32_t keep(uint32_t object);

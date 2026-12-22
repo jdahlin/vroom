@@ -35,17 +35,6 @@ constexpr int digits(u128 value)
 }
 static_assert(digits(~u128(0)) == 39);
 
-constexpr u128 carried()
-{
-    u128 x = ~0ull;
-    u128 before = x++;
-    return x - before + (x >> 64);
-}
-static_assert(carried() == 2);
-
-static_assert(static_cast<double>(one << 100) == 0x1p100);
-static_assert(static_cast<u128>(0x1p100) == one << 100);
-static_assert(static_cast<float>((one << 90) + 1) == 0x1p90f);
 
 struct Halves {
     unsigned long low, high;

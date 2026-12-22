@@ -410,7 +410,7 @@ Evaluated Evaluator::node(Expression e)
     }
     case ExpressionKind::PostIncrement: {
         uint64_t before = 0;
-        if (Evaluated object = assign(e.operand(), &before); !object)
+        if (Evaluated object = assign(e.operand(), before); !object)
             return object;
         return value(before);
     }

@@ -1976,7 +1976,7 @@ sema/declaration/simple-declaration.cpp:SemanticAnalysis::declarator_template_qu
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::declare_with_initializer	1496	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::default_initialize_variable	123	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::defer_unsupported_body	19	declarations-lookup	unclassified
-sema/declaration/simple-declaration.cpp:SemanticAnalysis::dynamic_constinit	14	declarations-lookup	unclassified
+sema/declaration/simple-declaration.cpp:SemanticAnalysis::dynamic_constinit	14	declarations-lookup	ported	rules/declaration/simple-declaration.cpp
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::empty_declaration	4	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::function_definition	105	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::gnu_or_without_effect	16	declarations-lookup	unclassified
@@ -2113,208 +2113,208 @@ sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	unclassified
-sema/expression/constant-evaluation.cpp:FoldingRead::FoldingRead	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:FoldingRead::~FoldingRead	5	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::accessed_member	34	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::activate_union_member	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::add_destroyed	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::allocation_owner	18	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::analyse_postponed_body	153	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::array_element_pointer(const ConstantEvaluation &, uint32_t, ConstantValue &)	28	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::array_element_pointer(const ExpressionMeaning &, SemanticIndex, uint32_t, TokenIndex)	22	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::assign_value	40	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::base_link_parent	14	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::base_subobject_place	103	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::bases_construct_nothing	28	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_cast_load	173	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_cast_store	133	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_field_member_stored	20	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_field_stored	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::captured_reference_outside	32	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::cast_allocation	35	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::closure_this	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::complete_object_has_member	17	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::complete_object_of	16	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::condition_with_arguments	60	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::constant_p_call	18	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::constant_tree	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::convert_base_pointer	43	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::converted_member_class	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::copy_value	29	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::declaration_well_formed	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::default_initializers_name_nothing	16	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::derived_object_place	66	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::designate_static_part	44	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::destroy_object	32	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::discarded_indirection	33	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::downcast_static_base	45	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::element_destructor	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::emitted_destructor	9	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_of_initialized_variable	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_pointer_tree	62	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_target	27	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::end_full_expression	23	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_allocation_call	83	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_analysed_expressions	38	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_array_pointer	63	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_binary	26	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_binding	78	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_call	475	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_condition	26	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_constant	31	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_construct	111	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_conversion	43	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_discarded	36	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_effects	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_initialization	380	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_invocation	418	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_memory_copy	73	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object	1474	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object_initializer	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_own_initializer	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_pointer_binary	479	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_read	322	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_reference_binding	162	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_source_location	51	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_spaceship	39	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_statement	387	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_subscript_pointer	37	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_union_initialization	55	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_value	57	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_variable	59	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_assignment	39	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_binary	45	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	15	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_class	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_meaning	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_type	21	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_detail	20	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_modified_outside_object	4	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_read_inactive_member	4	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_rule_applied	4	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_rule_note	4	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluator_stop_detail	19	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::find_base_subobject	23	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::first_element_pointer	40	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::floating_constant	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::fold_constant	14	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::frame_object	11	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::function_pointer_type	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_default_member_initializer	15	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_indeterminate_member	37	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_mutable_subobject	21	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::heap_array_owner	24	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::immediate_function_address	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::initialized_static_object	11	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::initializer_member	5	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::integer_constant	10	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::kept_of	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::leave_scope	34	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::locate_element_array	24	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::mark_temporaries	22	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::member_class_place	96	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::most_derived_place	52	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::not_constant_by_variable_read	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::null_based_address	65	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::offset_pointer	41	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::opaque_element_place	26	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_category_values	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_values	13	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_values_evaluated	48	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::permitted_result	137	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::pin_objects	5	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_container	25	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_in_object	40	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_read_only	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_unmodifiable	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_value(ConstantEvaluation &, uint32_t)	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_value(const ConstantEvaluation &, uint32_t)	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::placement_target	96	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointed_place	161	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointed_variable	36	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointer_offset_count	11	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointer_tree	245	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::postponed_body_candidates	24	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::postponed_body_key	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::potential_constant	30	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::reference_tree	22	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::refuted_by_rule	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::repeated_value	36	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::retire_element	11	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::source_location_object	116	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::splat_call_value	18	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::static_part_order	157	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::static_subobject_tree	90	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::std_identity_argument	37	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::subobject_of_class	22	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::subobject_tree	47	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::switch_target	75	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::text_object	24	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::union_member_slot	9	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::unknown_referent_object	21	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::unsigned_of_size	11	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::unusable_variable_read	32	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_kept_exactly	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_of	14	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_tree	172	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::virtual_target	51	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::weak_address	14	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::without_address_casts	27	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::zero_data	19	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:append_object	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:inactive_slots	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:is_object_value	5	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:is_value	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:kept_elements	9	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:opaque_access	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:part_entity	6	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:part_field	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:potentially_constant_reference	8	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:referenced_elements	25	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:restore	12	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:undefined_value	7	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:unusable_object_read	5	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:usable_referent	9	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	unclassified
-sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::bool_constant_expression	14	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::constant_expression	33	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, ExpressionMeaning &, FundamentalType, bool &)	18	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, SyntaxElement, FundamentalType)	5	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_expression(SyntaxRef, ExpressionMeaning &, bool &)	20	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_expression(SyntaxRef, SyntaxElement)	5	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_operand	58	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:SemanticAnalysis::not_a_constant_expression	18	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:combined_constness	8	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:evaluated_integer	7	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:float_storage_bits	13	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:floating_is_signaling_nan	6	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:floating_kept	4	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:floating_value	4	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:floating_value_bits	8	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:fundamental_type_is_floating	9	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:fundamental_type_is_integral	32	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:integer_holds	13	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:integer_kept_exactly	10	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:integer_value	7	constant-evaluation	unclassified
-sema/expression/constant-expression.cpp:integer_wrap	19	constant-evaluation	unclassified
+sema/expression/constant-evaluation.cpp:FoldingRead::FoldingRead	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:FoldingRead::~FoldingRead	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::accessed_member	34	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::activate_union_member	13	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::add_destroyed	10	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::allocation_owner	18	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::analyse_postponed_body	153	constant-evaluation	ported	context/evaluation/call.cpp	definitions on demand through Context::define_function
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::array_element_pointer(const ConstantEvaluation &, uint32_t, ConstantValue &)	28	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::array_element_pointer(const ExpressionMeaning &, SemanticIndex, uint32_t, TokenIndex)	22	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::assign_value	40	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::base_link_parent	14	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::base_subobject_place	103	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::bases_construct_nothing	28	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_cast_load	173	constant-evaluation	ported	context/evaluation/bit-cast.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_cast_store	133	constant-evaluation	ported	context/evaluation/bit-cast.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_field_member_stored	20	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::bit_field_stored	7	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::captured_reference_outside	32	constant-evaluation	missing		lambdas are not analysed yet [expr.prim.lambda]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::cast_allocation	35	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::closure_this	8	constant-evaluation	missing		lambdas are not analysed yet [expr.prim.lambda]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::complete_object_has_member	17	constant-evaluation	missing		pointers to members are not modelled [dcl.mptr]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::complete_object_of	16	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::condition_with_arguments	60	constant-evaluation	missing		diagnose_if is not analysed
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::constant_p_call	18	constant-evaluation	ported	context/evaluation/builtin.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::constant_tree	6	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::convert_base_pointer	43	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::converted_member_class	13	constant-evaluation	missing		pointers to members are not modelled [dcl.mptr]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::copy_value	29	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::declaration_well_formed	7	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::default_initializers_name_nothing	16	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::derived_object_place	66	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::designate_static_part	44	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::destroy_object	32	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::discarded_indirection	33	constant-evaluation	ported	context/evaluation/expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::downcast_static_base	45	constant-evaluation	missing		a static_cast to a derived class is not analysed yet [expr.static.cast]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::element_destructor	13	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::emitted_destructor	9	constant-evaluation	ported	context/evaluation/call.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_of_initialized_variable	12	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_pointer_tree	62	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::empty_base_target	27	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::end_full_expression	23	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_allocation_call	83	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_analysed_expressions	38	constant-evaluation	out-of-scope		sema1 claims of expressions; sema2 checks its own (sema2-claims)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_array_pointer	63	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_binary	26	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_binding	78	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_call	475	constant-evaluation	ported	context/evaluation/call.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_condition	26	constant-evaluation	ported	context/evaluation/statement.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_constant	31	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_construct	111	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_conversion	43	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_discarded	36	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_effects	13	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_initialization	380	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_invocation	418	constant-evaluation	ported	context/evaluation/call.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_memory_copy	73	constant-evaluation	ported	context/evaluation/builtin.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	partial	context/evaluation/expression.cpp	no vectors, long double, allocation, lambdas, throw or <=>
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object	1474	constant-evaluation	partial	context/evaluation/class-object.cpp	no virtual bases, new or lambdas
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object_initializer	8	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_own_initializer	8	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_pointer_binary	479	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_read	322	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_reference_binding	162	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_source_location	51	constant-evaluation	missing		__builtin_source_location is not analysed yet
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_spaceship	39	constant-evaluation	missing		operator<=> is not analysed yet [expr.spaceship]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_statement	387	constant-evaluation	partial	context/evaluation/statement.cpp	no try, goto (C++23) or static variables
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_subscript_pointer	37	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_union_initialization	55	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_value	57	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_variable	59	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_assignment	39	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_binary	45	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	15	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_class	10	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_meaning	6	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_type	21	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_detail	20	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_modified_outside_object	4	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_read_inactive_member	4	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_rule_applied	4	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluation_rule_note	4	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluator_stop_detail	19	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::find_base_subobject	23	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::first_element_pointer	40	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::floating_constant	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::fold_constant	14	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::frame_object	11	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::function_pointer_type	6	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_default_member_initializer	15	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_indeterminate_member	37	constant-evaluation	ported	context/evaluation/subobject.cpp	a mutable member's bytes have no value in the kept mask
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::has_mutable_subobject	21	constant-evaluation	ported	context/evaluation/subobject.cpp	a mutable member's bytes have no value in the kept mask
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::heap_array_owner	24	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::immediate_function_address	10	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::initialized_static_object	11	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::initializer_member	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::integer_constant	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::kept_of	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::leave_scope	34	constant-evaluation	ported	context/evaluation/statement.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::locate_element_array	24	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::mark_temporaries	22	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::member_class_place	96	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::most_derived_place	52	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::not_constant_by_variable_read	6	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::null_based_address	65	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::offset_pointer	41	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::opaque_element_place	26	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_category_values	8	constant-evaluation	missing		operator<=> is not analysed yet [expr.spaceship]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_values	13	constant-evaluation	missing		operator<=> is not analysed yet [expr.spaceship]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::ordering_values_evaluated	48	constant-evaluation	missing		operator<=> is not analysed yet [expr.spaceship]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::permitted_result	137	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::pin_objects	5	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_container	25	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_in_object	40	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_read_only	7	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_unmodifiable	8	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_value(ConstantEvaluation &, uint32_t)	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::place_value(const ConstantEvaluation &, uint32_t)	8	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::placement_target	96	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointed_place	161	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointed_variable	36	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointer_offset_count	11	constant-evaluation	ported	context/evaluation/pointer.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::pointer_tree	245	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::postponed_body_candidates	24	constant-evaluation	ported	context/evaluation/call.cpp	definitions on demand through Context::define_function
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::postponed_body_key	8	constant-evaluation	ported	context/evaluation/call.cpp	definitions on demand through Context::define_function
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::potential_constant	30	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::reference_tree	22	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::refuted_by_rule	6	constant-evaluation	ported	rules/expression/constant-expression.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::repeated_value	36	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::retire_element	11	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::source_location_object	116	constant-evaluation	missing		__builtin_source_location is not analysed yet
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::splat_call_value	18	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::static_part_order	157	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::static_subobject_tree	90	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::std_identity_argument	37	constant-evaluation	missing		library names clang folds as builtins ([ext:clang] std::addressof ...)
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::subobject_of_class	22	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::subobject_tree	47	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::switch_target	75	constant-evaluation	ported	context/evaluation/statement.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::text_object	24	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::union_member_slot	9	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::unknown_referent_object	21	constant-evaluation	missing		references of unknown origin (P2280, C++23) are no constant, as clang's C++20
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::unsigned_of_size	11	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::unusable_variable_read	32	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_kept_exactly	12	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_of	14	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_tree	172	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	missing		vector types are not modelled
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::virtual_target	51	constant-evaluation	ported	context/evaluation/call.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::weak_address	14	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::without_address_casts	27	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::zero_data	19	constant-evaluation	ported	context/evaluation/class-object.cpp
+sema/expression/constant-evaluation.cpp:append_object	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:inactive_slots	12	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:is_object_value	5	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:is_value	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:kept_elements	9	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:opaque_access	12	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:part_entity	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:part_field	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:potentially_constant_reference	8	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:referenced_elements	25	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
+sema/expression/constant-evaluation.cpp:restore	12	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:undefined_value	7	constant-evaluation	ported	context/evaluation/evaluator.cpp
+sema/expression/constant-evaluation.cpp:unusable_object_read	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
+sema/expression/constant-evaluation.cpp:usable_referent	9	constant-evaluation	ported	context/evaluation/object.cpp
+sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-expression.cpp:SemanticAnalysis::bool_constant_expression	14	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::constant_expression	33	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, ExpressionMeaning &, FundamentalType, bool &)	18	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, SyntaxElement, FundamentalType)	5	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_expression(SyntaxRef, ExpressionMeaning &, bool &)	20	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_expression(SyntaxRef, SyntaxElement)	5	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::integral_constant_operand	58	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:SemanticAnalysis::not_a_constant_expression	18	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
+sema/expression/constant-expression.cpp:combined_constness	8	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:evaluated_integer	7	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:float_storage_bits	13	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:floating_is_signaling_nan	6	constant-evaluation	missing		Float16 and bfloat16 values are refused
+sema/expression/constant-expression.cpp:floating_kept	4	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:floating_value	4	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:floating_value_bits	8	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:fundamental_type_is_floating	9	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:fundamental_type_is_integral	32	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	missing		Float16 and bfloat16 values are refused
+sema/expression/constant-expression.cpp:integer_holds	13	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:integer_kept_exactly	10	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:integer_value	7	constant-evaluation	ported	context/source.cpp
+sema/expression/constant-expression.cpp:integer_wrap	19	constant-evaluation	ported	context/source.cpp
 sema/expression/delete-expression.cpp:SemanticAnalysis::array_cookie	37	new-delete	unclassified
 sema/expression/delete-expression.cpp:SemanticAnalysis::delete_expression	359	new-delete	unclassified
 sema/expression/delete-expression.cpp:SemanticAnalysis::usual_deallocation	181	new-delete	unclassified
@@ -2330,18 +2330,18 @@ sema/expression/expression.cpp:SemanticAnalysis::expression_kind	137	expressions
 sema/expression/expression.cpp:SemanticAnalysis::implicit_conversion_function	53	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::passed_expression	10	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::passed_target_expression	11	expressions	unclassified
-sema/expression/folding.cpp:SemanticAnalysis::floating_pragma_here	8	constant-evaluation	unclassified
-sema/expression/folding.cpp:comparison_of	25	constant-evaluation	unclassified
-sema/expression/folding.cpp:directed_narrowed	28	constant-evaluation	unclassified
-sema/expression/folding.cpp:float_format	10	constant-evaluation	unclassified
-sema/expression/folding.cpp:float_operation_of	13	constant-evaluation	unclassified
-sema/expression/folding.cpp:floating_operation_rounded	47	constant-evaluation	unclassified
-sema/expression/folding.cpp:fold_binary	79	constant-evaluation	unclassified
-sema/expression/folding.cpp:fold_integer	36	constant-evaluation	unclassified
-sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	unclassified
-sema/expression/folding.cpp:fold_unary	35	constant-evaluation	unclassified
-sema/expression/folding.cpp:folds_as_floating	4	constant-evaluation	unclassified
-sema/expression/folding.cpp:integer_operation_of	38	constant-evaluation	unclassified
+sema/expression/folding.cpp:SemanticAnalysis::floating_pragma_here	8	constant-evaluation	missing		a pragma's rounding mode is refused
+sema/expression/folding.cpp:comparison_of	25	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:directed_narrowed	28	constant-evaluation	missing		a pragma's rounding mode is refused
+sema/expression/folding.cpp:float_format	10	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:float_operation_of	13	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:floating_operation_rounded	47	constant-evaluation	missing		a pragma's rounding mode is refused
+sema/expression/folding.cpp:fold_binary	79	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:fold_integer	36	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/folding.cpp:fold_unary	35	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:folds_as_floating	4	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
+sema/expression/folding.cpp:integer_operation_of	38	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/id-expression.cpp:SemanticAnalysis::address_parameter	49	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::class_member_value	103	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::evaluated_in_default	6	expressions	unclassified
@@ -2445,7 +2445,7 @@ sema/expression/postfix-expression.cpp:SemanticAnalysis::explicit_argument_posit
 sema/expression/postfix-expression.cpp:SemanticAnalysis::explicit_function_arguments	56	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::explicit_object_call	55	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::group_expanded_packs	31	expressions	unclassified
-sema/expression/postfix-expression.cpp:SemanticAnalysis::immediate_escalation	52	expressions	unclassified
+sema/expression/postfix-expression.cpp:SemanticAnalysis::immediate_escalation	52	expressions	ported	rules/expression/constant-expression.cpp	escalates(); lambdas and defaulted functions with them
 sema/expression/postfix-expression.cpp:SemanticAnalysis::immediate_function_named	28	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::immediate_invocation	86	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::mark_substitution	12	expressions	unclassified
@@ -2545,10 +2545,10 @@ sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extension
 sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	unclassified
 sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	unclassified
 sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	unclassified
-sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	unclassified
-sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	unclassified
-sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	unclassified
-sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	unclassified
+sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	missing		Float16 values are refused
+sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	missing		Float16 values are refused
+sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	missing		Float16 values are refused
+sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	unclassified
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	unclassified
 sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	unclassified
@@ -2816,8 +2816,8 @@ sema/ext/gnu/library-builtins.cpp:floating_builtin_kind	26	extensions	unclassifi
 sema/ext/gnu/library-builtins.cpp:lock_free_decided	7	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:spelled_with	4	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:unsigned_integer	13	extensions	unclassified
-sema/ext/gnu/offsetof.cpp:SemanticAnalysis::gnu_offsetof	125	extensions	unclassified
-sema/ext/gnu/offsetof.cpp:SemanticAnalysis::offsetof_member	22	extensions	unclassified
+sema/ext/gnu/offsetof.cpp:SemanticAnalysis::gnu_offsetof	125	extensions	ported	rules/expression/object-representation.cpp
+sema/ext/gnu/offsetof.cpp:SemanticAnalysis::offsetof_member	22	extensions	ported	rules/expression/object-representation.cpp
 sema/ext/gnu/pragma-diagnostic.cpp:Preprocessor::gnu_pragma_diagnostic	72	extensions	unclassified
 sema/ext/gnu/pragmas.cpp:Preprocessor::gnu_pragma	25	extensions	unclassified
 sema/ext/gnu/pragmas.cpp:Preprocessor::pragma_message	29	extensions	unclassified
