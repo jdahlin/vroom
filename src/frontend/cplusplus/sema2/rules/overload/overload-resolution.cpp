@@ -443,15 +443,53 @@ struct ViableOrder {
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
-    auto chosen = choose(sequences);
+    auto chosen = best_operator(sequences);
     if (!chosen)
+        return chosen.failure();
+    return **chosen;
+}
+
+Analysed<Optional<Function>>
+OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
+{
+    auto chosen = choose(sequences);
+    if (!chosen || !*chosen)
         return chosen;
-    if (Checked defined = TemplateRules(context).define(*chosen); !defined)
+    if (Checked defined = TemplateRules(context).define(**chosen); !defined)
         return defined.failure();
     return chosen;
 }
 
-Analysed<Function>
+Analysed<bool> OverloadResolution::built_in_is_better(
+    Function best, const ScratchFrame<ConversionSequence> &sequences)
+{
+    if ((*built_in_types)[0].is_void())
+        return false;
+    bool best_better = false;
+    bool other_better = false;
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        auto converted = ranking.implicit(arguments[i], (*built_in_types)[i]);
+        if (!converted)
+            return converted.failure();
+        if (converted->form == ConversionSequence::Form::Bad)
+            return false;
+        int c = ranking.compare(sequences[i], *converted);
+        best_better = best_better || c < 0;
+        other_better = other_better || c > 0;
+    }
+    if (best_better && other_better)
+        return context.not_yet(at, "over.match.oper",
+                               "an operator ambiguous with a built-in one");
+    if (best_better || other_better)
+        return other_better;
+    /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
+       same parameter-type-list as any non-member candidate that is not a
+       function template specialization"; [over.match.best]/2.4: of
+       another, the function that is no specialization is better */
+    return static_cast<bool>(template_of(best));
+}
+
+Analysed<Optional<Function>>
 OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
     /* [over.match]/3: with no viable function the call is ill-formed
@@ -480,6 +518,8 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
             !counted)
             return counted.failure();
     }
+    if (!viable_count && built_in_types)
+        return Optional<Function>();
     if (!viable_count)
         return this->none_viable(none_viable, sequences);
     /* [over.match.best]/3: one viable function alone has no rival, by
@@ -499,7 +539,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
             return object_not_bound(only);
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
-        return only;
+        return Optional<Function>(only);
     }
     /* [over.match.viable]/3: "for F to be a viable function, there shall
        exist for each argument an implicit conversion sequence
@@ -539,9 +579,23 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!choice)
         return choice.failure();
     Optional<uint32_t> best = choice->best;
+    if (!best && built_in_types)
+        return Optional<Function>();
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = choice->unique;
+    /* (chosen only when it is better than the built-in one) */
+    if (unique && built_in_types) {
+        uint32_t width = this->width();
+        ScratchFrame<ConversionSequence> row(context.scratch);
+        for (uint32_t i = 0; i < width; i++)
+            row.append(sequences[*best * width + i]);
+        auto other = built_in_is_better(viable(*best), row);
+        if (!other)
+            return other.failure();
+        if (*other)
+            return Optional<Function>();
+    }
     if (unique && viable(*best).is_deleted())
         return deleted_chosen(viable(*best), sequences);
     if (unique) {
@@ -550,7 +604,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         for (uint32_t i = 0; i < width; i++)
             sequences.set(i, sequences[*best * width + i]);
         sequences.truncate(width);
-        return viable(*best);
+        return Optional<Function>(viable(*best));
     }
     /* (clang notes the candidates the best is not better than, itself
        among them) */

@@ -12,6 +12,7 @@ namespace cplusplus::sema2
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
+class ArgumentDependentLookup;
 class OverloadResolution;
 class TemplateRules;
 struct ConversionSequence;
@@ -68,7 +69,7 @@ class ExpressionRules
     {
         return contextually_converted(context.location(at), e);
     }
-    Failed not_contextually_bool(SyntaxElement at, Expression e);
+    Failed not_contextually_bool(Location at, Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -120,6 +121,8 @@ class ExpressionRules
                                           UnaryOperator op);
     Analysed<Expression> address_or_indirection(Location at, bool star,
                                                 Expression operand);
+    Analysed<Expression> built_in_address_or_indirection(Location at, bool star,
+                                                         Expression operand);
     /* [expr.sub]/1: E1[E2], the built-in operator */
     Analysed<Expression> subscript_values(Location at, Expression left,
                                           Expression right);
@@ -149,10 +152,9 @@ class ExpressionRules
     /* the operator `op`, written at `at`, of two analysed operands */
     Analysed<Expression> binary_values(Location at, BinaryOperator op,
                                        Expression left, Expression right);
-    /* (of class operands, the operator function's call: the syntax
-       written names it in diagnostics) */
-    Analysed<Expression> binary_values(SyntaxElement at, BinaryOperator op,
-                                       Expression left, Expression right);
+    /* the built-in operator */
+    Analysed<Expression> built_in_binary(Location at, BinaryOperator op,
+                                         Expression left, Expression right);
     Failed invalid_operands(Location op, Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left, Expression right)
     {
@@ -180,10 +182,36 @@ class ExpressionRules
                               const ScratchFrame<Expression> &operands);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
-       resolution chooses; none when there is no candidate */
+       or enumeration type, as the call of the operator function overload
+       resolution chooses; none when there is no candidate or a built-in
+       one is chosen */
+    Analysed<Optional<Expression>>
+    overloaded_operator(Location at, PreprocessingOpOrPunc op, Expression left,
+                        Optional<Expression> right);
     Analysed<Optional<Expression>>
     overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
-                        Expression left, Optional<Expression> right);
+                        Expression left, Optional<Expression> right)
+    {
+        return overloaded_operator(context.location(at), op, left, right);
+    }
+    /* [over.match.oper]/1: "If no operand of an operator in an expression
+       has a type that is a class or an enumeration, the operator is
+       assumed to be a built-in operator" */
+    static bool overloadable(Expression operand)
+    {
+        Type type = operand.type();
+        return type.as_class() || type.is_enumeration();
+    }
+    Analysed<LookupResult> operator_lookup(Location at, Name name);
+    Checked consider_operators(OverloadResolution &resolution,
+                               const LookupResult &unqualified,
+                               ArgumentDependentLookup &dependent,
+                               const ScratchFrame<Expression> &operands);
+    Checked no_rewritten_candidate(Location at,
+                                   const ScratchFrame<Expression> &operands);
+    std::array<Type, 2> built_in_operands(PreprocessingOpOrPunc op,
+                                          Expression left,
+                                          Optional<Expression> right);
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */

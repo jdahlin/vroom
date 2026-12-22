@@ -1087,7 +1087,8 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
-    return fundamental_layout(type.fundamental_type());
+    /* [dcl.enum]/8: an enumeration as its underlying type */
+    return fundamental_layout(type.representation());
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,
