@@ -40,11 +40,14 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
         return Scalar::I64;
     }
     /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
-       binary64 on the targets (long double is not lowered yet) */
+       binary64 on the targets, and long double on some */
     if (type.is_floating_point()) {
-        if (type.representation() == FundamentalType::Float)
+        FundamentalType which = type.representation();
+        if (which == FundamentalType::Float)
             return Scalar::F32;
-        if (type.representation() == FundamentalType::Double)
+        if (which == FundamentalType::Double ||
+            (which == FundamentalType::LongDouble &&
+             context.float_format(which) == common::FloatFormat::Binary64))
             return Scalar::F64;
         return none_value;
     }
@@ -674,7 +677,7 @@ Optional<int64_t> Lowering::modelled_value(Expression e,
     if (result.status != EvaluationStatus::Value ||
         points_to_member_function(e.type()) || !in_one_word(e.type(), result))
         return none_value;
-    return held_value(e.type(), result.value.low);
+    return held_value(e.type(), word_of(e.type(), result.value));
 }
 
 /* whether the value of a `type` of two words is one the low word says: a
@@ -684,12 +687,23 @@ bool Lowering::in_one_word(Type type, const EvaluationResult &result) const
     FundamentalType which = type.representation();
     if (!has_two_words(which))
         return true;
+    /* (a long double that is a double, else one no word holds) */
     if (type.is_floating_point())
-        return false;
+        return scalar_of(type).has_value();
     uint64_t extension = 0;
     if (context.is_signed(which) && static_cast<int64_t>(result.value.low) < 0)
         extension = UINT64_MAX;
     return result.value.high == extension;
+}
+
+/* the word a scalar of `type` holds of a constant of the model, whose
+   floating values of two words are binary128's */
+uint64_t Lowering::word_of(Type type, ConstantValue value) const
+{
+    if (!type.is_floating_point() || !has_two_words(type.representation()))
+        return value.low;
+    return std::bit_cast<uint64_t>(common::softfloat_to_double(
+        context.binary128_of(value, type.representation())));
 }
 
 /* the constant `value` of scalar type `type` as it is held at run time */
@@ -995,7 +1009,8 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
 {
     Type type = v.type();
     auto scalar = scalar_of(type);
-    if (!scalar) {
+    /* (one of two words is kept as an object, whatever holds it) */
+    if (!scalar || has_two_words(type.representation())) {
         Value object = object_slot(v, b);
         locals[v.index()] = object;
         if (points_to_member_function(type)) {
@@ -1986,7 +2001,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             auto variable = object.named().as_variable();
             if (variable &&
                 variable->constant_state() == ConstantState::Constant &&
-                variable->is_constexpr() && !variable->type().as_reference()) {
+                variable->is_constexpr() && !variable->type().as_reference() &&
+                !has_two_words(e.type().representation())) {
                 if (*scalar == Scalar::Ptr)
                     return address_value(variable->constant_value(), e.where(),
                                          b);
@@ -2455,8 +2471,8 @@ Value Lowering::three_way(Expression e, FunctionBuilder &b)
     Value greater;
     Value less;
     if (wide) {
-        greater = wide_compare(Compare::Gt, left, right, is_signed, b);
-        less = wide_compare(Compare::Lt, left, right, is_signed, b);
+        greater = wide_compare(Compare::Gt, left, right, operands, b);
+        less = wide_compare(Compare::Lt, left, right, operands, b);
     } else {
         greater = b.compare(Compare::Gt, left, right, is_signed);
         less = b.compare(Compare::Lt, left, right, is_signed);
@@ -2465,7 +2481,11 @@ Value Lowering::three_way(Expression e, FunctionBuilder &b)
     if (operands.is_floating_point()) {
         /* (0 of equal operands and of unordered ones: the unordered value
            times whether they are) */
-        Value equal = b.compare(Compare::Eq, left, right, is_signed);
+        Value equal;
+        if (wide)
+            equal = wide_compare(Compare::Eq, left, right, operands, b);
+        else
+            equal = b.compare(Compare::Eq, left, right, is_signed);
         Value differ = b.binary(Binary::Or, greater, less, false, false);
         Value ordered = b.binary(Binary::Or, differ, equal, false, false);
         Value one = b.integer(vir::Type::I32, 1);
@@ -2545,7 +2565,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     Value right = expression(e.right(), b);
     /* (a wide shift count: its low word) */
     if (!wide && count_is_wide)
-        right = wide_to_scalar(right, false, Scalar::I32, b);
+        right =
+            wide_to_scalar(right, wide_kind(e.right().type()), Scalar::I32, b);
     struct Operation {
         bool compares;
         Binary binary;
@@ -2603,7 +2624,7 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     };
     const Operation &o = operations[static_cast<size_t>(e.binary_operator())];
     if (o.compares && wide)
-        return b.convert(wide_compare(o.compare, left, right, is_signed, b),
+        return b.convert(wide_compare(o.compare, left, right, operands, b),
                          Scalar::I32, *scalar_of(e.type()));
     if (o.compares)
         return b.compare(o.compare, left, right, is_signed);
@@ -2633,8 +2654,8 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());
     if (is_wide(e.operand().type()) && to) {
-        bool is_signed = context.is_signed(e.operand().type().representation());
-        return wide_to_scalar(expression(e.operand(), b), is_signed, *to, b);
+        return wide_to_scalar(expression(e.operand(), b),
+                              wide_kind(e.operand().type()), *to, b);
     }
     /* a constant of a type with no scalar (__int128) converted to one
        that has: its value */

@@ -187,9 +187,8 @@ Checked BuiltInCandidates::types_of(Expression operand, Operand &types)
     return done;
 }
 
-/* /12-/18's promoted arithmetic types; not long double, whose conversions
-   are not analysed yet: it is as good as the others where these are, which
-   are ambiguous without it */
+/* /12-/18's promoted arithmetic types ([ext:gnu_float128]'s __float128
+   where the target has it) */
 void BuiltInCandidates::add_promoted(Operand &types)
 {
     if (!types.any_arithmetic)
@@ -199,8 +198,11 @@ void BuiltInCandidates::add_promoted(Operand &types)
           FundamentalType::LongLongInt, FundamentalType::UnsignedInt,
           FundamentalType::UnsignedLongInt,
           FundamentalType::UnsignedLongLongInt, FundamentalType::Float,
-          FundamentalType::Double})
+          FundamentalType::Double, FundamentalType::LongDouble})
         add_once(types.arithmetic, Type::fundamental(type));
+    if (context.has_float128())
+        add_once(types.arithmetic,
+                 Type::fundamental(FundamentalType::Float128));
 }
 
 /* /3-/10: the candidates of a prefix operator */

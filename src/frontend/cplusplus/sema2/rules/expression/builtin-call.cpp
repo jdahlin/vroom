@@ -156,6 +156,24 @@ static Optional<uint64_t> nan_payload(const Context &context, Expression text)
     return context.nan_payload(text.string_units());
 }
 
+/* an infinity, or a quiet NaN of `payload`, of a type whose values are
+   kept in binary128's form: the payload at the bottom of its format's
+   fraction */
+ConstantValue ExpressionRules::wide_special(FundamentalType type,
+                                            Optional<uint64_t> payload) const
+{
+    uint32_t fraction = 112;
+    if (type == FundamentalType::LongDouble)
+        fraction = context.long_double_fraction_bits();
+    common::UInt128 bits = common::UInt128{0x7fff} << 112;
+    if (payload) {
+        common::UInt128 kept = *payload;
+        kept &= (common::UInt128{1} << (fraction - 1)) - 1;
+        bits |= common::UInt128{1} << 111 | kept << (112 - fraction);
+    }
+    return ConstantValue::of_bits(bits);
+}
+
 /* clang's __builtin_classify_type, GCC's typeclass.h: the class of a type
    once passed */
 static Optional<uint32_t> type_class(Type type)
@@ -191,6 +209,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     Type type = builtin_type(context, builtin.returns);
     auto value =
         std::bit_cast<uint64_t>(std::numeric_limits<double>::infinity());
+    Optional<uint64_t> nan;
     switch (builtin.id) {
     case BuiltinId::QuietNan: {
         auto payload = nan_payload(context, arguments[0]);
@@ -201,6 +220,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
         if (type.fundamental_type() == FundamentalType::Float)
             bits = (*payload & 0x3fffff) << 29;
         value = 0x7ff8000000000000 | bits;
+        nan = *payload;
         break;
     }
     case BuiltinId::Infinity:
@@ -218,9 +238,11 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     default:
         return none;
     }
-    /* (a long double's value is not in the model) */
-    if (type.fundamental_type() == FundamentalType::LongDouble)
-        return none;
+    /* (a value of two words is binary128's) */
+    if (has_two_words(type.representation()))
+        return Optional<Expression>(new (context) LiteralExpression(
+            place, type, wide_special(type.representation(), nan),
+            LiteralCategory::Floating));
     return Optional<Expression>(new (context) LiteralExpression(
         place, type, value, LiteralCategory::Floating));
 }

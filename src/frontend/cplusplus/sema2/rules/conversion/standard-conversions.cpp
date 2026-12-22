@@ -196,10 +196,6 @@ Optional<bool> qualification_convertible(Type from, Type to)
 Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
 {
     switch (type) {
-    case FundamentalType::LongDouble:
-        return UnmodelledFloating{.conversion = "a conversion of long double",
-                                  .operation =
-                                      "an operator on a long double operand"};
     case FundamentalType::Float16:
         return UnmodelledFloating{.conversion = "a conversion of _Float16",
                                   .operation =
@@ -208,10 +204,6 @@ Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
         return UnmodelledFloating{.conversion = "a conversion of __bf16",
                                   .operation =
                                       "an operator on a __bf16 operand"};
-    case FundamentalType::Float128:
-        return UnmodelledFloating{.conversion = "a conversion of __float128",
-                                  .operation =
-                                      "an operator on a __float128 operand"};
     default:
         return none_value;
     }
@@ -294,8 +286,7 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
     FundamentalType from = source.fundamental_type();
-    /* (a long double's, a _Float16's and a __bf16's values are not in
-       the model yet) */
+    /* (a _Float16's and a __bf16's values are not in the model yet) */
     auto unmodelled = unmodelled_floating(from);
     if (!unmodelled)
         unmodelled = unmodelled_floating(to);

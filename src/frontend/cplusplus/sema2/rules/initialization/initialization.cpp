@@ -419,6 +419,8 @@ Checked InitializationRules::check_narrowing(Type destination,
             ((f == FundamentalType::LongDouble ||
               f == FundamentalType::Float128) &&
              (t == FundamentalType::Float || t == FundamentalType::Double)) ||
+            (f == FundamentalType::Float128 &&
+             t == FundamentalType::LongDouble) ||
             (f == FundamentalType::Double && t == FundamentalType::Float);
     } else if (to_type.is_floating_point()) {
         may_narrow = true;

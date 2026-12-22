@@ -281,7 +281,7 @@ SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
 SemaCXX/consteval-return-void.cpp	agree
 SemaCXX/constexpr-array-init.cpp	agree
-SemaCXX/constexpr-builtin-bit-cast-fp80.cpp	not-yet	dcl.init.list
+SemaCXX/constexpr-builtin-bit-cast-fp80.cpp	agree
 SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
 SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	ext:clang_bit_cast
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp	agree
@@ -871,7 +871,7 @@ src/test/cxx/sema/gram/expr.delete-invalid-member-operator-ignored.cpp	agree
 src/test/cxx/sema/gram/expr.delete-no-usual-function.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.dynamic.cast-constant-subobject.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.eq-string-literals-differ.cpp	agree
-src/test/cxx/sema/gram/expr.ill-formed.cpp	not-yet	dcl.init.list
+src/test/cxx/sema/gram/expr.ill-formed.cpp	not-yet	conv.qual
 src/test/cxx/sema/gram/expr.new-aligned-allocation.cpp	agree
 src/test/cxx/sema/gram/expr.new.placeholder.cpp	agree
 src/test/cxx/sema/gram/expr.prim.id.qual-pseudo-destructor-alias-template.cpp	not-yet	basic.lookup.qual

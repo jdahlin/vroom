@@ -194,7 +194,7 @@ auto-nttp-qualified-dependent-argument	compiles
 auto-reference-to-variable-length-array	not-yet	expr.sizeof
 auto-return-operator-template	compiles
 auto-return-operator	compiles
-auto-return-overloads	not-yet	conv.double
+auto-return-overloads	compiles
 auto-return-redeclaration	compiles
 auto-return-template	compiles
 auto-return	compiles
@@ -252,7 +252,7 @@ bit-cast-class	not-yet	basic.stc.auto
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
-bit.cast-constant-class-array-wide	not-yet	expr.arith.conv
+bit.cast-constant-class-array-wide	compiles
 bit.cast-enumeration	compiles
 block-extern-array-bound	compiles
 block-extern-late-namespace-declaration	compiles
@@ -269,7 +269,7 @@ braced-argument-implicit-copy	compiles
 braced-argument-pack-expansion	compiles
 braced-assignment-implicit-operator	compiles
 braced-assignment-overloads	compiles
-braced-initializer-values	not-yet	conv.double
+braced-initializer-values	compiles
 braced-reference-argument	compiles
 braced-scalar-constructor-argument	compiles
 builtin-addressof	compiles
@@ -280,7 +280,7 @@ builtin-assume-constant	compiles
 builtin-atomics-and-lists	compiles
 builtin-bit-cast	compiles
 builtin-bits-and-classes	compiles
-builtin-body-calls	not-yet	expr.unary.op
+builtin-body-calls	not-yet	basic.fundamental
 builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
 builtin-common-type	not-yet	lex.name
@@ -640,7 +640,7 @@ constexpr-empty-union	compiles
 constexpr-evaluation-order	compiles
 constexpr-flexible-array-member	not-yet	ext:gnu_zero_length_array
 constexpr-float-pragma	not-yet	expr.const
-constexpr-float128-literal	not-yet	expr.arith.conv
+constexpr-float128-literal	compiles
 constexpr-floating-builtins	compiles
 constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	compiles
@@ -650,9 +650,9 @@ constexpr-implicit-destructor-anonymous-struct	compiles
 constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
-constexpr-long-double-wide-arith	not-yet	conv.double
-constexpr-long-double-wide-literal	not-yet	expr.arith.conv
-constexpr-long-double	not-yet	expr.arith.conv
+constexpr-long-double-wide-arith	not-yet	lex.fcon
+constexpr-long-double-wide-literal	compiles
+constexpr-long-double	compiles
 constexpr-member-address-compare-in-array	compiles
 constexpr-member-pointer-base-of-global	compiles
 constexpr-member-pointer-classes	not-yet	expr.const
@@ -931,7 +931,7 @@ declspec-property-implicit-this	not-yet	dcl.attr.grammar
 decltype-alias-member-type	compiles
 decltype-alias-non-dependent	compiles
 decltype-member-pointer-parameter	compiles
-decltype-member-specification	not-yet	conv.double
+decltype-member-specification	compiles
 decltype-nested-name	compiles
 decltype-of-captured-variable	compiles
 decltype-specifier	compiles
@@ -1262,7 +1262,7 @@ ext.gnu-constant-p-temporaries	compiles
 ext.gnu-enable-if-constructor	compiles
 ext.gnu-enable-if-parameter-and-weak-member	compiles
 ext.gnu-extension-in-parentheses	compiles
-ext.gnu-float128-arithmetic	not-yet	expr.arith.conv
+ext.gnu-float128-arithmetic	compiles
 ext.gnu-float128-type-traits	compiles
 ext.gnu-inline-overloadable-address	not-yet	dcl.attr.grammar
 ext.gnu-offsetof-base	compiles
@@ -1295,7 +1295,7 @@ extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
 float-conversion-quiets-snan	not-yet	expr.const
-float128-literal-and-cast	not-yet	conv.double
+float128-literal-and-cast	compiles
 float16-constant-folding	not-yet	conv.double
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	not-yet	lex.name
@@ -1585,8 +1585,8 @@ local-statics	compiles
 lock-free-builtins	not-yet	expr.const
 logical-condition-temporaries	compiles
 logical-operator-through-conversion	compiles
-long-double-libm	not-yet	conv.double
-long-double-literal-narrowing	not-yet	conv.double
+long-double-libm	compiles
+long-double-literal-narrowing	compiles
 lookup-past-horizon-goes-outward	compiles
 loop-bound-reload-fold	compiles
 make-integer-seq-dependent-length-expression	not-yet	lex.name
@@ -1649,7 +1649,7 @@ mangle-type-productions	compiles
 mangle-typename-member-template	compiles
 mangle-unnamed-member-class	compiles
 mangle-unresolved-specialization-call	compiles
-math-builtins	not-yet	expr.unary.op
+math-builtins	not-yet	basic.fundamental
 mem-init-braced-argument	compiles
 mem-initializer-base-alias	compiles
 mem-initializer-template-base	compiles
@@ -1879,7 +1879,7 @@ old-braced-template-arguments	compiles
 old-builtin-bit-count	not-yet	expr.call
 old-builtin-bit-generic	not-yet	expr.call
 old-builtin-common-type	not-yet	lex.name
-old-builtins-table	not-yet	expr.arith.conv
+old-builtins-table	not-yet	basic.fundamental
 old-builtins	not-yet	lex.name
 old-builtins2	not-yet	ext:clang_source_location
 old-cast-to-reference	compiles
@@ -1949,7 +1949,7 @@ old-lambdas	compiles
 old-literals-auto-arrays	compiles
 old-local-unnamed-template-arg	compiles
 old-long-brace-list	compiles
-old-long-double	not-yet	conv.double
+old-long-double	compiles
 old-mangle-array-bound	compiles
 old-member-access-in-lambda	compiles
 old-member-of-local-in-const-member	compiles
@@ -1958,7 +1958,7 @@ old-member-templates	compiles
 old-members	compiles
 old-multiple-polymorphic-bases	compiles
 old-namespace-vars	compiles
-old-nested-destructors	not-yet	conv.double
+old-nested-destructors	compiles
 old-nested-lists	compiles
 old-nothrow-traits	compiles
 old-null-casts	compiles
@@ -2055,7 +2055,7 @@ over-ref-no-instantiation	compiles
 over-unary-address-conversion-class	compiles
 over.ass-virtual	compiles
 over.best.ics-ambiguous-trait	compiles
-over.best.ics-float128-to-double-overload	not-yet	conv.double
+over.best.ics-float128-to-double-overload	compiles
 over.best.ics-member-pointer-to-pointer	compiles
 over.best.ics.ambiguous-base-candidate	compiles
 over.built-class-several-scoped-enumerations	compiles
@@ -2248,7 +2248,7 @@ protected-base-destructor	compiles
 protected-base-overload-pending-iterator	compiles
 qualified-call-default-argument-call	compiles
 qualified-call-several-namespaces	compiles
-qualified-global-builtin	not-yet	conv.double
+qualified-global-builtin	compiles
 qualified-member-template-call	compiles
 qualified-member-template-dependent-base	compiles
 qualified-names	not-yet	dcl.meaning
@@ -2767,7 +2767,7 @@ temp.alias-non-type-pack-of-template-parameter	compiles
 temp.alias-opaque-target-member-template	compiles
 temp.alias-template-all-defaults-without-arguments	not-yet	over.match.class.deduct
 temp.alias-value-parameter-in-call	compiles
-temp.alias.value-parameter-mangling	not-yet	expr.arith.conv
+temp.alias.value-parameter-mangling	compiles
 temp.arg.default-sfinae	compiles
 temp.arg.explicit-in-function-type-argument	compiles
 temp.arg.explicit-member-template-id-uncalled	compiles
@@ -3117,7 +3117,7 @@ unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles
 user-defined-literals	not-yet	over.literal
-user-sqrt-not-folded	not-yet	conv.double
+user-sqrt-not-folded	compiles
 using-access-friend-of-intervening-base	compiles
 using-access-through-derived	compiles
 using-access	compiles
@@ -3232,7 +3232,7 @@ vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
-vir-direct-builtin-leftovers	not-yet	expr.unary.op
+vir-direct-builtin-leftovers	not-yet	expr.call
 vir-direct-builtin-values	not-yet	ext.clang
 vir-direct-builtins	not-yet	ext.clang
 vir-direct-by-callee-argument-throws	compiles
@@ -3260,7 +3260,7 @@ vir-direct-fallbacks-types	not-yet	dcl.type.simple
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
-vir-direct-float-builtins	not-yet	conv.double
+vir-direct-float-builtins	not-yet	basic.fundamental
 vir-direct-folded-condition-effects	compiles
 vir-direct-frame-builtins	not-yet	ext.clang
 vir-direct-function-pointers	compiles
@@ -3275,9 +3275,9 @@ vir-direct-handlers	compiles
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles
 vir-direct-instrument	compiles
-vir-direct-ldexp-builtins	not-yet	conv.double
+vir-direct-ldexp-builtins	compiles
 vir-direct-library-calls	compiles
-vir-direct-long-double-unsigned	not-yet	conv.double
+vir-direct-long-double-unsigned	compiles
 vir-direct-many-slots	compiles
 vir-direct-member-function-adjust	compiles
 vir-direct-member-function-conditional	compiles
@@ -3318,7 +3318,7 @@ vir-direct-switch	compiles
 vir-direct-sync-bitwise	compiles
 vir-direct-thread-local-init	compiles
 vir-direct-thread-local	compiles
-vir-direct-three-way	not-yet	conv.double
+vir-direct-three-way	compiles
 vir-direct-throwing-subobject-destructor	compiles
 vir-direct-throwing-virtual-base-destructor	compiles
 vir-direct-thunks	compiles
@@ -3327,7 +3327,7 @@ vir-direct-union-lists	compiles
 vir-direct-union-this	compiles
 vir-direct-unnamed-trivial-abi-parameter	compiles
 vir-direct-unsigned-to-float	compiles
-vir-direct-varargs	not-yet	conv.double
+vir-direct-varargs	compiles
 vir-direct-variadic-definition	compiles
 vir-direct-variadic-strings	not-yet	expr.prim
 vir-direct-vector-minmax	not-yet	lex.name
@@ -3338,15 +3338,15 @@ vir-direct-virtual-base-pointer	compiles
 vir-direct-virtual-calls	compiles
 vir-direct-vla	not-yet	ext:gnu_attributes
 vir-direct-void-comma	compiles
-vir-direct-volatile-wide-assign	not-yet	expr.arith.conv
-vir-direct-wide-arithmetic	not-yet	expr.arith.conv
+vir-direct-volatile-wide-assign	compiles
+vir-direct-wide-arithmetic	not-yet	lex.fcon
 vir-direct-wide	not-yet	conv.double
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
 vir-direct-x86-builtins	not-yet	conv.double
 vir-direct-x86-header-calls	compiles
 vir-direct-x86-operators	not-yet	conv.double
-vir-direct-x87-class-argument	not-yet	expr.unary.op
+vir-direct-x87-class-argument	compiles
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
 virtual-base-copy-assignable	compiles

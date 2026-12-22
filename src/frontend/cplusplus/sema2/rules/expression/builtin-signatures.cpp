@@ -203,9 +203,9 @@ Analysed<Type> BuiltinSignatures::classification()
    to their common floating-point type */
 Analysed<Type> BuiltinSignatures::comparison()
 {
-    static constexpr std::array ranks = {FundamentalType::LongDouble,
-                                         FundamentalType::Double,
-                                         FundamentalType::Float};
+    static constexpr std::array ranks = {
+        FundamentalType::Float128, FundamentalType::LongDouble,
+        FundamentalType::Double, FundamentalType::Float};
     Type left = passed(0);
     Type right = passed(1);
     for (uint32_t i = 0; i < 2; i++)

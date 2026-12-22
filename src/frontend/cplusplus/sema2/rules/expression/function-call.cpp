@@ -703,6 +703,19 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return dependent_call(context.location(written.node), *target,
                                       arguments);
             }
+            /* [impl.clang]: a builtin is a name of the global namespace,
+               ::__builtin_fabs too */
+            if (found->empty() &&
+                region->kind() == QualifiedRegion::Kind::Global &&
+                identifier.is_identifier()) {
+                auto builtin =
+                    builtin_call(identifier, context.location(identifier), name,
+                                 arguments, written_arguments);
+                if (!builtin)
+                    return builtin.failure();
+                if (*builtin)
+                    return **builtin;
+            }
             if (found->empty())
                 return not_found_in(context, identifier, *region, "member");
             /* [class.static]/1: "A static member s of class X may be

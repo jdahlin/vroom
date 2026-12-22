@@ -295,7 +295,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Dynamic;
         }
     }
-    if (scalar && *scalar != Scalar::Ptr) {
+    if (scalar && *scalar != Scalar::Ptr &&
+        !(initializer && has_two_words(type.representation()))) {
         int64_t value = zero_value(type);
         if (initializer)
             value = held_value(type, v.constant_value());

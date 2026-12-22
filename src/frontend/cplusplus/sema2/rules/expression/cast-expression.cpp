@@ -56,8 +56,7 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     Type from = value.type().unqualified();
     if (from == result)
         return Optional<ConversionKind>(ConversionKind::Identity);
-    /* (a long double's, a _Float16's and a __bf16's values are not in
-       the model yet) */
+    /* (a _Float16's and a __bf16's values are not in the model yet) */
     auto unmodelled = unmodelled_floating(from.fundamental_type());
     if (!unmodelled)
         unmodelled = unmodelled_floating(result.fundamental_type());

@@ -21,6 +21,34 @@ using codegen::gen::Passing;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
+/* the member a class of one non-static data member as large as itself is
+   passed as, through nested ones; else the type */
+Type Lowering::sole_member(Type type) const
+{
+    auto c = type.as_class();
+    if (!c || !c->bases().empty())
+        return type;
+    Type only = type;
+    uint32_t members = 0;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (member->bit_width())
+            return type;
+        only = member->type();
+        members++;
+    }
+    if (members != 1)
+        return type;
+    auto inner = context.layout(only);
+    auto whole = context.layout(type);
+    if (!inner || !whole || inner->size != whole->size ||
+        inner->alignment != whole->alignment)
+        return type;
+    return sole_member(only);
+}
+
 /* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
    in order of their offsets: of a class, its data members' ([abi:class-
    types] offsets), of an array, each element's; false for one holding a
@@ -31,8 +59,17 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = *scalar});
         return true;
     }
+    WideKind kind = wide_kind(type);
+    if (kind == WideKind::X87) {
+        out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+        return true;
+    }
+    if (kind == WideKind::Binary128) {
+        out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
+        return true;
+    }
     /* (two words) */
-    if (is_wide(type)) {
+    if (kind != WideKind::None) {
         out.append({.offset = base, .scalar = Scalar::I64});
         out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
@@ -102,7 +139,7 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return false;
     if (is_wide(type)) {
         out.aggregate = true;
-        out.passing = wide_passing(result);
+        out.passing = wide_passing(wide_kind(type), result);
         return true;
     }
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
@@ -132,6 +169,12 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
                        .align = layout->alignment};
         if (result)
             out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
+    /* [abi:calls] a class of one long double or __float128 alone travels as
+       it does */
+    if (WideKind only = wide_kind(sole_member(type)); is_extended(only)) {
+        out.passing = wide_passing(only, result);
         return true;
     }
     /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
@@ -171,6 +214,18 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             Field moved = fields[j];
             fields[j] = fields[j - 1];
             fields[j - 1] = moved;
+        }
+    /* [abi:calls] SysV x86-64 3.2.3: a class holding x87's long double and
+       more is in memory */
+    for (const Field &field : fields)
+        if (field.x87) {
+            Passing::Kind where = Passing::Kind::Memory;
+            if (result)
+                where = Passing::Kind::Result;
+            out.passing = {.kind = where,
+                           .size = layout->size,
+                           .align = layout->alignment};
+            return true;
         }
     return codegen::gen::classify(
         back_end.target(), fields.data(), fields.size(), layout->size,

@@ -44,13 +44,15 @@ Expression ConversionRules::integral(Expression prvalue, FundamentalType to)
    arithmetic or enumeration type cause conversions and yield result types
    in a similar way.  The purpose is to yield a common type, which is also
    the type of the result." */
-/* float, double or long double ([basic.fundamental]/12) */
+/* float, double or long double ([basic.fundamental]/12), or
+   [ext:gnu_float128] __float128 */
 static bool is_standard_floating(Type type)
 {
     switch (type.fundamental_type()) {
     case FundamentalType::Float:
     case FundamentalType::Double:
     case FundamentalType::LongDouble:
+    case FundamentalType::Float128:
         return true;
     default:
         return false;
@@ -86,8 +88,13 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
                 return context.not_yet(left.where(), "expr.arith.conv",
                                        "an operator on _Float16 and __bf16");
             common = half;
-        } else if (a.fundamental_type() == FundamentalType::LongDouble ||
-                   b.fundamental_type() == FundamentalType::LongDouble)
+        } else if (a.fundamental_type() == FundamentalType::Float128 ||
+                   b.fundamental_type() == FundamentalType::Float128)
+            /* [ext:gnu_float128]: of the higher rank, whatever format long
+               double has */
+            common = Type::fundamental(FundamentalType::Float128);
+        else if (a.fundamental_type() == FundamentalType::LongDouble ||
+                 b.fundamental_type() == FundamentalType::LongDouble)
             common = Type::fundamental(FundamentalType::LongDouble);
         else if (a.fundamental_type() == FundamentalType::Double ||
                  b.fundamental_type() == FundamentalType::Double)

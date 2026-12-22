@@ -26,6 +26,23 @@ inline int64_t zero_value(Type type)
     return 0;
 }
 class Mangler;
+/* a type's value VIR has no scalar of, held as a 16-byte object */
+enum class WideKind : uint8_t {
+    None,
+    Signed128,
+    Unsigned128,
+    X87,
+    Binary128,
+};
+inline bool is_int128(WideKind kind)
+{
+    return kind == WideKind::Signed128 || kind == WideKind::Unsigned128;
+}
+/* ... a floating-point one (extended-floating.cpp) */
+inline bool is_extended(WideKind kind)
+{
+    return kind == WideKind::X87 || kind == WideKind::Binary128;
+}
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
@@ -237,33 +254,55 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
     /* (constants.cpp) */
-    /* (wide.cpp: __int128, whose value is an object of two words) */
+    /* (wide.cpp: the values held as 16-byte objects) */
+    WideKind wide_kind(Type type) const;
+    Type sole_member(Type type) const;
+    bool is_wide(Type type) const
+    {
+        return wide_kind(type) != WideKind::None;
+    }
+    /* an argument of a run-time helper: the object of `kind` at `value`,
+       or the scalar */
     struct WideOperand {
-        bool wide = false;
+        WideKind kind = WideKind::None;
         codegen::gen::Value value;
         codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
     };
-    codegen::gen::Passing wide_passing(bool result) const;
+    codegen::gen::Passing wide_passing(WideKind kind, bool result) const;
     codegen::gen::Value wide_word(codegen::gen::Value at, uint32_t i,
                                   bool is_volatile,
                                   codegen::gen::FunctionBuilder &b);
     void store_wide(codegen::gen::Value at, codegen::gen::Value low,
                     codegen::gen::Value high, bool is_volatile,
                     codegen::gen::FunctionBuilder &b);
+    void store_wide_constant(codegen::gen::Value at, ConstantValue value,
+                             Type type, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_address(Expression e,
                                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value helper_call(codegen::gen::Runtime helper,
+                                    CheckedSpan<const WideOperand> given,
+                                    codegen::gen::Signature &call_shape,
+                                    codegen::gen::Scalar scalar,
+                                    Optional<WideKind> result,
+                                    Optional<codegen::gen::Value> out,
+                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_call(codegen::gen::Runtime helper,
                                   CheckedSpan<const WideOperand> given,
-                                  Optional<codegen::gen::Value> out,
                                   codegen::gen::Scalar scalar,
                                   codegen::gen::FunctionBuilder &b);
+    void wide_result(codegen::gen::Runtime helper,
+                     CheckedSpan<const WideOperand> given,
+                     codegen::gen::Value out, WideKind kind,
+                     codegen::gen::FunctionBuilder &b);
     void wide_from_scalar(codegen::gen::Value value, codegen::gen::Scalar from,
-                          codegen::gen::Value at, bool to_signed,
+                          codegen::gen::Value at, WideKind to,
                           codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value wide_to_scalar(codegen::gen::Value from,
-                                       bool from_signed,
+    codegen::gen::Value wide_to_scalar(codegen::gen::Value from, WideKind kind,
                                        codegen::gen::Scalar to,
                                        codegen::gen::FunctionBuilder &b);
+    void wide_convert(codegen::gen::Value out, WideKind to,
+                      codegen::gen::Value x, WideKind from,
+                      codegen::gen::FunctionBuilder &b);
     void wide_shift(codegen::gen::Value out, bool left, bool is_signed,
                     codegen::gen::Value x, codegen::gen::Value count,
                     codegen::gen::FunctionBuilder &b);
@@ -271,12 +310,34 @@ class Lowering
                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_compare(codegen::gen::Compare c,
                                      codegen::gen::Value x,
-                                     codegen::gen::Value y, bool is_signed,
+                                     codegen::gen::Value y, Type operands,
                                      codegen::gen::FunctionBuilder &b);
     bool wide_value(Expression e, codegen::gen::Value at,
                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign_wide(Expression e,
                                     codegen::gen::FunctionBuilder &b);
+    /* (extended-floating.cpp: x87's long double and binary128) */
+    codegen::gen::Value x87_power_of_two(uint32_t bits,
+                                         codegen::gen::FunctionBuilder &b);
+    void float_from_scalar(codegen::gen::Value value, codegen::gen::Scalar from,
+                           codegen::gen::Value at, WideKind to,
+                           codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_to_scalar(codegen::gen::Value from, WideKind kind,
+                                        codegen::gen::Scalar to,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_truth(codegen::gen::Value x, WideKind kind,
+                                    codegen::gen::FunctionBuilder &b);
+    void float_convert(codegen::gen::Value out, WideKind to,
+                       codegen::gen::Value x, WideKind from,
+                       codegen::gen::FunctionBuilder &b);
+    void float_binary(Expression e, codegen::gen::Value out,
+                      codegen::gen::FunctionBuilder &b);
+    void float_negate(codegen::gen::Value out, codegen::gen::Value x,
+                      WideKind kind, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_compare(codegen::gen::Compare c,
+                                      codegen::gen::Value x,
+                                      codegen::gen::Value y, WideKind kind,
+                                      codegen::gen::FunctionBuilder &b);
     bool relocate(const StaticBytes &made,
                   OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,
@@ -344,6 +405,7 @@ class Lowering
     Optional<int64_t> modelled_value(Expression e,
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);
+    uint64_t word_of(Type type, ConstantValue value) const;
     bool in_one_word(Type type, const EvaluationResult &result) const;
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value three_way(Expression e,

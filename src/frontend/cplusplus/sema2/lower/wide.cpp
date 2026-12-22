@@ -1,10 +1,11 @@
 /*
- * wide.cpp: [ext:gnu_int128] lowering of __int128 and its unsigned type.
- * VIR has no 128-bit integer: a value is an object of two words, and the
- * value of an expression of the type is such an object's address.  The
- * calls pass it in two integer registers (Microsoft's: an argument by the
- * address of a copy, a result in xmm0); division and the floating-point
- * conversions are compiler-rt's (libgcc's) functions.
+ * wide.cpp: the values held as 16-byte objects, an expression's value the
+ * object's address: [ext:gnu_int128] __int128 and its unsigned type, and
+ * the floating-point types of extended-floating.cpp.  VIR has no 128-bit
+ * integer: one is two words.  The calls pass it in two integer registers
+ * (Microsoft's: an argument by the address of a copy, a result in xmm0);
+ * division and the floating-point conversions are compiler-rt's (libgcc's)
+ * functions.
  */
 #include "lowering.h"
 
@@ -19,12 +20,26 @@ using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-Passing Lowering::wide_passing(bool result) const
+/* [abi:calls] AAPCS64 and SysV x86-64 3.2.3: __int128 in two general
+   registers (an even pair, AAPCS64 C.8), binary128 in one vector register,
+   x87's long double in memory, a result in st(0) */
+Passing Lowering::wide_passing(WideKind kind, bool result) const
 {
     Passing out;
     out.kind = Passing::Kind::Registers;
     out.size = 16;
     out.align = 16;
+    if (kind == WideKind::Binary128 || (kind == WideKind::X87 && result)) {
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassV128;
+        out.x87 = kind == WideKind::X87;
+        return out;
+    }
+    if (kind == WideKind::X87) {
+        out.kind = Passing::Kind::Memory;
+        out.pieces = 0;
+        return out;
+    }
     if (back_end.windows()) {
         if (result) {
             out.pieces = 1;
@@ -74,28 +89,22 @@ Value Lowering::wide_address(Expression e, FunctionBuilder &b)
     return expression(e, b);
 }
 
-/* a run-time helper of one wide or two arguments and a wide result at
-   `out` (none: a scalar result of `scalar`) */
-Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
-                          Optional<Value> out, Scalar scalar,
-                          FunctionBuilder &b)
+/* a call of a run-time helper of one or two arguments, objects or scalars,
+   whose signature has its result */
+Value Lowering::helper_call(Runtime helper,
+                            CheckedSpan<const WideOperand> given,
+                            codegen::gen::Signature &call_shape, Scalar scalar,
+                            Optional<WideKind> result, Optional<Value> out,
+                            FunctionBuilder &b)
 {
-    codegen::gen::Signature call_shape;
-    if (back_end.windows())
-        call_shape.microsoft();
-    Passing whole = wide_passing(true);
-    if (out)
-        call_shape.result(whole);
-    else
-        call_shape.result(scalar);
     OwnedArray<Value> words;
     for (const WideOperand &operand : given) {
-        if (!operand.wide) {
+        if (operand.kind == WideKind::None) {
             call_shape.parameter(operand.scalar);
             words.append(b.to_piece(operand.value, operand.scalar));
             continue;
         }
-        Passing p = wide_passing(false);
+        Passing p = wide_passing(operand.kind, false);
         call_shape.parameter(p);
         if (p.kind == Passing::Kind::Memory) {
             words.append(operand.value);
@@ -107,9 +116,10 @@ Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
             words.append(pieces[i]);
     }
     Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
-    if (!out)
+    if (!result)
         return b.call(callee, call_shape, words.data(), words.size(), scalar,
                       true);
+    Passing whole = wide_passing(*result, true);
     std::array<Value, 4> pieces;
     b.call(callee, call_shape, words.data(), words.size(), &whole,
            pieces.data());
@@ -117,11 +127,40 @@ Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
     return *out;
 }
 
-/* [conv.integral], [conv.fpint], [conv.bool]: `value` of the scalar `from`
-   as the wide object at `at` */
-void Lowering::wide_from_scalar(Value value, Scalar from, Value at,
-                                bool to_signed, FunctionBuilder &b)
+/* ... one with a scalar result */
+Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
+                          Scalar scalar, FunctionBuilder &b)
 {
+    codegen::gen::Signature call_shape;
+    if (back_end.windows())
+        call_shape.microsoft();
+    call_shape.result(scalar);
+    return helper_call(helper, given, call_shape, scalar, none_value,
+                       none_value, b);
+}
+
+/* ... one whose result is the object of `kind` at `out` */
+void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
+                           Value out, WideKind kind, FunctionBuilder &b)
+{
+    codegen::gen::Signature call_shape;
+    if (back_end.windows())
+        call_shape.microsoft();
+    Passing whole = wide_passing(kind, true);
+    call_shape.result(whole);
+    (void)helper_call(helper, given, call_shape, Scalar::I64, kind, out, b);
+}
+
+/* [conv.integral], [conv.fpint], [conv.bool]: `value` of the scalar `from`
+   as the object of `to` at `at` */
+void Lowering::wide_from_scalar(Value value, Scalar from, Value at, WideKind to,
+                                FunctionBuilder &b)
+{
+    if (is_extended(to)) {
+        float_from_scalar(value, from, at, to, b);
+        return;
+    }
+    bool to_signed = to == WideKind::Signed128;
     if (codegen::gen::scalar_is_float(from)) {
         Runtime helper = Runtime::Fixunsdfti;
         if (to_signed && from == Scalar::F64)
@@ -131,7 +170,7 @@ void Lowering::wide_from_scalar(Value value, Scalar from, Value at,
         else if (from == Scalar::F32)
             helper = Runtime::Fixunssfti;
         std::array given = {WideOperand{.value = value, .scalar = from}};
-        (void)wide_call(helper, {given.data(), 1}, at, from, b);
+        wide_result(helper, {given.data(), 1}, at, to, b);
         return;
     }
     Scalar extended = Scalar::U64;
@@ -146,22 +185,28 @@ void Lowering::wide_from_scalar(Value value, Scalar from, Value at,
     store_wide(at, low, high, false, b);
 }
 
-/* ... a wide object's value as the scalar `to`: the low word of an
-   integral conversion, whether any bit is set for bool, the helper's
-   rounding for a floating-point type */
-Value Lowering::wide_to_scalar(Value from, bool from_signed, Scalar to,
+/* ... an object's value as the scalar `to`: the low word of an integral
+   conversion, whether it is not zero for bool, the rounding of a
+   conversion to a floating-point type */
+Value Lowering::wide_to_scalar(Value from, WideKind kind, Scalar to,
                                FunctionBuilder &b)
 {
+    if (is_extended(kind)) {
+        if (to == Scalar::Bool)
+            return float_truth(from, kind, b);
+        return float_to_scalar(from, kind, to, b);
+    }
     if (codegen::gen::scalar_is_float(to)) {
+        bool is_signed = kind == WideKind::Signed128;
         Runtime helper = Runtime::Floatuntidf;
-        if (from_signed && to == Scalar::F64)
+        if (is_signed && to == Scalar::F64)
             helper = Runtime::Floattidf;
-        else if (from_signed)
+        else if (is_signed)
             helper = Runtime::Floattisf;
         else if (to == Scalar::F32)
             helper = Runtime::Floatuntisf;
-        std::array given = {WideOperand{.wide = true, .value = from}};
-        return wide_call(helper, {given.data(), 1}, none_value, to, b);
+        std::array given = {WideOperand{.kind = kind, .value = from}};
+        return wide_call(helper, {given.data(), 1}, to, b);
     }
     Value low = wide_word(from, 0, false, b);
     if (to != Scalar::Bool)
@@ -169,6 +214,17 @@ Value Lowering::wide_to_scalar(Value from, bool from_signed, Scalar to,
     Value any =
         b.binary(Binary::Or, low, wide_word(from, 1, false, b), false, false);
     return b.compare(Compare::Ne, any, b.integer(vir::Type::I64, 0), false);
+}
+
+/* ... an object's value as an object of `to` */
+void Lowering::wide_convert(Value out, WideKind to, Value x, WideKind from,
+                            FunctionBuilder &b)
+{
+    if (to == from || (is_int128(to) && is_int128(from))) {
+        b.copy(out, 16, x, 16, 16);
+        return;
+    }
+    float_convert(out, to, x, from, b);
 }
 
 /* [expr.shift]: the object at `x` shifted by `count` (an i32 of 0 to 127),
@@ -221,6 +277,10 @@ void Lowering::wide_shift(Value out, bool left, bool is_signed, Value x,
    its own type) */
 void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
 {
+    if (is_extended(wide_kind(e.type()))) {
+        float_binary(e, out, b);
+        return;
+    }
     BinaryOperator op = e.binary_operator();
     bool is_signed = context.is_signed(e.type().representation());
     Value x = wide_address(e.left(), b);
@@ -228,7 +288,7 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
         Value count;
         Type type = e.right().type();
         if (is_wide(type))
-            count = wide_to_scalar(wide_address(e.right(), b), false,
+            count = wide_to_scalar(wide_address(e.right(), b), wide_kind(type),
                                    Scalar::I32, b);
         else
             count = b.convert(expression(e.right(), b), *scalar_of(type),
@@ -246,9 +306,10 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
             helper = Runtime::Udivti3;
         else if (is_signed)
             helper = Runtime::Modti3;
-        std::array given = {WideOperand{.wide = true, .value = x},
-                            WideOperand{.wide = true, .value = y}};
-        (void)wide_call(helper, {given.data(), 2}, out, Scalar::I64, b);
+        std::array given = {
+            WideOperand{.kind = WideKind::Signed128, .value = x},
+            WideOperand{.kind = WideKind::Signed128, .value = y}};
+        wide_result(helper, {given.data(), 2}, out, wide_kind(e.type()), b);
         return;
     }
     auto apply = [&](Binary o, Value l, Value r) {
@@ -295,10 +356,14 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
     store_wide(out, low, high, false, b);
 }
 
-/* [expr.rel], [expr.eq]: a comparison of two wide operands */
-Value Lowering::wide_compare(Compare c, Value x, Value y, bool is_signed,
+/* [expr.rel], [expr.eq]: a comparison of two operands of the type */
+Value Lowering::wide_compare(Compare c, Value x, Value y, Type operands,
                              FunctionBuilder &b)
 {
+    WideKind kind = wide_kind(operands);
+    if (is_extended(kind))
+        return float_compare(c, x, y, kind, b);
+    bool is_signed = kind == WideKind::Signed128;
     auto apply = [&](Binary o, Value l, Value r) {
         return b.binary(o, l, r, false, false);
     };
@@ -375,36 +440,34 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         b.copy(at, 16, *held, 16, 16);
         return true;
     }
-    bool to_signed = context.is_signed(e.type().representation());
+    WideKind kind = wide_kind(e.type());
     switch (e.kind()) {
     case ExpressionKind::Literal:
     case ExpressionKind::Enumerator:
-    case ExpressionKind::SizeOf: {
-        ConstantValue value = e.value();
-        store_wide(at,
-                   b.integer(vir::Type::I64, static_cast<int64_t>(value.low)),
-                   b.integer(vir::Type::I64, static_cast<int64_t>(value.high)),
-                   false, b);
+    case ExpressionKind::SizeOf:
+        store_wide_constant(at, e.value(), e.type(), b);
         return true;
-    }
     case ExpressionKind::Conversion: {
         Expression operand = e.operand();
         Type from = operand.type();
         switch (e.conversion()) {
         case ConversionKind::Identity:
         case ConversionKind::Qualification:
-            return wide_value(operand, at, b);
+            initialize_object(operand, at, false, b);
+            return true;
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
-        case ConversionKind::FloatingIntegral: {
-            if (is_wide(from)) {
-                b.copy(at, 16, wide_address(operand, b), 16, 16);
+        case ConversionKind::FloatingIntegral:
+        case ConversionKind::FloatingPromotion:
+        case ConversionKind::FloatingConversion: {
+            if (WideKind given = wide_kind(from); given != WideKind::None) {
+                wide_convert(at, kind, wide_address(operand, b), given, b);
                 return true;
             }
             Optional<Scalar> scalar = scalar_of(from);
             if (!scalar)
                 break;
-            wide_from_scalar(expression(operand, b), *scalar, at, to_signed, b);
+            wide_from_scalar(expression(operand, b), *scalar, at, kind, b);
             return true;
         }
         default:
@@ -442,6 +505,13 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         return true;
     case ExpressionKind::Unary: {
         Value x = wide_address(e.operand(), b);
+        if (is_extended(kind)) {
+            if (e.unary_operator() == UnaryOperator::Minus)
+                float_negate(at, x, kind, b);
+            else
+                b.copy(at, 16, x, 16, 16);
+            return true;
+        }
         Value low = wide_word(x, 0, false, b);
         Value high = wide_word(x, 1, false, b);
         Value ones = b.integer(vir::Type::I64, -1);
@@ -478,7 +548,7 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     default:
         return false;
     }
-    refuse(e.where(), "conv", "lowering this conversion to an __int128");
+    refuse(e.where(), "conv", "lowering this conversion");
     return true;
 }
 

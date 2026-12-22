@@ -336,7 +336,6 @@ void Lowering::wide_dispatch(Value value, Type type,
 {
     using codegen::gen::Compare;
     using codegen::gen::Label;
-    bool is_signed = context.is_signed(type.representation());
     Value bound = temporary(type, b);
     for (uint32_t i = case_base; i < case_labels.size(); i++) {
         auto begins = case_labels[i].label.case_value();
@@ -352,7 +351,7 @@ void Lowering::wide_dispatch(Value value, Type type,
             bound, b.integer(vir::Type::I64, static_cast<int64_t>(begins->low)),
             b.integer(vir::Type::I64, static_cast<int64_t>(begins->high)),
             false, b);
-        Value matched = wide_compare(first, value, bound, is_signed, b);
+        Value matched = wide_compare(first, value, bound, type, b);
         if (first == Compare::Ge) {
             Label above = b.label();
             b.branch_if(matched, above, next);
@@ -362,7 +361,7 @@ void Lowering::wide_dispatch(Value value, Type type,
                 b.integer(vir::Type::I64, static_cast<int64_t>(ends.low)),
                 b.integer(vir::Type::I64, static_cast<int64_t>(ends.high)),
                 false, b);
-            matched = wide_compare(Compare::Le, value, bound, is_signed, b);
+            matched = wide_compare(Compare::Le, value, bound, type, b);
         }
         b.branch_if(matched, case_labels[i].at, next);
         b.place(next);
