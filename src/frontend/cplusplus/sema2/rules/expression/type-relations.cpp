@@ -302,7 +302,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
             return true;
         if (Checked made = complete(types[1]); !made)
             return made.failure();
-        /* [class.compound]/4.3: of a standard-layout class, any base
+        /* [basic.compound]/4: of a standard-layout class, any base
            subobject */
         return derived->derives_from(*base) &&
                (trait == TypeTraitKind::IsBaseOf ||
