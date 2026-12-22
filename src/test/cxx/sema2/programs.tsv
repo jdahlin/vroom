@@ -2544,6 +2544,7 @@ sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
+sema2-wide-assigned-once	compiles
 sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles
 setjmp-in-try	compiles
