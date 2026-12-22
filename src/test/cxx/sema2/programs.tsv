@@ -3380,7 +3380,7 @@ virtual-base-copy-assignable	compiles
 virtual-bases-shapes	compiles
 virtual-bases	compiles
 virtual-call-effects	compiles
-virtual-covariant-adjusted	not-yet	expr.const
+virtual-covariant-adjusted	compiles
 virtual-covariant-empty-base	compiles
 virtual-covariant-return	compiles
 virtual-dataless-bases	compiles

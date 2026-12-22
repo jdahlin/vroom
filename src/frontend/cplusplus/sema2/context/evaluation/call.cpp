@@ -43,7 +43,8 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         .at = {.of = *f.object_class(), .in = none_value, .within = offset}};
     VirtualMember last = final_overrider(dynamic, called);
     Optional<Function> found = last.function;
-    if (!found || last.at.in || return_adjustment(*found, f).needed) {
+    if (!found || last.at.in ||
+        return_adjustment(*found, f).found.virtual_base) {
         (void)unsupported(call, "a virtual call of this function");
         return none_value;
     }
@@ -116,6 +117,8 @@ static bool right_first(Expression e)
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
+    /* what a virtual call names, whose return type its value has */
+    Optional<Function> named;
     ConstantAddress object;
     if (e.kind() == ExpressionKind::IndirectCall && folding())
         return violated(Violation::None, e);
@@ -124,8 +127,10 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         f = member_pointer_callee(e, object);
         if (!f)
             return {};
-        if (f->is_virtual())
+        if (f->is_virtual()) {
+            named = f;
             f = dynamic_overrider(e, *f, object);
+        }
         if (!f)
             return {};
     } else if (e.kind() == ExpressionKind::IndirectCall) {
@@ -170,12 +175,24 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
         if (object.base() == Base::Object && !memory.find(object.number()))
             return violated(Violation::OutsideLifetime, e);
         if (f->is_virtual()) {
+            named = f;
             f = dynamic_overrider(e, *f, object);
             if (!f)
                 return {};
         }
     }
-    return invoke(e, *f, object, into, true, bound);
+    Evaluated result = invoke(e, *f, object, into, true, bound);
+    if (!result || !named || result.address().is_null())
+        return result;
+    /* [class.virtual]/10: "the value returned ... is converted to the type
+       returned by the overridden function" */
+    ReturnAdjustment adjusted = return_adjustment(*f, *named);
+    if (adjusted.repeated)
+        return unsupported(e, "a covariant return of a repeated base class");
+    if (!adjusted.needed)
+        return result;
+    return value(result.address().moved(
+        static_cast<uint32_t>(adjusted.found.first_offset)));
 }
 
 /* [expr.call]/7: each parameter initialized with its argument, then each
