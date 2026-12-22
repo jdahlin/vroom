@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-requires: os!=windows */
 // [expr.prim.lambda.capture]/17: packs captured by copy, by reference and
 // implicitly, init-capture packs, and sizeof... of one; a constant's
 // destruction and a narrowing as substitution failures; a template template

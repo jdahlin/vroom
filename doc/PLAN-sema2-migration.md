@@ -152,6 +152,11 @@ rvalue, an error clang lets a flag turn into a warning.
 bug: a nested class's default member initializers are analysed at the end of
 that class, not of the outermost one ([class.mem]/6).
 
+Refused for the Microsoft ABI target, where sema1 has them: pointers to
+members (values, locals, calls) and classes with a destructor passed by
+value.  The programs of `cxx/run` that need them say
+`cxx-run-requires: os!=windows`; drop that when they are done.
+
 What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's
 result registers.  `VTEST_QEMU=1 vtest sema2-run` runs the programs as arm64.
