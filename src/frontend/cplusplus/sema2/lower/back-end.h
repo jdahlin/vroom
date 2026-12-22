@@ -75,6 +75,9 @@ class BackEnd
        weak and in a COMDAT group as an inline one, but emitted whether
        used or not (clang's weak_odr, [abi:vague]) */
     Symbol explicitly_instantiated_function(const char *name, size_t length);
+    /* [ext:gnu_labels_as_values]: the address of a label of the function
+       built next, `name` */
+    Symbol label(const char *name, size_t length);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

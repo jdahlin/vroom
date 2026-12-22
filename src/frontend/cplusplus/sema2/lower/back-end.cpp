@@ -119,6 +119,12 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+Symbol BackEnd::label(const char *name, size_t length)
+{
+    return Symbol(cc::ast_builder_label_address_taken(
+        &unit, cc::ast_builder_label(&unit, name, length)));
+}
+
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {

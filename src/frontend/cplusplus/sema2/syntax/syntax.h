@@ -463,6 +463,11 @@ void local_label_identifiers(GnuLocalLabelDeclaration s, Out *out)
         else if (!e.is_token())
             local_label_identifiers(GnuLocalLabelDeclaration(e), out);
 }
+/* [ext:gnu_labels_as_values]: the identifier of && identifier */
+inline SyntaxElement addressed_label(GnuLabelAddress e)
+{
+    return e[1];
+}
 /* [ext:gnu_statement_expressions]: the compound-statement of
    ( compound-statement ) */
 inline CompoundStatement statement_expression_body(ParenthesizedOrThis e)
@@ -997,6 +1002,21 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
         if (!e.is(PreprocessingOpOrPunc::Semicolon))
             return e;
     return {};
+}
+/* [ext:gnu_statement_expressions]: the last statement of `written` when it
+   is an expression-statement with an expression */
+inline Optional<ExpressionStatement>
+last_expression_statement(CompoundStatement written)
+{
+    Optional<ExpressionStatement> last;
+    for (Statement s : written.statement_seq().statements()) {
+        last = none_value;
+        if (ExpressionStatement::accepts(s.kind()))
+            last = ExpressionStatement(s);
+    }
+    if (last && !expression_statement_operand(*last))
+        return none_value;
+    return last;
 }
 
 /* [dcl.type.simple]/1: "nested-name-specifier 'template'_opt
@@ -1859,6 +1879,12 @@ inline TypeParameterParts type_parameter_parts(TypeParameter written)
             parts.identifier = e;
     }
     return parts;
+}
+
+/* [ext:gnu_typeof]: the operand of typeof ( operand ) */
+inline SyntaxElement typeof_operand(SyntaxElement written)
+{
+    return SyntaxRef(written)[2];
 }
 
 /* [dcl.type.decltype]: decltype ( expression ): the operand, a token when

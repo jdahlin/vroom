@@ -501,6 +501,39 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                                       "arguments");
         return new (context) DeclaredValue(at, **declared, pattern.category());
     }
+    case ExpressionKind::StatementExpression: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        StatementRules statements(context);
+        BlockScope whole(context);
+        context.restrict_entry(ScopeEntry::StatementExpression);
+        BlockScope block(context);
+        ScratchFrame<Statement> made(context.scratch);
+        Optional<Statement> last;
+        for (Statement s : pattern.body().statements()) {
+            if (last)
+                made.append(*last);
+            auto one = statement(s);
+            if (!one)
+                return one.failure();
+            last = *one;
+        }
+        if (last && last->kind() == StatementKind::Expression &&
+            last->operand()) {
+            auto value = statements.block_value(*last->operand());
+            if (!value)
+                return value.failure();
+            last = Statement(
+                new (context) ExpressionStatementNode(last->where(), *value));
+        }
+        if (last)
+            made.append(*last);
+        return statements.block_expression(
+            at, new (context) CompoundNode(pattern.body().where(), made));
+    }
+    case ExpressionKind::LabelAddress:
+        return StatementRules(context).address_of_label(at,
+                                                        pattern.label().name());
     /* [impl.clang]: probed again of the substituted operand */
     case ExpressionKind::ConstantProbe: {
         auto made = expression(pattern.operand());

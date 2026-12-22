@@ -411,6 +411,8 @@ class DeclarationRules
                                        SyntaxElement initializer);
     /* [dcl.type.decltype]/1 */
     Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [ext:gnu_typeof] */
+    Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,

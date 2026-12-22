@@ -1,0 +1,16 @@
+sema2-statement-expressions-ill-formed.cpp:4:9: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+sema2-statement-expressions-ill-formed.cpp:5:24: error: cannot jump from this goto statement to its label [stmt.dcl]
+sema2-statement-expressions-ill-formed.cpp:5:36: note: jump enters a statement expression
+sema2-statement-expressions-ill-formed.cpp:6:33: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-statement-expressions-ill-formed.cpp:6:33: note: jump enters a statement expression
+sema2-statement-expressions-ill-formed.cpp:8:39: error: cannot jump from this indirect goto statement to one of its possible targets [stmt.dcl]
+sema2-statement-expressions-ill-formed.cpp:8:50: note: possible target of indirect goto statement
+sema2-statement-expressions-ill-formed.cpp:8:36: note: jump exits scope of variable with non-trivial destructor
+sema2-statement-expressions-ill-formed.cpp:9:17: error: cannot initialize a variable of type 'const void *' with an lvalue of type 'int' [dcl.init]
+sema2-statement-expressions-ill-formed.cpp:10:22: error: use of undeclared label 'nope' [stmt.goto]
+sema2-statement-expressions-ill-formed.cpp:12:22: error: use of undeclared label 'q' [stmt.goto]
+sema2-statement-expressions-ill-formed.cpp:13:24: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+sema2-statement-expressions-ill-formed.cpp:14:34: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+sema2-statement-expressions-ill-formed.cpp:16:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+sema2-statement-expressions-ill-formed.cpp:15:52: note: this use of statement expressions is not supported in a constant expression
+sema2-statement-expressions-ill-formed.cpp:18:17: error: cannot initialize a variable of type 'int' with an rvalue of type 'void' [dcl.init]

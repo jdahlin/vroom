@@ -253,6 +253,8 @@ class Lowering
         uint32_t mark = 0;
         bool placed = false;
         codegen::gen::Label at;
+        /* [ext:gnu_labels_as_values]: its address's */
+        Optional<Symbol> symbol;
     };
     Table<LabelIndex, LoweredLabel> labels;
     uint32_t function_serial = 0;
@@ -265,6 +267,10 @@ class Lowering
     };
     OwnedArray<PendingGoto> pending_gotos;
     LoweredLabel &lowered_label(Label label);
+    Symbol label_symbol(Label label, Location at);
+    codegen::gen::Value
+    statement_expression(Expression e, codegen::gen::FunctionBuilder &b,
+                         Optional<codegen::gen::Value> into = none_value);
     void place_label(Label label, codegen::gen::FunctionBuilder &b);
     void goto_label(Label label, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value condition_value(Expression condition,

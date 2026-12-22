@@ -43,6 +43,8 @@ Optional<Symbol> Lowering::designated_symbol(ConstantAddress address,
             *context.declaration(address.declaration()).as_class());
     case Base::Temporary:
         return temporary_symbol(address.number(), at);
+    case Base::Label:
+        return label_symbol(context.label(address.label()), at);
     case Base::Null:
     case Base::Object:
         break;

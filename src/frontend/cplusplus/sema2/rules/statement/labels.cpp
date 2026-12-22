@@ -25,7 +25,8 @@ Label StatementRules::label_named(Name name, Location at, bool address)
     Optional<Label> found = context.find_label(name);
     if (!found)
         found = context.make_label(name, at, false);
-    context.use_label(*found, address);
+    if (address)
+        context.take_address(*found);
     return *found;
 }
 
@@ -333,7 +334,7 @@ Checked StatementRules::check_jumps()
     for (uint32_t i = context.first_label; i < context.function_labels.size();
          i++) {
         Label label = context.function_labels[i];
-        if (!label.scope() && label.is_used())
+        if (!label.scope())
             failed = context.ill_formed(label.where(), "stmt.goto",
                                         "use of undeclared label '{}'",
                                         label.name());

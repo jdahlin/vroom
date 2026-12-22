@@ -226,6 +226,7 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     case Base::Null:
     case Base::Function:
     case Base::VirtualTable:
+    case Base::Label:
         break;
     }
     return violated(Violation::None, glvalue);
@@ -691,6 +692,7 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     case Base::StringLiteral:
     case Base::Temporary:
     case Base::VirtualTable:
+    case Base::Label:
         return value(a);
     case Base::Object: {
         if (self && a.same_object(object))

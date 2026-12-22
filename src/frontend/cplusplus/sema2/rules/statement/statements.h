@@ -18,11 +18,23 @@ class StatementRules
     /* [stmt.pre]/1 */
     Analysed<Statement> statement(syntax::Statement written);
     /* [stmt.block] */
-    Analysed<Statement> compound_statement(syntax::CompoundStatement written);
+    /* (`value`: of a statement expression, whose value its last
+       statement is) */
+    Analysed<Statement> compound_statement(syntax::CompoundStatement written,
+                                           bool value = false);
     /* [stmt.if]/2: a constexpr if's value, and the statement it is */
     Analysed<bool> constexpr_if_value(Expression condition);
     Statement constexpr_if_taken(Location at, Optional<Statement> init,
                                  Optional<Statement> taken);
+    /* [ext:gnu_statement_expressions], [ext:gnu_labels_as_values] */
+    Analysed<Expression> statement_expression(ParenthesizedOrThis written);
+    /* ... of `block`, whose last statement is its value */
+    Expression block_expression(Location at, Statement block);
+    /* [ext:gnu_statement_expressions]: `last`, the operand of a statement
+       expression's last statement, as its value */
+    Analysed<Expression> block_value(Expression last);
+    Analysed<Expression> label_address(GnuLabelAddress written);
+    Expression address_of_label(Location at, Name name);
     /* what an instantiation makes again of its pattern's statements
        ([temp.inst]) */
     /* [stmt.switch]/2 */
@@ -88,6 +100,7 @@ class StatementRules
     Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
+    Analysed<Statement> value_statement(ExpressionStatement written);
     void unused_result(Expression discarded);
     void unused_values(const ScratchFrame<Statement> &statements);
     /* [stmt.dcl] */

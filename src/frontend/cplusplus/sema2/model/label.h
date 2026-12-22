@@ -28,8 +28,6 @@ class Label : public Handle<LabelIndex>
     Optional<Scope> scope() const;
     /* the declarations made before its labeled statement precede this */
     DeclarationIndex declared_before() const;
-    /* a goto, an asm goto or && names it */
-    bool is_used() const;
     /* [ext:gnu_labels_as_values]: && names it */
     bool address_taken() const;
 };

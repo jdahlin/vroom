@@ -331,4 +331,40 @@ Evaluator::Flow Evaluator::execute(Statement s)
     return failed();
 }
 
+Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
+{
+    uint32_t mark = memory.top();
+    Flow flow;
+    Optional<Statement> last;
+    for (Statement s : e.body().statements()) {
+        if (last)
+            flow = execute(*last);
+        if (flow.jump != Jump::None)
+            break;
+        last = s;
+    }
+    Evaluated result = value(0);
+    if (flow.jump == Jump::None && last) {
+        if (e.type().is_void())
+            flow = execute(*last);
+        else if (e.type().as_class()) {
+            if (!initialize(into, e.type(), *last->operand()))
+                flow = failed();
+        } else {
+            result = prvalue(*last->operand());
+            if (!result)
+                flow = failed();
+        }
+    }
+    uint64_t high = high_half;
+    flow = leave(mark, flow);
+    high_half = high;
+    if (flow.jump == Jump::Failed)
+        return {};
+    if (flow.jump != Jump::None)
+        return stated(e, "this use of statement expressions is not supported "
+                         "in a constant expression");
+    return result;
+}
+
 } // namespace cplusplus::sema2

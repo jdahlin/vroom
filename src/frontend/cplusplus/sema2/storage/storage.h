@@ -330,6 +330,12 @@ struct Storage {
             RequirementKind kind;
             bool noexcept_, constrained;
         };
+        /* StatementExpression: its block, and whether it is in a template
+           (whose instantiation makes it again) */
+        struct Block {
+            StatementIndex body;
+            bool templated;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -342,6 +348,9 @@ struct Storage {
             Unresolved unresolved;
             ScopedName scoped;
             ParameterValue parameter;
+            Block block;
+            /* LabelAddress */
+            LabelIndex label;
             Requirements requires_;
             Required requirement;
             Sequenced sequenced;
@@ -504,7 +513,6 @@ struct Storage {
            after it; none: not met yet */
         Optional<ScopeIndex> scope;
         Optional<DeclarationIndex> before;
-        bool used = false;
         bool address_taken = false;
     };
     struct NamespaceRecord {

@@ -163,6 +163,10 @@ class Context : public Diagnostics
     {
         return {storage, index};
     }
+    Label label(LabelIndex index) const
+    {
+        return {storage, index};
+    }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const
     {
@@ -223,11 +227,11 @@ class Context : public Diagnostics
     /* [stmt.label]: the label of this name visible here, if one is
        declared or used in the function so far; one made, of the function
        or (`local`, [ext:gnu_local_labels]) of this block; its labeled
-       statement met, here; named by a goto or, its address taken, && */
+       statement met, here; its address taken by && */
     Optional<Label> find_label(Name name) const;
     Label make_label(Name name, Location at, bool local);
     void place_label(Label label, Location at);
-    void use_label(Label label, bool address);
+    void take_address(Label label);
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when

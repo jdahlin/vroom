@@ -68,6 +68,51 @@ static bool default_construction_throws(Class c)
     return throwing != 0;
 }
 
+/* of a statement expression's statements, those of its expressions (its
+   variables' destructors do not throw, [except.spec]/8, nor their implicit
+   constructors: a variable without an initializer) */
+struct StatementEffects {
+    OperandEffects found;
+    void add(Optional<Expression> e)
+    {
+        if (e)
+            found.add(effects(*e));
+    }
+    void operator()(Statement s)
+    {
+        switch (s.kind()) {
+        case StatementKind::Return:
+        case StatementKind::Expression:
+        case StatementKind::ComputedGoto:
+            add(s.operand());
+            break;
+        case StatementKind::Declaration:
+            for (Variable v : s.variables())
+                add(v.initializer());
+            break;
+        case StatementKind::If:
+            add(s.condition());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            break;
+        case StatementKind::While:
+        case StatementKind::Do:
+        case StatementKind::For:
+        case StatementKind::Switch:
+            add(s.loop_condition());
+            add(s.increment());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            if (auto declared = s.condition_declaration())
+                (*this)(*declared);
+            break;
+        default:
+            break;
+        }
+        each_substatement(s, *this);
+    }
+};
+
 static OperandEffects effects(Expression e)
 {
     OperandEffects found;
@@ -107,6 +152,13 @@ static OperandEffects effects(Expression e)
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
+    case ExpressionKind::LabelAddress:
+        return found;
+    case ExpressionKind::StatementExpression: {
+        StatementEffects statements;
+        statements(e.body());
+        return statements.found;
+    }
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
         found.throwing = default_construction_throws(*e.type().as_class());

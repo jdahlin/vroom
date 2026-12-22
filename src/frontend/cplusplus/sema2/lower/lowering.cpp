@@ -1049,7 +1049,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
        initialize */
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
-    case ExpressionKind::Aggregate: {
+    case ExpressionKind::Aggregate:
+    case ExpressionKind::StatementExpression: {
+        if (!e.type().as_class()) {
+            statement(e.body(), b);
+            return;
+        }
         Value object = temporary(e.type(), b);
         initialize_object(e, object, b);
         /* [class.temporary]/4: destroyed as the last step of the
@@ -1104,6 +1109,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+    case ExpressionKind::LabelAddress:
         return;
     }
 }
@@ -1552,6 +1558,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.const]/13: (an arithmetic one is folded above) */
     case ExpressionKind::Constant:
         return address_value(e.constant(), e.where(), b);
+    case ExpressionKind::StatementExpression:
+        return statement_expression(e, b);
+    case ExpressionKind::LabelAddress:
+        return b.symbol_address(label_symbol(e.label(), e.where()).reference());
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1981,6 +1991,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+    case ExpressionKind::StatementExpression:
+    case ExpressionKind::LabelAddress:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:

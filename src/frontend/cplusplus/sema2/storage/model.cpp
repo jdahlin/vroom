@@ -358,6 +358,10 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::VariableTemplateId:
     case ExpressionKind::Requires:
         return true;
+    /* (one of a template is made again by each instantiation, which has
+       its variables) */
+    case ExpressionKind::StatementExpression:
+        return home->expressions[slot].payload.block.templated;
     default:
         break;
     }
@@ -585,11 +589,6 @@ Optional<Scope> Label::scope() const
 DeclarationIndex Label::declared_before() const
 {
     return *home->labels[slot].before;
-}
-
-bool Label::is_used() const
-{
-    return home->labels[slot].used;
 }
 
 bool Label::address_taken() const
@@ -1056,6 +1055,19 @@ Optional<Expression> Expression::measured_operand() const
     if (!measured.of_expression)
         return none_value;
     return Expression(*home, measured.of.operand);
+}
+
+Statement Expression::body() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::StatementExpression)
+                       .block.body};
+}
+
+Label Expression::label() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::LabelAddress).label};
 }
 
 Type Expression::measured_type() const

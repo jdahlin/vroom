@@ -260,11 +260,9 @@ void Context::place_label(Label label, Location at)
     record.before = storage.declarations.next();
 }
 
-void Context::use_label(Label label, bool address)
+void Context::take_address(Label label)
 {
-    Storage::LabelRecord &record = storage.labels[label.index()];
-    record.used = true;
-    record.address_taken = record.address_taken || address;
+    storage.labels[label.index()].address_taken = true;
 }
 
 void Context::restrict_entry(ScopeEntry entry)

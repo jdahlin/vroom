@@ -75,6 +75,51 @@ Lowering::LoweredLabel &Lowering::lowered_label(Label label)
     return entry;
 }
 
+/* [ext:gnu_labels_as_values]: the symbol of `label`'s address, of this
+   copy of the function */
+Symbol Lowering::label_symbol(Label label, Location at)
+{
+    /* (the two symbols of a constructor or destructor are two copies here:
+       a static table would lead from one into the other) */
+    if (lowered && lowered->is_constructor())
+        refuse(at, "ext:gnu_labels_as_values",
+               "lowering a label's address in a constructor");
+    if (lowered && lowered->name().is_destructor())
+        refuse(at, "ext:gnu_labels_as_values",
+               "lowering a label's address in a destructor");
+    LoweredLabel &entry = lowered_label(label);
+    if (!entry.symbol) {
+        size_t length = 0;
+        const char *name = context.spelling(label.name(), &length);
+        entry.symbol = back_end.label(name, length);
+    }
+    return *entry.symbol;
+}
+
+/* [ext:gnu_statement_expressions]: the statements, then the last one's
+   value (of class type: the object `into`), and what the block made
+   destroyed after it */
+Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
+                                     Optional<Value> into)
+{
+    uint32_t mark = live.size();
+    Value result{};
+    Optional<Statement> last;
+    for (Statement s : e.body().statements()) {
+        if (last)
+            statement(*last, b);
+        last = s;
+    }
+    if (last && e.type().is_void())
+        statement(*last, b);
+    else if (last && into)
+        initialize_object(*last->operand(), *into, b);
+    else if (last)
+        result = expression(*last->operand(), b);
+    end_scope(mark, b);
+    return result;
+}
+
 /* [stmt.label]: the gotos before it that are still to reach it do; those
    after it go to its own block */
 void Lowering::place_label(Label label, FunctionBuilder &b)
@@ -97,6 +142,9 @@ void Lowering::place_label(Label label, FunctionBuilder &b)
     }
     pending_gotos.resize(kept);
     b.place(entry.at);
+    /* (its address may be taken before or after here, or by a table) */
+    if (label.address_taken())
+        b.named_label(entry.at, label_symbol(label, label.where()).reference());
 }
 
 /* [stmt.goto]; [stmt.jump]/2: "Transfer out of a loop, out of a block, or

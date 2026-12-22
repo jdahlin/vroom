@@ -125,6 +125,8 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::Comma:
         return discard(init.left()) &&
                initialize(place, type, init.right(), extend);
+    case ExpressionKind::StatementExpression:
+        return static_cast<bool>(statement_expression(init, place));
     case ExpressionKind::Conditional: {
         Evaluated condition = prvalue(init.condition());
         if (!condition)
