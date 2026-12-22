@@ -22,6 +22,10 @@ template <class T> int dotted(T t, T *p)
     return t.template add<1>(1) + p->template add<2>(1) + t.Inner::v +
            p->Inner::v + t.T::w + p->T::f() + t.template size<char>;
 }
+template <class T> int qualified_dependent(M m, T t)
+{
+    return m.M::template add<1>(t);
+}
 /* E7 */
 template <class T> int operators(T t, T *p)
 {
@@ -31,7 +35,13 @@ template <class T> int operators(T t, T *p)
 }
 /* E8 */
 template <class T> void destroy(T *p, T *q) { p->~T(); q->T::~T(); }
-template <class T> void scalar(T *p) { p->~T(); p->T::~T(); }
+typedef int Integer;
+template <class T> void scalar(T *p)
+{
+    p->~T();
+    p->T::~T();
+    p->Integer::~Integer();
+}
 /* E9, E10, E11 */
 template <class T> struct Base { int inherited = 9; template <int N> int g() { return N; } };
 template <class T> struct Derived : Base<T> {
@@ -55,6 +65,8 @@ int main()
     M m;
     if (dotted(m, &m) != (1 + 1 + 2) + (1 + 2 + 2) + 1 + 1 + 2 + 3 + 1)
         return 1;
+    if (qualified_dependent(m, 1) != 4)
+        return 7;
     if (operators(m, &m) != 3 + 40 + 1 + 6 + 7)
         return 2;
     alignas(D) unsigned char a[sizeof(D)], b[sizeof(D)];

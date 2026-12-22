@@ -94,8 +94,12 @@ DeclarationRules::member_region(NestedNameSpecifier written)
             }
         }
     if (named->dependent)
-        return context.not_yet(written, "temp.dep.type",
-                               "a nested-name-specifier naming a template");
+        return context.ill_formed(
+            written, "temp.res",
+            "nested name specifier '{}' for declaration does not refer into "
+            "a class, class template or class template partial "
+            "specialization",
+            *named->dependent);
     if (auto owner = named->region->owner(); owner && owner->as_class())
         context.nesting.member_defined = owner;
     return *named->region;

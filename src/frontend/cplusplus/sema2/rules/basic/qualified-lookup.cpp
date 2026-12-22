@@ -133,8 +133,12 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     if (!named)
         return named.failure();
     if (named->dependent)
-        return context.not_yet(written, "temp.dep.type",
-                               "a nested-name-specifier naming a template");
+        return context.ill_formed(
+            written, "temp.res",
+            "nested name specifier '{}' for declaration does not refer into "
+            "a class, class template or class template partial "
+            "specialization",
+            *named->dependent);
     return *named->region;
 }
 
@@ -285,11 +289,17 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             before.levels = WrittenQualifier::Unnamed;
             continue;
         }
-        if ((found->scope().is_template_parameters() && !found->as_class()) ||
-            found->as_template())
-            return context.not_yet(id, "temp.dep.type",
-                                   "a nested-name-specifier naming a "
-                                   "template");
+        /* [temp.names]: a template is named with its arguments */
+        if (found->as_template())
+            return context.ill_formed(id, "temp.names",
+                                      "use of class template '{}' requires "
+                                      "template arguments",
+                                      *found);
+        if (found->scope().is_template_parameters() && !found->as_class())
+            return context.ill_formed(id, "basic.lookup.qual",
+                                      "'{}' is not a class, namespace, or "
+                                      "enumeration",
+                                      *found);
         auto next = region_of(*found);
         /* clang: "'x' is not a class, namespace, or enumeration", a
            typedef-name's type after it, and where a variable or function

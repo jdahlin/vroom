@@ -168,6 +168,7 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     MemberLookup looked_up = *found;
     looked_up.specified = specified;
     looked_up.qualified = naming.has_value();
+    looked_up.naming = naming;
     looked_up.written_qualifier = levels;
     /* [temp.names]/5: "A name prefixed by the keyword template shall be a
        template-id or the name shall refer to a class template or an alias

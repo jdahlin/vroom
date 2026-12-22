@@ -412,24 +412,23 @@ ExpressionRules::function_call(PostfixOperationCall written)
         /* [temp.dep.expr]/3: ... as are a template-id's dependent
            arguments */
         Optional<Type> named;
+        Type qualifier = Type::placeholder();
+        if (member->naming)
+            qualifier = Type::of_class(*member->naming);
         if (member->specified && context.scope().is_templated()) {
             auto written_name = DeclarationRules(context).written_member_name(
-                Type::placeholder(),
-                syntax::unqualified_name(*member->specified));
+                qualifier, syntax::unqualified_name(*member->specified));
             if (!written_name)
                 return written_name.failure();
             named = *written_name;
             waits = waits || has_dependent_arguments(context, *written_name);
         }
         if (functions && waits) {
-            if (member->specified && member->qualified)
-                return context.not_yet(*member->specified, "temp.names",
-                                       "a qualified member template-id called "
-                                       "with type-dependent arguments");
             Type written_as = named.value_or(
-                context.dependent_name_type(Type::placeholder(), member->name));
-            Expression target = new (context) DependentMemberNode(
-                member->place, member->object, written_as, false);
+                context.dependent_name_type(qualifier, member->name));
+            Expression target = new (context)
+                DependentMemberNode(member->place, member->object, written_as,
+                                    false, member->written_qualifier);
             return dependent_call(context.location(written.node), target,
                                   arguments);
         }

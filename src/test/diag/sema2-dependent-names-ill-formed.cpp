@@ -26,3 +26,11 @@ template <class T> struct Shadow {
     template <class T> void f();
 };
 void twice() { auto l = []<class U, class U>() {}; }
+/* [temp.names], [temp.res]: a template before :: without arguments, a
+   dependent specifier where a class is needed */
+struct Holds {
+    template <class U> struct X { static int v(); };
+};
+int f = Holds::X::v();
+template <class T> void T::g() {}
+template <class T> int T::y = 1;

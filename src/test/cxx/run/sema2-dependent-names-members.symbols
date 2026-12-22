@@ -1,5 +1,6 @@
 _Z11unqualifiedI3TagEiT_ weak comdat
 _Z14declared_later3Tagi global
+_Z19qualified_dependentIiEi1MT_ weak comdat
 _Z6dottedI1MEiT_PS1_ weak comdat
 _Z6pickedILi4E3TagEiT0_ weak comdat
 _Z6scalarIiEvPT_ weak comdat

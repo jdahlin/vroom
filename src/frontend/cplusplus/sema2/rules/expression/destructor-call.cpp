@@ -101,17 +101,20 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
                 named = destroyed.unqualified();
         }
     }
-    if (name.qualifier && glvalue.type().is_scalar()) {
-        /* (a pseudo-destructor's I::~I names the scalar type twice) */
+    /* (a pseudo-destructor's I::~I names the scalar type twice, of an
+       object that is one or is still dependent) */
+    bool twice = false;
+    if (name.qualifier && name.type.is_identifier()) {
         ScratchFrame<SyntaxElement> levels(context.scratch);
         (void)syntax::nested_name_components(name.qualifier, &levels);
-        if (levels.size() != 1 || !name.type.is_identifier() ||
-            !levels[0].is_identifier() ||
-            !(context.name(levels[0]) == context.name(name.type)))
-            return context.not_yet(name.type, "basic.lookup.qual",
-                                   "a qualified pseudo-destructor of two "
-                                   "names");
-    } else if (name.qualifier) {
+        twice = levels.size() == 1 && levels[0].is_identifier() &&
+                context.name(levels[0]) == context.name(name.type);
+    }
+    bool scalar = glvalue.type().is_scalar();
+    if (name.qualifier && scalar && !twice)
+        return context.not_yet(name.type, "basic.lookup.qual",
+                               "a qualified pseudo-destructor of two names");
+    if (name.qualifier && !scalar && !(twice && glvalue.is_type_dependent())) {
         auto written_qualifier = qualifier(context, name.qualifier);
         if (!written_qualifier)
             return written_qualifier.failure();

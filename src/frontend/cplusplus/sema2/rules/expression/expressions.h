@@ -40,6 +40,8 @@ struct MemberLookup {
     /* [class.virtual]/15: named by a qualified-id, whose virtual function
        is called directly */
     bool qualified = false;
+    /* ... and the class that qualified-id names */
+    Optional<Class> naming;
     /* a dependent one's name as written, a DependentName type, and the
        names of its nested-name-specifier */
     Optional<Type> written;
