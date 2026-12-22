@@ -438,7 +438,7 @@ class Evaluator
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);
     bool store_lane(Expression at, ConstantAddress vector, VectorType type,
-                    uint32_t i, uint64_t stored);
+                    uint32_t i, ConstantValue stored);
     Evaluated vector_value(Expression e);
     bool vector_lanes(ConstantAddress place, VectorType type, Expression e,
                       bool &made);

@@ -336,6 +336,10 @@ class Lowering
     void wide_convert(codegen::gen::Value out, WideKind to,
                       codegen::gen::Value x, WideKind from,
                       codegen::gen::FunctionBuilder &b);
+    void wide_operation(Expression at, BinaryOperator op, bool is_signed,
+                        codegen::gen::Value out, codegen::gen::Value x,
+                        codegen::gen::Value y, WideKind kind,
+                        codegen::gen::FunctionBuilder &b);
     void wide_shift(codegen::gen::Value out, bool left, bool is_signed,
                     codegen::gen::Value x, codegen::gen::Value count,
                     codegen::gen::FunctionBuilder &b);

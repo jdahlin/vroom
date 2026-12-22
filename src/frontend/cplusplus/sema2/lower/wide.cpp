@@ -329,6 +329,15 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
         return;
     }
     Value y = wide_address(e.right(), b);
+    wide_operation(e, op, is_signed, out, x, y, wide_kind(e.type()), b);
+}
+
+/* [expr.add], [expr.mul], [expr.bit.and]...: x op y of the two objects as
+   the object at `out`; `at` is where a refusal is reported */
+void Lowering::wide_operation(Expression at, BinaryOperator op, bool is_signed,
+                              Value out, Value x, Value y, WideKind kind,
+                              FunctionBuilder &b)
+{
     if (op == BinaryOperator::Divide || op == BinaryOperator::Remainder) {
         Runtime helper = Runtime::Umodti3;
         if (op == BinaryOperator::Divide && is_signed)
@@ -340,7 +349,7 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
         std::array given = {
             WideOperand{.kind = WideKind::Signed128, .value = x},
             WideOperand{.kind = WideKind::Signed128, .value = y}};
-        wide_result(helper, {given.data(), 2}, out, wide_kind(e.type()), b);
+        wide_result(helper, {given.data(), 2}, out, kind, b);
         return;
     }
     auto apply = [&](Binary o, Value l, Value r) {
@@ -381,7 +390,7 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
         high = apply(Binary::Xor, xh, yh);
         break;
     default:
-        refuse(e.where(), "expr", "lowering this operator of an __int128");
+        refuse(at.where(), "expr", "lowering this operator of an __int128");
         return;
     }
     store_wide(out, low, high, false, b);

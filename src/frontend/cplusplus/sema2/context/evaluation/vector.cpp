@@ -27,7 +27,7 @@ Evaluated Evaluator::lane(Expression at, ConstantAddress vector,
 }
 
 bool Evaluator::store_lane(Expression at, ConstantAddress vector,
-                           VectorType type, uint32_t i, uint64_t stored)
+                           VectorType type, uint32_t i, ConstantValue stored)
 {
     if (is_bool_vector(type)) {
         Type byte = Type::fundamental(FundamentalType::UnsignedChar);
@@ -40,10 +40,12 @@ bool Evaluator::store_lane(Expression at, ConstantAddress vector,
             before = held.value;
         }
         return store(at, vector.moved(i / 8), byte,
-                     before | (stored & 1) << (i % 8));
+                     before | (stored.low & 1) << (i % 8));
     }
     auto size = static_cast<uint32_t>(context.layout(type.element())->size);
-    return store(at, vector.moved(i * size), type.element(), stored);
+    if (has_two_words(type.element().representation()))
+        high_half = stored.high;
+    return store(at, vector.moved(i * size), type.element(), stored.low);
 }
 
 /* the vector prvalue `e` as an object: its address */
@@ -79,7 +81,8 @@ bool Evaluator::vector_lanes(ConstantAddress place, VectorType type,
         uint32_t i = 0;
         for (Expression given : e.arguments()) {
             Evaluated made_ = prvalue(given);
-            if (!made_ || !store_lane(e, place, type, i++, made_.value))
+            if (!made_ ||
+                !store_lane(e, place, type, i++, held(made_, given.type())))
                 return false;
         }
         return true;
@@ -104,8 +107,9 @@ bool Evaluator::vector_conversion(ConstantAddress place, VectorType type,
     Expression operand = e.operand();
     if (e.conversion() == ConversionKind::VectorSplat) {
         Evaluated scalar = prvalue(operand);
+        ConstantValue splat = held(scalar, operand.type());
         for (uint32_t i = 0; scalar && i < type.lanes(); i++)
-            if (!store_lane(e, place, type, i, scalar.value))
+            if (!store_lane(e, place, type, i, splat))
                 return false;
         return scalar.known;
     }
@@ -128,30 +132,31 @@ bool Evaluator::vector_unary(ConstantAddress place, VectorType type,
         Evaluated x = lane(e, operand.address(), from, i);
         if (!x)
             return false;
-        uint64_t made = 0;
+        ConstantValue of_x = held(x, from.element());
+        ConstantValue made;
         if (e.unary_operator() == UnaryOperator::Not) {
             Evaluated is =
                 operated(e,
-                         context.binary_value(BinaryOperator::Equal,
-                                              ConstantValue::of(x.value),
+                         context.binary_value(BinaryOperator::Equal, of_x,
                                               element, {}, element),
                          {});
             if (!is)
                 return false;
-            made = uint64_t{0} - is.value;
+            made.low = made.high = uint64_t{0} - is.value;
         } else if (e.unary_operator() == UnaryOperator::Minus &&
                    from.element().is_integral()) {
             /* ([impl.clang]: the least value's negative wraps) */
-            made = context.integral_value(uint64_t{0} - x.value, element);
+            if (has_two_words(element))
+                made = ConstantValue::of_bits(0 - of_x.bits());
+            else
+                made.low =
+                    context.integral_value(uint64_t{0} - x.value, element);
         } else {
             Evaluated of = operated(
-                e,
-                context.unary_value(e.unary_operator(),
-                                    ConstantValue::of(x.value), element),
-                {});
+                e, context.unary_value(e.unary_operator(), of_x, element), {});
             if (!of)
                 return false;
-            made = of.value;
+            made = held(of, type.element());
         }
         if (!store_lane(e, place, type, i, made))
             return false;
@@ -177,24 +182,25 @@ bool Evaluator::vector_binary(ConstantAddress place, VectorType type,
         Evaluated x = lane(e, left.address(), *of_left, i);
         if (!x)
             return false;
+        ConstantValue of_x = held(x, of_left->element());
         Evaluated y = lane(e, right.address(), *of_right, i);
         if (!y)
             return false;
-        Evaluated made =
-            operated(e,
-                     context.binary_value(e.binary_operator(),
-                                          ConstantValue::of(x.value),
-                                          of_left->element().representation(),
-                                          ConstantValue::of(y.value),
-                                          of_right->element().representation()),
-                     ConstantValue::of(y.value));
+        ConstantValue of_y = held(y, of_right->element());
+        Evaluated made = operated(
+            e,
+            context.binary_value(e.binary_operator(), of_x,
+                                 of_left->element().representation(), of_y,
+                                 of_right->element().representation()),
+            of_y);
         if (!made)
             return false;
         /* ("a vector of 0 when a comparison is false, and -1 when it is
            true") */
+        ConstantValue stored = held(made, type.element());
         if (compares)
-            made.value = uint64_t{0} - made.value;
-        if (!store_lane(e, place, type, i, made.value))
+            stored.low = stored.high = uint64_t{0} - made.value;
+        if (!store_lane(e, place, type, i, stored))
             return false;
     }
     return true;
@@ -397,7 +403,8 @@ bool Evaluator::vector_operation(ConstantAddress place, VectorType type,
             return static_cast<bool>(violated(Violation::None, e));
         Evaluated x =
             lane(e, from[side], *of[side], static_cast<uint32_t>(index));
-        if (!x || !store_lane(e, place, type, to++, x.value))
+        if (!x ||
+            !store_lane(e, place, type, to++, held(x, of[side]->element())))
             return false;
     }
     if (moves)
@@ -407,29 +414,31 @@ bool Evaluator::vector_operation(ConstantAddress place, VectorType type,
         return static_cast<bool>(violated(Violation::None, e));
     for (uint32_t i = 0; i < type.lanes(); i++) {
         std::array<uint64_t, 3> given{};
+        ConstantValue first;
         for (uint32_t k = 0; k < operands; k++) {
             Evaluated x = lane(e, from[k], *of[k], i);
             if (!x)
                 return false;
             given[k] = x.value;
+            if (k == 0)
+                first = held(x, of[0]->element());
         }
         Evaluated made;
         if (op == VectorOperator::Logical)
             made = value(given[0] & 1);
         else if (op == VectorOperator::Convert)
-            made = operated(
-                e,
-                context.converted_value(ConstantValue::of(given[0]),
-                                        of[0]->element().representation(),
-                                        type.element().representation()),
-                ConstantValue::of(given[0]));
+            made = operated(e,
+                            context.converted_value(
+                                first, of[0]->element().representation(),
+                                type.element().representation()),
+                            first);
         else if (operands == 2 && !given[0] &&
                  (op == VectorOperator::LeadingZeros ||
                   op == VectorOperator::TrailingZeros))
             made = value(given[1]);
         else
             made = elementwise(e, type.element(), given[0], given[1], given[2]);
-        if (!made || !store_lane(e, place, type, i, made.value))
+        if (!made || !store_lane(e, place, type, i, held(made, type.element())))
             return false;
     }
     return true;

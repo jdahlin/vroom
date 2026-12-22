@@ -56,6 +56,8 @@ class VectorLowering
         bool packed = false;
         /* _Float16 or __bf16 lanes, held as their bits */
         WideKind half = WideKind::None;
+        /* [ext:gnu_int128] lanes of __int128, each an object of two words */
+        WideKind words = WideKind::None;
     };
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
@@ -79,6 +81,14 @@ class VectorLowering
     Value mask(Value truth, Scalar to);
     Value choose(Value first_wins, Value x, Value y);
 
+    Value lane_at(const Vector &x, uint64_t i);
+    void copy_lane(const Vector &out, uint64_t i, Value from);
+    /* every bit of lane i of `out` as the i64 0 or -1 */
+    void fill_lane(const Vector &out, uint64_t i, Value truth);
+    bool words_unary(Expression e, const Vector &out, const Vector &x);
+    bool words_binary(Expression e, const Vector &out, const Vector &x,
+                      const Vector &y);
+    bool words_convert(const Vector &out, const Vector &from, Expression e);
     bool list(Expression e, const Vector &out);
     bool splat(Expression e, const Vector &out);
     bool convert(const Vector &out, const Vector &from, Expression e);

@@ -90,8 +90,19 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         auto layout = context.layout(type);
         bool wide = back_end.target() == vir::Target::X8664linux && layout &&
                     (layout->size == 32 || layout->size == 64);
+        bool words = vector->element().is_int128();
+        /* (a class holding one is passed on arm64 by clang's rules for
+           i128, which are none of the AAPCS64's: not yet) */
+        if (words && back_end.target() != vir::Target::X8664linux)
+            return false;
+        /* (a larger one of __int128 puts its class in memory, as x87's long
+           double does) */
+        if (layout && words && layout->size > 16) {
+            out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+            return true;
+        }
         if (!layout || is_bool_vector(*vector) ||
-            (!scalar_of(vector->element()) &&
+            (!scalar_of(vector->element()) && !words &&
              !is_half(wide_kind(vector->element()))) ||
             (layout->size != 16 && layout->size != 8 && !wide))
             return false;
