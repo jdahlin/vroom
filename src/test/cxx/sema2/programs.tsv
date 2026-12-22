@@ -2762,7 +2762,7 @@ temp.alias-value-parameter-in-call	not-yet	temp.inst
 temp.alias.value-parameter-mangling	not-yet	expr.arith.conv
 temp.arg.default-sfinae	compiles
 temp.arg.explicit-in-function-type-argument	compiles
-temp.arg.explicit-member-template-id-uncalled	not-yet	temp.arg.explicit
+temp.arg.explicit-member-template-id-uncalled	compiles
 temp.arg.explicit-pack-not-last	compiles
 temp.arg.explicit-templates-of-two-namespaces	compiles
 temp.arg.explicit.first-pack	compiles

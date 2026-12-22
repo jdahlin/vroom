@@ -234,7 +234,7 @@ SemaCXX/PR68605.cpp	agree
 SemaCXX/PR68605.cpp#2	agree
 SemaCXX/PR68885.cpp	agree
 SemaCXX/PR86790.cpp	agree
-SemaCXX/PR98671.cpp	not-yet	expr.prim.id.qual
+SemaCXX/PR98671.cpp	not-yet	over.over
 SemaCXX/addr-label-in-coroutines.cpp	agree
 SemaCXX/aggregate-default-member-initializers.cpp	not-yet	ext:clang_source_location
 SemaCXX/aggregate-initialization.cpp	agree
@@ -498,7 +498,7 @@ SemaCXX/type-traits-unsatisfied-diags.cpp	not-parsed
 SemaCXX/type-traits.cpp	not-parsed
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-parsed
-SemaCXX/undefined-partial-specialization.cpp	not-yet	temp.dep.type
+SemaCXX/undefined-partial-specialization.cpp	agree
 SemaCXX/uninitialized.cpp	not-yet	ext:gnu_alignof_expression
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
 SemaCXX/using-if-exists.cpp	not-parsed
@@ -622,7 +622,7 @@ SemaTemplate/concepts-using-decl.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts.cpp	not-parsed
 SemaTemplate/constraints.cpp	agree
 SemaTemplate/constraints.cpp#2	agree
-SemaTemplate/ctad.cpp	not-yet	temp.dep.type
+SemaTemplate/ctad.cpp	not-yet	over.match.class.deduct
 SemaTemplate/cxx1z-fold-expressions.cpp	not-parsed
 SemaTemplate/cxx2a-constraint-caching.cpp	agree
 SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	temp.names
@@ -651,7 +651,7 @@ SemaTemplate/instantiate-static-local.cpp	not-yet	temp.arg.nontype
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
 SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
-SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep.type
+SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep
 SemaTemplate/nested-implicit-deduction-guides.cpp	agree
 SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	not-yet	expr.ref
@@ -770,7 +770,7 @@ src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	agree
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	agree
 src/test/cxx/sema/gram/deleted-move.cpp	agree
-src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
+src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	enum.udecl
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree

@@ -58,6 +58,12 @@ ExpressionRules::address_of_member(UnaryOperation written)
         auto type = DeclarationRules(context).conversion_type(conversion);
         if (!type)
             return type.failure();
+        /* [over.over]: beside a template that converts to it too, the
+           target chooses */
+        if (has_conversion_template(c))
+            return context.not_yet(identifier, "over.over",
+                                   "the address of a conversion function "
+                                   "beside conversion function templates");
         found = conversion_lookup(context.location(identifier), c, *type);
     } else {
         found = QualifiedNameRules(context).lookup(
@@ -79,6 +85,15 @@ ExpressionRules::address_of_member(UnaryOperation written)
     if (!set)
         return set.failure();
     return Optional<Expression>(*set);
+}
+
+bool ExpressionRules::has_conversion_template(Class c)
+{
+    bool found = false;
+    for (Declaration d :
+         context.lookup_in(c.members(), Name::conversion_function()))
+        found = found || d.as_template();
+    return found;
 }
 
 /* &C::m of what the lookup `found` in C; none when it is no non-static

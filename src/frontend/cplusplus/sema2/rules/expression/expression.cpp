@@ -630,32 +630,12 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             {.levels = static_cast<uint8_t>(names.size()),
              .global = levels.global});
     }
-    /* [class.conv.fct]: X::operator T, the conversion function of the
-       class to that type */
-    ConversionFunctionId conversion =
-        syntax::conversion_declarator_id(unqualified);
-    Optional<Class> converting;
-    if (conversion && named->region->kind() == QualifiedRegion::Kind::Class)
-        converting = named->region->owner()->as_class();
-    if (converting)
-        identifier = unqualified;
     if (!identifier)
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id of other than an identifier");
+    Name name = context.name(identifier);
     Optional<QualifiedRegion> region = named->region;
-    Name name = Name::conversion_function();
-    if (!converting)
-        name = context.name(identifier);
-    Analysed<LookupResult> found = LookupResult();
-    if (converting) {
-        auto type = DeclarationRules(context).conversion_type(conversion);
-        if (!type)
-            return type.failure();
-        found =
-            conversion_lookup(context.location(identifier), *converting, *type);
-    } else {
-        found = QualifiedNameRules(context).lookup(*region, name, identifier);
-    }
+    auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();
     /* [temp.dep.type]/9: a member class of a template that is only declared

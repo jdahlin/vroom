@@ -1680,6 +1680,11 @@ Substitution::scoped_member_address(Location at, Expression named)
     auto parts = member->named.as_dependent_name();
     if (member->waits || !member->of)
         return Optional<Expression>();
+    if (parts->name.is_conversion() &&
+        ExpressionRules(context).has_conversion_template(*member->of))
+        return context.not_yet(at, "over.over",
+                               "the address of a conversion function beside "
+                               "conversion function templates");
     /* &T::template f<args>: the address of the set ([over.over]/1) */
     if (parts->arguments && !parts->name.is_conversion()) {
         auto first = member->found.first()->as_template();

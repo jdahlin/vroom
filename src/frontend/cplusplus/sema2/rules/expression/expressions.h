@@ -769,6 +769,7 @@ class ExpressionRules
                   Optional<Type> conversion = none_value);
     /* the conversion function to `type` of the class of the object looked up
        in (E1.operator T) */
+    bool has_conversion_template(Class c);
     Analysed<LookupResult> conversion_lookup(Location at, Class c, Type type);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
