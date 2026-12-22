@@ -1001,8 +1001,18 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     case StandardKeyword::None:
         return literal(token);
     default:
-        return context.not_yet(token, "expr.prim", "this primary-expression");
+        break;
     }
+    /* [impl.gnu]: __null, an integer zero of the pointer's width and so
+       a null pointer constant */
+    if (context.spells(token, "__null")) {
+        FundamentalType type = FundamentalType::LongInt;
+        if (context.width(type) != 64)
+            type = FundamentalType::LongLongInt;
+        return new (context) LiteralExpression(token, Type::fundamental(type),
+                                               0, LiteralCategory::Integer);
+    }
+    return context.not_yet(token, "expr.prim", "this primary-expression");
 }
 
 } // namespace cplusplus::sema2
