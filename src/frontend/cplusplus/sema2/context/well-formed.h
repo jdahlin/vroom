@@ -1,0 +1,33 @@
+/*
+ * well-formed.h: an analysis tried for its answer alone: "the expression
+ * is well-formed" of [meta.unary.prop]/9, and whether a defaulted special
+ * member function's overload resolution finds a usable function
+ * ([class.copy.ctor]/10, [class.copy.assign]/7).
+ */
+#pragma once
+
+#include "context.h"
+#include "restore.h"
+
+namespace cplusplus::sema2
+{
+
+/* [meta.unary.prop]/9: "the expression is well-formed": none, when the
+   analysis of it reports an error; a refusal is no answer, and stays one */
+template <typename Analyse>
+Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
+{
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Diagnostics::Trap trap(context);
+    uint32_t refused = context.refusals();
+    Analysed<Expression> made = analyse();
+    bool failed = trap.sprung() && context.refusals() == refused;
+    trap.answered();
+    if (failed)
+        return Optional<Expression>(none_value);
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
+}
+
+} // namespace cplusplus::sema2

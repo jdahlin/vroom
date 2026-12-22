@@ -3,6 +3,9 @@
  * checked no access), with the friends of [class.friend].
  */
 #include "access.h"
+#include "../expression/expressions.h"
+#include "member-lookup.h"
+#include "special-members.h"
 
 #include <algorithm>
 
@@ -74,9 +77,17 @@ AccessRules::Site AccessRules::here() const
         if (context.access_as)
             function = context.access_as->as_function();
         return {.scope = context.access_from.value_or(context.scope()),
+                .instance = none_value,
                 .function = function};
     }
-    return {.scope = context.scope(), .function = context.enclosing_function()};
+    Site site{.scope = context.scope(),
+              .instance = none_value,
+              .function = context.enclosing_function()};
+    if (site.function)
+        site.instance = site.function->scope();
+    else if (auto class_ = context.enclosing_initializer_class())
+        site.instance = class_->members();
+    return site;
 }
 
 /* [temp.friend]/1: a friend template befriends its specializations */
@@ -101,12 +112,11 @@ static bool befriends(Class n, Declaration d)
    from the region of a class it befriends ([class.friend]/2) */
 bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
-    if (within_member_or_friend(r.scope, n))
-        return true;
     /* (an instantiated member's body is analysed in its template's scope,
        but the function is the specialization's) */
-    return r.function && (befriends(n, *r.function) ||
-                          within_member_or_friend(r.function->scope(), n));
+    return within_member_or_friend(r.scope, n) ||
+           within_member_or_friend(r.instance, n) ||
+           (r.function && befriends(n, *r.function));
 }
 
 bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n)
@@ -159,9 +169,8 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return true;
     if (access != MemberAccess::Protected)
         return false;
-    if (within_derived(r.scope, n, object))
-        return true;
-    return r.function && within_derived(r.function->scope(), n, object);
+    return within_derived(r.scope, n, object) ||
+           within_derived(r.instance, n, object);
 }
 
 /* [class.access.base]/4, [class.protected]/1: `from` is in a member of a
@@ -273,6 +282,35 @@ Checked AccessRules::accessible(Location at, Declaration member)
     return accessible(at, member, *owner);
 }
 
+Declaration AccessRules::introduced(Class naming, Declaration member)
+{
+    auto owner = member_class(member);
+    if (member.name().is_constructor() ||
+        (owner && Declaration(naming) == Declaration(*owner)))
+        return member;
+    Declaration target = member;
+    if (auto f = member.as_function())
+        if (auto made = f->specialization())
+            target = made->of();
+    auto looked_up = MemberLookupRules(context).lookup(naming, member.name(),
+                                                       member.where());
+    if (!looked_up)
+        return member;
+    LookupResult found = looked_up->found;
+    for (auto it = found.begin(); it != found.end(); ++it)
+        if (it.entry().is_using() && *it == target)
+            return it.entry().introduction();
+    return member;
+}
+
+Checked AccessRules::nameable(Location at, Declaration member, Class naming)
+{
+    if (named_accessible(here(), introduced(naming, member), naming,
+                         Optional<Class>()))
+        return done;
+    return accessible(at, member, naming);
+}
+
 /* [temp.friend]/1: `n` befriends a specialization of the function template
    `f` is the pattern of */
 static bool specialization_befriended(const Context &context, Class n,
@@ -308,8 +346,18 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
 
 Checked AccessRules::accessible(Location at, Declaration member, Class naming)
 {
-    MemberAccess declared = member.member_access();
-    Class owner = *member_class(member);
+    /* [namespace.udecl]/19: an inherited constructor is accessible where
+       the base class's own would be */
+    if (auto inheriting = member.as_function())
+        if (auto from = inheriting->inherited_from())
+            return accessible(at, *from, *from->object_class());
+    Declaration declaration = introduced(naming, member);
+    MemberAccess declared = declaration.member_access();
+    auto class_ = member_class(declaration);
+    /* (a namespace's enumerator, [enum.udecl], hidden by nothing) */
+    if (!class_)
+        return done;
+    Class owner = *class_;
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
         return done;
@@ -317,11 +365,10 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
-    Declaration target = LookupEntry(member).target();
-    auto function = target.as_function();
-    if (target.as_data_member() || (function && function->object_class()))
+    auto called = member.as_function();
+    if (member.as_data_member() || (called && called->object_class()))
         object = naming;
-    if (named_accessible(here(), member, naming, object))
+    if (named_accessible(here(), declaration, naming, object))
         return done;
     if (context.defer_access) {
         context.deferred_access.append(
@@ -355,8 +402,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
                 continue;
             Failed failed = context.ill_formed(
                 at, "class.protected", "'{}' is a protected member of '{}'",
-                member.name(), Declaration(owner));
-            context.note(member.where(),
+                declaration.name(), Declaration(owner));
+            context.note(declaration.where(),
                          "can only access this member on an object of type "
                          "'{}'",
                          Declaration(*p));
@@ -368,24 +415,42 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         effective = *access;
     /* (clang: a constructor is called, not named) */
     Optional<Failed> reported;
-    if (member.name().is_constructor())
+    if (declaration.name().is_constructor())
         reported = context.ill_formed(at, "class.access",
                                       "calling a {} constructor of class '{}'",
                                       spelled(effective), Declaration(owner));
     else
         reported = context.ill_formed(
-            at, "class.access", "'{}' is a {} member of '{}'", member.name(),
-            spelled(effective), Declaration(owner));
+            at, "class.access", "'{}' is a {} member of '{}'",
+            declaration.name(), spelled(effective), Declaration(owner));
     Failed failed = *reported;
     /* (clang's note: the member's own access when it is private in its
        class, else the inheritance that constrains it) */
     if (Declaration(naming) == Declaration(owner) ||
         declared == MemberAccess::Private) {
-        declared_here(member, declared);
+        declared_here(declaration, declared);
         return failed;
     }
     constrained_here(naming, owner);
-    context.note(member.where(), "member is declared here");
+    context.note(declaration.where(), "member is declared here");
+    return failed;
+}
+
+/* [class.pre]/2: "For purposes of access checking, the injected-class-name
+   is treated as if it were a public member name." */
+Checked AccessRules::injected_accessible(Location at, Class c, Class naming)
+{
+    if (Declaration(c) == Declaration(naming) ||
+        is_base_accessible(here(), naming, c))
+        return done;
+    MemberAccess effective = MemberAccess::Private;
+    if (auto invented = as_member_of(naming, c, MemberAccess::Public))
+        effective = *invented;
+    Failed failed = context.ill_formed(
+        at, "class.access", "'{}' is a {} member of '{}'",
+        Declaration(c).name(), spelled(effective), Declaration(c));
+    constrained_here(naming, c);
+    context.note(Declaration(c).where(), "member is declared here");
     return failed;
 }
 
@@ -426,13 +491,22 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
     Optional<Class> object;
     if (!base)
         object = owner;
-    return named_accessible({.scope = of.members(), .function = {}}, member,
-                            owner, object);
+    return named_accessible(
+        {.scope = of.members(), .instance = none_value, .function = {}}, member,
+        owner, object);
 }
 
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
+    if (!c.has_restricted_destructor())
+        return done;
+    if (destruction(context, c).subobject_deleted) {
+        Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
+                                           "attempt to use a deleted function");
+        SpecialMemberRules(context).deleted_destructor_because(c);
+        return failed;
+    }
     auto destructor = c.destructor();
     /* [class.protected]/1 does not apply to destructors of base class
        subobjects: no object expression names them */
@@ -449,6 +523,11 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     case Destroyed::Variable:
         failed = context.ill_formed(at, "class.dtor",
                                     "variable of type '{}' has {} destructor",
+                                    Declaration(c), spelled_access);
+        break;
+    case Destroyed::Temporary:
+        failed = context.ill_formed(at, "class.temporary",
+                                    "temporary of type '{}' has {} destructor",
                                     Declaration(c), spelled_access);
         break;
     case Destroyed::Field:
@@ -488,6 +567,12 @@ Checked AccessRules::accessible_found(SyntaxElement at,
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
         return done;
+    auto naming = found.naming();
+    if (found.is_injected())
+        return injected_accessible(context.location(at),
+                                   *entry->target().as_class(), *naming);
+    if (naming)
+        return accessible(at, entry->target(), *naming);
     return accessible(at, *entry);
 }
 

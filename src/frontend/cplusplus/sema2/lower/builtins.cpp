@@ -718,7 +718,13 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
                .size = size,
                .align = size};
     }
-    Value list = expression(*e.arguments().begin(), b);
+    /* (a list of class type is given by reference) */
+    Expression given = *e.arguments().begin();
+    Value list;
+    if (given.is_prvalue())
+        list = expression(given, b);
+    else
+        list = address(given, b);
     Value at = b.next_argument(list, how);
     if (!at) {
         refuse(e.where(), "abi:calls", "lowering a va_arg on this target");
@@ -836,7 +842,11 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                    "lowering a builtin of this type");
             return none;
         }
-        Value value = expression(argument, b);
+        Value value;
+        if (argument.is_prvalue())
+            value = expression(argument, b);
+        else
+            value = address(argument, b);
         values.append(value);
         if (count < operands.size())
             operands[count++] = {.value = value,

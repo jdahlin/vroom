@@ -169,13 +169,9 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
             return extended_address(e.operand(), b);
         if (e.conversion() != ConversionKind::DerivedToBase)
             break;
-        return element_address(extended_address(e.operand(), b),
-                               e.operand()
-                                   .type()
-                                   .as_class()
-                                   ->find_base(*e.type().as_class())
-                                   .first_offset,
-                               b);
+        return base_address(extended_address(e.operand(), b),
+                            *e.operand().type().as_class(),
+                            *e.type().as_class(), b);
     case ExpressionKind::Member:
         if (e.accessed_member().type().as_reference())
             break;

@@ -36,7 +36,11 @@ Evaluated Evaluator::make(Location at, Type type,
     } else {
         auto layout = context.layout(type);
         auto counted = union_objects(type);
-        if (!layout || !counted || layout->size > object_size_limit)
+        /* (no constexpr constructor makes one with a virtual base:
+           [dcl.constexpr]/4) */
+        auto c = innermost_element(type).as_class();
+        if (!layout || !counted || (c && c->has_virtual_bases()) ||
+            layout->size > object_size_limit)
             return unsupported(at, "expr.const", "an object of this type");
         size = layout->size;
         unions = *counted;

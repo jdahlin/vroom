@@ -4,6 +4,8 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../class/access.h"
+#include "../class/special-members.h"
 #include "best-choice.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
@@ -42,12 +44,16 @@ Optional<Expression> OverloadResolution::object_of(const Candidate &c) const
 
 void OverloadResolution::consider(Function candidate)
 {
-    candidates.append(Candidate{.function = candidate});
+    consider(Candidate{.function = candidate});
 }
 
 void OverloadResolution::consider(Candidate candidate)
 {
-    candidates.append(candidate);
+    /* [over.match.funcs]/8: "A defaulted move special member function that
+       is defined as deleted is excluded from the set of candidate functions
+       in all contexts." */
+    if (!candidate.function.is_ignored())
+        candidates.append(candidate);
 }
 
 bool OverloadResolution::takes_the_arguments() const
@@ -242,7 +248,7 @@ void OverloadResolution::conversion_note(
 
 /* [expr.ass]/1: = and the compound assignment operators (clang names the
    operator when none is viable) */
-bool OverloadResolution::is_assignment_operator(PreprocessingOpOrPunc op)
+bool is_assignment_operator(PreprocessingOpOrPunc op)
 {
     switch (op) {
     case PreprocessingOpOrPunc::Equal:
@@ -317,6 +323,38 @@ bool OverloadResolution::has_sequences(
     return true;
 }
 
+/* /2.7: "F1 is a constructor for a class D, F2 is a constructor for a base
+   class B of D, and for all arguments the corresponding parameters of F1 and
+   F2 have the same type": 1; F2 of F1: -1; 0: neither */
+int OverloadResolution::inherited_order(Function f1, Function f2) const
+{
+    if (!f1.is_constructor() || !f2.is_constructor())
+        return 0;
+    while (auto from = f1.inherited_from())
+        f1 = *from;
+    while (auto from = f2.inherited_from())
+        f2 = *from;
+    Class d = *f1.object_class();
+    Class b = *f2.object_class();
+    int order = 0;
+    if (d.derives_from(b))
+        order = 1;
+    else if (b.derives_from(d))
+        order = -1;
+    ParameterList parameters = f2.parameters();
+    auto other = parameters.begin();
+    uint32_t argument = 0;
+    for (Parameter parameter : f1.parameters()) {
+        if (argument == arguments.size() || argument == parameters.size())
+            break;
+        if (!(parameter.type == (*other).type))
+            return 0;
+        ++other;
+        argument++;
+    }
+    return order;
+}
+
 /* [over.match.best]/2: "a viable function F1 is defined to be a better
    function than another viable function F2 if for all arguments i,
    ICSi(F1) is not a worse conversion sequence than ICSi(F2), and then
@@ -364,6 +402,8 @@ bool OverloadResolution::better(
         if (templates.more_specialized(*t2, *t1, arguments.size(), reversed))
             return false;
     }
+    if (int c = inherited_order(first.function, second.function))
+        return c > 0;
     /* /2.8: "F2 is a rewritten candidate ([over.match.oper]) and F1 is
        not"; /2.9: "F1 and F2 are rewritten candidates, and F2 is a
        synthesized candidate with reversed order of parameters and F1 is
@@ -502,6 +542,18 @@ Failed OverloadResolution::object_not_bound(Function f)
 Failed OverloadResolution::deleted_chosen(
     Function chosen, const ScratchFrame<ConversionSequence> &sequences)
 {
+    context.deleted_chosen();
+    /* (a defaulted copy or move member: clang says which) */
+    if (chosen.is_defaulted() && SpecialMemberRules::is_copy_member(chosen))
+        return SpecialMemberRules(context).deleted_used(at, chosen);
+    if (chosen.is_constructor()) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'",
+            Declaration(*chosen.object_class()));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
     const char *message = "call to deleted function '{}'";
     if (object)
         message = "call to deleted member function '{}'";
@@ -582,31 +634,72 @@ Analysed<Function> OverloadResolution::best_viable_function(
 Analysed<Optional<Function>>
 OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
 {
-    auto chosen = choose(sequences);
-    if (!chosen || !*chosen)
-        return chosen;
+    auto found = choose(sequences);
+    if (!found || !*found)
+        return found;
+    Function chosen = **found;
+    /* [impl.sema2]: what a defaulted member is was refused */
+    if (chosen.is_refused())
+        return context.refused_quietly();
+    /* (a comparison's body is defined with its class) */
+    if (SpecialMemberRules::is_copy_member(chosen) && chosen.is_defaulted())
+        if (Checked defined =
+                SpecialMemberRules(context).define_defaulted(chosen);
+            !defined)
+            return defined.failure();
+    if (chosen.inherited_from())
+        if (Checked defined =
+                SpecialMemberRules(context).define_inherited(chosen);
+            !defined)
+            return defined.failure();
+    SpecialMemberRules(context).prepare_calls(chosen);
+    /* [class.dtor]/15: the result object, a temporary, and the parameters
+       are destroyed */
+    if (!context.unevaluated) {
+        AccessRules access(context);
+        if (auto c = chosen.return_type().as_class())
+            if (Checked checked = access.destructor_accessible(
+                    at, *c, AccessRules::Destroyed::Temporary);
+                !checked)
+                return checked.failure();
+        for (Parameter parameter : chosen.parameters())
+            if (auto c = parameter.type.as_class())
+                if (Checked checked = access.destructor_accessible(
+                        at, *c, AccessRules::Destroyed::Variable);
+                    !checked)
+                    return checked.failure();
+    }
+    /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
+       the one constant evaluation runs) */
+    /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
+    if (context.unevaluated && chosen.constexpr_kind() == ConstexprKind::None &&
+        !chosen.has_undeduced_return())
+        return found;
+    /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
+       virtual call (one of a qualified-id defines it itself) */
+    if (chosen.is_pure())
+        return found;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    bool first = (*chosen)->instantiation() == Instantiation::NotBegun;
-    if (Checked defined = TemplateRules(context).function_named(**chosen);
+    bool first = chosen.instantiation() == Instantiation::NotBegun;
+    if (Checked defined = TemplateRules(context).function_named(chosen);
         !defined) {
         if (defined.failure().why != Failure::Diagnosed)
             return defined.failure();
-        if (first && (*chosen)->specialization())
+        if (first && chosen.specialization())
             context.note(at,
                          "in instantiation of function template "
                          "specialization '{}' requested here",
-                         Declaration(**chosen));
+                         Declaration(chosen));
         else if (first)
             context.note(at,
                          "in instantiation of member function '{}' requested "
                          "here",
-                         Declaration(**chosen));
+                         Declaration(chosen));
     }
-    if (Checked deduced =
-            DeclarationRules(context).return_deduced(at, **chosen);
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
-    return chosen;
+    return found;
 }
 
 Analysed<bool> OverloadResolution::built_in_is_better(

@@ -7,6 +7,7 @@
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
+#include "../expression/literal-type.h"
 
 namespace cplusplus::sema2
 {
@@ -32,6 +33,18 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     for (Declaration member : block.members_after(before))
         if (auto variable = member.as_variable())
             declared.append(*variable);
+    /* [dcl.constexpr]/3: the function-body shall not enclose "a definition
+       of a variable of non-literal type" (clang's words) */
+    auto function = context.enclosing_function();
+    if (function && function->constexpr_kind() != ConstexprKind::None &&
+        !function->is_templated())
+        for (Variable variable : declared)
+            if (!variable.type().is_dependent() && !is_literal(variable.type()))
+                return context.ill_formed(
+                    variable.where(), "dcl.constexpr",
+                    "variable of non-literal type '{}' cannot be defined in "
+                    "a constexpr function before C++23",
+                    variable.type());
     return new (context) DeclarationNode(context.location(written), declared);
 }
 

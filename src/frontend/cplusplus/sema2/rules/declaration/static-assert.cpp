@@ -127,10 +127,16 @@ DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
     auto kept = static_assert_kept(written);
     if (!kept)
         return kept.failure();
-    if (*kept)
+    /* [temp.res]/8: in a class template, for each specialization */
+    if (*kept && context.scope().kind() == ScopeKind::Class)
+        context.keep_static_assert(
+            context.location(written),
+            {.condition = **kept,
+             .written = SyntaxRef(written).index().index()});
+    else if (*kept)
         return context.not_yet(written, "temp.res",
                                "a value-dependent static_assert outside a "
-                               "function's body");
+                               "class or a function's body");
     return done;
 }
 

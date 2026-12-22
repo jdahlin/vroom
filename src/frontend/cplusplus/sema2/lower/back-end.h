@@ -151,11 +151,12 @@ class BackEnd
                   CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
-       needs it, one kept ([abi:vague]) */
+       needs it, one kept ([abi:vague]); `kept`: also when nothing here
+       refers to it */
     Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
-                        ObjectLinkage linkage);
+                        ObjectLinkage linkage, bool kept = false);
     /* a variable of `size` bytes initialized with `bytes` and the addresses
        in `relocations` */
     Symbol defined_contents(const char *name, size_t length,

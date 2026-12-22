@@ -167,6 +167,8 @@ struct DeclSpecifiers {
    and final ([class.mem]/1) */
 struct VirtualSpecifiers {
     SyntaxElement virtual_, override_, final_;
+    /* [class.mem]/1: pure-specifier */
+    SyntaxElement pure;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -214,6 +216,8 @@ struct DeferredDefault {
     SyntaxElement initializer;
 };
 
+class Substitution;
+
 /* [stmt.ranged]/1: what a for-range-declaration declares */
 struct RangeDeclaration {
     SyntaxElement id;
@@ -238,6 +242,16 @@ struct NamedDeclaration {
 class DeclarationRules
 {
   public:
+    /* [class.virtual] of a class template specialization's member function,
+       as `pattern` is declared */
+    /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
+       a function being defined is abstract */
+    static Checked signature_not_abstract(Context &context, Function function);
+    static Checked instantiated_virtual_function(Context &context, Function f,
+                                                 Class of, Function pattern);
+    /* [temp.inst]/3: a class template's member enumeration, instantiated */
+    Checked instantiated_enumeration(Substitution &substitution,
+                                     Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
        scope */
     Analysed<Variable> condition_variable(ConditionDeclaration written);
@@ -304,6 +318,15 @@ class DeclarationRules
     Checked using_declaration(UsingDeclaration written);
     Checked using_directive(UsingDirective written);
     Checked namespace_alias_definition(NamespaceAliasDefinition written);
+    /* ... in a member-specification */
+    Checked member_using_declaration(UsingDeclaration written,
+                                     MemberAccessGiven access);
+    /* [temp.inst]/3: `member`, a using-declarator of the pattern, of the
+       base class `base` of `made`, whose scope is current */
+    Checked instantiated_using(Class made, Declaration member, Class base);
+    /* [namespace.udecl]/14: a base's function template that `t`, just
+       declared in this class, is equivalent to is hidden */
+    Checked hide_equivalent_templates(Location at, Template t);
     Checked using_enum_declaration(UsingEnumDeclaration written,
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
@@ -508,6 +531,7 @@ class DeclarationRules
        initialized, never consteval */
     Checked constexpr_variable(SyntaxElement id, Type type,
                                ConstexprSpecifier constexpr_, bool initialized);
+    Analysed<Variable> destroyed(SyntaxElement id, Variable defined);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
@@ -688,7 +712,14 @@ class DeclarationRules
     Checked explicitly_instantiated_member(Variable v, bool definition);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);
-    Checked introduce(SyntaxElement id, Declaration target);
+    Checked member_using_declarator(UsingDeclarator written,
+                                    MemberAccessGiven access);
+    /* the members `name` of `base`, a base class of the class whose scope is
+       current, introduced in it */
+    Checked introduce_members(Location at, Class base, Name name,
+                              bool typename_, MemberAccessGiven access);
+    /* (none: it was there already) */
+    Analysed<Optional<Declaration>> introduce(Location id, Declaration target);
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
     Checked partial_class_specialization(
         syntax::ClassSpecifier written, SimpleTemplateId id,
@@ -753,6 +784,9 @@ class DeclarationRules
        one it overrides, and their rules */
     Checked virtual_function(SyntaxElement id, Function f, Class of,
                              VirtualSpecifiers virtuals);
+    /* ... of a function that overrides those of the bases of `of`: what
+       it must be to override each */
+    static Checked overrides(Context &context, Function f, Class of);
     /* [class.mem]/1: a virt-specifier-seq's override and final */
     void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
@@ -784,7 +818,7 @@ class DeclarationRules
        accessible */
     Checked subobject_destructors(Class c);
     Checked base_clause(Class derived, BaseClause written);
-    Analysed<Class> base_class(const syntax::BaseSpecifierParts &parts);
+    Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags);
     Checked default_member_initializer(Class of,
@@ -893,6 +927,9 @@ class DeclarationRules
     /* [class.ctor]/1: the declarator being analysed declares a
        constructor: its declarator-id names the constructors */
     bool constructor_declarator = false;
+    /* where the function being defined outside its class is (none: where it
+       is declared) */
+    Optional<Location> definition_at;
     /* [temp.explicit]/4: an explicit instantiation's declaration, whose
        elaborated-type-specifier or declarator-id may be a
        simple-template-id */
@@ -910,6 +947,9 @@ class DeclarationRules
        qualified-id whose last name is): the declarator `meaning` declared
        in the current scope declares a constructor */
     bool names_constructor(const DeclaratorMeaning &meaning);
+    Analysed<Function>
+    defaulted_after_declaration(syntax::FunctionBody written, Function function,
+                                FunctionParameters parameters);
     /* [class.base.init]: a constructor's ctor-initializer, if written */
     Checked ctor_initializer(Function constructor, CtorInitializer written);
     Analysed<Declaration>

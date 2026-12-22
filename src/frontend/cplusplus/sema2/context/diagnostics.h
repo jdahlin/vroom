@@ -123,6 +123,12 @@ class Diagnostics : public SourceReader
     {
         return trapping > 0;
     }
+    /* the error reported next is that a deleted function was chosen */
+    void deleted_chosen()
+    {
+        deleted_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
@@ -152,6 +158,18 @@ class Diagnostics : public SourceReader
         bool sprung() const
         {
             return d.trapped_count != before;
+        }
+        /* its last error was that overload resolution chose a deleted
+           function, not one inside a trap in it */
+        bool chose_deleted() const
+        {
+            return sprung() && d.deleted_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
+        }
+        /* its errors were an answer: an enclosing trap does not see them */
+        void answered()
+        {
+            d.trapped_count = before;
         }
 
       private:
@@ -213,6 +231,8 @@ class Diagnostics : public SourceReader
     int errfd;
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;
+    uint32_t deleted_error = 0;
+    uint32_t deleted_depth = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;
 };

@@ -188,6 +188,13 @@ char *run_directory(const Run &r)
     return directory;
 }
 
+bool includes_itself(const char *path)
+{
+    size_t n = 0;
+    char *text = file_text(path, &n);
+    return text && strstr(text, "#include __FILE__");
+}
+
 void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
@@ -280,9 +287,12 @@ void run_one(Run &r)
             break;
         line = next + 1;
     }
-    bool same = lines.n == r.errors.n;
-    for (int i = 0; same && i < lines.n; i++)
-        same = contains(r.errors, lines.v[i]);
+    /* (the record has the errors of the main file alone: those of the copies
+       a file includes of itself have its name here) */
+    bool same = lines.n == r.errors.n ||
+                (lines.n > r.errors.n && includes_itself(r.path));
+    for (int i = 0; same && i < r.errors.n; i++)
+        same = contains(lines, r.errors.v[i]);
     if (same) {
         r.outcome = Outcome::Agree;
         return;

@@ -1,12 +1,17 @@
 /*
- * [class.virtual]: a polymorphic class's virtual table and type_info
- * object as the Itanium ABI lays them out, the virtual table pointer its
- * constructors and destructor store, the deleting destructor and the
- * dispatch of a call of a virtual function.
+ * virtual-tables.cpp: [class.virtual], [class.mi]: a dynamic class's
+ * virtual tables, VTT and type_info object as the Itanium ABI lays them
+ * out (vtable-layout.h says what each holds), the virtual table pointers
+ * its constructors and destructor store, and the dispatch of a call of a
+ * virtual function.
  */
 
 #include "lowering.h"
 #include "linkage.h"
+
+#include <array>
+#include <string.h>
+#include <ranges>
 
 #include "../model/class.h"
 #include "mangling.h"
@@ -15,13 +20,9 @@ namespace cplusplus::sema2
 {
 
 using codegen::gen::FunctionBuilder;
+using codegen::gen::Passing;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
-
-/* [abi:vtable-components]: the offset to top and the typeinfo pointer
-   come before the virtual function pointers, which the virtual table
-   pointer addresses */
-static constexpr int64_t address_point = 16;
 
 Lowering::ClassSymbols &Lowering::symbols_of(Class c)
 {
@@ -32,19 +33,54 @@ Lowering::ClassSymbols &Lowering::symbols_of(Class c)
     return class_symbols[class_symbols.size() - 1];
 }
 
+/* [temp.inst]: `c` is made from a template: a specialization, or a class
+   within one; what its explicit instantiation says of it */
+static bool instantiated(Class c, Explicitly &how)
+{
+    for (Optional<Declaration> d = c; d;) {
+        auto of = d->as_class();
+        if (of && of->specialization()) {
+            how = of->explicitly();
+            return how != Explicitly::Specialized;
+        }
+        Optional<Scope> around = d->scope();
+        d = around->owner();
+    }
+    return false;
+}
+
 /* [abi:vague-vtable]: the key function, "the first non-pure virtual
    function that is not inline at the point of class definition" (a
-   function sema2 sees defined inline anywhere counts as inline) */
+   function sema2 sees defined inline anywhere counts as inline); an
+   instantiation has none */
 Optional<Function> Lowering::key_function(Class c)
 {
-    if (!c.is_polymorphic())
+    Explicitly how = Explicitly::No;
+    if (!c.is_polymorphic() || instantiated(c, how))
         return {};
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (f && f->is_virtual() && !f->is_inline())
+        if (f && f->is_virtual() && !f->is_inline() && !f->is_pure() &&
+            f->constexpr_kind() == ConstexprKind::None)
             return f;
     }
     return {};
+}
+
+/* where the class's virtual tables and type_info are: in another unit (its
+   key function's, or of an explicit instantiation declaration,
+   [temp.explicit]/10), in this one alone, or in each that uses them */
+Lowering::TableHome Lowering::table_home(Class c)
+{
+    Explicitly how = Explicitly::No;
+    if (instantiated(c, how) && how == Explicitly::InstantiatedElsewhere)
+        return TableHome::Elsewhere;
+    auto key = key_function(c);
+    if (!key)
+        return TableHome::Vague;
+    if (key->body())
+        return TableHome::Here;
+    return TableHome::Elsewhere;
 }
 
 static void put_address(OwnedArray<cc::RawRelocation> &relocations,
@@ -57,30 +93,79 @@ static void put_address(OwnedArray<cc::RawRelocation> &relocations,
                         .image_relative = false});
 }
 
-Symbol Lowering::base_destructor(Class c)
+/* a function of the C++ library's, by its symbol */
+Symbol Lowering::library_function(const char *name)
 {
-    if (auto declared = c.provided_destructor())
-        return function_symbol(*declared);
-    return implicit_member(c, true);
+    return back_end.declared_function(name, strlen(name));
 }
 
-/* [abi:vague-vtable]: of a class with a key function in the unit that
-   defines that; else in each unit that uses it */
-static ObjectLinkage table_linkage(Class c, Optional<Function> key)
+/* what the entry of a virtual table for a function holds the address of */
+Symbol Lowering::entry_symbol(const VtableComponent &entry)
+{
+    bool complete = entry.kind == VtableComponent::Kind::CompleteDestructor;
+    bool deleting = entry.kind == VtableComponent::Kind::DeletingDestructor;
+    if (entry.function && entry.function->is_pure())
+        return library_function("__cxa_pure_virtual");
+    if (entry.function && entry.function->is_deleted())
+        return library_function("__cxa_deleted_virtual");
+    if (entry.thunk.any())
+        return thunk_symbol(entry);
+    if (complete)
+        return destructor_symbol(*entry.of, true);
+    if (deleting)
+        return deleting_destructor(*entry.of);
+    return function_symbol(*entry.function);
+}
+
+ObjectLinkage Lowering::table_linkage(Class c, TableHome home)
 {
     if (has_local_symbol(c))
         return ObjectLinkage::Internal;
-    if (key)
-        return ObjectLinkage::External;
-    return ObjectLinkage::Vague;
+    if (home == TableHome::Vague)
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
 }
 
-/* [abi:vtable-components]: offset to top (0: a primary base's table is
-   the class's own), the typeinfo pointer, then one pointer per virtual
-   function: a destructor's complete object (D1, the base object one
-   here: no virtual bases) and deleting (D0) destructors.  [abi:vague-vtable]:
-   in the unit of the key function's definition, else in each unit that
-   uses it, one kept */
+/* the data of a virtual table group: a construction one when `asked` is
+   ([abi:vtable-ctor]) */
+Symbol Lowering::vtable_data(const VtableRequest &asked,
+                             const OwnedBuffer &name, TableHome home)
+{
+    VtableLayout layout(asked);
+    uint32_t size = 8 * layout.components.size();
+    OwnedArray<uint8_t> bytes;
+    bytes.resize_zeroed(size);
+    OwnedArray<cc::RawRelocation> relocations;
+    uint32_t offset = 0;
+    for (const VtableComponent &entry : layout.components) {
+        switch (entry.kind) {
+        case VtableComponent::Kind::Offset:
+            for (uint32_t i = 0; i < 8; i++)
+                bytes[offset + i] = static_cast<uint8_t>(
+                    static_cast<uint64_t>(entry.offset) >> (8 * i));
+            break;
+        case VtableComponent::Kind::Typeinfo:
+            /* (-fno-rtti: a null typeinfo pointer) */
+            if (back_end.rtti())
+                put_address(relocations, offset, typeinfo_symbol(asked.of), 0);
+            break;
+        case VtableComponent::Kind::Unused:
+            break;
+        default:
+            put_address(relocations, offset, entry_symbol(entry), 0);
+            break;
+        }
+        offset += 8;
+    }
+    return back_end.defined_data(name.data(), name.size(), bytes.data(), size,
+                                 8,
+                                 CheckedSpan<const cc::RawRelocation>(
+                                     relocations.data(), relocations.size()),
+                                 table_linkage(asked.of, home));
+}
+
+/* [abi:vague-vtable]: in the unit of the key function's definition, else
+   in each unit that uses it, one kept */
 Symbol Lowering::vtable_symbol(Class c)
 {
     if (auto made = symbols_of(c).vtable)
@@ -88,56 +173,134 @@ Symbol Lowering::vtable_symbol(Class c)
     OwnedBuffer name;
     Mangler(context, name.get())
         .special_symbol(itanium::Terminal::TVVirtualTable, c);
-    auto key = key_function(c);
-    uint32_t slots = c.vtable_functions();
-    uint32_t size = static_cast<uint32_t>(address_point) + 8 * slots;
-    if (key && !key->body()) {
+    TableHome home = table_home(c);
+    VtableRequest asked{.of = c, .within = c, .at = 0, .is_virtual = false};
+    if (home == TableHome::Elsewhere) {
+        uint32_t size = 8 * VtableLayout(asked).components.size();
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
         symbols_of(c).vtable = declared;
         return declared;
     }
-    /* (made before its contents: a virtual function's body may store
-       this table's address) */
+    Symbol made = vtable_data(asked, name, home);
+    symbols_of(c).vtable = made;
+    /* ([impl.clang]: defined together) */
+    if (c.has_virtual_bases())
+        (void)vtt_symbol(c);
+    return made;
+}
+
+/* [abi:vtable-ctor-vtt]: the VTT, where the class's virtual tables are */
+Symbol Lowering::vtt_symbol(Class c)
+{
+    /* (defines the VTT with it) */
+    (void)vtable_symbol(c);
+    if (auto made = symbols_of(c).vtt)
+        return *made;
+    OwnedBuffer name;
+    Mangler(context, name.get()).special_symbol(itanium::Terminal::TTVtt, c);
+    TableHome home = table_home(c);
+    VttLayout layout(c);
+    uint32_t size = 8 * layout.entries.size();
+    if (home == TableHome::Elsewhere) {
+        Symbol declared =
+            back_end.declared_bytes(name.data(), name.size(), size, 8);
+        symbols_of(c).vtt = declared;
+        return declared;
+    }
+    OwnedArray<Symbol> tables;
+    for (const VtableRequest &asked : layout.tables) {
+        if (!asked.construction()) {
+            tables.append(vtable_symbol(c));
+            continue;
+        }
+        OwnedBuffer table;
+        Mangler(context, table.get())
+            .construction_vtable_symbol(c, asked.at, asked.of);
+        tables.append(vtable_data(asked, table, home));
+    }
     OwnedArray<uint8_t> bytes;
     bytes.resize_zeroed(size);
     OwnedArray<cc::RawRelocation> relocations;
-    /* (-fno-rtti: a null typeinfo pointer) */
-    if (back_end.rtti())
-        put_address(relocations, 8, typeinfo_symbol(c), 0);
-    for (uint32_t slot = 0; slot < slots; slot++) {
-        uint32_t offset = static_cast<uint32_t>(address_point) + 8 * slot;
-        auto f = c.overrider(slot);
-        if (!f) {
-            refuse(c.where(), "class.virtual",
-                   "lowering a virtual table without a final overrider");
-            break;
-        }
-        if (!f->name().is_destructor()) {
-            put_address(relocations, offset, function_symbol(*f), 0);
-            continue;
-        }
-        /* (a destructor's two slots; an implicitly-declared destructor
-           is virtual too, [class.dtor]/12) */
-        put_address(relocations, offset, base_destructor(c), 0);
-        put_address(relocations, offset + 8, deleting_destructor(c), 0);
-        slot++;
+    uint32_t offset = 0;
+    for (const VttEntry &entry : layout.entries) {
+        VtableLayout table(layout.tables[entry.table]);
+        put_address(relocations, offset, tables[entry.table],
+                    int64_t{8} * table.address_point(entry.point.of,
+                                                     entry.point.offset));
+        offset += 8;
     }
     Symbol made =
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              table_linkage(c, key));
-    symbols_of(c).vtable = made;
+                              table_linkage(c, home), true);
+    symbols_of(c).vtt = made;
     return made;
+}
+
+/* the class's tables where its key function is defined */
+void Lowering::define_tables(Class c)
+{
+    (void)vtable_symbol(c);
+    if (c.has_virtual_bases())
+        (void)vtt_symbol(c);
+}
+
+/* [abi:rtti-layout]: the flags of a __vmi_class_type_info: a base class
+   subobject repeated, and one shared by several paths ([impl.clang]: as
+   clang's computes them) */
+namespace
+{
+struct SeenBases {
+    OwnedArray<Class> direct, virtual_;
+};
+} // namespace
+
+static bool seen_before(OwnedArray<Class> &seen, Class c)
+{
+    bool found = false;
+    for (const Class &each : seen)
+        found = found || Declaration(each) == Declaration(c);
+    return found;
+}
+
+static uint32_t hierarchy_flags(BaseClass base, SeenBases &seen)
+{
+    constexpr uint32_t repeated = 1;
+    constexpr uint32_t diamond = 2;
+    uint32_t flags = 0;
+    if (base.virtual_ && seen_before(seen.virtual_, base.base)) {
+        flags |= diamond;
+    } else if (base.virtual_) {
+        seen.virtual_.append(base.base);
+        if (seen_before(seen.direct, base.base))
+            flags |= repeated;
+    } else if (seen_before(seen.direct, base.base)) {
+        flags |= repeated;
+    } else {
+        seen.direct.append(base.base);
+        if (seen_before(seen.virtual_, base.base))
+            flags |= repeated;
+    }
+    for (BaseClass inner : base.base.bases())
+        flags |= hierarchy_flags(inner, seen);
+    return flags;
+}
+
+static void put_integer(OwnedArray<uint8_t> &bytes, uint32_t offset,
+                        uint64_t value)
+{
+    for (uint32_t i = 0; i < 8; i++)
+        bytes[offset + i] = static_cast<uint8_t>(value >> (8 * i));
 }
 
 /* [abi:rtti-layout]: abi::__class_type_info for a class without bases,
    abi::__si_class_type_info for one with one public non-virtual base at
-   offset zero: the virtual table pointer of the type_info class (its
-   address point), the name, the base's type_info; emitted with the
-   class's virtual table, or of a class without one, in each unit that
-   uses it */
+   offset zero, abi::__vmi_class_type_info for another: the virtual table
+   pointer of the type_info class (its address point), the name, and the
+   bases' type_infos; emitted with the class's virtual table, or of a class
+   without one, in each unit that uses it */
 Symbol Lowering::typeinfo_symbol(Class c)
 {
     if (auto made = symbols_of(c).typeinfo)
@@ -145,27 +308,28 @@ Symbol Lowering::typeinfo_symbol(Class c)
     OwnedBuffer name;
     Mangler(context, name.get())
         .special_symbol(itanium::Terminal::TITypeinfo, c);
-    auto key = key_function(c);
-    if (key && !key->body()) {
+    TableHome home = table_home(c);
+    BaseList bases = c.bases();
+    enum class Kind : uint8_t { None, Single, Several };
+    Kind kind = Kind::None;
+    if (!bases.empty())
+        kind = Kind::Several;
+    if (bases.size() == 1) {
+        BaseClass only = *bases.begin();
+        if (!only.virtual_ && only.access == MemberAccess::Public &&
+            (only.base.is_empty() || only.base.is_dynamic() == c.is_dynamic()))
+            kind = Kind::Single;
+    }
+    uint32_t size = 16;
+    if (kind == Kind::Single)
+        size = 24;
+    else if (kind == Kind::Several)
+        size = 24 + 16 * bases.size();
+    if (home == TableHome::Elsewhere) {
         Symbol declared =
-            back_end.declared_bytes(name.data(), name.size(), 24, 8);
+            back_end.declared_bytes(name.data(), name.size(), size, 8);
         symbols_of(c).typeinfo = declared;
         return declared;
-    }
-    uint32_t bases = 0;
-    Optional<BaseClass> only;
-    for (BaseClass base : c.bases()) {
-        bases++;
-        only = base;
-    }
-    if (bases > 1 ||
-        (only && (only->access != MemberAccess::Public || only->offset))) {
-        refuse(c.where(), "abi:rtti-layout",
-               "lowering the type_info of a class with several bases or a "
-               "base not public at offset zero");
-        Symbol none = back_end.declared_bytes(name.data(), name.size(), 24, 8);
-        symbols_of(c).typeinfo = none;
-        return none;
     }
     /* the name: the class's <type> */
     OwnedBuffer type_name;
@@ -179,50 +343,169 @@ Symbol Lowering::typeinfo_symbol(Class c)
         .special_symbol(itanium::Terminal::TSTypeinfoName, c);
     Symbol name_made = back_end.defined_data(
         name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
-        table_linkage(c, key));
+        table_linkage(c, home));
     /* the type_info class's virtual table, defined by the C++ library */
-    const char *library = "_ZTVN10__cxxabiv117__class_type_infoE";
-    if (only)
-        library = "_ZTVN10__cxxabiv120__si_class_type_infoE";
-    Optional<Symbol> *library_symbol = &abi_class_type_info;
-    if (only)
-        library_symbol = &abi_si_class_type_info;
-    size_t library_length = 0;
-    while (library[library_length])
-        library_length++;
-    if (!*library_symbol)
-        *library_symbol =
-            back_end.declared_bytes(library, library_length, 8, 8);
-    uint32_t size = 16;
-    if (only)
-        size = 24;
+    static constexpr std::array<const char *, 3> library_names = {
+        "_ZTVN10__cxxabiv117__class_type_infoE",
+        "_ZTVN10__cxxabiv120__si_class_type_infoE",
+        "_ZTVN10__cxxabiv121__vmi_class_type_infoE"};
+    const char *library = library_names[static_cast<size_t>(kind)];
+    Optional<Symbol> &library_symbol =
+        abi_type_infos[static_cast<size_t>(kind)];
+    if (!library_symbol)
+        library_symbol =
+            back_end.declared_bytes(library, strlen(library), 8, 8);
     OwnedArray<uint8_t> bytes;
     bytes.resize_zeroed(size);
     OwnedArray<cc::RawRelocation> relocations;
-    put_address(relocations, 0, **library_symbol, address_point);
+    /* (its address point: past the offset to top and the typeinfo
+       pointer) */
+    put_address(relocations, 0, *library_symbol, 16);
     put_address(relocations, 8, name_made, 0);
-    /* (the base's first: a base is complete, no cycle) */
-    if (only)
-        put_address(relocations, 16, typeinfo_symbol(only->base), 0);
+    /* (a base is complete before the class: no cycle) */
+    if (kind == Kind::Single)
+        put_address(relocations, 16, typeinfo_symbol((*bases.begin()).base), 0);
+    if (kind == Kind::Several) {
+        SeenBases seen;
+        uint32_t flags = 0;
+        for (BaseClass base : bases)
+            flags |= hierarchy_flags(base, seen);
+        put_integer(bytes, 16, flags | (uint64_t{bases.size()} << 32));
+        uint32_t at = 24;
+        for (BaseClass base : bases) {
+            put_address(relocations, at, typeinfo_symbol(base.base), 0);
+            /* __offset_flags: virtual, public, then the offset (a virtual
+               base's: of its vbase offset in the virtual table) */
+            uint64_t about = 0;
+            auto offset = static_cast<int64_t>(base.offset);
+            if (base.virtual_) {
+                about |= 1;
+                offset = vbase_entry(c, base.base);
+            }
+            if (base.access == MemberAccess::Public)
+                about |= 2;
+            put_integer(bytes, at + 8,
+                        about | (static_cast<uint64_t>(offset) << 8));
+            at += 16;
+        }
+    }
     Symbol made =
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              table_linkage(c, key));
+                              table_linkage(c, home));
     symbols_of(c).typeinfo = made;
     return made;
 }
 
-/* [abi:class-types]: the virtual table pointer at offset zero, the
-   address point of class `c`'s table ([class.cdtor]/4: during its
-   constructor and destructor the object's virtual functions are its
-   class's) */
-void Lowering::store_vtable_pointer(Class c, Value at, FunctionBuilder &b)
+/* [class.cdtor]/4: during its constructor and destructor the object's
+   virtual functions are its class's: every virtual table pointer in the
+   object of class `c` at `at`, its bases' too, points into the tables of
+   `c`; in a base object constructor or destructor of a class with virtual
+   bases, into those its VTT gives */
+struct Lowering::PointerStores {
+    Class c;
+    Value at;
+    const VtableLayout &layout;
+    /* the VTT given, and where each pointer is in it */
+    Optional<Value> given;
+    Optional<const VttLayout *> vtt;
+};
+
+void Lowering::store_vtable_pointers(Class c, Value at, Optional<Value> vtt,
+                                     FunctionBuilder &b)
 {
-    Value table =
-        b.offset(b.symbol_address(vtable_symbol(c).reference()), address_point);
-    b.store({.address = at, .scalar = Scalar::Ptr, .align = 8},
-            b.to_piece(table, Scalar::Ptr));
+    if (!c.is_dynamic())
+        return;
+    VtableLayout layout({.of = c, .within = c, .at = 0, .is_virtual = false});
+    OwnedArray<Class> seen;
+    SubobjectPlace whole{.of = c, .in = none_value, .within = 0};
+    PointerStores stores{
+        .c = c, .at = at, .layout = layout, .given = vtt, .vtt = none_value};
+    if (!vtt) {
+        store_pointers(stores, whole, false, seen, b);
+        return;
+    }
+    VttLayout entries(c);
+    stores.vtt = &entries;
+    store_pointers(stores, whole, false, seen, b);
+}
+
+/* (`shares`: a non-virtual primary base, whose pointer is stored) */
+void Lowering::store_pointers(const PointerStores &stores,
+                              const SubobjectPlace &place, bool shares,
+                              OwnedArray<Class> &seen, FunctionBuilder &b)
+{
+    uint64_t offset = place.within;
+    if (place.in)
+        offset += stores.c.virtual_base(*place.in)->offset;
+    if (!shares) {
+        Value holder = stores.at;
+        if (stores.vtt && place.in) {
+            holder = virtual_base_address(stores.at, stores.c, *place.in, b);
+            if (place.within)
+                holder = b.offset(holder, static_cast<int64_t>(place.within));
+        } else if (offset) {
+            holder = b.offset(stores.at, static_cast<int64_t>(offset));
+        }
+        Value table;
+        if (stores.vtt && (place.of.has_virtual_bases() || place.in)) {
+            uint32_t index = 0;
+            if (Declaration(place.of) != Declaration(stores.c))
+                index = *(*stores.vtt)->secondary_pointer(place.of, offset);
+            table =
+                b.load({.address = b.offset(*stores.given, int64_t{8} * index),
+                        .scalar = Scalar::Ptr,
+                        .align = 8});
+        } else {
+            table = b.offset(
+                b.symbol_address(vtable_symbol(stores.c).reference()),
+                int64_t{8} * stores.layout.address_point(place.of, offset));
+        }
+        b.store({.address = holder, .scalar = Scalar::Ptr, .align = 8},
+                b.to_piece(table, Scalar::Ptr));
+    }
+    auto primary = place.of.primary_base();
+    for (BaseClass base : place.of.bases()) {
+        if (!base.base.is_dynamic())
+            continue;
+        if (base.virtual_) {
+            if (seen_before(seen, base.base))
+                continue;
+            seen.append(base.base);
+        }
+        bool inner_shares = !base.virtual_ && primary &&
+                            !place.of.primary_base_is_virtual() &&
+                            Declaration(*primary) == Declaration(base.base);
+        store_pointers(stores, base_place(place, base), inner_shares, seen, b);
+    }
+}
+
+/* [abi:vtable-components]: the virtual base `base` of the object of class
+   `c` at `at`: by the offset its virtual table holds */
+Value Lowering::virtual_base_address(Value at, Class c, Class base,
+                                     FunctionBuilder &b)
+{
+    Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
+    Value offset = b.load({.address = b.offset(table, vbase_entry(c, base)),
+                           .scalar = Scalar::I64,
+                           .align = 8});
+    return b.offset(at, offset);
+}
+
+/* [class.derived]/2: the base class subobject of class `base` of the
+   object of class `c` at `at` */
+Value Lowering::base_address(Value at, Class c, Class base, FunctionBuilder &b)
+{
+    Class::BaseSubobjects found = c.find_base(base);
+    Value object = at;
+    if (found.virtual_base)
+        for (BaseClass shared : c.virtual_bases())
+            if (Declaration(shared.base).index() == *found.virtual_base)
+                object = virtual_base_address(at, c, shared.base, b);
+    if (!found.first_offset)
+        return object;
+    return b.offset(object, static_cast<int64_t>(found.first_offset));
 }
 
 /* [class.virtual]/2, [expr.call]/3: "If the selected function is virtual
@@ -235,6 +518,32 @@ Value Lowering::virtual_callee(Function f, Value object, FunctionBuilder &b)
         b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
     Value entry = b.offset(table, static_cast<int64_t>(8 * f.vtable_slot()));
     return b.load({.address = entry, .scalar = Scalar::Ptr, .align = 8});
+}
+
+/* ---- destructor variants ---- */
+
+Symbol Lowering::destructor_symbol(Class c, bool complete)
+{
+    auto declared = c.provided_destructor();
+    if (!complete || !c.has_virtual_bases()) {
+        if (declared)
+            return function_symbol(*declared);
+        return implicit_member(c, true, false);
+    }
+    if (auto made = symbols_of(c).complete)
+        return *made;
+    OwnedBuffer name;
+    if (declared)
+        Mangler(context, name.get()).complete_constructor_symbol(*declared);
+    else
+        Mangler(context, name.get())
+            .implicit_member_symbol(c, itanium::Terminal::D1CompleteDestructor);
+    bool emitted = false;
+    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
+    symbols_of(c).complete = made;
+    if (emitted)
+        destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
+    return made;
 }
 
 /* [class.dtor]/16: "At the point of definition of a virtual destructor
@@ -255,20 +564,15 @@ Symbol Lowering::deleting_destructor(Class c)
     else
         Mangler(context, name.get())
             .implicit_member_symbol(c, itanium::Terminal::D0DeletingDestructor);
-    Symbol made = back_end.declared_function(name.data(), name.size());
-    if (!declared || (declared->body() && declared->is_inline()))
-        made = back_end.inline_function(name.data(), name.size(),
-                                        has_local_symbol(c));
-    else if (declared->body())
-        made = back_end.defined_function(name.data(), name.size(),
-                                         has_local_symbol(c));
+    bool emitted = false;
+    Symbol made = variant_symbol(declared, has_local_symbol(c), name, emitted);
     symbols_of(c).deleting = made;
-    if (!declared || declared->body())
-        deleting_bodies.append({.of = c, .symbol = made});
+    if (emitted)
+        destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
     return made;
 }
 
-void Lowering::deleting_body(const DeletingBody &body)
+void Lowering::destructor_body(const DestructorBody &body)
 {
     AbiSignature abi;
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
@@ -276,12 +580,37 @@ void Lowering::deleting_body(const DeletingBody &body)
     vir::Function built{};
     FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
                       abi.signature, back_end.windows());
+    Class c = body.of;
     Value object = b.parameter(0, Scalar::Ptr);
-    call_constructor(base_destructor(body.of), object, b);
-    if (!sized_delete) {
-        const char *name = "_ZdlPvm";
-        sized_delete = back_end.declared_function(name, 7);
+    vtt_value = none_value;
+    if (body.deleting) {
+        call_constructor(destructor_symbol(c, true), object, b);
+        free_object(c, object, b);
+    } else {
+        /* [class.dtor]/14: "and, if X is the type of the most derived
+           class ([class.base.init]), its destructor calls the destructors
+           for X’s virtual base classes", in the reverse order of their
+           construction */
+        Value vtt = b.symbol_address(vtt_symbol(c).reference());
+        call_constructor(destructor_symbol(c, false), object, b,
+                         BaseSubobject{.vtt = vtt});
+        OwnedArray<Class> order;
+        construction_order(c, order);
+        for (Class base : std::views::reverse(order)) {
+            uint64_t offset = c.virtual_base(base)->offset;
+            if (base.has_nontrivial_destructor())
+                destroy(base, b.offset(object, static_cast<int64_t>(offset)), b,
+                        base_subobject(c, base, offset, b));
+        }
     }
+    b.return_void();
+    finish_body(c.where(), body.symbol, built, b);
+}
+
+void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
+{
+    if (!sized_delete)
+        sized_delete = library_function("_ZdlPvm");
     OwnedArray<Type> parameters;
     parameters.append(
         context.pointer_to(Type::fundamental(FundamentalType::Void)));
@@ -289,25 +618,144 @@ void Lowering::deleting_body(const DeletingBody &body)
     AbiSignature deallocation;
     abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
                   false, deallocation);
+    auto size = static_cast<int64_t>(context.layout(Type::of_class(c))->size);
     std::array<Value, 2> arguments = {
         b.to_piece(object, Scalar::Ptr),
-        b.to_piece(
-            b.integer(vir::Type::I64,
-                      static_cast<int64_t>(
-                          context.layout(Type::of_class(body.of))->size)),
-            Scalar::I64)};
+        b.to_piece(b.integer(vir::Type::I64, size), Scalar::I64)};
     (void)b.call(b.symbol_address(sized_delete->reference()),
                  deallocation.signature, arguments.data(), arguments.size(),
                  Scalar::I32, false);
-    b.return_void();
-    if (!b.finish()) {
-        context.not_yet(body.of.where(), "implimits",
-                        "a function past a VIR limit");
+}
+
+/* ---- thunks ---- */
+
+/* the thunk of a virtual table's entry: defined with its function, or in
+   each unit that uses it when the function is */
+Symbol Lowering::thunk_symbol(const VtableComponent &entry)
+{
+    for (const ThunkBody &made : thunks)
+        if (made.entry.kind == entry.kind && made.entry.of == entry.of &&
+            made.entry.function == entry.function &&
+            made.entry.thunk == entry.thunk)
+            return made.symbol;
+    itanium::Terminal variant = itanium::Terminal::D1CompleteDestructor;
+    if (entry.kind == VtableComponent::Kind::DeletingDestructor)
+        variant = itanium::Terminal::D0DeletingDestructor;
+    Optional<Function> target = entry.function;
+    if (entry.kind != VtableComponent::Kind::Function)
+        target = entry.of->provided_destructor();
+    OwnedBuffer name;
+    Mangler(context, name.get())
+        .thunk_symbol(target, *entry.of, variant, entry.thunk);
+    bool emitted = false;
+    bool local = has_local_symbol(*entry.of);
+    if (target)
+        local = has_local_symbol(*target);
+    Symbol symbol = variant_symbol(target, local, name, emitted);
+    thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
+    return symbol;
+}
+
+/* [abi:vcall.implementation]: a pointer to another subobject: `this`, by a constant
+   and then what its virtual table says; a result, in the other order */
+Value Lowering::adjusted(Value pointer, int64_t constant, int64_t entry,
+                         bool result, FunctionBuilder &b)
+{
+    if (constant && !result)
+        pointer = b.offset(pointer, constant);
+    if (entry) {
+        Value table =
+            b.load({.address = pointer, .scalar = Scalar::Ptr, .align = 8});
+        pointer = b.offset(pointer, b.load({.address = b.offset(table, entry),
+                                            .scalar = Scalar::I64,
+                                            .align = 8}));
+    }
+    if (constant && result)
+        pointer = b.offset(pointer, constant);
+    return pointer;
+}
+
+/* the parameters are forwarded as they came, so that no object is copied */
+void Lowering::thunk_body(const ThunkBody &body)
+{
+    const VtableComponent &entry = body.entry;
+    bool destructor = entry.kind != VtableComponent::Kind::Function;
+    Location at = entry.of->where();
+    Type returns = Type::fundamental(FundamentalType::Void);
+    OwnedArray<Type> parameters;
+    bool variadic = false;
+    if (!destructor) {
+        at = entry.function->where();
+        returns = entry.function->return_type();
+        variadic = entry.function->parameters().variadic();
+        for (Parameter parameter : entry.function->parameters())
+            parameters.append(parameter.type);
+    }
+    AbiSignature abi;
+    abi_signature(returns, parameters, variadic, true, abi);
+    if (!abi.result_passed || !abi.parameters_passed || variadic) {
+        context.not_yet(at, "abi:calls", "lowering a thunk of this signature");
         return;
     }
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    back_end.function_body(body.symbol, built, named);
+    vir::Function built{};
+    FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
+                      abi.signature, back_end.windows());
+    OwnedArray<Value> arguments;
+    bool aggregate = abi.has_result && abi.result.aggregate;
+    if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
+        arguments.append(b.result_pointer());
+    uint32_t object = arguments.size();
+    arguments.append(b.parameter(0, Scalar::Ptr));
+    uint32_t slot = 1;
+    for (const Passed &p : abi.parameters) {
+        if (!p.aggregate)
+            arguments.append(b.parameter(slot, p.scalar));
+        else if (p.passing.kind == Passing::Kind::Registers)
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                arguments.append(
+                    b.parameter_piece(slot, k, p.passing.classes[k]));
+        else
+            arguments.append(b.parameter(slot, Scalar::Ptr));
+        slot++;
+    }
+    const Thunk &thunk = entry.thunk;
+    arguments[object] = adjusted(arguments[object], thunk.this_constant,
+                                 thunk.this_entry, false, b);
+    VtableComponent target = entry;
+    target.thunk = {};
+    Value callee = b.symbol_address(entry_symbol(target).reference());
+    if (aggregate) {
+        std::array<Value, 4> pieces{};
+        b.call(callee, abi.signature, arguments.data(), arguments.size(),
+               &abi.result.passing, pieces.data());
+        b.return_pieces(abi.result.passing, pieces.data());
+    } else {
+        Scalar scalar = Scalar::I32;
+        if (abi.has_result)
+            scalar = abi.result.scalar;
+        Value value = b.call(callee, abi.signature, arguments.data(),
+                             arguments.size(), scalar, abi.has_result);
+        /* [class.virtual]/8: a pointer or reference to the base class; a
+           null pointer stays null */
+        if (thunk.adjusts_result() && returns.as_pointer()) {
+            codegen::gen::Label adjust = b.label();
+            codegen::gen::Label null = b.label();
+            b.branch_if(b.compare(codegen::gen::Compare::Ne, value,
+                                  b.integer(vir::Type::Ptr, 0), false),
+                        adjust, null);
+            b.place(null);
+            b.return_value(value);
+            b.place(adjust);
+        }
+        if (thunk.adjusts_result())
+            value = adjusted(value, thunk.result_constant, thunk.result_entry,
+                             true, b);
+        if (abi.has_result)
+            b.return_value(value);
+        else
+            b.return_void();
+    }
+    finish_body(at, body.symbol, built, b);
 }
 
 } // namespace cplusplus::sema2

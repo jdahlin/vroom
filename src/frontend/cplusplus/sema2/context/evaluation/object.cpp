@@ -472,7 +472,21 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     auto to = base.as_class();
     if (!from || !to)
         return unsupported(at, "this conversion to a base class");
-    uint64_t offset = from->find_base(*to).first_offset;
+    Class::BaseSubobjects found = from->find_base(*to);
+    uint64_t offset = found.first_offset;
+    if (found.virtual_base) {
+        /* [abi:class-types]: where a virtual base is, the complete object's
+           class says: a variable of this class is one */
+        if (object.offset() || object.base() != Base::Variable)
+            return unsupported(at, "this conversion to a virtual base class");
+        Type whole =
+            context.declaration(object.declaration()).as_variable()->type();
+        if (!whole.as_class() || *whole.as_class() != *from)
+            return unsupported(at, "this conversion to a virtual base class");
+        for (BaseClass shared : from->virtual_bases())
+            if (Declaration(shared.base).index() == *found.virtual_base)
+                offset += shared.offset;
+    }
     return value(object.moved(static_cast<uint32_t>(offset)));
 }
 

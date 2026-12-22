@@ -42,6 +42,8 @@ struct OperandEffects {
     }
 };
 static OperandEffects effects(Context &context, Expression e);
+static OperandEffects subobject_construction(Context &context, Class c,
+                                             Optional<Class> but);
 
 Analysed<bool> ExpressionRules::potentially_throwing(Expression e)
 {
@@ -82,9 +84,29 @@ static OperandEffects default_construction(Context &context, Class c)
     if (declared && !(declared->is_defaulted() &&
                       !declared->parameters().noexcept_written()))
         return call_effects(context, *declared);
+    return subobject_construction(context, c, none_value);
+}
+
+/* (/8: an inherited constructor's: of those but the base class `but`, and
+   that one's constructor) */
+static OperandEffects construction_effects(Context &context, Function f)
+{
+    auto from = f.inherited_from();
+    if (!from)
+        return call_effects(context, f);
+    OperandEffects found = construction_effects(context, *from);
+    found.add(subobject_construction(context, *f.object_class(),
+                                     from->object_class()));
+    return found;
+}
+
+static OperandEffects subobject_construction(Context &context, Class c,
+                                             Optional<Class> but)
+{
     OperandEffects found;
     for (BaseClass base : c.bases())
-        found.add(default_construction(context, base.base));
+        if (!but || Declaration(*but) != Declaration(base.base))
+            found.add(default_construction(context, base.base));
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -188,7 +210,7 @@ static OperandEffects effects(Context &context, Expression e)
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
-        found = call_effects(context, e.called());
+        found = construction_effects(context, e.called());
         found.calls = true;
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(context, e.object_pointer()));

@@ -110,11 +110,25 @@ class LookupResult
             return none_value;
         return LookupEntry(*found);
     }
+    /* [temp.dep.type]/6: among them a using-declaration of a dependent base
+       class: what the name denotes is known in each specialization */
+    [[nodiscard]] Optional<BaseUsing> base_using() const;
     /* the scope where the lookup stopped, if it found anything */
     [[nodiscard]] Optional<Scope> scope() const;
     /* [temp.dep.candidate]: of these, the declarations made before
        `limit` (the lookup as it was at a template's definition) */
     [[nodiscard]] LookupResult declared_before(DeclarationIndex limit) const;
+    /* [class.pre]/2: `c` by its injected-class-name, a public member of
+       itself */
+    static LookupResult injected_class_name(Class c);
+    [[nodiscard]] bool is_injected() const
+    {
+        return injected;
+    }
+    /* [class.access.base]/5: "This naming class is the class in which the
+       member name was looked up and found." */
+    [[nodiscard]] Optional<Class> naming() const;
+    void named_in(Class c);
 
   private:
     /* (made by the lookup alone, from the first declaration that
@@ -137,6 +151,8 @@ class LookupResult
     Run<DeclarationIndex> others;
     bool several = false;
     Optional<DeclarationIndex> bound;
+    Optional<Declaration> naming_;
+    bool injected = false;
 };
 
 } // namespace cplusplus::sema2

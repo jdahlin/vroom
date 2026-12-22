@@ -381,11 +381,13 @@ Symbol BackEnd::defined_data(const char *name, size_t length,
                              const uint8_t *bytes, uint32_t size,
                              uint32_t alignment,
                              CheckedSpan<const cc::RawRelocation> relocations,
-                             ObjectLinkage linkage)
+                             ObjectLinkage linkage, bool kept)
 {
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
+    if (kept)
+        flags &= ~static_cast<uint32_t>(cc::AstSymbolFlagLinkonce);
     cc::AstQualifiedType type = cc::ast_builder_type_qualified(
         &unit, bytes_type(unit, size), cc::AstQualifierConst);
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,

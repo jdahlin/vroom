@@ -1,0 +1,6 @@
+sema2-static-member-initialized-twice.cpp:10:14: error: static data member 'b' already has an initializer [class.static.data]
+sema2-static-member-initialized-twice.cpp:6:26: note: previous initialization is here
+sema2-static-member-initialized-twice.cpp:17:36: error: static data member 'b' already has an initializer [class.static.data]
+sema2-static-member-initialized-twice.cpp:14:26: note: previous initialization is here
+sema2-static-member-initialized-twice.cpp:18:32: error: static data member 'a' already has an initializer [class.static.data]
+sema2-static-member-initialized-twice.cpp:13:26: note: previous initialization is here

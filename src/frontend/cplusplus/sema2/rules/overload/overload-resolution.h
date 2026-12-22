@@ -76,7 +76,6 @@ class OverloadResolution
     void consider(Function candidate);
     void consider(Candidate candidate);
     /* [expr.ass]/1: = and the compound assignment operators */
-    static bool is_assignment_operator(PreprocessingOpOrPunc op);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
        the parameters, `written`: empty of an instantiation's) */
@@ -145,6 +144,7 @@ class OverloadResolution
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
     static Optional<Template> template_of(Function f);
+    int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);
@@ -196,5 +196,8 @@ class OverloadResolution
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
 };
+
+/* [expr.ass]/1: = and the compound assignment operators */
+bool is_assignment_operator(PreprocessingOpOrPunc op);
 
 } // namespace cplusplus::sema2

@@ -141,8 +141,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (!region)
         return;
     if (auto owner = region->owner())
-        if (auto of = owner->as_class();
-            of && Type::of_class(*of).is_dependent()) {
+        if (auto of = owner->as_class(); of && of->is_pattern()) {
             context.not_yet(id, "temp.friend",
                             "a friend member of a dependent class");
             return;

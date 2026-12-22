@@ -33,16 +33,6 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     }
 }
 
-/* [class.copy.elision]/3: whether the operand names a variable that might
-   be "an implicitly movable entity" */
-static bool returned_variable(Expression operand)
-{
-    if (operand.kind() != ExpressionKind::Name || !operand.declaration())
-        return false;
-    auto v = operand.declaration()->as_variable();
-    return v && v->storage_duration() == StorageDuration::Automatic;
-}
-
 /* [stmt.return]/2: "The expr-or-braced-init-list of a return statement is
    called its operand." */
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
@@ -114,23 +104,11 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement with an operand in a "
                                   "function that returns void");
-    /* [class.copy.elision]/3: "In the following copy-initialization
-       contexts, a move operation might be used instead of a copy
-       operation": a local or parameter named by the operand, which no
-       copy constructor would take (a result of the variable's class: the
-       lowering and the evaluator, which know whether the copy is elided) */
-    auto c = value->type().as_class();
-    auto made = returns.as_class();
-    if (returned_variable(*value) &&
-        ((c && c->deleting_move_constructor()) ||
-         (made && made != c && made->takes_rvalue())))
-        return context.not_yet(value->where(), "class.copy.elision",
-                               "a returned variable that might be moved");
     /* "the return statement initializes the returned object by
        copy-initialization ([dcl.init]) from the operand." */
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Return, .written = {}});
-    auto result = initialization.copy_initialize(returns, *value);
+    auto result = initialization.returned_value(returns, *value);
     if (!result)
         return result.failure();
     if (checked)

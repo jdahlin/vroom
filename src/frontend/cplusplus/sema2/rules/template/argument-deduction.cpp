@@ -116,8 +116,10 @@ TemplateRules::deduced_specialization(Template of,
         Restore<bool> tried(deducing, true);
         auto given = default_argument(of, k, found.span());
         if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung())
+            trap.sprung()) {
+            trap.answered();
             return Optional<Function>();
+        }
         if (!given)
             return given.failure();
         if (!*given)
@@ -129,8 +131,8 @@ TemplateRules::deduced_specialization(Template of,
        satisfaction ([temp.constr.constr]). If the constraints are not
        satisfied, type deduction fails." */
     if (Optional<Expression> constraint = of.constraint()) {
-        auto satisfied = constraint_satisfied(*constraint, of.depth(),
-                                              found.span(), of.where());
+        auto satisfied =
+            constraint_satisfied(*constraint, of, found.span(), of.where());
         if (!satisfied)
             return satisfied.failure();
         if (!*satisfied)
@@ -556,6 +558,10 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
     Deduced earlier = deduced[position.index];
     if (earlier.explicit_)
         return true;
+    /* (two expressions of the other's parameters are the same argument when
+       equivalent, [temp.over.link]/5) */
+    if (earlier.found && ordering)
+        return equivalent(earlier.argument, a) == Equivalence::Same;
     if (earlier.found)
         return earlier.argument == a;
     deduced.set(position.index, {.argument = a, .found = true});

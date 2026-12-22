@@ -1371,325 +1371,325 @@ sema/basic/translation-unit.cpp:SemanticAnalysis::using_function_conflict	29	dec
 sema/basic/translation-unit.cpp:cv_of	7	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:differ_in_major_bound	7	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:same_parameters	11	declarations-lookup	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::accessible_path	16	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_class_name	90	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_clause	291	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_found	18	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_lookup	6	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_merge	104	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_pointer_access	19	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_step	20	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_subobject_of	16	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_subobjects(sema::Class, Optional<sema::Declared>)	11	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::base_subobjects(sema::Class, sema::Class)	11	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::class_member_found	10	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::class_member_lookup	5	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::dependent_base_specifier	27	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::direct_base_by_microsoft_extension	18	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::dominant_member	99	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::in_dependent_base_only	28	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::member_class_dependent_base	26	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::names_template_argument	18	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_base_subobject	60	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_path	12	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_step	13	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_subobjects	16	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::pointer_along_path	47	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_base	63	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_derived	24	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::public_path_to	16	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::single_nonvirtual_path	5	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::subobject_graph	45	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::subobject_reaches	23	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::to_base	89	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::to_virtual_base	52	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::virtual_base_accessible	39	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::virtual_base_of	8	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::virtual_bases_in_graph_order	18	classes	unclassified
-sema/class/base-clause.cpp:SemanticAnalysis::virtual_route	8	classes	unclassified
-sema/class/bit-field.cpp:SemanticAnalysis::fold_reinterpreted_integer	14	classes	unclassified
-sema/class/bit-field.cpp:SemanticAnalysis::member_bit_field	177	classes	unclassified
-sema/class/class-specifier.cpp:ElaboratedParts::ElaboratedParts	23	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::abandon	6	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::access_as_member_of	36	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::access_start_scopes	16	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::accessible	24	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::accessible_at_here	25	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::accessible_here	178	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::accessible_named_in	29	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::accessible_through	38	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::alignment_specifier	60	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::anonymous_union_member	155	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::bind_anonymous_members	41	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::class_defined_with_errors	5	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::class_definition	10	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::class_definition_body	1322	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::class_head_name	12	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::class_specifier	37	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::constraint_unsatisfied_now	37	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::current_class	40	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::declare_class	27	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::declares_unnamed_class	15	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::default_initializer_names_later_member	27	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::defines_member	20	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::elaborated_type_specifier	493	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::explicit_object_member	31	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::friend_of_using_class	18	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::held_property	33	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::implicit_member_equality	35	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::instantiated_member_body	66	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::is_aggregate	47	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::is_local_class	8	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::make_members_contiguous	11	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration	91	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration_with_specifiers	316	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declarator	1010	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declarator_constraint	30	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declarators	141	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_declared_twice	10	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_function_body	14	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_function_definition	154	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_redeclaration	132	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_requires_clause	10	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_tail	19	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::member_typedef	71	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::names_local_class	7	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::namespace_scope_class	7	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::nested_class_awaits	53	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::static_member_definition	84	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::static_member_initializer	295	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::templated_class	8	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::unordered_constraints	26	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::untemplated_requires_clause	11	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::variant_initialized	14	classes	unclassified
-sema/class/class-specifier.cpp:SemanticAnalysis::virt_specifier	32	classes	unclassified
-sema/class/class-specifier.cpp:has_trailing_requires	4	classes	unclassified
-sema/class/class-specifier.cpp:sema::NameBinding::accessible_from	13	classes	unclassified
-sema/class/class-specifier.cpp:trailing_requires_clause	18	classes	unclassified
-sema/class/class.cpp:sema::Class::derives_from	6	classes	unclassified
-sema/class/class.cpp:sema::Class::empty	22	classes	unclassified
-sema/class/class.cpp:sema::Class::has_virtual_destructor	9	classes	unclassified
-sema/class/class.cpp:sema::Class::polymorphic	10	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::added_special_defaults	36	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::aggregate_built_in_place	65	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::aggregate_value_stored	21	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::anonymous_member_initializers	78	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::append_constructor	18	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::array_element_at_index	27	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::array_loop_statement	9	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::block_statement	10	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::class_conversion	54	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::class_direct_initialization	101	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::class_or_reference_to	11	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::complete_object	7	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::construct	349	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::construction_order	16	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::constructor_specifiers	72	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::constructor_template_declarator	9	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::copy_or_move_constructor	14	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::ctor_initializer	939	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::cxx03_assignment_used	27	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::cxx03_copy_used	23	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::cxx03_default_used	22	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::cxx03_union_members	23	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::declare_implicit	55	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::declare_implicit_constructors	28	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::declares_special_member	37	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::default_array_initialization	37	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::default_constructor_location	13	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::default_member_initializer	136	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::defaulted_copy_assignment	182	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::defaulted_or_deleted_special_member	168	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::define_defaulted_special_member	141	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::derived_from	5	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::exact_constructor	25	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::exact_function	34	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::exclusive_initializers	17	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::expression_list_meanings	58	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::flattened_array	14	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::function_specifiers_only	105	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::immediate_construction	35	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::implicit_constructors	62	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::implicit_copy	148	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::implicit_definitions	20	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::implicit_destructor_constexpr	17	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::implicit_special_members	94	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::inherit_constructors	115	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::inherit_specialization	63	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::inherited_base_construct	55	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::inheriting_using	27	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::inherits_trivial_default	10	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::mark_value_initialization	17	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::member_designated	13	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::member_template_declaration	230	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::names_class_call	25	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::names_member_returning_reference	35	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::parenthesized_values	18	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::redeclares_destructor	6	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::select_destructor	18	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::special_member_body	145	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::special_member_declarator	299	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::special_member_definition	149	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::subobject	20	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::subobject_classes	27	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::subobject_destructions	85	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::subobject_destructor_inaccessible	26	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::subobject_store	34	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::user_declares_constructor	10	classes	unclassified
-sema/class/constructor.cpp:SemanticAnalysis::zero_initialized	9	classes	unclassified
-sema/class/constructor.cpp:class_prvalue	11	classes	unclassified
-sema/class/constructor.cpp:sema::Function::first_parameter_rvalue_reference	13	classes	unclassified
-sema/class/constructor.cpp:sema::Function::trailing_default_arguments	20	classes	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::base_has_conversion_functions	10	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::call_conversion_function	135	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_call	34	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_declared_by	9	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_for	14	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_id_of	7	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_member	82	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_name	8	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_result	21	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_ignores_value_category	13	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_template_explicit	15	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_type	67	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::deduce_conversion_templates	167	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::has_conversion_functions	5	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::implicit_conversion_template	9	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::own_conversion_functions	5	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::qualification_deduced_argument	40	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	16	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	unclassified
-sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	unclassified
+sema/class/base-clause.cpp:SemanticAnalysis::accessible_path	16	classes	ported	rules/class/access.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::base_class_name	90	classes	partial	rules/class/class-specifier.cpp	a qualified template-id and a closure type as a base are refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_clause	291	classes	partial	rules/class/class-specifier.cpp	a pack expansion of a base-specifier is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_found	18	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_lookup	6	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_merge	104	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_pointer_access	19	classes	ported	rules/class/access.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::base_step	20	classes	replaced	storage/model.cpp	Class::find_base gives the count, the offset and the virtual base the path goes through; no step by step path
+sema/class/base-clause.cpp:SemanticAnalysis::base_subobject_of	16	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
+sema/class/base-clause.cpp:SemanticAnalysis::base_subobjects(sema::Class, Optional<sema::Declared>)	11	classes	replaced	storage/model.cpp	Class::find_base counts the subobjects of a base in one walk
+sema/class/base-clause.cpp:SemanticAnalysis::base_subobjects(sema::Class, sema::Class)	11	classes	replaced	storage/model.cpp	Class::find_base counts the subobjects of a base in one walk
+sema/class/base-clause.cpp:SemanticAnalysis::class_member_found	10	classes	ported	rules/class/member-lookup.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::class_member_lookup	5	classes	ported	rules/class/member-lookup.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::dependent_base_specifier	27	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
+sema/class/base-clause.cpp:SemanticAnalysis::direct_base_by_microsoft_extension	18	classes	out-of-scope		a rule of -fms-compatibility
+sema/class/base-clause.cpp:SemanticAnalysis::dominant_member	99	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
+sema/class/base-clause.cpp:SemanticAnalysis::in_dependent_base_only	28	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
+sema/class/base-clause.cpp:SemanticAnalysis::member_class_dependent_base	26	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
+sema/class/base-clause.cpp:SemanticAnalysis::names_template_argument	18	classes	obsolete		sema2 binds a template's arguments in no class scope
+sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_base_subobject	60	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
+sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_path	12	classes	replaced	storage/model.cpp	Class::find_base gives the count, the offset and the virtual base the path goes through; no step by step path
+sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_step	13	classes	replaced	storage/model.cpp	Class::find_base gives the count, the offset and the virtual base the path goes through; no step by step path
+sema/class/base-clause.cpp:SemanticAnalysis::nonvirtual_subobjects	16	classes	replaced	storage/model.cpp	Class::find_base counts the subobjects of a base in one walk
+sema/class/base-clause.cpp:SemanticAnalysis::pointer_along_path	47	classes	partial	rules/conversion/standard-conversions.cpp	to a base alone, as one conversion; to a derived class is refused
+sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_base	63	classes	ported	rules/conversion/standard-conversions.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_derived	24	classes	missing		a cast to or from a class pointer or reference type is refused (rules/expression/cast-expression.cpp)
+sema/class/base-clause.cpp:SemanticAnalysis::public_path_to	16	classes	replaced	rules/class/access.cpp	AccessRules::is_base_accessible asks every path of base-specifiers, virtual or not
+sema/class/base-clause.cpp:SemanticAnalysis::single_nonvirtual_path	5	classes	missing		a cast to or from a class pointer or reference type is refused (rules/expression/cast-expression.cpp)
+sema/class/base-clause.cpp:SemanticAnalysis::subobject_graph	45	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
+sema/class/base-clause.cpp:SemanticAnalysis::subobject_reaches	23	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
+sema/class/base-clause.cpp:SemanticAnalysis::to_base	89	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
+sema/class/base-clause.cpp:SemanticAnalysis::to_virtual_base	52	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
+sema/class/base-clause.cpp:SemanticAnalysis::virtual_base_accessible	39	classes	replaced	rules/class/access.cpp	AccessRules::is_base_accessible asks every path of base-specifiers, virtual or not
+sema/class/base-clause.cpp:SemanticAnalysis::virtual_base_of	8	classes	ported	storage/model.cpp
+sema/class/base-clause.cpp:SemanticAnalysis::virtual_bases_in_graph_order	18	classes	replaced	storage/model.cpp	Class::virtual_bases keeps them depth first, each once
+sema/class/base-clause.cpp:SemanticAnalysis::virtual_route	8	classes	replaced	storage/model.cpp	Class::find_base says which virtual base the subobject is in
+sema/class/bit-field.cpp:SemanticAnalysis::fold_reinterpreted_integer	14	classes	missing		a cast between a pointer and an integer is refused
+sema/class/bit-field.cpp:SemanticAnalysis::member_bit_field	177	classes	partial	rules/class/class-specifier.cpp	unnamed bit-fields, one wider than its type, Microsoft's layout and packed bit-fields are refused
+sema/class/class-specifier.cpp:ElaboratedParts::ElaboratedParts	23	classes	replaced	syntax/	the generated syntax views name the parts
+sema/class/class-specifier.cpp:SemanticAnalysis::abandon	6	classes	obsolete		it held what a definition given up on left of its entity; sema2 keeps the class and says what it refuses
+sema/class/class-specifier.cpp:SemanticAnalysis::access_as_member_of	36	classes	ported	rules/class/access.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::access_start_scopes	16	classes	replaced	rules/class/access.cpp	AccessRules::here gives the scope, the instance and the function
+sema/class/class-specifier.cpp:SemanticAnalysis::accessible	24	classes	replaced	rules/class/access.cpp	an access in a template is checked where its scope is known, and what a dependent base leaves open in the specialization
+sema/class/class-specifier.cpp:SemanticAnalysis::accessible_at_here	25	classes	ported	rules/class/access.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::accessible_here	178	classes	ported	rules/class/access.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::accessible_named_in	29	classes	ported	rules/class/access.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::accessible_through	38	classes	ported	rules/class/access.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::alignment_specifier	60	classes	ported	rules/declaration/attributes.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::anonymous_union_member	155	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/class-specifier.cpp:SemanticAnalysis::bind_anonymous_members	41	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/class-specifier.cpp:SemanticAnalysis::class_defined_with_errors	5	classes	obsolete		it held what a definition given up on left of its entity; sema2 keeps the class and says what it refuses
+sema/class/class-specifier.cpp:SemanticAnalysis::class_definition	10	classes	obsolete		it held what a definition given up on left of its entity; sema2 keeps the class and says what it refuses
+sema/class/class-specifier.cpp:SemanticAnalysis::class_definition_body	1322	classes	partial	rules/class/class-specifier.cpp	flexible array members, layout pragmas other than #pragma pack, and a packed polymorphic class are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::class_head_name	12	classes	replaced	syntax/	the generated syntax views name the parts
+sema/class/class-specifier.cpp:SemanticAnalysis::class_specifier	37	classes	partial	rules/class/class-specifier.cpp	a local class, and a class and a variable or function of one name, are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::constraint_unsatisfied_now	37	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::current_class	40	classes	replaced	context/context.cpp	the enclosing function's object class (Context::enclosing_function), or enclosing_initializer_class
+sema/class/class-specifier.cpp:SemanticAnalysis::declare_class	27	classes	replaced	context/context.cpp	Context::declare_class
+sema/class/class-specifier.cpp:SemanticAnalysis::declares_unnamed_class	15	classes	missing		an anonymous union of a namespace or block is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::default_initializer_names_later_member	27	classes	replaced	rules/class/class-specifier.cpp	every default member initializer is analysed once the outermost class is complete
+sema/class/class-specifier.cpp:SemanticAnalysis::defines_member	20	classes	ported	rules/declaration/function-definition.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::elaborated_type_specifier	493	classes	partial	rules/class/class-specifier.cpp	an attribute, a nested-name-specifier and a simple-template-id outside an explicit instantiation are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::explicit_object_member	31	classes	out-of-scope		C++23: explicit object parameters
+sema/class/class-specifier.cpp:SemanticAnalysis::friend_of_using_class	18	classes	replaced	rules/class/access.cpp	named_accessible follows [class.access.base]/5.4 through every base; the using-declaration is the member asked (introduced)
+sema/class/class-specifier.cpp:SemanticAnalysis::held_property	33	classes	out-of-scope		__declspec(property), of the Microsoft target
+sema/class/class-specifier.cpp:SemanticAnalysis::implicit_member_equality	35	classes	missing		defaulted comparisons are refused ([class.compare.default])
+sema/class/class-specifier.cpp:SemanticAnalysis::instantiated_member_body	66	classes	replaced	rules/template/instantiation.cpp	a member function is instantiated where it is used, its errors the use's
+sema/class/class-specifier.cpp:SemanticAnalysis::is_aggregate	47	classes	ported	storage/model.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::is_local_class	8	classes	missing		local classes are refused ([class.local])
+sema/class/class-specifier.cpp:SemanticAnalysis::make_members_contiguous	11	classes	obsolete		it kept sema1's members of one class one range; sema2 chains a scope's declarations
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration	91	classes	partial	rules/class/class-specifier.cpp	the kinds of member-declaration MemberDeclaration(e).visit has no rule for are refused by name
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration_with_specifiers	316	classes	partial	rules/class/class-specifier.cpp	conversion functions, a placeholder type of a data member and a requires-clause are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declarator	1010	classes	partial	rules/class/class-specifier.cpp	a requires-clause, a conversion function, a flexible array member and a data member that hides a class are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declarator_constraint	30	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declarators	141	classes	partial	rules/class/class-specifier.cpp	a requires-clause, a conversion function, a flexible array member and a data member that hides a class are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_declared_twice	10	classes	ported	rules/declaration/simple-declaration.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::member_function_body	14	classes	ported	rules/class/class-specifier.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::member_function_definition	154	classes	partial	rules/class/class-specifier.cpp	a function-try-block, a requires-clause and a conversion function are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_redeclaration	132	classes	partial	rules/declaration/simple-declaration.cpp	a constrained member of a class template defined outside it is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_requires_clause	10	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::member_tail	19	classes	replaced	syntax/	the generated syntax views name the parts
+sema/class/class-specifier.cpp:SemanticAnalysis::member_typedef	71	classes	ported	rules/declaration/simple-declaration.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::names_local_class	7	classes	missing		local classes are refused ([class.local])
+sema/class/class-specifier.cpp:SemanticAnalysis::namespace_scope_class	7	classes	missing		local classes are refused ([class.local])
+sema/class/class-specifier.cpp:SemanticAnalysis::nested_class_awaits	53	classes	replaced	rules/template/instantiation.cpp	a member class is instantiated where it must be complete, never with its class
+sema/class/class-specifier.cpp:SemanticAnalysis::static_member_definition	84	classes	ported	rules/declaration/simple-declaration.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::static_member_initializer	295	classes	partial	rules/declaration/simple-declaration.cpp	a static data member's initializer in some instantiated classes is refused; clang's extension for a floating-point one is an error
+sema/class/class-specifier.cpp:SemanticAnalysis::templated_class	8	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::unordered_constraints	26	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::untemplated_requires_clause	11	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:SemanticAnalysis::variant_initialized	14	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/class-specifier.cpp:SemanticAnalysis::virt_specifier	32	classes	ported	rules/class/virtual-functions.cpp
+sema/class/class-specifier.cpp:has_trailing_requires	4	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class-specifier.cpp:sema::NameBinding::accessible_from	13	classes	replaced	rules/class/access.cpp	named_accessible of the using-declaration that introduced the name
+sema/class/class-specifier.cpp:trailing_requires_clause	18	classes	missing		a requires-clause of a member-declarator is refused
+sema/class/class.cpp:sema::Class::derives_from	6	classes	ported	storage/model.cpp
+sema/class/class.cpp:sema::Class::empty	22	classes	partial	storage/model.cpp	no [[no_unique_address]] member, which is refused
+sema/class/class.cpp:sema::Class::has_virtual_destructor	9	classes	replaced	rules/expression/type-traits.cpp	the trait asks the destructor, which a derived class's overrides
+sema/class/class.cpp:sema::Class::polymorphic	10	classes	ported	storage/model.cpp
+sema/class/constructor.cpp:SemanticAnalysis::added_special_defaults	36	classes	ported	rules/declaration/simple-declaration.cpp
+sema/class/constructor.cpp:SemanticAnalysis::aggregate_built_in_place	65	classes	replaced	lower/initialization.cpp	every initializer is lowered into the place it initializes, so no value is stored
+sema/class/constructor.cpp:SemanticAnalysis::aggregate_value_stored	21	classes	replaced	lower/initialization.cpp	every initializer is lowered into the place it initializes, so no value is stored
+sema/class/constructor.cpp:SemanticAnalysis::anonymous_member_initializers	78	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/constructor.cpp:SemanticAnalysis::append_constructor	18	classes	obsolete		it built sema1's nodes or its chain of constructors
+sema/class/constructor.cpp:SemanticAnalysis::array_element_at_index	27	classes	replaced	rules/initialization/initialization.cpp	one ArrayInitialization of the element's initialization; the lowering makes the loop
+sema/class/constructor.cpp:SemanticAnalysis::array_loop_statement	9	classes	replaced	rules/initialization/initialization.cpp	one ArrayInitialization of the element's initialization; the lowering makes the loop
+sema/class/constructor.cpp:SemanticAnalysis::block_statement	10	classes	obsolete		it built sema1's nodes or its chain of constructors
+sema/class/constructor.cpp:SemanticAnalysis::class_conversion	54	classes	partial	rules/initialization/constructor-call.cpp	T(E) and T{E}; a static_cast or cast notation to a class type is refused
+sema/class/constructor.cpp:SemanticAnalysis::class_direct_initialization	101	classes	partial	rules/initialization/constructor-call.cpp	T(E) and T{E}; a static_cast or cast notation to a class type is refused
+sema/class/constructor.cpp:SemanticAnalysis::class_or_reference_to	11	classes	replaced	rules/class/implicit-members.cpp	copy_member reads the parameter's type
+sema/class/constructor.cpp:SemanticAnalysis::complete_object	7	classes	replaced	lower/lowering.cpp	the lowering of a constructor or destructor is told whether it makes the complete object variant
+sema/class/constructor.cpp:SemanticAnalysis::construct	349	classes	partial	rules/initialization/constructor-call.cpp	a braced-init-list for the defaulted copy constructor and an implicit constructor that is an immediate function are refused
+sema/class/constructor.cpp:SemanticAnalysis::construction_order	16	classes	ported	lower/lowering.cpp
+sema/class/constructor.cpp:SemanticAnalysis::constructor_specifiers	72	classes	partial	rules/template/template-declaration.cpp	a constructor template of a class template defined outside it is refused
+sema/class/constructor.cpp:SemanticAnalysis::constructor_template_declarator	9	classes	partial	rules/template/template-declaration.cpp	a constructor template of a class template defined outside it is refused
+sema/class/constructor.cpp:SemanticAnalysis::copy_or_move_constructor	14	classes	ported	rules/class/implicit-members.cpp
+sema/class/constructor.cpp:SemanticAnalysis::ctor_initializer	939	classes	partial	rules/class/base-initialization.cpp	a pack expansion of a mem-initializer and members of anonymous unions are refused
+sema/class/constructor.cpp:SemanticAnalysis::cxx03_assignment_used	27	classes	out-of-scope		C++98 and C++03
+sema/class/constructor.cpp:SemanticAnalysis::cxx03_copy_used	23	classes	out-of-scope		C++98 and C++03
+sema/class/constructor.cpp:SemanticAnalysis::cxx03_default_used	22	classes	out-of-scope		C++98 and C++03
+sema/class/constructor.cpp:SemanticAnalysis::cxx03_union_members	23	classes	out-of-scope		C++98 and C++03
+sema/class/constructor.cpp:SemanticAnalysis::declare_implicit	55	classes	replaced	rules/class/implicit-members.cpp	declare_copy declares the copy and move ones; an implicit default constructor or destructor is no declaration
+sema/class/constructor.cpp:SemanticAnalysis::declare_implicit_constructors	28	classes	partial	rules/class/implicit-members.cpp	copying an array of a class with a non-trivial copy constructor, a union's copy member and a class with a direct base that is a virtual base too are refused
+sema/class/constructor.cpp:SemanticAnalysis::declares_special_member	37	classes	replaced	rules/class/class-specifier.cpp	names_constructor asks the analysed declarator, a parenthesized one too
+sema/class/constructor.cpp:SemanticAnalysis::default_array_initialization	37	classes	replaced	rules/initialization/initialization.cpp	one ArrayInitialization of the element's initialization; the lowering makes the loop
+sema/class/constructor.cpp:SemanticAnalysis::default_constructor_location	13	classes	missing		__builtin_source_location in a default member initializer has no such place
+sema/class/constructor.cpp:SemanticAnalysis::default_member_initializer	136	classes	ported	rules/class/class-specifier.cpp
+sema/class/constructor.cpp:SemanticAnalysis::defaulted_copy_assignment	182	classes	ported	rules/declaration/function-definition.cpp
+sema/class/constructor.cpp:SemanticAnalysis::defaulted_or_deleted_special_member	168	classes	partial	rules/declaration/function-definition.cpp	a deleted definition's message is refused
+sema/class/constructor.cpp:SemanticAnalysis::define_defaulted_special_member	141	classes	partial	rules/declaration/function-definition.cpp	a member of a class template defaulted after its first declaration is refused
+sema/class/constructor.cpp:SemanticAnalysis::derived_from	5	classes	ported	storage/model.cpp
+sema/class/constructor.cpp:SemanticAnalysis::exact_constructor	25	classes	obsolete		a short cut past the deduction of templates; sema2 ranks every candidate
+sema/class/constructor.cpp:SemanticAnalysis::exact_function	34	classes	obsolete		a short cut past the deduction of templates; sema2 ranks every candidate
+sema/class/constructor.cpp:SemanticAnalysis::exclusive_initializers	17	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/constructor.cpp:SemanticAnalysis::expression_list_meanings	58	classes	replaced	rules/expression/function-call.cpp	ExpressionRules::call_arguments
+sema/class/constructor.cpp:SemanticAnalysis::flattened_array	14	classes	replaced	rules/initialization/initialization.cpp	one ArrayInitialization of the element's initialization; the lowering makes the loop
+sema/class/constructor.cpp:SemanticAnalysis::function_specifiers_only	105	classes	replaced	rules/declaration/decl-specifier.cpp	one analysis of every decl-specifier-seq, a DeclSpecifiers
+sema/class/constructor.cpp:SemanticAnalysis::immediate_construction	35	classes	ported	rules/initialization/constructor-call.cpp
+sema/class/constructor.cpp:SemanticAnalysis::implicit_constructors	62	classes	partial	rules/class/implicit-members.cpp	copying an array of a class with a non-trivial copy constructor, a union's copy member and a class with a direct base that is a virtual base too are refused
+sema/class/constructor.cpp:SemanticAnalysis::implicit_copy	148	classes	partial	rules/class/implicit-members.cpp	copying an array of a class with a non-trivial copy constructor, a union's copy member and a class with a direct base that is a virtual base too are refused
+sema/class/constructor.cpp:SemanticAnalysis::implicit_definitions	20	classes	replaced	rules/class/implicit-members.cpp	prepare_calls defines the ones a function calls
+sema/class/constructor.cpp:SemanticAnalysis::implicit_destructor_constexpr	17	classes	replaced	context/evaluation/class-object.cpp	the evaluator runs the destructors of the subobjects
+sema/class/constructor.cpp:SemanticAnalysis::implicit_special_members	94	classes	partial	rules/class/implicit-members.cpp	copying an array of a class with a non-trivial copy constructor, a union's copy member and a class with a direct base that is a virtual base too are refused
+sema/class/constructor.cpp:SemanticAnalysis::inherit_constructors	115	classes	partial	rules/class/inheriting-constructors.cpp	an implicit default constructor inherited is refused
+sema/class/constructor.cpp:SemanticAnalysis::inherit_specialization	63	classes	ported	rules/class/inheriting-constructors.cpp
+sema/class/constructor.cpp:SemanticAnalysis::inherited_base_construct	55	classes	partial	rules/class/inheriting-constructors.cpp	a parameter of a class that is not copied as its bytes is refused
+sema/class/constructor.cpp:SemanticAnalysis::inheriting_using	27	classes	ported	rules/class/member-using.cpp
+sema/class/constructor.cpp:SemanticAnalysis::inherits_trivial_default	10	classes	replaced	rules/initialization/initialization.cpp	inherits_defaulted_constructor
+sema/class/constructor.cpp:SemanticAnalysis::mark_value_initialization	17	classes	ported	rules/initialization/constructor-call.cpp
+sema/class/constructor.cpp:SemanticAnalysis::member_designated	13	classes	missing		an anonymous union or struct is refused ([class.union.anon])
+sema/class/constructor.cpp:SemanticAnalysis::member_template_declaration	230	classes	partial	rules/template/template-declaration.cpp	a friend template of some forms, a conversion function template and a constrained member are refused
+sema/class/constructor.cpp:SemanticAnalysis::names_class_call	25	classes	obsolete		it guessed from the tokens whether a default argument makes a constructor a copy one; sema2 has the parameters' types
+sema/class/constructor.cpp:SemanticAnalysis::names_member_returning_reference	35	classes	obsolete		it guessed from the tokens whether a default argument makes a constructor a copy one; sema2 has the parameters' types
+sema/class/constructor.cpp:SemanticAnalysis::parenthesized_values	18	classes	partial	rules/initialization/initialization.cpp	a temporary bound to a reference by a parenthesized initializer is refused
+sema/class/constructor.cpp:SemanticAnalysis::redeclares_destructor	6	classes	missing		prospective destructors: a requires-clause of a member is refused
+sema/class/constructor.cpp:SemanticAnalysis::select_destructor	18	classes	missing		prospective destructors: a requires-clause of a member is refused
+sema/class/constructor.cpp:SemanticAnalysis::special_member_body	145	classes	partial	rules/declaration/function-definition.cpp	a function-try-block is refused
+sema/class/constructor.cpp:SemanticAnalysis::special_member_declarator	299	classes	partial	rules/class/class-specifier.cpp	a requires-clause of a constructor or destructor is refused
+sema/class/constructor.cpp:SemanticAnalysis::special_member_definition	149	classes	ported	rules/declaration/function-definition.cpp
+sema/class/constructor.cpp:SemanticAnalysis::subobject	20	classes	replaced	lower/lowering.cpp	the constructor keeps the declaration each initializer is of; the lowering finds its place
+sema/class/constructor.cpp:SemanticAnalysis::subobject_classes	27	classes	replaced	rules/class/special-members.cpp	each rule walks the bases and data members itself
+sema/class/constructor.cpp:SemanticAnalysis::subobject_destructions	85	classes	replaced	lower/lowering.cpp	Lowering::destroy_subobjects
+sema/class/constructor.cpp:SemanticAnalysis::subobject_destructor_inaccessible	26	classes	ported	rules/class/special-members.cpp
+sema/class/constructor.cpp:SemanticAnalysis::subobject_store	34	classes	replaced	lower/initialization.cpp	an initializer writes its own object; an empty class writes nothing
+sema/class/constructor.cpp:SemanticAnalysis::user_declares_constructor	10	classes	ported	storage/model.cpp
+sema/class/constructor.cpp:SemanticAnalysis::zero_initialized	9	classes	ported	rules/initialization/initialization.cpp
+sema/class/constructor.cpp:class_prvalue	11	classes	obsolete		it built sema1's nodes or its chain of constructors
+sema/class/constructor.cpp:sema::Function::first_parameter_rvalue_reference	13	classes	ported	rules/class/implicit-members.cpp
+sema/class/constructor.cpp:sema::Function::trailing_default_arguments	20	classes	replaced	rules/class/class-specifier.cpp	the parameters say which have a default argument
+sema/class/conversion-function.cpp:SemanticAnalysis::base_has_conversion_functions	10	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::call_conversion_function	135	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_call	34	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_declared_by	9	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_for	14	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_id_of	7	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_member	82	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_name	8	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_result	21	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_ignores_value_category	13	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_template_explicit	15	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_type	67	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::deduce_conversion_templates	167	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::has_conversion_functions	5	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::implicit_conversion_template	9	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::own_conversion_functions	5	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::qualification_deduced_argument	40	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	16	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	replaced	rules/class/defaulted-comparison.cpp	is_comparison on the operator token; the class of the category
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	replaced	rules/class/defaulted-comparison.cpp	is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	ported	rules/class/defaulted-comparison.cpp	declared, declare_equality; a virtual <=> refused
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. declared, declare_equality; a virtual <=> refused
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	ported	rules/class/defaulted-comparison.cpp	secondary
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. secondary
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	ported	rules/class/defaulted-comparison.cpp	forbids_comparison
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	replaced	rules/class/defaulted-comparison.cpp	is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. forbids_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	ported	rules/class/defaulted-comparison.cpp	synthesized, converted
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. synthesized, converted
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
-sema/class/deleted-special-members.cpp:SemanticAnalysis::default_constructor_deleted	11	classes	unclassified
-sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted	5	classes	unclassified
-sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted_in	60	classes	unclassified
-sema/class/deleted-special-members.cpp:SemanticAnalysis::temporary_destroyed	12	classes	unclassified
-sema/class/deleted-special-members.cpp:SemanticAnalysis::temporary_destructor_unusable	4	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::befriend	7	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::befriend_by_name	9	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::befriend_function	41	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::befriend_template	7	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::closure_member_friend	24	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::constrained_friend_function	47	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::constructor_with_parameters	9	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::copy_parameter	18	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::declare_friend_equality	57	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::declared_unbound	14	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::defined_again_by_friend	15	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_conversion_known	12	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_declaration	16	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_defined_by	8	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_elaborated_class	245	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_function	447	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_function_body	41	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_member_declaration	14	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_member_function	203	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_names	21	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_names_class	7	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_specialization	38	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::friend_type	102	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::function_beside_template	12	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::grants	7	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::implicit_friend_equality	11	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::implicitly_declares	66	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::in_friend_of	11	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::last_overload	15	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::lexical_parent	24	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::local_friend_function	27	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::local_scope_of	10	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::overload_with_parameters	12	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::qualified_friend_function	100	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::same_signature	7	classes	unclassified
-sema/class/friend.cpp:SemanticAnalysis::withdraw_friend_equality	15	classes	unclassified
-sema/class/friend.cpp:microsoft_friend_redeclares	15	classes	unclassified
-sema/class/friend.cpp:sema::Function::defined_by_friend	10	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::copy_deleted_by_move	14	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::declare_assignment	47	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::declares_implicit_move	14	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::defaulted_assignment_definition	42	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment	108	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment_body	35	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment_definitions	52	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignments	57	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_is_bytewise	26	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::move_assignment_operator	24	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::named_assignment_operators	14	classes	unclassified
-sema/class/implicit-assignment.cpp:SemanticAnalysis::old_microsoft_moves	5	classes	unclassified
-sema/class/implicit-assignment.cpp:sema::Function::deleted_as_declared	14	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::assigns	5	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::bytewise_member	6	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::choose_special_member	47	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::copies_from_const	16	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::copying	8	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::declared_special_members	19	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::declares_move_constructor	6	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::defaults_member	5	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::every_constructor	9	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::explicit_default_constructor	6	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::ignored_by_overload_resolution	9	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::is_special_member	23	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::judge_member	31	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::judge_special_member	88	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::keep_most_constrained	15	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::special_members	10	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::subobjects_copy_from_const	10	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::trivial_member	4	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::trivially_declared	12	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::try_special_member	56	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::user_declared_destructor	5	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::user_declared_member	14	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::user_provided_copy_assignment	10	classes	unclassified
-sema/class/special-members.cpp:SemanticAnalysis::yield_if_ignored	15	classes	unclassified
-sema/class/triviality.cpp:SemanticAnalysis::copies_bytes	13	classes	unclassified
-sema/class/triviality.cpp:SemanticAnalysis::destroys	4	classes	unclassified
-sema/class/triviality.cpp:SemanticAnalysis::elided_destructor	36	classes	unclassified
-sema/class/triviality.cpp:SemanticAnalysis::trivial_default_constructor	4	classes	unclassified
-sema/class/triviality.cpp:SemanticAnalysis::trivial_special_members	13	classes	unclassified
-sema/class/triviality.cpp:sema::Class::constructs_nothing	11	classes	unclassified
-sema/class/triviality.cpp:sema::Class::trivial	15	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::abstract_class	8	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::base_path_offset	11	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::base_step_accessible	6	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::covariant_override	57	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::destructor_vtable_store_unneeded	16	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::dynamic_class_offsets	32	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::dynamic_class_record	584	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::holds_subobject	14	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::overrides_but_for_object	16	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::overrides_function	21	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::primary_base_choice	11	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::primary_chain_has	13	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::returned_at_start	34	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::returned_class	15	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly	17	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::virtual_base_overrider	28	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::virtual_member	331	classes	unclassified
-sema/class/virtual-function.cpp:SemanticAnalysis::vtable_pointer_store	17	classes	unclassified
+sema/class/deleted-special-members.cpp:SemanticAnalysis::default_constructor_deleted	11	classes	ported	rules/class/special-members.cpp
+sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted	5	classes	ported	rules/class/special-members.cpp
+sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted_in	60	classes	partial	rules/class/special-members.cpp	no anonymous union, which is refused
+sema/class/deleted-special-members.cpp:SemanticAnalysis::temporary_destroyed	12	classes	ported	rules/class/access.cpp
+sema/class/deleted-special-members.cpp:SemanticAnalysis::temporary_destructor_unusable	4	classes	ported	rules/class/access.cpp
+sema/class/friend.cpp:SemanticAnalysis::befriend	7	classes	replaced	rules/class/friends.cpp	Context records the friend's declaration; a class not declared yet is declared hidden (Scope::hidden_class) and revealed
+sema/class/friend.cpp:SemanticAnalysis::befriend_by_name	9	classes	replaced	rules/class/friends.cpp	Context records the friend's declaration; a class not declared yet is declared hidden (Scope::hidden_class) and revealed
+sema/class/friend.cpp:SemanticAnalysis::befriend_function	41	classes	ported	rules/class/friends.cpp
+sema/class/friend.cpp:SemanticAnalysis::befriend_template	7	classes	ported	rules/class/friends.cpp
+sema/class/friend.cpp:SemanticAnalysis::closure_member_friend	24	classes	missing		lambdas are refused
+sema/class/friend.cpp:SemanticAnalysis::constrained_friend_function	47	classes	missing		a constrained friend is refused
+sema/class/friend.cpp:SemanticAnalysis::constructor_with_parameters	9	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
+sema/class/friend.cpp:SemanticAnalysis::copy_parameter	18	classes	replaced	rules/class/implicit-members.cpp	declare_copies declares the implicit members before a friend declaration is matched
+sema/class/friend.cpp:SemanticAnalysis::declare_friend_equality	57	classes	missing		defaulted comparisons are refused ([class.compare.default])
+sema/class/friend.cpp:SemanticAnalysis::declared_unbound	14	classes	replaced	rules/class/friends.cpp	a friend is declared in its namespace, hidden from lookup
+sema/class/friend.cpp:SemanticAnalysis::defined_again_by_friend	15	classes	replaced	rules/class/friends.cpp	the deferred body keeps its function (MemberFunctionBody); a second definition is refused where it is instantiated
+sema/class/friend.cpp:SemanticAnalysis::friend_conversion_known	12	classes	missing		conversion functions are refused
+sema/class/friend.cpp:SemanticAnalysis::friend_declaration	16	classes	ported	rules/class/friends.cpp
+sema/class/friend.cpp:SemanticAnalysis::friend_defined_by	8	classes	replaced	rules/class/friends.cpp	the deferred body keeps its function (MemberFunctionBody); a second definition is refused where it is instantiated
+sema/class/friend.cpp:SemanticAnalysis::friend_elaborated_class	245	classes	partial	rules/class/friends.cpp	a qualified name, an attribute and a class-key that does not agree are refused
+sema/class/friend.cpp:SemanticAnalysis::friend_function	447	classes	partial	rules/class/friends.cpp	an initializer, virt-specifier or attribute of the declarator, and a friend function two specializations declare, are refused
+sema/class/friend.cpp:SemanticAnalysis::friend_function_body	41	classes	ported	rules/class/class-specifier.cpp
+sema/class/friend.cpp:SemanticAnalysis::friend_member_declaration	14	classes	partial	rules/class/friends.cpp	a friend without a type-specifier is refused
+sema/class/friend.cpp:SemanticAnalysis::friend_member_function	203	classes	partial	rules/class/friends.cpp	a friend member of a dependent class is refused
+sema/class/friend.cpp:SemanticAnalysis::friend_names	21	classes	replaced	rules/class/access.cpp	Class::is_friend and the template of a specialization (befriends)
+sema/class/friend.cpp:SemanticAnalysis::friend_names_class	7	classes	replaced	rules/class/access.cpp	Class::is_friend and the template of a specialization (befriends)
+sema/class/friend.cpp:SemanticAnalysis::friend_specialization	38	classes	partial	rules/class/friends.cpp	one of dependent type is refused
+sema/class/friend.cpp:SemanticAnalysis::friend_type	102	classes	partial	rules/class/friends.cpp	a friend of dependent type named by a qualified-id or a template-id is refused
+sema/class/friend.cpp:SemanticAnalysis::function_beside_template	12	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
+sema/class/friend.cpp:SemanticAnalysis::grants	7	classes	replaced	rules/class/access.cpp	Class::is_friend and the template of a specialization (befriends)
+sema/class/friend.cpp:SemanticAnalysis::implicit_friend_equality	11	classes	missing		defaulted comparisons are refused ([class.compare.default])
+sema/class/friend.cpp:SemanticAnalysis::implicitly_declares	66	classes	replaced	rules/class/implicit-members.cpp	declare_copies declares the implicit members before a friend declaration is matched
+sema/class/friend.cpp:SemanticAnalysis::in_friend_of	11	classes	ported	rules/class/access.cpp
+sema/class/friend.cpp:SemanticAnalysis::last_overload	15	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
+sema/class/friend.cpp:SemanticAnalysis::lexical_parent	24	classes	replaced	rules/class/friends.cpp	a friend's body is analysed with the class's member bodies, in the class's scope
+sema/class/friend.cpp:SemanticAnalysis::local_friend_function	27	classes	missing		local classes are refused ([class.local])
+sema/class/friend.cpp:SemanticAnalysis::local_scope_of	10	classes	missing		local classes are refused ([class.local])
+sema/class/friend.cpp:SemanticAnalysis::overload_with_parameters	12	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
+sema/class/friend.cpp:SemanticAnalysis::qualified_friend_function	100	classes	ported	rules/class/friends.cpp
+sema/class/friend.cpp:SemanticAnalysis::same_signature	7	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
+sema/class/friend.cpp:SemanticAnalysis::withdraw_friend_equality	15	classes	missing		defaulted comparisons are refused ([class.compare.default])
+sema/class/friend.cpp:microsoft_friend_redeclares	15	classes	out-of-scope		a rule of -fms-compatibility
+sema/class/friend.cpp:sema::Function::defined_by_friend	10	classes	replaced	rules/class/friends.cpp	the deferred body keeps its function (MemberFunctionBody); a second definition is refused where it is instantiated
+sema/class/implicit-assignment.cpp:SemanticAnalysis::copy_deleted_by_move	14	classes	ported	rules/class/implicit-members.cpp
+sema/class/implicit-assignment.cpp:SemanticAnalysis::declare_assignment	47	classes	ported	rules/class/implicit-members.cpp
+sema/class/implicit-assignment.cpp:SemanticAnalysis::declares_implicit_move	14	classes	ported	rules/class/implicit-members.cpp
+sema/class/implicit-assignment.cpp:SemanticAnalysis::defaulted_assignment_definition	42	classes	partial	rules/class/implicit-members.cpp	a union's and a class template member's are refused
+sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment	108	classes	partial	rules/class/implicit-members.cpp	assigning an array of a class with a non-trivial assignment operator is refused
+sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment_body	35	classes	partial	rules/class/implicit-members.cpp	assigning an array of a class with a non-trivial assignment operator is refused
+sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignment_definitions	52	classes	replaced	rules/class/implicit-members.cpp	prepare_calls and define_defaulted, where one is used
+sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_assignments	57	classes	ported	rules/class/implicit-members.cpp
+sema/class/implicit-assignment.cpp:SemanticAnalysis::implicit_is_bytewise	26	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::is_plain
+sema/class/implicit-assignment.cpp:SemanticAnalysis::move_assignment_operator	24	classes	ported	rules/class/implicit-members.cpp
+sema/class/implicit-assignment.cpp:SemanticAnalysis::named_assignment_operators	14	classes	partial	rules/class/member-lookup.cpp	the lookup declares them; x.operator=(y) is refused (rules/expression/member-access.cpp)
+sema/class/implicit-assignment.cpp:SemanticAnalysis::old_microsoft_moves	5	classes	out-of-scope		a rule of an old -fms-compatibility-version
+sema/class/implicit-assignment.cpp:sema::Function::deleted_as_declared	14	classes	replaced	rules/declaration/function-definition.cpp	a deleted definition marks its function where it is declared
+sema/class/special-members.cpp:SemanticAnalysis::assigns	5	classes	replaced	rules/class/implicit-members.cpp	CopyMember with is_constructor and is_move
+sema/class/special-members.cpp:SemanticAnalysis::bytewise_member	6	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::is_plain
+sema/class/special-members.cpp:SemanticAnalysis::choose_special_member	47	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::selected resolves the overloads of the subobject's class, no expression analysed
+sema/class/special-members.cpp:SemanticAnalysis::copies_from_const	16	classes	ported	rules/class/implicit-members.cpp
+sema/class/special-members.cpp:SemanticAnalysis::copying	8	classes	replaced	rules/class/implicit-members.cpp	CopyMember with is_constructor and is_move
+sema/class/special-members.cpp:SemanticAnalysis::declared_special_members	19	classes	obsolete		it read sema1's two chains of constructors; sema2 has one list of members
+sema/class/special-members.cpp:SemanticAnalysis::declares_move_constructor	6	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::defaults_member	5	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::every_constructor	9	classes	obsolete		it read sema1's two chains of constructors; sema2 has one list of members
+sema/class/special-members.cpp:SemanticAnalysis::explicit_default_constructor	6	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::ignored_by_overload_resolution	9	classes	ported	rules/class/implicit-members.cpp
+sema/class/special-members.cpp:SemanticAnalysis::is_special_member	23	classes	ported	rules/class/implicit-members.cpp
+sema/class/special-members.cpp:SemanticAnalysis::judge_member	31	classes	partial	rules/class/implicit-members.cpp	no member of an anonymous union, which is refused
+sema/class/special-members.cpp:SemanticAnalysis::judge_special_member	88	classes	partial	rules/class/implicit-members.cpp	no member of an anonymous union, which is refused
+sema/class/special-members.cpp:SemanticAnalysis::keep_most_constrained	15	classes	missing		a requires-clause of a member is refused
+sema/class/special-members.cpp:SemanticAnalysis::special_members	10	classes	obsolete		it read sema1's two chains of constructors; sema2 has one list of members
+sema/class/special-members.cpp:SemanticAnalysis::subobjects_copy_from_const	10	classes	ported	rules/class/implicit-members.cpp
+sema/class/special-members.cpp:SemanticAnalysis::trivial_member	4	classes	replaced	rules/class/implicit-members.cpp	the trivial of what defaulted_copy finds
+sema/class/special-members.cpp:SemanticAnalysis::trivially_declared	12	classes	replaced	rules/class/implicit-members.cpp	the trivial of what defaulted_copy finds
+sema/class/special-members.cpp:SemanticAnalysis::try_special_member	56	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::selected resolves the overloads of the subobject's class, no expression analysed
+sema/class/special-members.cpp:SemanticAnalysis::user_declared_destructor	5	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::user_declared_member	14	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::user_provided_copy_assignment	10	classes	replaced	storage/model.cpp	the class record says which members are declared (Class::has_constructors, default_constructor, has_nontrivial_destructor)
+sema/class/special-members.cpp:SemanticAnalysis::yield_if_ignored	15	classes	missing		a requires-clause of a member is refused
+sema/class/triviality.cpp:SemanticAnalysis::copies_bytes	13	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::defaulted_copy judges one member, with is_trivially_copyable and Class::is_nontrivial_for_calls on it
+sema/class/triviality.cpp:SemanticAnalysis::destroys	4	classes	ported	storage/model.cpp
+sema/class/triviality.cpp:SemanticAnalysis::elided_destructor	36	classes	missing		the constexpr destructor with an empty body is called and emitted
+sema/class/triviality.cpp:SemanticAnalysis::trivial_default_constructor	4	classes	replaced	rules/class/special-members.cpp	default_constructible and Class::default_constructor_is_implicit
+sema/class/triviality.cpp:SemanticAnalysis::trivial_special_members	13	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::defaulted_copy judges one member, with is_trivially_copyable and Class::is_nontrivial_for_calls on it
+sema/class/triviality.cpp:sema::Class::constructs_nothing	11	classes	replaced	rules/initialization/initialization.cpp	an initialization that does nothing is no expression (default_initialize gives none)
+sema/class/triviality.cpp:sema::Class::trivial	15	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::defaulted_copy judges one member, with is_trivially_copyable and Class::is_nontrivial_for_calls on it
+sema/class/virtual-function.cpp:SemanticAnalysis::abstract_class	8	classes	ported	rules/class/abstract-classes.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::base_path_offset	11	classes	replaced	lower/vtable-layout.cpp	the thunk takes the offset from Class::find_base once the class is laid out
+sema/class/virtual-function.cpp:SemanticAnalysis::base_step_accessible	6	classes	replaced	rules/class/access.cpp	AccessRules::base_accessible
+sema/class/virtual-function.cpp:SemanticAnalysis::covariant_override	57	classes	partial	rules/class/virtual-functions.cpp	the covariant return of an ambiguous base is refused
+sema/class/virtual-function.cpp:SemanticAnalysis::destructor_vtable_store_unneeded	16	classes	ported	lower/lowering.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::dynamic_class_offsets	32	classes	replaced	lower/vtable-layout.cpp	VtableLayout::this_adjustment
+sema/class/virtual-function.cpp:SemanticAnalysis::dynamic_class_record	584	classes	replaced	lower/vtable-layout.cpp	VtableLayout makes the components and thunks when the table is lowered; nothing is kept with the class
+sema/class/virtual-function.cpp:SemanticAnalysis::holds_subobject	14	classes	replaced	context/class-layout.cpp	the empty subobjects placed so far are compared by type and offset
+sema/class/virtual-function.cpp:SemanticAnalysis::overrides_but_for_object	16	classes	out-of-scope		C++23: explicit object parameters
+sema/class/virtual-function.cpp:SemanticAnalysis::overrides_function	21	classes	ported	rules/class/virtual-functions.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::primary_base_choice	11	classes	ported	context/class-layout.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::primary_chain_has	13	classes	ported	context/class-layout.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::returned_at_start	34	classes	replaced	lower/vtable-layout.cpp	the thunk takes the offset from Class::find_base once the class is laid out
+sema/class/virtual-function.cpp:SemanticAnalysis::returned_class	15	classes	ported	rules/class/virtual-functions.cpp
+sema/class/virtual-function.cpp:SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly	17	classes	replaced	rules/class/implicit-members.cpp	an implicit assignment operator is declared as any function and overrides as one
+sema/class/virtual-function.cpp:SemanticAnalysis::virtual_base_overrider	28	classes	replaced	lower/vtable-layout.cpp	the final overrider is found per slot over the whole hierarchy
+sema/class/virtual-function.cpp:SemanticAnalysis::virtual_member	331	classes	partial	rules/class/virtual-functions.cpp	the virt-specifiers of a constrained member and of a conversion function are refused with it
+sema/class/virtual-function.cpp:SemanticAnalysis::vtable_pointer_store	17	classes	ported	lower/virtual-tables.cpp
 sema/declaration/attribute-specifier.cpp:SemanticAnalysis::alignment_attribute_seq	10	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:SemanticAnalysis::attribute_arguments_are_messages	26	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:SemanticAnalysis::attribute_uses	90	declarations-lookup	unclassified
@@ -2101,15 +2101,15 @@ sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	
 sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	unclassified
 sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	unclassified
 sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
-sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	ported	rules/expression/pointer-casts.cpp	an array below the first level decided too
+sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an array below the first level decided too
 sema/expression/cast-expression.cpp:SemanticAnalysis::class_pointer_cast	114	expressions	partial	rules/expression/pointer-casts.cpp	refused: an ambiguous base, a class being instantiated
 sema/expression/cast-expression.cpp:SemanticAnalysis::explicit_conversion	414	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
-sema/expression/cast-expression.cpp:SemanticAnalysis::member_pointer_cast	87	expressions	ported	rules/expression/pointer-to-member.cpp
-sema/expression/cast-expression.cpp:SemanticAnalysis::no_cast	11	expressions	ported	rules/expression/cast-expression.cpp	clang's words and the clause in one place
-sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expressions	ported	rules/expression/pointer-casts.cpp	pointer_cast, pointer_integer_cast
+sema/expression/cast-expression.cpp:SemanticAnalysis::member_pointer_cast	87	expressions	partial	rules/expression/pointer-to-member.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/expression/cast-expression.cpp:SemanticAnalysis::no_cast	11	expressions	partial	rules/expression/cast-expression.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. clang's words and the clause in one place
+sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. pointer_cast, pointer_integer_cast
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	missing		conversion functions are refused [class.conv.fct]
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	partial	rules/expression/pointer-casts.cpp	refused: a bit-field, a reference to an unrelated class
-sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	ported	rules/expression/cast-expression.cpp	clang's words and the clause in one place
+sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	partial	rules/expression/cast-expression.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. clang's words and the clause in one place
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	unclassified
@@ -2483,34 +2483,34 @@ sema/expression/standard-conversions.cpp:SemanticAnalysis::destroyed_temporary	1
 sema/expression/standard-conversions.cpp:SemanticAnalysis::differ_in_exceptions	20	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_as_underlying	11	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_of	8	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_operands	14	conversions-overload	ported	rules/conversion/arithmetic-conversions.cpp	corresponding_unsigned, integral
-sema/expression/standard-conversions.cpp:SemanticAnalysis::function_pointer_convertible	13	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	qualification_converts, function_pointer_convertible
-sema/expression/standard-conversions.cpp:SemanticAnalysis::fundamental_of	7	conversions-overload	replaced	model/type.h	a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_operands	14	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. corresponding_unsigned, integral
+sema/expression/standard-conversions.cpp:SemanticAnalysis::function_pointer_convertible	13	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. qualification_converts, function_pointer_convertible
+sema/expression/standard-conversions.cpp:SemanticAnalysis::fundamental_of	7	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
 sema/expression/standard-conversions.cpp:SemanticAnalysis::implicit_conversion	382	conversions-overload	partial	rules/conversion/standard-conversions.cpp	refused: _BitInt, __float128, complex types, vectors
-sema/expression/standard-conversions.cpp:SemanticAnalysis::integral_promotion	27	conversions-overload	ported	rules/conversion/standard-conversions.cpp	promoted, promote_enumeration
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_arithmetic	6	conversions-overload	replaced	model/type.h	a Type's own questions
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_floating	7	conversions-overload	replaced	model/type.h	a Type's own questions
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_integral	4	conversions-overload	replaced	model/type.h	a Type's own questions
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_object_pointer	10	conversions-overload	replaced	model/type.h	a Type's own questions
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_pointer	4	conversions-overload	replaced	model/type.h	a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::integral_promotion	27	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_arithmetic	6	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_floating	7	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_integral	4	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_object_pointer	10	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_pointer	4	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
 sema/expression/standard-conversions.cpp:SemanticAnalysis::member_function_pointer_convertible	13	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::noexcept_function_pair	9	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::null_pointer_constant_to	13	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::operand_value	142	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promote	9	conversions-overload	ported	rules/conversion/standard-conversions.cpp	promoted, promote_enumeration
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promote_enumeration	16	conversions-overload	ported	rules/conversion/standard-conversions.cpp	promoted, promote_enumeration
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promotion_of	4	conversions-overload	ported	rules/conversion/standard-conversions.cpp	promoted, promote_enumeration
-sema/expression/standard-conversions.cpp:SemanticAnalysis::qualification_convertible	56	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	qualification_converts, function_pointer_convertible
-sema/expression/standard-conversions.cpp:SemanticAnalysis::same_pointer_level	8	conversions-overload	ported	rules/expression/pointer-casts.cpp	similar, next_level
-sema/expression/standard-conversions.cpp:SemanticAnalysis::scoped_enumeration	5	conversions-overload	replaced	model/type.h	a Type's own questions
-sema/expression/standard-conversions.cpp:SemanticAnalysis::similar	19	conversions-overload	ported	rules/expression/pointer-casts.cpp	similar, next_level
-sema/expression/standard-conversions.cpp:SemanticAnalysis::unscoped_enumeration	5	conversions-overload	replaced	model/type.h	a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promote	9	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promote_enumeration	16	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promotion_of	4	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::qualification_convertible	56	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. qualification_converts, function_pointer_convertible
+sema/expression/standard-conversions.cpp:SemanticAnalysis::same_pointer_level	8	conversions-overload	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. similar, next_level
+sema/expression/standard-conversions.cpp:SemanticAnalysis::scoped_enumeration	5	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::similar	19	conversions-overload	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. similar, next_level
+sema/expression/standard-conversions.cpp:SemanticAnalysis::unscoped_enumeration	5	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
 sema/expression/standard-conversions.cpp:SemanticAnalysis::usual_arithmetic_conversions	63	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	refused: _Float16 with __bf16, __float128
 sema/expression/standard-conversions.cpp:floating_format	23	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:floating_holds	14	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:integer_rank	33	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	ported	rules/conversion/standard-conversions.cpp	promoted, promote_enumeration
-sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	ported	rules/conversion/arithmetic-conversions.cpp	corresponding_unsigned, integral
+sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. corresponding_unsigned, integral
 sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
@@ -2552,7 +2552,7 @@ sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	missing		Float16 val
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	missing		__builtin_invoke is refused [lex.name]
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::base_classes_of	8	type-traits	replaced	rules/expression/type-traits.cpp	the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::base_classes_of	8	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_base_of_trait	108	type-traits	partial	rules/expression/type-relations.cpp	refused: __builtin_is_virtual_base_of
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_layout_compatible_trait	26	type-traits	partial	rules/expression/type-relations.cpp	refused: unions and classes with bases
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_head_has_trivial_abi	7	type-traits	missing		the attribute trivial_abi is refused
@@ -2562,7 +2562,7 @@ sema/ext/clang/class-traits.cpp:SemanticAnalysis::copy_or_move_available	10	type
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::copy_reads_nothing	18	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::defaulted_equality_subobjects	80	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::destroyed_by_callee	7	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::empty_class	5	type-traits	replaced	rules/expression/type-traits.cpp	the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::empty_class	5	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::find_named_return	47	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::first_data_class	16	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::gnu_member_trait	69	type-traits	missing		__has_trivial_*, __has_nothrow_* refused
@@ -2586,8 +2586,8 @@ sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivial_or_deleted_destructor	
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivially_equality_comparable_class	13	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_class_extent	118	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_representation	67	type-traits	missing		refused [ext:clang_type_traits]
-sema/ext/clang/class-traits.cpp:assign_trait	6	type-traits	replaced	rules/expression/type-traits.cpp	the model's own questions and TypeTraitKind
-sema/ext/clang/class-traits.cpp:copy_or_assign_trait	8	type-traits	replaced	rules/expression/type-traits.cpp	the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:assign_trait	6	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:copy_or_assign_trait	8	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
 sema/ext/clang/class-traits.cpp:sema::Function::defaulted_as_declared	10	type-traits	unclassified
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::array_from_array	19	type-traits	unclassified
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::clang_constructible_trait	50	type-traits	partial	rules/expression/type-relations.cpp	refused: a parenthesized initializer of an array
@@ -2597,7 +2597,7 @@ sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::default_initializer_pe
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::default_initializer_throws	13	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::implicit_constructor_throws	41	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::same_or_derived_class	9	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::try_initialization	8	type-traits	replaced	rules/expression/type-relations.cpp	well_formed: a diagnostics trap around the analysis
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::try_initialization	8	type-traits	partial	rules/expression/type-relations.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. well_formed: a diagnostics trap around the analysis
 sema/ext/clang/constructible-traits.cpp:sema::Function::non_throwing_as_declared	9	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
 sema/ext/clang/convertvector.cpp:SemanticAnalysis::clang_convertvector	29	extensions	missing		vector types are refused
 sema/ext/clang/cpp-attribute.cpp:cpp_attribute_value	54	extensions	unclassified
@@ -2698,21 +2698,21 @@ sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_of	46	type-traits	m
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_pair	50	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::convertible_types	53	type-traits	partial	rules/expression/type-relations.cpp	conversion_of: conversion functions refused
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::decayed	13	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::declval_meaning	21	type-traits	ported	rules/expression/type-relations.cpp	declared_value
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::declval_meaning	21	type-traits	partial	rules/expression/type-relations.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. declared_value
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_pattern	20	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_types	25	type-traits	missing		a builtin template is refused [lex.name]
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_answer	70	type-traits	ported	rules/expression/type-traits.cpp	completeness, incomplete_class
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_trait	39	type-traits	ported	rules/expression/type-traits.cpp	completeness, incomplete_class
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_answer	70	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. completeness, incomplete_class
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_trait	39	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. completeness, incomplete_class
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_common_type	6	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_dedup_pack	6	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_make_integer_seq	6	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_type_pack_element	6	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::template_with_types	57	type-traits	missing		a builtin template is refused [lex.name]
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::trait_type_id	5	type-traits	replaced	rules/expression/type-traits.cpp	trait_named over one table
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::trait_type_id	5	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::unary_trait	291	type-traits	partial	rules/expression/type-traits.cpp	refused: __array_rank and _extent, relocation, unique representation, equality, reference temporaries
-sema/ext/clang/type-traits.cpp:trait_spelled	4	type-traits	replaced	rules/expression/type-traits.cpp	trait_named over one table
+sema/ext/clang/type-traits.cpp:trait_spelled	4	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
 sema/ext/clang/type-traits.cpp:transformation_named	32	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:unary_trait_named	17	type-traits	replaced	rules/expression/type-traits.cpp	trait_named over one table
+sema/ext/clang/type-traits.cpp:unary_trait_named	17	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
 sema/ext/clang/type-traits.cpp:zero_length_array	4	type-traits	unclassified
 sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::asm_declaration	5	extensions	ported	rules/statement/assembly-statement.cpp
 sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_operand	68	extensions	ported	rules/statement/assembly-statement.cpp
@@ -2751,7 +2751,7 @@ sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_carry_builtin	45	extens
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_classify_type_builtin	47	extensions	partial	rules/expression/builtin-call.cpp	refused: some types
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_floating_classification	191	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_integer_builtin	45	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	ported	context/evaluation/builtin.cpp
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	partial	context/evaluation/builtin.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_string_builtin	196	extensions	partial	context/evaluation/builtin.cpp	strlen, strcmp, memcmp; refused: memchr, strchr and the wide ones
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::reads_a_value	36	extensions	unclassified
@@ -2770,12 +2770,12 @@ sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	4
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	ported	rules/expression/builtin-signatures.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	partial	rules/expression/atomic-builtins.cpp	refused: floating-point objects, _Atomic
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	ported	rules/expression/builtin-signatures.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_builtin	10	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	ported	rules/expression/builtin-signatures.cpp
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof	35	extensions	ported	rules/expression/builtin-call.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof	35	extensions	partial	rules/expression/builtin-call.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof_call	14	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex	66	extensions	missing		complex types are refused [ext:gnu_complex]
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex_call	13	extensions	missing		complex types are refused [ext:gnu_complex]
@@ -2797,18 +2797,18 @@ sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_bswap	41	extensions
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_floating_builtin	69	extensions	partial	context/evaluation/builtin.cpp	refused: long double, copysign, fmin, fmax
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_query_builtin	108	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_stdc_bits	37	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::launder_result	28	extensions	ported	rules/expression/builtin-signatures.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::launder_result	28	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_builtin	55	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_function_builtin	70	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_type	105	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::nontemporal_access	31	extensions	missing		a builtin of the implementation refused [lex.name]
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::query_builtin_result	55	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	ported	rules/expression/builtin-signatures.cpp
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	ported	rules/expression/builtin-signatures.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind	9	extensions	missing		vector types are refused
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind_of	65	extensions	missing		vector types are refused
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vtable_pointer_result	45	extensions	ported	rules/expression/builtin-signatures.cpp
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vtable_pointer_result	45	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_builtin	4	extensions	missing		a builtin of the implementation refused [lex.name]
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_call	37	extensions	missing		a builtin of the implementation refused [lex.name]
 sema/ext/gnu/library-builtins.cpp:complex_builtin_kind	18	extensions	missing		complex types are refused [ext:gnu_complex]
@@ -2942,35 +2942,35 @@ sema/overload/builtin-candidates.cpp:of_both	10	conversions-overload	unclassifie
 sema/overload/call-candidates.cpp:SemanticAnalysis::callee_name	71	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::function_candidates	17	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::resolve_call	236	conversions-overload	unclassified
-sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_conversions	72	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	compare, compare_standard
-sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_standard_conversions	157	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	compare, compare_standard
-sema/overload/conversion-ranking.cpp:form_order	11	conversions-overload	replaced	rules/overload/implicit-conversion-sequence.cpp	comparisons of the sequence's enumerators
-sema/overload/conversion-ranking.cpp:prefer	8	conversions-overload	replaced	rules/overload/implicit-conversion-sequence.cpp	comparisons of the sequence's enumerators
-sema/overload/function-address.cpp:SemanticAnalysis::function_set_at	78	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
+sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_conversions	72	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. compare, compare_standard
+sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_standard_conversions	157	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. compare, compare_standard
+sema/overload/conversion-ranking.cpp:form_order	11	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. comparisons of the sequence's enumerators
+sema/overload/conversion-ranking.cpp:prefer	8	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. comparisons of the sequence's enumerators
+sema/overload/function-address.cpp:SemanticAnalysis::function_set_at	78	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
 sema/overload/function-address.cpp:SemanticAnalysis::function_target	19	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
-sema/overload/function-address.cpp:SemanticAnalysis::global_function_set	23	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::is_scope_operator_before	7	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::named_function_set	38	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::named_scope	9	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::overload_set_operand	10	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::global_function_set	23	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::is_scope_operator_before	7	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::named_function_set	38	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::named_scope	9	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::overload_set_operand	10	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
 sema/overload/function-address.cpp:SemanticAnalysis::overload_set_sequence	97	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
-sema/overload/function-address.cpp:SemanticAnalysis::qualified_function_set	10	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::qualifier_chain_function_set	18	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/function-address.cpp:SemanticAnalysis::scoped_function_set	39	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::qualified_function_set	10	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::qualifier_chain_function_set	18	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::scoped_function_set	39	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
 sema/overload/function-address.cpp:SemanticAnalysis::select_for_target	236	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
 sema/overload/function-address.cpp:SemanticAnalysis::target_expression	86	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
-sema/overload/function-address.cpp:SemanticAnalysis::template_id_argument_types	56	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::template_id_argument_types	56	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
 sema/overload/function-address.cpp:SemanticAnalysis::template_id_for_target	104	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
-sema/overload/function-address.cpp:without_parentheses	8	conversions-overload	replaced	rules/overload/overloaded-address.cpp	an OverloadSet expression holds what lookup found
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::class_sequence	36	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	derived_to_base, implicit_object
+sema/overload/function-address.cpp:without_parentheses	8	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::class_sequence	36	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. derived_to_base, implicit_object
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::converting_specializations	32	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::has_implicit_conversion_functions	10	conversions-overload	missing		conversion functions are refused [class.conv.fct]
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::implicit_conversion_sequence	98	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without conversion functions (refused)
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::object_sequence	69	conversions-overload	ported	rules/overload/implicit-conversion-sequence.cpp	derived_to_base, implicit_object
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::object_sequence	69	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. derived_to_base, implicit_object
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::reference_sequence	112	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without conversion functions (refused)
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::standard_conversion_sequence	341	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without vectors, complex types, _BitInt and block pointers (refused)
-sema/overload/implicit-conversion-sequence.cpp:arithmetic_type	8	conversions-overload	replaced	rules/conversion/standard-conversions.cpp	arithmetic_kind and classify
-sema/overload/implicit-conversion-sequence.cpp:of_form	6	conversions-overload	replaced	rules/overload/implicit-conversion-sequence.cpp	designated initializers
+sema/overload/implicit-conversion-sequence.cpp:arithmetic_type	8	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. arithmetic_kind and classify
+sema/overload/implicit-conversion-sequence.cpp:of_form	6	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. designated initializers
 sema/overload/literal-operator.cpp:SemanticAnalysis::floating_literal_call	35	conversions-overload	missing		a literal operator is refused [over.literal]
 sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_declaration	76	conversions-overload	missing		a literal operator is refused [over.literal]
 sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_id	39	conversions-overload	missing		a literal operator is refused [over.literal]
@@ -2982,7 +2982,7 @@ sema/overload/operator-candidates.cpp:SemanticAnalysis::converts_to_non_class	37
 sema/overload/operator-candidates.cpp:SemanticAnalysis::functions_of_several_namespaces	16	conversions-overload	unclassified
 sema/overload/operator-candidates.cpp:SemanticAnalysis::overloaded_operator	887	conversions-overload	partial	rules/expression/overloaded-operators.cpp	a built-in candidate as good as a function, and conversion functions, refused
 sema/overload/operator-candidates.cpp:SemanticAnalysis::remove_hidden_assignments	17	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::rewrite_target	62	conversions-overload	ported	rules/expression/overloaded-operators.cpp	matched_by_not_equal, corresponds
+sema/overload/operator-candidates.cpp:SemanticAnalysis::rewrite_target	62	conversions-overload	partial	rules/expression/overloaded-operators.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. matched_by_not_equal, corresponds
 sema/overload/operator-candidates.cpp:SemanticAnalysis::unary_operator_function	19	conversions-overload	partial	rules/expression/overloaded-operators.cpp	a built-in candidate as good as a function, and conversion functions, refused
 sema/overload/operator-function.cpp:SemanticAnalysis::allocation_function_name	19	conversions-overload	unclassified
 sema/overload/operator-function.cpp:SemanticAnalysis::copy_assignment_operator	27	conversions-overload	unclassified
@@ -2998,28 +2998,28 @@ sema/overload/operator-function.cpp:only_unary	5	conversions-overload	unclassifi
 sema/overload/overload-resolution.cpp:SemanticAnalysis::best_viable_function	15	conversions-overload	partial	rules/overload/overload-resolution.cpp	without conversion functions and surrogates (refused)
 sema/overload/overload-resolution.cpp:SemanticAnalysis::declared_after_source_order	6	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::declared_past_horizon	7	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::expansion_expression	11	conversions-overload	replaced	rules/overload/list-conversion-sequence.cpp	a BracedList expression holds the analysed elements
-sema/overload/overload-resolution.cpp:SemanticAnalysis::initializer_list_element	17	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::expansion_expression	11	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a BracedList expression holds the analysed elements
+sema/overload/overload-resolution.cpp:SemanticAnalysis::initializer_list_element	17	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::is_cast_to	25	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_array_sequence	40	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_array_sequence	40	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_is_lvalue_of	16	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_sequence	16	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_sequence	16	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_convert	27	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_sequence	87	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_initializer_list	7	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_is_identity	21	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_scalar_sequence	28	conversions-overload	ported	rules/overload/list-conversion-sequence.cpp	elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_sequence	87	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_initializer_list	7	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_is_identity	21	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_scalar_sequence	28	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_sequence_possible	58	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::overload_set	43	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::overrides_element	58	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::ranked_function	946	conversions-overload	partial	rules/overload/overload-resolution.cpp	without conversion functions and surrogates (refused)
-sema/overload/overload-resolution.cpp:designated_list	11	conversions-overload	replaced	rules/overload/list-conversion-sequence.cpp	a BracedList expression holds the analysed elements
+sema/overload/overload-resolution.cpp:designated_list	11	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a BracedList expression holds the analysed elements
 sema/overload/overload-resolution.cpp:uses_decltype	12	conversions-overload	unclassified
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::chosen_conversion	44	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	converting constructors alone, conversion functions refused
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::conversion_function_candidates	47	conversions-overload	missing		conversion functions are refused [class.conv.fct]
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::converting_constructor_candidates	23	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	converting constructors alone, conversion functions refused
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::user_defined_conversion	29	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	converting constructors alone, conversion functions refused
-sema/overload/user-defined-conversion.cpp:undecided	7	conversions-overload	replaced	rules/overload/implicit-conversion-sequence.cpp	a refusal is a failure of the analysis
+sema/overload/user-defined-conversion.cpp:undecided	7	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a refusal is a failure of the analysis
 sema/semantic-analysis.cpp:SemanticAnalysis::SemanticAnalysis	8	model	unclassified
 sema/semantic-analysis.cpp:SemanticAnalysis::access_error(SyntaxRef, const char *, const char *)	5	model	unclassified
 sema/semantic-analysis.cpp:SemanticAnalysis::access_error(TokenIndex, const char *, const char *)	7	model	unclassified

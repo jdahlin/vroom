@@ -455,6 +455,7 @@ Analysed<Optional<Expression>> ComparisonRules::usable(BinaryOperator op,
     ExpressionRules rules(context);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
+    uint32_t chosen = context.operators_chosen;
     auto compared = rules.binary_values(at, op, x, y);
     bool failed = !compared;
     Optional<Expression> result;
@@ -466,6 +467,12 @@ Analysed<Optional<Expression>> ComparisonRules::usable(BinaryOperator op,
         if (converted)
             result = *converted;
     }
+    /* (deleted where overload resolution finds no usable function; what is
+       wrong with the call of the one it found is wrong with the definition) */
+    if (trap.sprung() && context.refusals() == refused &&
+        context.operators_chosen != chosen)
+        return context.not_yet(at, "class.compare.default",
+                               "an ill-formed comparison of a subobject");
     if (trap.sprung() && context.refusals() == refused)
         return Optional<Expression>();
     if (!compared)

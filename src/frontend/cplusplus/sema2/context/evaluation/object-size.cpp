@@ -103,7 +103,7 @@ Optional<Evaluator::Extent> Evaluator::base_extent(Optional<Extent> derived,
     if (!derived || !class_ || !base)
         return none_value;
     Class::BaseSubobjects subobjects = class_->find_base(*base);
-    if (subobjects.count != 1)
+    if (subobjects.count != 1 || subobjects.virtual_base)
         return none_value;
     Extent made = *derived;
     made.offset += static_cast<int64_t>(subobjects.first_offset);

@@ -338,6 +338,18 @@ struct LvalueToRvalue : ExpressionNode {
     explicit LvalueToRvalue(Expression glvalue);
 };
 
+/* [class.copy.ctor]/14.1: "if the member is an array, each element is
+   direct-initialized with the corresponding subobject of x": of one whose
+   elements are copied as their bytes, the array's */
+struct ArrayValue : ExpressionNode {
+    explicit ArrayValue(Expression array)
+        : ExpressionNode(array.where(), array.type(), ValueCategory::Prvalue,
+                         ExpressionKind::LvalueToRvalue,
+                         {.lvalue_to_rvalue = {.glvalue = array.index()}})
+    {
+    }
+};
+
 /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue; a cast's
    conversion is written at the cast only for a reinterpret_cast
    ([expr.const]/5.15's note points there; another's faults are its
@@ -425,12 +437,14 @@ struct AssignedValue : ExpressionNode {
 struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
-                   const ScratchFrame<Expression> &arguments)
+                   const ScratchFrame<Expression> &arguments,
+                   bool assignment = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
                          {.call = {.function = function.index()}})
     {
         returns(function.return_type());
+        record.right_first = assignment;
         record.payload.call.arguments = made_in().listed(arguments.span());
     }
 };
@@ -440,7 +454,8 @@ struct CallExpression : ExpressionNode {
 struct MemberCall : ExpressionNode {
     template <class At>
     MemberCall(At at, Function function, Expression object_pointer,
-               const ScratchFrame<Expression> &arguments)
+               const ScratchFrame<Expression> &arguments,
+               bool qualified = false, bool assignment = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::MemberCall,
                          {.call = {.function = function.index()}})
@@ -452,6 +467,8 @@ struct MemberCall : ExpressionNode {
         for (Expression argument : arguments)
             all.append(argument);
         record.payload.call.arguments = made_in().listed(all.span());
+        record.qualified_call = qualified;
+        record.right_first = assignment;
     }
 };
 

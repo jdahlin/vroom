@@ -1,9 +1,12 @@
 /*
- * special-members.cpp: [special] the implicit default constructor's and
- * copy assignment operator's deletion, and what a written constructor
+ * special-members.cpp: [special] the implicit default constructor's
+ * deletion, and what a written constructor
  * initializes, decided by the same rule per subobject.
  */
 #include "special-members.h"
+#include "../../context/well-formed.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
 #include "access.h"
 
 namespace cplusplus::sema2
@@ -55,62 +58,130 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
         return Reason::Const;
     if (!inner)
         return none_value;
+    auto constructor = inner->default_constructor();
+    if (constructor && constructor->is_deleted())
+        return Reason::Deleted;
     if (!default_constructible(*inner))
         return Reason::NoDefaultConstructor;
-    auto constructor = inner->default_constructor();
     if (constructor &&
         !AccessRules(context).subobject_member_usable(of, *constructor, base))
         return Reason::Inaccessible;
+    /* /2.8: "any potentially constructed subobject has a type with a
+       destructor that is deleted or inaccessible from the defaulted default
+       constructor" */
+    if (!is_destructible(of, *inner, base))
+        return Reason::Destructor;
     return none_value;
+}
+
+/* [class.dtor]/7: a defaulted destructor is deleted if the class "is a
+   union-like class that has a variant member with a non-trivial
+   destructor", or "any potentially constructed subobject has class type M
+   (or array thereof) and M has a deleted destructor or a destructor that
+   is inaccessible from the defaulted destructor" */
+bool SpecialMemberRules::is_destructible(Class of, Class inner, bool base)
+{
+    if (!inner.has_restricted_destructor())
+        return true;
+    auto declared = inner.destructor();
+    return !destruction(context, inner).subobject_deleted &&
+           (!declared ||
+            AccessRules(context).subobject_member_usable(of, *declared, base));
+}
+
+/* clang's word for the destructor, or its absence, that deletes the one of
+   the class a subobject is in */
+static const char *destructor_fault(Context &context, Class inner)
+{
+    if (destruction(context, inner).subobject_deleted)
+        return "a deleted";
+    return "an inaccessible";
+}
+
+void SpecialMemberRules::deleted_destructor_because(Class c)
+{
+    auto declared = c.destructor();
+    if (declared && declared->is_deleted()) {
+        context.note(declared->where(),
+                     "'{}' has been explicitly marked deleted here",
+                     declared->name());
+        return;
+    }
+    if (declared)
+        context.note(declared->where(),
+                     "explicitly defaulted function was implicitly deleted "
+                     "here");
+    for (BaseClass base : c.bases())
+        if (!is_destructible(c, base.base, true)) {
+            context.note(base.where,
+                         "destructor of '{}' is implicitly deleted because "
+                         "base class '{}' has {} destructor",
+                         Declaration(c), Declaration(base.base),
+                         destructor_fault(context, base.base));
+            deleted_subobject_destructor(base.base);
+            return;
+        }
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        Optional<Class> inner;
+        if (member)
+            inner = element_type(member->type()).as_class();
+        if (!inner)
+            continue;
+        if (c.key() == ClassKey::Union && inner->has_nontrivial_destructor()) {
+            context.note(member->where(),
+                         "destructor of '{}' is implicitly deleted because "
+                         "variant field '{}' has a non-trivial destructor",
+                         Declaration(c), member->name());
+            return;
+        }
+        if (is_destructible(c, *inner, false))
+            continue;
+        context.note(member->where(),
+                     "destructor of '{}' is implicitly deleted because field "
+                     "'{}' has {} destructor",
+                     Declaration(c), member->name(),
+                     destructor_fault(context, *inner));
+        deleted_subobject_destructor(*inner);
+        return;
+    }
+}
+
+void SpecialMemberRules::deleted_subobject_destructor(Class inner)
+{
+    if (destruction(context, inner).subobject_deleted)
+        deleted_destructor_because(inner);
+}
+
+/* [class.default.ctor]/1: a class's default constructor may be the
+   specialization of a constructor template whose parameters have default
+   arguments: what overload resolution of no arguments finds */
+Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
+{
+    auto declared = c.default_constructor();
+    if (declared && !declared->is_deleted())
+        return declared;
+    if (declared || !has_constructor_template(context, c))
+        return none_value;
+    ScratchFrame<Expression> none(context.scratch);
+    Location at = Declaration(c).where();
+    auto made = well_formed(context, [&] {
+        return InitializationRules(context,
+                                   {.kind = InitializedEntity::Kind::Base,
+                                    .written = {},
+                                    .place = at})
+            .construct(SyntaxElement(), at, c, none);
+    });
+    if (!made || !*made || (*made)->kind() != ExpressionKind::Construct)
+        return none_value;
+    return (*made)->called();
 }
 
 bool SpecialMemberRules::default_constructible(Class c)
 {
     if (!c.default_constructor_is_implicit())
-        return c.default_constructor().has_value();
+        return selected_default_constructor(c).has_value();
     return !uninitialized_subobject(c, {}, true);
-}
-
-void SpecialMemberRules::use_default_constructor(Class c)
-{
-    if (c.has_trivial_default_constructor())
-        return;
-    DeclarationIndex index = Declaration(c).index();
-    context.default_constructed.resize_zeroed(context.next_declaration());
-    if (context.default_constructed[index])
-        return;
-    context.default_constructed[index] = 1;
-    if (c.default_constructor_is_implicit()) {
-        use_default_constructors(c, {});
-        return;
-    }
-    if (auto constructor = c.default_constructor())
-        context.undefined_functions.append(*constructor);
-}
-
-void SpecialMemberRules::use_default_constructors(
-    Class of, CheckedSpan<const Declaration> initialized)
-{
-    for (BaseClass base : of.bases()) {
-        bool named = false;
-        for (Declaration d : initialized)
-            named = named || d == Declaration(base.base);
-        if (!named)
-            use_default_constructor(base.base);
-    }
-    if (of.key() == ClassKey::Union)
-        return;
-    for (Declaration d : of.members()) {
-        auto member = d.as_data_member();
-        if (!member || member->default_initializer())
-            continue;
-        bool named = false;
-        for (Declaration e : initialized)
-            named = named || e == d;
-        if (auto inner = element_type(member->type()).as_class();
-            inner && !named)
-            use_default_constructor(*inner);
-    }
 }
 
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant
@@ -120,7 +191,16 @@ void SpecialMemberRules::use_default_constructors(
 Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
     Class of, CheckedSpan<const Declaration> initialized, bool implicit)
 {
-    for (BaseClass base : of.bases()) {
+    /* [class.base.init]/9: the virtual bases too, of a class that is not
+       abstract (its constructors initialize none) */
+    OwnedArray<BaseClass> bases;
+    for (BaseClass base : of.bases())
+        if (!base.virtual_)
+            bases.append(base);
+    if (!of.is_abstract())
+        for (BaseClass base : of.virtual_bases())
+            bases.append(base);
+    for (BaseClass base : bases) {
         uint32_t named = 0;
         for (Declaration d : initialized)
             named += static_cast<uint32_t>(d == Declaration(base.base));
@@ -135,7 +215,9 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
     bool union_ = of.key() == ClassKey::Union;
     uint32_t variants = 0;
     uint32_t const_variants = 0;
+    bool initialized_variant = false;
     Optional<DataMember> first;
+    Optional<DataMember> nontrivial;
     for (Declaration d : of.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -146,6 +228,12 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
                 static_cast<uint32_t>(element_type(member->type()).is_const());
             if (!first)
                 first = member;
+            initialized_variant =
+                initialized_variant || member->default_initializer();
+            auto inner = element_type(member->type()).as_class();
+            if (inner && !nontrivial &&
+                !inner->has_trivial_default_constructor())
+                nontrivial = member;
             continue;
         }
         uint32_t named = 0;
@@ -159,6 +247,14 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
                 .subobject = {.member = member},
                 .class_ = element_type(member->type()).as_class()};
     }
+    /* [class.default.ctor]/2.1: "X is a union that has a variant member with
+       a non-trivial default constructor and no variant member of X has a
+       default member initializer" */
+    if (implicit && nontrivial && !initialized_variant)
+        return UninitializedSubobject{
+            .reason = UninitializedSubobject::Reason::Variant,
+            .subobject = {.member = nontrivial},
+            .class_ = element_type(nontrivial->type()).as_class()};
     if (implicit && union_ && variants && variants == const_variants)
         return UninitializedSubobject{.reason =
                                           UninitializedSubobject::Reason::Const,
@@ -181,50 +277,52 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
     const Subobject &s = why->subobject;
     Location at = where_of(s);
     Declaration of(c);
-    if (s.base) {
-        if (why->reason == Reason::Inaccessible)
-            context.note(at,
-                         "default constructor of '{}' is implicitly deleted "
-                         "because base class '{}' has an inaccessible default "
-                         "constructor",
-                         of, declaration_of(s));
-        else
-            context.note(at,
-                         "default constructor of '{}' is implicitly deleted "
-                         "because base class '{}' has no default constructor",
-                         of, declaration_of(s));
-        return;
-    }
-    Name name = s.member->name();
-    Type type = s.member->type();
-    switch (why->reason) {
-    case Reason::Reference:
+    /* what a base or field of class type has */
+    const char *has = "no default constructor";
+    if (why->reason == Reason::Inaccessible)
+        has = "an inaccessible default constructor";
+    else if (why->reason == Reason::Deleted)
+        has = "a deleted default constructor";
+    else if (why->reason == Reason::Destructor &&
+             destruction(context, *why->class_).subobject_deleted)
+        has = "a deleted destructor";
+    else if (why->reason == Reason::Destructor)
+        has = "an inaccessible destructor";
+    if (why->reason == Reason::Variant)
+        context.note(at,
+                     "default constructor of '{}' is implicitly deleted "
+                     "because variant field '{}' has a non-trivial default "
+                     "constructor",
+                     of, s.member->name());
+    else if (s.base)
+        context.note(at,
+                     "default constructor of '{}' is implicitly deleted "
+                     "because base class '{}' has {}",
+                     of, declaration_of(s), has);
+    else if (why->reason == Reason::Reference)
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
                      "because field '{}' of reference type '{}' would not "
                      "be initialized",
-                     of, name, type);
-        return;
-    case Reason::Const:
+                     of, s.member->name(), s.member->type());
+    else if (why->reason == Reason::Const)
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
                      "because field '{}' of const-qualified type '{}' would "
                      "not be initialized",
-                     of, name, type);
-        return;
-    case Reason::NoDefaultConstructor:
+                     of, s.member->name(), s.member->type());
+    else
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
-                     "because field '{}' has no default constructor",
-                     of, name);
-        return;
-    case Reason::Inaccessible:
-        context.note(at,
-                     "default constructor of '{}' is implicitly deleted "
-                     "because field '{}' has an inaccessible default "
-                     "constructor",
-                     of, name);
-        return;
+                     "because field '{}' has {}",
+                     of, s.member->name(), has);
+    if (why->reason == Reason::Destructor)
+        deleted_subobject_destructor(*why->class_);
+    if (why->reason == Reason::Deleted) {
+        Function deleted = *why->class_->default_constructor();
+        context.note(deleted.where(),
+                     "'{}' has been explicitly marked deleted here",
+                     deleted.name());
     }
 }
 
@@ -236,12 +334,11 @@ static const char *spelled(MemberAccess access)
 }
 
 Failed
-SpecialMemberRules::must_initialize(Function constructor, Class of,
+SpecialMemberRules::must_initialize(Location at, Class of,
                                     const UninitializedSubobject &missing)
 {
     using Reason = UninitializedSubobject::Reason;
     const Subobject &s = missing.subobject;
-    Location at = constructor.where();
     Failed failed{};
     switch (missing.reason) {
     case Reason::Reference:
@@ -274,6 +371,33 @@ SpecialMemberRules::must_initialize(Function constructor, Class of,
         context.note(missing.class_->where(), "'{}' declared here",
                      Declaration(*missing.class_));
         return failed;
+    /* (of an implicit constructor alone) */
+    case Reason::Variant:
+        VBUG("a written constructor initializes no variant member");
+    case Reason::Deleted: {
+        Function selected = *missing.class_->default_constructor();
+        failed = context.ill_formed(at, "class.base.init",
+                                    "call to deleted constructor of '{}'",
+                                    Declaration(*missing.class_));
+        if (s.member)
+            context.note(s.member->where(),
+                         "default constructed field '{}' declared here",
+                         s.member->name());
+        context.note(selected.where(),
+                     "'{}' has been explicitly marked deleted here",
+                     selected.name());
+        return failed;
+    }
+    /* [class.base.init]/12: "a mem-initializer ... potentially invokes the
+       destructor" of its subobject */
+    case Reason::Destructor: {
+        auto used = AccessRules::Destroyed::Field;
+        if (s.base)
+            used = AccessRules::Destroyed::Base;
+        return AccessRules(context)
+            .destructor_accessible(at, *missing.class_, used)
+            .failure();
+    }
     case Reason::Inaccessible: {
         Function selected = *missing.class_->default_constructor();
         const char *access = spelled(selected.member_access());
@@ -292,182 +416,6 @@ SpecialMemberRules::must_initialize(Function constructor, Class of,
     }
     }
     return failed;
-}
-
-/* [class.copy.assign]/1: "A user-declared copy assignment operator
-   X::operator= is a non-static non-template member function of class X
-   with exactly one parameter of type X, X&, const X&, volatile X&, or
-   const volatile X&"; /3: a move assignment operator's is X&& (any cv):
-   either suppresses or deletes the implicit copy assignment operator
-   (/2), the one overload resolution would choose for an operand of the
-   class's type */
-DeclaredAssignments SpecialMemberRules::declared_assignments(Class c)
-{
-    DeclaredAssignments counted;
-    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
-    for (Declaration d : c.members()) {
-        /* ([class.copy.assign]/1, footnote: a template is never the copy
-           assignment operator, but competes with it) */
-        if (d.as_template() && d.name() == name)
-            counted.any++;
-        auto f = d.as_function();
-        if (!f || !(f->name() == name))
-            continue;
-        if (f->is_defaulted()) {
-            counted.defaulted++;
-            continue;
-        }
-        counted.any++;
-        if (f->parameters().size() != 1)
-            continue;
-        Type type = (*f->parameters().begin()).type;
-        auto reference = type.as_reference();
-        if (reference)
-            type = reference->referred();
-        if (!type.as_class() || !(*type.as_class() == c))
-            continue;
-        if (reference && !reference->is_lvalue())
-            counted.move++;
-        else
-            counted.copy++;
-    }
-    return counted;
-}
-
-static AssignmentKind worse(AssignmentKind a, AssignmentKind b)
-{
-    if (b > a)
-        return b;
-    return a;
-}
-
-/* [class.copy.assign]/7: "a non-static data member of const non-class
-   type (or array thereof), or a non-static data member of reference
-   type, or a direct non-static data member of class type M (or array
-   thereof) or a direct base class M that cannot be copied/moved because
-   overload resolution ([over.match]), as applied to find M's
-   corresponding assignment operator, results in an ambiguity or a
-   function that is deleted or inaccessible from the defaulted assignment
-   operator"; /9: trivial when "the assignment operator selected to
-   copy/move each direct base class subobject is trivial" and the same of
-   each member of class type */
-AssignmentKind SpecialMemberRules::subobject_assignment(Type type)
-{
-    if (type.as_reference())
-        return AssignmentKind::Deleted;
-    Type element = element_type(type);
-    auto inner = element.as_class();
-    if (!inner) {
-        if (element.is_const())
-            return AssignmentKind::Deleted;
-        return AssignmentKind::Trivial;
-    }
-    /* (X& X::operator=(const X&) is not const-qualified: none for a const
-       object) */
-    if (element.is_const())
-        return AssignmentKind::Deleted;
-    DeclaredAssignments declared = declared_assignments(*inner);
-    if (declared.copy)
-        return AssignmentKind::NonTrivial;
-    /* (a defaulted one beside it is the copy assignment operator, or the
-       other move one: a declared function either way) */
-    if (declared.defaulted)
-        return AssignmentKind::NonTrivial;
-    if (declared.move || inner->deleting_move_constructor())
-        return AssignmentKind::Deleted;
-    return implicit_copy_assignment(*inner);
-}
-
-/* /7.1: "a variant member with a non-trivial corresponding assignment
-   operator and X is a union-like class"; a polymorphic class's virtual
-   table pointer is no member: the assignment copies the rest */
-AssignmentKind SpecialMemberRules::implicit_copy_assignment(Class c)
-{
-    if (c.deleting_move_constructor() || declared_assignments(c).move)
-        return AssignmentKind::Deleted;
-    AssignmentKind kind = AssignmentKind::Trivial;
-    for (BaseClass base : c.bases())
-        kind = worse(kind, subobject_assignment(Type::of_class(base.base)));
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            kind = worse(kind, subobject_assignment(member->type()));
-    if (c.key() == ClassKey::Union && kind == AssignmentKind::NonTrivial)
-        return AssignmentKind::Deleted;
-    return kind;
-}
-
-void SpecialMemberRules::deleted_assignment_because(Class c)
-{
-    if (auto move = c.deleting_move_constructor()) {
-        context.note(move->where(),
-                     "copy assignment operator is implicitly deleted because "
-                     "'{}' has a user-declared move constructor",
-                     Declaration(c));
-        return;
-    }
-    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
-    if (declared_assignments(c).move) {
-        for (Declaration d : c.members())
-            if (auto f = d.as_function(); f && f->name() == assign) {
-                context.note(f->where(),
-                             "copy assignment operator is implicitly deleted "
-                             "because '{}' has a user-declared move "
-                             "assignment operator",
-                             Declaration(c));
-                return;
-            }
-    }
-    for (BaseClass base : c.bases()) {
-        if (subobject_assignment(Type::of_class(base.base)) !=
-            AssignmentKind::Deleted)
-            continue;
-        context.note(base.where,
-                     "copy assignment operator of '{}' is implicitly deleted "
-                     "because base class '{}' has a deleted copy assignment "
-                     "operator",
-                     Declaration(c), Declaration(base.base));
-        deleted_assignment_because(base.base);
-        return;
-    }
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type type = member->type();
-        if (subobject_assignment(type) != AssignmentKind::Deleted &&
-            !(c.key() == ClassKey::Union &&
-              subobject_assignment(type) == AssignmentKind::NonTrivial))
-            continue;
-        Type element = element_type(type);
-        auto inner = element.as_class();
-        if (type.as_reference())
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' is of reference type "
-                         "'{}'",
-                         Declaration(c), d.name(), type);
-        else if (!inner)
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' is of const-qualified "
-                         "type '{}'",
-                         Declaration(c), d.name(), type);
-        else if (element.is_const())
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' has no copy assignment "
-                         "operator",
-                         Declaration(c), d.name());
-        else {
-            context.note(d.where(),
-                         "copy assignment operator of '{}' is implicitly "
-                         "deleted because field '{}' has a deleted copy "
-                         "assignment operator",
-                         Declaration(c), d.name());
-            deleted_assignment_because(*inner);
-        }
-        return;
-    }
 }
 
 } // namespace cplusplus::sema2

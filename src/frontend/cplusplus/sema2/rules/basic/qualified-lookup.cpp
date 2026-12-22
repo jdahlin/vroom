@@ -41,6 +41,11 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
     /* [class.qual], [dcl.enum]/11: a class's members, an enumeration's
        enumerators (no inline namespaces) */
     if (region.kind() == QualifiedRegion::Kind::Class) {
+        /* [basic.lookup.qual]/3: the class shall be complete: a
+           specialization's definition is made ([temp.inst]/2) */
+        Class named = *region.members().owner()->as_class();
+        if (Checked made = TemplateRules(context).complete(named); !made)
+            return made.failure();
         auto found = names.in_scope(region.members(), name, at);
         /* [impl.sema2]: a member whose declaration was refused */
         if (found && found->empty() && context.refused(region.members(), name))

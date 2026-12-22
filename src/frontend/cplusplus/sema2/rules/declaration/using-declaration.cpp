@@ -67,14 +67,6 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
     auto found = QualifiedNameRules(context).lookup(*region, name, id);
     if (!found)
         return found.failure();
-    /* [namespace.udecl]/8: "If a using-declarator names a class member, the
-       using-declaration shall be a member-declaration" ([namespace.udecl]/7:
-       an enumerator apart) */
-    if (region->kind() == QualifiedRegion::Kind::Class &&
-        !(found->first() && found->first()->as_enumerator()))
-        return context.ill_formed(id, "namespace.udecl",
-                                  "using declaration cannot refer to class "
-                                  "member");
     /* [basic.scope.hiding]/2: the class or enumeration a name of the
        namespace hides is introduced with it */
     if (!found->empty() && region->kind() != QualifiedRegion::Kind::Class) {
@@ -85,8 +77,9 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
         if (auto type = types->first();
             type && !(*type == *found->first()) &&
             (type->as_class() || type->as_enumeration()))
-            if (Checked introduced = introduce(id, *type); !introduced)
-                return introduced;
+            if (auto introduced = introduce(context.location(id), *type);
+                !introduced)
+                return introduced.failure();
     }
     /* [namespace.udecl]/1: the unqualified-id names a member of the
        nominated region (clang's words) */
@@ -105,6 +98,13 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
                                   "no member named '{}' in '{}'", name,
                                   *region->members().owner());
     }
+    /* [namespace.udecl]/7: "A using-declaration that names a class member
+       other than an enumerator shall be a member-declaration." */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !found->first()->as_enumerator())
+        return context.ill_formed(id, "namespace.udecl",
+                                  "using declaration cannot refer to class "
+                                  "member");
     for (Declaration target : *found) {
         /* [namespace.udecl]/3's note: "a using-declaration cannot name a
            namespace" (clang's words) */
@@ -128,14 +128,16 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked introduced = introduce(id, target); !introduced)
-            return introduced;
+        if (auto introduced = introduce(context.location(id), target);
+            !introduced)
+            return introduced.failure();
     }
     return done;
 }
 
 /* [namespace.udecl]/1: `target` introduced in the current scope */
-Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
+Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
+                                                            Declaration target)
 {
     LookupResult here = context.declarations_here(target.name());
     /* (a class or enumeration another name of the scope hides) */
@@ -151,7 +153,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
                 context.note(earlier.where(), "conflicting declaration");
                 return failed;
             }
-            return done;
+            return Optional<Declaration>();
         }
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
         Declaration earlier = *entry;
@@ -159,9 +161,9 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
            can therefore be used repeatedly where (and only where) multiple
            declarations are allowed": the same entity again */
         if (earlier == target)
-            return done;
+            return Optional<Declaration>();
         if (NameLookup::same_entity(earlier, target))
-            return done;
+            return Optional<Declaration>();
         /* [basic.scope.hiding]/2: a class's or enumeration's name beside a
            variable's, function's or enumerator's is hidden by it */
         if (NameLookup::hides(target, earlier) ||
@@ -213,8 +215,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
             context.note(earlier.where(), "conflicting declaration");
         return failed;
     }
-    context.declare_using(context.location(id), target);
-    return done;
+    return Optional<Declaration>(context.declare_using(id, target));
 }
 
 } // namespace cplusplus::sema2

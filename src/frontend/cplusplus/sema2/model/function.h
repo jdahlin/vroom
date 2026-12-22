@@ -297,6 +297,17 @@ class Function : public Declaration
        declaration": a special member function defaulted there, defined
        as the implicit one would be */
     bool is_defaulted() const;
+    /* [special]/1: implicitly declared, as defaulted */
+    bool is_implicit() const;
+    /* [class.inhctor.init]: the base class's constructor it is, inherited */
+    Optional<Function> inherited_from() const;
+    /* of a defaulted copy or move member whose class's are declared
+       (SpecialMemberRules::declare_copies): [class.copy.ctor]/11,
+       [class.copy.assign]/9: trivial; [over.match.funcs]/8: a defaulted
+       move member "defined as deleted", ignored; its analysis refused */
+    bool is_trivial() const;
+    bool is_ignored() const;
+    bool is_refused() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
@@ -320,6 +331,8 @@ class Function : public Declaration
     bool is_virtual() const;
     uint32_t vtable_slot() const;
     bool is_final() const;
+    /* [class.abstract]/2: a pure virtual function */
+    bool is_pure() const;
     /* [class.ctor]/1: a constructor */
     bool is_constructor() const;
     /* [class.base.init]/9: the initializer a constructor's
@@ -355,11 +368,13 @@ class Function : public Declaration
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);
     void mark_static_member(Context &context);
-    /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
-       its virtual table (a new one past the last when none:
-       [abi:vtable-components]); /4: final */
-    void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
-                      bool final_);
+    /* [class.virtual]/1: virtual, a member of `of` (its slot in the
+       virtual table is given when the class is complete); /4: final;
+       [class.abstract]/2: pure */
+    void mark_virtual(Context &context, Class of, bool final_, bool pure);
+    /* [abi:vtable-components]: its function slot in its class's virtual
+       table */
+    void assign_vtable_slot(Context &context, uint32_t given);
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);
@@ -400,6 +415,22 @@ class Function : public Declaration
     void set_member_initializers(Context &context,
                                  CheckedSpan<const Declaration> initialized,
                                  CheckedSpan<const Expression> initializers);
+
+    /* [special]/1: implicitly declared: defaulted, inline */
+    void mark_implicit(Context &context, bool constructor);
+    /* [class.inhctor.init]: a constructor of `of`: `constructor`, a base
+       class's, inherited */
+    void mark_inherited(Context &context, Class of, Function constructor);
+    /* what a defaulted copy or move member was found to be */
+    struct Defaulted {
+        bool defined_deleted = false;
+        bool trivial = true;
+        bool throwing = false;
+        bool constexpr_ = true;
+        bool ignored = false;
+        bool refused = false;
+    };
+    void settle_defaulted(Context &context, const Defaulted &found);
 
   private:
     /* its record, to change in place (context/function.cpp: the context

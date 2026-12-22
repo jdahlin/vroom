@@ -527,6 +527,10 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *looked_up);
+        !checked)
+        return checked.failure();
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
@@ -547,6 +551,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
                                    "a complex type");
         return *aliased;
     }
+    /* [namespace.udecl]/20: "the name introduced by the using-declaration is
+       treated as a typedef-name" */
+    if (auto using_ = found->as_base_using(); using_ && using_->typename_)
+        return context.dependent_name_type(using_->qualifier,
+                                           context.name(identifier));
     if (found->as_template())
         return context.not_yet(identifier, "temp.names",
                                "a template-name as a type");
@@ -654,6 +663,15 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
        or no type */
     Optional<Declaration> found = in->first();
+    /* [temp.dep.type]/6: a member of an unknown specialization, of a
+       dependent base ([namespace.udecl]/20: introduced by a
+       using-declaration or not) */
+    if (region->kind() == QualifiedRegion::Kind::Class && !template_id) {
+        Class of = *region->owner()->as_class();
+        if ((!found && of.is_pattern() && of.dependent_base_count()) ||
+            (found && found->as_base_using()))
+            return context.dependent_name_type(Type::of_class(of), name);
+    }
     if (!found || found->as_variable() || found->as_function() ||
         found->as_namespace() || found->as_enumerator())
         return not_found_in(context, identifier, *region, "type");

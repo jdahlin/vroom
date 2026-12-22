@@ -112,6 +112,9 @@ class ConversionSequenceRules
        `to` the pointer to the potentially-throwing one */
     bool function_pointer_convertible(Type from, Type to);
     Context &context;
+    /* [over.best.ics]/4: inside a user-defined conversion, where another
+       is not considered */
+    bool nested = false;
 };
 
 } // namespace cplusplus::sema2

@@ -203,10 +203,15 @@ enum class DependentForm : uint8_t {
     MemberPointer, /* operands[0].*operands[1]; `op` 1 for ->* */
     Cast,          /* (T) operands[0] and the named casts: `op` the
                     WrittenCast, T the expression's type */
-    Construct,     /* T(operands...) or T{operands...}: `op` 1 for braces */
+    Construct,     /* T(operands...) or T{operands...}: `op` a
+                    DependentConstruct */
     Initialize,    /* (in a statement) operands[0] given to an object of the
                     expression's type ([dcl.init]) */
 };
+
+/* how a dependent T(operands...) is written, or that it initializes a base
+   class subobject ([class.base.init]) */
+enum class DependentConstruct : uint8_t { Parenthesized, Braced, Subobject };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
    integer-literal alone may be a null pointer constant, [conv.ptr]/1) */
@@ -519,6 +524,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
        of `this` in the call, [class.this]/1) */
     Expression object_pointer() const;
+    /* [class.virtual]/15: a MemberCall of a qualified-id, not virtual */
+    bool is_qualified_call() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
        calls through, and the function type it points to */
     Expression callee() const;

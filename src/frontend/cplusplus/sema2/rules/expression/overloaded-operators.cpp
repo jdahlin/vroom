@@ -408,18 +408,13 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                 backwards);
             !considered)
             return considered.failure();
-    /* [class.copy.assign]/2: the implicitly-declared copy assignment
-       operator is a candidate beside those declared */
-    auto implicit = implicit_assignment(primary, left, right);
     if (!resolution.has_candidates())
         return Optional<Expression>();
     /* (12: "If the operator is the operator ,, the unary operator &, or
        the operator ->, and there are no viable functions, then the
        operator is assumed to be the built-in operator") */
-    if (implicit)
-        resolution.built_in(*implicit);
-    else if (!of_class || primary == PreprocessingOpOrPunc::Comma ||
-             (primary == PreprocessingOpOrPunc::Ampersand && !right))
+    if (!of_class || primary == PreprocessingOpOrPunc::Comma ||
+        (primary == PreprocessingOpOrPunc::Ampersand && !right))
         resolution.built_in(built_in_operands(primary, left, right));
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_operator(sequences);
@@ -465,12 +460,19 @@ Analysed<Expression> ExpressionRules::operator_call(
         rest.append(operands[1]);
     ScratchFrame<Expression> converted(context.scratch);
     Optional<Expression> call;
+    /* [over.match.oper]/2: "the operands are sequenced in the order
+       prescribed for the built-in operator" */
+    bool assigns = operands.size() == 2 &&
+                   is_assignment_operator(f.name().operator_token());
     /* [over.binary]/1: "If a member function is selected, the expression
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
     if (f.member_of()) {
-        if (Checked checked = AccessRules(context).accessible(at, f); !checked)
+        if (Checked checked = AccessRules(context).accessible(
+                at, f, *operands[0].type().as_class());
+            !checked)
             return checked.failure();
+        context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, rest,
                                      written, sequences, 1, &converted);
         if (!passed)
@@ -482,21 +484,19 @@ Analysed<Expression> ExpressionRules::operator_call(
             object = new (context) Materialize(object);
         object = to_member_class(object, f);
         Expression pointer = new (context) AddressOf(object.where(), object);
-        call = Expression(new (context) MemberCall(at, f, pointer, converted));
+        call = Expression(new (context) MemberCall(at, f, pointer, converted,
+                                                   false, assigns));
     } else {
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
+        context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
                                      written, sequences, 0, &converted);
         if (!passed)
             return passed.failure();
-        call = Expression(new (context) CallExpression(at, f, converted));
+        call =
+            Expression(new (context) CallExpression(at, f, converted, assigns));
     }
-    /* [over.match.oper]/2: "the operands are sequenced in the order
-       prescribed for the built-in operator" */
-    if (operands.size() == 2 &&
-        OverloadResolution::is_assignment_operator(f.name().operator_token()))
-        context.mark_right_first(*call);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)
         return *call;
@@ -550,32 +550,6 @@ ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
     if (chosen.reversed)
         return binary_values(at, *comparison, zero, called);
     return binary_values(at, *comparison, called, zero);
-}
-
-/* [class.copy.assign]/2, /4: the parameter types of the implicitly-declared
-   assignment operator of the class of `left`, which competes with those
-   declared for `left = right`: X&& of an rvalue when the class has a move
-   assignment operator implicitly, const X& else.  None when it declares
-   one of its own */
-Optional<std::array<Type, 2>>
-ExpressionRules::implicit_assignment(PreprocessingOpOrPunc op, Expression left,
-                                     Optional<Expression> right)
-{
-    auto c = left.type().as_class();
-    if (op != PreprocessingOpOrPunc::Equal || !c || !right)
-        return none_value;
-    DeclaredAssignments declared = SpecialMemberRules::declared_assignments(*c);
-    if (declared.copy || declared.move || declared.defaulted)
-        return none_value;
-    Type object = Type::of_class(*c);
-    Type constant = context.qualified(object, CvQualifiers{.const_ = true});
-    Type parameter = context.reference_to(constant, true);
-    /* (/4: a declared copy or move constructor or destructor leaves no
-       implicit move assignment operator) */
-    if (!right->is_lvalue() && !c->declares_copy_constructor() &&
-        !c->destructor())
-        parameter = context.reference_to(object, false);
-    return std::array<Type, 2>{context.reference_to(object, true), parameter};
 }
 
 } // namespace cplusplus::sema2

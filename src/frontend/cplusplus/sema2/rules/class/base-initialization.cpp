@@ -2,6 +2,7 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
+#include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
@@ -62,11 +63,17 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                                            initialized.size()),
             false);
     if (missing)
-        return special.must_initialize(constructor, of, *missing);
+        return special.must_initialize(
+            definition_at.value_or(constructor.where()), of, *missing);
     if (judged)
-        special.use_default_constructors(
-            of, CheckedSpan<const Declaration>(initialized.data(),
-                                               initialized.size()));
+        if (Checked used =
+                InitializationRules(context).default_initialize_subobjects(
+                    of,
+                    CheckedSpan<const Declaration>(initialized.data(),
+                                                   initialized.size()),
+                    constructor.where());
+            !used)
+            return used;
     /* (the members left to their default member initializers) */
     if (!context.pending_invocations.empty())
         for (Declaration d : of.members()) {
@@ -131,14 +138,6 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
                  found->as_template_parameter() == TemplateParameterKind::Type)
             named = context.template_parameter_type(
                 *found->template_parameter_position());
-        /* (a base's injected-class-name, [class.pre]/2) */
-        for (BaseClass base : of.bases())
-            if (Declaration(base.base).name() == name &&
-                !(named && named->as_class() == base.base))
-                named = Type::of_class(base.base);
-        /* (its own: a specialization's constructor is defined outside) */
-        if (!named && Declaration(of).name() == name)
-            named = Type::of_class(of);
         if (!named)
             return unknown_subobject(context, parts);
     } else {
@@ -153,14 +152,18 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
         for (BaseClass base : of.bases())
             if (base.base == *c)
                 return Declaration(*c);
+        if (of.virtual_base(*c))
+            return Declaration(*c);
     }
     for (uint32_t i = 0; i < of.dependent_base_count(); i++)
         if (of.dependent_base(i).type == context.unqualified(*named))
             return context.declare_type_alias(context.location(parts.id),
                                               Name(0), *named);
+    /* (a virtual base of a dependent base, or none: judged in each
+       specialization) */
     if (named->is_dependent())
-        return context.not_yet(parts.id, "class.base.init",
-                               "a mem-initializer of this dependent type");
+        return context.declare_type_alias(context.location(parts.id), Name(0),
+                                          *named);
     if (parts.identifier && !named->as_class())
         return unknown_subobject(context, parts);
     return context.ill_formed(parts.id, "class.base.init",
@@ -195,7 +198,7 @@ Checked DeclarationRules::mem_initializer(
         return target.failure();
     /* /3: "If a mem-initializer-id is ambiguous because it designates
        both a direct non-virtual base class and an indirect virtual base
-       class" (no virtual base yet); /4: "A mem-initializer-list can
+       class" (a class that is both is not analysed yet); /4: "A mem-initializer-list can
        initialize a base class using any class-or-decltype that denotes that
        base class type"; "the program is ill-formed if" one is initialized
        twice */

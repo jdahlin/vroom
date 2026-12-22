@@ -46,22 +46,63 @@ bool Mangler::is_exempt(Declaration entity) const
     return entity.scope().is_global() && !entity.declared_internal();
 }
 
-void Mangler::implicit_member_symbol(Class c, bool destructor)
-{
-    if (destructor)
-        implicit_member_symbol(c, itanium::Terminal::D2BaseDestructor);
-    else
-        implicit_member_symbol(c, itanium::Terminal::C2BaseConstructor);
-}
-
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
+    implicit_member_encoding(c, variant);
+}
+
+void Mangler::implicit_member_encoding(Class c, itanium::Terminal variant)
+{
     writer.write(itanium::Terminal::NNestedName);
     prefix(c);
     writer.write(variant);
     writer.write(itanium::Terminal::EEnd);
     writer.write(itanium::Builtin::Void);
+}
+
+void Mangler::call_offset(int64_t constant, int64_t entry)
+{
+    if (entry)
+        writer.write(itanium::Terminal::VVirtualOffset);
+    else
+        writer.write(itanium::Terminal::HNonVirtualOffset);
+    writer.signed_number(constant);
+    writer.write(itanium::Terminal::Underscore);
+    if (!entry)
+        return;
+    writer.signed_number(entry);
+    writer.write(itanium::Terminal::Underscore);
+}
+
+/* a covariant thunk's adjustments of `this`, then of the result */
+void Mangler::thunk_symbol(Optional<Function> function, Class of,
+                           itanium::Terminal variant, const Thunk &thunk)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TThunk);
+    if (thunk.adjusts_result())
+        writer.write(itanium::Terminal::CCovariant);
+    call_offset(thunk.this_constant, thunk.this_entry);
+    if (thunk.adjusts_result())
+        call_offset(thunk.result_constant, thunk.result_entry);
+    if (!function) {
+        implicit_member_encoding(of, variant);
+        return;
+    }
+    deleting_destructor = variant == itanium::Terminal::D0DeletingDestructor;
+    complete_constructor = variant == itanium::Terminal::D1CompleteDestructor;
+    encoding(*function);
+}
+
+void Mangler::construction_vtable_symbol(Class c, uint64_t offset, Class base)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::TCConstructionVirtualTable);
+    type(Type::of_class(c));
+    writer.number(offset);
+    writer.write(itanium::Terminal::Underscore);
+    type(Type::of_class(base));
 }
 
 /* [abi:mangling-special-vtables]: the <special-name> of a virtual table
@@ -653,6 +694,20 @@ void Mangler::unqualified_name(Declaration entity)
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */
     if (entity.name().is_constructor()) {
+        Function inherited = *entity.as_function();
+        while (auto from = inherited.inherited_from())
+            inherited = *from;
+        /* "::= CI1 <base class type>", "::= CI2 <base class type>": the
+           class that declares the inherited one */
+        if (Declaration(inherited) != entity) {
+            if (complete_constructor)
+                writer.write(
+                    itanium::Terminal::CI1CompleteInheritingConstructor);
+            else
+                writer.write(itanium::Terminal::CI2BaseInheritingConstructor);
+            type(Type::of_class(*inherited.object_class()));
+            return;
+        }
         if (complete_constructor)
             writer.write(itanium::Terminal::C1CompleteConstructor);
         else

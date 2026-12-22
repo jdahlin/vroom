@@ -146,7 +146,8 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
     if (!same_object_type(type, pointed_type(source)) || !layout ||
         !layout->size || bytes.value % layout->size)
         return unsupported(call, "a copy of these objects");
-    if (auto c = type.as_class(); c && c->is_nontrivial_for_calls())
+    if (auto c = type.as_class();
+        c && c->is_nontrivial_for_calls().value_or(true))
         return stated(call, "cannot constant evaluate memcpy between objects "
                             "of a type that is not trivially copyable");
     uint64_t count = bytes.value / layout->size;

@@ -225,10 +225,7 @@ void Lowering::register_destruction(Type type, Location where, Value at,
         return;
     Symbol destructor;
     if (auto c = type.as_class()) {
-        if (auto declared = c->provided_destructor())
-            destructor = function_symbol(*declared);
-        else
-            destructor = implicit_member(*c, true);
+        destructor = destructor_symbol(*c, true);
     } else {
         /* [impl.clang] __cxx_global_array_dtor: the elements' */
         destructor =

@@ -1518,6 +1518,8 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "a function template of a class's or "
                                    "enumeration's name");
         auto t = d.as_template();
+        if (d.as_base_using())
+            continue;
         if (!d.as_function() &&
             (!t || t->templated() != DeclarationKind::Function))
             return context.ill_formed(id, "basic.scope.declarative",
@@ -1539,6 +1541,10 @@ Analysed<Template> DeclarationRules::function_template_named(
             continue;
         /* [namespace.udecl]/14: equivalent to one a using-declaration
            introduced */
+        if (it.entry().is_using() && around.kind() == ScopeKind::Class) {
+            context.hide_using(it.entry().introduction());
+            continue;
+        }
         if (it.entry().is_using())
             return context.not_yet(id, "namespace.udecl",
                                    "a function template equivalent to one "

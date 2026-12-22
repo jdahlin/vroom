@@ -169,7 +169,8 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
             auto members = MemberLookupRules(context).lookup(*class_, name, at);
             if (!members)
                 return members.failure();
-            if (which == LookupFor::Any || members->found.empty())
+            if (which == LookupFor::Any || members->found.empty() ||
+                members->found.is_injected())
                 return members->found;
             region = *members->found.scope();
         }

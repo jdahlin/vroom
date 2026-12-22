@@ -360,6 +360,10 @@ class Type
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a
        type made from one */
     bool is_dependent() const;
+    /* [temp.dep.type]/9: ... or one that names a class or enumeration of a
+       template's definition, another type in each instantiation (members
+       of the current instantiation are looked up all the same, /4) */
+    bool is_instantiation_dependent() const;
     /* the position of the type-parameter it is, of a template
        parameter's type */
     Optional<TemplateParameterPosition> as_template_parameter() const;

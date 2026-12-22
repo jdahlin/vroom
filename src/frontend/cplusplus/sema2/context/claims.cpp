@@ -137,11 +137,12 @@ bool is_instantiated(Declaration d)
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
-        return static_cast<bool>(function->specialization());
+        return function->is_implicit() || function->inherited_from() ||
+               function->specialization().has_value();
     if (auto variable = d.as_variable())
-        return static_cast<bool>(variable->specialization());
+        return variable->specialization().has_value();
     if (auto class_ = d.as_class())
-        return static_cast<bool>(class_->specialization());
+        return class_->specialization().has_value();
     return false;
 }
 
@@ -176,6 +177,8 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::DataMember:
     case DeclarationKind::TemplateParameter:
     case DeclarationKind::Using:
+    case DeclarationKind::StaticAssert:
+    case DeclarationKind::BaseUsing:
         break;
     }
     return "other";
