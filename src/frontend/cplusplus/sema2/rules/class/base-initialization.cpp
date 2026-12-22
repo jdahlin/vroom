@@ -3,6 +3,7 @@
  * members: a constructor's ctor-initializer.
  */
 #include "../declaration/declarations.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "special-members.h"
@@ -66,6 +67,21 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         special.use_default_constructors(
             of, CheckedSpan<const Declaration>(initialized.data(),
                                                initialized.size()));
+    /* (the members left to their default member initializers) */
+    if (!context.pending_invocations.empty())
+        for (Declaration d : of.members()) {
+            auto member = d.as_data_member();
+            bool named = false;
+            for (Declaration e : initialized)
+                named = named || e == d;
+            if (!member || named)
+                continue;
+            if (Checked used =
+                    ConstantExpressionRules(context).default_initialized(
+                        *member, constructor);
+                !used)
+                return used;
+        }
     constructor.set_member_initializers(
         context,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),

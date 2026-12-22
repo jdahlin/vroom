@@ -54,6 +54,7 @@ Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
     while (auto around = global.enclosing())
         global = *around;
     EnteredScope unrelated(context, global);
+    OutsideFunction no_member(context);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
     Analysed<Expression> made = analyse();

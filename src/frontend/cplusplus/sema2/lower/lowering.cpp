@@ -408,18 +408,6 @@ Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
 
 /* the fold of `e`, the value its code would compute (no diagnostics; a
    node with none is not walked again) */
-Optional<int64_t> Lowering::static_value(Expression e)
-{
-    if (auto known = constant(e))
-        return known;
-    /* [basic.start.static]/2: constant initialization is that of a constant
-       expression, which may call constexpr functions */
-    EvaluationResult result = initialization.evaluate(e);
-    if (result.status != EvaluationStatus::Value)
-        return none_value;
-    return static_cast<int64_t>(result.value);
-}
-
 Optional<int64_t> Lowering::constant(Expression e)
 {
     EvaluationResult result = folding.evaluate(e);
@@ -765,6 +753,11 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         static_local(v, b);
         return;
     }
+    /* [dcl.constexpr]/10: the value its constant evaluation found */
+    if (v.is_constexpr() && v.constant_state() == ConstantState::Constant) {
+        constant_local(v, b);
+        return;
+    }
     if (auto array = v.type().as_array(); array && array->is_variable()) {
         variable_length_array(v, *array, b);
         return;
@@ -803,6 +796,34 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
     if (auto initializer = v.initializer())
         initialize(v.type(), *initializer, slot, true, b);
     end_full_expression(mark, b);
+}
+
+/* a constexpr variable of a block, whose value is found */
+void Lowering::constant_local(Variable v, FunctionBuilder &b)
+{
+    Type type = v.type();
+    auto scalar = scalar_of(type);
+    if (!scalar) {
+        Value object = temporary(type, b);
+        locals[v.index()] = object;
+        copy_constant(static_cast<uint32_t>(v.constant_value()), object,
+                      v.where(), b);
+        if (!trivially_destructible(type))
+            live.append({.of = type, .at = object});
+        return;
+    }
+    Value slot = local_slot(v, *scalar, b);
+    Value stored;
+    if (*scalar == Scalar::Ptr)
+        stored = address_value(v.constant_value(), v.where(), b);
+    else
+        stored = constant_value(*scalar,
+                                static_cast<int64_t>(v.constant_value()), b);
+    b.store({.address = slot,
+             .scalar = *scalar,
+             .align = scalar_bytes(*scalar),
+             .is_volatile = type.is_volatile()},
+            stored);
 }
 
 /* [class.default.ctor]/4: "the implicitly-defined default constructor
@@ -1061,6 +1082,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
         discarded(e.operand(), b);
         return;
     case ExpressionKind::BracedList:
@@ -1120,8 +1142,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
+    case ExpressionKind::Constant:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         return;
     }
 }
@@ -1446,12 +1470,19 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             refuse(e.where(), "conv.lval", "reading an object of this type");
             return b.integer(vir::Type::I32, 0);
         }
-        /* a constexpr variable has no object ([dcl.constexpr]/10): its
-           value is its initializer's */
+        /* a constexpr variable's value needs no object */
         if (e.operand().kind() == ExpressionKind::Name) {
             auto variable = e.operand().named().as_variable();
-            if (variable && variable->is_constexpr())
-                return expression(*variable->initializer(), b);
+            if (variable &&
+                variable->constant_state() == ConstantState::Constant &&
+                variable->is_constexpr()) {
+                if (*scalar == Scalar::Ptr)
+                    return address_value(variable->constant_value(), e.where(),
+                                         b);
+                return constant_value(
+                    *scalar, static_cast<int64_t>(variable->constant_value()),
+                    b);
+            }
         }
         if (auto field = designated_bit_field(e.operand()))
             return bit_field_value(*field, address(e.operand(), b),
@@ -1481,6 +1512,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
            "a pointer to the function": the glvalue's address */
         case ConversionKind::ArrayToPointer:
+        case ConversionKind::BackingArray:
         case ConversionKind::FunctionToPointer:
             return address(e.operand(), b);
         case ConversionKind::IntegralPromotion:
@@ -1500,6 +1532,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/3: the operand's address */
     case ExpressionKind::AddressOf:
         return address(e.operand(), b);
+    case ExpressionKind::BitCast:
+        return bit_cast(e, b);
     case ExpressionKind::Binary:
         return binary(e, b);
     case ExpressionKind::Unary:
@@ -1534,6 +1568,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         if (e.trait() == TypeTraitKind::IsConstantEvaluated)
             return constant_value(Scalar::Bool, 0, b);
         break;
+    /* [expr.const]/13: (an arithmetic one is folded above) */
+    case ExpressionKind::Constant:
+        return address_value(e.constant(), e.where(), b);
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1555,6 +1592,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -1909,6 +1947,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.struct.bind]: the lvalue a structured binding refers to */
         if (auto bound = variable->binding())
             return address(*bound, b);
+        if (variable->type().as_reference() && variable->is_constexpr() &&
+            variable->constant_state() == ConstantState::Constant)
+            return address_value(variable->constant_value(), e.where(), b);
         Value at = variable_address(*variable, e.where(), b);
         /* [dcl.ref]: a reference's object holds the address of the one it
            refers to */
@@ -1971,8 +2012,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize:
         return materialize(e, false, b);
+    case ExpressionKind::Constant:
+        return address_value(e.constant(), e.where(), b);
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
+    case ExpressionKind::BitCast:
     case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
@@ -1980,6 +2024,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:
@@ -2187,6 +2232,11 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         return b.symbol_address(symbol->reference());
     /* (why it has none was reported with its definition) */
     if (v.specialization()) {
+        failed = true;
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    /* (as static_object() has reported) */
+    if (v.storage_duration() == StorageDuration::Static) {
         failed = true;
         return b.integer(vir::Type::Ptr, 0);
     }

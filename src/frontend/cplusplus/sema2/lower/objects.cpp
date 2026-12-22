@@ -189,6 +189,14 @@ void Lowering::initialize_object(Expression initializer, Value at,
         b.fill(at, layout.alignment, 0, layout.size);
         default_initialize(type, at, b);
         return;
+    case ExpressionKind::BitCast:
+        bit_cast_object(initializer, at, b);
+        return;
+    /* [expr.const]/13: an immediate invocation's object */
+    case ExpressionKind::Constant:
+        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+                      initializer.where(), b);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         if (type.as_array()) {
             copy_array(initializer, at, b);

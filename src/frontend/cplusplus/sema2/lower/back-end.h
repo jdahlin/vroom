@@ -89,13 +89,17 @@ class BackEnd
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
-    /* [basic.start.static]/2: a variable of `size` bytes and alignment
-       `alignment` (an object of class type), zero-initialized */
-    Symbol defined_bytes(const char *name, size_t length, uint64_t size,
-                         uint32_t alignment, ObjectLinkage linkage);
-    /* the same defined in another translation unit */
+    /* a variable of `size` bytes and `alignment` defined in another
+       translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
                           uint32_t alignment);
+    /* a variable of `size` bytes and `alignment`, in read-only memory when
+       `constant`: zeros, until contents() gives it its bytes and the
+       addresses stored in it (after its symbol: they may be its own) */
+    Symbol object(const char *name, size_t length, uint64_t size,
+                  uint32_t alignment, bool constant, ObjectLinkage linkage);
+    void contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                  CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
        needs it, one kept ([abi:vague]) */
@@ -107,21 +111,9 @@ class BackEnd
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
-    /* a variable of the given bytes, with the addresses in `relocations`
-       stored in it; `constant`: never written, read-only data */
-    Symbol defined_image(const OwnedBuffer &name,
-                         CheckedSpan<const uint8_t> bytes, uint32_t alignment,
-                         CheckedSpan<const cc::RawRelocation> relocations,
-                         bool constant, ObjectLinkage linkage);
-    /* the bytes of an object defined by defined_bytes */
-    void object_image(Symbol object, CheckedSpan<const uint8_t> bytes,
-                      CheckedSpan<const cc::RawRelocation> relocations);
     /* a function `void name()` local to the object file, that the
        program's start runs ([basic.start.dynamic]/5) */
     Symbol start_function(const char *name, size_t length);
-    /* a pointer variable holding the address of `target` */
-    Symbol defined_pointer(const char *name, size_t length, Symbol target,
-                           bool constant, ObjectLinkage linkage);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

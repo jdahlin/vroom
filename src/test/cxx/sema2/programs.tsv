@@ -136,8 +136,8 @@ arm-rbit-cls	compiles
 array-bound-class-conversion	not-yet	dcl.fct
 array-bound-pack-expansion	not-yet	temp.variadic
 array-cookies-sized	not-yet	over.oper
-array-list-temporary	not-yet	expr.const
-array-member-special-members	not-yet	expr.const
+array-list-temporary	not-yet	over.sub
+array-member-special-members	not-yet	class.copy.ctor
 array-temporary-destructors	not-yet	class.copy.ctor
 asm-class-operand	not-yet	ext:gnu_asm
 asm-clobber-list	not-yet	ext:gnu_asm
@@ -162,7 +162,7 @@ assignable-trait-no-viable	not-yet	dcl.fct.def.delete
 assignment-as-object	not-yet	expr.static.cast
 assignment-declared-beats-implicit	not-yet	namespace.udecl
 atomic-argument-overloads	not-yet	dcl.type.simple
-atomic-builtins	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/atomic-builtins.cpp:5:47: error: no matching function for call to '__atomic_add_fetch' [over.match.viable]
+atomic-builtins	not-yet	lex.name
 atomic-constraint-evaluated	not-yet	temp.param
 atomic-double	not-yet	ext.clang
 atomic-flag	not-yet	lex.name
@@ -214,7 +214,7 @@ basic.lookup.argdep-initializer-list-template	not-yet	stmt.ranged
 basic.lookup.argdep-overloads-beside-template	not-yet	abi:calls
 basic.lookup.argdep.sfinae-not-found	not-yet	temp.inst
 basic.lookup.classref-qualifier-found-in-object-class	not-yet	expr.ref
-basic.lookup.elab-mem-initializer	not-yet	class.local
+basic.lookup.elab-mem-initializer	compiles
 basic.lookup.qual.enumeration-through-alias	not-yet	temp.names
 basic.scope.enum-member-enumerator-in-member-body	compiles
 basic.scope.hiding-by-using-enumerator	not-yet	class.name
@@ -235,22 +235,22 @@ basic.start.static-constexpr-before-dynamic	not-yet	conv
 basic.start.static-constructor-constant	not-yet	dcl.meaning
 basic.start.static-data-seen-first	compiles
 basic.start.static-evaluated-as-constant	not-yet	expr.cond
-basic.start.static-large-zero-array	not-yet	dcl.constinit
+basic.start.static-large-zero-array	not-yet	dcl.mptr
 basic.start.static-reference-bound-to-reference	compiles
-basic.start.static-union-value	not-yet	expr.const
-basic.start.static-vptr	not-yet	expr.const
+basic.start.static-union-value	compiles
+basic.start.static-vptr	not-yet	basic.stc.thread
 basic.stc.dynamic-user-allocation-function	not-yet	over.oper
 basic.stc.thread-wrapper-exports	not-yet	basic.stc.thread
 basic.stc.thread.destructor	not-yet	basic.stc.thread
-basic.types-literal-class-deep-bases	not-yet	expr.const
-bfloat16-constants	not-yet	ext:clang_bit_cast
+basic.types-literal-class-deep-bases	not-yet	expr.ref
+bfloat16-constants	not-yet	expr.const
 bfloat16-vector-constant	not-yet	dcl.attr.grammar
-bit-cast-class	not-yet	ext:clang_bit_cast
-bit-field-narrowing	not-yet	dcl.init.list
+bit-cast-class	not-yet	basic.stc.auto
+bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
 bit.cast-constant-class-array-wide	not-yet	expr.const
-bit.cast-enumeration	not-yet	ext:clang_bit_cast
+bit.cast-enumeration	compiles
 block-extern-array-bound	not-yet	basic.link
 block-extern-late-namespace-declaration	not-yet	basic.link
 block-extern-variable-defined-later	not-yet	conv
@@ -274,20 +274,20 @@ builtin-align-pointer-constant	not-yet	dcl.align
 builtin-align-pointer-runtime	not-yet	lex.name
 builtin-align	not-yet	lex.name
 builtin-assume-constant	not-yet	lex.name
-builtin-bit-cast	not-yet	ext:clang_bit_cast
+builtin-bit-cast	compiles
 builtin-body-calls	not-yet	lex.name
 builtin-c23-va-start-result-address	not-yet	lex.name
-builtin-char-memchr-result	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/builtin-char-memchr-result.cpp:7:12: error: no matching function for call to '__builtin_char_memchr' [over.match.viable]
+builtin-char-memchr-result	not-yet	expr.static.cast
 builtin-common-type	not-yet	lex.name
 builtin-constant-p-enumeration	compiles
 builtin-elementwise-abs	not-yet	dcl.attr.grammar
-builtin-expression-in-parentheses	not-yet	ext:gnu_offsetof
+builtin-expression-in-parentheses	not-yet	lex.name
 builtin-flt-rounds	not-yet	lex.name
 builtin-get-vtable-pointer	not-yet	lex.name
 builtin-modify-conversion	not-yet	class.conv.fct
 builtin-object-size-constant	not-yet	lex.name
 builtin-object-size-variable	not-yet	lex.name
-builtin-offsetof	not-yet	ext:gnu_offsetof
+builtin-offsetof	compiles
 builtin-operator-explicit-conversion	not-yet	dcl.fct
 builtin-operator-new	not-yet	over.oper
 builtin-setjmp-longjmp	not-yet	lex.name
@@ -335,9 +335,9 @@ class-head-gnu-attributes	not-yet	ext:gnu_attributes
 class-hidden-by-enumerator	not-yet	dcl.type.elab
 class-matching-recursion	not-yet	temp.inst
 class-member-default-before-parameter	compiles
-class-pointer-cycle-layout	not-yet	ext:gnu_offsetof
+class-pointer-cycle-layout	compiles
 class-template-alignas-declaration	not-yet	dcl.align
-class-template-argument	not-yet	expr.const
+class-template-argument	not-yet	dcl.mptr
 class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
 class-template-forward-forms	not-yet	dcl.type.elab
 class-template-head-attribute	not-yet	dcl.attr.grammar
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	compiles
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	compiles
-class.base.init.array-value	not-yet	expr.const
+class.base.init.array-value	not-yet	stmt.ranged
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	expr.new
 class.base.init.delegating-trivial-copy	compiles
@@ -475,7 +475,7 @@ class.friend-class-named-through-using-directive	not-yet	namespace.udir
 class.friend-declared-after-template	compiles
 class.friend-default-argument-constrained	not-yet	class.mfct
 class.friend-template-friend-defined-per-signature	compiles
-class.friend.elaborated-return	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/class.friend.elaborated-return.cpp:22:7: error: 'val' is a private member of 'Order' [class.access]
+class.friend.elaborated-return	compiles
 class.friend.hidden-friend-enclosing-access	not-yet	dcl.inline
 class.friend.internal-parameter-type	not-yet	namespace.unnamed
 class.friend.later-class-from-base	not-yet	temp.dep.type
@@ -558,7 +558,7 @@ const-array-dynamic-initialization	compiles
 const-default-constructor-template	not-yet	expr.unary
 const-member-move-deleted	not-yet	dcl.fct.def.delete
 const-type-functional-cast	compiles
-constant-bit-cast-padding	not-yet	ext:clang_bit_cast
+constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	not-yet	expr.reinterpret.cast
 constant-data-nullptr-boolvector-empty	not-yet	dcl.attr.grammar
 constant-evaluation-appends-nodes	not-yet	dcl.fct.spec
@@ -574,55 +574,55 @@ constant-member-pointer-through-base	not-yet	dcl.mptr
 constant-multilevel-qualification	not-yet	expr.type
 constant-object-size-unknown	not-yet	lex.name
 constant-object-unnamed-bit-field	not-yet	class.bit
-constant-p-null-pointer-cast	not-yet	expr.const
+constant-p-null-pointer-cast	not-yet	expr.reinterpret.cast
 constant-pointer-compare-members	not-yet	expr.static.cast
-consteval-functions	not-yet	expr.const
+consteval-functions	compiles
 consteval-literal-reference	not-yet	expr.throw
 consteval-member-functions	not-yet	dcl.fct
 consteval-member-template	not-yet	dcl.decl
-consteval-void-call	not-yet	expr.const
+consteval-void-call	compiles
 constexpr-add-carry	not-yet	lex.name
-constexpr-address-of-extended-temporary	not-yet	expr.const
-constexpr-addressof-element	not-yet	expr.const
-constexpr-aggregate-reads-itself	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constexpr-aggregate-reads-itself.cpp:8:13: error: constexpr variable 'p' must be initialized by a constant expression [dcl.constexpr]
+constexpr-address-of-extended-temporary	compiles
+constexpr-addressof-element	compiles
+constexpr-aggregate-reads-itself	compiles
 constexpr-allocator-vector	not-yet	over.oper
-constexpr-array-from-string-literal	not-yet	expr.const
+constexpr-array-from-string-literal	not-yet	expr.prim.lambda
 constexpr-array-references	not-yet	stmt.ranged
-constexpr-array-self-reference	not-yet	expr.const
+constexpr-array-self-reference	not-yet	basic.start.main
 constexpr-bases	not-yet	expr.static.cast
 constexpr-bit-cast-vector	not-yet	dcl.attr.grammar
 constexpr-builtin-constant-p-speculative	not-yet	expr.prim.lambda
-constexpr-call-in-namespace-while-class-defined	not-yet	expr.const
-constexpr-call-on-runtime-empty-object	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constexpr-call-on-runtime-empty-object.cpp:15:22: error: a type invalid with the template's arguments [temp.inst]
+constexpr-call-in-namespace-while-class-defined	compiles
+constexpr-call-on-runtime-empty-object	compiles
 constexpr-captured-object-address	not-yet	expr.prim.lambda
 constexpr-class-tag-arguments	compiles
 constexpr-class-variable-read	not-yet	dcl.inline
-constexpr-classes	not-yet	expr.const
+constexpr-classes	not-yet	abi:calls
 constexpr-complex-part-reference	not-yet	dcl.type.simple
-constexpr-constant-p-inactive-member	not-yet	expr.const
+constexpr-constant-p-inactive-member	compiles
 constexpr-construction-dispatch	not-yet	class.virtual
-constexpr-copy-of-runtime-empty-object	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constexpr-copy-of-runtime-empty-object.cpp:24:19: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
+constexpr-copy-of-runtime-empty-object	compiles
 constexpr-declaration-paths	not-yet	basic.link
 constexpr-defaulted-copy	not-yet	dcl.fct.def.default
 constexpr-defaulted-default-constructor	compiles
 constexpr-defaulted-friend-comparison	not-yet	dcl.fct.def.default
 constexpr-destroyed-after-argument-temporaries	compiles
 constexpr-destructor-instantiated	not-yet	class.union.anon
-constexpr-destructors	not-yet	expr.const
+constexpr-destructors	not-yet	abi:calls
 constexpr-discarded-temporary-destroyed	not-yet	basic.start.main
-constexpr-downcast-array-element	not-yet	expr.const
-constexpr-downcast-static-variable	not-yet	expr.const
-constexpr-element-reference-address	not-yet	expr.const
-constexpr-empty-bases-of-members	not-yet	expr.const
+constexpr-downcast-array-element	not-yet	expr.static.cast
+constexpr-downcast-static-variable	not-yet	expr.static.cast
+constexpr-element-reference-address	compiles
+constexpr-empty-bases-of-members	not-yet	expr.static.cast
 constexpr-empty-copy-reference	not-yet	over.match.oper
 constexpr-empty-default	not-yet	basic.start.main
-constexpr-empty-union	not-yet	basic.start.static
-constexpr-evaluation-order	not-yet	expr.const
+constexpr-empty-union	not-yet	abi:calls
+constexpr-evaluation-order	not-yet	stmt.switch
 constexpr-flexible-array-member	not-yet	ext:gnu_zero_length_array
 constexpr-float-pragma	not-yet	expr.const
 constexpr-float128-literal	not-yet	lex.fcon
 constexpr-floating-builtins	not-yet	lex.name
-constexpr-function-pointer-drops-noexcept	not-yet	expr.const
+constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	not-yet	abi:calls
 constexpr-generic-lambda-pending	not-yet	expr.prim.lambda
 constexpr-implicit-default-local	compiles
@@ -633,36 +633,36 @@ constexpr-local-static-initializer	compiles
 constexpr-long-double-wide-arith	not-yet	conv.double
 constexpr-long-double-wide-literal	not-yet	temp.expl.spec
 constexpr-long-double	not-yet	expr.arith.conv
-constexpr-member-address-compare-in-array	not-yet	expr.const
+constexpr-member-address-compare-in-array	compiles
 constexpr-member-pointer-base-of-global	not-yet	expr.mptr.oper
 constexpr-member-pointer-classes	not-yet	expr.mptr.oper
 constexpr-member-pointer-equality	not-yet	dcl.decl
 constexpr-member-redeclaration	not-yet	dcl.meaning
 constexpr-members	not-yet	abi:calls
-constexpr-memmove-builtin	not-yet	expr.const
+constexpr-memmove-builtin	compiles
 constexpr-new-delete	not-yet	expr.new
-constexpr-nullptr-t-value	not-yet	expr.const
-constexpr-pointers	not-yet	expr.const
-constexpr-postponed-implicit-ctor	not-yet	basic.start.static
+constexpr-nullptr-t-value	compiles
+constexpr-pointers	not-yet	expr.cond
+constexpr-postponed-implicit-ctor	compiles
 constexpr-postponed-member-body	not-yet	temp.inst
 constexpr-reference-call	not-yet	temp.inst
-constexpr-reference-not-odr-used	not-yet	dcl.constexpr
-constexpr-reference-read	not-yet	dcl.constexpr
-constexpr-reference-to-element-of-extern-array-member	not-yet	dcl.constexpr
+constexpr-reference-not-odr-used	compiles
+constexpr-reference-read	not-yet	abi:calls
+constexpr-reference-to-element-of-extern-array-member	not-yet	dcl.inline
 constexpr-signaling-nan	not-yet	lex.name
 constexpr-source-location-object	not-yet	ext:clang_source_location
 constexpr-source-location	not-yet	ext:clang_source_location
-constexpr-static-member-dangling-object	not-yet	expr.const
+constexpr-static-member-dangling-object	not-yet	expr.ref
 constexpr-static-member-in-const-member	not-yet	dcl.decl
-constexpr-static-member-past-the-end	not-yet	expr.const
+constexpr-static-member-past-the-end	not-yet	expr.ref
 constexpr-static-members	compiles
-constexpr-static-references	not-yet	expr.const
-constexpr-string-literal-identity	not-yet	expr.const
-constexpr-string-literal-table	not-yet	expr.const
-constexpr-string-member	not-yet	expr.const
-constexpr-string-table	not-yet	expr.const
-constexpr-subobject-address	not-yet	dcl.constexpr
-constexpr-subobject-order	not-yet	expr.const
+constexpr-static-references	not-yet	abi:calls
+constexpr-string-literal-identity	compiles
+constexpr-string-literal-table	not-yet	stmt.ranged
+constexpr-string-member	not-yet	abi:calls
+constexpr-string-table	not-yet	stmt.ranged
+constexpr-subobject-address	not-yet	expr.static.cast
+constexpr-subobject-order	not-yet	abi:calls
 constexpr-switch-arrays	not-yet	stmt.pre
 constexpr-temporary-member-call	compiles
 constexpr-under-contraction-pragma	compiles
@@ -671,16 +671,16 @@ constexpr-vector-splat-call	not-yet	dcl.attr.grammar
 constexpr-vector	not-yet	dcl.attr.grammar
 constexpr-virtual-member-pointer-null-compare	not-yet	dcl.fct
 constexpr-virtual	not-yet	class.virtual
-constexpr-void-cast-class-prvalue	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constexpr-void-cast-class-prvalue.cpp:8:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+constexpr-void-cast-class-prvalue	compiles
 constexpr-void-cast	compiles
 constexpr-weak-address	not-yet	dcl.attr.grammar
 constexpr-zero-init	not-yet	class.bit
-constinit-address-constants	not-yet	dcl.constinit
+constinit-address-constants	not-yet	abi:calls
 constinit-atomic-member	not-yet	ext.clang
 constinit-pointer-into-own-array	not-yet	dcl.align
-constinit-static-member-definition	not-yet	dcl.constinit
-constinit-temporary-member-reference	not-yet	dcl.constinit
-constinit-thread-local	not-yet	dcl.constinit
+constinit-static-member-definition	compiles
+constinit-temporary-member-reference	compiles
+constinit-thread-local	not-yet	basic.stc.thread
 constinit-void-pointer-member	not-yet	ext.clang
 constrained-auto	not-yet	dcl.spec.auto
 constrained-constructor-template-declared	not-yet	temp.names
@@ -696,13 +696,13 @@ constrained-explicit-constructor	not-yet	class.mfct
 constrained-member-function	not-yet	class.mfct
 constrained-member-subsumption	not-yet	class.mfct
 constrained-member-templates	not-yet	over.call.object
-constrained-overload-order	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constrained-overload-order.cpp:14:12: error: call to 'g' is ambiguous [over.match.best]
+constrained-overload-order	compiles
 constrained-pack	not-yet	temp.param
 constrained-parameter-defaulted-concept	compiles
 constrained-partial-after-instantiation	compiles
 constrained-partial-enum-definition	not-yet	dcl.enum
 constrained-partial-specialization-member	not-yet	temp.mem.func
-constrained-partial-specialization	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/constrained-partial-specialization.cpp:28:8: error: redefinition of 'pick<type-parameter-0-0 *, type-parameter-0-1>' [basic.def.odr]
+constrained-partial-specialization	compiles
 constrained-placeholder	not-yet	dcl.type.auto.deduct
 constrained-special-member-declared	not-yet	class.mfct
 constraint-call-in-unevaluated-operand	not-yet	abi:mangle.template-arg
@@ -721,7 +721,7 @@ conv-class-to-pointer	compiles
 conv-class-to-scalar	compiles
 conv-pointer-from-class-with-conversion	not-yet	dcl.fct
 conv.enum-to-pointer-trait	not-yet	expr.prim.fold
-conv.integral-unsigned-max-widened-compare	not-yet	expr.const
+conv.integral-unsigned-max-widened-compare	compiles
 conv.mem-base-member-to-derived	not-yet	dcl.fct
 conv.ptr-no-conversion-in-substitution	not-yet	temp.names
 conv.ptr-nullptr-t-call-evaluated	not-yet	expr.prim.lambda
@@ -772,7 +772,7 @@ cv-qualified-alias-in-nested-name	compiles
 data-member-pointer-aggregate-constant	not-yet	dcl.mptr
 data	compiles
 dcl.align-class-head-attributes-and-alignas	not-yet	dcl.align
-dcl.align-definition-qualified	not-yet	dcl.constinit
+dcl.align-definition-qualified	not-yet	dcl.align
 dcl.align-forward-declaration	not-yet	dcl.align
 dcl.align-unscoped-enum	not-yet	conv
 dcl.ambig.res-member-of-specialization	not-yet	temp.inst
@@ -784,14 +784,14 @@ dcl.attr.grammar-constructor-inline	not-yet	dcl.attr.grammar
 dcl.attr.grammar-gnu-function-hints	not-yet	dcl.attr.grammar
 dcl.attr.grammar-positions	not-yet	class.mfct.non-static
 dcl.attr.noreturn-qualified-namespace-definition	not-yet	basic.start.main
-dcl.consteval-constructor	not-yet	expr.const
+dcl.consteval-constructor	not-yet	expr.new
 dcl.constexpr-defaulted-friend-equality-in-class-template-member	not-yet	dcl.fct.def.default
 dcl.constexpr-static-const-member-definition	compiles
 dcl.constexpr-static-member-definition	not-yet	dcl.fct
 dcl.constexpr.never-constant-after-arguments	compiles
-dcl.constinit-class-value-initialization	not-yet	dcl.constinit
-dcl.constinit-static-member-definition	not-yet	dcl.constinit
-dcl.constinit-static-member	not-yet	dcl.constinit
+dcl.constinit-class-value-initialization	not-yet	dcl.meaning
+dcl.constinit-static-member-definition	not-yet	dcl.meaning
+dcl.constinit-static-member	not-yet	dcl.meaning
 dcl.enum-fixed-converted-constant-class	not-yet	dcl.fct
 dcl.fct-abbreviated-template-parameter-pack	not-yet	dcl.spec.auto
 dcl.fct.abbreviated-nested	not-yet	dcl.spec.auto
@@ -819,7 +819,7 @@ dcl.fct.unnamed-template-id-pack	not-yet	expr.unary
 dcl.init-aggregate-prvalue-elements	not-yet	dcl.decl
 dcl.init-atomic-class-member	not-yet	ext.clang
 dcl.init-braced-list-moved-into-aggregate	not-yet	abi:calls
-dcl.init-constexpr-local-default	not-yet	expr.const
+dcl.init-constexpr-local-default	not-yet	abi:calls
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	not-yet	dcl.fct
 dcl.init-parenthesized-constructor-template-only	not-yet	dcl.decl
 dcl.init-value-braces-implicit	not-yet	abi:calls
@@ -849,14 +849,14 @@ dcl.init.list.explicit-conv-op	not-yet	dcl.fct
 dcl.init.list.prvalue-same-class	not-yet	dcl.fct.def.delete
 dcl.init.ref-class-conversions-yield-classes-to-array-reference	not-yet	dcl.fct
 dcl.init.ref-const-array-from-xvalue	not-yet	expr.static.cast
-dcl.init.ref-constexpr-bound-to-call-result	not-yet	expr.const
+dcl.init.ref-constexpr-bound-to-call-result	not-yet	over.sub
 dcl.init.ref-conversion-lvalue-not-compatible	not-yet	class.conv.fct
 dcl.init.ref-enumeration-from-class	not-yet	dcl.fct
 dcl.init.ref-function-reference-by-conversion	not-yet	dcl.fct
 dcl.init.ref-lvalue-reference-conversion-function	not-yet	dcl.fct
 dcl.init.ref-rvalue-from-lvalue-conversion	not-yet	dcl.fct
 dcl.init.ref-rvalue-reference-conversion-lvalue	not-yet	dcl.fct
-dcl.init.string.constant-array	not-yet	expr.const
+dcl.init.string.constant-array	not-yet	expr.prim.lambda
 dcl.init.value-initialize-huge-in-place	not-yet	over.oper
 dcl.inline.inlined-calls	compiles
 dcl.link-braces-no-scope-struct	compiles
@@ -998,10 +998,10 @@ dtor-base-qualified	not-yet	over.oper
 elaborated-enum-hides-nontype	not-yet	class.mem
 elaborated-qualified-enum	not-yet	expr.call
 elaborated-specifier-in-member-declaration	compiles
-elaborated-type-in-specialization-arg	not-yet	temp.dep.constexpr
+elaborated-type-in-specialization-arg	compiles
 elaborated-type-visibility	not-yet	dcl.attr.grammar
 elementwise-fma-vector	not-yet	dcl.attr.grammar
-elementwise-scalar-saturation	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/elementwise-scalar-saturation.cpp:4:26: error: no matching function for call to '__builtin_elementwise_add_sat' [over.match.viable]
+elementwise-scalar-saturation	not-yet	lex.name
 elementwise-sqrt-vector	not-yet	dcl.attr.grammar
 empty-base-copy-mem-initializer	not-yet	expr.static.cast
 empty-base-of-xvalue	not-yet	expr.static.cast
@@ -1108,33 +1108,33 @@ expr.const-address-offset-const-variable	compiles
 expr.const-atomic-member-initializer	not-yet	ext.clang
 expr.const-call-through-pointer	not-yet	temp.names
 expr.const-const-enumeration	not-yet	expr.static.cast
-expr.const-consteval-tuple-with-empty-bases	not-yet	expr.const
-expr.const-copy-assigned-in-callee	not-yet	expr.const
-expr.const-ellipsis-call	not-yet	expr.const
+expr.const-consteval-tuple-with-empty-bases	compiles
+expr.const-copy-assigned-in-callee	compiles
+expr.const-ellipsis-call	compiles
 expr.const-empty-local-object-in-constant-call	not-yet	expr.prim.lambda
 expr.const-generic-lambda	not-yet	dcl.decl
-expr.const-immediate-constructor-nontrivial	not-yet	expr.const
+expr.const-immediate-constructor-nontrivial	compiles
 expr.const-immediate-invocation-of-class-type	not-yet	temp.expl.spec
 expr.const-indirect-base-operator	not-yet	class.mfct.non-static
 expr.const-inherited-constructor-member-of-template	not-yet	dcl.fct
 expr.const-inherited-member-operator	not-yet	over.match.oper
 expr.const-inherited-size	not-yet	namespace.udecl
 expr.const-lambda-to-pointer	not-yet	expr.prim.lambda
-expr.const-member-call-on-local-member	not-yet	expr.const
+expr.const-member-call-on-local-member	compiles
 expr.const-member-pointer	not-yet	dcl.mptr
-expr.const-mutable-member	not-yet	expr.const
-expr.const-nested-members-returned	not-yet	expr.const
-expr.const-predefined-function-name	not-yet	expr.const
-expr.const-preincrement-through-pointer	not-yet	expr.const
+expr.const-mutable-member	compiles
+expr.const-nested-members-returned	compiles
+expr.const-predefined-function-name	not-yet	expr.prim
+expr.const-preincrement-through-pointer	not-yet	abi:calls
 expr.const-range-for-capture	not-yet	stmt.ranged
-expr.const-reference-result-of-call	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/expr.const-reference-result-of-call.cpp:7:40: error: constexpr function never produces a constant expression [dcl.constexpr]
-expr.const-reference-to-extern-member	not-yet	dcl.constexpr
+expr.const-reference-result-of-call	compiles
+expr.const-reference-to-extern-member	compiles
 expr.const-static-member-address	not-yet	ext.clang
 expr.const-static-member-initializer-calls-member-function-template	not-yet	temp.names
-expr.const-string-array-object	not-yet	expr.const
+expr.const-string-array-object	not-yet	ext.clang
 expr.const-string-builtin-opaque-array	not-yet	lex.name
-expr.const-subobject-address-through-call	not-yet	expr.const
-expr.const-union-assigned-in-callee	not-yet	expr.const
+expr.const-subobject-address-through-call	compiles
+expr.const-union-assigned-in-callee	compiles
 expr.const.cast-void-to-member-pointer-pointer	not-yet	basic.link
 expr.const.class-prvalue-ref-binding	not-yet	over.match.oper
 expr.const.postponed-hidden-friend-multi	not-yet	class.derived
@@ -1174,7 +1174,7 @@ expr.prim.this-noexcept-member	rejects	/source/vroom/.claude/worktrees/sema2-m-i
 expr.prim.this-trailing-return-member-call	not-yet	basic.scope.param
 expr.ref-member-access-on-function-type-is-substitution-failure	not-yet	temp.inst
 expr.ref-qualified-member-through-naming-class	not-yet	namespace.udecl
-expr.ref-static-constexpr-pointer-through-object	not-yet	expr.const
+expr.ref-static-constexpr-pointer-through-object	compiles
 expr.reinterpret.cast-static-integer-pointer	not-yet	expr.reinterpret.cast
 expr.static.cast-array-xvalue-to-const-ref	not-yet	expr.static.cast
 expr.static.cast-overload-to-template	not-yet	expr.prim.id.unqual
@@ -1211,7 +1211,7 @@ ext.clang-enable-if-parameters	not-yet	dcl.attr.grammar
 ext.clang-enable-if-template-parameter	not-yet	dcl.attr.grammar
 ext.clang-ext-vector-swizzle-several-elements	not-yet	dcl.attr.grammar
 ext.clang-internal-linkage	not-yet	dcl.attr.grammar
-ext.clang-pack-dynamic-class	not-yet	ext:gnu_offsetof
+ext.clang-pack-dynamic-class	not-yet	abi:calls
 ext.clang-pack-indexing	not-yet	ext.clang
 ext.clang-pragma-attribute-target	not-yet	dcl.attr.grammar
 ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	expr.prim.lambda
@@ -1224,7 +1224,7 @@ ext.clang.source-location-object	not-yet	ext:clang_source_location
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
 ext.gnu-attribute-uninitialized	not-yet	dcl.attr.grammar
 ext.gnu-computed-goto-with-live-destructors	not-yet	ext:gnu_label_address
-ext.gnu-constant-p-temporaries	not-yet	expr.const
+ext.gnu-constant-p-temporaries	not-yet	abi:calls
 ext.gnu-enable-if-constructor	not-yet	dcl.attr.grammar
 ext.gnu-enable-if-parameter-and-weak-member	not-yet	dcl.attr.grammar
 ext.gnu-extension-in-parentheses	not-yet	expr.prim.paren
@@ -1260,7 +1260,7 @@ extract-return-addr	not-yet	lex.name
 file-scope-asm	not-yet	dcl.asm
 float-conversion-quiets-snan	not-yet	lex.name
 float128-literal-and-cast	not-yet	lex.fcon
-float16-constant-folding	not-yet	ext:clang_bit_cast
+float16-constant-folding	not-yet	conv.double
 fold-lookahead-template-arguments	not-yet	expr.prim.fold
 fold-many-temporaries	not-yet	dcl.decl
 folded-array-bound	not-yet	expr.reinterpret.cast
@@ -1451,7 +1451,7 @@ inline-setjmp-callee	not-yet	abi:calls
 inlined-noexcept-in-try	not-yet	expr.throw
 instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
-int128-constant-arithmetic	not-yet	expr.const
+int128-constant-arithmetic	compiles
 int128-constant-array-initializer	not-yet	dcl.init.list
 int128-overflow	not-yet	dcl.init.list
 int128-switch	not-yet	stmt.ranged
@@ -1610,7 +1610,7 @@ math-builtins	not-yet	lex.name
 mem-init-braced-argument	compiles
 mem-initializer-base-alias	not-yet	class.base.init
 mem-initializer-template-base	not-yet	namespace.udecl
-member-access-instantiates	not-yet	temp.dep.constexpr
+member-access-instantiates	not-yet	expr.prim.lambda
 member-alias-template	not-yet	temp.names
 member-alignas	not-yet	dcl.align
 member-auto-friend-noexcept-constrained	not-yet	dcl.spec.auto
@@ -1622,7 +1622,7 @@ member-class-template-constrained-method	not-yet	temp.pre
 member-class-template-partial	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/member-class-template-partial.cpp:50:15: error: static assertion failed due to requirement 'v == 3' [dcl.pre]
 member-class-template-specializations	not-yet	temp.pre
 member-class-template	compiles
-member-constexpr-on-demand	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/member-constexpr-on-demand.cpp:8:17: error: non-type template argument is not a constant expression [temp.arg.nontype]
+member-constexpr-on-demand	compiles
 member-default-arguments	not-yet	over.call.object
 member-definition-attributes	not-yet	ext:gnu_attributes
 member-definition-exclude-attribute	not-yet	ext:gnu_attributes
@@ -1814,10 +1814,10 @@ object-size-member	not-yet	lex.name
 object-size-members	not-yet	lex.name
 object-size-operand-effects	not-yet	lex.name
 offsetof-anonymous-union	not-yet	class.union.anon
-offsetof-runtime-subscript	not-yet	ext:gnu_offsetof
+offsetof-runtime-subscript	compiles
 old-adl-calls	not-yet	over.match.oper
 old-adl-friend-after-conversion	not-yet	dcl.fct
-old-aggregate-array-members	not-yet	expr.const
+old-aggregate-array-members	not-yet	over.sub
 old-aggregate-class-arrays	not-yet	expr.cond
 old-alias-pack-partial	not-yet	temp.variadic
 old-alignas-layout	not-yet	dcl.align
@@ -1863,7 +1863,7 @@ old-conversion-function-arithmetic	not-yet	dcl.fct
 old-conversion-template	not-yet	dcl.fct
 old-converting-bind	not-yet	dcl.init
 old-ctors	compiles
-old-decltype-returns	not-yet	dcl.constexpr
+old-decltype-returns	not-yet	basic.scope.param
 old-deduce-const-array	compiles
 old-default-args	compiles
 old-defaulted-assignment	not-yet	dcl.fct.def.default
@@ -2033,7 +2033,7 @@ over.ics.list-narrowing-reference-candidate	not-yet	basic.start.main
 over.ics.list-new-argument	not-yet	expr.new
 over.ics.list-string-to-char-list	not-yet	class.copy.ctor
 over.ics.list-unchosen-constructor-not-used	not-yet	dcl.fct.def.delete
-over.ics.list.template-call	not-yet	expr.const
+over.ics.list.template-call	not-yet	temp.inst
 over.ics.rank-array-reference-cv	not-yet	temp.deduct.guide
 over.ics.rank-different-conversions-ambiguous	not-yet	class.derived
 over.ics.ref-array-reference-from-scalar	compiles
@@ -2112,7 +2112,7 @@ over.over-qualified-argument	not-yet	expr.prim.id.unqual
 over.over-template-id-pack-value-use	not-yet	dcl.decl
 over.over-template-id-sfinae	not-yet	temp.names
 overload-address-function-and-nominated-template	not-yet	namespace.unnamed
-overload-address-template-argument	not-yet	expr.const
+overload-address-template-argument	not-yet	expr.prim.id.unqual
 overload-address	not-yet	expr.prim.id.unqual
 overload-braced-class-parameter	compiles
 overload-braced	not-yet	abi:calls
@@ -2146,7 +2146,7 @@ packed-non-pod-layout	not-yet	dcl.attr.grammar
 parameter-decltype-qualified-type	not-yet	basic.lookup.qual
 parameter-pack-expansion-not-last	not-yet	dcl.decl
 parameter-pack-in-parentheses	not-yet	dcl.decl
-paren-string-init	not-yet	expr.const
+paren-string-init	not-yet	abi:calls
 parenthesized-aggregate-init	not-yet	over.oper
 parenthesized-overload-set-call	not-yet	dcl.fct
 parenthesized-overloaded-member-call	compiles
@@ -2170,8 +2170,8 @@ partial-specialization-outofline-ctor	not-yet	temp.dep.type
 partial-specialization-pack-position	not-yet	temp.variadic
 partial-specialization-parameter-of-another-type	not-yet	temp.dep.constexpr
 partial-specialization-qualified-declaration	not-yet	dcl.type.elab
-partial-specialization-subsumption	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/partial-specialization-subsumption.cpp:35:37: error: redefinition of 'C<type-parameter-0-0>' [basic.def.odr]
-partial-specialization-type-constraint	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/partial-specialization-type-constraint.cpp:10:27: error: redefinition of 'P<type-parameter-0-0 *>' [basic.def.odr]
+partial-specialization-subsumption	compiles
+partial-specialization-type-constraint	compiles
 partial-specialization-typed-parameter	compiles
 partial_specialization_pack_pattern	not-yet	temp.variadic
 pass-object-size-leading-attribute	not-yet	dcl.attr.grammar
@@ -2221,10 +2221,10 @@ reference-explicit-conversion	not-yet	dcl.fct
 reference-from-braced-list	not-yet	abi:calls
 reference-member-incomplete	not-yet	expr.static.cast
 reference-members	compiles
-reference-temporary-enum	not-yet	expr.const
+reference-temporary-enum	compiles
 reference-temporary-trait-incomplete	not-yet	ext:clang_type_traits
 references	compiles
-reinterpret-cast-enum-to-pointer	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/reinterpret-cast-enum-to-pointer.cpp:8:15: error: reinterpret_cast from 'Space' to 'void *' is not allowed [expr.reinterpret.cast]
+reinterpret-cast-enum-to-pointer	not-yet	expr.reinterpret.cast
 reinterpret-cast-function-reference	not-yet	expr.static.cast
 reinterpret-cast-xvalue-to-reference	not-yet	expr.static.cast
 reinterpret-function-reference	not-yet	expr.static.cast
@@ -2285,7 +2285,10 @@ sema2-const-constants	compiles
 sema2-constant-chain	compiles
 sema2-constant-cycle	compiles
 sema2-constant-data	compiles
+sema2-constant-int128	compiles
+sema2-constant-objects	compiles
 sema2-constant-operators	compiles
+sema2-constant-specializations	compiles
 sema2-consteval	compiles
 sema2-constexpr-aggregates	compiles
 sema2-constexpr-calls	compiles
@@ -2476,7 +2479,7 @@ static-local-init-throws	not-yet	expr.throw
 static-local-unused-function	not-yet	namespace.unnamed
 static-member-array-bound-instantiated	not-yet	dcl.meaning
 static-member-call-object-sequenced	not-yet	expr.ref
-static-member-char-array	not-yet	expr.const
+static-member-char-array	compiles
 static-member-constants	compiles
 static-member-enumeration	compiles
 static-member-enumerator-init	compiles
@@ -2603,7 +2606,7 @@ temp-mem-variable-template-out-of-class	not-yet	dcl.pre
 temp-member-template-return-names-template	not-yet	over.call.object
 temp-names-alias-template	compiles
 temp-names-class-template-id-base-member	compiles
-temp-names-concept-id	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/temp-names-concept-id.cpp:7:36: error: call to 'f' is ambiguous [over.match.best]
+temp-names-concept-id	compiles
 temp-names-default-arg-alignof	compiles
 temp-names-dependent-template-id-type-name	compiles
 temp-names-function-template-id-address	not-yet	temp.names
@@ -2632,7 +2635,7 @@ temp.alias-non-type-pack-of-template-parameter	not-yet	dcl.decl
 temp.alias-opaque-target-member-template	not-yet	temp.names
 temp.alias-template-all-defaults-without-arguments	not-yet	temp.names
 temp.alias-value-parameter-in-call	not-yet	temp.dep.expr
-temp.alias.value-parameter-mangling	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/temp.alias.value-parameter-mangling.cpp:33:12: error: no matching function for call to 'convert' [over.match.viable]
+temp.alias.value-parameter-mangling	not-yet	temp.dep.constexpr
 temp.arg.default-sfinae	compiles
 temp.arg.explicit-in-function-type-argument	not-yet	expr.prim.lambda
 temp.arg.explicit-member-template-id-uncalled	not-yet	temp.arg.explicit
@@ -2655,7 +2658,7 @@ temp.class-declaration-message-attribute	not-yet	temp.inst
 temp.class.order-non-type-pack-elements	not-yet	dcl.decl
 temp.class.order-trailing-packs	not-yet	temp.variadic
 temp.class.order.function-parameter-pack	not-yet	expr.prim.id.qual
-temp.class.spec-constraint-judged-early	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/temp.class.spec-constraint-judged-early.cpp:12:36: error: redefinition of 'Format<type-parameter-0-0, type-parameter-0-1, void>' [basic.def.odr]
+temp.class.spec-constraint-judged-early	compiles
 temp.class.spec-integral-parameter-of-another-type	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/temp.class.spec-integral-parameter-of-another-type.cpp:10:8: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
 temp.class.spec-member-variable-template	not-yet	dcl.decl
 temp.class.spec-nested-argument	not-yet	temp.dep.constexpr
@@ -2709,7 +2712,7 @@ temp.deduct.recursive-placeholder-return	compiles
 temp.deduct.requires-missing-member-template	not-yet	temp.dep.expr
 temp.deduct.type-auto-pointer-parameter	not-yet	dcl.spec.auto
 temp.deduct.type-pack-from-two-parameters	not-yet	expr.unary
-temp.dep-member-alias-of-alias-template	not-yet	temp.dep.constexpr
+temp.dep-member-alias-of-alias-template	not-yet	temp.inst
 temp.dep.candidate-adl-only-statement-call	compiles
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles
@@ -2804,7 +2807,7 @@ temp.inst.array-is-first-use	not-yet	abi:calls
 temp.inst.crtp-member-class-data	not-yet	temp.inst
 temp.inst.friend-simple-template-id	not-yet	temp.expl.spec
 temp.inst.member-class-of-crtp-base	not-yet	temp.inst
-temp.inst.nested-member-class-argument	not-yet	temp.inst
+temp.inst.nested-member-class-argument	not-yet	temp.res
 temp.inst.nested-same-template	not-yet	over.sub
 temp.inst.unused-ill-formed-default-argument	not-yet	dcl.fct.def.delete
 temp.local.renamed-class-parameters	not-yet	temp.pre
@@ -2832,7 +2835,7 @@ temp.over.link-non-type-in-pack-argument	not-yet	dcl.decl
 temp.over.link-renamed-parameters-before-definition	not-yet	basic.link
 temp.over.link-type-dependent-expressions-differ	not-yet	abi:expressions
 temp.over.link.friend-nontype-parameter-names	not-yet	temp.names
-temp.over.link.partial-constraint-parameter-position	not-yet	temp.class
+temp.over.link.partial-constraint-parameter-position	not-yet	temp.over.link
 temp.over.link.sfinae-return	not-yet	abi:mangle.expression
 temp.param-function-type-substituted	not-yet	dcl.decl
 temp.param.ctad-nttp	not-yet	temp.dep.type
@@ -2889,7 +2892,7 @@ template-id-bases	not-yet	class.derived
 template-incomplete-unused-members	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/template-incomplete-unused-members.cpp:3:51: error: member access into incomplete type 'Forward' [expr.ref]
 template-member-overload-lazy	not-yet	dcl.fct.def.delete
 template-members-out-of-class	not-yet	temp.dep.type
-template-names	not-yet	temp.inst
+template-names	not-yet	temp.dep.constexpr
 template-no-instrument	not-yet	abi:calls
 template-overloads	not-yet	dcl.decl
 template-parameter-dependent-array-bound	not-yet	dcl.decl
@@ -3061,7 +3064,7 @@ vir-direct-always-inline-trivial-abi	not-yet	dcl.attr.grammar
 vir-direct-always-inline	not-yet	lex.name
 vir-direct-array-destroyer	not-yet	abi:calls
 vir-direct-array-temporary	compiles
-vir-direct-asm-reference-operand	not-yet	dcl.constexpr
+vir-direct-asm-reference-operand	not-yet	ext:gnu_asm
 vir-direct-asm-temporary-operand	not-yet	ext:gnu_asm
 vir-direct-asm	not-yet	ext:gnu_asm
 vir-direct-assigned-value	not-yet	dcl.attr.grammar
@@ -3086,9 +3089,9 @@ vir-direct-by-callee-argument-throws	not-yet	dcl.attr.grammar
 vir-direct-clear-padding	not-yet	expr.static.cast
 vir-direct-const-statics	not-yet	namespace.unnamed
 vir-direct-constant-goto	not-yet	ext:gnu_computed_goto
-vir-direct-constant-reads	not-yet	expr.const
-vir-direct-constant-references	not-yet	dcl.constexpr
-vir-direct-constexpr-members	not-yet	expr.const
+vir-direct-constant-reads	not-yet	dcl.mptr
+vir-direct-constant-references	compiles
+vir-direct-constexpr-members	compiles
 vir-direct-coro-noop	not-yet	lex.name
 vir-direct-cpu-builtins	not-yet	lex.name
 vir-direct-crc32	not-yet	dcl.attr.grammar
@@ -3186,7 +3189,7 @@ vir-direct-virtual-calls	not-yet	class.virtual
 vir-direct-vla	not-yet	dcl.attr.grammar
 vir-direct-void-comma	compiles
 vir-direct-volatile-wide-assign	not-yet	expr.arith.conv
-vir-direct-wide-arithmetic	not-yet	ext:clang_bit_cast
+vir-direct-wide-arithmetic	not-yet	expr.arith.conv
 vir-direct-wide	not-yet	conv.double
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	not-yet	abi:calls

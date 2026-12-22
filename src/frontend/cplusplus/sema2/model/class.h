@@ -201,6 +201,9 @@ class Class : public Declaration
     /* [abi:vtable-components]: the virtual function pointers its virtual
        table has */
     uint32_t vtable_functions() const;
+    /* [class.virtual]/2: the final overrider of the function in slot `wanted` of
+       its virtual table: declared in it, or in its primary base */
+    Optional<Function> overrider(uint32_t wanted) const;
     /* [abi:class-types]: its primary base class, the first base when that
        one is polymorphic (sema2 refuses a polymorphic base after it) */
     Optional<Class> primary_base() const;
@@ -218,6 +221,10 @@ class Class : public Declaration
     /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
        member, and only empty base classes */
     bool is_empty() const;
+    /* [class.union]: how many union objects one of it has, itself, its
+       bases' and its members' (constant evaluation keeps the active member
+       of each) */
+    uint32_t union_objects() const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;

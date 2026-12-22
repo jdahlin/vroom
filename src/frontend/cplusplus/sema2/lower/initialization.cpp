@@ -20,14 +20,6 @@ using codegen::gen::Label;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-bool Lowering::trivially_default_constructible(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    auto c = type.as_class();
-    return !c || c->has_trivial_default_constructor();
-}
-
 bool Lowering::trivially_destructible(Type type)
 {
     while (auto array = type.as_array())
@@ -135,7 +127,10 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         return;
     }
     Value value;
-    if (!type.as_reference())
+    if (extended && initializer.kind() == ExpressionKind::Conversion &&
+        initializer.conversion() == ConversionKind::BackingArray)
+        value = materialize(initializer.operand(), true, b);
+    else if (!type.as_reference())
         value = expression(initializer, b);
     else if (extended)
         value = extended_address(initializer, b);
@@ -203,7 +198,7 @@ Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
         refuse(e.where(), "conv.rval", "lowering a temporary of this type");
         return b.integer(vir::Type::Ptr, 0);
     }
-    if (extended && static_owner)
+    if (extended && naming)
         return static_temporary(e, b);
     Value object = temporary(type, b);
     initialize(type, e.operand(), object, extended, b);

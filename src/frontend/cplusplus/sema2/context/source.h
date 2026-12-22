@@ -13,6 +13,7 @@
 #include <array>
 
 #include "../model/expression.h"
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -54,6 +55,11 @@ struct OperationValue {
     common::Int128 exact;
 };
 
+/* constant-arithmetic.h's name of an operator (one that is no comparison) */
+common::IntegerOperation integer_operation(BinaryOperator op);
+/* the comparison of a relational or equality operator, or none */
+Optional<common::Comparison> comparison(BinaryOperator op);
+
 /* [impl.clang]: __builtin_va_list by target: struct __va_list_tag[1]
    (x86-64 System V), struct std::__va_list (AAPCS64) or char *
    (Windows) */
@@ -66,6 +72,13 @@ class SourceReader
     {
     }
     /* where the syntax was written (a node: its first token) */
+    /* clang's extension `id` is an error at `at`: no -W option, pragma or
+       system header makes it less */
+    bool is_error(DiagnosticId id, Location at) const;
+    void severities_from(DiagnosticConsumer &consumer)
+    {
+        severities = consumer;
+    }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
     /* (a place already found: an instantiation's, from its pattern) */
@@ -184,6 +197,7 @@ class SourceReader
 
   private:
     TokenStream &tokens;
+    Optional<DiagnosticConsumer &> severities;
 };
 
 } // namespace cplusplus::sema2

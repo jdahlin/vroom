@@ -99,8 +99,16 @@ class InitializationRules
     /* [expr.const]/11: a prvalue that is a constant expression */
     /* (none: a call, whose constant evaluation is not analysed yet) */
     Analysed<bool> is_constant(Expression prvalue);
-    /* ... of an object of class or array type, initialized from `prvalue` */
-    Analysed<bool> is_constant_object(Type type, Expression prvalue);
+    /* [dcl.constexpr]/10: the initialization of `variable`, when it is
+       constexpr, with `initializer`, whose value it then has; an error at
+       `at` when that is no constant expression.  A dependent one is
+       checked in each instantiation ([temp.res]/8) */
+    Checked check_constexpr(Location at, Variable variable,
+                            Expression initializer);
+    /* [dcl.constinit]/2: the same of a constinit one, whose specifier (or
+       which, instantiated) is at `at` */
+    Checked check_constinit(Location at, Variable variable,
+                            Expression initializer);
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type

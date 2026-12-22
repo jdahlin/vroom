@@ -107,16 +107,17 @@ void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
             /* (an array of unknown bound: the old rows mark the kind) */
             f[3][strcspn(f[3], "[")] = 0;
             char *says = text_format("%s %s: %s", f[3], f[4], f[5]);
-            rows.add() = {text_format("%s:%s", f[0], f[6]), says};
+            rows.add() = {.place = text_format("%s:%s", f[0], f[6]),
+                          .says = says};
         } else if (part == Part::Lookups && n >= 5) {
-            rows.add() = {text_format("%s:%s %s", f[0], f[1], f[2]),
-                          text_dup(f[4])};
+            rows.add() = {.place = text_format("%s:%s %s", f[0], f[1], f[2]),
+                          .says = text_dup(f[4])};
         } else if (part == Part::Layouts && n >= 6) {
-            rows.add() = {
-                text_dup(f[1]),
-                text_format("size %s dsize %s align %s", f[3], f[4], f[5])};
+            rows.add() = {.place = text_dup(f[1]),
+                          .says = text_format("size %s dsize %s align %s", f[3],
+                                              f[4], f[5])};
         } else if (part == Part::Places) {
-            rows.add() = {text_dup(f[0]), text_dup("")};
+            rows.add() = {.place = text_dup(f[0]), .says = text_dup("")};
         }
         line = next;
     }
@@ -167,7 +168,7 @@ bool any_declared(const Array<Claim> &lookups, int a0, int a1,
                   const Array<Claim> &places)
 {
     for (int i = a0; i < a1; i++) {
-        const Claim wanted = {lookups[i].says, nullptr};
+        const Claim wanted = {.place = lookups[i].says, .says = nullptr};
         if (std::binary_search(places.begin(), places.end(), wanted,
                                claim_less))
             return true;

@@ -8,6 +8,7 @@
 #include "initialization.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include <string.h>
@@ -361,7 +362,7 @@ InitializationRules::initializer_list_object(Class c, Type element,
             new (context) ArrayInitialization(at, array, elements);
         listed.append(new (context) ConversionExpression(
             new (context) Materialize(made), pointer,
-            ConversionKind::ArrayToPointer));
+            ConversionKind::BackingArray));
     }
     listed.append(new (context) LiteralExpression(at, length, count,
                                                   LiteralCategory::Integer));

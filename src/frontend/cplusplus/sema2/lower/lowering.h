@@ -18,6 +18,17 @@ inline uint32_t scalar_bytes(codegen::gen::Scalar s)
     return codegen::gen::scalar_size(s);
 }
 
+/* [class.default.ctor]/3: an object of `type` is default-initialized by
+   nothing: a scalar, or (an array of) a class whose default constructor
+   is trivial */
+inline bool trivially_default_constructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || c->has_trivial_default_constructor();
+}
+
 class Lowering
 {
   public:
@@ -29,11 +40,6 @@ class Lowering
           initialization(context, EvaluationPurpose::Language)
     {
     }
-    /* [expr.const]/11: an address constant: bytes past a symbol */
-    struct ConstantAddress {
-        Symbol symbol;
-        int64_t addend = 0;
-    };
     uint64_t constant_visits() const
     {
         return folding.visits();
@@ -104,7 +110,6 @@ class Lowering
                  codegen::gen::FunctionBuilder &b);
     /* [class.default.ctor]/3, [class.dtor]/8: an object of the type is
        default-initialized or destroyed by nothing */
-    static bool trivially_default_constructible(Type type);
     static bool trivially_destructible(Type type);
     static bool is_zero_initializer(Expression e);
     static codegen::gen::Value
@@ -151,13 +156,31 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
+    /* constant initialization (constants.cpp) */
+    /* by a kept constant's number: the static objects of temporaries, and
+       the read-only copies of the constants functions copy */
+    OwnedArray<Optional<Symbol>> kept_objects, copied_objects;
+    /* the name of the variable being initialized, which names the
+       temporaries it extends, and how many it has named */
+    Optional<const OwnedBuffer &> naming;
+    uint32_t naming_count = 0;
+    enum class StaticInitialization : uint8_t { Refused, Constant, Dynamic };
+    StaticInitialization static_object(Variable v, const OwnedBuffer &name,
+                                       ObjectLinkage linkage);
+    bool has_mutable_member(Type type) const;
+    void contents(Symbol symbol, ConstantView kept, Location at);
+    Optional<Symbol> designated_symbol(ConstantAddress address, Location at);
+    Optional<Symbol> temporary_symbol(uint32_t block, Location at);
+    void constant_local(Variable v, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value address_value(uint64_t bits, Location at,
+                                      codegen::gen::FunctionBuilder &b);
+    void copy_constant(uint32_t block, codegen::gen::Value to, Location at,
+                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value variable_address(Variable v, Location at,
                                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
-    /* a static initializer's value: the fold, or a constant expression's */
-    Optional<int64_t> static_value(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -201,6 +224,11 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
+    /* [ext:clang_bit_cast]: a scalar result, and a class's at `at` */
+    codegen::gen::Value bit_cast(Expression e,
+                                 codegen::gen::FunctionBuilder &b);
+    void bit_cast_object(Expression e, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,
@@ -214,38 +242,11 @@ class Lowering
     static bool made_where_used(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     /* static storage duration (static-storage.cpp) */
-    struct StaticImage {
-        OwnedArray<uint8_t> bytes;
-        OwnedArray<cc::RawRelocation> relocations;
-    };
-    /* the variable being initialized: the temporaries its references
-       extend are named after it */
-    struct StaticOwner {
-        OwnedBuffer name;
-        uint32_t temporaries = 0;
-    };
-    Optional<ConstantAddress> constant_address(Expression glvalue);
-    Optional<ConstantAddress> constant_pointer(Expression pointer);
-    Optional<ConstantAddress> constant_temporary(Expression materialized);
     const OwnedBuffer &temporary_name();
     codegen::gen::Value static_temporary(Expression materialized,
                                          codegen::gen::FunctionBuilder &b);
-    static void write_scalar(codegen::gen::Scalar scalar, int64_t value,
-                             uint64_t offset, StaticImage &image);
-    bool image_bit_field(DataMember member, Expression initializer,
-                         uint64_t offset, StaticImage &image);
-    bool write_image(Type type, Expression initializer, uint64_t offset,
-                     StaticImage &image);
-    bool aggregate_image(Class c, Expression initializer, uint64_t offset,
-                         StaticImage &image);
-    bool write_values(Type type, const OwnedArray<uint64_t> &values,
-                      uint32_t &next, uint64_t offset, StaticImage &image);
-    bool constant_image(Variable v, const ObjectLayout &layout,
-                        StaticImage &image);
-    bool define_object(Variable v, const OwnedBuffer &name,
-                       ObjectLinkage linkage);
     static ObjectLinkage object_linkage(Variable v);
-    void static_object(Variable v);
+    void namespace_object(Variable v);
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     void begin_generated();
     bool end_generated(Symbol symbol, vir::Function &built, Location at,
@@ -345,8 +346,6 @@ class Lowering
     uint32_t array_destructors = 0, variable_initializers = 0;
     std::array<Optional<Symbol>, 3> runtime_functions;
     Optional<Symbol> dso_handle;
-    Optional<Variable> defining;
-    Optional<StaticOwner &> static_owner;
     OwnedBuffer static_temporary_name;
     /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
        innermost last: where each jumps, and the live objects' mark it

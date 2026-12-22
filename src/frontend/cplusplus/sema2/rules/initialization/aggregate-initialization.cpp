@@ -145,8 +145,14 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
 {
     Type type = element_type(element);
     if (auto member = element.as_data_member()) {
-        if (auto initializer = member->default_initializer())
+        if (auto initializer = member->default_initializer()) {
+            if (Checked used =
+                    ConstantExpressionRules(context).default_initialized(
+                        *member, context.enclosing_function());
+                !used)
+                return used.failure();
             return *initializer;
+        }
         if (type.as_reference()) {
             Failed failed = context.ill_formed(
                 at, "dcl.init.aggr",

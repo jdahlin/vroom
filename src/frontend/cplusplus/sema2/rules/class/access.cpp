@@ -54,14 +54,24 @@ static bool befriends(Class n, Declaration d)
    from the region of a class it befriends ([class.friend]/2) */
 bool AccessRules::in_member_or_friend(const Site &r, Class n) const
 {
+    if (within_member_or_friend(r.scope, n))
+        return true;
+    /* (an instantiated member's body is analysed in its template's scope,
+       but the function is the specialization's) */
+    return r.function && (befriends(n, *r.function) ||
+                          within_member_or_friend(r.function->scope(), n));
+}
+
+bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n)
+{
     Scope region = n.members();
-    for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
+    for (Optional<Scope> s = from; s; s = s->enclosing()) {
         if (*s == region)
             return true;
         if (auto owner = s->owner(); owner && befriends(n, *owner))
             return true;
     }
-    return r.function && befriends(n, *r.function);
+    return false;
 }
 
 /* [class.access.base]/1: "If a class is declared to be a base class
@@ -102,7 +112,17 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
         return true;
     if (access != MemberAccess::Protected)
         return false;
-    for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
+    if (within_derived(r.scope, n, object))
+        return true;
+    return r.function && within_derived(r.function->scope(), n, object);
+}
+
+/* [class.access.base]/4, [class.protected]/1: `from` is in a member of a
+   class P derived from `n`, `object` a P */
+bool AccessRules::within_derived(Optional<Scope> from, Class n,
+                                 Optional<Class> object)
+{
+    for (Optional<Scope> s = from; s; s = s->enclosing()) {
         auto p = scope_class(*s);
         if (!p || !p->derives_from(n) || *s != p->members())
             continue;

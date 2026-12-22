@@ -8,6 +8,7 @@
 
 #include <array>
 
+#include "evaluation/memory.h"
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
@@ -69,6 +70,9 @@ class Context : public Diagnostics
        allocates once it has grown to the deepest nesting met
        (-fcxx-sema2-statistics: its growths, apart from the tables') */
     Scratch scratch;
+    /* [expr.const]: the objects of constant evaluation, and the values of
+       constant variables of class or array type (evaluation/memory.h) */
+    ConstantMemory constants;
 
     Context(TokenStream &tokens, int errfd);
 
@@ -159,6 +163,11 @@ class Context : public Diagnostics
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* the declaration at `index` */
+    Declaration declaration(DeclarationIndex index) const
+    {
+        return {storage, index};
+    }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const
     {
@@ -240,6 +249,11 @@ class Context : public Diagnostics
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* [temp.inst]/4: the definition of a function "needed for constant
+       evaluation" ([basic.def.odr]) and not instantiated yet, made by the
+       layer above, which sets this */
+    using DefineFunction = Checked (*)(Context &context, Function function);
+    Optional<DefineFunction> define_function;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
@@ -355,6 +369,8 @@ class Context : public Diagnostics
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
+    /* [dcl.constinit]/1: by a declaration after its first */
+    void declared_constinit(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
@@ -552,6 +568,8 @@ class Context : public Diagnostics
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
+    /* [dcl.fct.default]: a default argument is being analysed */
+    bool in_default_argument = false;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> enclosing_initializer_class() const
@@ -560,6 +578,16 @@ class Context : public Diagnostics
     }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
+    /* [expr.const]/13: an immediate invocation without a value in a default
+       member initializer: ill-formed where the initializer is used outside
+       an immediate function */
+    struct PendingInvocation {
+        ExpressionIndex call;
+        /* (none until the initializer is `member`'s) */
+        Optional<DeclarationIndex> member;
+        bool reported = false;
+    };
+    OwnedArray<PendingInvocation> pending_invocations;
 
   private:
     struct RefusedName {
@@ -572,6 +600,7 @@ class Context : public Diagnostics
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class OutsideFunction;
     friend class Specializations;
     friend class Function;
     friend class Class;
@@ -717,6 +746,20 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+};
+
+/* while it lives, analysis is in no function (an unrelated context,
+   [meta.unary.prop]) */
+class OutsideFunction
+{
+  public:
+    explicit OutsideFunction(Context &context)
+        : function_(context.function_, none_value)
+    {
+    }
+
+  private:
+    Restore<Optional<Function>> function_;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

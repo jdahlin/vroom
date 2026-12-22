@@ -23,366 +23,6 @@ using codegen::gen::Label;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* an object larger than this is not written out: it is initialized by
-   code, unless it is zero */
-static constexpr uint64_t image_limit = uint64_t{1} << 26;
-
-template <class T> static CheckedSpan<const T> span_of(const OwnedArray<T> &a)
-{
-    return CheckedSpan<const T>(a.data(), a.size());
-}
-
-static Optional<Lowering::ConstantAddress>
-displaced(Optional<Lowering::ConstantAddress> address, int64_t bytes)
-{
-    if (!address)
-        return none_value;
-    return Lowering::ConstantAddress{.symbol = address->symbol,
-                                     .addend = address->addend + bytes};
-}
-
-/* the constant address of the object or function a glvalue designates */
-Optional<Lowering::ConstantAddress>
-Lowering::constant_address(Expression glvalue)
-{
-    switch (glvalue.kind()) {
-    case ExpressionKind::StringLiteral:
-        return ConstantAddress{.symbol = string_symbol(glvalue)};
-    case ExpressionKind::Name: {
-        if (auto function = glvalue.named().as_function())
-            return ConstantAddress{.symbol = function_symbol(*function)};
-        auto variable = glvalue.named().as_variable();
-        if (!variable ||
-            variable->storage_duration() != StorageDuration::Static)
-            return none_value;
-        if (variable->type().as_reference()) {
-            /* [expr.const]/11: what a reference initialized by a constant
-               refers to */
-            if (!variable->initializer() || !variable->is_defined())
-                return none_value;
-            if (variable->initializer()->kind() == ExpressionKind::Materialize)
-                return none_value;
-            return constant_address(*variable->initializer());
-        }
-        auto symbol = variable_symbol(*variable);
-        if (!symbol)
-            return none_value;
-        return ConstantAddress{.symbol = *symbol};
-    }
-    case ExpressionKind::Indirection:
-        return constant_pointer(glvalue.operand());
-    case ExpressionKind::Member: {
-        if (glvalue.accessed_member().type().as_reference())
-            return none_value;
-        return displaced(
-            constant_address(glvalue.object()),
-            static_cast<int64_t>(glvalue.accessed_member().offset()));
-    }
-    case ExpressionKind::Conversion: {
-        if (glvalue.conversion() != ConversionKind::DerivedToBase)
-            return none_value;
-        return displaced(
-            constant_address(glvalue.operand()),
-            static_cast<int64_t>(glvalue.operand()
-                                     .type()
-                                     .as_class()
-                                     ->find_base(*glvalue.type().as_class())
-                                     .first_offset));
-    }
-    /* [class.temporary]/6: a temporary bound to a reference of static
-       storage duration, an object of its own */
-    case ExpressionKind::Materialize:
-        return constant_temporary(glvalue);
-    default:
-        return none_value;
-    }
-}
-
-/* the constant address a pointer prvalue holds */
-Optional<Lowering::ConstantAddress>
-Lowering::constant_pointer(Expression pointer)
-{
-    switch (pointer.kind()) {
-    case ExpressionKind::AddressOf:
-        return constant_address(pointer.operand());
-    case ExpressionKind::Conversion:
-        switch (pointer.conversion()) {
-        case ConversionKind::ArrayToPointer:
-        case ConversionKind::FunctionToPointer:
-            return constant_address(pointer.operand());
-        case ConversionKind::Qualification:
-        case ConversionKind::Identity:
-        case ConversionKind::FunctionPointer:
-        case ConversionKind::PointerToVoid:
-            return constant_pointer(pointer.operand());
-        case ConversionKind::DerivedToBase: {
-            return displaced(
-                constant_pointer(pointer.operand()),
-                static_cast<int64_t>(
-                    pointer.operand()
-                        .type()
-                        .as_pointer()
-                        ->pointee()
-                        .as_class()
-                        ->find_base(
-                            *pointer.type().as_pointer()->pointee().as_class())
-                        .first_offset));
-        }
-        default:
-            return none_value;
-        }
-    /* [expr.add]/4: an element of the same array */
-    case ExpressionKind::Binary: {
-        BinaryOperator op = pointer.binary_operator();
-        if (op != BinaryOperator::Add && op != BinaryOperator::Subtract)
-            return none_value;
-        Expression base = pointer.left();
-        Expression index = pointer.right();
-        if (!base.type().as_pointer()) {
-            base = pointer.right();
-            index = pointer.left();
-        }
-        if (!base.type().as_pointer())
-            return none_value;
-        auto layout = context.layout(base.type().as_pointer()->pointee());
-        auto count = static_value(index);
-        auto address = constant_pointer(base);
-        if (!layout || !count || !address)
-            return none_value;
-        int64_t bytes = *count * static_cast<int64_t>(layout->size);
-        if (op == BinaryOperator::Subtract)
-            bytes = -bytes;
-        return displaced(address, bytes);
-    }
-    /* [expr.const]/4: a constexpr pointer's value */
-    case ExpressionKind::LvalueToRvalue: {
-        if (pointer.operand().kind() != ExpressionKind::Name)
-            return none_value;
-        auto variable = pointer.operand().named().as_variable();
-        if (!variable || !variable->is_constexpr() || !variable->initializer())
-            return none_value;
-        return constant_pointer(*variable->initializer());
-    }
-    default:
-        return none_value;
-    }
-}
-
-void Lowering::write_scalar(Scalar scalar, int64_t value, uint64_t offset,
-                            StaticImage &image)
-{
-    auto bits = static_cast<uint64_t>(value);
-    /* a float's bytes are its own 32 bits (the model keeps the double of
-       the same value) */
-    if (scalar == Scalar::F32)
-        bits = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(value)));
-    /* (the targets are little-endian) */
-    for (uint32_t i = 0; i < scalar_bytes(scalar); i++)
-        image.bytes[offset + i] = static_cast<uint8_t>(bits >> (8 * i));
-}
-
-bool Lowering::image_bit_field(DataMember member, Expression initializer,
-                               uint64_t offset, StaticImage &image)
-{
-    auto value = static_value(initializer);
-    if (!value)
-        return false;
-    uint32_t width = member.bit_width();
-    uint32_t shift = member.bit_shift();
-    for (uint32_t i = 0; i < width && i < 64; i++) {
-        uint32_t bit = shift + i;
-        if ((static_cast<uint64_t>(*value) >> i) & 1)
-            image.bytes[offset + bit / 8] |=
-                static_cast<uint8_t>(1U << (bit % 8));
-    }
-    return true;
-}
-
-/* [basic.start.static]/2: the bytes of the object of type `type` at
-   `offset` of `image` from a constant `initializer`; false when it is
-   none the lowering can write */
-bool Lowering::write_image(Type type, Expression initializer, uint64_t offset,
-                           StaticImage &image)
-{
-    if (auto scalar = scalar_of(type)) {
-        Optional<ConstantAddress> address;
-        if (type.as_reference())
-            address = constant_address(initializer);
-        else if (auto known = static_value(initializer)) {
-            write_scalar(*scalar, *known, offset, image);
-            return true;
-        } else if (type.as_pointer())
-            address = constant_pointer(initializer);
-        if (!address)
-            return false;
-        image.relocations.append({.offset = static_cast<uint32_t>(offset),
-                                  .reference = address->symbol.reference(),
-                                  .addend = address->addend,
-                                  .size = 8,
-                                  .image_relative = false});
-        return true;
-    }
-    if (initializer.kind() == ExpressionKind::ValueInitialize)
-        return trivially_default_constructible(type) &&
-               !(type.as_class() && type.as_class()->is_polymorphic());
-    if (auto array = type.as_array()) {
-        auto element = context.layout(array->element());
-        if (!element)
-            return false;
-        if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
-            Expression literal = initializer.operand();
-            if (literal.kind() != ExpressionKind::StringLiteral)
-                return false;
-            StringUnits units = literal.string_units();
-            for (uint32_t i = 0; i < units.count && i < array->bound(); i++)
-                write_scalar(*scalar_of(array->element()),
-                             context.code_unit(units, i),
-                             offset + i * element->size, image);
-            return true;
-        }
-        if (initializer.kind() != ExpressionKind::Aggregate)
-            return false;
-        uint32_t given = initializer.argument_count();
-        for (uint32_t i = 0; i < given; i++) {
-            uint64_t end = i + 1;
-            if (i + 1 == given)
-                end = array->bound();
-            Expression value = initializer.argument(i);
-            if (is_zero_initializer(value))
-                continue;
-            for (uint64_t k = i; k < end; k++)
-                if (!write_image(array->element(), value,
-                                 offset + k * element->size, image))
-                    return false;
-        }
-        return true;
-    }
-    auto c = type.as_class();
-    if (!c || c->is_polymorphic())
-        return false;
-    if (initializer.kind() == ExpressionKind::Aggregate)
-        return aggregate_image(*c, initializer, offset, image);
-    /* a constexpr constructor's, or a copy of a constant */
-    OwnedArray<uint64_t> values;
-    if (!initialization.object_values(type, initializer, values))
-        return false;
-    uint32_t next = 0;
-    return write_values(type, values, next, offset, image);
-}
-
-bool Lowering::aggregate_image(Class c, Expression initializer, uint64_t offset,
-                               StaticImage &image)
-{
-    uint32_t count = initializer.argument_count();
-    uint32_t i = 0;
-    for (BaseClass base : c.bases()) {
-        if (i == count)
-            return true;
-        if (!write_image(Type::of_class(base.base), initializer.argument(i++),
-                         offset + base.offset, image))
-            return false;
-    }
-    bool union_ = c.key() == ClassKey::Union;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
-        if (i == count)
-            return true;
-        if (union_ && !(d == *initializer.declaration()))
-            continue;
-        Expression element = initializer.argument(i++);
-        bool written = false;
-        if (member->bit_width())
-            written = image_bit_field(*member, element,
-                                      offset + member->offset(), image);
-        else
-            written = write_image(member->type(), element,
-                                  offset + member->offset(), image);
-        if (!written)
-            return false;
-    }
-    return true;
-}
-
-/* the scalars of an evaluated object, in the evaluator's order: the bases',
-   then the members' */
-bool Lowering::write_values(Type type, const OwnedArray<uint64_t> &values,
-                            uint32_t &next, uint64_t offset, StaticImage &image)
-{
-    if (auto scalar = scalar_of(type)) {
-        uint64_t value = values[next++];
-        /* (a designator of the evaluation is no address) */
-        if (type.as_reference() || (type.as_pointer() && value))
-            return false;
-        write_scalar(*scalar, static_cast<int64_t>(value), offset, image);
-        return true;
-    }
-    auto c = type.as_class();
-    if (!c)
-        return false;
-    if (c->key() == ClassKey::Union)
-        return false;
-    uint32_t first = next;
-    for (BaseClass base : c->bases())
-        if (!write_values(Type::of_class(base.base), values, next,
-                          offset + base.offset, image))
-            return false;
-    for (Declaration d : c->members())
-        if (auto member = d.as_data_member())
-            if (!write_values(member->type(), values, next,
-                              offset + member->offset(), image))
-                return false;
-    /* (an empty class has one slot all the same) */
-    if (next == first)
-        next++;
-    return true;
-}
-
-/* [dcl.stc]/9: a member "that ... can be modified even when it is a
-   subobject of a const object" */
-static bool has_mutable_member(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    auto c = type.as_class();
-    if (!c)
-        return false;
-    for (BaseClass base : c->bases())
-        if (has_mutable_member(Type::of_class(base.base)))
-            return true;
-    bool found = false;
-    for (Declaration d : c->members())
-        if (auto member = d.as_data_member())
-            found = found || member->is_mutable() ||
-                    has_mutable_member(member->type());
-    return found;
-}
-
-/* [class.temporary]/6, [abi:mangling-special]: a constant temporary a
-   reference of static storage duration is bound to: an object of its own,
-   local to the object file ([impl.clang] _ZGR, one per temporary) */
-Optional<Lowering::ConstantAddress>
-Lowering::constant_temporary(Expression materialized)
-{
-    if (!static_owner || !trivially_destructible(materialized.type()))
-        return none_value;
-    auto layout = context.layout(materialized.type());
-    if (!layout || layout->size > image_limit)
-        return none_value;
-    StaticImage image;
-    image.bytes.resize_zeroed(layout->size);
-    if (!write_image(materialized.type(), materialized.operand(), 0, image))
-        return none_value;
-    return ConstantAddress{.symbol = back_end.defined_image(
-                               temporary_name(), span_of(image.bytes),
-                               layout->alignment, span_of(image.relocations),
-                               materialized.type().is_const() &&
-                                   !has_mutable_member(materialized.type()),
-                               ObjectLinkage::Internal)};
-}
-
 /* the name of the next temporary of the static being initialized: _ZGR,
    the variable's name and _ ([abi:mangling-special-ctor-dtor]) */
 const OwnedBuffer &Lowering::temporary_name()
@@ -390,7 +30,7 @@ const OwnedBuffer &Lowering::temporary_name()
     static_temporary_name.clear();
     common::Buffer *out = static_temporary_name.get();
     common::buffer_string_append(out, "_ZGR");
-    const OwnedBuffer &name = static_owner->name;
+    const OwnedBuffer &name = *naming;
     size_t skip = 0;
     if (name.size() > 2 && !memcmp(name.data(), "_Z", 2))
         skip = 2;
@@ -401,7 +41,7 @@ const OwnedBuffer &Lowering::temporary_name()
     }
     common::buffer_append(out, name.data() + skip, name.size() - skip);
     /* <seq-id>: none, 0, 1, ... in base 36 */
-    uint32_t k = static_owner->temporaries++;
+    uint32_t k = naming_count++;
     if (k) {
         std::array<char, 8> digits{};
         uint32_t n = 0;
@@ -417,78 +57,20 @@ const OwnedBuffer &Lowering::temporary_name()
     return static_temporary_name;
 }
 
-/* ... initialized by code: its object, destroyed at exit */
+/* [class.temporary]/6: a temporary a reference of static storage duration
+   extends, initialized by code: its object, destroyed at exit */
 Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
 {
-    if (auto constant = constant_temporary(materialized))
-        return element_address(b.symbol_address(constant->symbol.reference()),
-                               static_cast<uint64_t>(constant->addend), b);
     Type type = materialized.type();
     ObjectLayout layout = *context.layout(type);
-    Symbol object = back_end.defined_bytes(
-        temporary_name().data(), static_temporary_name.size(), layout.size,
-        layout.alignment, ObjectLinkage::Internal);
+    const OwnedBuffer &name = temporary_name();
+    Symbol object =
+        back_end.object(name.data(), name.size(), layout.size, layout.alignment,
+                        false, ObjectLinkage::Internal);
     Value at = b.symbol_address(object.reference());
     initialize(type, materialized.operand(), at, true, b);
     register_destruction(type, materialized.where(), at, b);
     return at;
-}
-
-/* [basic.start.static]/2: the bytes of `v`'s initializer; none when it is
-   not constant */
-bool Lowering::constant_image(Variable v, const ObjectLayout &layout,
-                              StaticImage &image)
-{
-    if (!v.initializer())
-        return trivially_default_constructible(v.type());
-    if (is_zero_initializer(*v.initializer()))
-        return true;
-    if (layout.size > image_limit)
-        return false;
-    image.bytes.resize_zeroed(layout.size);
-    if (write_image(v.type(), *v.initializer(), 0, image))
-        return true;
-    image.bytes.resize(0);
-    image.relocations.resize(0);
-    return false;
-}
-
-/* the object of `v`, named `name`: its bytes, or zero ones when it is
-   initialized by code (/2: "Constant initialization is performed if a
-   variable ... is initialized by a constant initializer ... Otherwise ...
-   zero-initialized"); whether code is to initialize it */
-bool Lowering::define_object(Variable v, const OwnedBuffer &name,
-                             ObjectLinkage linkage)
-{
-    ObjectLayout layout = *context.layout(v.type());
-    StaticImage image;
-    Restore<Optional<Variable>> active(defining, v);
-    Restore<Optional<StaticOwner &>> outer(static_owner);
-    StaticOwner owner;
-    common::buffer_append(owner.name.get(), name.data(), name.size());
-    static_owner = owner;
-    bool constant = constant_image(v, layout, image);
-    /* (made while its own initializer named it: `N n = {&n};`) */
-    if (auto made = symbols[v.index()]) {
-        if (!image.bytes.empty())
-            back_end.object_image(*made, span_of(image.bytes),
-                                  span_of(image.relocations));
-        return !constant;
-    }
-    bool read_only = constant && v.type().is_const() &&
-                     trivially_destructible(v.type()) && v.initializer() &&
-                     !has_mutable_member(v.type());
-    if (image.bytes.empty() && !read_only)
-        symbols[v.index()] = back_end.defined_bytes(
-            name.data(), name.size(), layout.size, layout.alignment, linkage);
-    else {
-        if (image.bytes.empty())
-            image.bytes.resize_zeroed(layout.size);
-        symbols[v.index()] = back_end.defined_image(
-            name, span_of(image.bytes), layout.alignment,
-            span_of(image.relocations), read_only, linkage);
-    }
-    return !constant;
 }
 
 ObjectLinkage Lowering::object_linkage(Variable v)
@@ -513,33 +95,29 @@ void Lowering::variable(Variable v)
 {
     /* [dcl.constexpr]/10: a constexpr variable's uses are its value: its
        object is made where one is needed (variable_symbol) */
-    if (v.is_constexpr() && !v.specialization())
+    if (v.is_constexpr() && !v.specialization() &&
+        object_linkage(v) != ObjectLinkage::External)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
     if (!v.is_defined() || v.binding() || symbols[v.index()])
         return;
-    static_object(v);
+    namespace_object(v);
 }
 
-void Lowering::static_object(Variable v)
+/* the object of `v`, and its initialization or destruction by the code
+   that runs before main when it has one */
+void Lowering::namespace_object(Variable v)
 {
-    if (!context.layout(v.type())) {
-        context.not_yet(v.where(), "basic.start.static",
-                        "lowering a variable of this type");
-        return;
-    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);
-    bool dynamic = define_object(v, name, linkage);
-    if (!dynamic && trivially_destructible(v.type()))
+    StaticInitialization made = static_object(v, name, linkage);
+    if (made == StaticInitialization::Refused)
         return;
-    if (dynamic && v.is_constexpr()) {
-        context.not_yet(v.where(), "basic.start.static",
-                        "lowering this constexpr variable's object");
+    bool dynamic = made == StaticInitialization::Dynamic;
+    if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
         return;
-    }
     dynamic_initializers.append({.of = v,
                                  .object = *symbols[v.index()],
                                  .initialize = dynamic,
@@ -685,7 +263,7 @@ Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
                               static_cast<size_t>(n));
     }
     common::buffer_append(guard.get(), name.data() + skip, name.size() - skip);
-    return back_end.defined_bytes(guard.data(), guard.size(), 8, 8, linkage);
+    return back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
 }
 
 /* [basic.start.dynamic]/2: "the initialization of ... variables with
@@ -714,15 +292,16 @@ void Lowering::dynamic_initialization(const char *main_path)
         FunctionBuilder b(&built, back_end.target(), symbol.reference(), own,
                           back_end.windows());
         begin_generated();
-        StaticOwner owner;
-        Mangler(context, owner.name.get()).symbol(d.of);
-        Restore<Optional<StaticOwner &>> outer(static_owner);
-        static_owner = owner;
+        OwnedBuffer own_name;
+        Mangler(context, own_name.get()).symbol(d.of);
+        Restore<Optional<const OwnedBuffer &>> named(naming);
+        Restore<uint32_t> counted(naming_count, 0);
+        naming = own_name;
         /* [basic.start.dynamic]/1: an inline variable's or a
            specialization's, once in the program ([abi:guards]) */
         if (d.guarded) {
             Value guard = b.symbol_address(
-                guard_variable(owner.name, ObjectLinkage::Vague).reference());
+                guard_variable(own_name, ObjectLinkage::Vague).reference());
             const codegen::gen::Place first = {
                 .address = guard, .scalar = Scalar::U8, .align = 8};
             Label done_ = b.label();
@@ -803,10 +382,15 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     if (!earlier_body) {
         if (symbols[v.index()])
             return;
-        bool dynamic = define_object(v, name, linkage);
+        StaticInitialization made = static_object(v, name, linkage);
+        if (made == StaticInitialization::Refused) {
+            failed = true;
+            return;
+        }
+        bool dynamic = made == StaticInitialization::Dynamic;
         if (linkage == ObjectLinkage::Internal)
             back_end.keep(*symbols[v.index()]);
-        if (!dynamic && trivially_destructible(v.type()))
+        if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
             return;
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(name, linkage),
@@ -834,11 +418,10 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
                acquire, &guard, 1, Scalar::I32, true);
     b.branch_if(acquired, mine, done_);
     b.place(mine);
-    StaticOwner owner;
-    common::buffer_append(owner.name.get(), name.data(), name.size());
     {
-        Restore<Optional<StaticOwner &>> outer(static_owner);
-        static_owner = owner;
+        Restore<Optional<const OwnedBuffer &>> named(naming);
+        Restore<uint32_t> counted(naming_count, 0);
+        naming = name;
         initialize_static(v, *symbols[v.index()], local.initialize, b);
     }
     codegen::gen::Signature release;
@@ -870,19 +453,10 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
             name.data(), name.size(), layout->size, layout->alignment);
         return symbols[v.index()];
     }
-    /* (its own initializer names it) */
-    if (defining && *defining == v) {
-        ObjectLayout layout = *context.layout(v.type());
-        const OwnedBuffer &name = static_owner->name;
-        symbols[v.index()] =
-            back_end.defined_bytes(name.data(), name.size(), layout.size,
-                                   layout.alignment, object_linkage(v));
-        return symbols[v.index()];
-    }
     /* (a block's: its declaration is lowered before its uses) */
     if (v.scope().owner() && v.scope().owner()->as_function())
         return none_value;
-    static_object(v);
+    namespace_object(v);
     return symbols[v.index()];
 }
 

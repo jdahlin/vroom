@@ -318,9 +318,7 @@ bool OverloadResolution::better(
         return false;
     if (!t1)
         return true;
-    TemplateRules templates(context);
-    return templates.at_least_as_specialized(*t1, *t2, arguments.size()) &&
-           !templates.at_least_as_specialized(*t2, *t1, arguments.size());
+    return TemplateRules(context).more_specialized(*t1, *t2, arguments.size());
 }
 
 /* clang's "candidate function", of a template's specialization with its
@@ -476,7 +474,9 @@ Analysed<Function> OverloadResolution::best_viable_function(
     auto chosen = choose(sequences);
     if (!chosen)
         return chosen;
-    if (Checked defined = TemplateRules(context).define(*chosen); !defined)
+    /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
+    if (Checked defined = TemplateRules(context).define(*chosen);
+        !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
     if (Checked deduced = DeclarationRules(context).return_deduced(at, *chosen);
         !deduced)
@@ -530,6 +530,27 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
+        /* [over.ics.list]/6: an array from a list needs a conversion of each
+           element, which initializing it (brace elision) would not ask for */
+        uint32_t position = 0;
+        for (Parameter declared_as : only.parameters()) {
+            Type declared = declared_as.type;
+            if (position == arguments.size())
+                break;
+            Expression argument = arguments[position++];
+            Type parameter = declared;
+            if (auto reference = declared.as_reference())
+                parameter = reference->referred();
+            if (argument.kind() != ExpressionKind::BracedList ||
+                !parameter.as_array())
+                continue;
+            auto sequence = ranking.implicit(argument, declared);
+            if (!sequence)
+                return sequence.failure();
+            if (sequence->form == ConversionSequence::Form::Bad)
+                return context.ill_formed(at, "over.match.viable", none_viable,
+                                          name);
+        }
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
         return only;

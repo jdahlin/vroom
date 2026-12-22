@@ -833,6 +833,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
+    Restore<bool> analysing(context.in_default_argument, true);
     auto value = ExpressionRules(context).expression(written);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;

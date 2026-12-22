@@ -18,15 +18,17 @@ enum class StorageDuration : uint8_t { Automatic, Static };
 /* what a variable's declaration says of it */
 struct VariableSpecifics {
     /* [basic.stc.static]/1, [basic.stc.auto]/1 */
-    StorageDuration duration;
+    StorageDuration duration = StorageDuration::Static;
     /* [dcl.constexpr]/10 */
-    bool constexpr_;
+    bool constexpr_ = false;
     /* [basic.link]/3.1: declared static at namespace scope */
-    bool internal;
+    bool internal = false;
     /* [dcl.pre]/11: not an extern declaration without an initializer */
-    bool defined;
+    bool defined = false;
     /* [dcl.inline]/3: declared inline */
-    bool inline_;
+    bool inline_ = false;
+    /* [dcl.constinit]/1 */
+    bool constinit_ = false;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -38,6 +40,9 @@ enum class ConstantState : uint8_t {
     Evaluating,
     Constant,
     NotConstant,
+    /* [temp.dep.constexpr]/2.6: "initialized with an expression that is
+       value-dependent": its value is each instantiation's */
+    Dependent,
 };
 
 class Variable : public Declaration
@@ -63,6 +68,8 @@ class Variable : public Declaration
     Optional<Expression> initializer() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
+    /* [dcl.constinit]/1: a declaration of it has the specifier */
+    bool is_constinit() const;
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;

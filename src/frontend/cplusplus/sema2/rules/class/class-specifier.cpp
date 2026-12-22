@@ -262,6 +262,13 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                 return *named;
             }
     }
+    /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
+       namespace or block scope that contains the declaration" */
+    Scope region = context.scope();
+    while (!declaration_alone && region.kind() != ScopeKind::Namespace &&
+           !region.is_block())
+        region = *region.enclosing();
+    EnteredScope declared_in(context, region);
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -728,6 +735,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "declarator");
         return;
     }
+    /* [dcl.constinit]/1: nor a non-static data member */
+    if (!static_ || meaning->function)
+        if (!not_constinit(flags))
+            return;
     if (meaning->function) {
         if (!placeholder_of_virtual(flags, *meaning))
             return;
@@ -970,6 +981,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     if (!member_storage(specifiers.storage, true) ||
+        !not_constinit(specifiers) ||
         !constructor_specifiers(specifiers, *meaning))
         return;
     VirtualSpecifiers virtuals{

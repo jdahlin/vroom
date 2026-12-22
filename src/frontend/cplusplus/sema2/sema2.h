@@ -28,7 +28,7 @@ class Analysis
 {
   public:
     Analysis(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-             int errfd, bool statistics);
+             DiagnosticConsumer &diagnostics, int errfd, bool statistics);
     ~Analysis();
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;

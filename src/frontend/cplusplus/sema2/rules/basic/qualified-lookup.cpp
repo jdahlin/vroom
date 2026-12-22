@@ -265,6 +265,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
                 !made)
                 return made.failure();
         region = *next;
+        /* [temp.inst]/2: a typedef-name of a class template's
+           specialization, whose members are looked up */
+        if (auto owner = region->owner())
+            if (auto named = owner->as_class())
+                if (Checked made = TemplateRules(context).complete(*named);
+                    !made)
+                    return made.failure();
     }
     /* (a nested-name-specifier is :: or names one at least) */
     return Qualifier{.region = region, .dependent = dependent};

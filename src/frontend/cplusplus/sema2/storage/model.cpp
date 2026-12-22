@@ -45,6 +45,7 @@ Expression Expression::operand() const
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
+        record.kind == ExpressionKind::BitCast ||
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
@@ -55,6 +56,9 @@ Expression Expression::operand() const
         return {*home, record.payload.noexcept_.operand};
     if (record.kind == ExpressionKind::Designated)
         return {*home, record.payload.designated.clause};
+    if (record.kind == ExpressionKind::Constant ||
+        record.kind == ExpressionKind::OffsetOf)
+        return {*home, record.payload.evaluated.invocation};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }
@@ -369,45 +373,51 @@ bool Expression::is_value_dependent() const
     }
     if (is_type_dependent())
         return true;
-    switch (kind()) {
-    case ExpressionKind::Binary:
-    case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
-        return left().is_value_dependent() || right().is_value_dependent();
-    case ExpressionKind::Unary:
-    case ExpressionKind::Conversion:
-    case ExpressionKind::LvalueToRvalue:
-        return operand().is_value_dependent();
-    case ExpressionKind::Conditional:
-        return condition().is_value_dependent() ||
-               if_true().is_value_dependent() ||
-               if_false().is_value_dependent();
-    case ExpressionKind::ConstantProbe:
-    case ExpressionKind::Designated:
-    case ExpressionKind::Materialize:
-        return operand().is_value_dependent();
-    case ExpressionKind::Call:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Aggregate:
-    case ExpressionKind::BracedList:
-        for (Expression argument : arguments())
-            if (argument.is_value_dependent())
+    /* [temp.dep.constexpr]/2: what the expression names */
+    if (auto named = declaration()) {
+        /* "it names a static member function that is a dependent member of
+           the current instantiation" ([impl.clang]: any member function,
+           its body being the pattern's) */
+        if (auto function = named->as_function();
+            function && function->member_of() &&
+            function->scope().is_templated())
+            return true;
+        if (auto variable = named->as_variable()) {
+            if (variable->constant_state() == ConstantState::Dependent)
                 return true;
-        return false;
-    /* [temp.dep.constexpr]/3: "sizeof unary-expression", "sizeof (
-       type-id )", "alignof ( type-id )" of a type-dependent expression or
-       dependent type */
+            /* "it names a static data member that is a dependent member of
+               the current instantiation and is not initialized in a
+               member-declarator" */
+            if (variable->scope().kind() == ScopeKind::Class &&
+                !variable->initializer() && variable->scope().is_templated())
+                return true;
+        }
+    }
+    switch (kind()) {
+    /* "sizeof unary-expression", "sizeof ( type-id )", "alignof (
+       type-id )" of a type-dependent expression or dependent type */
     case ExpressionKind::SizeOf:
         return measured_type().is_dependent();
-    /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
-       type */
+    /* ([impl.clang]) a type trait of a dependent type */
     case ExpressionKind::TypeTrait: {
         bool dependent = false;
         for (uint32_t i = 0; i < trait_arity(); i++)
             dependent = dependent || trait_argument(i).is_dependent();
         return dependent;
     }
+    /* ([impl.clang], [ext:gnu_offsetof]) an unevaluated operand */
+    case ExpressionKind::ConstantProbe:
+    case ExpressionKind::OffsetOf:
+        return operand().is_value_dependent();
+    /* (its third operand, the value stored, has the other two in it) */
+    case ExpressionKind::Assignment:
+        return assigned_object().is_value_dependent() ||
+               assigned_operand().is_value_dependent();
+    /* /1: "if any subexpression is value-dependent" */
     default:
+        for (Expression operand : operands())
+            if (operand.is_value_dependent())
+                return true;
         return false;
     }
 }
@@ -840,6 +850,11 @@ bool Variable::is_constexpr() const
     return record().constexpr_;
 }
 
+bool Variable::is_constinit() const
+{
+    return record().constinit_;
+}
+
 bool Variable::is_inline() const
 {
     return variable_record(*home, slot).inline_;
@@ -954,9 +969,19 @@ uint64_t Expression::value() const
             ->value();
     if (record.kind == ExpressionKind::SizeOf)
         return record.payload.measured.value;
+    if (record.kind == ExpressionKind::OffsetOf)
+        return uint64_t{record.payload.evaluated.high} << 32 |
+               record.payload.evaluated.low;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+uint64_t Expression::constant() const
+{
+    Storage::ExpressionRecord::Evaluated kept =
+        home->expressions[slot].of(ExpressionKind::Constant).evaluated;
+    return uint64_t{kept.high} << 32 | kept.low;
 }
 
 Expression Expression::object() const
@@ -1056,6 +1081,14 @@ bool Scope::has_inline_namespaces() const
 bool Scope::is_template_parameters() const
 {
     return kind() == ScopeKind::TemplateParameters;
+}
+
+bool Scope::is_templated() const
+{
+    for (Optional<Scope> region = *this; region; region = region->enclosing())
+        if (region->is_template_parameters())
+            return true;
+    return false;
 }
 
 bool Scope::is_block() const
@@ -1639,6 +1672,28 @@ Class::BaseSubobjects Class::find_base(Class base) const
 uint64_t Class::data_size() const
 {
     return record().data_size;
+}
+
+Optional<Function> Class::overrider(uint32_t wanted) const
+{
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual())
+            continue;
+        uint32_t width = 1;
+        if (f->name().is_destructor())
+            width = 2;
+        if (wanted >= f->vtable_slot() && wanted < f->vtable_slot() + width)
+            return f;
+    }
+    if (auto base = primary_base())
+        return base->overrider(wanted);
+    return {};
+}
+
+uint32_t Class::union_objects() const
+{
+    return record().union_objects;
 }
 
 bool Class::holds_empty() const

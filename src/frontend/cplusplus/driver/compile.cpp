@@ -597,7 +597,7 @@ static int analyse_translation_unit(
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);
-        sema2::Analysis analysis(tree, tokens, parse, o->errfd,
+        sema2::Analysis analysis(tree, tokens, parse, diagnostics, o->errfd,
                                  tokens.files.behavior.sema2_statistics);
         const uint32_t errors = analysis.finish(unit, o->path);
         if (request.phase() == DumpPhase::Analysis)
