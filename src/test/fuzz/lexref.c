@@ -21,4 +21,6 @@
 #define scratch_size vlex_scratch_size_ref
 #define token_spell vlex_spell_ref
 #define token_name vtok_name_ref
+#define tokens_release vlex_release_ref
+#define tokens_ensure vlex_ensure_ref
 #include "../../frontend/lex/lex.cpp"
