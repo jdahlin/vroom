@@ -447,17 +447,18 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
     }
     /* (the answers of fpclassify and the mask of isfpclass are int, the
        numbers of the type) */
-    for (Expression argument : e.arguments()) {
-        WideKind of = wide_kind(argument.type());
-        if (!is_extended(of)) {
-            values.append(expression(argument, b));
-            continue;
-        }
-        kind = of;
-        values.append(wide_address(argument, b));
-    }
+    for (Expression argument : e.arguments())
+        if (WideKind of = wide_kind(argument.type()); is_extended(of))
+            kind = of;
+    /* (before any operand is emitted: the scalar path evaluates them) */
     if (!is_extended(kind))
         return none_value;
+    for (Expression argument : e.arguments()) {
+        if (is_extended(wide_kind(argument.type())))
+            values.append(wide_address(argument, b));
+        else
+            values.append(expression(argument, b));
+    }
     auto word = [&](uint32_t v) {
         return b.integer(vir::Type::I32, static_cast<int64_t>(v));
     };

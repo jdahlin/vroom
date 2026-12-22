@@ -137,14 +137,10 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::MemberAddress:
-        return true;
     case ExpressionKind::Literal:
-        /* (a long double's value is not in the model) */
-        return e.literal_category() != LiteralCategory::Floating ||
-               e.type().fundamental_type() != FundamentalType::LongDouble;
+    /* (a local variable is a requires-expression's parameter: a function's
+       own are not in scope before its body yet) */
     case ExpressionKind::Name:
-        /* (a local variable is a requires-expression's parameter: a
-           function's own are not in scope before its body yet) */
         return true;
     case ExpressionKind::Conversion:
     case ExpressionKind::LvalueToRvalue:
