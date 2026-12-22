@@ -2604,7 +2604,10 @@ Value Lowering::class_pointer(Expression e, FunctionBuilder &b)
     int64_t offset = class_offset(derived, base, e.conversion());
     if (!offset && (to_derived || !derived.find_base(base).virtual_base))
         return pointer;
-    if (e.operand().kind() == ExpressionKind::This)
+    bool never_null = e.operand().kind() == ExpressionKind::This;
+    if (never_null && to_derived)
+        return b.offset(pointer, offset);
+    if (never_null)
         return base_address(pointer, derived, base, b);
     Value result = b.slot(8, 8);
     const codegen::gen::Place place = {.address = result,

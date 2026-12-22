@@ -78,6 +78,8 @@ Checked TemplateRules::define(Function used)
     Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
+    /* [temp.pre]/6: no template has C linkage, wherever it is used */
+    LinkageSpecified linkage(context, false, false);
     /* (its body is evaluated whatever the use that needs it is part of) */
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Restore<bool> condition(context.constant_condition, false);
@@ -927,6 +929,7 @@ Checked TemplateRules::complete(Class c)
     /* (its members' names are no part of the operand or declaration that
        needs it) */
     ImmediateAccess immediate(context);
+    LinkageSpecified linkage(context, false, false);
     uint32_t operand = context.unevaluated;
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Specializations published(context);
