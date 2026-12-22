@@ -416,6 +416,20 @@ class TemplateRules
     Checked instantiate_explicit(Substitution &substitution, Function pattern,
                                  Function made);
     Checked instantiate_using_enums(Class pattern);
+    /* (out of line, these: instantiations recurse, their frames small) */
+    [[gnu::noinline]] Analysed<DataMember>
+    declare_instantiated_data_member(Substitution &substitution, Class made,
+                                     Declaration member, Type type);
+    [[gnu::noinline]] Checked
+    instantiate_after_members(Substitution &substitution, Class pattern,
+                              Class made);
+    [[gnu::noinline]] Analysed<uint8_t>
+    instantiate_bit_width(Substitution &substitution, Location at, Name name,
+                          Type type, uint8_t width,
+                          Optional<ExpressionIndex> dependent);
+    [[gnu::noinline]] Checked
+    instantiate_unnamed_bit_fields(Substitution &substitution, Class pattern,
+                                   Class made, Optional<Declaration> member);
     /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,

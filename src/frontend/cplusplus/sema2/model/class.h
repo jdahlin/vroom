@@ -48,6 +48,27 @@ struct LaidOutClass {
     /* nvsize(C), nvalign(C): without its virtual bases */
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 0;
+    /* [abi:class-types], Microsoft's: the alignment its declarations (and
+       its subobjects') require, which #pragma pack does not lower, and
+       whether the subobjects at its ends take no bytes */
+    uint32_t required_alignment = 1;
+    bool ends_with_empty = false;
+    bool leads_with_empty = false;
+};
+
+/* [class.bit]/2: an unnamed bit-field: no member, only what layout reads.
+   `before`: the class's members declared before it have lower indexes */
+struct UnnamedBitField {
+    Type type;
+    DeclarationIndex before;
+    /* [ext:gnu_attributes] aligned(N) and packed on it */
+    uint32_t alignment = 0;
+    uint8_t width = 0;
+    bool packed = false;
+    /* of a pattern's, a width that depends on a template parameter */
+    Optional<ExpressionIndex> dependent_width;
+    /* the bit of its class it begins at, once laid out */
+    uint32_t bit_offset = 0;
 };
 
 /* [class.dtor]/16: what a virtual destructor calls to free the object.  No
@@ -153,6 +174,20 @@ class Class : public Declaration
     /* the friend at `cursor` (first_friend() to begin with), which moves to
        the next */
     Optional<Declaration> next_friend(Optional<FriendIndex> &cursor) const;
+    /* its unnamed bit-fields: a cursor, and the one at it, which moves to
+       the next */
+    /* what Microsoft's layout of it established (LaidOutClass) */
+    uint32_t required_alignment() const;
+    bool ends_with_empty() const;
+    bool leads_with_empty() const;
+    Optional<UnnamedBitFieldIndex> first_unnamed_bit_field() const;
+    UnnamedBitField
+    next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const;
+    /* an unnamed bit-field of a width in it, not its bases */
+    bool has_unnamed_bits() const;
+    /* layout: the unnamed bit-field at `at` begins at `bit` */
+    void place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,
+                                 uint64_t bit) const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
     /* whether a member-declaration failed: a name not found in the class may

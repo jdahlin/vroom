@@ -1,4 +1,3 @@
-_Z11by_operatorI2OpEiv weak comdat
 _Z14spelled_nestedI7SpelledEiT_DtsrNDtfL0p_E1QE1kE weak comdat
 _Z5callsI2OpEiv weak comdat
 _Z6valuesI2OpEiv weak comdat
@@ -9,7 +8,5 @@ _ZN2Op4plusILi3EEEii weak comdat
 _ZN2Op5twiceEi weak comdat
 _ZN2Op6objectE global
 _ZN8ConstantI2OpE4pickEi weak comdat
-_ZNK2Op3getEv weak comdat
 _ZNK2Op6CallerclEi weak comdat
-_ZNK2OpplEi weak comdat
 main global

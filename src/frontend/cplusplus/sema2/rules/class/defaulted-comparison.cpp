@@ -201,7 +201,13 @@ Checked ComparisonRules::declared(Function function, Class of,
     Optional<Type> first;
     for (Parameter parameter : parameters) {
         Type type = parameter.type.unqualified();
-        if (!(type == reference) && (member || !(type == object)))
+        bool fits = type == reference || (!member && type == object);
+        /* a specialization may make it the class's: not judged here */
+        if (!fits && type.is_dependent())
+            return context.not_yet(where, "class.compare.default",
+                                   "a defaulted comparison whose parameter "
+                                   "type depends on a template parameter");
+        if (!fits)
             return context.ill_formed(
                 where, "class.compare.default",
                 "invalid parameter type for defaulted {}; found '{}', "

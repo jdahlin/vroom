@@ -224,6 +224,22 @@ void write_base_claim(const SourceReader &source, BaseClass base,
     print(out, "\n");
 }
 
+/* [class.bit]/2: the unnamed bit-fields written before `member` (all that
+   are left, given none), as rows of no name */
+void write_unnamed_claims(Class c, Optional<UnnamedBitFieldIndex> &cursor,
+                          Optional<DataMember> member, common::Buffer *out)
+{
+    while (cursor) {
+        auto at = cursor;
+        UnnamedBitField field = c.next_unnamed_bit_field(at);
+        if (member && member->index().precedes(field.before))
+            break;
+        cursor = at;
+        print(out, "bits\t", static_cast<unsigned long long>(field.bit_offset),
+              "\t", unsigned{field.width}, "\t\n");
+    }
+}
+
 } // namespace
 
 /* FILE - - KIND NAME CLAIM LINE:COLUMN: an entity's type */
@@ -344,10 +360,12 @@ void Context::write_layout_claims(common::Buffer *out)
         }
         for (BaseClass base : bases)
             write_base_claim(*this, base, out);
+        auto unnamed = c->first_unnamed_bit_field();
         for (Declaration member : c->members()) {
             auto field = member.as_data_member();
             if (!field)
                 continue;
+            write_unnamed_claims(*c, unnamed, *field, out);
             if (field->bit_width())
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
@@ -359,6 +377,7 @@ void Context::write_layout_claims(common::Buffer *out)
             write_name(*this, field->name(), out);
             print(out, "\n");
         }
+        write_unnamed_claims(*c, unnamed, none_value, out);
         OwnedArray<Class> constructed;
         construction_order(*c, constructed);
         for (Class v : constructed)

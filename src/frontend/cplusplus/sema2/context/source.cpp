@@ -514,6 +514,17 @@ VaListForm SourceReader::va_list_form() const
     return VaListForm::Struct;
 }
 
+bool SourceReader::microsoft_layout() const
+{
+    return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::unnamed_bit_fields_align() const
+{
+    const ImplementationDefinedBehavior &target = tokens.files.behavior;
+    return !target.x86_64 && !target.va_list_is_pointer;
+}
+
 ObjectLayout SourceReader::pointer_layout() const
 {
     uint32_t bytes = tokens.files.behavior.pointer_width / 8u;

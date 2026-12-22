@@ -166,6 +166,14 @@ current; it is where work resumes.
   `_Complex` (C1); long double, `__float128`, `_Float16`/`__bf16`,
   `__int128` and atomics (A1) are done.  After the feature: builtins,
   builtin templates, type traits, source location.
+- **Windows** (2026-12-22): Microsoft's bit-field layout is in
+  (`context/microsoft-layout.cpp`, classes without virtual bases; unnamed
+  bit-fields on both ABIs); `cxx-run --msvc-root -k sema2` has no failure at
+  -O0..3.  A test that needs a feature the target lacks is a program of its
+  own that says why ("Refused for the Microsoft ABI target" below).
+- **Instantiation depth**: `instantiation-depth-1000` passes with a few
+  kilobytes of an 8 MB thread stack to spare; what grows a frame of
+  `instantiate_class` or `instantiate_member` turns it into a refusal.
 - **Left beside the conditional operator**: the `__builtin_common_type`
   builtin template (traits); `__builtin_constant_p` of an address as a
   number (builtins); `static_assert((&f) < (&f))` of functions after a
@@ -214,8 +222,8 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 547 agree, 0 wrong; 3,052 of 3,387 programs
-  compile, 334 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+- **Results**: `vtest sema2` 552 agree, 0 wrong; 3,093 of 3,406 programs
+  compile, 312 not yet, 1 rejected; `sema2-run -O2` all pass (also with
   VIR's verifiers), `-O0` 39 differ in symbols (the same 39);
   `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at -O0 and -O2;
   `--check all`, spec-refs, spec-anchors and g++-14 clean.
@@ -592,7 +600,7 @@ Differences and refusals that are left:
   `_Atomic(_Complex)` (C1).
 - libstdc++'s `<atomic>` is not analysed yet for other features' reasons:
   type traits of expressions, several traits, a dependent signature
-  expression (`<type_traits>`), unnamed bit-fields (`<bits/timex.h>`).
+  expression (`<type_traits>`).
 
 ## Intentional differences from clang
 
@@ -613,7 +621,8 @@ default.
   its objects only link with each other (the `sema2-*` programs of
   `cxx/run` run there for that reason).
 - For the same target a class with virtual bases has the Itanium layout, not
-  vbptr and vtordisp (sema1 too, TODO.md).
+  vbptr and vtordisp (sema1 too, TODO.md); a bit-field in such a class is
+  refused.
 
 - A call that is a constant expression is folded where clang keeps it at `-O0`
   (`sema2-packed-bit-fields`): the function it calls is then not emitted.
@@ -625,9 +634,12 @@ One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
 
 Refused for the Microsoft ABI target, where sema1 has them: pointers to
-members (values, locals, calls) and classes with a destructor passed by
-value.  The programs of `cxx/run` that need them say
-`cxx-run-requires: os!=windows`; drop that when they are done.
+members (values, locals, calls; their sizes are laid out), classes with a
+destructor passed or returned by value, exceptions, dynamic thread_local
+variables, `__float128` and some vector and `__int128` passing.  Bit-fields
+of MinGW's Microsoft layout are refused too.  The programs of `cxx/run`
+that need one of these say `cxx-run-requires: os!=windows`; drop that when
+it is done.
 
 What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's

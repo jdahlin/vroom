@@ -2275,6 +2275,54 @@ Optional<FriendIndex> Class::first_friend() const
     return record().friends;
 }
 
+uint32_t Class::required_alignment() const
+{
+    return record().required_alignment;
+}
+
+bool Class::ends_with_empty() const
+{
+    return record().ends_with_empty;
+}
+
+bool Class::leads_with_empty() const
+{
+    return record().leads_with_empty;
+}
+
+Optional<UnnamedBitFieldIndex> Class::first_unnamed_bit_field() const
+{
+    auto last = record().last_unnamed_bit_field;
+    if (!last)
+        return none_value;
+    return home->unnamed_bit_fields[*last].next;
+}
+
+UnnamedBitField
+Class::next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const
+{
+    const UnnamedBitFieldRecord &field = home->unnamed_bit_fields[*cursor];
+    if (*cursor == *record().last_unnamed_bit_field)
+        cursor = none_value;
+    else
+        cursor = field.next;
+    return {.type = Type::bound(*home, field.type),
+            .before = field.before,
+            .alignment = field.alignment,
+            .width = field.width,
+            .packed = field.packed,
+            .dependent_width = field.dependent_width,
+            .bit_offset = field.bit_offset};
+}
+
+bool Class::has_unnamed_bits() const
+{
+    bool found = false;
+    for (auto at = first_unnamed_bit_field(); at;)
+        found = next_unnamed_bit_field(at).width != 0 || found;
+    return found;
+}
+
 /* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
    template itself or its pattern (a class template's is known once its
    body is analysed: by its name till then) */
@@ -2827,7 +2875,8 @@ bool Class::is_empty() const
 {
     if (is_dynamic() || (data_member_access() && !has_overlapping_members()))
         return false;
-    bool empty = true;
+    /* ([impl.clang]: an unnamed bit-field of a width takes bits) */
+    bool empty = !has_unnamed_bits();
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     /* ([impl.clang]: a member that takes no bytes of its own) */

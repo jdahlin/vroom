@@ -1206,6 +1206,22 @@ class DeclarationRules
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags,
                       const SymbolAttributes &asked);
+    Analysed<Expression>
+    bit_field_width(const syntax::MemberDeclaratorParts &parts);
+
+  public:
+    Analysed<Optional<int64_t>> width_value(Location at, Expression prvalue);
+
+  private:
+    Checked unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
+                              Type type, const DeclSpecifiers &flags,
+                              const SymbolAttributes &asked);
+
+  public:
+    Checked check_bit_field(Location at, Name name, Type type,
+                            Optional<int64_t> width);
+
+  private:
     Checked bit_field_effects(const AttributeEffects &effects);
     /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
        object of `type`, the class of the class-specifier

@@ -65,7 +65,7 @@ template <> template <class X> struct M<int>::B {
 };
 static_assert(M<int>::c == 5 && M<long>::c == 1);
 static_assert(M<int>::e1 == 2 && static_cast<int>(M<int>::S::s1) == 3);
-static_assert(sizeof(M<int>::B<long>) == 16);
+static_assert(sizeof(M<int>::B<long>) == 2 * sizeof(long));
 
 /* /3: a specialization declared in the class of the template */
 struct Holder {

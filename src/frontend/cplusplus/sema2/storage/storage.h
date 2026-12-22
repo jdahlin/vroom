@@ -204,6 +204,23 @@ struct FriendRecord {
     Optional<FriendIndex> next;
 };
 
+/* [class.bit]/2: an unnamed bit-field, which is no member: what layout
+   reads of it (model/class.h's UnnamedBitField) and the next one of the
+   class */
+struct UnnamedBitFieldRecord {
+    StoredType type;
+    /* the members declared before it precede this */
+    DeclarationIndex before;
+    uint32_t alignment = 0;
+    uint8_t width = 0;
+    bool packed = false;
+    /* of the last of a class, its first */
+    UnnamedBitFieldIndex next;
+    Optional<ExpressionIndex> dependent_width;
+    /* the bit of the class it begins at, once laid out */
+    uint32_t bit_offset = 0;
+};
+
 /* model/class.h's DependentFriend */
 struct DependentFriendRecord {
     Optional<StoredType> type, qualifier;
@@ -736,6 +753,10 @@ struct Storage {
         Optional<SpecializationIndex> instantiation_arguments;
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
+        /* [class.bit]/2: the last of its unnamed bit-fields, a ring in
+           declaration order through UnnamedBitFieldRecord::next */
+        Optional<UnnamedBitFieldIndex> last_unnamed_bit_field;
+        uint32_t required_alignment = 1;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -814,6 +835,9 @@ struct Storage {
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout : 1 = false;
         bool holds_empty : 1 = false;
+        /* LaidOutClass's, of Microsoft's layout */
+        bool ends_with_empty : 1 = false;
+        bool leads_with_empty : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
         /* a member-declaration declared nothing, or not all it says */
@@ -1137,6 +1161,7 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<UnnamedBitFieldIndex, UnnamedBitFieldRecord> unnamed_bit_fields;
     Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;

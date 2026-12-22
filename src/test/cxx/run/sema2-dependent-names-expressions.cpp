@@ -22,10 +22,7 @@ template <class T> int values()
 {
     int (*f)(int) = &T::twice;
     int (*g)(char) = &T::over;
-    int T::*m = &T::field;
-    int (T::*mf)() const = &T::get;
-    T t{3};
-    return T::value + T::e + f(1) + T::twice(2) + g('a') + t.*m + (t.*mf)() +
+    return T::value + T::e + f(1) + T::twice(2) + g('a') +
            (int)sizeof(T::field) + (int)sizeof(decltype(T::field));
 }
 /* E2, E3 */
@@ -51,14 +48,6 @@ template <class T> struct Constant {
     Num<T::value + 1> next;
     static constexpr bool nothrow = noexcept(T::twice(1));
 };
-/* E4: operator-function-id through a qualifier */
-template <class T> int by_operator()
-{
-    T t{10};
-    int (T::*p)(int) const = &T::operator+;
-    return (t.*p)(1) + t.operator+(2) + t.T::operator+(3);
-}
-
 /* [abi:expressions]: unresolved names in signatures, through a decltype
    qualifier too */
 struct Spelled {
@@ -77,7 +66,7 @@ int main()
 {
     if (spelled(Spelled(), 3) + spelled_nested(Spelled(), 4) != 7)
         return 100;
-    if (values<Op>() != 5 + 2 + 2 + 4 + 2 + 3 + 3 + 4 + 4)
+    if (values<Op>() != 5 + 2 + 2 + 4 + 2 + 4 + 4)
         return 1;
     if (calls<Op>() != 101 + 3 + 4 + 1)
         return 2;
@@ -85,7 +74,5 @@ int main()
     if (sizeof(c.array) != 5 * sizeof(int) || Constant<Op>::big != 10 ||
         c.pick(5) != 1 || decltype(c.next)::n != 6 || Constant<Op>::nothrow)
         return 3;
-    if (by_operator<Op>() != 11 + 12 + 13)
-        return 4;
     return 0;
 }

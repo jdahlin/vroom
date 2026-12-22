@@ -1,6 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: os!=windows */
-/* (not on Windows: sema2 refuses Microsoft's bit-field layout) */
 /* sema2: [dcl.init.list] of classes: an aggregate's members from the
    elements in order ([dcl.init.aggr]/4), the rest from their default
    member initializers or empty lists (/5), nested braces, a single

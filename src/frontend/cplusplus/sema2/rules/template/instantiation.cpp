@@ -1467,6 +1467,110 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
     return done;
 }
 
+/* [temp.inst]: the width of a specialization's bit-field, of its type:
+   the pattern's `width`, or what its dependent expression comes to */
+Analysed<uint8_t>
+TemplateRules::instantiate_bit_width(Substitution &substitution, Location at,
+                                     Name name, Type type, uint8_t width,
+                                     Optional<ExpressionIndex> dependent)
+{
+    Optional<int64_t> asked = int64_t{width};
+    DeclarationRules declarations(context);
+    if (dependent) {
+        auto substituted =
+            substitution.expression(context.expression(*dependent));
+        if (!substituted)
+            return substituted.failure();
+        auto value = declarations.width_value(at, *substituted);
+        if (!value)
+            return value.failure();
+        asked = *value;
+    }
+    if (Checked checked = declarations.check_bit_field(at, name, type, asked);
+        !checked)
+        return checked.failure();
+    /* (a member class's, of a template itself) */
+    if (!asked)
+        return context.not_yet(at, "class.bit",
+                               "a bit-field of a width that stays dependent");
+    return static_cast<uint8_t>(*asked);
+}
+
+/* [class.bit]/2: the pattern's unnamed bit-fields written before `member`
+   (all, given none) that the specialization has none of yet, of its
+   types */
+Checked
+TemplateRules::instantiate_unnamed_bit_fields(Substitution &substitution,
+                                              Class pattern, Class made,
+                                              Optional<Declaration> member)
+{
+    size_t have = 0;
+    for (auto at = made.first_unnamed_bit_field(); at; have++)
+        made.next_unnamed_bit_field(at);
+    for (auto at = pattern.first_unnamed_bit_field(); at;) {
+        UnnamedBitField field = pattern.next_unnamed_bit_field(at);
+        if (member && member->index().precedes(field.before))
+            break;
+        if (have) {
+            have--;
+            continue;
+        }
+        auto type = substitution.type(field.type);
+        if (!type)
+            return type.failure();
+        if (!*type)
+            return context.ill_formed(pattern.where(), "temp.inst",
+                                      "a bit-field's type invalid with the "
+                                      "template's arguments");
+        field.type = **type;
+        auto width = instantiate_bit_width(substitution, pattern.where(),
+                                           Name(0), field.type, field.width,
+                                           field.dependent_width);
+        if (!width)
+            return width.failure();
+        field.width = *width;
+        field.dependent_width = none_value;
+        context.declare_unnamed_bit_field(made, field);
+    }
+    return done;
+}
+
+/* the specialization's data member of `member`, of `type`, after the
+   unnamed bit-fields written before it */
+Analysed<DataMember> TemplateRules::declare_instantiated_data_member(
+    Substitution &substitution, Class made, Declaration member, Type type)
+{
+    Class pattern = *member.scope().owner()->as_class();
+    if (Checked before =
+            instantiate_unnamed_bit_fields(substitution, pattern, made, member);
+        !before)
+        return before.failure();
+    auto data = member.as_data_member();
+    DataMember declared = context.declare_data_member(
+        member.where(), member.name(), type, data->is_mutable());
+    if (data->bit_width()) {
+        auto width = instantiate_bit_width(
+            substitution, member.where(), member.name(), type,
+            data->bit_width(), member.symbol_attributes().dependent_width);
+        if (!width)
+            return width.failure();
+        context.make_bit_field(declared, *width);
+    }
+    return declared;
+}
+
+/* [class.mem]/7: what follows the members: the unnamed bit-fields written
+   after them all, then the using-enum-declarations */
+Checked TemplateRules::instantiate_after_members(Substitution &substitution,
+                                                 Class pattern, Class made)
+{
+    if (Checked trailing = instantiate_unnamed_bit_fields(substitution, pattern,
+                                                          made, none_value);
+        !trailing)
+        return trailing;
+    return instantiate_using_enums(pattern);
+}
+
 /* [temp.inst]/3, [enum.udecl]/2: the class's using-enum-declarations, of
    enumerations outside the template ([enum.udecl]/1) */
 Checked TemplateRules::instantiate_using_enums(Class pattern)
@@ -1595,7 +1699,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 !checked)
                 return checked.failure();
         }
-        if (Checked used = instantiate_using_enums(pattern); !used)
+        if (Checked used =
+                instantiate_after_members(substitution, pattern, made);
+            !used)
             return used.failure();
     }
     if (pattern.destructor())
@@ -2095,10 +2201,11 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 made, at, member.name(), *type);
             !checked)
             return checked;
-        DataMember declared = context.declare_data_member(
-            at, member.name(), *type, data->is_mutable());
-        if (data->bit_width())
-            context.make_bit_field(declared, data->bit_width());
+        auto made_member =
+            declare_instantiated_data_member(substitution, made, member, *type);
+        if (!made_member)
+            return made_member.failure();
+        DataMember declared = *made_member;
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());

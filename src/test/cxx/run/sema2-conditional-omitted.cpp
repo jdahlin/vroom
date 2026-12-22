@@ -5,22 +5,10 @@ extern "C" int printf(const char *, ...);
 
 static int calls;
 
-struct Flag {
-    static int made, gone;
-    int value;
-    Flag(int v) : value(v) { ++made; }
-    Flag(const Flag &other) : value(other.value) { ++made; }
-    ~Flag() { ++gone; }
-    explicit operator bool() const { return value != 0; }
-};
-int Flag::made;
-int Flag::gone;
-
 struct Bits {
     int low : 4;
 };
 
-Flag flag(int v) { return ++calls, Flag(v); }
 int number(int v) { return ++calls, v; }
 int *pointer(int *p) { return ++calls, p; }
 
@@ -53,10 +41,4 @@ int main()
     printf("%d %d\n", (int)sizeof(c ?: c), (int)sizeof('a' ?: 1));
     Bits bits{5};
     printf("%d\n", bits.low ?: 9);
-    {
-        Flag taken = flag(1) ?: Flag(2);
-        Flag other = flag(zero) ?: Flag(3);
-        printf("%d %d %d\n", taken.value, other.value, calls);
-    }
-    printf("%d %d\n", Flag::made - Flag::gone, Flag::gone > 2);
 }

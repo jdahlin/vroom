@@ -227,6 +227,12 @@ class SourceReader
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
+    /* [abi:class-types]: the classes are laid out as Microsoft's compiler
+       does */
+    bool microsoft_layout() const;
+    /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the
+       class as their types do */
+    bool unnamed_bit_fields_align() const;
     bool is_x86_64() const;
     bool is_windows() const;
     /* [basic.fundamental]/12: the fraction bits of long double on the

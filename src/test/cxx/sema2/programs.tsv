@@ -253,7 +253,7 @@ bfloat16-vector-constant	compiles
 bit-cast-class	compiles
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
-bit-fields	not-yet	class.bit
+bit-fields	compiles
 bit.cast-constant-class-array-wide	compiles
 bit.cast-enumeration	compiles
 block-extern-array-bound	compiles
@@ -484,7 +484,7 @@ class.dtor-thunk-complete-variant	compiles
 class.dtor-union-variant-members	compiles
 class.dtor-virtual-defaulted-not-trivial	not-yet	ext:clang_type_traits
 class.dtor.virtual-declared-placement-delete	compiles
-class.eq-no-subobjects	not-yet	class.bit
+class.eq-no-subobjects	compiles
 class.friend-aggregate-private-copy-constructor	compiles
 class.friend-class-named-through-using-directive	compiles
 class.friend-declared-after-template	compiles
@@ -595,7 +595,7 @@ constant-member-of-member-pointer	compiles
 constant-member-pointer-through-base	not-yet	expr.const
 constant-multilevel-qualification	compiles
 constant-object-size-unknown	compiles
-constant-object-unnamed-bit-field	not-yet	class.bit
+constant-object-unnamed-bit-field	compiles
 constant-p-null-pointer-cast	compiles
 constant-pointer-compare-members	compiles
 consteval-functions	compiles
@@ -696,7 +696,7 @@ constexpr-virtual	compiles
 constexpr-void-cast-class-prvalue	compiles
 constexpr-void-cast	compiles
 constexpr-weak-address	compiles
-constexpr-zero-init	not-yet	class.bit
+constexpr-zero-init	compiles
 constinit-address-constants	compiles
 constinit-atomic-member	compiles
 constinit-pointer-into-own-array	compiles
@@ -773,7 +773,7 @@ copy-constructor-nested-list	compiles
 copy-through-conversion-to-ref	compiles
 copy-versus-conversion	compiles
 cpp.pragma-diagnostic-parser-group	compiles
-cpp.pragma-pack-bit-field	not-yet	class.bit
+cpp.pragma-pack-bit-field	compiles
 crtp-default-member-initializer	compiles
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	compiles
@@ -2316,9 +2316,11 @@ sema2-auto-template-arguments	compiles
 sema2-auto-template-parameters	compiles
 sema2-auto-var-init	compiles
 sema2-auto	compiles
+sema2-base-class-tail-padding	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
 sema2-binary-operators	compiles
+sema2-bit-field-layouts	compiles
 sema2-bit-fields	compiles
 sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
@@ -2342,9 +2344,12 @@ sema2-class-templates	compiles
 sema2-comma-temporary	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
+sema2-conditional-forms-throw	compiles
 sema2-conditional-forms	compiles
 sema2-conditional-mangling	compiles
+sema2-conditional-omitted-destroyed	compiles
 sema2-conditional-omitted-forms	compiles
+sema2-conditional-omitted-member-functions	compiles
 sema2-conditional-omitted	compiles
 sema2-const-constants	compiles
 sema2-const-scalar-read-only	compiles
@@ -2391,6 +2396,7 @@ sema2-dependent-default	compiles
 sema2-dependent-names-declarations	compiles
 sema2-dependent-names-expressions	compiles
 sema2-dependent-names-mangling	compiles
+sema2-dependent-names-member-pointers	compiles
 sema2-dependent-names-members	compiles
 sema2-dependent-names-types	compiles
 sema2-dependent-sizeof	compiles
@@ -2676,7 +2682,7 @@ structor-internal-linkage-no-alias	compiles
 structured-bindings-inline	compiles
 structured-bindings-static	compiles
 structured-bindings-tuple	compiles
-structured-bindings	not-yet	class.bit
+structured-bindings	not-yet	dcl.struct.bind
 subscript-braced-list	not-yet	expr.sub
 subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
@@ -3223,7 +3229,7 @@ vector-logical-scalar-operand	compiles
 vector-mixed-kinds	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
-vir-direct-aggregate-calls	not-yet	class.bit
+vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles
 vir-direct-always-inline-trivial-abi	compiles
@@ -3243,7 +3249,7 @@ vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
 vir-direct-avx-values	compiles
 vir-direct-bit-counts	compiles
-vir-direct-bit-field-lists	not-yet	class.bit
+vir-direct-bit-field-lists	compiles
 vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles

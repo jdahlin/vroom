@@ -1410,7 +1410,26 @@ void Context::make_bit_field(DataMember member, uint8_t width)
 
 bool Context::lays_out_bit_fields() const
 {
-    return width(FundamentalType::LongInt) == 64;
+    return width(FundamentalType::LongInt) == 64 || microsoft_layout();
+}
+
+void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)
+{
+    UnnamedBitFieldRecord record{.type = field.type.stored(),
+                                 .before = storage.declarations.next(),
+                                 .alignment = field.alignment,
+                                 .width = field.width,
+                                 .packed = field.packed,
+                                 .next = storage.unnamed_bit_fields.next(),
+                                 .dependent_width = field.dependent_width};
+    auto added = storage.unnamed_bit_fields.append(record);
+    Storage::ClassRecord &c = get_record(of);
+    if (auto last = c.last_unnamed_bit_field) {
+        storage.unnamed_bit_fields[added].next =
+            storage.unnamed_bit_fields[*last].next;
+        storage.unnamed_bit_fields[*last].next = added;
+    }
+    c.last_unnamed_bit_field = added;
 }
 
 void Context::name_for_linkage(Declaration unnamed, Name name)
@@ -1624,7 +1643,9 @@ static bool base_at_first_member(Class s, Class of)
 
 static bool has_data_members(Class c)
 {
-    bool has = c.data_member_access() != 0;
+    /* (an unnamed bit-field is one, [class.prop]/3.6, though no member) */
+    bool has = c.data_member_access() != 0 ||
+               static_cast<bool>(c.first_unnamed_bit_field());
     for (BaseClass base : c.bases())
         has = has || has_data_members(base.base);
     return has;
@@ -1648,7 +1669,7 @@ static bool standard_layout(Class c)
                 standard = standard && inner->is_standard_layout();
     /* (the classes with non-static data members: itself and its bases) */
     uint32_t with_members = 0;
-    if (access)
+    if (access || c.first_unnamed_bit_field())
         with_members++;
     for (BaseClass base : c.bases()) {
         standard = standard && base.base.is_standard_layout();
@@ -1832,8 +1853,14 @@ void Context::define_class(Class defined)
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
-    if (!get_record(defined).member_refused)
-        ClassLayout(*this, defined).run();
+    if (!get_record(defined).member_refused) {
+        /* (virtual bases are placed as the Itanium ABI says on every
+           target) */
+        if (microsoft_layout() && !defined.has_virtual_bases())
+            MicrosoftClassLayout(*this, defined).run();
+        else
+            ClassLayout(*this, defined).run();
+    }
     if (defined.is_polymorphic())
         assign_vtable_slots(defined);
     get_record(defined).fundamental_type_info =
@@ -2014,6 +2041,43 @@ bool Context::vector_bits_convert(Type from, Type to) const
     return a && b && a->size * x->lanes() == b->size * y->lanes();
 }
 
+/* [impl.clang] Microsoft's inheritance model of a complete class without
+   virtual bases: multiple where an adjustment of `this` may be needed */
+static bool multiple_inheritance_model(Class c)
+{
+    Class at = c;
+    while (!at.bases().empty()) {
+        uint32_t count = 0;
+        Optional<Class> only;
+        for (BaseClass base : at.bases()) {
+            only = base.base;
+            count++;
+        }
+        if (count > 1 || (at.is_polymorphic() && !only->is_polymorphic()))
+            return true;
+        at = *only;
+    }
+    return false;
+}
+
+/* [ext:microsoft_abi]: a pointer to data member is an int's offset; to
+   member function, a pointer, and under multiple inheritance an adjustment
+   beside it.  A class with virtual bases or not yet complete has other
+   models, not laid out yet */
+Optional<ObjectLayout>
+Context::microsoft_member_pointer_layout(MemberPointerType member) const
+{
+    auto of = member.class_type().as_class();
+    if (!of || !of->size() || of->has_virtual_bases())
+        return none_value;
+    if (!member.to_function())
+        return ObjectLayout{.size = 4, .alignment = 4};
+    ObjectLayout word = pointer_layout();
+    if (multiple_inheritance_model(*of))
+        word.size *= 2;
+    return word;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.as_pointer() || type.as_reference())
@@ -2021,6 +2085,8 @@ Optional<ObjectLayout> Context::layout(Type type) const
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to
        member function, "a pair" of a pointer or slot and an adjustment */
     if (auto member = type.as_member_pointer()) {
+        if (microsoft_layout())
+            return microsoft_member_pointer_layout(*member);
         ObjectLayout word = pointer_layout();
         if (member->to_function())
             word.size *= 2;

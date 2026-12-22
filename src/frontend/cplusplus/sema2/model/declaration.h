@@ -190,6 +190,9 @@ struct SymbolAttributes {
     /* ... of a templated entity, the value-dependent one: its value is
        each instantiation's */
     Optional<ExpressionIndex> dependent_alignment;
+    /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
+       it asks, where that depends on a template parameter */
+    Optional<ExpressionIndex> dependent_width;
     /* packed: a class's or data member's, no padding before the member
        (or members) */
     bool packed = false;
@@ -249,6 +252,8 @@ struct SymbolAttributes {
         alignment = std::max(alignment, other.alignment);
         if (other.dependent_alignment)
             dependent_alignment = other.dependent_alignment;
+        if (other.dependent_width)
+            dependent_width = other.dependent_width;
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;

@@ -59,6 +59,17 @@ class ClassLayout
     ObjectLayout member_layout(DataMember member, ObjectLayout natural) const;
     bool place_member(DataMember member);
     void place_overlapping(DataMember member, ObjectLayout layout);
+    /* a bit-field to place: what its type and its attributes ask */
+    struct BitField {
+        ObjectLayout natural;
+        uint32_t asked = 0;
+        uint8_t width = 0;
+        bool packed = false;
+        bool named = false;
+    };
+    bool place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
+                       Optional<DataMember> member);
+    uint64_t place_bits(const BitField &field);
     void place_bit_field(DataMember member, ObjectLayout natural);
     void finalize();
     /* the first offset from `start`, stepping by `step`, where a
@@ -111,6 +122,70 @@ class ClassLayout
     /* an empty class subobject placed in `c` */
     bool holds = false;
     OwnedArray<EmptySubobject> empty;
+};
+
+/*
+ * [abi:class-types] as Microsoft's compiler lays a class out (clang's
+ * MicrosoftRecordLayoutBuilder), of one without virtual bases: the first
+ * base with a virtual table pointer, the other bases, the data members,
+ * then a pointer of its own put before them all.  No base's tail padding is
+ * reused, an empty base takes no bytes, and bit-fields share a unit only
+ * with ones whose type has the same size.
+ */
+class MicrosoftClassLayout
+{
+  public:
+    MicrosoftClassLayout(Context &context, Class c);
+    /* as ClassLayout::run */
+    void run();
+
+  private:
+    /* a component's size and the alignment it is placed at */
+    struct Component {
+        uint64_t size = 0;
+        uint32_t alignment = 1;
+    };
+    /* a bit-field to place */
+    struct BitField {
+        Component type;
+        uint32_t width = 0;
+    };
+    /* where a bit-field's bits are: its unit's offset and the first bit */
+    struct Placed {
+        uint64_t unit = 0;
+        uint8_t shift = 0;
+    };
+    bool place(uint64_t shift);
+    bool place_bases(uint64_t shift);
+    bool place_base(BaseClass base, uint64_t shift);
+    bool place_members(uint64_t shift);
+    bool place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
+                       Optional<DataMember> member, uint64_t shift);
+    bool place_member(DataMember member, uint64_t shift);
+    Optional<BitField> bit_field(Type type, uint32_t width, uint32_t asked,
+                                 bool packed);
+    Placed place_bit_field(const BitField &field);
+    void end_unit(const BitField &field);
+    uint32_t capped(uint32_t wanted) const;
+    void finalize(uint64_t shift);
+
+    Context &context;
+    Class c;
+    bool union_;
+    /* #pragma pack's limit, 1 of a packed class; 0 is none */
+    uint32_t limit = 0;
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+    uint32_t required = 1;
+    bool ends_with_empty = false;
+    bool leads_with_empty = false;
+    /* the last member was a bit-field of a width, its unit's size and the
+       bits left in it */
+    bool in_unit = false;
+    uint64_t unit_size = 0;
+    uint64_t bits_left = 0;
+    /* the base placed before the next one */
+    Optional<Class> previous;
 };
 
 } // namespace cplusplus::sema2

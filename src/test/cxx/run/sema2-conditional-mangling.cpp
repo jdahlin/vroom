@@ -30,5 +30,5 @@ int main()
 {
     int x = 4;
     return lvalue(x) + either(1, nullptr) + chosen<1>(S<1>()) +
-           sized<int>(S<8>()) + compared(&x, nullptr) - 9;
+           sized<int>(S<sizeof(int() + 1L)>()) + compared(&x, nullptr) - 9;
 }

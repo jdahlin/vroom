@@ -921,6 +921,9 @@ class Context : public Diagnostics
                                    bool mutable_);
     /* [class.bit]/1: the data member is a bit-field of `width` bits */
     void make_bit_field(DataMember member, uint8_t width);
+    /* /2: an unnamed bit-field of `of`, declared after the members it has;
+       `like` also says which members of a template's pattern came first */
+    void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
     /* [class.bit]/1: "Allocation of bit-fields within a class object is
        implementation-defined": the Itanium ABI's here, not Microsoft's
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
@@ -981,6 +984,8 @@ class Context : public Diagnostics
        for an incomplete type, a function type, and one the model does
        not lay out */
     Optional<ObjectLayout> layout(Type type) const;
+    Optional<ObjectLayout>
+    microsoft_member_pointer_layout(MemberPointerType member) const;
     Optional<ObjectLayout> vector_layout(VectorType vector) const;
     /* [ext:gnu_attributes] aligned: `natural`, or the least alignment a
        typedef-name of `type` has: what a pointer whose declared type is not

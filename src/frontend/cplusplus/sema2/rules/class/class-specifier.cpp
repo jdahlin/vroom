@@ -167,10 +167,21 @@ Checked DeclarationRules::close_layout(Class defined)
     if (of_class.packed && defined.is_polymorphic())
         return context.not_yet(defined.where(), "ext:gnu_attributes",
                                "a packed polymorphic class");
+    /* (laid out as the Itanium ABI says, whose bit-fields are others) */
+    bool other_layout =
+        context.microsoft_layout() && defined.has_virtual_bases();
+    if (other_layout && defined.first_unnamed_bit_field())
+        return context.not_yet(defined.where(), "class.bit",
+                               "a bit-field of Microsoft's layout in a class "
+                               "with virtual bases");
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
+        if (other_layout && member->bit_width())
+            return context.not_yet(member->where(), "class.bit",
+                                   "a bit-field of Microsoft's layout in a "
+                                   "class with virtual bases");
         /* (a packed class gives its members the alignment 1 whatever their
            types') */
         if (member->symbol_attributes().alias_alignment && !of_class.packed)
@@ -1410,6 +1421,134 @@ Checked DeclarationRules::bit_field_effects(const AttributeEffects &effects)
     return done;
 }
 
+/* [class.bit]/1: the width's constant-expression, converted to a
+   prvalue */
+Analysed<Expression>
+DeclarationRules::bit_field_width(const syntax::MemberDeclaratorParts &parts)
+{
+    ExpressionRules expressions(context);
+    auto written_width = expressions.expression(parts.width);
+    if (!written_width)
+        return written_width.failure();
+    if (!written_width->type().is_integral() &&
+        !written_width->type().is_enumeration())
+        return context.ill_formed(parts.width, "class.bit",
+                                  "integral constant expression must have "
+                                  "integral or unscoped enumeration type");
+    Expression prvalue = *written_width;
+    if (!prvalue.is_prvalue())
+        prvalue = new (context) LvalueToRvalue(prvalue);
+    return prvalue;
+}
+
+/* its value, none when value-dependent; one past 64 bits is past every
+   limit */
+Analysed<Optional<int64_t>> DeclarationRules::width_value(Location at,
+                                                          Expression prvalue)
+{
+    if (prvalue.is_value_dependent())
+        return Optional<int64_t>();
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(at, "expr.const",
+                                  "expression is not an integral constant "
+                                  "expression");
+    common::Int128 requested =
+        context.integer_of(**constant, prvalue.type().representation());
+    bool negative =
+        context.is_signed(prvalue.type().representation()) && requested < 0;
+    if (!negative && (requested < 0 || requested > INT64_MAX))
+        return Optional<int64_t>(INT64_MAX);
+    if (requested < INT64_MIN)
+        return Optional<int64_t>(INT64_MIN);
+    return Optional<int64_t>(static_cast<int64_t>(requested));
+}
+
+/* [class.bit]/1, /3: of a bit-field of `type`, unnamed or not, the width
+   `width` (none when it depends on a template parameter).  "A bit-field
+   shall have integral or (possibly cv-qualified) enumeration type" */
+Checked DeclarationRules::check_bit_field(Location at, Name name, Type type,
+                                          Optional<int64_t> width)
+{
+    bool dependent = type.is_instantiation_dependent();
+    if (!dependent && !type.is_integral() && !type.is_enumeration()) {
+        if (name == Name(0))
+            return context.ill_formed(at, "class.bit",
+                                      "anonymous bit-field has non-integral "
+                                      "type '{}'",
+                                      type);
+        return context.ill_formed(at, "class.bit",
+                                  "bit-field '{}' has non-integral type '{}'",
+                                  name, type);
+    }
+    if (!width)
+        return done;
+    if (*width < 0 && name == Name(0))
+        return context.ill_formed(at, "class.bit",
+                                  "anonymous bit-field has negative width ({})",
+                                  *width);
+    if (*width < 0)
+        return context.ill_formed(at, "class.bit",
+                                  "bit-field '{}' has negative width ({})",
+                                  name, *width);
+    if (*width == 0 && !(name == Name(0)))
+        return context.ill_formed(at, "class.bit",
+                                  "named bit-field '{}' has zero width", name);
+    if (dependent)
+        return done;
+    /* /1: "the extra bits are padding bits": not laid out yet */
+    auto layout = context.layout(type);
+    if (!layout || static_cast<uint64_t>(*width) > layout->size * 8 ||
+        *width > UINT8_MAX)
+        return context.not_yet(at, "class.bit",
+                               "a bit-field wider than its type");
+    return done;
+}
+
+/* [class.bit]/2: "A declaration for a bit-field that omits the identifier
+   declares an unnamed bit-field. Unnamed bit-fields are not members and
+   cannot be initialized" */
+Checked
+DeclarationRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
+                                    Type type, const DeclSpecifiers &flags,
+                                    const SymbolAttributes &asked)
+{
+    if (flags.typedef_ || flags.storage.kind == StorageClass::Static ||
+        flags.constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(parts.width, "class.bit",
+                                  "declaration does not declare anything");
+    if (parts.initializer)
+        return context.ill_formed(parts.width, "class.bit",
+                                  "anonymous bit-field cannot have a "
+                                  "default member initializer");
+    auto expression = bit_field_width(parts);
+    if (!expression)
+        return expression.failure();
+    auto width = width_value(context.location(parts.width), *expression);
+    if (!width)
+        return width.failure();
+    if (Checked checked = check_bit_field(context.location(parts.width),
+                                          Name(0), type, *width);
+        !checked)
+        return checked;
+    Optional<ExpressionIndex> dependent;
+    uint8_t known = 0;
+    if (*width)
+        known = static_cast<uint8_t>(**width);
+    else
+        dependent = expression->index();
+    context.declare_unnamed_bit_field(*context.scope().owner()->as_class(),
+                                      {.type = type,
+                                       .alignment = asked.alignment,
+                                       .width = known,
+                                       .packed = asked.packed,
+                                       .dependent_width = dependent});
+    return done;
+}
+
 /*
  * [class.bit]/1:
  *
@@ -1424,14 +1563,11 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
                                     const SymbolAttributes &asked)
 {
     SyntaxElement id = parts.declarator;
-    /* /2: "A declaration for a bit-field that omits the identifier
-       declares an unnamed bit-field" (not a member: not yet) */
-    if (!id)
-        return context.not_yet(parts.width, "class.bit",
-                               "an unnamed bit-field");
     if (!context.lays_out_bit_fields())
-        return context.not_yet(id, "class.bit",
+        return context.not_yet(parts.width, "class.bit",
                                "a bit-field of Microsoft's layout");
+    if (!id)
+        return unnamed_bit_field(parts, type, flags, asked);
     if (flags.typedef_)
         return context.ill_formed(id, "class.bit",
                                   "typedef member '{}' cannot be a bit-field",
@@ -1446,62 +1582,32 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                                   "a non-static data member declared "
                                   "constexpr");
-    /* /3: "A bit-field shall have integral or (possibly cv-qualified)
-       enumeration type" */
-    if (!type.is_integral() && !type.is_enumeration())
-        return context.ill_formed(id, "class.bit",
-                                  "bit-field '{}' has non-integral type '{}'",
-                                  context.name(id), type);
     if (!id.is_identifier())
         return context.not_yet(id, "class.bit",
                                "a bit-field of this declarator");
-    ExpressionRules expressions(context);
-    auto written_width = expressions.expression(parts.width);
-    if (!written_width)
-        return written_width.failure();
-    if (!written_width->type().is_integral() &&
-        !written_width->type().is_enumeration())
-        return context.ill_formed(parts.width, "class.bit",
-                                  "integral constant expression must have "
-                                  "integral or unscoped enumeration type");
-    Expression prvalue = *written_width;
-    if (!prvalue.is_prvalue())
-        prvalue = new (context) LvalueToRvalue(prvalue);
-    InitializationRules initialization(context);
-    auto constant = initialization.constant_value(prvalue);
-    if (!constant)
-        return constant.failure();
-    if (!*constant)
-        return context.ill_formed(parts.width, "expr.const",
-                                  "expression is not an integral constant "
-                                  "expression");
-    common::Int128 requested =
-        context.integer_of(**constant, prvalue.type().representation());
-    /* (one past 64 bits is past every limit) */
-    auto width = static_cast<int64_t>(requested);
-    if (requested > INT64_MAX)
-        width = INT64_MAX;
-    bool negative =
-        context.is_signed(prvalue.type().representation()) && width < 0;
-    if (negative)
-        return context.ill_formed(id, "class.bit",
-                                  "bit-field '{}' has negative width ({})",
-                                  context.name(id), width);
-    if (width == 0)
-        return context.ill_formed(id, "class.bit",
-                                  "named bit-field '{}' has zero width",
-                                  context.name(id));
-    /* /1: "the extra bits are padding bits": not laid out yet */
-    auto layout = context.layout(type);
-    if (!layout || static_cast<uint64_t>(width) > layout->size * 8)
-        return context.not_yet(parts.width, "class.bit",
-                               "a bit-field wider than its type");
+    auto expression = bit_field_width(parts);
+    if (!expression)
+        return expression.failure();
+    auto width = width_value(context.location(parts.width), *expression);
+    if (!width)
+        return width.failure();
+    if (Checked checked = check_bit_field(context.location(id),
+                                          context.name(id), type, *width);
+        !checked)
+        return checked;
     auto declared =
         data_member(id, type, flags.storage.kind == StorageClass::Mutable);
     if (!declared)
         return declared.failure();
-    context.make_bit_field(*declared, static_cast<uint8_t>(width));
-    declared->add_symbol_attributes(context, asked);
+    SymbolAttributes of_field = asked;
+    /* (a pattern's width that depends is a bit-field of some width) */
+    uint8_t known = 1;
+    if (*width)
+        known = static_cast<uint8_t>(**width);
+    else
+        of_field.dependent_width = expression->index();
+    context.make_bit_field(*declared, known);
+    declared->add_symbol_attributes(context, of_field);
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
         context.await_member_initializer(*declared);

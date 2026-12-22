@@ -143,6 +143,17 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.holds_empty = laid_out.holds_empty;
     record.nonvirtual_size = laid_out.nonvirtual_size;
     record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
+    record.required_alignment = laid_out.required_alignment;
+    record.ends_with_empty = laid_out.ends_with_empty;
+    record.leads_with_empty = laid_out.leads_with_empty;
+}
+
+void Class::place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,
+                                    uint64_t bit) const
+{
+    check_element(stored_in(context.storage));
+    context.storage.unnamed_bit_fields[at].bit_offset =
+        static_cast<uint32_t>(std::min<uint64_t>(bit, UINT32_MAX));
 }
 
 void Class::instantiate_from(Context &context, Class pattern,

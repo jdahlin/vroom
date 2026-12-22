@@ -25,3 +25,15 @@ src/test/cxx/run/gnu-library-builtin-noexcept.cpp:8:12 __builtin_fabs	src/test/c
 work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:28:23 x	work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:27:31	[dcl.link]/7
 # A union with a default member initializer naming a later member: the old analysis lays it out without `value`.
 src/test/cxx/run/sema2-nested-default-member-initializer.cpp:9 outer::middle::deep	size 4 dsize 4 align 4; field	0		[class.mem]/6
+# Unnamed bit-fields are not members and do not align their class (Itanium on x86-64; clang's record layouts say the same); the old analysis takes their type's alignment.
+src/test/cxx/run/class.eq-no-subobjects.cpp:33 padding_only	size 1 dsize 1 align 1; bits	0	3		[class.bit]/2
+work/testsuites/llvm/clang/test/CXX/drs/cwg18xx.cpp:565 cwg1881::C	size 1 dsize 1 align 1; bits	0	0		[class.bit]/2
+work/testsuites/llvm/clang/test/CXX/drs/cwg18xx.cpp:566 cwg1881::D	size 1 dsize 0 align 1; base	0	cwg1881::C; bits	0	0		[class.bit]/2
+work/testsuites/llvm/clang/test/SemaTemplate/temp_arg_nontype_cxx20.cpp:222 UnnamedBitfield::A	size 4 dsize 4 align 1; bits	0	32		[class.bit]/2
+src/test/cxx/sema/gram/clang-class-traits.cpp:23 ZeroBit	size 1 dsize 1 align 1; bits	0	0		[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp:11 F2	size 1 dsize 1 align 1; base	0	Em; bits	0	3		[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp:8 C2	size 1 dsize 1 align 1; bits	0	0		[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:12 L	size 1 dsize 1 align 1; base	0	E; bits	0	3		[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:13 M	size 2 dsize 0 align 1; base	0	E; bits	0	0	; field	1	e	[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:4 C	size 2 dsize 2 align 1; base	0	E; bits	0	0	; field	1	e	[class.bit]/2
+src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp:5 D	size 2 dsize 2 align 1; base	0	E; bits	0	3	; field	1	e	[class.bit]/2

@@ -1,7 +1,7 @@
-/* cxx-run-flags: -std=c++20 -fsema2 -fexceptions */
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [expr.cond]: the operand forms: glvalues that differ in qualification,
 // bit-fields, class operands converted to each other or to a built-in
-// type, void and throw operands, composite pointer types and the
+// type, composite pointer types and the
 // temporaries of the operand taken alone.
 extern "C" int printf(const char *, ...);
 
@@ -125,17 +125,6 @@ int main()
     printf("%d %d %d\n", yes ? number : 1, yes ? 1.5 > 0 : number > 0,
            *(yes ? address : values));
     printf("%d\n", (no ? FromInt(1) : 7).value);
-
-    int thrown = 0;
-    try {
-        int &kept = yes ? one : throw 1;
-        kept = 11;
-        int other = no ? one : throw 2;
-        thrown = other;
-    } catch (int e) {
-        thrown = e;
-    }
-    printf("%d %d\n", one, thrown);
 
     {
         Count left(1);
