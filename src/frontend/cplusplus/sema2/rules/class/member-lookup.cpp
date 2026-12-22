@@ -42,6 +42,61 @@ static bool hides(const ClassLookup &over, const ClassLookup &hidden)
     return over.in->virtual_base(*hidden.shared).has_value();
 }
 
+/* the type the type declaration `found` alone declares */
+static Optional<Type> designated_type(const LookupResult &found)
+{
+    auto it = found.begin();
+    if (it == found.end())
+        return none_value;
+    Declaration only = *it;
+    if (++it != found.end())
+        return none_value;
+    if (auto aliased = only.as_type_alias())
+        return aliased;
+    if (only.as_class())
+        return Type::of_class(*only.as_class());
+    if (only.as_enumeration())
+        return Type::of_enumeration(*only.as_enumeration());
+    return none_value;
+}
+
+/* [class.member.lookup]/3: "In the declaration set, using-declarations are
+   replaced by the set of designated members ... and type declarations
+   (including injected-class-names) are replaced by the types they
+   designate."  Whether the two sets, found in two classes, are one type or
+   the same static members and enumerators (a non-static member would be of
+   subobjects of two types: ambiguous, [impl.clang]) */
+static bool one_declaration_set(const LookupResult &a, const LookupResult &b)
+{
+    auto one = designated_type(a);
+    auto other = designated_type(b);
+    if (one || other)
+        return one && other && *one == *other;
+    if (any_non_static(a) || a.has_non_static_member_function())
+        return false;
+    auto x = a.begin();
+    auto y = b.begin();
+    while (x != a.end() && y != b.end() && *x == *y) {
+        ++x;
+        ++y;
+    }
+    return x == a.end() && y == b.end();
+}
+
+/* [temp.local]/4: "If all of the injected-class-names that are found refer
+   to specializations of the same class template, and if the name is used as
+   a template-name, the reference refers to the class template itself and
+   not a specialization thereof, and is not ambiguous." */
+static bool specializations_of_one_template(const LookupResult &a,
+                                            const LookupResult &b)
+{
+    if (!a.is_injected() || !b.is_injected())
+        return false;
+    auto one = a.first()->as_class()->specialization();
+    auto other = b.first()->as_class()->specialization();
+    return one && other && Declaration(one->of()) == Declaration(other->of());
+}
+
 /* [class.member.lookup]/4: "If C contains a declaration of the name f,
    the declaration set contains every declaration of f declared in C";
    /5: "Otherwise (i.e., C does not contain a declaration of f or the
@@ -85,6 +140,11 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
         if (hides(merged, from))
             continue;
         if (Declaration(*merged.in) != Declaration(*from.in)) {
+            if (one_declaration_set(merged.found, from.found)) {
+                /* (one shared subobject no more: nothing hides both) */
+                merged.shared = none_value;
+                continue;
+            }
             conflict = from;
             continue;
         }
@@ -92,6 +152,12 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
             Declaration(*merged.shared) != Declaration(*from.shared))
             merged.shared = none_value;
     }
+    /* (which use this is, the lookup is not told) */
+    if (conflict &&
+        specializations_of_one_template(merged.found, conflict->found))
+        return context.not_yet(at, "temp.local",
+                               "an injected-class-name of two "
+                               "specializations of one template");
     if (conflict) {
         Failed failed = context.ill_formed(
             at, "class.member.lookup",
