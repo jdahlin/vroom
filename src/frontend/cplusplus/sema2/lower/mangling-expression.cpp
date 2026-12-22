@@ -335,8 +335,27 @@ void Mangler::member_access(Expression object, Name name, bool arrow)
         writer.write(itanium::OperatorName::PtArrow);
     else
         writer.write(itanium::Terminal::DtMemberAccess);
+    uint32_t arguments = callee_arguments;
+    callee_arguments = 0;
     expression(base);
-    source_name(name);
+    callee_arguments = arguments;
+    base_unresolved_name(name);
+}
+
+/* [abi:expressions]: "<base-unresolved-name> ::= <simple-id>",
+   "::= on <operator-name>"; [impl.clang]: the unary operator's name of a
+   call with one argument, a member's too, else the binary one's */
+void Mangler::base_unresolved_name(Name name)
+{
+    if (!name.is_operator()) {
+        source_name(name);
+        return;
+    }
+    uint32_t operands = 2;
+    if (callee_arguments == 1)
+        operands = 1;
+    writer.write(itanium::Terminal::OnOperatorFunctionId);
+    writer.write(operator_name(name, operands));
 }
 
 /*
@@ -404,7 +423,11 @@ void Mangler::dependent(Expression e)
         break;
     case DependentForm::Call:
         writer.write(itanium::OperatorName::ClCall);
-        operands(e);
+        callee_arguments = e.operand_count() - 1;
+        for (Expression operand : e.operands()) {
+            expression(operand);
+            callee_arguments = 0;
+        }
         writer.write(itanium::Terminal::EEnd);
         return;
     case DependentForm::Construct:
@@ -693,14 +716,14 @@ void Mangler::expression(Expression e)
     case ExpressionKind::UnresolvedName: {
         Scope region = e.unresolved_scope();
         written_scope(region, e.written_qualifier());
-        source_name(e.unresolved_name());
+        base_unresolved_name(e.unresolved_name());
         if (auto specified = e.type().as_dependent_specialization())
             written_args(context.specialization(*specified));
         return;
     }
     case ExpressionKind::DependentScopeName:
         unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
-        source_name(e.unresolved_name());
+        base_unresolved_name(e.unresolved_name());
         return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());

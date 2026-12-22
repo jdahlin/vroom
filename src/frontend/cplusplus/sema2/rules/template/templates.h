@@ -131,6 +131,8 @@ class TemplateRules
     explicit TemplateRules(Context &context) : context(context)
     {
     }
+    /* where the call is, for a note */
+    Optional<Location> called_at;
     /* [temp.deduct.call]: the specialization of the function template
        `of` a call of `arguments` names, its arguments deduced and
        substituted into its declaration (none: deduction or substitution
@@ -138,6 +140,12 @@ class TemplateRules
     Analysed<Optional<Function>>
     call_candidate(Template of, const ScratchFrame<Expression> &arguments,
                    CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.deduct.conv]: the specialization of the conversion function
+       template `of` that converts to `to` */
+    Analysed<Optional<Function>> conversion_candidate(Template of, Type to);
+    /* [temp.deduct.partial]/3.2: `a` is more specialized than `b`, two
+       conversion function templates, compared by their return types */
+    bool more_specialized_conversion(Template a, Template b);
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
        arguments deduced from the declaration's types (none: no match) */
@@ -281,6 +289,8 @@ class TemplateRules
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
        of `count` arguments */
+    bool type_as_specialized(Type argument, Type p,
+                             ScratchFrame<Deduced> &deduced);
     bool at_least_as_specialized(Template a, Template b, uint32_t count,
                                  bool reversed = false);
     /* [temp.func.order]/3: the types ordering compares, a member's object
@@ -423,6 +433,9 @@ class TemplateRules
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
+    /* [temp.deduct.partial]/3.2: the return type of the conversion function
+       template `a` is at least as specialized as `b`'s */
+    bool conversion_as_specialized(Template a, Template b);
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
@@ -475,8 +488,6 @@ class TemplateRules
                       bool array_bound, ScratchFrame<Deduced> &deduced);
     bool deduce_specialization(Specialization pattern, Type argument,
                                ScratchFrame<Deduced> &deduced);
-    bool order_parameter(Type parameter, Type argument,
-                         ScratchFrame<Deduced> &deduced);
     bool deduce_from_overloads(Type parameter, Expression set,
                                ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */

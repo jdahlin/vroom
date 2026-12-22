@@ -59,7 +59,9 @@ Checked atomic_constraints_bool(Context &context, Expression e)
             return checked;
         return atomic_constraints_bool(context, parts->right);
     }
-    if (e.is_type_dependent())
+    /* ([impl.clang]: a dependent variable template-id's type is the
+       specialization's) */
+    if (e.is_type_dependent() || e.kind() == ExpressionKind::VariableTemplateId)
         return done;
     Type type = e.type().unqualified();
     if (type == Type::fundamental(FundamentalType::Bool))
@@ -86,8 +88,15 @@ TemplateRules::concept_satisfied(Template concept_,
         return Failed{Failure::Diagnosed};
     /* (the substitution copies `arguments` before it evaluates anything,
        so a scratch frame's span is read while it is valid) */
-    return constraint_satisfied(*pattern->as_variable()->initializer(),
-                                concept_, arguments, at);
+    uint32_t errors = context.errors();
+    auto result = constraint_satisfied(*pattern->as_variable()->initializer(),
+                                       concept_, arguments, at);
+    if (!result && context.errors() != errors)
+        context.note(at,
+                     "while checking the satisfaction of concept '{}' "
+                     "requested here",
+                     Declaration(concept_));
+    return result;
 }
 
 Analysed<bool> TemplateRules::satisfies(Function f, Location at)
@@ -209,6 +218,8 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     auto value = initialization.pointer_value(**substituted);
     if (!value)
         return value.failure();
+    /* (an error here is no substitution failure, [temp.deduct]/8) */
+    Diagnostics::Reported reported(context);
     Type type = value->type().unqualified();
     if (!(type == Type::fundamental(FundamentalType::Bool)))
         return context.ill_formed(constraint.where(), "temp.constr.atomic",

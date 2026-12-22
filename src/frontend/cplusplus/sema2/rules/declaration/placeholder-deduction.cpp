@@ -183,6 +183,9 @@ static Type replaced(Context &context, Location at, Type p, Type u)
         Type element = replaced(context, at, array->element(), u);
         if (array->has_bound())
             return context.array_of(element, array->bound());
+        if (array->has_dependent_bound())
+            return context.dependent_array_of(
+                element, context.expression(array->dependent_bound()));
         return context.array_of(element, none_value);
     }
     if (auto member = p.as_member_pointer())

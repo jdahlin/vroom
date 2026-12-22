@@ -59,6 +59,10 @@ class OverloadResolution
     {
         built_in_types = types;
     }
+    Location where() const
+    {
+        return at;
+    }
     bool has_candidates() const
     {
         return !candidates.empty();
@@ -110,6 +114,9 @@ class OverloadResolution
         return *selected;
     }
 
+    /* the function template `f` is a specialization of, if it is one */
+    static Optional<Template> template_of(Function f);
+
   private:
     Analysed<Optional<Function>>
     choose(ScratchFrame<ConversionSequence> &sequences);
@@ -148,7 +155,6 @@ class OverloadResolution
                             const ScratchFrame<ConversionSequence> &sequences);
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
-    static Optional<Template> template_of(Function f);
     int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,

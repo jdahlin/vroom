@@ -29,6 +29,10 @@ class ConstraintOrder
     /* ... of two functions that are no templates, by their trailing
        requires-clauses */
     bool more_constrained(Function a, Function b);
+    /* [over.match.best]/2.6 of non-template functions "with the same
+       parameter-type-lists": negative when `a` is the better, 0 for
+       neither */
+    int compare(Function a, Function b);
     /* the one of `functions` more constrained than each other; none when
        there is no such one */
     Optional<Function> most_constrained(CheckedSpan<const Function> functions);

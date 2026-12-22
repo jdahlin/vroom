@@ -140,6 +140,10 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
             return called.failure();
         if (*called)
             return **called;
+        if (Checked converted =
+                built_in_converted(at, binary_token(op), left, right);
+            !converted)
+            return converted.failure();
         if (left.type().as_class() || right.type().as_class())
             return invalid_operands(at, left, right);
     }
@@ -374,13 +378,32 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression left,
                                                        Expression right)
 {
-    /* (an index of class type needs a conversion function to a built-in
-       candidate's type, [over.built]/14) */
-    if (left.type().as_class())
-        return object_subscript(at, left, right);
-    if (right.type().as_class())
-        return context.ill_formed(at, "expr.sub",
-                                  "array subscript is not an integer");
+    if (left.type().as_class() || right.type().as_class()) {
+        if (left.type().as_class() && !has_conversions(left) &&
+            !has_conversions(right))
+            return object_subscript(at, left, right);
+        if (left.type().as_class()) {
+            auto called = overloaded_operator(
+                at, PreprocessingOpOrPunc::LeftBracket, left, right);
+            if (!called)
+                return called.failure();
+            if (*called)
+                return **called;
+        }
+        /* [over.built]/14: a conversion function's pointer or index */
+        if (Checked converted = built_in_converted(
+                at, PreprocessingOpOrPunc::LeftBracket, left, right);
+            !converted)
+            return converted.failure();
+        /* (clang's words) */
+        if (left.type().as_class())
+            return context.ill_formed(
+                at, "over.sub",
+                "type '{}' does not provide a subscript operator", left.type());
+        if (right.type().as_class())
+            return context.ill_formed(at, "expr.sub",
+                                      "array subscript is not an integer");
+    }
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)

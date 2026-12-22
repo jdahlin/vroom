@@ -235,7 +235,8 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
             return made.symbol;
     /* ([abi:mangling.named]: an unnamed member class's <unnamed-type-name>
        is not written yet) */
-    if (c.name() == Name(0)) {
+    if (c.name() == Name(0) &&
+        !(c.scope().owner() && c.scope().owner()->as_class())) {
         refuse(c.where(), "abi:mangling.named",
                "the name of an unnamed class's member");
         return back_end.inline_function("", 0);
@@ -433,10 +434,13 @@ void Lowering::function(Function f, Optional<Symbol> as)
         /* [abi:rtti-layout]: with this one come the type_infos of the
            fundamental types */
         size_t length = 0;
-        const char *name = context.spelling(Declaration(*of).name(), &length);
+        Name of_class = Declaration(*of).name();
+        const char *name = "";
+        if (key && *key == f && !(of_class == Name(0)))
+            name = context.spelling(of_class, &length);
         static constexpr auto fundamental =
             std::to_array("__fundamental_type_info");
-        if (key && *key == f && length == fundamental.size() - 1 &&
+        if (length == fundamental.size() - 1 &&
             memcmp(name, fundamental.data(), length) == 0)
             refuse(f.where(), "abi:rtti-layout",
                    "the run-time library's fundamental type_info objects");
@@ -465,6 +469,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    if (auto scalar = scalar_of(returns))
+        if (*scalar == Scalar::I32 || *scalar == Scalar::U32)
+            back_end.returns_int32(symbol);
     finish_body(f.where(), symbol, built, b);
     /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
     bool where_used =
@@ -953,8 +960,9 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 {
     OwnedArray<DataMember> members;
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member();
-            member && c.key() != ClassKey::Union)
+        if (auto member = d.as_data_member(); member &&
+                                              c.key() != ClassKey::Union &&
+                                              !member->is_anonymous_union())
             members.append(*member);
     for (DataMember member : std::views::reverse(members)) {
         destroy(member.type(), element_address(at, member.offset(), b), b);
@@ -1094,11 +1102,21 @@ void Lowering::initialize_subobjects(Class c, Value at,
     }
     /* [class.cdtor]/4: after the bases, before the members */
     store_vtable_pointers(c, at, vtt_value, b);
+    initialize_members(c, at, constructor, b);
+    this_value = outer;
+}
+
+/* the non-static data members of `c`, those of an anonymous union or struct
+   as `c`'s own ([class.union.anon]/1) */
+void Lowering::initialize_members(Class c, Value at,
+                                  Optional<Function> constructor,
+                                  FunctionBuilder &b)
+{
     /* /9.1, /9.2: of a union's variant members, the one a mem-initializer
        designates, else the one with a default member initializer; the
        others are not initialized */
     bool union_ = c.key() == ClassKey::Union;
-    bool designated = constructor && constructor->initializer_count() != 0;
+    bool designated = constructor && constructor->initializes_member_of(c);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -1110,6 +1128,15 @@ void Lowering::initialize_subobjects(Class c, Value at,
         Optional<Expression> initializer;
         if (constructor)
             initializer = constructor->member_initializer(*member);
+        if (auto inner = member->anonymous_class(); inner && !initializer) {
+            bool chosen =
+                !union_ || (!designated && member->has_variant_initializer());
+            if (union_ && designated)
+                chosen = constructor->initializes_member_of(*inner);
+            if (chosen)
+                initialize_members(*inner, place, constructor, b);
+            continue;
+        }
         if (!initializer && !(union_ && designated)) {
             initializer = member->default_initializer();
             if (member->initializer_instantiation() == Instantiation::Used)
@@ -1120,13 +1147,18 @@ void Lowering::initialize_subobjects(Class c, Value at,
             continue;
         /* [intro.execution]/5: each initializer a full-expression */
         uint32_t mark = live.size();
+        /* [expr.prim.this]/3: `this` in a default member initializer is of
+           the class the member is of, an anonymous one too */
+        Optional<Value> constructed = this_value;
+        if (initializer == member->default_initializer())
+            this_value = at;
         if (initializer)
             initialize_member(*member, *initializer, place, false, b);
         else
             default_initialize(type, place, b);
+        this_value = constructed;
         end_full_expression(mark, b);
     }
-    this_value = outer;
 }
 
 /* [ext:clang_vla]: a local array of a run-time bound, its bound evaluated

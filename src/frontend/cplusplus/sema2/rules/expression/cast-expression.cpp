@@ -118,7 +118,12 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
 {
     /* [temp.dep.expr]/3: a cast to a dependent type, or of a
        type-dependent operand, is made at instantiation */
-    if (to.is_dependent() || operand.is_type_dependent()) {
+    /* ([temp.dep]/3: a dependent base may have the conversion function) */
+    auto from_class = operand.type().as_class();
+    bool unknown_bases = from_class && from_class->is_pattern() &&
+                         from_class->dependent_base_count() != 0 &&
+                         !to.is_void() && !to.as_reference();
+    if (to.is_dependent() || operand.is_type_dependent() || unknown_bases) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
@@ -168,8 +173,20 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (operand.type().as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast from a class type");
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        auto converted = initialization.converted_if_viable(to, operand);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "cannot convert '{}' to '{}' without a "
+                                      "conversion operator",
+                                      operand.type(), to);
+        return **converted;
     }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(operand);

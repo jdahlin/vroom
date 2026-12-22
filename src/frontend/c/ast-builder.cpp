@@ -420,6 +420,12 @@ void ast_builder_symbol_destructor(cc::Context *c, uint32_t s)
     ast_builder_attributes(c, s)->destructor = 1;
 }
 
+void ast_builder_symbol_retype(cc::Context *c, uint32_t s,
+                               cc::AstQualifiedType type)
+{
+    c->syms[s].ty = type;
+}
+
 void ast_builder_symbol_priority(cc::Context *c, uint32_t s, uint32_t priority)
 {
     ast_builder_attributes(c, s)->prio = static_cast<uint16_t>(priority);

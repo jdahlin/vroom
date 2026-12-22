@@ -1105,6 +1105,7 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
         context.explicitly_instantiated_at.value_or(pattern.where());
     context.explicitly_instantiated_at = none_value;
     ImmediateAccess immediate(context);
+    Diagnostics::Reported reported(context);
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
                                "an instantiation nested deeper than the "
@@ -1416,6 +1417,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 not_abstract(context, at, *type, AbstractUse::DataMember);
             !checked)
             return checked;
+        if (Checked checked = DeclarationRules(context).no_reference_in_union(
+                made, at, member.name(), *type);
+            !checked)
+            return checked;
         DataMember declared = context.declare_data_member(
             at, member.name(), *type, data->is_mutable());
         if (data->bit_width())
@@ -1424,6 +1429,16 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
+        if (data->anonymous_class()) {
+            type->as_class()->become_anonymous(context, declared);
+            if (Checked bound = DeclarationRules(context).bind_anonymous(
+                    *type->as_class(), "union");
+                !bound)
+                return bound;
+            DeclarationRules(context).names_accessed(*type->as_class(),
+                                                     member.member_access(),
+                                                     member.access_written());
+        }
         return instantiate_alignment(substitution, member, declared, *type);
     }
     if (auto function = member.as_function()) {

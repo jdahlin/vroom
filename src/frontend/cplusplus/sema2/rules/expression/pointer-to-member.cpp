@@ -140,7 +140,7 @@ ExpressionRules::member_address(Location at, Location name,
         return known.failure();
     if (function->parameters().exception_state() != ExceptionState::Known)
         return exception_unknown(name, *function);
-    if (Checked defined = templates.define(*function); !defined)
+    if (Checked defined = templates.use(*function, at); !defined)
         return defined.failure();
     return Optional<Expression>(pointer_to(at, *function));
 }
@@ -151,7 +151,7 @@ ExpressionRules::member_address(Location at, Location name,
    C::m.": C the class m is a member of, not the one the qualifier names */
 Expression ExpressionRules::pointer_to(Location at, Declaration member)
 {
-    Class c = *member.scope().owner()->as_class();
+    Class c = member.scope().owner()->as_class()->enclosing_named();
     Optional<Type> type;
     if (auto data = member.as_data_member())
         type = data->type();
@@ -205,6 +205,10 @@ Analysed<Expression> ExpressionRules::member_pointer_values(Location at,
             return called.failure();
         if (*called)
             return **called;
+        if (Checked converted = built_in_converted(
+                at, PreprocessingOpOrPunc::ArrowStar, left, right);
+            !converted)
+            return converted.failure();
     }
     InitializationRules initialization(context);
     if (right.type().as_class())

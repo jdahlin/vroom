@@ -216,6 +216,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
             return initializer_list_object(*c, *element, list);
         /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization
            is performed ([dcl.init.aggr])." */
+        if (entity.kind == InitializedEntity::Kind::Temporary)
+            if (Checked checked = object_made(entity_place(list), *c); !checked)
+                return checked.failure();
         ListCursor cursor{.list = list};
         return aggregate_class(*c, cursor, false);
     }
@@ -400,6 +403,9 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
         if (!checked)
             return checked.failure();
     }
+    /* (/7: of a class, the conversion of what its conversion function
+       yields) */
+    Restore<bool> listed(narrowing_checked, true);
     return copy_initialize(destination, value);
 }
 

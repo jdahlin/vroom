@@ -195,10 +195,16 @@ void Context::default_member_initializer(DataMember member,
     Storage::DeclarationRecord &d = storage.declarations[member.index()];
     storage.variables[d.detail.variable_record()].initializer =
         initializer.index();
-    storage
-        .classes[storage.declarations[member.scope().owner()->index()]
-                     .detail.class_record()]
-        .nontrivial_default_constructor = true;
+    /* [class.default.ctor]/3.3, and /3.4 of each class an anonymous union
+       or struct with the member is in */
+    Class enclosing = *member.scope().owner()->as_class();
+    get_record(enclosing).nontrivial_default_constructor = true;
+    for (auto holder = enclosing.anonymous_object();
+         holder && holder->as_data_member();
+         holder = enclosing.anonymous_object()) {
+        enclosing = *holder->scope().owner()->as_class();
+        get_record(enclosing).nontrivial_default_constructor = true;
+    }
     for (PendingInvocation &pending : pending_invocations)
         if (!pending.member)
             pending.member = member.index();

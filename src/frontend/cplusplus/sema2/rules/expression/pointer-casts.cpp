@@ -16,6 +16,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -349,6 +350,7 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
 {
     Type referred = to.referred();
     Type from = operand.type();
+    Expression given = operand;
     bool by_static = cast_by_static(kinds);
     bool by_const = cast_by_const(kinds);
     bool by_reinterpret = cast_by_reinterpret(kinds);
@@ -379,6 +381,18 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
         if (!by_reinterpret || operand.is_prvalue())
             return no_reference_cast(at, kinds, operand, to);
         return glvalue_cast(at, to, operand, ConversionKind::Pointer, kinds);
+    }
+    if (by_static && !same && has_conversions(given)) {
+        auto relation = class_relation(at, from, referred);
+        if (!relation)
+            return relation.failure();
+        if (*relation == ClassRelation::None) {
+            auto converted = reference_conversion(at, to, given, kinds);
+            if (!converted)
+                return converted.failure();
+            if (*converted)
+                return **converted;
+        }
     }
     bool rvalue = operand.category() != ValueCategory::Lvalue;
     /* (a scalar's or an array's temporary: the initialization's) */
@@ -480,6 +494,35 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
         casts_away_constness(pointer_type(from), pointer_type(referred)))
         return casts_away(at, kinds, from, to.type());
     return glvalue_cast(at, to, operand, ConversionKind::Pointer, kinds);
+}
+
+/* [expr.static.cast]/4: `operand`, of a class, by a conversion function to
+   the reference type `to`, or to a value its temporary holds
+   ([over.match.ref], [dcl.init.ref]/5.4.1); none: only another cast of
+   `kinds` is left */
+Analysed<Optional<Expression>>
+ExpressionRules::reference_conversion(Location at, ReferenceType to,
+                                      Expression operand, WrittenCast kinds)
+{
+    auto chosen = UserConversionRules(context, true).to_reference(operand, to);
+    if (!chosen)
+        return chosen.failure();
+    CvQualifiers cv = to.referred().qualifiers();
+    if (!chosen->function && !chosen->ambiguous) {
+        if (to.is_lvalue() && (!cv.const_ || cv.volatile_))
+            return Optional<Expression>();
+        if (kinds != WrittenCast::Static)
+            return context.not_yet(at, "expr.static.cast",
+                                   "a cast to a reference to a converted "
+                                   "object's temporary");
+    }
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary, .place = at});
+    initialization.direct = true;
+    auto bound = initialization.bind_reference(to, operand);
+    if (!bound)
+        return bound.failure();
+    return Optional<Expression>(*bound);
 }
 
 Type ExpressionRules::pointer_type(Type pointee)

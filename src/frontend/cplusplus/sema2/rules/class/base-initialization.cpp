@@ -183,6 +183,40 @@ static bool same_subobject(Declaration a, Declaration b)
     return a == b;
 }
 
+/* the member of the union `of` that `member` is, or is in by way of
+   anonymous unions and structs; none when it is in no other such way */
+static Optional<Declaration> variant_of(Class of, Declaration member)
+{
+    Optional<Declaration> at = member;
+    while (at && at->as_data_member()) {
+        Class in = *at->scope().owner()->as_class();
+        if (in == of)
+            return at;
+        at = in.anonymous_object();
+    }
+    return none_value;
+}
+
+/* [class.base.init]/13: "An attempt to initialize more than one non-static
+   data member of a union renders the program ill-formed.": the member
+   `target` and one before it are of one union */
+static bool exclusive_variants(const OwnedArray<Declaration> &initialized,
+                               Declaration target)
+{
+    Optional<Declaration> at = target;
+    while (at && at->as_data_member()) {
+        Class in = *at->scope().owner()->as_class();
+        if (in.key() == ClassKey::Union)
+            for (Declaration earlier : initialized) {
+                auto variant = variant_of(in, earlier);
+                if (variant && !(*variant == *at))
+                    return true;
+            }
+        at = in.anonymous_object();
+    }
+    return false;
+}
+
 Checked DeclarationRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
@@ -214,6 +248,9 @@ Checked DeclarationRules::mem_initializer(
                                       "base '{}'",
                                       *target);
         }
+    if (exclusive_variants(initialized, *target))
+        return context.ill_formed(parts.id, "class.base.init",
+                                  "initializing multiple members of union");
     Type type = Type::fundamental(FundamentalType::Void);
     if (auto member = target->as_data_member())
         type = member->type();

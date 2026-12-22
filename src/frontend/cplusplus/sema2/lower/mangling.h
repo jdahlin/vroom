@@ -163,8 +163,11 @@ class Mangler
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
-    itanium::OperatorName operator_name(Function f);
+    itanium::OperatorName operator_name(Name name, uint32_t operands);
     void source_name(Name identifier);
+    void base_unresolved_name(Name name);
+    /* how many arguments the dependent call has whose callee is written */
+    uint32_t callee_arguments = 0;
     /* a DependentName's qualifier as a <prefix>: a template parameter, a
        dependent template-id, or another DependentName's parts */
     void nested_prefix(Type qualifier);

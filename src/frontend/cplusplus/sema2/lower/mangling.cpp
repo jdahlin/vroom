@@ -282,9 +282,10 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, of);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    /* [abi:mangling-type]: a constructor template's specialization
-       encodes no return type */
-    if (!pattern.is_constructor())
+    /* [abi:mangle.function-type]: "The exceptions mentioned in (1) and (2)
+       above, for which the return type is never included, are":
+       "Constructors.", conversion operator functions */
+    if (!pattern.is_constructor() && !pattern.name().is_conversion())
         type(pattern.declared_return_type());
     {
         Restore<bool> parameters(in_parameters, true);
@@ -904,6 +905,23 @@ bool Mangler::is_std(Declaration entity) const
     return length == 3 && !memcmp(spelled, "std", 3);
 }
 
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
+}
+
 /*
  * [abi:mangle.name]:
  *
@@ -967,7 +985,17 @@ void Mangler::unqualified_name(Declaration entity)
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
-        writer.write(operator_name(*entity.as_function()));
+        Function f = *entity.as_function();
+        uint32_t operands = f.parameters().size();
+        if (f.member_of() && !f.is_static_member())
+            operands++;
+        writer.write(operator_name(f.name(), operands));
+        return;
+    }
+    /* "::= cv <type>  # (cast)", the type converted to */
+    if (entity.name().is_conversion()) {
+        writer.write(itanium::Terminal::CvCast);
+        type(entity.as_function()->declared_return_type());
         return;
     }
     /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
@@ -990,13 +1018,28 @@ void Mangler::unqualified_name(Declaration entity)
         }
     }
     /* [impl.clang]: L for one declared so, not for a member of an unnamed
-       namespace (nor one without a source-name) */
+       namespace, an anonymous union's variable nor one without a
+       source-name */
     bool internal = entity.declared_internal();
     if (auto t = entity.as_template())
         if (auto pattern = t->pattern())
             internal = pattern->declared_internal();
-    if (internal && !entity.scope().in_unnamed_namespace())
+    bool plain = !(entity.as_variable() && entity.name() == Name(0));
+    if (internal && plain && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
+    /* [impl.clang]: an anonymous union variable has its first named member's
+       name */
+    if (auto variable = entity.as_variable();
+        variable && entity.name() == Name(0)) {
+        auto union_ = variable->type().as_class();
+        Optional<Name> first;
+        if (union_ && union_->anonymous_object())
+            first = first_member_name(*union_);
+        if (first) {
+            source_name(*first);
+            return;
+        }
+    }
     if (entity.name() == Name(0)) {
         context.not_yet(entity.where(), "abi:mangling-unnamed",
                         "an unnamed class or enumeration in a mangled name");
@@ -1040,7 +1083,7 @@ void Mangler::unnamed_type_name(Declaration entity)
    operators.inc of its operator and operand count (the object operand of
    a non-static member function counted); () and [] by their first
    token */
-itanium::OperatorName Mangler::operator_name(Function f)
+itanium::OperatorName Mangler::operator_name(Name name, uint32_t operands)
 {
     struct Row {
         itanium::OperatorName name;
@@ -1054,10 +1097,7 @@ itanium::OperatorName Mangler::operator_name(Function f)
 #include "frontend/itanium/operators.inc"
 #undef ITANIUM_OPERATOR
     });
-    uint32_t operands = f.parameters().size();
-    if (f.member_of() && !f.is_static_member())
-        operands++;
-    PreprocessingOpOrPunc token = f.name().operator_token();
+    PreprocessingOpOrPunc token = name.operator_token();
     Optional<itanium::OperatorName> any;
     for (const Row &row : rows) {
         if (row.token != token)

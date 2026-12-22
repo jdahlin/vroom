@@ -67,6 +67,8 @@ struct DeletedBecause {
     Optional<Class> class_;
 };
 
+Class variant_class(Class c);
+
 class SpecialMemberRules
 {
   public:

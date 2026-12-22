@@ -99,8 +99,22 @@ static const char *destructor_fault(Context &context, Class inner)
     return "an inaccessible";
 }
 
+/* [class.union.anon]/4: the class whose variant members those of `c` are:
+   of an anonymous union, the one it is in */
+Class variant_class(Class c)
+{
+    while (c.key() == ClassKey::Union) {
+        auto object = c.anonymous_object();
+        if (!object || !object->as_data_member())
+            break;
+        c = *object->scope().owner()->as_class();
+    }
+    return c;
+}
+
 void SpecialMemberRules::deleted_destructor_because(Class c)
 {
+    Declaration of(variant_class(c));
     auto declared = c.destructor();
     if (declared && declared->is_deleted()) {
         context.note(declared->where(),
@@ -117,7 +131,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
             context.note(base.where,
                          "destructor of '{}' is implicitly deleted because "
                          "base class '{}' has {} destructor",
-                         Declaration(c), Declaration(base.base),
+                         of, Declaration(base.base),
                          destructor_fault(context, base.base));
             deleted_subobject_destructor(base.base);
             return;
@@ -129,11 +143,16 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
             inner = element_type(member->type()).as_class();
         if (!inner)
             continue;
+        if (member->is_anonymous_union() &&
+            !is_destructible(c, *inner, false)) {
+            deleted_destructor_because(*inner);
+            return;
+        }
         if (c.key() == ClassKey::Union && inner->has_nontrivial_destructor()) {
             context.note(member->where(),
                          "destructor of '{}' is implicitly deleted because "
                          "variant field '{}' has a non-trivial destructor",
-                         Declaration(c), member->name());
+                         of, FieldName{*member});
             return;
         }
         if (is_destructible(c, *inner, false))
@@ -141,8 +160,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
         context.note(member->where(),
                      "destructor of '{}' is implicitly deleted because field "
                      "'{}' has {} destructor",
-                     Declaration(c), member->name(),
-                     destructor_fault(context, *inner));
+                     of, FieldName{*member}, destructor_fault(context, *inner));
         deleted_subobject_destructor(*inner);
         return;
     }
@@ -231,7 +249,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
             if (!first)
                 first = member;
             initialized_variant =
-                initialized_variant || member->default_initializer();
+                initialized_variant || member->has_variant_initializer();
             auto inner = element_type(member->type()).as_class();
             if (inner && !unusable)
                 if (auto reason = default_initialization(
@@ -243,6 +261,13 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
             if (inner && !nontrivial &&
                 !inner->has_trivial_default_constructor())
                 nontrivial = member;
+            continue;
+        }
+        /* [class.union.anon]/1: its members are the class's */
+        if (auto inner = member->anonymous_class()) {
+            if (auto missing =
+                    uninitialized_subobject(*inner, initialized, implicit))
+                return missing;
             continue;
         }
         uint32_t named = 0;
@@ -304,7 +329,7 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
                      "default constructor of '{}' is implicitly deleted "
                      "because variant field '{}' has a non-trivial default "
                      "constructor",
-                     of, s.member->name());
+                     of, FieldName{*s.member});
     else if (s.base)
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
@@ -315,18 +340,18 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
                      "default constructor of '{}' is implicitly deleted "
                      "because field '{}' of reference type '{}' would not "
                      "be initialized",
-                     of, s.member->name(), s.member->type());
+                     of, FieldName{*s.member}, s.member->type());
     else if (why->reason == Reason::Const)
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
                      "because field '{}' of const-qualified type '{}' would "
                      "not be initialized",
-                     of, s.member->name(), s.member->type());
+                     of, FieldName{*s.member}, s.member->type());
     else
         context.note(at,
                      "default constructor of '{}' is implicitly deleted "
                      "because field '{}' has {}",
-                     of, s.member->name(), has);
+                     of, FieldName{*s.member}, has);
     if (why->reason == Reason::Destructor)
         deleted_subobject_destructor(*why->class_);
     if (why->reason == Reason::Deleted) {
@@ -357,10 +382,11 @@ SpecialMemberRules::must_initialize(Location at, Class of,
         const char *kind = "const";
         if (missing.reason == Reason::Reference)
             kind = "reference";
-        failed = context.ill_formed(at, "class.base.init",
-                                    "constructor for '{}' must explicitly "
-                                    "initialize the {} member '{}'",
-                                    Declaration(of), kind, s.member->name());
+        failed =
+            context.ill_formed(at, "class.base.init",
+                               "constructor for '{}' must explicitly "
+                               "initialize the {} member '{}'",
+                               Declaration(of), kind, FieldName{*s.member});
         context.note(s.member->where(), "declared here");
         return failed;
     }
@@ -376,7 +402,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
                 at, "class.base.init",
                 "constructor for '{}' must explicitly initialize the member "
                 "'{}' which does not have a default constructor",
-                Declaration(of), s.member->name());
+                Declaration(of), FieldName{*s.member});
             context.note(s.member->where(), "member is declared here");
         }
         context.note(missing.class_->where(), "'{}' declared here",
@@ -393,7 +419,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
         if (s.member)
             context.note(s.member->where(),
                          "default constructed field '{}' declared here",
-                         s.member->name());
+                         FieldName{*s.member});
         context.note(selected.where(),
                      "'{}' has been explicitly marked deleted here",
                      selected.name());

@@ -347,50 +347,61 @@ bool Evaluator::default_members(ConstantAddress place, Class c,
     }
     if (c.is_polymorphic())
         set_virtual_tables(place, c, c, 0);
+    return initialize_members(place, c, constructor, at);
+}
+
+/* the non-static data members of `c`, those of an anonymous union or struct
+   as `c`'s own ([class.union.anon]/1) */
+bool Evaluator::initialize_members(ConstantAddress place, Class c,
+                                   Optional<Function> constructor,
+                                   Expression at)
+{
     bool union_ = c.key() == ClassKey::Union;
     /* (/9.1: of a union, the member a mem-initializer names, else the one
        with a default member initializer) */
-    Optional<DataMember> chosen;
-    Optional<Expression> given;
+    bool designated = constructor && constructor->initializes_member_of(c);
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         Optional<Expression> initializer;
-        if (written)
+        if (constructor)
             initializer = constructor->member_initializer(d);
-        bool named = static_cast<bool>(initializer);
         if (!initializer &&
             member->initializer_instantiation() == Instantiation::Used) {
             (void)unsupported(at.where(), "temp.inst",
                               "a default member initializer not instantiated");
             return false;
         }
-        if (!initializer)
-            initializer = member->default_initializer();
-        if (union_) {
-            if (named || (initializer && !given)) {
-                chosen = member;
-                given = initializer;
-            }
-            if (named)
-                break;
+        auto inner = member->anonymous_class();
+        bool chosen = !union_ || initializer ||
+                      (!designated && member->has_variant_initializer());
+        if (union_ && designated && inner)
+            chosen = chosen || constructor->initializes_member_of(*inner);
+        if (!chosen)
             continue;
-        }
+        if (union_)
+            activate(place, c, d);
+        if (!initializer && !(union_ && designated && !inner))
+            initializer = member->default_initializer();
+        ConstantAddress there =
+            place.moved(static_cast<uint32_t>(member->offset()));
+        /* [expr.prim.this]/3: `this` in a default member initializer is of
+           the class the member is of, an anonymous one too */
+        Restore<ConstantAddress> constructed(frame.object);
+        if (initializer == member->default_initializer())
+            frame.object = place;
         bool made = false;
         if (initializer)
             made = initialize_member(place, *member, *initializer, false);
+        else if (inner)
+            made = initialize_members(there, *inner, constructor, at);
         else
-            made = default_initialize(
-                place.moved(static_cast<uint32_t>(member->offset())),
-                member->type(), at);
+            made = default_initialize(there, member->type(), at);
         if (!made)
             return false;
     }
-    if (!chosen)
-        return true;
-    activate(place, c, *chosen);
-    return initialize_member(place, *chosen, *given, false);
+    return true;
 }
 
 /* [class.copy.ctor]/14, [class.copy.assign]/12: `to` given the value of

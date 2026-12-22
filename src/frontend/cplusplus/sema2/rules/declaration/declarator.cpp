@@ -60,6 +60,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (OperatorFunctionId op = syntax::operator_declarator_id(written);
         op && syntax::operator_function_operator(op))
         identifier = op;
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(written))
+        identifier = conversion;
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -144,6 +147,11 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
+    DiagnosticText written;
+    context.format(written, "{}", name);
+    if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
+        if (auto type = conversion_type(conversion))
+            context.format(written, " {}", *type);
     const char *what = "declaration";
     if (definition)
         what = "definition";
@@ -153,16 +161,16 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
         return context.ill_formed(id, "dcl.meaning",
                                   "out-of-line {} of '{}' does not match any "
                                   "declaration in '{}'",
-                                  what, name, *owner);
+                                  what, written.text(), *owner);
     if (auto owner = here.owner())
         return context.ill_formed(id, "dcl.meaning",
                                   "out-of-line {} of '{}' does not match any "
                                   "declaration in namespace '{}'",
-                                  what, name, *owner);
+                                  what, written.text(), *owner);
     return context.ill_formed(id, "dcl.meaning",
                               "out-of-line {} of '{}' does not match any "
                               "declaration in the global namespace",
-                              what, name);
+                              what, written.text());
 }
 
 Analysed<DeclaratorMeaning>
@@ -559,9 +567,13 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
-       of a class, a conversion function's, not in the model yet */
-    if (value->type().as_class())
-        return context.not_yet(bound, "conv", "an array bound of class type");
+       of a class, what its conversion function yields */
+    if (value->type().as_class()) {
+        value = InitializationRules(context).conversion_result(
+            Type::fundamental(context.size_type()), *value);
+        if (!value)
+            return value.failure();
+    }
     if (!value->type().is_integral() &&
         (!value->type().is_enumeration() ||
          value->type().is_scoped_enumeration())) {
@@ -779,6 +791,7 @@ bool DeclarationRules::declares_function(SyntaxElement d1)
     }
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
+           syntax::conversion_declarator_id(d1) ||
            (reads_template_id() && !d1.is_token() &&
             d1.kind() == SyntaxKind::SimpleTemplateId);
 }
@@ -851,10 +864,23 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
             return context.not_yet(op, "over.oper", "this operator function");
         id = op;
     }
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(d1)) {
+        auto type = conversion_type(conversion);
+        if (type)
+            type = conversion_function(conversion, *type, parameters);
+        if (!type) {
+            context.drop_parameters(parameters);
+            return type.failure();
+        }
+        id = conversion;
+        specified = *type;
+    }
     bool template_id = reads_template_id() && id && !id.is_token() &&
                        id.kind() == SyntaxKind::SimpleTemplateId;
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
-                !syntax::operator_declarator_id(id) && !template_id)) {
+                !syntax::operator_declarator_id(id) &&
+                !syntax::conversion_declarator_id(id) && !template_id)) {
         auto function = function_type(whole, specified, parameters);
         context.drop_parameters(parameters);
         if (!function)
@@ -902,6 +928,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                "a trailing-return-type of a declarator other "
                                "than a function's");
     SyntaxElement d1 = syntax::declarator_before_parameters(function);
+    /* [class.conv.fct]/1: "The type of the conversion function ([dcl.fct]) is
+       "function taking no parameter returning conversion-type-id"." */
+    if (syntax::conversion_declarator_id(d1))
+        return context.ill_formed(written.trailing_return_type(),
+                                  "class.conv.fct",
+                                  "cannot specify any part of a return type "
+                                  "in the declaration of a conversion "
+                                  "function");
     auto parameters = parameters_and_qualifiers(
         function.parameters_and_qualifiers(), declares_function(d1), effects);
     if (!parameters)

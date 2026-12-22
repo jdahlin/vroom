@@ -105,7 +105,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                 AttributeSubject::Function);
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    if (!names_typeless(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
                                "decl-specifiers that declares no "
@@ -356,7 +356,8 @@ Checked DeclarationRules::subobject_destructors(Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && !member->is_anonymous_union())
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);
