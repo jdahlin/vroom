@@ -95,7 +95,7 @@ alias-concept-argument-member-definition	not-yet	temp.names
 alias-declaration-vector-size	not-yet	dcl.attr.grammar
 alias-declared-after-template-in-inner-namespace	not-yet	expr.reinterpret.cast
 alias-defines-class	not-yet	temp.inst
-alias-defines-enumeration	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/alias-defines-enumeration.cpp; this is a bug in vcc, not in the program)
+alias-defines-enumeration	compiles
 alias-gnu-attribute	compiles
 alias-of-variably-modified-member-pointer	not-yet	ext:clang_vla
 alias-pack-dependent-decltype	not-yet	expr.prim.fold
@@ -216,7 +216,7 @@ basic.lookup.argdep.sfinae-not-found	not-yet	dcl.init
 basic.lookup.classref-qualifier-found-in-object-class	not-yet	expr.ref
 basic.lookup.elab-mem-initializer	not-yet	class.local
 basic.lookup.qual.enumeration-through-alias	not-yet	temp.names
-basic.scope.enum-member-enumerator-in-member-body	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/basic.scope.enum-member-enumerator-in-member-body.cpp; this is a bug in vcc, not in the program)
+basic.scope.enum-member-enumerator-in-member-body	compiles
 basic.scope.hiding-by-using-enumerator	not-yet	class.name
 basic.scope.hiding-class-then-function-template	not-yet	basic.scope.hiding
 basic.scope.hiding-enum-after-data-member	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/basic.scope.hiding-enum-after-data-member.cpp:8:10: error: redefinition of 'Type' as different kind of symbol [basic.scope.declarative]
@@ -226,7 +226,7 @@ basic.scope.hiding-using-enum-hides-class	not-yet	expr.prim.id.unqual
 basic.scope.hiding-using-enum-redeclared-enumeration	not-yet	expr.prim.id.unqual
 basic.scope.pdecl-elaborated-class-in-template-member-before-declaration	not-yet	temp.pre
 basic.scope.pdecl.ctor-param-later-member	not-yet	class.base.init
-basic.scope.pdecl.trailing-return-same-name	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/basic.scope.pdecl.trailing-return-same-name.cpp; this is a bug in vcc, not in the program)
+basic.scope.pdecl.trailing-return-same-name	compiles
 basic.start.dynamic-array	not-yet	dcl.init.aggr
 basic.start.dynamic-order-of-definitions	not-yet	basic.start.static
 basic.start.dynamic-reference-bound-to-reference	not-yet	basic.start.static
@@ -247,7 +247,7 @@ bfloat16-constants	not-yet	ext:clang_bit_cast
 bfloat16-vector-constant	not-yet	dcl.attr.grammar
 bit-cast-class	not-yet	ext:clang_bit_cast
 bit-field-narrowing	not-yet	dcl.init.list
-bit-fields-enum-union	not-yet	class.bit
+bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
 bit.cast-constant-class-array-wide	not-yet	expr.const
 bit.cast-enumeration	not-yet	ext:clang_bit_cast
@@ -279,7 +279,7 @@ builtin-body-calls	not-yet	lex.name
 builtin-c23-va-start-result-address	not-yet	dcl.init.aggr
 builtin-char-memchr-result	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/builtin-char-memchr-result.cpp:12:16: error: an array initialized by an expression [dcl.init]
 builtin-common-type	not-yet	lex.name
-builtin-constant-p-enumeration	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/builtin-constant-p-enumeration.cpp; this is a bug in vcc, not in the program)
+builtin-constant-p-enumeration	compiles
 builtin-elementwise-abs	not-yet	dcl.attr.grammar
 builtin-expression-in-parentheses	not-yet	ext:gnu_offsetof
 builtin-flt-rounds	not-yet	lex.name
@@ -386,7 +386,7 @@ class.base.init.explicit-conv	not-yet	class.conv.fct
 class.base.init.pack-expansion	not-yet	dcl.decl
 class.base.init.template-parameter-virtual-base	not-yet	class.mi
 class.bit-hides-enumeration	not-yet	expr.prim.id.unqual
-class.bit.default-member-init	not-yet	class.bit
+class.bit.default-member-init	compiles
 class.compare.default-auto-member-derived-use	not-yet	dcl.inline
 class.compare.default-crtp-implicit-equality	not-yet	dcl.inline
 class.compare.default-friend-spaceship-declares-equality	not-yet	dcl.inline
@@ -488,7 +488,7 @@ class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
 class.mem-friend-default-argument	not-yet	dcl.fct.default
 class.mem-nested-auto-member-before-outer-body	not-yet	dcl.spec.auto
 class.mem-nested-base-member-in-sibling	compiles
-class.mem-nested-class-member-type	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.mem-nested-class-member-type.cpp; this is a bug in vcc, not in the program)
+class.mem-nested-class-member-type	compiles
 class.mem-outer-qualified-name-in-nested-class-defined-outside	not-yet	expr.new
 class.mem.default-initializer-in-instantiation	not-yet	dcl.init
 class.member.lookup-base-of-template-argument-base	not-yet	class.qual
@@ -601,7 +601,7 @@ constexpr-classes	not-yet	dcl.init.aggr
 constexpr-complex-part-reference	not-yet	dcl.type.simple
 constexpr-constant-p-inactive-member	not-yet	expr.const
 constexpr-construction-dispatch	not-yet	class.virtual
-constexpr-copy-of-runtime-empty-object	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/constexpr-copy-of-runtime-empty-object.cpp:24:19: error: constexpr variable 'n' must be initialized by a constant expression [dcl.constexpr]
+constexpr-copy-of-runtime-empty-object	not-yet	expr.const
 constexpr-declaration-paths	not-yet	basic.link
 constexpr-defaulted-copy	not-yet	dcl.fct.def.default
 constexpr-defaulted-default-constructor	not-yet	dcl.constexpr
@@ -614,7 +614,7 @@ constexpr-downcast-array-element	not-yet	dcl.init.aggr
 constexpr-downcast-static-variable	not-yet	expr.const
 constexpr-element-reference-address	not-yet	dcl.init.aggr
 constexpr-empty-bases-of-members	not-yet	dcl.constexpr
-constexpr-empty-copy-reference	not-yet	over.match.oper
+constexpr-empty-copy-reference	not-yet	expr.const
 constexpr-empty-default	not-yet	dcl.constexpr
 constexpr-empty-union	not-yet	dcl.init.aggr
 constexpr-evaluation-order	not-yet	dcl.init.aggr
@@ -877,7 +877,7 @@ dcl.spec.auto.redeclared-template	not-yet	dcl.spec.auto
 dcl.spec.auto.undeduced-use-member	not-yet	dcl.spec.auto
 dcl.stmt-labelled-declaration-c-lowering	not-yet	stmt.label
 dcl.struct.bind-get-by-type-overloads	not-yet	dcl.struct.bind
-dcl.type.auto.deduct-bit-field	not-yet	class.bit
+dcl.type.auto.deduct-bit-field	not-yet	dcl.spec.auto
 dcl.type.auto.deduct-braced-list-of-braced-elements	not-yet	temp.deduct.guide
 dcl.type.auto.deduct-initializer-list-pack	not-yet	dcl.decl
 dcl.type.auto.deduct-initializer-list	not-yet	dcl.type.auto.deduct
@@ -1016,13 +1016,13 @@ enable-if-templates	not-yet	dcl.attr.grammar
 enable-if-value	not-yet	abi:expressions
 enable_if_default_and_overload_arguments	not-yet	dcl.attr.grammar
 enum-bool-initializers	compiles
-enum-bool-member	not-yet	expr.sizeof
+enum-bool-member	not-yet	over.match.oper
 enum-functional-cast	not-yet	expr.type.conv
-enum-opaque-declarations	not-yet	expr.sizeof
+enum-opaque-declarations	compiles
 enum-operator-template-candidates	compiles
 enum-parameter-integral-argument-alias	not-yet	temp.arg.nontype
 enum-parameter-integral-argument-deduction	not-yet	class.derived
-enum-references	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/enum-references.cpp:19:18: error: invalid operands to binary expression ('byte' and 'byte') [expr.compound]
+enum-references	not-yet	expr.static.cast
 enum-scoped-initializers	compiles
 enum.udecl-access-through-base	not-yet	expr.ref
 enum.udecl-alias-template	not-yet	temp.names
@@ -1890,7 +1890,7 @@ old-gnu-conditional-omitted	not-yet	expr.pre
 old-goto-labels	not-yet	stmt.label
 old-ilist-ctor-not-viable	not-yet	dcl.init.aggr
 old-implicit-assignment-parts	not-yet	expr.cond
-old-implicit-assignment-requires	not-yet	over.match.oper
+old-implicit-assignment-requires	not-yet	expr.static.cast
 old-implicit-virtual-dtor	not-yet	expr.new
 old-inherited-defaults	not-yet	dcl.decl
 old-initializer-list-local	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-initializer-list-local.cpp:16:62: error: no matching constructor for initialization of 'initializer_list' [over.match.viable]
@@ -1932,14 +1932,14 @@ old-pack-default-before	not-yet	dcl.decl
 old-pack-not-last	not-yet	dcl.decl
 old-packs	not-yet	expr.unary
 old-partial-later	compiles
-old-postfix-class-ops	not-yet	over.match.oper
+old-postfix-class-ops	compiles
 old-prefix-increment-lvalue	not-yet	dcl.init.ref
 old-pseudo-destructor-side-effects	not-yet	expr.ref
 old-qualified-calls	not-yet	temp.inst
 old-range-for-arrays	not-yet	dcl.init.aggr
 old-range-for-classes	not-yet	dcl.init.list
 old-ref-param-converting-ctor	not-yet	over.call.object
-old-ref-qualified-members	not-yet	over.match.oper
+old-ref-qualified-members	not-yet	expr.static.cast
 old-refs-structs	not-yet	dcl.init.ref
 old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
@@ -1963,7 +1963,7 @@ old-template-id-redeclared	not-yet	temp.names
 old-template-members	not-yet	over.call.object
 old-template-overload-arity	not-yet	ext.clang
 old-this-const-out-of-class	not-yet	over.sub
-old-this-out-of-class-colortype	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-this-out-of-class-colortype.cpp; this is a bug in vcc, not in the program)
+old-this-out-of-class-colortype	compiles
 old-this-out-of-class	compiles
 old-tn-dependent-values	not-yet	dcl.decl
 old-tn-member-templates	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/owned.h:80: index out of an array's bounds (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-tn-member-templates.cpp; this is a bug in vcc, not in the program)
@@ -1994,7 +1994,7 @@ operator-function-id-member-template-call	not-yet	dcl.init.aggr
 operator-member-promotion-beats-builtin	not-yet	class.conv.fct
 operator-new-call-beside-template	not-yet	over.oper
 operator-on-class-converting-to-vector	not-yet	dcl.attr.grammar
-operator-templates	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/operator-templates.cpp:25:7: error: invalid operands to binary expression ('byte' and 'int') [expr.compound]
+operator-templates	not-yet	over.match.oper
 operators-member	not-yet	over.call.object
 operators-out-of-class	not-yet	dcl.meaning
 operators-rest	not-yet	over.ref
@@ -2018,7 +2018,7 @@ over.built-class-two-conversions-compared-with-pointer	not-yet	class.conv.fct
 over.built-explicit-conversion-template	not-yet	class.conv.fct
 over.built-nondependent-conversion-template	not-yet	temp.expl.spec
 over.built-pointer-conversions	not-yet	class.conv.fct
-over.built-scoped-enum-compound-assignment	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/over.built-scoped-enum-compound-assignment.cpp:15:7: error: invalid operands to binary expression ('Z' and 'unsigned int') [expr.compound]
+over.built-scoped-enum-compound-assignment	compiles
 over.built-shift-pointer-conversion	not-yet	class.conv.fct
 over.built-subscript-template-conversion	not-yet	class.conv.fct
 over.built-three-way-class-conversion	not-yet	dcl.inline
@@ -2085,7 +2085,7 @@ over.match.oper-braced-assignment-implicit	not-yet	expr.pre
 over.match.oper-compound-assignment-sfinae	not-yet	class.conv.fct
 over.match.oper-member-operator-beats-builtin-pointer-conversion	not-yet	class.conv.fct
 over.match.oper-member-templates-rewritten	not-yet	over.match.oper
-over.match.oper-rewritten-int-equal	not-yet	temp.inst
+over.match.oper-rewritten-int-equal	not-yet	over.match.oper
 over.match.oper-rewritten-not-equal-constant	not-yet	class.base.init
 over.match.oper-unary-on-incomplete-class	not-yet	expr.static.cast
 over.match.oper-using-comparison-rewrite-target	not-yet	namespace.udecl
@@ -2205,7 +2205,7 @@ qualified-member-template-dependent-base	rejects	/source/vroom/.claude/worktrees
 qualified-names	not-yet	namespace.unnamed
 qualified-nonstatic-only-set-in-sfinae	not-yet	dcl.init.list
 qualified-operator-id	not-yet	over.oper
-qualified-overload-set-nested-inline	not-yet	over.match.oper
+qualified-overload-set-nested-inline	not-yet	dcl.init.aggr
 qualified-protected-member-template-call	not-yet	expr.ref
 qualified-specialization-pointer-lazy	not-yet	temp.res
 qualified-template-base	not-yet	class.derived
@@ -2230,7 +2230,7 @@ reinterpret-cast-xvalue-to-reference	not-yet	expr.static.cast
 reinterpret-function-reference	not-yet	expr.static.cast
 requires-clause-attribute	not-yet	over.call.object
 requires-clause-parameters-member	not-yet	temp.constr.decl
-requires-expression-parameters	not-yet	temp.inst
+requires-expression-parameters	not-yet	over.match.oper
 requires-incomplete-nested-name	compiles
 requires-missing-member-template	not-yet	temp.names
 requires-type-requirement	compiles
@@ -2711,9 +2711,9 @@ temp.dep-member-alias-of-alias-template	not-yet	temp.dep.constexpr
 temp.dep.candidate-adl-only-statement-call	not-yet	dcl.init
 temp.dep.candidate-late-associated-body-in-header	compiles
 temp.dep.candidate-late-associated-call	compiles
-temp.dep.candidate-late-operator	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.dep.candidate-late-operator.cpp:14:54: error: invalid operands to binary expression ('B' and 'B') [expr.compound]
+temp.dep.candidate-late-operator	compiles
 temp.dep.candidate-operator-after-ordinary-inline	not-yet	basic.scope.param
-temp.dep.candidate-operator-declared-after	not-yet	temp.inst
+temp.dep.candidate-operator-declared-after	compiles
 temp.dep.candidate-operator-for-later-class	not-yet	over.match.oper
 temp.dep.type-typedef-current-instantiation	not-yet	dcl.type.elab
 temp.expl.spec-after-default-argument-naming	compiles
@@ -2794,7 +2794,7 @@ temp.inst-overload-not-chosen-not-instantiated	not-yet	class.base.init
 temp.inst-pointer-to-specialization-lazy	not-yet	temp.res
 temp.inst-postponed-virtual-bodies	not-yet	namespace.unnamed
 temp.inst-recursive-unused-member	not-yet	dcl.fct.def.delete
-temp.inst-static-member-array-of-member-class-crtp	not-yet	class.bit
+temp.inst-static-member-array-of-member-class-crtp	not-yet	class.base.init
 temp.inst-unchosen-overload-not-instantiated	not-yet	expr.static.cast
 temp.inst-unused-friend-body	not-yet	over.match.oper
 temp.inst-unused-return-type-never-instantiated	not-yet	temp.res
