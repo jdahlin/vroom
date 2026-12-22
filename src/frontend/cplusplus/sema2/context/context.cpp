@@ -3,7 +3,6 @@
  * is.
  */
 #include "context.h"
-#include "x86-header-functions.h"
 #include "class-layout.h"
 #include "evaluation/subobject.h"
 #include "overriders.h"
@@ -603,12 +602,6 @@ Function Context::declare_function(Location at, Name name, Type returns,
                 f && it.entry().is_using() &&
                 f->parameters() == parameter_list(parameters))
                 hide_using(it.entry().introduction());
-    }
-    if (c_language) {
-        size_t length = 0;
-        const char *spelled = spelling(name, &length);
-        storage.functions[record].header_instruction = x86_header_operation(
-            {spelled, length}, parameter_list(parameters).size());
     }
     return Function(storage,
                     declare(name, at,

@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "x86-header-functions.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../basic/allocation-functions.h"
@@ -744,6 +745,12 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(
         context.location(id), name, returns, meaning.parameters, is_main,
         constexpr_.kind, static_);
+    if (context.c_linkage()) {
+        size_t length = 0;
+        const char *spelled = context.spelling(name, &length);
+        declared.mark_header_instruction(
+            context, x86_header_operation({spelled, length}, declared));
+    }
     if (Checked merged = merge_default_arguments(declared, meaning.parameters);
         !merged)
         return merged.failure();

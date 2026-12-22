@@ -1,0 +1,2 @@
+sema2-x86-header-definition.cpp:3:17: error: definition of builtin function '_mm_pause' [ext:gnu_library_builtins]
+sema2-x86-header-definition.cpp:5:10: error: definition of builtin function '_mm_getcsr' [ext:gnu_library_builtins]

@@ -706,7 +706,7 @@ SEMA2_X86_OPERATIONS = {
            ('io', 'Overflow'), ('is', 'Sign'), ('iz', 'Zero'))},
 }
 # ... and the functions <immintrin.h> declares and defines nowhere
-# (context/x86-header-functions.h)
+# (sema2/rules/declaration/x86-header-functions.h)
 SEMA2_X86_HEADER_OPERATIONS = (
     'Lfence', 'Mfence', 'Sfence', 'Clflush', 'Prefetch', 'PrefetchWrite',
     'SetMxcsr', 'GetMxcsr', 'Cpuid', 'Xgetbv')

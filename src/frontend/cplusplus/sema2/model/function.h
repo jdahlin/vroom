@@ -352,6 +352,7 @@ class Function : public Declaration
     /* [impl.clang]: the instruction a function of the x86 headers is, which
        they declare and nothing defines (None: another function) */
     X86Operation header_instruction() const;
+    void mark_header_instruction(Context &context, X86Operation operation);
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member

@@ -166,6 +166,13 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                   "redefinition of '{}'", function->name());
     /* [basic.start.main]/3: "A program that defines main as deleted or that
        declares main to be inline, static, or constexpr is ill-formed." */
+    /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
+       program's to define (they define some of them static) */
+    if (function->header_instruction() != X86Operation::None &&
+        !function->declared_internal())
+        return context.ill_formed(meaning->id, "ext:gnu_library_builtins",
+                                  "definition of builtin function '{}'",
+                                  function->name());
     if (written.function_body().deleted() && function->is_main())
         return context.ill_formed(
             syntax::deleted_keyword(written.function_body()),

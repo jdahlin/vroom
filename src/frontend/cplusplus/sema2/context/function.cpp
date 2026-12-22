@@ -41,6 +41,11 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_header_instruction(Context &context, X86Operation operation)
+{
+    mutable_record(context).header_instruction = operation;
+}
+
 void Function::declare_inline(Context &context, bool inline_)
 {
     auto &record = mutable_record(context);
