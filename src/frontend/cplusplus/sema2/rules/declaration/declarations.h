@@ -1240,6 +1240,7 @@ class DeclarationRules
     Analysed<Optional<int64_t>> width_value(Location at, Expression prvalue);
 
   private:
+    Checked not_virtual_member(const DeclSpecifiers &flags);
     Checked unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
                               Type type, const DeclSpecifiers &flags,
                               const SymbolAttributes &asked);

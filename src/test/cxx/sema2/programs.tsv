@@ -2496,6 +2496,7 @@ sema2-namespace-symbols	compiles
 sema2-narrowing-dependent	compiles
 sema2-nested-default-member-initializer-in-template	compiles
 sema2-nested-default-member-initializer	compiles
+sema2-noexcept-try	compiles
 sema2-noexcept	compiles
 sema2-nullptr	compiles
 sema2-overlapping-members	compiles

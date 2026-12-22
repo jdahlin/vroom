@@ -189,7 +189,13 @@ template <class Visit> void each_substatement(Statement s, Visit &visit)
     case StatementKind::For:
     case StatementKind::Switch:
     case StatementKind::RangeFor:
+    case StatementKind::Handler:
         visit(s.body());
+        return;
+    case StatementKind::Try:
+        visit(s.body());
+        for (Statement handler : s.handlers())
+            visit(handler);
         return;
     default:
         return;

@@ -1266,6 +1266,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         return;
     }
     if (parts.bit_field) {
+        if (!not_virtual_member(flags))
+            return;
         own.merge(flags.effects);
         if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
                         own) ||
@@ -1302,12 +1304,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         meaning->declared(true, flags.storage.kind == StorageClass::Static));
     if (!meaning)
         return;
-    if (flags.virtual_ && !meaning->function) {
-        context.ill_formed(flags.virtual_, "dcl.fct.spec",
-                           "'virtual' can only appear on non-static member "
-                           "functions");
+    if (!meaning->function && !not_virtual_member(flags))
         return;
-    }
     if (!constructor_specifiers(flags, *meaning))
         return;
     /* [class.mem]/1: a pure-specifier is a virtual function's
@@ -1523,6 +1521,16 @@ Checked DeclarationRules::check_bit_field(Location at, Name name, Type type,
         *width > UINT8_MAX)
         return context.not_yet(at, "class.bit",
                                "a bit-field wider than its type");
+    return done;
+}
+
+/* [dcl.fct.spec]/2: a data member, a bit-field too, is not virtual */
+Checked DeclarationRules::not_virtual_member(const DeclSpecifiers &flags)
+{
+    if (flags.virtual_)
+        return context.ill_formed(flags.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
     return done;
 }
 
