@@ -873,6 +873,17 @@ bool Declaration::has_internal_linkage() const
     /* [basic.link]/5: a class member's linkage is its class's */
     if (auto owner = scope().owner(); owner && owner->as_class())
         return owner->has_internal_linkage();
+    /* [temp.pre]/7: "Specializations (explicit or implicit) of a template
+       that has internal linkage are distinct from all specializations in
+       other translation units" */
+    Optional<Specialization> made;
+    if (auto function = as_function())
+        made = function->specialization();
+    else if (auto variable = as_variable())
+        made = variable->specialization();
+    if (made)
+        if (auto pattern = made->of().pattern())
+            return pattern->declared_internal();
     return false;
 }
 

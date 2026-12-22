@@ -289,6 +289,11 @@ class Context : public Diagnostics
                               CheckedSpan<const Type> parameters);
     /* [namespace.memdef]/3: a function a friend declaration first
        declares, a member of `target` its name is not introduced in */
+    /* [basic.link]/3.1: declared static, after it was made */
+    void declared_static(Declaration entity)
+    {
+        storage.declarations[entity.index()].internal = true;
+    }
     Function declare_hidden_function(Scope target, Location at, Name name,
                                      Type returns,
                                      FunctionParameters parameters,

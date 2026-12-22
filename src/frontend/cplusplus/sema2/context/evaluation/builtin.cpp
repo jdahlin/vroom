@@ -349,6 +349,8 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
                                             call.type().representation()),
                         0);
     }
+    case BuiltinId::ObjectSize:
+        return object_size(call);
     case BuiltinId::MemCmp:
     case BuiltinId::StrCmp:
         if (folding())

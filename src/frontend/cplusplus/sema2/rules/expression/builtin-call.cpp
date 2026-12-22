@@ -177,7 +177,8 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     case BuiltinId::Infinity:
         break;
     case BuiltinId::ClassifyType: {
-        auto of = type_class(arguments[0].type().unqualified());
+        auto of = type_class(
+            context.adjusted_parameter(arguments[0].type()).unqualified());
         if (!of || arguments[0].is_type_dependent())
             return context.not_yet(place, "expr.call",
                                    "__builtin_classify_type of this type");

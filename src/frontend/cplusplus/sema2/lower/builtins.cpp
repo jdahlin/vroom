@@ -749,6 +749,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     if (id == BuiltinId::Assume)
         return none;
     if (id == BuiltinId::ObjectSize) {
+        if (auto known = constant(e))
+            return b.integer(vir::Type::I64, *known);
         /* (an object the analysis did not find: the largest size, or the
            least of the kinds that ask for a minimum) */
         auto kind = constant(*std::next(e.arguments().begin()));

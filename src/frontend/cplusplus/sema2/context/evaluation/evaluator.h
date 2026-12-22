@@ -330,6 +330,12 @@ class Evaluator
     Evaluated overflowing(Expression call, BuiltinId id);
     Evaluated carried(Expression call, bool subtract);
     Evaluated arithmetic(Expression call, BuiltinId id);
+    /* (object-size.cpp) */
+    struct Extent;
+    Optional<Extent> extent_of(Expression glvalue);
+    Optional<Extent> pointer_extent(Expression pointer);
+    Evaluated object_size(Expression call);
+    Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);
     /* (builtin-arithmetic.cpp) */
     Optional<uint64_t>
     arithmetic_builtin(Expression call, BuiltinId id,

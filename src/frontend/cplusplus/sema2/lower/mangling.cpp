@@ -679,7 +679,11 @@ void Mangler::unqualified_name(Declaration entity)
     }
     /* [impl.clang]: L for one declared so, not for a member of an unnamed
        namespace */
-    if (entity.declared_internal() && !entity.scope().in_unnamed_namespace())
+    bool internal = entity.declared_internal();
+    if (auto t = entity.as_template())
+        if (auto pattern = t->pattern())
+            internal = pattern->declared_internal();
+    if (internal && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
